@@ -10,16 +10,11 @@ export interface UseJobsFreezeOptions {
    * Queued jobs shown in the freeze confirmation dialog.
    */
   queuedCount: number;
-  /**
-   * Called right before opening the freeze confirmation dialog (for example,
-   * closing an open Popover so the confirm dialog never stacks against it).
-   */
-  onBeforeConfirm?: () => void;
 }
 
 /**
- * Freeze or unfreeze a project's jobs (#Q4917, #Q5654), shared between
- * `PromptJobsTable` and the footer `PromptJobsButton` popover. Confirms
+ * Freeze or unfreeze a project's jobs (#Q4917, #Q5654), from the Jobs page
+ * only: the status bar's list says it and does not do it (#Q6113). Confirms
  * before freezing (reporting how many queued jobs are cancelled), calls
  * `setJobsFrozen`, toasts the outcome, and invalidates both
  * `["host-jobs-header", projectId]` and `["host-jobs", projectId]` so both
@@ -37,10 +32,9 @@ export const useJobsFreeze = (options: UseJobsFreezeOptions) => {
   return useAction<[frozen: boolean], boolean>(
     {
       handler: async (_ctx, frozen) => {
-        const { projectId, queuedCount, onBeforeConfirm } = latest.current;
+        const { projectId, queuedCount } = latest.current;
         if (projectId === undefined) return false;
         if (frozen) {
-          onBeforeConfirm?.();
           const sure = await dialog.confirm({
             title: tr("jobs.freeze.title"),
             description: tr("jobs.freeze.description", {

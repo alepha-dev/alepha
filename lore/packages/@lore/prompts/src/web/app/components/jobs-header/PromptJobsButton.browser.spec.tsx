@@ -81,7 +81,6 @@ const STEPS: NonNullable<HostJobResource["steps"]> = {
 const world = {
   jobs: (): HostJobResource[] => [],
   frozenAt: undefined as string | undefined,
-  freezes: [] as boolean[],
   tail: "",
   // What the button asked the jobs list, and whether it read the whole
   // prompt list (#Q4817).
@@ -116,17 +115,6 @@ class FakeLinkProvider extends LinkProvider {
         return {
           items: world.jobs(),
           ...(world.frozenAt ? { frozenAt: world.frozenAt } : {}),
-        };
-      },
-      setJobsFrozen: async (args: { body: { frozen: boolean } }) => {
-        world.freezes.push(args.body.frozen);
-        world.frozenAt = args.body.frozen ? ago(0) : undefined;
-        const cancelled = args.body.frozen
-          ? world.jobs().filter((it) => it.status === "queued").length
-          : 0;
-        return {
-          ...(world.frozenAt ? { frozenAt: world.frozenAt } : {}),
-          cancelled,
         };
       },
       listJobPings: async () => {
@@ -198,7 +186,6 @@ describe("PromptJobsButton", () => {
     alepha = undefined;
     world.jobs = () => [];
     world.frozenAt = undefined;
-    world.freezes = [];
     world.tail = "";
     world.asked = [];
     world.wholePrompts = 0;
@@ -858,112 +845,30 @@ describe("PromptJobsButton", () => {
     expect(world.asked).toHaveLength(1);
   });
 
-  it("hides the Freeze toggle without prompt:manage when not frozen, and shows it disabled with frozen tooltip when frozen (#Q5654)", async ({
+  it("says when the jobs are frozen, and freezes nothing from here", async ({
     expect,
   }) => {
-    await show(undefined, [], ["machine:read"]);
+    await show(undefined, [], ["machine:read", "prompt:manage"]);
     fireEvent.click(await screen.findByTestId("jobs-header-button"));
     const popover = await screen.findByTestId("jobs-header-popover");
-    expect(within(popover).queryByTestId("jobs-header-freeze")).toBeNull();
+    expect(
+      within(popover).queryByRole("button", { name: /freeze/i }),
+    ).toBeNull();
+    expect(within(popover).queryByTestId("jobs-header-frozen")).toBeNull();
 
     cleanup();
     await alepha?.stop();
     alepha = undefined;
 
     world.frozenAt = ago(120);
-    await show(undefined, [], ["machine:read"]);
-    await waitFor(() => expect(world.asked.length).toBeGreaterThan(0));
-    fireEvent.click(await screen.findByTestId("jobs-header-button"));
-    const frozenPopover = await screen.findByTestId("jobs-header-popover");
-    const freezeBtn =
-      await within(frozenPopover).findByTestId("jobs-header-freeze");
-    expect(freezeBtn.getAttribute("aria-label")).toBe("Jobs frozen");
-    expect(freezeBtn.getAttribute("aria-disabled")).toBe("true");
-    expect(freezeBtn.className).toContain("text-sky-500");
-
-    fireEvent.click(freezeBtn);
-    expect(world.freezes).toEqual([]);
-
-    fireEvent.focus(freezeBtn);
-    fireEvent.pointerMove(freezeBtn);
-    fireEvent.mouseEnter(freezeBtn);
-    await waitFor(() => {
-      const tooltip = document.querySelector('[data-slot="tooltip-content"]');
-      expect(tooltip?.textContent).toContain("Jobs frozen");
-    });
-  });
-
-  it("confirms Freeze, invalidates both jobs queries, shows sky-blue frozen state and tooltip, and unfreezes (#Q5654)", async ({
-    expect,
-  }) => {
-    world.jobs = () => [
-      job(1, { status: "queued", prompt: "triage", queuedAt: ago(10) }),
-      job(2, { status: "queued", prompt: "work-quest", queuedAt: ago(5) }),
-    ];
     await show(undefined, [], ["machine:read", "prompt:manage"]);
-    expect((await screen.findByTestId("jobs-header-count")).textContent).toBe(
-      "2 jobs",
-    );
-
-    const cache = alepha!.inject(QueryCache);
-    cache.set(["host-jobs", 1], { items: world.jobs() });
-    expect(cache.get(["host-jobs", 1])).toBeDefined();
-
-    fireEvent.click(screen.getByTestId("jobs-header-button"));
-    const popover = await screen.findByTestId("jobs-header-popover");
-    const freezeBtn = within(popover).getByTestId("jobs-header-freeze");
-    expect(freezeBtn.getAttribute("aria-label")).toBe("Freeze jobs");
-    expect(freezeBtn.getAttribute("data-frozen")).toBe("false");
-    expect(freezeBtn.className).not.toContain("text-sky-500");
-
-    fireEvent.click(freezeBtn);
-    const confirm = await screen.findByRole("alertdialog");
-    expect(confirm.textContent).toContain("2 queued jobs are cancelled");
-    const confirmButtons = [...confirm.querySelectorAll("button")];
-    fireEvent.click(
-      confirmButtons.find((it) => it.textContent === "Freeze jobs")!,
-    );
-
-    await waitFor(() => expect(world.freezes).toEqual([true]));
-    // Both the header and settings table cache entries are invalidated.
-    expect(cache.get(["host-jobs", 1])).toBeUndefined();
-
-    // Reopen popover and verify frozen styling + tooltip.
-    fireEvent.click(screen.getByTestId("jobs-header-button"));
-    const frozenPopover = await screen.findByTestId("jobs-header-popover");
-    const unfreezeBtn =
-      await within(frozenPopover).findByTestId("jobs-header-freeze");
-    await waitFor(() =>
-      expect(unfreezeBtn.getAttribute("aria-label")).toBe("Unfreeze jobs"),
-    );
-    expect(unfreezeBtn.getAttribute("data-frozen")).toBe("true");
-    expect(unfreezeBtn.className).toContain("text-sky-500");
-
-    fireEvent.focus(unfreezeBtn);
-    fireEvent.pointerMove(unfreezeBtn);
-    fireEvent.mouseEnter(unfreezeBtn);
-    await waitFor(() => {
-      const tooltip = document.querySelector('[data-slot="tooltip-content"]');
-      expect(tooltip?.textContent).toContain("Jobs frozen");
-    });
-
-    // Unfreezing skips confirmation, updates the toggle in place, and clears cache.
-    cache.set(["host-jobs", 1], {
-      items: [],
-      frozenAt: world.frozenAt,
-    });
-    fireEvent.click(unfreezeBtn);
-    await waitFor(() => expect(world.freezes).toEqual([true, false]));
-    expect(cache.get(["host-jobs", 1])).toBeUndefined();
-    await waitFor(() =>
-      expect(
-        within(frozenPopover)
-          .getByTestId("jobs-header-freeze")
-          .getAttribute("aria-label"),
-      ).toBe("Freeze jobs"),
-    );
+    fireEvent.click(await screen.findByTestId("jobs-header-button"));
+    const frozen = await screen.findByTestId("jobs-header-popover");
     expect(
-      within(frozenPopover).getByTestId("jobs-header-freeze").className,
-    ).not.toContain("text-sky-500");
+      (await within(frozen).findByTestId("jobs-header-frozen")).textContent,
+    ).toContain("Jobs frozen");
+    expect(
+      within(frozen).queryByRole("button", { name: /freeze/i }),
+    ).toBeNull();
   });
 });
