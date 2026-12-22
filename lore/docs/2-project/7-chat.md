@@ -149,8 +149,9 @@ in the top bar, or switch to **Bots** in the sidebar.
 ## Notifications
 
 A mention or a reply (or any direct message) reaches the member who is away: an item in
-their bell, and an email if their notification settings ask for one. It links
-to the room. Someone who has the room open when the message arrives is not
+their bell, a notification on their phone when they use
+[the mobile app](/lore/docs/start-mobile-app), and an email if their
+notification settings ask for one. It links to the room. Someone who has the room open when the message arrives is not
 notified, nor is anyone who muted the room. A mention added by an edit notifies
 once, and editing a reply notifies nobody again.
 

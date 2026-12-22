@@ -41,8 +41,8 @@ const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 /**
  * A mention reaches a member only through their own subscription to the
- * personal `mention` event (#Q4802): joining a project writes it, in-app
- * only, and a member who deletes it is told nothing and never subscribed
+ * personal `mention` event (#Q4802): joining a project writes it, in the
+ * inbox and on the phone (#Q6134), and a member who deletes it is told nothing and never subscribed
  * again.
  */
 describe("the default mention subscription", () => {
@@ -178,7 +178,7 @@ describe("the default mention subscription", () => {
       where: { projectId: { eq: projectId }, event: { eq: "mention" } },
     });
 
-  it("is written in-app only for the owner and for a member who joins", async ({
+  it("is written for the inbox and the phone, of the owner and of a member who joins", async ({
     expect,
   }) => {
     const { owner, member, project } = await world();
@@ -188,8 +188,8 @@ describe("the default mention subscription", () => {
       rows.map((it) => ({ memberId: it.memberId, channels: it.channels })),
     ).toEqual(
       expect.arrayContaining([
-        { memberId: owner.id, channels: ["inapp"] },
-        { memberId: member.id, channels: ["inapp"] },
+        { memberId: owner.id, channels: ["inapp", "push"] },
+        { memberId: member.id, channels: ["inapp", "push"] },
       ]),
     );
     expect(rows).toHaveLength(2);

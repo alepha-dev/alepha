@@ -80,7 +80,7 @@ describe("chat mention notifications", () => {
     const outsider = await person("outsider");
     for (const user of [member, outsider]) {
       await createTestMemberByProjectId(ctx.alepha, project.id, user.id);
-      // What joining writes (#Q4802): their own mention row, in-app.
+      // What joining writes (#Q4802): their own mention row.
       await ctx.alepha.inject(MentionEvents).subscribe(project.id, user.id);
     }
     // The handle the parser resolves, from the same roster.

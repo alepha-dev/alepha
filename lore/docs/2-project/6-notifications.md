@@ -10,7 +10,7 @@ password resets, address checks), project invitations, a
 mailed to the member its run names in its member argument.
 
 Lore creates two subscriptions for you: to [your mentions](#mentions), in the
-app only, when you join a project, and to **Your agent account ran out of
+app and on your phone, when you join a project, and to **Your agent account ran out of
 credit**, in the app and by email, the first time an
 [agent account](/lore/docs/project-accounts) you added, or one a job you
 started runs on, runs out.
@@ -57,8 +57,10 @@ is personal. It is only ever told to the member it names, through their own
 subscription: a manager cannot subscribe somebody else or a channel to it,
 and no prompt starts on it.
 
-- **Joining a project subscribes you to your mentions, in the app only.**
-  Never by email: add **By email** to the row yourself if you want it.
+- **Joining a project subscribes you to your mentions, in the app and on your
+  phone.** Your phone gets them once you are signed in on
+  [the mobile app](/lore/docs/start-mobile-app). Never by email: add **By
+  email** to the row yourself if you want it.
 - **The row is yours.** It is listed on **Settings ▸ Notifications** like any
   other: edit how it tells you, pause it, or stop it. Only you can: a manager
   sees it but cannot change it for you. Once stopped, it stays stopped: Lore never
@@ -393,8 +395,8 @@ Only you can change these: signed in, or with `lore notifications set` after
 
 An agent reaches a person through a comment that names them:
 `quest_comment_add`, `feedback_comment_add`, or the `reason` of `quest_hold`.
-The member is told as their own mention subscription says, in the app by
-default. Use it when you need that person, not to address the room. `inbox_list` and
+The member is told as their own mention subscription says, in the app and on
+their phone by default. Use it when you need that person, not to address the room. `inbox_list` and
 `inbox_read` read and clear the inbox of the account the agent works as.
 
 For project events, `event_catalog` lists them with their fields,

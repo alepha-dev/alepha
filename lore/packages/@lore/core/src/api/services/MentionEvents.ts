@@ -5,6 +5,7 @@ import { $repository } from "alepha/orm";
 import { eventSubscriptions } from "../entities/eventSubscriptions.ts";
 import { projects } from "../entities/projects.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
+import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.ts";
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { SubscriptionService } from "./SubscriptionService.ts";
@@ -56,15 +57,26 @@ export interface MentionEventInput {
  *   member's own row delivers it: a channel or another member cannot be
  *   subscribed to it, no prompt starts on it, and `event_list` lists none.
  *   A private room's mention never leaves the room's audience.
- * - **A default row, in-app only.** A member who joins a project (an
- *   invitation accepted, a project created, an administrator joining) gets
- *   one `mention` row with the `inapp` channel, never `email`; a migration
- *   wrote the same row for every member before this. It is an ordinary
- *   row: the member deletes it, mutes it or adds email. A deleted row stays
+ * - **A default row, in the inbox and on the phone.** A member who joins a
+ *   project (an invitation accepted, a project created, an administrator
+ *   joining) gets one `mention` row with {@link DEFAULT_CHANNELS}, never
+ *   `email`; a migration wrote the same row for every member before this.
+ *   A member with no phone signed in is sent no push. It is an ordinary
+ *   row: the member deletes it, mutes it or changes its ways. A deleted row stays
  *   deleted while they stay a member: only joining writes one.
  */
 export class MentionEvents {
   public static readonly EVENT = "mention";
+
+  /**
+   * How a mention, or a direct message, reaches a member who chose nothing
+   * (#Q6134): somebody who installs the app expects it on their phone, in
+   * every project they are in.
+   */
+  public static readonly DEFAULT_CHANNELS: readonly SubscriptionChannel[] = [
+    "inapp",
+    "push",
+  ];
 
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
@@ -110,8 +122,8 @@ export class MentionEvents {
   });
 
   /**
-   * Writes a joining member's default mention row, in-app only, unless one
-   * is there already. Never throws: a join must not fail on it.
+   * Writes a joining member's default mention row, unless one is there
+   * already. Never throws: a join must not fail on it.
    */
   public async subscribe(projectId: number, memberId: string): Promise<void> {
     const key = this.subscriptions.key(
@@ -127,7 +139,7 @@ export class MentionEvents {
         key,
         event: MentionEvents.EVENT,
         memberId,
-        channels: ["inapp"],
+        channels: [...MentionEvents.DEFAULT_CHANNELS],
         notMine: false,
         notMembers: false,
         createdBy: memberId,
