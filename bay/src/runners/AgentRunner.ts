@@ -130,6 +130,7 @@ export class AgentRunner {
   public copilotHome = (home: string) => join(home, ".copilot");
   public killGraceMillis = ProcessRunner.KILL_GRACE_MILLIS;
   public finishGraceMillis = AgentRunner.FINISH_GRACE_MILLIS;
+  public settleMillis = InputCloser.SETTLE_MILLIS;
   public chatIdleMillis = AcpClient.CHAT_IDLE_MILLIS;
 
   public async run(job: RunJob): Promise<RunOutcome> {
@@ -360,12 +361,15 @@ export class AgentRunner {
               },
             },
         isChat,
+        this.settleMillis,
       );
       if (isChat) {
         input.onSend = () => {
           clearTimeout(chatTimer);
           guard?.resume();
         };
+      } else {
+        input.onSend = () => closer?.sent();
       }
     }
 
@@ -451,6 +455,7 @@ export class AgentRunner {
         job.signal.removeEventListener("abort", onAbort);
         guard?.end();
         clearTimeout(chatTimer);
+        closer?.end();
         clearTimeout(finishTimer);
         input.close();
       });

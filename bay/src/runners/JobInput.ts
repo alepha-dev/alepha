@@ -14,7 +14,8 @@ export { IdleError, JobInputNone };
  * A running agent job's stdin: what lets a member poke it. Claude Code
  * reads user messages as stream-json lines, the prompt first; an ACP agent
  * takes one more `session/prompt`. A job nobody pokes still ends as with
- * `-p`: its input closes once a turn ended with no background task left.
+ * `-p`: its input closes once a turn ended with no background task left, or
+ * shortly after its last background task when no turn follows.
  */
 export class JobInput {
   public static readonly MAX_JOB_MESSAGE = 32 * 1024;
@@ -76,8 +77,19 @@ export interface TurnListener {
  *
  * An empty turn (#Q5957) ends nothing by itself: a resumed job opens on one,
  * before its real turn.
+ *
+ * Nor does the last background task (#Q6055): Claude Code reports the empty
+ * list, then starts the turn that reads the task's result a moment later. The
+ * end is held {@link SETTLE_MILLIS} for that turn, and given up when it starts.
  */
 export class InputCloser {
+  /**
+   * How long the turn after the last background task has to start. The CLI
+   * takes about 50 ms; the rest is for a loaded host.
+   */
+  public static readonly SETTLE_MILLIS = 5_000;
+
+  protected settling?: ReturnType<typeof setTimeout>;
   protected tasks = 0;
   /** A turn is running: something started since the last `result`. */
   protected running = false;
@@ -86,10 +98,38 @@ export class InputCloser {
 
   protected readonly listener: TurnListener;
   protected readonly chat: boolean;
+  protected readonly settleMillis: number;
 
-  constructor(listener: TurnListener, chat = false) {
+  constructor(
+    listener: TurnListener,
+    chat = false,
+    settleMillis = InputCloser.SETTLE_MILLIS,
+  ) {
     this.listener = listener;
     this.chat = chat;
+    this.settleMillis = settleMillis;
+  }
+
+  /** The process is gone: a held end is no longer reported. */
+  public end(): void {
+    clearTimeout(this.settling);
+    this.settling = undefined;
+  }
+
+  /**
+   * A message was written to the agent: a held end waits anew, for the turn
+   * that message starts.
+   */
+  public sent(): void {
+    if (this.settling) this.settle();
+  }
+
+  protected settle(): void {
+    clearTimeout(this.settling);
+    this.settling = setTimeout(() => {
+      this.settling = undefined;
+      this.listener.onTurnEnd();
+    }, this.settleMillis);
   }
 
   public line(raw: string): void {
@@ -101,16 +141,17 @@ export class InputCloser {
       event.subtype === "background_tasks_changed"
     ) {
       this.tasks = Array.isArray(event.tasks) ? event.tasks.length : 0;
-      if (this.tasks === 0 && this.idle && !this.running) {
-        this.listener.onTurnEnd();
-      }
+      this.end();
+      if (this.tasks === 0 && this.idle && !this.running) this.settle();
     } else if (
       event.type === "user" ||
       (event.type === "system" && event.subtype === "init")
     ) {
+      this.end();
       this.running = true;
       this.listener.onTurnStart();
     } else if (event.type === "result") {
+      this.end();
       this.running = false;
       if (this.chat || !ClaudeResult.isEmptyTurn(event)) this.idle = true;
       if (this.tasks === 0 && this.idle) this.listener.onTurnEnd();

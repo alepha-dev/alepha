@@ -778,21 +778,83 @@ describe("the ACP client", () => {
 });
 
 describe("Claude's input", () => {
-  it("closes once a turn ended with no background task left", () => {
-    let finished = 0;
-    const closer = new InputCloser({
-      onTurnEnd: () => finished++,
-      onTurnStart: () => {},
-    });
-    closer.line(
-      '{"type":"system","subtype":"background_tasks_changed","tasks":[{}]}',
+  const TASKS = (count: number) => ({
+    type: "system",
+    subtype: "background_tasks_changed",
+    tasks: Array.from({ length: count }, () => ({})),
+  });
+
+  const closing = (settleMillis: number) => {
+    const calls: string[] = [];
+    const closer = new InputCloser(
+      {
+        onTurnEnd: () => calls.push("end"),
+        onTurnStart: () => calls.push("start"),
+      },
+      false,
+      settleMillis,
     );
-    closer.line('{"type":"result"}');
-    expect(finished).toBe(0);
-    closer.line(
-      '{"type":"system","subtype":"background_tasks_changed","tasks":[]}',
-    );
-    expect(finished).toBe(1);
+    const feed = (...events: Array<Record<string, unknown>>) => {
+      for (const event of events) closer.line(JSON.stringify(event));
+    };
+    return { calls, closer, feed };
+  };
+
+  it("closes at once when a turn ends with no background task left", () => {
+    const { calls, feed } = closing(60_000);
+    feed(TASKS(1), TASKS(0), DONE);
+    expect(calls).toEqual(["end"]);
+  });
+
+  it("closes shortly after the last background task when no turn follows (#Q6055)", async () => {
+    const { calls, feed } = closing(20);
+    feed(TASKS(1), DONE, TASKS(0));
+    expect(calls).toEqual([]);
+    await Bun.sleep(100);
+    expect(calls).toEqual(["end"]);
+  });
+
+  it("stays open for the turn that reads the last background task's result (#Q6055)", async () => {
+    // The order job 8991b837 wrote.
+    const { calls, feed } = closing(20);
+    feed(INIT, TASKS(1), DONE);
+    feed(TASKS(0), INIT);
+    await Bun.sleep(100);
+    expect(calls).toEqual(["start", "start"]);
+    feed(TASKS(1), DONE);
+    await Bun.sleep(100);
+    expect(calls).toEqual(["start", "start"]);
+    feed(TASKS(0), INIT, DONE);
+    expect(calls).toEqual(["start", "start", "start", "end"]);
+    await Bun.sleep(100);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("gives a message sent during the wait the time its turn takes to start (#Q6055)", async () => {
+    const { calls, closer, feed } = closing(300);
+    feed(TASKS(1), DONE, TASKS(0));
+    await Bun.sleep(200);
+    closer.sent();
+    await Bun.sleep(200);
+    expect(calls).toEqual([]);
+    feed(INIT);
+    await Bun.sleep(400);
+    expect(calls).toEqual(["start"]);
+    // Nothing held: a message sent mid-turn starts no wait.
+    closer.sent();
+    await Bun.sleep(400);
+    expect(calls).toEqual(["start"]);
+  });
+
+  it("reports no held end once the process is gone, or once a new task runs", async () => {
+    const gone = closing(20);
+    gone.feed(TASKS(1), DONE, TASKS(0));
+    gone.closer.end();
+    const again = closing(20);
+    again.feed(TASKS(1), DONE, TASKS(0), TASKS(1));
+    await Bun.sleep(100);
+    expect(gone.calls).toEqual([]);
+    expect(again.calls).toEqual([]);
   });
 
   const replay = (events: Array<Record<string, unknown>>) => {

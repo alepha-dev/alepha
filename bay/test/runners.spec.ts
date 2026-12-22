@@ -362,6 +362,67 @@ echo '{"type":"result","is_error":false,"num_turns":3,"result":"all done"}'`,
     }
   });
 
+  it("keeps the input open while the turn after the last background task works, and ends the job after it (#Q6055)", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    const tasks = (list: string) =>
+      `echo '{"type":"system","subtype":"background_tasks_changed","tasks":[${list}]}'`;
+    try {
+      await scripted(
+        ctx.dir,
+        `echo '{"type":"system","subtype":"init"}'
+${tasks("{}")}
+echo '{"type":"result","is_error":false,"num_turns":1,"result":"waiting"}'
+${tasks("")}
+echo '{"type":"system","subtype":"init"}'
+read -r poke || { echo '{"type":"result","is_error":false,"num_turns":1,"result":"input closed"}'; exit 0; }
+echo '{"type":"result","is_error":false,"num_turns":3,"result":"read the poke"}'
+read -r more || exit 0`,
+      );
+      ctx.alepha.inject(AgentRunner).settleMillis = 300;
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      ctx.send(JOB, "job-run");
+      await ctx.until(
+        () => ctx.logOf(JOB, "stdout").split("init").length > 2,
+        20_000,
+      );
+      // Well past the wait: only the turn that started keeps it open.
+      await Bun.sleep(1_000);
+      ctx.send(MESSAGE, "job-message", {
+        jobCommandId: JOB,
+        message: "still there?",
+      });
+      await ctx.until(() => ctx.ack(JOB), 20_000);
+      expect(ctx.ack(MESSAGE)!.status).toBe("done");
+      expect(ctx.ack(JOB)!.status).toBe("done");
+      expect(ctx.results[JOB].result).toBe("read the poke");
+    } finally {
+      await ctx.cleanup();
+    }
+  }, 60_000);
+
+  it("ends a job whose last background task no turn follows (#Q6055)", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    try {
+      await scripted(
+        ctx.dir,
+        `echo '{"type":"system","subtype":"init"}'
+echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{}]}'
+echo '{"type":"result","is_error":false,"num_turns":1,"result":"all done"}'
+echo '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+read -r more || exit 0`,
+      );
+      ctx.alepha.inject(AgentRunner).settleMillis = 300;
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB), 20_000);
+      expect(ctx.ack(JOB)!.status).toBe("done");
+      expect(ctx.results[JOB].result).toBe("all done");
+    } finally {
+      await ctx.cleanup();
+    }
+  }, 60_000);
+
   it("fails a job it stopped after a turn that said nothing (#Q5957)", async () => {
     const ctx = await setup({ [JOB]: agent() });
     try {
