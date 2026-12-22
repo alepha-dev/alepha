@@ -11,9 +11,9 @@ import {
   sql,
 } from "../core/index.ts";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
-} from "../core/providers/drivers/NodeSqliteProvider.ts";
+} from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * SQL Injection Security Tests
@@ -457,7 +457,7 @@ describe("SQL Injection Security Tests", () => {
       it("should prevent SQL injection in eq operator", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -492,7 +492,7 @@ describe("SQL Injection Security Tests", () => {
       it("should prevent SQL injection in contains operator (SQLite)", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -527,7 +527,7 @@ describe("SQL Injection Security Tests", () => {
       it("should prevent SQL injection in inArray operator", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -564,7 +564,7 @@ describe("SQL Injection Security Tests", () => {
       it("should safely handle parameterized queries", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({

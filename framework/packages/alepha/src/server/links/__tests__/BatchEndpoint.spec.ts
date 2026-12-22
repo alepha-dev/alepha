@@ -1,5 +1,5 @@
 import { Alepha, AlephaError, z } from "alepha";
-import { DatabaseProvider, NodeSqliteProvider } from "alepha/orm";
+import { DatabaseProvider, BunSqliteProvider } from "alepha/orm";
 import {
   $action,
   BadRequestError,
@@ -503,7 +503,7 @@ describe("POST /api/_batch Server-Timing", () => {
     const alepha = Alepha.create({
       env: { DATABASE_URL: ":memory:", LOG_LEVEL: "error" },
     })
-      .with({ provide: DatabaseProvider, use: NodeSqliteProvider })
+      .with({ provide: DatabaseProvider, use: BunSqliteProvider })
       .with(App)
       .with(ServerLinksProvider);
     await alepha.start();

@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { Alepha } from "./Alepha.ts";

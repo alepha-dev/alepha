@@ -22,7 +22,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -112,7 +112,7 @@ const setup = async () => {
       permissions: {},
     },
   });
-  const url = `${alepha.inject(NodeHttpServerProvider).hostname}/api/github/webhook`;
+  const url = `${alepha.inject(ServerProvider).hostname}/api/github/webhook`;
   const signer = alepha.inject(GitHubWebhookSignature);
   const pushes = alepha.inject(ForgePushWebhookService);
   let n = 0;

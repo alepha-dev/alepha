@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, gzipSync } from "node:zlib";
 
-import { Miniflare } from "miniflare";
-import { build } from "vite";
 import { describe, it } from "vitest";
 import { WebSocketServer } from "ws";
+
+import { Miniflare } from "../../../testing/bun-setup.ts";
+import { build } from "../../../testing/bun-worker-build.ts";
 
 /**
  * `$proxy({ websocket: true })` on workerd (#Q3351): the upgrade is a routed

@@ -1,6 +1,6 @@
 import { Alepha, z } from "alepha";
 import { $secure, AlephaSecurity, JwtProvider } from "alepha/security";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 import WebSocket from "ws";
 
@@ -279,7 +279,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-reject`);
 
@@ -319,7 +319,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-accept`, {
       headers: { authorization: `Bearer ${token}` },
@@ -360,7 +360,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/secure-role`, {
       headers: { authorization: `Bearer ${token}` },
@@ -393,7 +393,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
     await alepha.start();
 
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const ws = new WebSocket(`${hostname}/ws/anon-ok`);
 
@@ -430,7 +430,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
 
     const ws1 = new WebSocket(`${hostname}/ws/max-conns`, {
@@ -487,7 +487,7 @@ describe("NodeWebSocketServerProvider auth + rooms", () => {
       header: { typ: jwt.accessTokenTyp },
     });
     const hostname = alepha
-      .inject(NodeHttpServerProvider)
+      .inject(ServerProvider)
       .hostname.replace("http://", "ws://");
     const open = (path: string) =>
       new WebSocket(`${hostname}${path}`, {

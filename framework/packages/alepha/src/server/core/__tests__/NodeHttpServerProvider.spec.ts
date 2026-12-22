@@ -2,9 +2,9 @@ import { Alepha } from "alepha";
 import { afterEach, describe, it } from "vitest";
 
 import { $route } from "../index.ts";
-import { NodeHttpServerProvider } from "../providers/NodeHttpServerProvider.ts";
+import { ServerProvider } from "../providers/ServerProvider.ts";
 
-describe("NodeHttpServerProvider", () => {
+describe("ServerProvider", () => {
   describe("PORT alias", () => {
     /**
      * Every case pins SERVER_PORT and PORT explicitly, `undefined` included:
@@ -15,7 +15,7 @@ describe("NodeHttpServerProvider", () => {
      */
     const hostname = (env: { SERVER_PORT?: number; PORT?: number }) =>
       Alepha.create({ env: { NODE_ENV: "development", ...env } }).inject(
-        NodeHttpServerProvider,
+        ServerProvider,
       ).hostname;
 
     it("reads PORT when SERVER_PORT is not set", ({ expect }) => {
@@ -40,10 +40,10 @@ describe("NodeHttpServerProvider", () => {
       const alepha = Alepha.create({
         env: { NODE_ENV: "development", SERVER_PORT: undefined, PORT: 0 },
       });
-      alepha.with(NodeHttpServerProvider);
+      alepha.with(ServerProvider);
 
       await alepha.start();
-      const server = alepha.inject(NodeHttpServerProvider);
+      const server = alepha.inject(ServerProvider);
 
       try {
         // PORT 0 asks the OS for a free one: had the alias been ignored, the
@@ -60,7 +60,7 @@ describe("NodeHttpServerProvider", () => {
 
   describe("graceful shutdown", () => {
     let alepha: Alepha;
-    let server: NodeHttpServerProvider;
+    let server: ServerProvider;
 
     afterEach(async () => {
       await alepha?.stop().catch(() => {});
@@ -98,9 +98,9 @@ describe("NodeHttpServerProvider", () => {
       }
 
       alepha = Alepha.create({ env: { SERVER_PORT: 0, ...env } }).with(App);
-      alepha.with(NodeHttpServerProvider);
+      alepha.with(ServerProvider);
       await alepha.start();
-      server = alepha.inject(NodeHttpServerProvider);
+      server = alepha.inject(ServerProvider);
 
       // `connection: close`: an idle keep-alive socket would hold a
       // graceful stop until the client let go of it.
@@ -162,10 +162,10 @@ describe("NodeHttpServerProvider", () => {
       alepha = Alepha.create({
         env: { NODE_ENV: "development", SERVER_PORT: 0 },
       });
-      alepha.with(NodeHttpServerProvider);
+      alepha.with(ServerProvider);
 
       await alepha.start();
-      server = alepha.inject(NodeHttpServerProvider);
+      server = alepha.inject(ServerProvider);
 
       // Make multiple requests
       await fetch(`${server.hostname}/`);
@@ -185,10 +185,10 @@ describe("NodeHttpServerProvider", () => {
           APP_SECRET: "test-secret",
         },
       });
-      alepha.with(NodeHttpServerProvider);
+      alepha.with(ServerProvider);
 
       await alepha.start();
-      server = alepha.inject(NodeHttpServerProvider);
+      server = alepha.inject(ServerProvider);
       server.options.shutdownTimeout = 500;
 
       // Establish a connection to keep server busy

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { $entity, DatabaseProvider, Repository, db } from "../core/index.ts";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
-} from "../core/providers/drivers/NodeSqliteProvider.ts";
+} from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * A driver that binds at most ten values per statement: Cloudflare D1's
@@ -14,7 +14,7 @@ import {
  * arithmetic and that a batched insert still answers every row in order;
  * the driver's own refusal is classified in `orm-errors.spec.ts`.
  */
-class TinyCeilingProvider extends NodeSqliteProvider {
+class TinyCeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 10;
 }
 

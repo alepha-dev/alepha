@@ -12,7 +12,7 @@ import type { Machine } from "@lore/core/schemas";
 import { createTestMachine, setTestRunners } from "@lore/core/testing/machines";
 import { RuntimeViolationRecorder } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import {
@@ -84,7 +84,7 @@ describe("Lore CI query budget on git-receive-pack (#Q5677)", () => {
     const orchestrator = ctx.alepha.inject(CiOrchestratorService);
     const forge = ctx.alepha.inject(LoreCodeForgeProvider);
     const projectRepos = ctx.alepha.inject(ProjectRepositoryService);
-    const baseUrl = ctx.alepha.inject(NodeHttpServerProvider).hostname;
+    const baseUrl = ctx.alepha.inject(ServerProvider).hostname;
 
     const repoInfo = await forge.getProjectRepository(
       ctx.projectId,

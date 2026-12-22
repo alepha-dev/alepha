@@ -1108,6 +1108,16 @@ export class HttpClient {
     const stack = new Error().stack;
 
     try {
+      if (typeof request.body === "string") {
+        const headers = new Headers(request.headers as HeadersInit);
+        if (!headers.has("content-type")) {
+          headers.set("content-type", "text/plain;charset=UTF-8");
+          request = {
+            ...request,
+            headers: Object.fromEntries(headers),
+          } as typeof request;
+        }
+      }
       return await this.transport(url, request);
     } finally {
       const durationMs = this.runtimeRules.now() - startedAt;

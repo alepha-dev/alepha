@@ -3,7 +3,7 @@ import { type DateTime, DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   PostgresProvider,
 } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
@@ -30,7 +30,7 @@ describe("$job cron lifecycle", () => {
       connectEntered = resolve;
     });
 
-    class SlowSqliteProvider extends NodeSqliteProvider {
+    class SlowSqliteProvider extends BunSqliteProvider {
       public override async connect(): Promise<void> {
         connectEntered();
         await connectGate;
@@ -107,7 +107,7 @@ describe("$job cron lifecycle", () => {
 
     const events: string[] = [];
 
-    class TrackingSqliteProvider extends NodeSqliteProvider {
+    class TrackingSqliteProvider extends BunSqliteProvider {
       protected readonly onStop = $hook({
         on: "stop",
         priority: "last",
@@ -334,7 +334,7 @@ describe("$job cron lifecycle", () => {
     })
       .with({
         provide: DatabaseProvider,
-        use: NodeSqliteProvider,
+        use: BunSqliteProvider,
       })
       .with(AlephaApiJobs);
 

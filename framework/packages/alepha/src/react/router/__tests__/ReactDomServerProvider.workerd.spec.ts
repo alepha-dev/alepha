@@ -2,9 +2,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Miniflare } from "miniflare";
-import { build } from "vite";
 import { describe, it } from "vitest";
+
+import { Miniflare } from "../../../testing/bun-setup.ts";
+import { build } from "../../../testing/bun-worker-build.ts";
 
 /**
  * The renderer's first load across requests, on workerd (#Q3792).

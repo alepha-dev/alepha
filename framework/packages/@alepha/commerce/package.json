@@ -162,9 +162,7 @@
     "alepha": "0.37.0",
     "react": "^19.3.1",
     "tsdown": "^0.23.11",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "alepha": "^0.37.0",

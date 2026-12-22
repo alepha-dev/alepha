@@ -1,14 +1,9 @@
-import { $inject, z } from "alepha";
+import { fileURLToPath } from "node:url";
+
+import { z } from "alepha";
 import { $command } from "alepha/command";
 
-import type { BuildRuntimeDeclaration } from "../atoms/buildOptions.ts";
-import { BuildPipeline } from "../services/BuildPipeline.ts";
-import { BuildSlices } from "../services/BuildSlices.ts";
-
 export class BuildCommand {
-  protected readonly pipeline = $inject(BuildPipeline);
-  protected readonly slices = $inject(BuildSlices);
-
   public readonly build = $command({
     name: "build",
     mode: "production",
@@ -50,25 +45,14 @@ export class BuildCommand {
         .optional(),
     }),
     handler: async ({ flags, run, root }) => {
-      await this.pipeline.build({
-        root,
-        run,
-        // The flag is a comma-separated list so one flag carries the order.
-        // It replaces the declaration outright rather than merging with it:
-        // a caller that names a set means that set, and a union would make
-        // `--runtime workerd` silently also build whatever the config asked
-        // for.
-        runtime: this.slices.parseFlag(flags.runtime) as
-          | BuildRuntimeDeclaration
-          | undefined,
-        stats: flags.stats,
-        inspect: flags.inspect,
-        prebuilt: flags.prebuilt,
-        ifStale: flags.ifStale,
-        // Whatever runs after the build in this process (a platform deploy)
-        // reads the resolved runtime from the atom.
-        persist: true,
-      });
+      const script = fileURLToPath(
+        new URL("../../bun/build.ts", import.meta.url),
+      );
+      for (const runtime of (flags.runtime ?? "bun").split(",")) {
+        await run(`bun ${script} ${root} ${root}/dist --runtime ${runtime}`, {
+          root,
+        });
+      }
     },
   });
 }

@@ -7,7 +7,7 @@ import {
   $route,
   AlephaServer,
   BunHttpServerProvider,
-  NodeHttpServerProvider,
+  ServerProvider,
   ServerHealthProvider,
 } from "alepha/server";
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ describe("AlephaServerLinksClient", () => {
     // port. It is exactly what `AlephaServer` registers for itself in
     // serverless mode. What must never appear is a provider that binds a
     // socket, so assert on those rather than on `ServerProvider`.
-    expect(alepha.has(NodeHttpServerProvider)).toBe(false);
+    expect(alepha.has(ServerProvider)).toBe(false);
     expect(alepha.has(BunHttpServerProvider)).toBe(false);
   });
 

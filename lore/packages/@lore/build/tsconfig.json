@@ -1,7 +1,7 @@
 {
   "extends": "alepha/tsconfig.base",
   "compilerOptions": {
-    "types": ["bun"]
+    "types": ["bun", "bun-types/vitest"]
   },
   "include": ["src", "test", "vitest.config.ts"]
 }

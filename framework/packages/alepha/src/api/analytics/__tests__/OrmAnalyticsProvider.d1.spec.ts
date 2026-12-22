@@ -2,7 +2,7 @@ import { Alepha, z } from "alepha";
 import {
   $entity,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   Repository,
   db,
   nodeSqliteOptions,
@@ -21,7 +21,7 @@ import { OrmAnalyticsProvider } from "../providers/OrmAnalyticsProvider.ts";
  * on D1 for a week (#Q2404): `sigil_vitals` forwarded its backlog through
  * one multi-row upsert and was refused on every run.
  */
-class D1CeilingProvider extends NodeSqliteProvider {
+class D1CeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 100;
 
   protected override initDrizzle(): void {

@@ -14,7 +14,7 @@ import {
 } from "@lore/core/testing/machines";
 import { ApiKeyService } from "alepha/api/keys";
 import { $repository } from "alepha/orm";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import {
@@ -203,7 +203,7 @@ describe("CI run keys and tags-only git tokens", () => {
     const { row, spec } = await pushRun(w, "refs/heads/main", sha);
     await ack(w, row.id, "running");
 
-    const base = new URL(w.alepha.inject(NodeHttpServerProvider).hostname);
+    const base = new URL(w.alepha.inject(ServerProvider).hostname);
     base.username = "x-lore-token";
     base.password = spec.github.token;
     base.pathname = `/${w.projectSlug}.git`;

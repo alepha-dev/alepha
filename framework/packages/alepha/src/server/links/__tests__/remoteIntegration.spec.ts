@@ -10,7 +10,6 @@ import {
   $route,
   $sse,
   BunHttpServerProvider,
-  NodeHttpServerProvider,
   ServerProvider,
 } from "alepha/server";
 import { describe, expect, it } from "vitest";
@@ -113,7 +112,7 @@ describe("$client against a remote Alepha app", () => {
     expect(alepha.primitives($route)).toHaveLength(0);
     expect(alepha.primitives($action)).toHaveLength(0);
     expect(alepha.inject(LinkProvider).getServerLinks()).toHaveLength(0);
-    expect(alepha.has(NodeHttpServerProvider)).toBe(false);
+    expect(alepha.has(ServerProvider)).toBe(false);
     expect(alepha.has(BunHttpServerProvider)).toBe(false);
   });
 

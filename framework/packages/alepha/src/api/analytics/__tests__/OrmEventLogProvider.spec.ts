@@ -2,7 +2,7 @@ import { Alepha, z } from "alepha";
 import {
   AlephaOrmTestPostgres,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
 } from "alepha/orm";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ import { eventLogConformance } from "./eventLogConformance.ts";
 /**
  * SQLite refusing a statement that binds more than 100 values, as D1 does.
  */
-class D1CeilingProvider extends NodeSqliteProvider {
+class D1CeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 100;
 
   protected override initDrizzle(): void {
@@ -34,7 +34,7 @@ class D1CeilingProvider extends NodeSqliteProvider {
 }
 
 const sqlite =
-  (driver: typeof NodeSqliteProvider) => async (logs: AnalyticsEventLog[]) => {
+  (driver: typeof BunSqliteProvider) => async (logs: AnalyticsEventLog[]) => {
     const alepha = Alepha.create().with({
       provide: DatabaseProvider,
       use: driver,
@@ -49,7 +49,7 @@ const sqlite =
     return provider;
   };
 
-eventLogConformance("orm (sqlite)", sqlite(NodeSqliteProvider));
+eventLogConformance("orm (sqlite)", sqlite(BunSqliteProvider));
 
 eventLogConformance("orm (d1)", sqlite(D1CeilingProvider));
 

@@ -17,7 +17,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
@@ -108,7 +108,7 @@ describe("JobTools.job_get bounded log pagination (#Q5535)", () => {
       createdBy: user.id,
     });
     const service = alepha.inject(HostJobService);
-    const server = alepha.inject(NodeHttpServerProvider);
+    const server = alepha.inject(ServerProvider);
     const baseUrl = server.hostname;
 
     const callJobGet = async (args: Record<string, unknown>) => {

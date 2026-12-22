@@ -1,5 +1,5 @@
 import { $atom, z } from "alepha";
-import type { OxfmtConfig } from "oxfmt";
+type OxfmtConfig = Record<string, any>;
 
 /**
  * Overrides merged over Alepha's base oxfmt configuration.

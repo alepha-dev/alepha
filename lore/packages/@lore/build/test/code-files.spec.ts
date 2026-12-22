@@ -1,5 +1,5 @@
 import { ApiKeyController } from "alepha/api/keys";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { CodeBrowserController, CodeCommitIndex } from "../src/api/index.ts";
@@ -182,7 +182,7 @@ describe("code browser: files", () => {
     const key = await ctx.alepha
       .inject(ApiKeyController)
       .createApiKey.fetch({ body: { name: "raw" } }, as());
-    const base = ctx.alepha.inject(NodeHttpServerProvider).hostname;
+    const base = ctx.alepha.inject(ServerProvider).hostname;
     const response = await fetch(
       `${base}/api/projects/${ctx.projectId}/code/raw/main/site/index.html`,
       { headers: { authorization: `Bearer ${key.data.token}` } },

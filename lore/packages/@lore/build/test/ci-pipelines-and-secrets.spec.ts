@@ -1,5 +1,5 @@
 import { CredentialSealService, JobKeyService } from "@lore/core/api";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import {
@@ -330,7 +330,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
       },
       {},
     );
-    const base = ctx.alepha.inject(NodeHttpServerProvider).hostname;
+    const base = ctx.alepha.inject(ServerProvider).hostname;
     const secretRes = await fetch(
       `${base}/api/projects/${ctx.projectId}/ci/secrets`,
       { headers: { authorization: `Bearer ${token}` } },

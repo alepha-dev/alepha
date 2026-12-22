@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, test } from "vitest";
 import WebSocket from "ws";
 
@@ -85,7 +85,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/lifecycle?roomId=lobby`);
@@ -130,7 +130,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/default-room`);
@@ -169,7 +169,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/multi-room?roomIds=a,b,c`);
@@ -201,7 +201,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
       const roomManager = alepha.inject(RoomManager);
 
@@ -253,7 +253,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/context?roomId=lobby`);
@@ -294,7 +294,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/validate?roomId=test`);
@@ -337,7 +337,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws = new WebSocket(`${hostname}/ws/nonjson?roomId=test`);
@@ -378,7 +378,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/broadcast-all?roomId=a`);
@@ -426,7 +426,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const wsA = new WebSocket(`${hostname}/ws/room-target?roomId=room-a`);
@@ -473,7 +473,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/multi-room-emit?roomId=room-1`);
@@ -529,7 +529,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/except-conn?roomId=room`);
@@ -584,7 +584,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/conn-target?roomId=room`);
@@ -647,7 +647,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/reply-broadcast?roomId=room`);
@@ -697,7 +697,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/reply-except?roomId=room`);
@@ -750,7 +750,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const wsA = new WebSocket(`${hostname}/ws/reply-room?roomId=room-a`);
@@ -808,7 +808,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
       const provider = alepha.inject(NodeWebSocketServerProvider);
 
@@ -853,7 +853,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
       const provider = alepha.inject(NodeWebSocketServerProvider);
 
@@ -894,7 +894,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
       const provider = alepha.inject(NodeWebSocketServerProvider);
 
@@ -936,7 +936,7 @@ describe("WebSocket integration", () => {
       await alepha.start();
 
       const hostname = alepha
-        .inject(NodeHttpServerProvider)
+        .inject(ServerProvider)
         .hostname.replace("http://", "ws://");
 
       const ws1 = new WebSocket(`${hostname}/ws/shutdown?roomId=room`);

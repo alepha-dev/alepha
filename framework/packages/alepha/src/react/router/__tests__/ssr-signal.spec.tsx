@@ -5,11 +5,7 @@ import {
   ReactDomServerProvider,
   ReactPageCacheProvider,
 } from "alepha/react/router";
-import {
-  NodeHttpServerProvider,
-  type NodeRequestEvent,
-  ServerProvider,
-} from "alepha/server";
+import { ServerProvider, type NodeRequestEvent } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { reactServerOptions } from "../providers/ReactServerProvider.ts";
@@ -24,7 +20,7 @@ describe("SSR signal", () => {
    * Hands the test each request's disconnect controller, so it can play a
    * visitor leaving at an exact moment.
    */
-  class TestServer extends NodeHttpServerProvider {
+  class TestServer extends ServerProvider {
     public static controllers: AbortController[] = [];
     protected override createNodeRequestSignal(
       res: NodeRequestEvent["res"],

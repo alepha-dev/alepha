@@ -1,7 +1,7 @@
 import { Alepha, z } from "alepha";
 import {
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
   AlephaOrmTestPostgres,
 } from "alepha/orm";
@@ -337,7 +337,7 @@ describe.each([
     boot: () => {
       const alepha = Alepha.create().with({
         provide: DatabaseProvider,
-        use: NodeSqliteProvider,
+        use: BunSqliteProvider,
       });
       alepha.store.mut(nodeSqliteOptions, (old) => ({
         ...old,
@@ -448,7 +448,7 @@ describe.each([
 });
 
 describe("OrmAnalyticsProvider upsert ordering and returning (#Q5611)", () => {
-  class RecordingSqliteProvider extends NodeSqliteProvider {
+  class RecordingSqliteProvider extends BunSqliteProvider {
     public readonly preparedSql: string[] = [];
 
     protected override initDrizzle(): void {
@@ -591,7 +591,7 @@ analyticsConformance("orm", async (datasets) => {
 analyticsConformance("orm (sqlite)", async (datasets) => {
   const alepha = Alepha.create().with({
     provide: DatabaseProvider,
-    use: NodeSqliteProvider,
+    use: BunSqliteProvider,
   });
   alepha.store.mut(nodeSqliteOptions, (old) => ({
     ...old,

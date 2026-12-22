@@ -32,7 +32,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -121,7 +121,7 @@ describe("a project on Lore, end to end (#Q5856)", () => {
   it("verifies, lands, assembles, deploys and releases with no manual wiring", async ({
     expect,
   }) => {
-    const base = alepha.inject(NodeHttpServerProvider).hostname;
+    const base = alepha.inject(ServerProvider).hostname;
     const rows = alepha.inject(FlowRows);
     const stack = alepha.inject(StackRows);
     const orchestrator = alepha.inject(CiOrchestratorService);

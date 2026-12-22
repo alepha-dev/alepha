@@ -26,7 +26,7 @@ import { gzip, type TarEntry, tar } from "../src/testing/index.ts";
  * ids it obtained are what the build reads. Uploading the packed config instead
  * is the implementation that looks right and produces a Worker whose
  * `DATABASE_URL` is absent - which `alepha/orm` answers by binding
- * `NodeSqliteProvider` and resolving `":memory:"`, saved from silence only by
+ * `BunSqliteProvider` and resolving `":memory:"`, saved from silence only by
  * `await import("node:sqlite")` failing on workerd. Loud, but by one step.
  *
  * ⚠️ **A replay is not checked here, and cannot be.** A retried or replayed

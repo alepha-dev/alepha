@@ -1,5 +1,3 @@
-/// <reference types="vite/client" />
-
 export * from "./Alepha.ts";
 export * from "./AlephaCore.ts";
 export * from "./constants/MIDDLEWARE_PERMISSIONS.ts";

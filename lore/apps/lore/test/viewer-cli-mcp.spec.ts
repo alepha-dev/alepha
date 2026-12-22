@@ -15,7 +15,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -45,7 +45,7 @@ const setup = async () => {
   const repos = alepha.inject(CoreTestEntities);
   await alepha.start();
 
-  const hostname = alepha.inject(NodeHttpServerProvider).hostname;
+  const hostname = alepha.inject(ServerProvider).hostname;
   const users = alepha.inject(UserService);
   const projects = alepha.inject(ProjectController);
   const rankApi = alepha.inject(OrganizationRankController);

@@ -2,9 +2,9 @@ import { Alepha } from "alepha";
 import { describe, expect, it } from "vitest";
 
 import { sql } from "../../../index.ts";
-import { NodeSqliteProvider } from "../NodeSqliteProvider.ts";
+import { BunSqliteProvider } from "../BunSqliteProvider.ts";
 
-describe("NodeSqliteProvider connect/close", () => {
+describe("BunSqliteProvider connect/close", () => {
   /**
    * `close()` must clear the cached `sqlite` handle and `drizzleDb`
    * instance derived from it, not just close the native connection:
@@ -24,7 +24,7 @@ describe("NodeSqliteProvider connect/close", () => {
     const alepha = Alepha.create({
       env: { DATABASE_URL: "sqlite://:memory:", DATABASE_SYNC: false },
     });
-    const provider = alepha.inject(NodeSqliteProvider);
+    const provider = alepha.inject(BunSqliteProvider);
 
     await provider.connect();
     await provider.close();

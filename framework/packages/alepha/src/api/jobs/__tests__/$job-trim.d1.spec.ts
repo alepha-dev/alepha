@@ -4,7 +4,7 @@ import { MemoryDestinationProvider } from "alepha/logger";
 import {
   $repository,
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
 } from "alepha/orm";
 import { describe, it } from "vitest";
@@ -21,7 +21,7 @@ import {
  * what Cloudflare D1 does (`too many SQL variables`). Counts the refusals, so
  * a spec can tell a trim that never tried from one that stayed under.
  */
-class D1CeilingProvider extends NodeSqliteProvider {
+class D1CeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 100;
 
   public refused = 0;

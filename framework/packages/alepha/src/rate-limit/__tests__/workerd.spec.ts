@@ -3,9 +3,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Miniflare } from "miniflare";
-import { build } from "vite";
 import { describe, it } from "vitest";
+
+import { Miniflare } from "../../testing/bun-setup.ts";
+import { build } from "../../testing/bun-worker-build.ts";
 
 describe("$rateLimit on workerd", () => {
   it("consumes and refunds through the Durable Object, which resolves the shared declaration", async ({

@@ -1,5 +1,5 @@
 import { $atom, z } from "alepha";
-import type { TestUserConfig } from "vitest/config";
+type TestUserConfig = Record<string, any>;
 
 /**
  * Vitest `test` options declared in `alepha.config.ts`.

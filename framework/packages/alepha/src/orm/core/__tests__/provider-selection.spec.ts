@@ -3,7 +3,7 @@ import {
   AlephaOrm,
   DatabaseProvider,
   DbUrlError,
-  NodeSqliteProvider,
+  BunSqliteProvider,
 } from "alepha/orm";
 import { describe, it } from "vitest";
 
@@ -35,11 +35,11 @@ describe("AlephaOrm: DATABASE_URL selects the provider", () => {
     expect(providerFor("hyperdrive://HYPERDRIVE")).toBeInstanceOf(
       CloudflareHyperdriveProvider,
     );
-    expect(providerFor("sqlite://:memory:")).toBeInstanceOf(NodeSqliteProvider);
+    expect(providerFor("sqlite://:memory:")).toBeInstanceOf(BunSqliteProvider);
   });
 
   it("selects SQLite when no URL is set", ({ expect }) => {
-    expect(providerFor(undefined)).toBeInstanceOf(NodeSqliteProvider);
+    expect(providerFor(undefined)).toBeInstanceOf(BunSqliteProvider);
   });
 
   it("refuses an unknown scheme at register time", ({ expect }) => {
@@ -76,7 +76,7 @@ describe("DATABASE_TEST_DIALECT=postgres", () => {
   }) => {
     expect(
       providerFor({ DATABASE_URL: "sqlite://./data/app.db" }),
-    ).toBeInstanceOf(NodeSqliteProvider);
+    ).toBeInstanceOf(BunSqliteProvider);
     expect(providerFor({ DATABASE_URL: "d1://DB" }).constructor.name).toBe(
       "CloudflareD1Provider",
     );
@@ -85,6 +85,6 @@ describe("DATABASE_TEST_DIALECT=postgres", () => {
   it("does nothing outside a test", ({ expect }) => {
     expect(
       providerFor({ NODE_ENV: "development", DATABASE_URL: ":memory:" }),
-    ).toBeInstanceOf(NodeSqliteProvider);
+    ).toBeInstanceOf(BunSqliteProvider);
   });
 });

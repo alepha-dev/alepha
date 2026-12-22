@@ -1,383 +1,73 @@
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
-import { $inject, Alepha, z } from "alepha";
+import { $inject, z } from "alepha";
 import { $command, CommandError } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
-import { testOptions } from "../atoms/testOptions.ts";
-import { viteOptions } from "../atoms/viteOptions.ts";
-import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
-import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
-
+/**
+ * `alepha test` on `bun test` (prototype of folio F1625). Server specs run in a
+ * plain Bun process; `*.browser.spec.*` run in a second one, with jsdom and the
+ * `browser` export condition, which is per process in Bun.
+ */
 export class TestCommand {
-  protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
-  protected readonly utils = $inject(AlephaCliUtils);
-  protected readonly scaffolder = $inject(ProjectScaffolder);
-
-  protected readonly configFileNames = [
-    "vitest.config.ts",
-    "vitest.config.mts",
-    "vitest.config.cts",
-    "vitest.config.js",
-    "vitest.config.mjs",
-    "vitest.config.cjs",
-    "vite.config.ts",
-    "vite.config.mts",
-    "vite.config.cts",
-    "vite.config.js",
-    "vite.config.mjs",
-    "vite.config.cjs",
-  ];
-
-  /**
-   * Find an existing `vitest.config.*` or `vite.config.*` in `root`, if any.
-   */
-  protected async findExistingConfig(
-    root: string,
-  ): Promise<string | undefined> {
-    for (const name of this.configFileNames) {
-      const candidate = this.fs.join(root, name);
-      if (await this.fs.exists(candidate)) {
-        return candidate;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Resolve the `--config` argument for Vitest.
-   *
-   * - Explicit `--config` / `-c` wins untouched.
-   * - A project that keeps its own `vitest.config.*` or `vite.config.*` and
-   *   declares neither `test` nor `vite.plugins` in `alepha.config.ts` lets
-   *   Vitest load that file directly.
-   * - Otherwise Alepha generates `node_modules/.alepha/vitest.config.mjs`
-   *   carrying Alepha's defaults (`root`, `globals: true`, tsconfig path
-   *   aliases, optional `@tailwindcss/vite`) merged with any existing
-   *   `vite.config.*` and with `alepha.config.ts`'s `vite.plugins` and `test`.
-   */
-  protected async resolveConfigArg(
-    root: string,
-    explicitConfig?: string,
-  ): Promise<string> {
-    if (explicitConfig) {
-      return `--config=${JSON.stringify(explicitConfig)}`;
-    }
-
-    const existingConfig = await this.findExistingConfig(root);
-    const hasTestOptions =
-      Object.keys(this.alepha.get(testOptions) ?? {}).length > 0;
-    const hasVitePlugins =
-      (this.alepha.get(viteOptions)?.plugins?.length ?? 0) > 0;
-
-    if (existingConfig && !hasTestOptions && !hasVitePlugins) {
-      return "";
-    }
-
-    const configPath = await this.writeVitestConfig(root, existingConfig);
-    return `--config=${JSON.stringify(configPath)}`;
-  }
-
-  /**
-   * Write the generated Vitest config under `node_modules/.alepha/`.
-   */
-  protected async writeVitestConfig(
-    root: string,
-    existingConfig?: string,
-  ): Promise<string> {
-    const viteEntry = createRequire(import.meta.url).resolve("vite");
-    const viteUrl = pathToFileURL(viteEntry).href;
-
-    const resolvedRoot = this.fs.resolve(root);
-    const alephaConfigPath = this.fs.join(resolvedRoot, "alepha.config.ts");
-    const hasAlephaConfig = await this.fs.exists(alephaConfigPath);
-
-    // Relative from `<root>/node_modules/.alepha/vitest.config.mjs`, so it
-    // works under both `bundle` and `native` config loaders on POSIX and
-    // Windows, whether `root` was relative or absolute.
-    const alephaConfigImport = hasAlephaConfig
-      ? `import alephaConfigExport from "../../alepha.config.ts";`
-      : `const alephaConfigExport = undefined;`;
-
-    const source = `import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(viteUrl)};
-${alephaConfigImport}
-
-const root = ${JSON.stringify(resolvedRoot)};
-const existingConfig = ${JSON.stringify(existingConfig ? this.fs.resolve(existingConfig) : null)};
-
-const createTsconfigPathsPlugin = () => ({
-  name: "alepha-tsconfig-paths",
-  async config(config) {
-    const base = config.root || root;
-    const tsconfigPath = join(base, "tsconfig.json");
-    let content;
-    try {
-      content = await readFile(tsconfigPath, "utf-8");
-    } catch {
-      return;
-    }
-    let tsconfig;
-    try {
-      tsconfig = JSON.parse(content);
-    } catch {
-      try {
-        tsconfig = JSON.parse(
-          content.replace(/\\/\\/.*$/gm, "").replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""),
-        );
-      } catch {
-        return;
-      }
-    }
-    const paths = tsconfig?.compilerOptions?.paths;
-    if (!paths || typeof paths !== "object") return;
-    const alias = {};
-    for (const [pattern, targets] of Object.entries(paths)) {
-      if (!Array.isArray(targets) || targets.length === 0) continue;
-      const target = targets[0];
-      const aliasKey = pattern.replace(/\\*$/, "");
-      const aliasPath = target.replace(/\\*$/, "").replace(/^\\.\\//, "");
-      const resolved = resolve(base, aliasPath);
-      alias[aliasKey] = aliasKey.endsWith("/") ? \`\${resolved}/\` : resolved;
-    }
-    if (Object.keys(alias).length === 0) return;
-    return { resolve: { alias } };
-  },
-});
-
-const hasTailwindPlugin = async (plugins) => {
-  if (!plugins) return false;
-  const resolved = await plugins;
-  if (!resolved) return false;
-  if (Array.isArray(resolved)) {
-    for (const item of resolved) {
-      if (await hasTailwindPlugin(item)) return true;
-    }
-    return false;
-  }
-  return (
-    typeof resolved === "object" &&
-    "name" in resolved &&
-    typeof resolved.name === "string" &&
-    resolved.name.startsWith("@tailwindcss/vite")
-  );
-};
-
-const loadTailwindPlugin = async () => {
-  try {
-    const resolved = createRequire(join(root, "package.json")).resolve(
-      "@tailwindcss/vite",
-    );
-    const mod = await import(pathToFileURL(resolved).href);
-    return mod.default;
-  } catch {
-    return undefined;
-  }
-};
-
-export default async (env) => {
-  let config = {
-    root,
-    plugins: [createTsconfigPathsPlugin()],
-    test: {
-      root,
-      globals: true,
-    },
-  };
-
-  if (existingConfig) {
-    const loaded = await loadConfigFromFile(env, existingConfig, root);
-    if (loaded?.config) {
-      config = mergeConfig(config, loaded.config);
-    }
-  }
-
-  const alephaConfig = alephaConfigExport?.[Symbol.for("alepha.cli.config")];
-  if (alephaConfig?.vite?.plugins?.length) {
-    config = mergeConfig(config, { plugins: alephaConfig.vite.plugins });
-  }
-  if (alephaConfig?.test) {
-    config = mergeConfig(config, { test: alephaConfig.test });
-  }
-
-  if (!(await hasTailwindPlugin(config.plugins))) {
-    const tailwindcss = await loadTailwindPlugin();
-    if (tailwindcss) {
-      config = mergeConfig(config, { plugins: [tailwindcss()] });
-    }
-  }
-
-  return config;
-};
-`;
-
-    return await this.utils.writeConfigFile("vitest.config.mjs", source, root);
-  }
-
-  /**
-   * `--project` for each name in a comma-separated list.
-   *
-   * A repeated flag is what Vitest itself takes, and a repeated flag is not
-   * what this CLI parses: an array-typed flag here expects a JSON value, which
-   * is no way to name two projects. So the list is one string on the way in
-   * and one flag per entry on the way out.
-   *
-   * The values reach the shell as literal arguments, so a glob is passed
-   * through rather than resolved against the working directory on the way.
-   * That matters because selecting a workspace whole is a glob: a workspace
-   * with browser specs owns both `<name>` and `<name>:jsdom`, and only
-   * `<name>*` picks up the pair.
-   */
-  protected projectArgs(project?: string): string {
-    if (!project) {
-      return "";
-    }
-
-    return project
-      .split(",")
-      .map((it) => it.trim())
-      .filter(Boolean)
-      .map((it) => `--project ${it}`)
-      .join(" ");
-  }
-
-  /**
-   * The vitest flags that turn a run into a pair of machine-readable reports,
-   * written where every Alepha project already ignores them: `coverage/` is
-   * vitest's own `reportsDirectory` and is gitignored by the templates.
-   *
-   * This is the convention half of `lore quality push`: the command
-   * finds these two files without being told where they are, which is the
-   * only reason it does not need a path argument.
-   *
-   * Every flag below is here because running vitest 4.1.10 said so, and the
-   * obvious shorter spelling is wrong in each case:
-   *
-   * - `--coverage.reporter=json-summary` REPLACES the config's reporter list.
-   *   Ask for the summary alone and the browsable HTML report silently stops
-   *   being written, so `html` is named again here. Repeated occurrences of
-   *   the flag accumulate, which is what makes naming both work.
-   * - `--reporter=json` REPLACES the default reporter. On its own it writes
-   *   the file and reduces the whole run's output to one line, so CI would
-   *   trade every readable failure for a report nobody reads on a green run.
-   * - `--outputFile.json=` is the keyed form. Bare `--outputFile=` names a
-   *   path with nothing saying which of the two reporters owns it.
-   */
-  protected reportArgs(): string {
-    return [
-      "--coverage",
-      "--coverage.reporter=html",
-      "--coverage.reporter=json-summary",
-      "--reporter=default",
-      "--reporter=json",
-      "--outputFile.json=coverage/test-results.json",
-    ].join(" ");
-  }
 
   public readonly test = $command({
     name: "test",
-    description:
-      "Run tests using Vitest. Pass a filter to run only matching specs, e.g. `alepha test user` or `alepha test test/auth.spec.ts`",
-    args: z
-      .text({
-        title: "filter",
-        description: "Only run spec files whose path matches this string",
-      })
-      .optional(),
+    description: "Run tests using bun test",
+    args: z.text({ title: "filter" }).optional(),
     flags: z.object({
-      config: z
-        .string()
-        .meta({ alias: "c" })
-        .describe("Path to Vitest config file")
-        .optional(),
-      coverage: z
-        .boolean()
-        .describe(
-          "Measure coverage and write coverage/coverage-summary.json and coverage/test-results.json",
-        )
-        .optional(),
-      shard: z
-        .string()
-        .regex(
-          /^[1-9]\d*\/[1-9]\d*$/,
-          "--shard takes <index>/<count>, e.g. 2/6",
-        )
-        .describe(
-          "Run one slice of the spec files, `<index>/<count>` (e.g. `2/6`): one leg of a CI matrix",
-        )
-        .optional(),
-      dialect: z
-        .enum(["sqlite", "postgres"])
-        .describe(
-          "Run the specs on this database. `postgres` moves every spec with no DATABASE_URL, or an in-memory SQLite one, onto the server POSTGRES_TEST_URL names, each in a schema of its own",
-        )
-        .optional(),
-      project: z
-        .string()
-        .meta({ alias: "p" })
-        .describe(
-          "Only run these Vitest projects, comma-separated. Accepts globs, e.g. `lore*`",
-        )
-        .optional(),
+      coverage: z.boolean().optional(),
+      shard: z.string().optional(),
+      dialect: z.enum(["sqlite", "postgres"]).optional(),
     }),
-    env: z.object({
-      VITEST_ARGS: z
-        .string()
-        .describe("Additional arguments to pass to Vitest. E.g., --coverage")
-        .default("")
-        .optional(),
-    }),
-    handler: async ({ run, root, flags, env, args }) => {
-      await this.scaffolder.ensureConfig(root, {
-        tsconfigJson: true,
-      });
-
-      // Quoted like the filter below: the command is one string, split on
-      // spaces on its way to the child.
-      const config = await this.resolveConfigArg(root, flags.config);
-
-      // The run's children inherit the environment, and the ORM reads the
-      // switch in each spec's container (#Q3473).
-      if (flags.dialect) {
-        if (flags.dialect === "postgres" && !process.env.POSTGRES_TEST_URL) {
-          throw new CommandError(
-            "alepha test --dialect postgres needs POSTGRES_TEST_URL, the Postgres server the specs run against (postgres://user:password@host:port/database).",
-          );
-        }
-        process.env.DATABASE_TEST_DIALECT = flags.dialect;
+    handler: async ({ run, root, flags, args }) => {
+      if (flags.dialect === "postgres" && !process.env.POSTGRES_TEST_URL) {
+        throw new CommandError("--dialect postgres needs POSTGRES_TEST_URL");
       }
-
-      // The positional arg is forwarded to Vitest as a filename filter:
-      // `alepha test user` runs only specs whose path matches "user".
-      const filter = args ? JSON.stringify(args) : "";
-
-      const reports = flags.coverage ? this.reportArgs() : "";
-
-      const projects = this.projectArgs(flags.project);
-
-      // Vitest splits the spec files by a hash of their path into equal
-      // COUNTS, not equal durations: fine for a suite of many files, and
-      // refused outright by vitest when the count exceeds the files.
-      const shard = flags.shard ? `--shard=${flags.shard}` : "";
-
-      // Vitest ships embedded in `alepha` (paired with vite): resolve and
-      // run it from alepha's own install, so the project never declares it.
-      const vitest = this.utils.resolveBin("vitest", "vitest");
-
-      // `VITEST_ARGS` stays last on the line. Nothing here is precedence in
-      // the API sense: this is one concatenated string, so the only thing
-      // that makes the escape hatch an escape hatch is that it is appended
-      // after the flags built above.
-      await run(
-        `node "${vitest}" run ${config} ${projects} ${shard} ${filter} ${reports} ${env.VITEST_ARGS}`
-          .replace(/\s+/g, " ")
-          .trim(),
-        { root },
+      if (flags.dialect) process.env.DATABASE_TEST_DIALECT = flags.dialect;
+      const files = await Array.fromAsync(
+        new Bun.Glob("**/*.spec.{ts,tsx}").scan({ cwd: root }),
+      );
+      const specs = files.filter(
+        (it) =>
+          !/(^|\/)(node_modules|dist|e2e)\//.test(it) &&
+          !/\.(bun|broker)\.spec\./.test(it) &&
+          (!args || it.includes(args)),
+      );
+      const setup = fileURLToPath(
+        new URL("../../../testing/vitest/setup.ts", import.meta.url),
+      );
+      const dom = specs.filter((it) => it.includes(".browser.spec."));
+      const node = specs.filter((it) => !dom.includes(it));
+      const more = [
+        flags.shard && `--shard=${flags.shard}`,
+        flags.coverage && "--coverage --coverage-reporter=lcov",
+      ];
+      await this.fs.mkdir(this.fs.join(root, "node_modules/.alepha"), {
+        recursive: true,
+      });
+      const go = async (name: string, list: string[], extra = "") => {
+        if (list.length === 0) return;
+        const file = `node_modules/.alepha/specs-${name}.txt`;
+        await this.fs.writeFile(this.fs.join(root, file), list.join("\n"));
+        await run(
+          [
+            "bun test --parallel --timeout 10000",
+            extra,
+            ...more,
+            `--files-from ${file}`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          { root },
+        );
+      };
+      await go("node", node);
+      await go(
+        "dom",
+        dom,
+        `--conditions browser --environment jsdom --preload ${setup}`,
       );
     },
   });

@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, test } from "vitest";
 import WebSocket from "ws";
 
@@ -20,9 +20,7 @@ function collect(ws: WebSocket): any[] {
 }
 
 async function wsHost(alepha: Alepha): Promise<string> {
-  return alepha
-    .inject(NodeHttpServerProvider)
-    .hostname.replace("http://", "ws://");
+  return alepha.inject(ServerProvider).hostname.replace("http://", "ws://");
 }
 
 describe("$room integration (Node)", () => {

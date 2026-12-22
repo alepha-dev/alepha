@@ -20,9 +20,9 @@ import {
   sql,
 } from "../core/index.ts";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
-} from "../core/providers/drivers/NodeSqliteProvider.ts";
+} from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * Database Error Tests
@@ -385,7 +385,7 @@ describe("Database Error Tests", () => {
       it("should throw DbConflictError on unique constraint violation", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -420,7 +420,7 @@ describe("Database Error Tests", () => {
       it("should throw DbForeignKeyError when deleting referenced entity", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -467,7 +467,7 @@ describe("Database Error Tests", () => {
       it("should have generic message for SQLite (no table name available)", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -512,7 +512,7 @@ describe("Database Error Tests", () => {
       it("should throw DbNotNullError when inserting null into required field via raw SQL", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -543,7 +543,7 @@ describe("Database Error Tests", () => {
       it("should throw DbTableNotFoundError for non-existent table", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -570,7 +570,7 @@ describe("Database Error Tests", () => {
       it("should throw DbColumnNotFoundError for non-existent column", async () => {
         const alepha = Alepha.create().with({
           provide: DatabaseProvider,
-          use: NodeSqliteProvider,
+          use: BunSqliteProvider,
         });
 
         alepha.store.mut(nodeSqliteOptions, (old) => ({
@@ -891,7 +891,7 @@ describe("Database Error Tests", () => {
     const wrap = async (message: string) => {
       const alepha = Alepha.create().with({
         provide: DatabaseProvider,
-        use: NodeSqliteProvider,
+        use: BunSqliteProvider,
       });
       alepha.store.mut(nodeSqliteOptions, (old) => ({
         ...old,

@@ -1,7 +1,7 @@
 import { connect } from "node:net";
 
 import { Alepha, type Middleware, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { AlephaWebSocket } from "../index.ts";
@@ -55,7 +55,7 @@ describe("WebSocket admission signal", () => {
     alepha.inject(Controller);
     await alepha.start();
 
-    const url = new URL(alepha.inject(NodeHttpServerProvider).hostname);
+    const url = new URL(alepha.inject(ServerProvider).hostname);
     const socket = connect(Number(url.port), url.hostname);
     await new Promise<void>((r) => socket.once("connect", () => r()));
     socket.write(

@@ -1,5 +1,5 @@
 import { $hook, Alepha, z } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { describe, test } from "vitest";
 import WebSocket from "ws";
 
@@ -16,7 +16,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const messageSchema = z.object({ content: z.text() });
 
 const hostnameOf = (alepha: Alepha) =>
-  alepha.inject(NodeHttpServerProvider).hostname.replace("http://", "ws://");
+  alepha.inject(ServerProvider).hostname.replace("http://", "ws://");
 
 describe("websocket:* hooks", () => {
   test("connect / message / disconnect hooks are emitted", async ({

@@ -8,7 +8,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -107,7 +107,7 @@ describe("ProjectErrorController.listProjectErrors and ProjectErrorTools.error_l
     });
 
     const controller = alepha.inject(ProjectErrorController);
-    const server = alepha.inject(NodeHttpServerProvider);
+    const server = alepha.inject(ServerProvider);
     const baseUrl = server.hostname;
 
     const callErrorList = async (args: Record<string, unknown>) => {

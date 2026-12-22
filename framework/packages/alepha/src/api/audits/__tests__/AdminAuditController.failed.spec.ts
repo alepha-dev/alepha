@@ -1,6 +1,6 @@
 import { Alepha } from "alepha";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   DatabaseProvider,
   nodeSqliteOptions,
 } from "alepha/orm";
@@ -30,7 +30,7 @@ describe("the audit list and failed audits", () => {
     expect,
   }) => {
     const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
-      .with({ provide: DatabaseProvider, use: NodeSqliteProvider })
+      .with({ provide: DatabaseProvider, use: BunSqliteProvider })
       .with(AlephaSecurity)
       .with(AlephaApiAudits)
       .with(TestApp);

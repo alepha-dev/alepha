@@ -21,7 +21,7 @@ import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
@@ -111,7 +111,7 @@ const setup = async () => {
     owner,
     projectId,
     file,
-    baseUrl: alepha.inject(NodeHttpServerProvider).hostname,
+    baseUrl: alepha.inject(ServerProvider).hostname,
     prompts: alepha.inject(PromptController),
     errors: alepha.inject(ProjectErrorController),
     thread: alepha.inject(ProjectErrorThreadController),

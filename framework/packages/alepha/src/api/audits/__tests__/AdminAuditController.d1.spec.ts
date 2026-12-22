@@ -1,7 +1,7 @@
 import { Alepha, AlephaError } from "alepha";
 import {
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
 } from "alepha/orm";
 import { $issuer, AlephaSecurity } from "alepha/security";
@@ -15,7 +15,7 @@ import { AuditService } from "../services/AuditService.ts";
  * SQLite that refuses a statement binding more than 100 values, which is
  * what Cloudflare D1 does (`too many SQL variables`).
  */
-class D1CeilingProvider extends NodeSqliteProvider {
+class D1CeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 100;
 
   protected override initDrizzle(): void {

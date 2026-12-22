@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { $inject, $store, type Alepha, z } from "alepha";
 import { $command } from "alepha/command";
@@ -69,12 +70,27 @@ export class DevCommand {
         await this.runMultiple(root, apps, flags, mode);
       } else {
         this.applyPort(flags.port);
-        await this.runSingle(root, {
-          exitOnStartupError: !flags.retry && !process.stdout.isTTY,
-        });
+        await this.runBun(root);
       }
     },
   });
+
+  /** Bun-only prototype: no hot reload, an edit is picked up by the next request. */
+  protected async runBun(root: string): Promise<void> {
+    const proc = spawn(
+      "bun",
+      [
+        fileURLToPath(new URL("../../bun/dev.ts", import.meta.url)),
+        root,
+        process.env.SERVER_PORT ?? String(this.options.port ?? 5173),
+      ],
+      { cwd: root, stdio: "inherit" },
+    );
+    const stop = () => proc.kill();
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
+    await new Promise((done) => proc.on("exit", done));
+  }
 
   /**
    * `--port` beats `SERVER_PORT`, which beats `dev.port`: written over the

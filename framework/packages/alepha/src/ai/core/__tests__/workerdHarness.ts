@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Miniflare } from "miniflare";
-import { build } from "vite";
+import { Miniflare } from "../../../testing/bun-setup.ts";
+import { build } from "../../../testing/bun-worker-build.ts";
 
 /**
  * Bundle `source` for workerd (the `workerd` export conditions, as

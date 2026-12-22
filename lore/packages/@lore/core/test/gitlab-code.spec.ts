@@ -11,7 +11,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
 import { CodeRepositoryController } from "../src/api/controllers/CodeRepositoryController.ts";
@@ -203,7 +203,7 @@ const setup = async () => {
   const accounts = alepha.inject(AccountService);
   const api = alepha.inject(CodeRepositoryController);
   const url = (hookId: string) =>
-    `${alepha.inject(NodeHttpServerProvider).hostname}/api/code/webhooks/gitlab/${hookId}`;
+    `${alepha.inject(ServerProvider).hostname}/api/code/webhooks/gitlab/${hookId}`;
   return {
     alepha,
     rows,

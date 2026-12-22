@@ -2,7 +2,7 @@ import { Alepha } from "alepha";
 import { describe, it } from "vitest";
 
 import { AlephaOrm } from "../core/index.ts";
-import { NodeSqliteProvider } from "../core/providers/drivers/NodeSqliteProvider.ts";
+import { BunSqliteProvider } from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * The database path a SQLite app resolves when `DATABASE_URL` says nothing.
@@ -12,9 +12,9 @@ import { NodeSqliteProvider } from "../core/providers/drivers/NodeSqliteProvider
  * journal. A production boot then replayed the baseline onto existing tables
  * and died on `table 'alepha_sequences' already exists`.
  */
-describe("NodeSqliteProvider#url", () => {
+describe("BunSqliteProvider#url", () => {
   const provider = (env: Record<string, string>) =>
-    Alepha.create({ env }).with(AlephaOrm).inject(NodeSqliteProvider);
+    Alepha.create({ env }).with(AlephaOrm).inject(BunSqliteProvider);
 
   it("should use an in-memory database under test", ({ expect }) => {
     expect(provider({ DATABASE_URL: "" }).url).toBe(":memory:");

@@ -763,7 +763,6 @@ export class DbMigrationService {
       return;
     }
 
-    const oxfmt = this.utils.resolveBin("oxfmt");
     const paths = entries
       .map((entry) =>
         this.runner.quoteShellArg(this.fs.join(migrationsDir, entry)),
@@ -773,7 +772,7 @@ export class DbMigrationService {
     try {
       await this.oxcConfig.withFmtConfig(rootDir, async (configPath) => {
         await this.utils.exec(
-          `node "${oxfmt}" -c "${configPath}" --disable-nested-config ${paths}`,
+          `bun fmt --no-script --config="${configPath}" --disable-nested-config ${paths}`,
           {
             root: rootDir,
             global: true,

@@ -8,7 +8,7 @@ import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
+import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -52,7 +52,7 @@ const setup = async () => {
     queuedAt: new Date().toISOString(),
     input: { timeoutSeconds: 600 },
   } as never);
-  const base = alepha.inject(NodeHttpServerProvider).hostname;
+  const base = alepha.inject(ServerProvider).hostname;
   const call = (
     path: string,
     options: { method?: string; body?: unknown; key?: string } = {},
@@ -196,7 +196,7 @@ describe("the run key", () => {
 
   it("reaches no git route", async ({ expect }) => {
     const git = await fetch(
-      `${w.alepha.inject(NodeHttpServerProvider).hostname}/${w.acme.slug}.git/info/refs?service=git-upload-pack`,
+      `${w.alepha.inject(ServerProvider).hostname}/${w.acme.slug}.git/info/refs?service=git-upload-pack`,
       {
         headers: {
           authorization: `Basic ${btoa(`x-lore-token:${w.token}`)}`,

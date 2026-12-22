@@ -11,9 +11,9 @@ import {
   sql,
 } from "../core/index.ts";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
-} from "../core/providers/drivers/NodeSqliteProvider.ts";
+} from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * Reads inherit the ambient signal; writes and transactions are never cut
@@ -283,7 +283,7 @@ describe("ORM cancellation", () => {
     const sqlite = async () => {
       const alepha = Alepha.create().with({
         provide: DatabaseProvider,
-        use: NodeSqliteProvider,
+        use: BunSqliteProvider,
       });
       alepha.store.mut(nodeSqliteOptions, (old) => ({
         ...old,

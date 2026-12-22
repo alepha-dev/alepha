@@ -2,8 +2,8 @@ import { Alepha, z } from "alepha";
 import { describe, it } from "vitest";
 
 import { $entity, $repository, db } from "../index.ts";
+import { BunSqliteProvider } from "../providers/drivers/BunSqliteProvider.ts";
 import { DatabaseProvider } from "../providers/drivers/DatabaseProvider.ts";
-import { NodeSqliteProvider } from "../providers/drivers/NodeSqliteProvider.ts";
 import { DrizzleKitProvider } from "../providers/DrizzleKitProvider.ts";
 
 const invoices = $entity({
@@ -47,7 +47,7 @@ describe("Postgres migrations generated offline from a SQLite app", () => {
   }) => {
     const alepha = await sqliteApp();
     const provider = alepha.inject(DatabaseProvider);
-    expect(provider).toBeInstanceOf(NodeSqliteProvider);
+    expect(provider).toBeInstanceOf(BunSqliteProvider);
 
     const { statements } = await alepha
       .inject(DrizzleKitProvider)

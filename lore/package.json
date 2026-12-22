@@ -2,13 +2,6 @@
   "name": "lore-monorepo",
   "private": true,
   "description": "Alepha Lore: the app, its CLI and its client",
-  "workspaces": {
-    "packages": [
-      "apps/*",
-      "packages/**/*",
-      "!apps/*/dist"
-    ]
-  },
   "type": "module",
   "scripts": {
     "w": "yarn workspace",
@@ -33,16 +26,8 @@
     "@playwright/test": "^1.66.1",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
-    "@vitest/coverage-v8": "^5.1.2",
     "alepha": "workspace:*",
     "depcheck": "^1.4.7",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
-  },
-  "dependenciesMeta": {
-    "esbuild": {
-      "built": true
-    }
+    "typescript": "^7.1.2"
   }
 }

@@ -3,7 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { MemoryDestinationProvider } from "alepha/logger";
 import {
   DatabaseProvider,
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
   AlephaOrmTestPostgres,
 } from "alepha/orm";
@@ -282,7 +282,7 @@ describe("$analytics.recordMany with rows sharing a bucket and dimensions", () =
       "sqlite",
       () => {
         const alepha = Alepha.create()
-          .with({ provide: DatabaseProvider, use: NodeSqliteProvider })
+          .with({ provide: DatabaseProvider, use: BunSqliteProvider })
           .with({ provide: AnalyticsProvider, use: OrmAnalyticsProvider });
         alepha.store.mut(nodeSqliteOptions, (old) => ({
           ...old,

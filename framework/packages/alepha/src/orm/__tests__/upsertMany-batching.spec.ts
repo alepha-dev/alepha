@@ -10,9 +10,9 @@ import {
   sql,
 } from "../core/index.ts";
 import {
-  NodeSqliteProvider,
+  BunSqliteProvider,
   nodeSqliteOptions,
-} from "../core/providers/drivers/NodeSqliteProvider.ts";
+} from "../core/providers/drivers/BunSqliteProvider.ts";
 
 /**
  * A driver that REFUSES a statement binding more than ten values, the way
@@ -25,7 +25,7 @@ import {
  * Here it cannot: an unsplit upsert is refused exactly as D1 refused Lore's
  * hourly analytics rollup, on every run for a week (#Q2404).
  */
-class RefusingCeilingProvider extends NodeSqliteProvider {
+class RefusingCeilingProvider extends BunSqliteProvider {
   public override readonly maxBoundParameters = 10;
 
   protected override initDrizzle(): void {

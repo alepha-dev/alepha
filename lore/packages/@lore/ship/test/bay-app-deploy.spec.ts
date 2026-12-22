@@ -8,7 +8,7 @@ import {
 } from "@lore/core/machine";
 import { ackMachineCommand } from "@lore/core/testing/machines";
 import type { Alepha } from "alepha";
-import { NodeHttpServerProvider } from "alepha/server";
+import { ServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -347,7 +347,7 @@ describe("an app deploy to a machine", () => {
     await a.w.rows.commands.updateById(row.commandId ?? "", {
       status: "running",
     });
-    const base = alepha.inject(NodeHttpServerProvider).hostname;
+    const base = alepha.inject(ServerProvider).hostname;
     const res = await fetch(
       `${base}/api/machines/commands/${row.commandId}/secrets`,
       {

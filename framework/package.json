@@ -2,13 +2,6 @@
   "name": "alepha-monorepo",
   "private": true,
   "description": "Alepha framework monorepo workspace",
-  "workspaces": {
-    "packages": [
-      "packages/**/*",
-      "apps/**/*",
-      "!apps/**/*/dist"
-    ]
-  },
   "type": "module",
   "scripts": {
     "w": "yarn workspace",
@@ -36,24 +29,9 @@
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
-    "@vitest/coverage-v8": "^5.1.2",
     "alepha": "^0.37.0",
     "depcheck": "^1.4.7",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.1.2000",
-    "rolldown": "~1.5.1",
     "tsdown": "^0.23.11",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
-  },
-  "dependenciesMeta": {
-    "esbuild": {
-      "built": true
-    },
-    "workerd": {
-      "built": true
-    }
+    "typescript": "^7.1.2"
   }
 }

@@ -33,11 +33,8 @@ export class LintCommand {
 
       // oxlint and oxfmt ship embedded in `alepha`: resolved and run from
       // alepha's own install, so the project never declares them.
-      const oxlint = this.utils.resolveBin("oxlint");
-      const oxfmt = this.utils.resolveBin("oxfmt");
 
       // The type-aware rules, on when the merged lint config sets `typeAware`.
-      this.utils.useEmbeddedTsgolint();
 
       // Lint first, format second, and the order matters: `oxlint --fix`
       // rewrites code (dropping an unused import, unwrapping a useless spread)
@@ -68,7 +65,7 @@ export class LintCommand {
       try {
         await this.oxcConfig.withLintConfig(root, async (configPath) => {
           await run(
-            `node "${oxlint}" -c "./${basename(configPath)}" --disable-nested-config --fix --ignore-pattern node_modules`,
+            `bun lint --no-script --flavor=oxlint -c "./${basename(configPath)}" --disable-nested-config --fix --ignore-pattern node_modules`,
             { root },
           );
         });
@@ -78,7 +75,7 @@ export class LintCommand {
 
       await this.oxcConfig.withFmtConfig(root, async (configPath) => {
         await run(
-          `node "${oxfmt}" -c "./${basename(configPath)}" --disable-nested-config`,
+          `bun fmt --no-script --config="./${basename(configPath)}" --disable-nested-config`,
           { root },
         );
       });

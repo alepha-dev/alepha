@@ -1,5 +1,5 @@
 import { $atom, z } from "alepha";
-import type { Oxlintrc } from "oxlint";
+type Oxlintrc = Record<string, any>;
 
 /**
  * Overrides merged over Alepha's base oxlint configuration.
