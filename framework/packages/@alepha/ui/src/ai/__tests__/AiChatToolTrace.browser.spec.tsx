@@ -140,6 +140,43 @@ describe("AiChatToolTrace (#Q5419)", () => {
     );
   });
 
+  it("keeps a done step's long summary on one line, whole in its title (#Q5933)", () => {
+    const command = `yarn vitest run ${"packages/app/test/a-long-name.spec.ts ".repeat(8)}`;
+    wrap(
+      <AiChatToolTrace
+        defaultOpen
+        tools={[
+          { name: "Bash", state: "done", summary: `\`${command.trim()}\`` },
+        ]}
+      />,
+    );
+
+    const line = screen.getByTestId("ai-chat-tool-done-line");
+    const summary = line.lastElementChild as HTMLElement;
+    // jsdom lays nothing out: the ellipsis is read off the classes, on the
+    // box and on what the markdown draws in it.
+    expect(summary.className).toContain("truncate");
+    expect(summary.className).toContain("[&_*]:truncate");
+    expect(summary.className).toContain("min-w-0");
+    expect(summary.getAttribute("title")).toBe(command.trim());
+  });
+
+  it("keeps a reference in a step's summary a link (#Q5933)", () => {
+    wrap(
+      <AiChatToolTrace
+        defaultOpen
+        tools={[{ name: "quest_create", state: "done", summary: "#Q12" }]}
+        renderContent={(content) => <a href="/acme/quests/12">{content}</a>}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "#Q12" });
+    expect(link.getAttribute("href")).toBe("/acme/quests/12");
+    expect(screen.getByTestId("ai-chat-tool-done-line").contains(link)).toBe(
+      true,
+    );
+  });
+
   it("renders typed step icons, target, duration, truncated preview, and job transcript fallback", () => {
     wrap(
       <AiChatToolTrace

@@ -394,12 +394,16 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             ) : step.state === "done" && step.summary ? (
               <div
                 data-testid="ai-chat-tool-done-line"
-                className="flex min-w-0 items-center gap-1.5"
+                className="flex min-w-0 flex-1 items-center gap-1.5"
               >
                 <span className="shrink-0">{labelOf(step)}</span>
                 {/* The app's renderer draws a reply's size: the line keeps
-                    its own. */}
-                <div className="min-w-0 leading-normal [&_*]:text-xs! [&_p]:m-0">
+                    its own. One line, whatever its length (#Q5933): the
+                    whole of it is in the title. */}
+                <div
+                  className="min-w-0 flex-1 truncate leading-normal [&_*]:truncate [&_*]:text-xs! [&_p]:m-0"
+                  title={step.summary.replaceAll("`", "")}
+                >
                   {props.renderContent ? (
                     props.renderContent(step.summary)
                   ) : (
