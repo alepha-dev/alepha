@@ -1,10 +1,10 @@
-import { $hook, Alepha } from "alepha";
+import { $hook, $inject, Alepha } from "alepha";
 import { $realm, RealmProvider } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, ServerProvider } from "alepha/server";
-import { AlephaServerAuth } from "alepha/server/auth";
+import { AlephaServerAuth, alephaServerAuthRoutes } from "alepha/server/auth";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -33,10 +33,13 @@ const lea: LorePersona = {
 const seen: Array<{ email?: string; persona: string; team?: string }> = [];
 
 class App {
+  realms = $inject(RealmProvider);
+
   users = $realm({
     issuer: {
       roles: [
         { name: "manager", permissions: [] },
+        { name: "coach", permissions: [] },
         { name: "user", default: true, permissions: [] },
       ],
     },
@@ -44,12 +47,18 @@ class App {
 
   onPersona = $hook({
     on: "lore:persona:signIn:before",
-    handler: ({ user, persona }) => {
+    handler: async ({ user, persona, realm }) => {
       seen.push({
         email: user.email,
         persona: persona.id,
         team: persona.attributes?.team,
       });
+      // An app where a persona plays a second role besides its own.
+      if (persona.attributes?.also) {
+        await this.realms.userRepository(realm).updateById(user.id, {
+          roles: [...user.roles, persona.attributes.also],
+        });
+      }
     },
   });
 }
@@ -438,6 +447,37 @@ describe("@alepha/lore/personas", () => {
         provider: "lore-persona",
         providerUserId: "users:41",
       }),
+    ]);
+    await alepha.stop();
+  });
+
+  it("opens the session with the roles the app's hook assigned (#Q6088)", async () => {
+    const { alepha, host } = await boot();
+    const persona = { ...lea, attributes: { also: "coach" } };
+    const rolesOf = async (headers: Record<string, string>) => {
+      const res = await fetch(`${host}${alephaServerAuthRoutes.userinfo}`, {
+        headers,
+      });
+      return ((await res.json()) as { user?: { roles?: string[] } }).user
+        ?.roles;
+    };
+
+    const res = await open(host, await ticket(alepha, { persona }));
+    const cookie = res.headers
+      .getSetCookie()
+      .map((it) => it.split(";")[0])
+      .join("; ");
+    // The realm's default role comes with every account.
+    expect(await rolesOf({ cookie })).toEqual(["manager", "coach", "user"]);
+
+    const { access_token, user } = await alepha
+      .inject(PersonaSignInService)
+      .tokensFor(persona);
+    expect(user.roles).toEqual(["manager", "coach"]);
+    expect(await rolesOf({ authorization: `Bearer ${access_token}` })).toEqual([
+      "manager",
+      "coach",
+      "user",
     ]);
     await alepha.stop();
   });

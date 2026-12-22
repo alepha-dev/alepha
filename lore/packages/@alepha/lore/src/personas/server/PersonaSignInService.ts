@@ -359,6 +359,10 @@ export class PersonaSignInService {
    * Shared pre-session step for {@link signIn} and {@link tokensFor}:
    * resolve realm, create or repair the persona's account, run the app's
    * `lore:persona:signIn:before` hook, and locate the realm's issuer.
+   *
+   * The account is read again after the hook, which is where an app assigns
+   * further roles: a session made from the row read before it would hold only
+   * the persona's own role until its token renews (#Q6088).
    */
   protected async prepare(persona: LorePersona): Promise<{
     realm: string;
@@ -367,17 +371,17 @@ export class PersonaSignInService {
   }> {
     const realms = this.alepha.inject(RealmProvider);
     const realm = realms.getRealm(persona.realm || undefined);
-    const user = await this.accountOf(persona, realm.name);
+    const account = await this.accountOf(persona, realm.name);
 
     await this.alepha.events.emit("lore:persona:signIn:before", {
-      user,
+      user: account,
       persona,
       realm: realm.name,
     });
 
     return {
       realm: realm.name,
-      user,
+      user: await realms.userRepository(realm.name).getById(account.id),
       issuer: this.issuerOf(realm.name),
     };
   }
