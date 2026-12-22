@@ -1,0 +1,99 @@
+/* ────────────────────────────────────────────────────────────────────────
+ * Code (#E257): the hues of the file icons (`--fi-*`, one per family), of a
+ * diff, and of the syntax. One drawing of an icon serves both grounds, so
+ * its colour is a token. `.lore-code` is any block of repository code: the
+ * file viewer and the diffs, on a page or in a session's pane.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --fi-ink: #fff;
+  --fi-blue: oklch(0.55 0.15 252);
+  --fi-indigo: oklch(0.52 0.19 285);
+  --fi-violet: oklch(0.57 0.17 305);
+  --fi-cyan: oklch(0.6 0.115 215);
+  --fi-green: oklch(0.58 0.13 155);
+  --fi-amber: oklch(0.66 0.14 78);
+  --fi-orange: oklch(0.63 0.16 45);
+  --fi-red: oklch(0.57 0.18 25);
+  --fi-rose: oklch(0.58 0.17 355);
+  --fi-slate: oklch(0.55 0.02 255);
+  --fi-bun: oklch(0.7 0.075 65);
+  --fi-folder: oklch(0.7 0.13 78);
+  --code-add: oklch(0.955 0.035 155);
+  --code-add-strong: oklch(0.48 0.12 155);
+  --code-del: oklch(0.955 0.025 20);
+  --code-del-strong: oklch(0.52 0.17 25);
+  --code-syn-key: oklch(0.5 0.19 300);
+  --code-syn-str: oklch(0.47 0.11 155);
+  --code-syn-num: oklch(0.55 0.14 50);
+  --code-syn-fn: oklch(0.48 0.15 255);
+  --code-syn-type: oklch(0.5 0.1 210);
+  --code-syn-com: oklch(0.58 0.01 255);
+}
+.dark {
+  --fi-ink: oklch(0.17 0 0);
+  --fi-blue: oklch(0.72 0.13 250);
+  --fi-indigo: oklch(0.74 0.13 288);
+  --fi-violet: oklch(0.76 0.13 308);
+  --fi-cyan: oklch(0.79 0.11 212);
+  --fi-green: oklch(0.77 0.13 155);
+  --fi-amber: oklch(0.82 0.13 82);
+  --fi-orange: oklch(0.76 0.14 48);
+  --fi-red: oklch(0.72 0.15 25);
+  --fi-rose: oklch(0.75 0.14 355);
+  --fi-slate: oklch(0.7 0.02 255);
+  --fi-bun: oklch(0.86 0.06 70);
+  --fi-folder: oklch(0.78 0.11 80);
+  --code-add: oklch(0.26 0.045 155);
+  --code-add-strong: oklch(0.8 0.14 155);
+  --code-del: oklch(0.265 0.055 20);
+  --code-del-strong: oklch(0.76 0.14 22);
+  --code-syn-key: oklch(0.78 0.13 305);
+  --code-syn-str: oklch(0.8 0.11 155);
+  --code-syn-num: oklch(0.8 0.12 65);
+  --code-syn-fn: oklch(0.78 0.11 250);
+  --code-syn-type: oklch(0.8 0.09 205);
+  --code-syn-com: oklch(0.6 0.01 255);
+}
+.lore-code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  tab-size: 2;
+  font-variant-ligatures: none;
+}
+.lore-code .hljs-tag {
+  color: var(--code-syn-com);
+}
+.lore-code .hljs-title,
+.lore-code .hljs-section,
+.lore-code .hljs-name {
+  color: var(--code-syn-fn);
+}
+.lore-code .hljs-keyword,
+.lore-code .hljs-selector-tag,
+.lore-code .hljs-literal,
+.lore-code .hljs-meta {
+  color: var(--code-syn-key);
+}
+.lore-code .hljs-number,
+.lore-code .hljs-symbol,
+.lore-code .hljs-bullet {
+  color: var(--code-syn-num);
+}
+.lore-code .hljs-attr,
+.lore-code .hljs-attribute,
+.lore-code .hljs-built_in,
+.lore-code .hljs-type,
+.lore-code .hljs-variable,
+.lore-code .hljs-property {
+  color: var(--code-syn-type);
+}
+.lore-code .hljs-string,
+.lore-code .hljs-regexp {
+  color: var(--code-syn-str);
+}
+.lore-code .hljs-comment,
+.lore-code .hljs-quote {
+  color: var(--code-syn-com);
+}
