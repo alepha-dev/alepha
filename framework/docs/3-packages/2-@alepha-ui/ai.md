@@ -20,3 +20,4 @@ declare what it shows. Talks to `alepha/api/ai`.
 - [`useAiChat`](/docs/reference-react-hooks-useaichat) - The state and actions of an assistant conversation, without any UI: what
 - [`useAiChatFloatDrag`](/docs/reference-react-hooks-useaichatfloatdrag) - Moves the floating assistant by its header, the way a chat
 - [`useAiContext`](/docs/reference-react-hooks-useaicontext) - Declare what the current page shows the assistant: a short `page` name,
+- [`useStreamReveal`](/docs/reference-react-hooks-usestreamreveal) - The text of a streamed answer as it should be drawn now: it flows word by

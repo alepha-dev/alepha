@@ -28,3 +28,4 @@ export * from "./AiFormRegistry.ts";
 export * from "./useAiChat.ts";
 export * from "./useAiChatFloatDrag.ts";
 export * from "./useAiContext.ts";
+export * from "./useStreamReveal.ts";

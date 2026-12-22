@@ -8,6 +8,7 @@ import {
   useDialog,
   UserAvatar,
 } from "@alepha/ui";
+import { useStreamReveal } from "@alepha/ui/ai";
 import {
   BotAvatar,
   DiscussionAttachments,
@@ -26,7 +27,6 @@ import type {
   ChatReactionEmoji,
 } from "../../../schemas/index.ts";
 import { chatMarkdown } from "../helpers/chatMarkdown.ts";
-import { useStreamReveal } from "../hooks/useStreamReveal.ts";
 import BotAnswer from "./BotAnswer.tsx";
 import BotCard from "./BotCard.tsx";
 import BotMark from "./BotMark.tsx";

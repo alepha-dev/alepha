@@ -36,6 +36,7 @@ import { AiChatHistory } from "./AiChatHistory.tsx";
 import { AiChatMessage, type AiChatToolLabel } from "./AiChatMessage.tsx";
 import { AiChatMessageActions } from "./AiChatMessageActions.tsx";
 import { animateAiChatComposer } from "./aiChatMotion.ts";
+import { AiChatStreamedText } from "./AiChatStreamedText.tsx";
 import { AiChatThreadSkeleton } from "./AiChatThreadSkeleton.tsx";
 import {
   type AiChatToolExtraContext,
@@ -44,6 +45,7 @@ import {
   AiChatToolTrace,
 } from "./AiChatToolTrace.tsx";
 import type { AiChatFile, AiChatItem, UseAiChat } from "./useAiChat.ts";
+import { useAiChatReveal } from "./useAiChatReveal.ts";
 
 /**
  * What the conversation looks like, whatever holds it: the props `AiChat`
@@ -324,8 +326,26 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     return chat.send(message);
   };
 
-  useEffect(() => {
+  const follow = () => {
     if (pinned.current) toBottom();
+  };
+
+  // The text a turn writes flows in, and only that text renders as it does.
+  const { reveal, tail } = useAiChatReveal(chat);
+  const streamed = (
+    <AiChatStreamedText reveal={reveal} onShown={follow}>
+      {(text) =>
+        props.renderContent ? (
+          props.renderContent(text)
+        ) : (
+          <MarkdownView content={text} renderLink={props.renderLink} />
+        )
+      }
+    </AiChatStreamedText>
+  );
+
+  useEffect(() => {
+    follow();
   }, [chat.items.length, chat.streaming, chat.activity, chat.pending]);
 
   // Another conversation opens at its newest line.
@@ -565,6 +585,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   <AiChatMessage
                     key={row.item.id}
                     item={row.item}
+                    streamed={row.item === tail ? streamed : undefined}
                     renderLink={props.renderLink}
                     renderContent={props.renderContent}
                     renderUserContent={props.renderUserContent}
@@ -607,14 +628,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   data-testid="ai-chat-streaming"
                   className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
                 >
-                  {props.renderContent ? (
-                    props.renderContent(chat.streaming)
-                  ) : (
-                    <MarkdownView
-                      content={chat.streaming}
-                      renderLink={props.renderLink}
-                    />
-                  )}
+                  {streamed}
                 </div>
               )}
               {busy && !opening && !chat.streaming && props.busyIndicator}

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, it } from "vitest";
 
-import { useStreamReveal } from "./useStreamReveal.ts";
+import { useStreamReveal } from "../useStreamReveal.ts";
 
 interface ProbeProps {
   text: string;
@@ -18,9 +18,9 @@ const LONG =
   "The release is blocked by two quests that are still open. ".repeat(6);
 
 /**
- * A streamed @lore answer types itself out (#Q4190): a burst the stream
- * delivers is revealed over a few frames instead of appearing at once, and
- * text that arrives finished is never animated.
+ * A streamed answer flows in (#Q4190, #Q6132): a block the stream delivers
+ * is revealed word by word instead of appearing at once, and text that
+ * arrives finished is never animated.
  */
 describe("useStreamReveal", () => {
   const matchMedia = window.matchMedia;
@@ -55,6 +55,14 @@ describe("useStreamReveal", () => {
 
   it("shows a finished message at once, as history does", ({ expect }) => {
     render(<Probe text={LONG} streaming={false} />);
+
+    expect(shown()).toBe(LONG);
+  });
+
+  it("shows at once what an answer already says when the page opens on it", ({
+    expect,
+  }) => {
+    render(<Probe text={LONG} streaming />);
 
     expect(shown()).toBe(LONG);
   });

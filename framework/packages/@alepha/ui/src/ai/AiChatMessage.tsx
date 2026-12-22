@@ -19,6 +19,11 @@ import type { AiChatItem } from "./useAiChat.ts";
 export interface AiChatMessageProps {
   item: AiChatItem;
   /**
+   * The reply's text while its last words are still showing, drawn in place
+   * of `item.content`: see `useAiChatReveal`.
+   */
+  streamed?: ReactNode;
+  /**
    * How the assistant's links render. See `MarkdownView`'s `renderLink`.
    */
   renderLink?: MarkdownLinkRenderer;
@@ -178,7 +183,9 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
       className={`group/message me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words [&_[data-slot=markdown-view]>:first-child]:mt-0 [&_[data-slot=markdown-view]>:last-child]:mb-0`}
     >
       {item.content ? (
-        props.renderContent ? (
+        props.streamed ? (
+          props.streamed
+        ) : props.renderContent ? (
           props.renderContent(item.content)
         ) : (
           <MarkdownView content={item.content} renderLink={props.renderLink} />
