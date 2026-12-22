@@ -27,10 +27,10 @@ If a credential in your `~/.claude/settings.json` (an `env` block or an
 `apiKeyHelper`) would win over a job's agent account, the job fails at its
 start rather than use it: remove it.
 
-For a repository that is not on GitHub, the job uses your own git
-credentials: an SSH key that works without an agent (a key with no
-passphrase, or `UseKeychain yes` and `IdentityFile` in `~/.ssh/config`), or a
-credential helper in `~/.gitconfig`.
+For a repository that is neither connected through GitHub or GitLab nor hosted
+in Lore, the job uses your own git credentials: an SSH key that works without
+an agent (a key with no passphrase, or `UseKeychain yes` and `IdentityFile` in
+`~/.ssh/config`), or a credential helper in `~/.gitconfig`.
 
 ## Install
 
