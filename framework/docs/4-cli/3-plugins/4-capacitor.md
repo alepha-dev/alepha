@@ -114,7 +114,7 @@ uploaded to a store.
 ## `dev`
 
 Runs the app on a device or a simulator against the Vite dev server, with hot
-reload, through `cap run -l`.
+reload, through `cap run --url`.
 
 ```bash
 alepha capacitor dev android
@@ -132,8 +132,8 @@ The platform is required, except with `--restore`.
 | `--restore` | Put back the native files an interrupted run changed, then exit.                                                                  |
 | `--variant` | See [Variants](#variants).                                                                                                        |
 
-On an iOS phone, or on Android when the app declares a network security config,
-`dev` changes a native file for the run and puts it back on exit. A crash leaves
+On an iOS phone and on Android, `dev` changes native files for the run and puts
+them back on exit. A crash leaves
 `.capacitor-dev.json` behind, and `sync` and `build` refuse while it exists:
 `--restore` puts the files back, and so does the next `dev`.
 

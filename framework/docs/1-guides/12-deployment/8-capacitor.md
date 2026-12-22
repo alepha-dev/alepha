@@ -416,7 +416,7 @@ npx alepha capacitor dev ios --target <device-id>
 ```
 
 `dev` serves the app from the Vite dev server with hot reload, inside the native shell, through
-`cap run -l`. It picks the target (`--target`, or the only one there is) and the address the device
+`cap run --url`. It picks the target (`--target`, or the only one there is) and the address the device
 reaches this machine on: `localhost` for a simulator or an emulator (Android gets an `adb reverse`,
 kept alive while the run lasts), the single LAN IPv4 for a phone. With several plausible addresses
 (a VPN, a second network) it refuses with the list; `--host` settles it. `--api` names the API
@@ -427,12 +427,13 @@ inherit, and `dev` sets them for the run:
 
 - on an iOS phone, `NSAllowsLocalNetworking` in `Info.plist`;
 - on Android, when the app declares a network security config, a `domain-config` allowing cleartext
-  to the dev host alone. Android ignores the manifest's `usesCleartextTraffic`, which `cap run -l`
-  sets, once such a config exists.
+  to the dev host. `cap run --url` also allows cleartext in that config, or in one it creates, and
+  declares the local network permission in `AndroidManifest.xml` for the Gradle build.
 
 `dev` records the originals in `.capacitor-dev.json` and puts them back on exit, on Ctrl+C and when
-the launch fails. A crash cannot restore anything: the next `sync` or `build` refuses while the
-journal exists, and `alepha capacitor dev --restore` puts the files back.
+the launch fails. It also takes out of the checked-in Android files what `cap run` added to them,
+when that is stopped before the app runs. A crash cannot restore anything: the next `sync` or
+`build` refuses while the journal exists, and `alepha capacitor dev --restore` puts the files back.
 
 A build also refuses the exceptions themselves, with or without the journal. The journal is
 gitignored and the native projects are checked in, so this is what stops a run's edit that gets

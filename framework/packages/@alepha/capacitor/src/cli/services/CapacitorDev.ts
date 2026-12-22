@@ -27,14 +27,17 @@ import { CapacitorProject } from "./CapacitorProject.ts";
  * 2. Starts the dev server on `0.0.0.0`, with the shell's public config in
  *    `dev` mode and `--api` (else the configured `apiUrl`, else the dev
  *    server itself) as the API.
- * 3. Runs `cap run <platform> -l --host --port`, which syncs, points the
- *    WebView at the dev server and launches the app, and reverts its own
+ * 3. Runs `cap run <platform> --url http://<host>:<port>`, which syncs, points
+ *    the WebView at the dev server and launches the app, and reverts its own
  *    edits when interrupted.
- * 4. What `cap run -l` does not set, this command sets and restores: an
+ * 4. What `cap run --url` does not set, this command sets and restores: an
  *    Android emulator needs `adb reverse` for its `localhost` to be this
  *    machine's, an iOS device loading plain HTTP from the LAN needs
  *    `NSAllowsLocalNetworking`, and an Android app with a network security
  *    config needs cleartext to the dev host allowed there.
+ *    What `cap run --url` edits in the Android project it reverts itself,
+ *    but only once the app runs: this command does it after a Ctrl+C during
+ *    the Gradle build.
  *    The original file is kept in a recovery journal first, restored on exit,
  *    on Ctrl+C and when the launch fails. A crash cannot restore anything;
  *    the next build refuses while the journal exists, and
@@ -45,6 +48,21 @@ import { CapacitorProject } from "./CapacitorProject.ts";
  */
 export class CapacitorDev {
   public static readonly JOURNAL = ".capacitor-dev.json";
+
+  /**
+   * The comment `cap run --url` leaves beside the cleartext it allows in a
+   * network security config, until it reverts it. Its words say what it did:
+   * `created` the file, added the `ref` to it in the manifest.
+   */
+  protected static readonly CAP_CLEARTEXT =
+    /<!--\s*capacitor:cleartext([^>]*?)-->/;
+
+  /**
+   * The permission `cap run --url` declares in the manifest for the Gradle
+   * build, with the comment that marks it.
+   */
+  protected static readonly CAP_LOCAL_NETWORK =
+    /[ \t]*<!--\s*capacitor:local-network\s*-->[ \t]*\r?\n[ \t]*<uses-permission\b[^>]*\/>[ \t]*\r?\n?/;
 
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
@@ -116,7 +134,7 @@ export class CapacitorDev {
     await this.applyDevExceptions(root, platform, host);
     const reverse = this.reverses(platform, target, host);
     try {
-      await this.runOnDevice(root, pm, platform, target, host, port, reverse);
+      await this.runOnDevice(root, pm, platform, target, origin, port, reverse);
     } finally {
       if (reverse) {
         await this.unreverse(root, target, port);
@@ -134,13 +152,52 @@ export class CapacitorDev {
     if (!(await this.fs.exists(path))) {
       return;
     }
-    const journal = JSON.parse(await this.fs.readTextFile(path)) as {
-      files: Record<string, string>;
-    };
+    const journal = JSON.parse(await this.fs.readTextFile(path)) as DevJournal;
+    if (journal.cap) {
+      await this.revertCapEdits(root, journal.cap);
+    }
     for (const [file, content] of Object.entries(journal.files)) {
       await this.fs.writeFile(this.fs.join(root, file), content);
     }
     await this.fs.rm(path);
+  }
+
+  /**
+   * Take out of an Android project what a `cap run --url` stopped too early
+   * left there, and nothing else: only its own marks are looked for, so what
+   * somebody wrote in the manifest while the app ran stays.
+   */
+  protected async revertCapEdits(root: string, cap: CapEdits): Promise<void> {
+    const configPath = this.fs.join(root, cap.config);
+    let ref = false;
+    if (await this.fs.exists(configPath)) {
+      const config = await this.fs.readTextFile(configPath);
+      const marker = config.match(CapacitorDev.CAP_CLEARTEXT);
+      if (marker) {
+        ref = /\bref\b/.test(marker[1]);
+        if (cap.before === null) {
+          await this.fs.rm(configPath);
+        } else {
+          await this.fs.writeFile(configPath, cap.before);
+        }
+      }
+    }
+
+    const manifestPath = this.project.androidManifestPath(root);
+    if (!(await this.fs.exists(manifestPath))) {
+      return;
+    }
+    const manifest = await this.fs.readTextFile(manifestPath);
+    let reverted = manifest.replace(CapacitorDev.CAP_LOCAL_NETWORK, "");
+    if (ref) {
+      reverted = reverted.replace(
+        /\s+android:networkSecurityConfig\s*=\s*"@xml\/network_security_config"/,
+        "",
+      );
+    }
+    if (reverted !== manifest) {
+      await this.fs.writeFile(manifestPath, reverted);
+    }
   }
 
   protected journalPath(root: string): string {
@@ -259,7 +316,7 @@ export class CapacitorDev {
   }
 
   /**
-   * An Android emulator's `localhost` is the emulator itself, and `cap run -l`
+   * An Android emulator's `localhost` is the emulator itself, and `cap run`
    * forwards nothing unless asked: with `--forwardPorts`, native-run runs
    * `adb reverse` right before installing, after any adb server restart of
    * its own, so the dev port on the emulator reaches this machine's. The
@@ -314,7 +371,7 @@ export class CapacitorDev {
   }
 
   /**
-   * Set what `cap run -l` leaves to the app: plain HTTP to the dev server.
+   * Set what `cap run --url` leaves to the app: plain HTTP to the dev server.
    * Journaled first.
    */
   protected async applyDevExceptions(
@@ -326,15 +383,43 @@ export class CapacitorDev {
       platform === "ios"
         ? await this.iosDevException(root, host)
         : await this.androidDevException(root, host);
-    if (!edit) {
+    const cap = platform === "android" ? await this.capEdits(root) : undefined;
+    if (!edit && !cap) {
       return;
     }
 
+    const journal: DevJournal = {
+      platform,
+      files: edit ? { [edit.relative]: edit.before } : {},
+      cap,
+    };
     await this.fs.writeFile(
       this.journalPath(root),
-      `${JSON.stringify({ platform, files: { [edit.relative]: edit.before } }, null, 2)}\n`,
+      `${JSON.stringify(journal, null, 2)}\n`,
     );
-    await this.fs.writeFile(this.fs.join(root, edit.relative), edit.after);
+    if (edit) {
+      await this.fs.writeFile(this.fs.join(root, edit.relative), edit.after);
+    }
+  }
+
+  /**
+   * The network security config `cap run --url` is about to edit, or to create
+   * when the app has none, as it is now.
+   */
+  protected async capEdits(root: string): Promise<CapEdits | undefined> {
+    if (!(await this.fs.exists(this.project.androidManifestPath(root)))) {
+      return undefined;
+    }
+    const config =
+      (await this.project.androidNetworkSecurityConfig(root)) ??
+      "android/app/src/main/res/xml/network_security_config.xml";
+    const path = this.fs.join(root, config);
+    return {
+      config,
+      before: (await this.fs.exists(path))
+        ? await this.fs.readTextFile(path)
+        : null,
+    };
   }
 
   /**
@@ -372,12 +457,11 @@ export class CapacitorDev {
   }
 
   /**
-   * `cap run -l` allows cleartext through the manifest's
-   * `usesCleartextTraffic`, which Android ignores once the app declares a
-   * network security config (one that trusts user CAs in `debug-overrides`,
-   * say): the WebView then refuses the dev server with
-   * `ERR_CLEARTEXT_NOT_PERMITTED`. Allow cleartext to the dev host alone, in
-   * that config, for the run.
+   * Android refuses plain HTTP (`ERR_CLEARTEXT_NOT_PERMITTED` in the WebView)
+   * to an app whose network security config does not allow it: one that only
+   * trusts user CAs in `debug-overrides`, say. Allow cleartext to the dev
+   * host, in that config, for the run. `cap run --url` then opens the same
+   * file's `base-config` as well.
    */
   protected async androidDevException(
     root: string,
@@ -420,7 +504,7 @@ export class CapacitorDev {
   }
 
   /**
-   * `cap run -l`, until it ends. It syncs first, launches the app and keeps
+   * `cap run --url`, until it ends. It syncs first, launches the app and keeps
    * running until interrupted (it then reverts its own edits and exits 0);
    * this process waits for it rather than dying on the same Ctrl+C, so the
    * journal is restored after it. A launch that fails rejects, after the
@@ -431,18 +515,15 @@ export class CapacitorDev {
     pm: "yarn" | "npm" | "pnpm" | "bun",
     platform: CapacitorPlatform,
     target: DevTarget,
-    host: string,
+    origin: string,
     port: number,
     reverse: boolean,
   ): Promise<void> {
     const args = [
       "run",
       platform,
-      "-l",
-      "--host",
-      host,
-      "--port",
-      String(port),
+      "--url",
+      origin,
       "--target",
       target.id,
       ...(reverse ? ["--forwardPorts", `${port}:${port}`] : []),
@@ -504,6 +585,32 @@ interface DevTarget {
   id: string;
   name: string;
   virtual: boolean;
+}
+
+/**
+ * What `.capacitor-dev.json` holds.
+ */
+interface DevJournal {
+  platform?: CapacitorPlatform;
+  /**
+   * What this command edits, as it was, by path from the app root: always put
+   * back.
+   */
+  files: Record<string, string>;
+  /**
+   * What `cap run --url` edits and reverts itself, unless it is stopped before
+   * the app runs.
+   */
+  cap?: CapEdits;
+}
+
+/**
+ * An Android project's network security config before `cap run --url`: its path
+ * from the app root and what it held, `null` when there was none.
+ */
+interface CapEdits {
+  config: string;
+  before: string | null;
 }
 
 /**

@@ -22,7 +22,8 @@ import { CapacitorProject } from "./CapacitorProject.ts";
  *   project's copied `capacitor.config.json`;
  * - `NSAllowsArbitraryLoads`, `NSExceptionDomains` or
  *   `NSAllowsLocalNetworking` in `Info.plist`;
- * - `usesCleartextTraffic="true"` in the Android manifest, and cleartext or
+ * - `usesCleartextTraffic="true"` in the Android manifest, or the local network
+ *   permission Capacitor marks as its own, and cleartext or
  *   user-installed certificate authorities in the `base-config` or a
  *   `domain-config` of the network security config the manifest names.
  *
@@ -205,6 +206,12 @@ export class NativeGuard {
       if (/android:usesCleartextTraffic\s*=\s*"true"/.test(manifest)) {
         findings.push(
           'android/app/src/main/AndroidManifest.xml sets usesCleartextTraffic="true": remove the attribute.',
+        );
+      }
+      // Only under Capacitor's marker: an app may declare it on purpose.
+      if (/<!--\s*capacitor:local-network\s*-->/.test(manifest)) {
+        findings.push(
+          "android/app/src/main/AndroidManifest.xml declares ACCESS_LOCAL_NETWORK for live reload: remove the permission and its capacitor:local-network comment.",
         );
       }
     }

@@ -169,7 +169,7 @@ export class CapacitorCommand {
   public readonly dev = $command({
     name: "dev",
     description:
-      "Run the app on a device or simulator against the Vite dev server over the LAN, with hot reload (cap run -l)",
+      "Run the app on a device or simulator against the Vite dev server over the LAN, with hot reload (cap run --url)",
     args: z.text({ title: "platform" }).optional(),
     flags: z.object({
       target: z

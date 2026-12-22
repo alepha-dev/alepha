@@ -73,6 +73,11 @@ class TestCapacitorDev extends CapacitorDev {
   public networkPath = NETWORK;
   public networkDuringRun?: string;
 
+  /**
+   * What `cap run --url` leaves behind, played before it answers.
+   */
+  public leave?: () => Promise<void>;
+
   protected override hostPlatform(): NodeJS.Platform {
     return "darwin";
   }
@@ -116,6 +121,7 @@ class TestCapacitorDev extends CapacitorDev {
     if (await this.fs.exists(this.networkPath)) {
       this.networkDuringRun = await this.fs.readTextFile(this.networkPath);
     }
+    await this.leave?.();
     await super.runOnDevice(...args);
   }
 }
@@ -209,7 +215,7 @@ describe("alepha capacitor dev", () => {
     ).toBe("http://192.168.1.48:5173");
   });
 
-  it("runs cap run -l on the target, at the LAN host and the dev port", async ({
+  it("runs cap run --url on the target, at the LAN host and the dev port", async ({
     expect,
   }) => {
     const { shell, run } = await setup();
@@ -218,7 +224,7 @@ describe("alepha capacitor dev", () => {
 
     expect(
       shell.wasCalled(
-        "yarn cap run ios -l --host 192.168.1.48 --port 5173 --target phone-1",
+        "yarn cap run ios --url http://192.168.1.48:5173 --target phone-1",
       ),
     ).toBe(true);
     const runCall = shell.calls.find((c) => c.argv?.includes("run"));
@@ -227,11 +233,8 @@ describe("alepha capacitor dev", () => {
       "cap",
       "run",
       "ios",
-      "-l",
-      "--host",
-      "192.168.1.48",
-      "--port",
-      "5173",
+      "--url",
+      "http://192.168.1.48:5173",
       "--target",
       "phone-1",
     ]);
@@ -247,18 +250,15 @@ describe("alepha capacitor dev", () => {
     await run("ios");
 
     const runCall = shell.calls.find(
-      (c) => c.argv && c.argv[2] === "run" && c.argv.includes("-l"),
+      (c) => c.argv && c.argv[2] === "run" && c.argv.includes("--url"),
     );
     expect(runCall?.argv).toEqual([
       "yarn",
       "cap",
       "run",
       "ios",
-      "-l",
-      "--host",
-      "192.168.1.48",
-      "--port",
-      "5173",
+      "--url",
+      "http://192.168.1.48:5173",
       "--target",
       "device; rm -rf /",
     ]);
@@ -292,7 +292,7 @@ describe("alepha capacitor dev", () => {
 
     expect(
       shell.wasCalled(
-        "yarn cap run ios -l --host localhost --port 5173 --target sim-1",
+        "yarn cap run ios --url http://localhost:5173 --target sim-1",
       ),
     ).toBe(true);
     expect(dev.plistDuringRun).toBe(before);
@@ -312,7 +312,7 @@ describe("alepha capacitor dev", () => {
 
     const commands = shell.calls.map((call) => call.command);
     const launch = commands.indexOf(
-      "yarn cap run android -l --host localhost --port 5173 --target emulator-5554 --forwardPorts 5173:5173",
+      "yarn cap run android --url http://localhost:5173 --target emulator-5554 --forwardPorts 5173:5173",
     );
     const remove = commands.indexOf(
       "adb -s emulator-5554 reverse --remove tcp:5173",
@@ -366,9 +366,8 @@ describe("alepha capacitor dev", () => {
   it("allows cleartext to the dev host in an Android network security config while it runs, and puts it back", async ({
     expect,
   }) => {
-    // With a network security config, Android ignores the manifest's
-    // usesCleartextTraffic that cap run -l sets: the WebView would refuse
-    // the dev server.
+    // A network security config that does not allow plain HTTP makes the
+    // WebView refuse the dev server.
     const { fs, dev, run } = await setup(
       [{ id: "38251JEHN04224", name: "Google Pixel 7a" }],
       "android",
@@ -408,12 +407,69 @@ describe("alepha capacitor dev", () => {
     expect(await fs.exists(`${ROOT}/.capacitor-dev.json`)).toBe(false);
   });
 
+  // `cap run --url` reverts its own edits only once the app runs: a Ctrl+C
+  // during the Gradle build leaves them in files that are checked in (#Q6092).
+  it("puts back what an interrupted cap run left in the Android project", async ({
+    expect,
+  }) => {
+    const { fs, dev, run } = await setup(
+      [{ id: "38251JEHN04224", name: "Google Pixel 7a" }],
+      "android",
+    );
+    const manifest = fs.getFileContent(MANIFEST) ?? "";
+    // Somebody's own edit, made while the command ran: it stays.
+    const mine = manifest.replace("</manifest>", "<!-- mine -->\n</manifest>");
+    dev.leave = async () => {
+      await fs.writeFile(
+        MANIFEST,
+        mine
+          .replace(
+            "<application",
+            '<application android:networkSecurityConfig="@xml/network_security_config"',
+          )
+          .replace(
+            "</manifest>",
+            '    <!-- capacitor:local-network -->\n    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />\n</manifest>',
+          ),
+      );
+      await fs.writeFile(
+        NETWORK,
+        '<network-security-config>\n    <!-- capacitor:cleartext created ref -->\n    <base-config cleartextTrafficPermitted="true" />\n</network-security-config>\n',
+      );
+    };
+
+    await run("android");
+
+    expect(fs.getFileContent(MANIFEST)).toBe(mine);
+    expect(await fs.exists(NETWORK)).toBe(false);
+    expect(await fs.exists(`${ROOT}/.capacitor-dev.json`)).toBe(false);
+  });
+
+  it("leaves the Android project alone when cap run reverted its own edits", async ({
+    expect,
+  }) => {
+    const { fs, dev, run } = await setup(
+      [{ id: "38251JEHN04224", name: "Google Pixel 7a" }],
+      "android",
+    );
+    const edited = `${fs.getFileContent(MANIFEST)}<!-- mine -->\n`;
+    dev.leave = async () => {
+      await fs.writeFile(MANIFEST, edited);
+      await fs.writeFile(NETWORK, NETWORK_CONFIG);
+    };
+
+    await run("android");
+
+    expect(fs.getFileContent(MANIFEST)).toBe(edited);
+    expect(fs.getFileContent(NETWORK)).toBe(NETWORK_CONFIG);
+  });
+
   it("restores the native files when the launch fails", async ({ expect }) => {
     const { fs, shell, run } = await setup();
     const before = fs.getFileContent(PLIST);
     shell.configure({
       errors: {
-        "yarn cap run ios -l --host 192.168.1.48 --port 5173 --target phone-1":
+        "yarn cap run ios --url http://192.168.1.48:5173 --target phone-1":
           "no device",
       },
     });
@@ -506,7 +562,9 @@ describe("alepha capacitor dev", () => {
     await run("ios --host 192.168.1.48");
 
     expect(
-      shell.wasCalledMatching(/cap run ios -l --host 192\.168\.1\.48 /),
+      shell.wasCalledMatching(
+        /cap run ios --url http:\/\/192\.168\.1\.48:5173 /,
+      ),
     ).toBe(true);
   });
 

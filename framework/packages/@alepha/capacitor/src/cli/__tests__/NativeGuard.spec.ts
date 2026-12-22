@@ -164,6 +164,33 @@ describe("NativeGuard", () => {
     ]);
   });
 
+  it("finds the local network permission a live reload left, and allows an app's own", async ({
+    expect,
+  }) => {
+    const { fs, guard } = await setup();
+    const path = `${ROOT}/android/app/src/main/AndroidManifest.xml`;
+    const manifest = fs.getFileContent(path) ?? "";
+    const permission =
+      '<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />\n';
+
+    await fs.writeFile(
+      path,
+      manifest.replace("</manifest>", `${permission}</manifest>`),
+    );
+    expect(await guard.inspect(ROOT, ["android"])).toEqual([]);
+
+    await fs.writeFile(
+      path,
+      manifest.replace(
+        "</manifest>",
+        `<!-- capacitor:local-network -->\n${permission}</manifest>`,
+      ),
+    );
+    expect(await guard.inspect(ROOT, ["android"])).toEqual([
+      expect.stringContaining("ACCESS_LOCAL_NETWORK"),
+    ]);
+  });
+
   it("finds cleartext and user CAs outside debug-overrides, and allows them inside", async ({
     expect,
   }) => {
