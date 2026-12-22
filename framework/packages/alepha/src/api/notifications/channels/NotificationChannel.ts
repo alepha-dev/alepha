@@ -160,8 +160,9 @@ export abstract class NotificationChannel<
   /**
    * Whether this channel delivers to a **person** or to a **place**.
    *
-   * `true` keeps the whole gate: the suppression list, the app's preference
-   * provider, the unsubscribe token and its `List-Unsubscribe` headers.
+   * `true` keeps the whole gate: the suppression list, then the app's
+   * preference provider. The unsubscribe token and its `List-Unsubscribe`
+   * headers are not part of it: the email channel alone mints them.
    *
    * `false` is a sink: it fires at a destination named in the template, so
    * there is nobody to suppress and nothing to opt out of. Running the gate

@@ -20,10 +20,12 @@ Resource locking for distributed systems.
 - Distributed coordination via Redis
 - Providers: Redis when `REDIS_URL` is set, Memory otherwise
 
-Set `REDIS_URL` and a lock held on one instance is held for all of them:
-each `$job` cron tick runs on one instance. Leave it unset and locks only
-exclude callers inside this process. An app's own `LockProvider`
-substitution wins over both.
+Set `REDIS_URL` and a lock held on one instance is held for all of them.
+Leave it unset and locks only exclude callers inside this process. An app's
+own `LockProvider` substitution wins over both.
+
+A `$job` cron tick runs on one instance either way: it is claimed in the
+database, with no Redis.
 
 ## API Reference
 

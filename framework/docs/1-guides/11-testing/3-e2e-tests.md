@@ -36,7 +36,7 @@ The `webServer` option starts the production server before tests run and tears i
 
 The built server listens on `SERVER_PORT` (3000 when unset). A fixed port is fine for one suite on one machine; see [Picking a port](#picking-a-port) once several checkouts or suites run at the same time.
 
-If the app uses the ORM, give the server a database as well. In production mode the SQLite driver refuses to boot without `DATABASE_URL`, because its fallback (`node_modules/.alepha/sqlite.db`) is the development scratch file. Point `DATABASE_URL` at a database the suite owns, never at the one `alepha dev` uses.
+If the app uses the ORM, give the server a database as well. In production mode the SQLite driver refuses to boot without `DATABASE_URL`, because its fallback (`sqlite.db` on Node, `bun-sqlite.db` on Bun, in `DATA_DIR`, which defaults to `node_modules/.alepha`) is the development scratch file. Point `DATABASE_URL` at a database the suite owns, never at the one `alepha dev` uses.
 
 ## Build and Test
 
