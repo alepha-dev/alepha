@@ -457,6 +457,8 @@ export default {
   "project.github.reason.suspended": "L'App GitHub a été suspendue sur $1",
   "project.github.reason.removed": "$1 a été retiré de l'App GitHub",
   "project.repository.title": "Dépôt",
+  "project.repository.guide": "Le guide Dépôt",
+  "project.repository.guide.gitlab": "Le guide GitLab",
   "project.repository.throughAccount": "Connecter via un compte",
   "project.repository.connected": "$1 connecté",
   "project.repository.connectDialog.title": "Connecter un dépôt",

@@ -448,6 +448,8 @@ export default {
   "project.github.reason.suspended": "The GitHub App was suspended on $1",
   "project.github.reason.removed": "$1 was removed from the GitHub App",
   "project.repository.title": "Repository",
+  "project.repository.guide": "The Repository guide",
+  "project.repository.guide.gitlab": "The GitLab guide",
   "project.repository.throughAccount": "Connect through an account",
   "project.repository.connected": "Connected $1",
   "project.repository.connectDialog.title": "Connect a repository",

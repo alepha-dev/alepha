@@ -1,5 +1,5 @@
-import { Badge, Button, CardContent, useDialog } from "@alepha/ui";
-import { SettingsSection } from "@alepha/ui/settings";
+import { Badge, Button, useDialog } from "@alepha/ui";
+import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ExternalLink, GitPullRequest } from "lucide-react";
@@ -105,6 +105,21 @@ const ProjectSettingsGitHubSection = () => {
   const ownRepository = connection?.codeProvider === "lore" && loreAvailable;
   const onGitHub = connection?.codeProvider === "github";
   const onLore = connection?.codeProvider === "lore";
+  // The guide follows the forge: a project on Lore Git, or on none yet, reads
+  // nothing about GitHub (#Q6127). An instance with no GitHub App says so in
+  // the card, so it keeps GitHub's.
+  const onGitLab = connection?.codeProvider === "gitlab";
+  const guide = onGitLab
+    ? ({
+        slug: "project-gitlab",
+        label: tr("project.repository.guide.gitlab"),
+      } as const)
+    : onGitHub || (!available && !connection)
+      ? ({ slug: "project-github", label: tr("project.github.guide") } as const)
+      : ({
+          slug: "build-repositories",
+          label: tr("project.repository.guide"),
+        } as const);
   const throughAccount = canEdit && (
     <Button
       type="button"
@@ -123,120 +138,114 @@ const ProjectSettingsGitHubSection = () => {
       title={tr("project.repository.title")}
       description={
         <a
-          href={loreDocsUrl("project-github")}
+          href={loreDocsUrl(guide.slug)}
           target="_blank"
           rel="noreferrer"
           className="text-primary underline-offset-2 hover:underline"
-          data-testid="project-settings-github-guide"
+          data-testid="project-settings-repository-guide"
         >
-          {tr("project.github.guide")}
+          {guide.label}
         </a>
       }
     >
-      <CardContent
-        data-testid="project-settings-github"
-        className="flex flex-col gap-3 px-4 py-3"
-      >
+      <div data-testid="project-settings-github">
         {connection?.connected ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1 text-sm">
-              <a
-                href={connection.url}
-                {...(!onLore ? { target: "_blank", rel: "noreferrer" } : {})}
-                className="inline-flex items-center gap-1 font-medium underline"
-                data-testid="project-settings-github-repository"
-              >
-                <GitPullRequest className="size-4" />
-                {connection.fullPath}
-                {!onLore && <ExternalLink className="size-3" />}
-              </a>
-              <span data-testid="project-settings-repository-forge">
-                <Badge variant="tint">
-                  {tr(`accounts.provider.${connection.codeProvider}` as never)}
-                </Badge>
-              </span>
-              <span className="text-muted-foreground">
-                {tr("project.github.defaultBranch", {
-                  args: [connection.defaultBranch],
-                })}
-                {connection.connectedBy?.name
-                  ? ` · ${tr("project.github.connectedBy", {
-                      args: [connection.connectedBy.name],
-                    })}`
-                  : ""}
-              </span>
-              {ownRepository && (
-                <span
-                  className="text-muted-foreground"
-                  data-testid="project-settings-repository-own"
+          <SettingsRow
+            label={
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <a
+                  href={connection.url}
+                  {...(!onLore ? { target: "_blank", rel: "noreferrer" } : {})}
+                  className="inline-flex min-w-0 items-center gap-1 underline"
+                  data-testid="project-settings-github-repository"
                 >
-                  {tr("project.repository.onLore")}
-                </span>
-              )}
-            </div>
-            {canEdit && !onLore && loreAvailable && (
-              <Button
-                type="button"
-                variant="outlined"
-                loading={moveToLore.loading}
-                disabled={busy}
-                onClick={() => moveToLore.run()}
-                data-testid="project-settings-repository-move-to-lore"
-              >
-                {tr("project.repository.moveToLore")}
-              </Button>
-            )}
-            {canEdit && !ownRepository && (
-              <Button
-                type="button"
-                variant="outlined"
-                intent="danger"
-                loading={disconnect.loading}
-                disabled={busy}
-                onClick={() => disconnect.run()}
-                data-testid="project-settings-github-disconnect"
-              >
-                {tr("project.github.disconnect")}
-              </Button>
-            )}
-          </div>
-        ) : !available ? (
-          <div
-            className="flex flex-wrap items-center justify-between gap-3 text-sm"
-            data-testid="project-settings-github-unavailable"
-          >
-            <span className="text-muted-foreground">
-              {tr("project.github.unavailable")}
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              {admin.getGitHubApp.can() && (
-                <a href="/admin/github" className="underline">
-                  {tr("project.github.unavailable.admin")}
+                  <GitPullRequest className="size-4 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {connection.fullPath}
+                  </span>
+                  {!onLore && <ExternalLink className="size-3 shrink-0" />}
                 </a>
-              )}
-              {throughAccount}
-            </div>
+                <span data-testid="project-settings-repository-forge">
+                  <Badge variant="tint">
+                    {tr(
+                      `accounts.provider.${connection.codeProvider}` as never,
+                    )}
+                  </Badge>
+                </span>
+              </span>
+            }
+            description={[
+              tr("project.github.defaultBranch", {
+                args: [connection.defaultBranch],
+              }),
+              connection.connectedBy?.name &&
+                tr("project.github.connectedBy", {
+                  args: [connection.connectedBy.name],
+                }),
+              ownRepository && tr("project.repository.onLore"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            {canEdit && !ownRepository && (
+              <div className="flex flex-wrap items-center gap-2">
+                {!onLore && loreAvailable && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    loading={moveToLore.loading}
+                    disabled={busy}
+                    onClick={() => moveToLore.run()}
+                    data-testid="project-settings-repository-move-to-lore"
+                  >
+                    {tr("project.repository.moveToLore")}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outlined"
+                  intent="danger"
+                  loading={disconnect.loading}
+                  disabled={busy}
+                  onClick={() => disconnect.run()}
+                  data-testid="project-settings-github-disconnect"
+                >
+                  {tr("project.github.disconnect")}
+                </Button>
+              </div>
+            )}
+          </SettingsRow>
+        ) : !available ? (
+          <div data-testid="project-settings-github-unavailable">
+            <SettingsRow label={tr("project.github.unavailable")}>
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                {admin.getGitHubApp.can() && (
+                  <a href="/admin/github" className="underline">
+                    {tr("project.github.unavailable.admin")}
+                  </a>
+                )}
+                {throughAccount}
+              </div>
+            </SettingsRow>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1 text-sm">
-              {!connection && (
-                <span className="text-muted-foreground">
-                  {tr("project.github.notConnected")}
-                </span>
-              )}
-              {connection?.disconnectReason && (
+          <SettingsRow
+            label={
+              connection?.disconnectReason ? (
                 <span data-testid="project-settings-github-reason">
                   <Badge variant="tint" tone="warning">
                     {reasonOf(connection.disconnectReason, connection.fullName)}
                   </Badge>
                 </span>
-              )}
-            </div>
+              ) : (
+                tr("project.github.notConnected")
+              )
+            }
+          >
             {throughAccount}
-          </div>
+          </SettingsRow>
         )}
-      </CardContent>
+      </div>
       {/* Whether Lore lands on its own (#Q4690, #Q5781), once connected to GitHub or Lore Git. */}
       {connection?.connected && (onGitHub || onLore) && (
         <ProjectSettingsJobMergePolicy />
