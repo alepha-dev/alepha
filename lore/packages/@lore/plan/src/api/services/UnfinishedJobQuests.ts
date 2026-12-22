@@ -233,7 +233,7 @@ export class UnfinishedJobQuests {
     return [
       `Job \`${job.id.slice(0, 8)}\`, ${name} that accepted this quest, ${how}${reason} before completing it.${kept}`,
       "",
-      UnfinishedJobCheck.isUnfinishedReason(job.reason)
+      UnfinishedJobCheck.isContinued(job)
         ? "Lore continues such a job by itself, in its workspace and session, at most twice: the continuation accepts the quest again. Past that, the quest waits in To do for the next run or for you."
         : AccountCreditService.isStranded(job.reason)
           ? "Its agent account ran out of credit: Lore resumes the job by itself, in its workspace, branch and session, once the account works again (a job of it succeeds, or it is verified after a top-up). The resume accepts the quest again."

@@ -1,4 +1,8 @@
-import { HostJobService, ProjectCapabilityController } from "@lore/core/api";
+import {
+  HostJobService,
+  ProjectCapabilityController,
+  UnfinishedJobCheck,
+} from "@lore/core/api";
 import { comments } from "@lore/core/schemas";
 import {
   ackMachineCommand,
@@ -590,12 +594,12 @@ describe("a job that exits 0 unfinished", () => {
     return jobOf(jobId);
   };
 
-  const continuationOf = async (jobId: string) =>
+  const continuationOf = async (jobId: string, prompt = "work-loose-quests") =>
     (
       await w.repos.jobs.findMany({
         where: {
           projectId: { eq: w.projectId },
-          prompt: { eq: "work-loose-quests" },
+          prompt: { eq: prompt },
         },
       })
     ).find(
@@ -682,6 +686,83 @@ describe("a job that exits 0 unfinished", () => {
           it.body.includes(current.id.slice(0, 8)) &&
           it.body.includes("unfinished:"),
       ),
+    ).toBe(true);
+  });
+
+  const lastComment = async (questId: number) =>
+    (
+      await w.alepha
+        .inject(RepositoryProvider)
+        .getRepository(comments)
+        .findMany({
+          where: { subjectId: { eq: questId } },
+          orderBy: [{ column: "id", direction: "desc" }],
+          limit: 1,
+        })
+    )[0]?.body ?? "";
+
+  const PROMISE = "Lore continues such a job by itself";
+
+  for (const name of ["dependency-update", "work-feedback"]) {
+    it(`continues ${name} too, and its quest's comment promises it only while one is due (#Q6054)`, async ({
+      expect,
+    }) => {
+      const project = await w.entities.projects.getOne({
+        where: { id: { eq: w.projectId } },
+      });
+      const quest = await createTestQuest(w.alepha, project);
+      const args: Record<string, string> = {};
+      if (name === "work-feedback") {
+        args.feedback = String((await w.file()).shortId);
+      }
+      let current = await jobOf(
+        (
+          await prompts.runPrompt.run(
+            { params: { projectId: w.projectId, name }, body: { args } },
+            { user: w.owner },
+          )
+        ).jobId,
+      );
+      for (
+        let attempt = 1;
+        attempt <= ContextLimitContinuation.MAX_UNFINISHED_ATTEMPTS;
+        attempt++
+      ) {
+        await sessionStarted(current.id);
+        await holds(quest.id, current.id);
+        expect((await exitZero(current.id)).reason).toMatch(/^unfinished:/);
+        expect(await lastComment(quest.id)).toContain(PROMISE);
+        await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+        const next = await continuationOf(current.id, name);
+        expect(next?.cause).toMatchObject({ attempt, reason: "unfinished" });
+        expect(next!.input.session).toEqual({
+          id: current.input.session!.id,
+          resume: true,
+        });
+        expect(next!.input.workspace).toBe(current.input.workspace);
+        expect(next!.input.source!.branch).toBe(current.input.source!.branch);
+        current = next!;
+      }
+
+      await sessionStarted(current.id);
+      await holds(quest.id, current.id);
+      expect((await exitZero(current.id)).reason).toMatch(/^unfinished:/);
+      const last = await lastComment(quest.id);
+      expect(last).toContain(current.id.slice(0, 8));
+      expect(last).not.toContain(PROMISE);
+      expect(last).toContain("**Run again**");
+      await w.drain(["prompts.context-continue", "prompts.dequeue"]);
+      expect(await continuationOf(current.id, name)).toBeUndefined();
+    });
+  }
+
+  it("promises no continuation for a job with no prompt (#Q6054)", ({
+    expect,
+  }) => {
+    const reason = "unfinished: the agent exited 0 with quest #Q1";
+    expect(UnfinishedJobCheck.isContinued({ reason })).toBe(false);
+    expect(
+      UnfinishedJobCheck.isContinued({ reason, prompt: "dependency-update" }),
     ).toBe(true);
   });
 

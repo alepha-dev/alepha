@@ -23,6 +23,12 @@ export class UnfinishedJobCheck {
    */
   public static readonly PREFIX = "unfinished:";
 
+  /**
+   * How many times in a row Lore continues a job ended unfinished: past it,
+   * its quests wait for the next run.
+   */
+  public static readonly MAX_CONTINUATIONS = 2;
+
   protected readonly steps = $inject(AgentJobSteps);
 
   /**
@@ -30,6 +36,21 @@ export class UnfinishedJobCheck {
    */
   public static isUnfinishedReason(reason: string | undefined | null): boolean {
     return !!reason?.startsWith(UnfinishedJobCheck.PREFIX);
+  }
+
+  /**
+   * Whether a job that ended unfinished is due a continuation (#Q6054): it
+   * ran a prompt, whichever one, and its chain is not at its cap. What the
+   * comment on its quests promises, and what `@lore/prompts` does.
+   */
+  public static isContinued(
+    job: Pick<HostJob, "reason" | "prompt" | "cause">,
+  ): boolean {
+    if (!UnfinishedJobCheck.isUnfinishedReason(job.reason)) return false;
+    if (!job.prompt) return false;
+    const attempts =
+      job.cause?.kind === "continuation" ? (job.cause.attempt ?? 1) : 0;
+    return attempts < UnfinishedJobCheck.MAX_CONTINUATIONS;
   }
 
   /**

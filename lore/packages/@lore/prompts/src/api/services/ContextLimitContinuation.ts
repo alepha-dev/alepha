@@ -46,10 +46,10 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * (`MAX_ATTEMPTS`), project/host gates, unfinished-work checks, and duplicate
  * guards.
  *
- * It continues the same way a quest or epic job that exited 0 with its own
- * work unfinished (#Q5150): `HostJobService.end` records it failed with an
- * `unfinished:` reason (its pull request still a draft, a quest still in
- * progress). That one resumes its agent session, since its context is not
+ * It continues the same way a job that exited 0 with its own work unfinished
+ * (#Q5150), any prompt's run and not only quest or epic work (#Q6054):
+ * `HostJobService.end` records it failed with an `unfinished:` reason (a quest
+ * still in progress). That one resumes its agent session, since its context is not
  * the problem, at most {@link MAX_UNFINISHED_ATTEMPTS} times, and needs no
  * further unfinished-work check: the reason is the check. Past the cap the
  * chain ends, and the quests the job held are back in To do with a comment
@@ -76,7 +76,8 @@ export class ContextLimitContinuation {
    * Hard cap on automatic continuations of a job that exited 0 unfinished
    * (#Q5150): once or twice, then its quests wait for the next run.
    */
-  public static readonly MAX_UNFINISHED_ATTEMPTS = 2;
+  public static readonly MAX_UNFINISHED_ATTEMPTS =
+    UnfinishedJobCheck.MAX_CONTINUATIONS;
 
   /**
    * Hard cap on continuations of a run its machine lost (#Q5216): once,
@@ -141,7 +142,7 @@ export class ContextLimitContinuation {
   public readonly continueRun = $job({
     name: "prompts.context-continue",
     description:
-      "Automatically restarts a quest or epic agent job in its existing workspace with a fresh session after a context-size cutoff.",
+      "Automatically continues, in its own workspace, an agent job that hit its context limit, ended unfinished or was lost by its machine.",
     schema: z.object({ jobId: z.uuid() }),
     retention: { ok: { days: 2 }, error: { days: 14 } },
     handler: async ({ payload }) => {
@@ -244,13 +245,14 @@ export class ContextLimitContinuation {
 
   /**
    * Whether a job is continued for `reason`: a lost run whatever its prompt
-   * (#Q5216), any other only for quest or epic work.
+   * (#Q5216), and one ended unfinished too (#Q6054), since the quest it left
+   * in progress is its work. Any other only for quest or epic work.
    */
   public static isInScopeFor(
     job: Pick<HostJobSummary, "prompt" | "args">,
     reason: string,
   ): boolean {
-    if (reason === "lost") return !!job.prompt;
+    if (reason === "lost" || reason === "unfinished") return !!job.prompt;
     return ContextLimitContinuation.isInScope(job);
   }
 
@@ -331,7 +333,7 @@ export class ContextLimitContinuation {
       "",
       `This run continues job \`${previous.id.slice(0, 8)}\` (auto-continuation ${attempt} of ${maxAttempts}), which ended its turn before finishing: ${why || "its work was left unfinished"}. You are in the **same workspace, git branch and conversation**:`,
       "- Lore handed any quest it left in progress back to To do: accept each one again (`quest_accept`) before you go on with it.",
-      "- Finish the list your instructions gave you: the quests left, the review, and marking the pull request ready for review. Never end your turn while waiting on CI: wait on it with a bounded watch instead.",
+      "- Finish the list your instructions gave you: the quests left, the review, and the push of your branch. Never end your turn while waiting on a check: wait on it with a bounded watch instead.",
     ].join("\n");
   }
 
