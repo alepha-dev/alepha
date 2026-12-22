@@ -3,6 +3,7 @@ import { $logger } from "alepha/logger";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 
 import { ReactBootHealth } from "../services/ReactBootHealth.ts";
+import { ReactChunkRecovery } from "../services/ReactChunkRecovery.ts";
 import type { ReactRouterState } from "./ReactPageProvider.ts";
 
 /**
@@ -12,6 +13,7 @@ export class ReactBrowserRendererProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly bootHealth = $inject(ReactBootHealth);
+  protected readonly chunkRecovery = $inject(ReactChunkRecovery);
   protected root?: Root;
 
   /**
@@ -25,16 +27,56 @@ export class ReactBrowserRendererProvider {
    *
    * The route is read from the store at the moment of the crash, not from the
    * boot's state: a crash after three navigations is on the third page.
+   *
+   * A chunk the router recovers from is not a crash: see
+   * {@link reportCaughtChunk}.
    */
   protected onCaughtError = (
     error: unknown,
     errorInfo?: { componentStack?: string | null },
   ) => {
-    this.bootHealth.report("failed", error);
     // React's own default for a caught error is console.error.
     console.error(error);
 
     const state = this.alepha.store.get("alepha.react.router.state");
+    if (this.chunkRecovery.handles(error)) {
+      void this.reportCaughtChunk(error, errorInfo, state);
+      return;
+    }
+    this.reportCaught(error, errorInfo, state);
+  };
+
+  /**
+   * A `React.lazy` whose chunk could not be loaded. When a router boundary
+   * took it, the page is being reloaded, or the offline screen is up: neither
+   * is the fallback a crash report is about. Reported like any other when the
+   * reload did not help, or when an app's own boundary caught it.
+   */
+  protected async reportCaughtChunk(
+    error: unknown,
+    errorInfo: { componentStack?: string | null } | undefined,
+    state: ReactRouterState | undefined,
+  ): Promise<void> {
+    // React calls this handler inside the commit that shows the fallback, and
+    // the fallback's layout effect starts the recovery: let that commit end.
+    await Promise.resolve();
+    const outcome = await this.chunkRecovery.recoveryOf(error);
+    if (outcome === "reloading") {
+      return;
+    }
+    if (outcome === "offline") {
+      this.bootHealth.report("healthy");
+      return;
+    }
+    this.reportCaught(error, errorInfo, state);
+  }
+
+  protected reportCaught(
+    error: unknown,
+    errorInfo: { componentStack?: string | null } | undefined,
+    state: ReactRouterState | undefined,
+  ): void {
+    this.bootHealth.report("failed", error);
     this.alepha.events
       .emit("react:render:caught", {
         error,
@@ -46,7 +88,7 @@ export class ReactBrowserRendererProvider {
         // report this handler exists to produce disappear.
         this.log.error("Failed to emit react:render:caught", { error: err });
       });
-  };
+  }
 
   protected onUncaughtError = (error: unknown) => {
     this.bootHealth.report("failed", error);

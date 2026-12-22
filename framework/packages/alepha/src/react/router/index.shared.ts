@@ -26,5 +26,6 @@ export * from "./providers/ReactPageProvider.ts";
 export * from "./providers/ReactRuntimeRules.ts";
 export * from "./providers/RootComponentsProvider.ts";
 export * from "./services/ReactBootHealth.ts";
+export * from "./services/ReactChunkRecovery.ts";
 export * from "./services/ReactPageService.ts";
 export * from "./services/ReactRouter.ts";

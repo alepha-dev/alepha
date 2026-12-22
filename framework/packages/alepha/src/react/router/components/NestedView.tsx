@@ -19,7 +19,9 @@ import { RouterLayerContext } from "../contexts/RouterLayerContext.ts";
 import { Redirection } from "../errors/Redirection.ts";
 import { useRouterState } from "../hooks/useRouterState.ts";
 import type { ReactRouterState } from "../providers/ReactPageProvider.ts";
+import { ReactChunkRecovery } from "../services/ReactChunkRecovery.ts";
 import { ReactViewTransition } from "../services/ReactViewTransition.ts";
+import ChunkErrorView from "./ChunkErrorView.tsx";
 import ErrorViewer from "./ErrorViewer.tsx";
 import OverlayView from "./OverlayView.tsx";
 
@@ -57,6 +59,7 @@ const NestedView = (props: NestedViewProps) => {
   const alepha = useAlepha();
   const viewTransition = useInject(ReactViewTransition);
   const dateTime = useInject(DateTimeProvider);
+  const chunkRecovery = useInject(ReactChunkRecovery);
 
   // Navigating away from a page that threw must clear the boundary, otherwise
   // the fallback latches and every later page keeps rendering the old error
@@ -206,18 +209,11 @@ const NestedView = (props: NestedViewProps) => {
     return <>{element}</>;
   }
 
-  if (props.errorBoundary) {
-    return (
-      <ErrorBoundary
-        fallback={props.errorBoundary}
-        resetKeys={boundaryResetKeys}
-      >
-        {element}
-      </ErrorBoundary>
-    );
-  }
+  const errorView = (error: Error, reset: () => void): ReactNode => {
+    if (props.errorBoundary) {
+      return props.errorBoundary(error, reset);
+    }
 
-  const fallback = (error: Error) => {
     // The state's handler first: it is the page's own, then its parents', where
     // `onError` is the layer above this slot's, and nothing at all at the root.
     const result = state.onError?.(error, state) ?? onError?.(error, state) ?? (
@@ -228,6 +224,19 @@ const NestedView = (props: NestedViewProps) => {
     }
     return result as ReactNode;
   };
+
+  // Before any handler, the page's own included, as for a page's own code: a
+  // chunk a deploy removed is not an error of the page.
+  const fallback = (error: Error, reset: () => void) =>
+    chunkRecovery.handles(error) ? (
+      <ChunkErrorView
+        error={error}
+        loading={Loading}
+        fallback={() => errorView(error, reset)}
+      />
+    ) : (
+      errorView(error, reset)
+    );
 
   return (
     <ErrorBoundary fallback={fallback} resetKeys={boundaryResetKeys}>

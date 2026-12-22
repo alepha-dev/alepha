@@ -14,6 +14,7 @@ import { ReactPrefetchProvider } from "./providers/ReactPrefetchProvider.ts";
 import { ReactRuntimeRules } from "./providers/ReactRuntimeRules.ts";
 import { RouterLocaleProvider } from "./providers/RouterLocaleProvider.ts";
 import { ReactBootHealth } from "./services/ReactBootHealth.ts";
+import { ReactChunkRecovery } from "./services/ReactChunkRecovery.ts";
 import { ReactDeferred } from "./services/ReactDeferred.ts";
 import { ReactPageService } from "./services/ReactPageService.ts";
 import { ReactPrefetchCache } from "./services/ReactPrefetchCache.ts";
@@ -46,6 +47,7 @@ export const AlephaReactRouter = $module({
     RouterLocaleProvider,
     ReactPageService,
     ReactBootHealth,
+    ReactChunkRecovery,
     ReactRuntimeRules,
   ],
   register: (alepha) =>

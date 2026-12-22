@@ -8,23 +8,19 @@ import {
   chunkUnreachableError,
   isChunkUnreachable,
   ReactBrowserProvider,
-  ReactPageProvider,
+  ReactChunkRecovery,
   reactBootOptions,
 } from "../index.browser.ts";
 
 /**
- * A page provider whose network is switchable: `offline` is what the probe a
+ * A recovery whose network is switchable: `offline` is what the probe a
  * chunk failure runs would find.
  */
-class SwitchablePageProvider extends ReactPageProvider {
+class SwitchableRecovery extends ReactChunkRecovery {
   public static offline = true;
 
-  protected override async isOffline(): Promise<boolean> {
-    return SwitchablePageProvider.offline;
-  }
-
-  public chunkLoadError(error: unknown): boolean {
-    return this.isChunkLoadError(error);
+  public override async isOffline(): Promise<boolean> {
+    return SwitchableRecovery.offline;
   }
 }
 
@@ -50,12 +46,12 @@ describe("A chunk out of reach with no network", () => {
     window.history.replaceState(null, "", "/");
     document.body.innerHTML = '<div id="root"></div>';
     sessionStorage.clear();
-    SwitchablePageProvider.offline = true;
+    SwitchableRecovery.offline = true;
   });
 
   const start = async (App: new () => object) => {
     const alepha = Alepha.create()
-      .with({ provide: ReactPageProvider, use: SwitchablePageProvider })
+      .with({ provide: ReactChunkRecovery, use: SwitchableRecovery })
       .with(AlephaReact)
       .with(App);
     alepha.store.set(reactBootOptions, { offline: true, deadline: 1000 });
@@ -69,10 +65,10 @@ describe("A chunk out of reach with no network", () => {
   for (const [browser, error] of Object.entries(wordings)) {
     it(`is a chunk load error in ${browser}'s wording`, ({ expect }) => {
       const alepha = Alepha.create()
-        .with({ provide: ReactPageProvider, use: SwitchablePageProvider })
+        .with({ provide: ReactChunkRecovery, use: SwitchableRecovery })
         .with(AlephaReact);
 
-      expect(alepha.inject(SwitchablePageProvider).chunkLoadError(error)).toBe(
+      expect(alepha.inject(SwitchableRecovery).isChunkLoadError(error)).toBe(
         true,
       );
     });
@@ -141,7 +137,7 @@ describe("A chunk out of reach with no network", () => {
     expect(sessionStorage.getItem("alepha:chunk-reload")).toBeNull();
 
     reachable = true;
-    SwitchablePageProvider.offline = false;
+    SwitchableRecovery.offline = false;
     await act(async () => {
       offlineScreen()?.querySelector<HTMLButtonElement>("button")?.click();
     });
@@ -153,7 +149,7 @@ describe("A chunk out of reach with no network", () => {
   it("still reloads when the network answers: a deploy replaced the chunk", async ({
     expect,
   }) => {
-    SwitchablePageProvider.offline = false;
+    SwitchableRecovery.offline = false;
     class App {
       home = $page({ path: "/", component: () => <main>home page</main> });
       notes = $page({

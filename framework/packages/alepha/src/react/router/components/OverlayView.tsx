@@ -1,7 +1,9 @@
-import { ErrorBoundary, useAlepha } from "alepha/react";
+import { ErrorBoundary, useAlepha, useInject } from "alepha/react";
 import { memo } from "react";
 
 import { useRouterState } from "../hooks/useRouterState.ts";
+import { ReactChunkRecovery } from "../services/ReactChunkRecovery.ts";
+import ChunkErrorView from "./ChunkErrorView.tsx";
 import ErrorViewer from "./ErrorViewer.tsx";
 
 export interface OverlayViewProps {
@@ -19,15 +21,26 @@ export interface OverlayViewProps {
 const OverlayView = (props: OverlayViewProps) => {
   const state = useRouterState();
   const alepha = useAlepha();
+  const chunkRecovery = useInject(ReactChunkRecovery);
   const overlay = state.overlay;
 
   if (overlay?.layers.length !== props.index + 1) {
     return null;
   }
 
+  const errorView = (error: Error) => (
+    <ErrorViewer error={error} alepha={alepha} />
+  );
+
   return (
     <ErrorBoundary
-      fallback={(error: Error) => <ErrorViewer error={error} alepha={alepha} />}
+      fallback={(error: Error) =>
+        chunkRecovery.handles(error) ? (
+          <ChunkErrorView error={error} fallback={() => errorView(error)} />
+        ) : (
+          errorView(error)
+        )
+      }
       resetKeys={[overlay.url.pathname]}
     >
       {overlay.layers[props.index].element}

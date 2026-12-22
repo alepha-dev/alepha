@@ -44,6 +44,7 @@ import {
   type PagePrimitive,
   type PagePrimitiveOptions,
 } from "../primitives/$page.ts";
+import { ReactChunkRecovery } from "../services/ReactChunkRecovery.ts";
 import { ReactDeferred } from "../services/ReactDeferred.ts";
 import { ReactPrefetchCache } from "../services/ReactPrefetchCache.ts";
 import { RootComponentsProvider } from "./RootComponentsProvider.ts";
@@ -71,6 +72,7 @@ export class ReactPageProvider {
   protected readonly localeProvider = $inject(RouterLocaleProvider);
   protected readonly deferred = $inject(ReactDeferred);
   protected readonly prefetched = $inject(ReactPrefetchCache);
+  protected readonly chunkRecovery = $inject(ReactChunkRecovery);
   protected readonly tracer = $inject(Tracer);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
   protected readonly pages: PageRoute[] = [];
@@ -924,17 +926,17 @@ export class ReactPageProvider {
         const component = await page.lazy();
         return createElement(component.default, props);
       } catch (error) {
-        if (this.alepha.isBrowser() && this.isChunkLoadError(error)) {
+        if (this.chunkRecovery.handles(error)) {
           if (
             this.alepha.store.get(reactBootOptions).offline &&
-            (await this.isOffline())
+            (await this.chunkRecovery.isOffline())
           ) {
             // No network: no deploy replaced the chunk, and a reload would
             // only trade the app for the browser's own offline page. The
             // router shows its offline screen for this page instead.
             throw chunkUnreachableError(error);
           }
-          if (this.reloadAfterChunkError(targetUrl)) {
+          if (this.chunkRecovery.reload(targetUrl)) {
             // The browser is leaving for a fresh document. Settling here would
             // commit this navigation (an empty layer) or let the next lazy
             // layer fail into the error page, painted until the unload. Never
@@ -951,77 +953,6 @@ export class ReactPageProvider {
     }
 
     return undefined;
-  }
-
-  /**
-   * Detect chunk load errors caused by stale dynamic imports after a deployment.
-   * When new assets are deployed with different hashes, old chunk URLs return 404.
-   */
-  protected isChunkLoadError(error: unknown): boolean {
-    if (!(error instanceof Error)) return false;
-    const msg = error.message;
-    return (
-      /Failed to fetch dynamically imported module/.test(msg) ||
-      /error loading dynamically imported module/i.test(msg) ||
-      /Unable to preload CSS/.test(msg) ||
-      /Importing a module script failed/.test(msg)
-    );
-  }
-
-  /**
-   * Whether the network is gone: the browser says so, or a `HEAD` of the
-   * app's base gets no answer at all (any status is an answer). A `HEAD` is
-   * never answered by the offline worker, which serves `GET` only.
-   */
-  protected async isOffline(): Promise<boolean> {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      return true;
-    }
-    const raw = import.meta.env?.BASE_URL ?? "/";
-    const base = `/${raw}/`.replace(/\/+/g, "/");
-    try {
-      await fetch(base, { method: "HEAD", cache: "no-store" });
-      return false;
-    } catch {
-      return true;
-    }
-  }
-
-  /**
-   * Set once this document has started reloading after a chunk failure.
-   */
-  protected chunkReloadPending = false;
-
-  /**
-   * Navigate to the target URL to fetch updated assets after a chunk load failure.
-   * Uses sessionStorage to prevent infinite reload loops.
-   * Returns true if navigation was initiated.
-   */
-  protected reloadAfterChunkError(url?: URL): boolean {
-    // Already leaving this document: a second failure in the same navigation
-    // (or a click before the unload) is not a reload loop.
-    if (this.chunkReloadPending) {
-      return true;
-    }
-
-    const key = "alepha:chunk-reload";
-    const lastReload = sessionStorage.getItem(key);
-    const now = this.dateTimeProvider.nowMillis();
-
-    if (lastReload && now - Number(lastReload) < 10_000) {
-      this.log.error(
-        "Chunk load failed after recent reload, not retrying to avoid loop",
-      );
-      return false;
-    }
-
-    this.log.warn("Chunk load failed after deployment, reloading page");
-    sessionStorage.setItem(key, String(now));
-    this.chunkReloadPending = true;
-    window.location.assign(
-      url ? url.pathname + url.search : window.location.href,
-    );
-    return true;
   }
 
   public renderError(error: Error): ReactNode {

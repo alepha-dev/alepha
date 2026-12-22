@@ -332,6 +332,8 @@ alepha.events.on("react:render:caught", ({ error, componentStack, state }) => {
 });
 ```
 
+A `React.lazy` whose chunk could not be loaded is not reported when the router [reloads the page](/docs/guides-frontend-routing#after-a-deploy) for it or shows the offline screen, only when that did not help.
+
 `state` is the router state at the moment of the crash, so a crash after a
 navigation names the page it happened on. `@alepha/lore` reports these the same
 way as a hydration mismatch.

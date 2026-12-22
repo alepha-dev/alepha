@@ -175,6 +175,9 @@ declare module "alepha" {
      * caught, so this event is the only trace a client-side render crash
      * leaves.
      *
+     * Not for a `React.lazy` whose chunk could not be loaded when the router
+     * answers it: the page reloads, or the offline screen takes its place.
+     *
      * `state` is the router state at the moment of the crash, absent only
      * when the app renders without the router.
      */

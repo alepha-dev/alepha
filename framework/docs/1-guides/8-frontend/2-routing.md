@@ -118,6 +118,22 @@ Lazy-loaded modules must use a default export.
 
 A page with neither `component` nor `lazy` renders a bare `<NestedView />`: a pure layout layer, useful for grouping children under a path, a loader or a `use` guard without any markup of its own.
 
+#### After a deploy
+
+A tab opened before a deploy may ask for a chunk the server no longer has. The router then loads the page again instead of showing an error, for a page's own `lazy` and for a `React.lazy` rendered inside one, and gives up if the chunk still fails right after that reload. With no network, a `React.lazy` shows the offline screen and nothing is reloaded.
+
+That reload loses what was typed on the page. To keep the page, wrap the lazy part in an `<ErrorBoundary>` of your own: it catches the failure first and shows its fallback in place of the part.
+
+```tsx
+const Preview = lazy(() => import("./Preview.tsx"));
+
+<ErrorBoundary fallback={() => <p>Reload the page to open the preview.</p>}>
+  <Suspense fallback={null}>
+    <Preview />
+  </Suspense>
+</ErrorBoundary>;
+```
+
 ### head
 
 Set document head tags (title, meta, etc.). Can be static or dynamic:
