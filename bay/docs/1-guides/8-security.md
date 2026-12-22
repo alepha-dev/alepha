@@ -199,10 +199,10 @@ credentials on the machine.
   with `[redacted]` in the log, the reply and every message it sends Lore
   about the job. A credential in the jobs user's Claude Code or Copilot
   settings that would be used instead of the account fails the job.
-- **Git.** A project connected to GitHub or GitLab in Lore gives each job a
-  short-lived token for its one repository. Any other repository is reached
-  with the jobs user's own git credentials, so give that user keys and helpers
-  for the repositories its jobs need, and nothing more.
+- **Git.** A project connected to GitHub or GitLab, or whose repository Lore
+  hosts, gives each job a short-lived token for its one repository. Any other
+  repository is reached with the jobs user's own git credentials, so give that
+  user keys and helpers for the repositories its jobs need, and nothing more.
 - **Lore.** A job reaches Lore with a key held to its project. Never sign the
   jobs user's `lore` CLI in: `bay doctor` warns when it is.
 
