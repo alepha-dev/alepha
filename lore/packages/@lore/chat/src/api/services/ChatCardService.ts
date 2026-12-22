@@ -67,6 +67,9 @@ export class ChatCardService {
    */
   protected static readonly OPEN_CARD_LOOKBACK = 20;
 
+  protected static readonly NO_ANSWER =
+    "No answer of yours is running in this chat: a card goes under the answer of the turn that shows it.";
+
   /**
    * The file a `design` block names while its card is only checked.
    */
@@ -99,12 +102,11 @@ export class ChatCardService {
       : undefined;
     if (
       !answer ||
+      answer.deletedAt ||
       (answer.agentRun?.status !== "running" &&
         answer.agentRun?.status !== "paused")
     ) {
-      throw new BadRequestError(
-        "No answer of yours is running in this chat: a card goes under the answer of the turn that shows it.",
-      );
+      throw new BadRequestError(ChatCardService.NO_ANSWER);
     }
     const existing = answer.cards ?? [];
     // Checked before any page is stored, so with ids that name no file.
@@ -139,6 +141,10 @@ export class ChatCardService {
       const fresh = await this.messages.findOne({
         where: { id: { eq: answer.id } },
       });
+      // Deleted meanwhile, with its files: a page added now would stay.
+      if (fresh?.deletedAt) {
+        throw new BadRequestError(ChatCardService.NO_ANSWER);
+      }
       const cards = fresh?.cards ?? existing;
       const late = CardFormat.refusalOf(draft, cards);
       if (late) {

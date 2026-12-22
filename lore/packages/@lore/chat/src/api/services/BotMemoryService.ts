@@ -214,6 +214,7 @@ export class BotMemoryService {
       );
     }
 
+    await this.assertMayKeep(projectId, user);
     let folioId = (await this.ownerOf(key)).folioId;
     let memory = await this.current(projectId, folioId, content, user);
     this.assertCurrent(memory, input.version);
@@ -237,6 +238,31 @@ export class BotMemoryService {
     } catch (error) {
       if (!(error instanceof ConflictError)) throw error;
       throw this.stale(await this.read(projectId, folioId));
+    }
+  }
+
+  /**
+   * Refuses who may not both read and write folios, before the memory is
+   * read: a refused write carries it whole.
+   */
+  protected async assertMayKeep(
+    projectId: number,
+    user: UserAccountToken,
+  ): Promise<void> {
+    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!this.security.hasCapability(capabilities, "remember")) {
+      throw new BadRequestError(
+        "Bot memory folios require the Remember capability.",
+      );
+    }
+    if (this.security.bypassesMembership(user)) return;
+    const permissions = await this.security.permissionsIn(projectId, user.id);
+    for (const permission of ["folio:read", "folio:write"] as const) {
+      if (!this.security.grants(permissions, permission)) {
+        throw new ForbiddenError(
+          `memory_update needs ${permission}, which the member you run as does not have: nothing was read or written.`,
+        );
+      }
     }
   }
 

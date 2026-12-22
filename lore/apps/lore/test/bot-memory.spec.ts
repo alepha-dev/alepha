@@ -10,14 +10,18 @@ import {
   AgentAccountService,
   AgentJobs,
   HostJobService,
+  LorePermissions,
   ProjectCapabilityController,
+  ProjectSecurityService,
 } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import {
   FolioController,
   FolioDirectoryService,
   FolioHistoryService,
 } from "@lore/remember/api";
+import { RankService } from "alepha/api/organizations";
 import { afterEach, describe, it } from "vitest";
 
 import {
@@ -126,12 +130,16 @@ describe("a bot's memory", () => {
     };
 
     // What a run of a built-in is given, and the key it holds.
-    const startJob = async (bot: string, allowedTools?: string[]) => {
+    const startJob = async (
+      bot: string,
+      allowedTools?: string[],
+      startedBy = w!.owner.id,
+    ) => {
       const job = await w!.alepha.inject(AgentJobs).start({
         projectId: w!.projectId,
         prompt: "Look at the open quests.",
         source: { mode: "none" },
-        startedBy: w!.owner.id,
+        startedBy,
         subjectType: "prompt",
         subjectId: "look",
         bot,
@@ -459,6 +467,53 @@ describe("a bot's memory", () => {
     const stale = await ctx.remember(one.token, "- Old.", merged.saved.version);
     expect(stale.refused).toBe(true);
     expect(stale.text).toContain("- Corrected by Ada.");
+  });
+
+  it("gives nothing of a memory to a run whose member may not read folios, or with Remember off", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const { alepha, projectId, owner } = ctx.w;
+    const noted = await ctx.startJob("reviewer");
+    await ctx.remember(noted.token, "- The vault is in Lyon.", 0);
+
+    const security = alepha.inject(ProjectSecurityService);
+    const organizationId = (await security.organizationIdOf(projectId))!;
+    const blind = await ctx.w.entities.users.create({ roles: ["user"] });
+    await createTestMemberByProjectId(alepha, projectId, blind.id);
+    await alepha.inject(RankService).save(
+      organizationId,
+      {
+        key: "blind",
+        name: "blind",
+        permissions: [...LorePermissions.FLOOR, "folio:write"].filter(
+          (it) => it !== "folio:read",
+        ),
+      },
+      owner,
+    );
+    await createTestMemberByProjectId(alepha, projectId, blind.id, {
+      rank: "blind",
+    });
+    const theirs = await ctx.startJob("reviewer", undefined, blind.id);
+    for (const version of [undefined, 0]) {
+      const refused = await ctx.remember(theirs.token, "- Mine.", version);
+      expect(refused.refused).toBe(true);
+      expect(refused.text).toContain("folio:read");
+      expect(refused.text).not.toContain("Lyon");
+    }
+
+    const before = await ctx.startJob("reviewer");
+    await alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId, key: "remember" },
+        body: { enabled: false },
+      },
+      { user: owner },
+    );
+    const off = await ctx.remember(before.token, "- Mine.");
+    expect(off.refused).toBe(true);
+    expect(off.text).not.toContain("Lyon");
   });
 
   it("loses nothing when two runs write a first memory at once", async ({

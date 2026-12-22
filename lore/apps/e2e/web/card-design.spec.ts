@@ -71,6 +71,7 @@ test.describe("A bot's mockup", () => {
         <img alt="inline" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
         <img alt="remote" src="${host}/image.png" onerror="document.getElementById('ran').textContent='ran'">
         <a href="${host}/link">Terms</a>
+        <svg width="120" height="30"><a><set attributeName="href" to="${host}/animated"/><text y="20">Later</text></a></svg>
         <form action="${host}/form"><button>Pay</button></form>
         <iframe src="${host}/frame"></iframe>
         <script>document.getElementById("ran").textContent = "ran"; fetch("${host}/fetch")</script>
@@ -152,6 +153,8 @@ test.describe("A bot's mockup", () => {
 
       // A click goes nowhere: a link and a form both stay on the mockup.
       await drawn.getByText("Terms").click();
+      // Nor one an SVG animation would set after the page is cleaned.
+      await drawn.getByText("Later").click();
       await drawn.getByText("Pay").click();
       await expect(drawn.locator("#ran")).toHaveText("still");
 

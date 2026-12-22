@@ -117,6 +117,27 @@ describe("a design block (#Q5989)", () => {
     expect(await pages()).toHaveLength(0);
   });
 
+  it("stores no page on an answer deleted while its turn runs", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore show me a cart");
+    const message = await answer();
+    await w.alepha.inject(ChatMessageController).deleteChatMessage.run(
+      {
+        params: {
+          projectId: w.projectId,
+          roomId: w.generalRoomId,
+          messageId: message.id,
+        },
+      },
+      { user: w.owner },
+    );
+    const refused = await w.mcp(token, "card_show", design());
+    expect(refused.result?.isError).toBe(true);
+    expect(text(refused)).toContain("No answer of yours is running");
+    expect(await pages()).toHaveLength(0);
+  });
+
   it("refuses a page over its cap, naming the rule, and stores nothing", async ({
     expect,
   }) => {

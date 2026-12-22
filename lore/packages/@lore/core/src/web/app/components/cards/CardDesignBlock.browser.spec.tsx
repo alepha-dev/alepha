@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -71,8 +78,16 @@ describe("CardDesignBlock", () => {
     );
   };
 
-  const frame = async () =>
-    (await screen.findByTestId("card-design-frame")) as HTMLIFrameElement;
+  // Once its page is in it: the frame is drawn before that.
+  const frame = async () => {
+    const drawn = (await screen.findByTestId(
+      "card-design-frame",
+    )) as HTMLIFrameElement;
+    await waitFor(() => {
+      if (!drawn.srcdoc) throw new Error("no page in the frame yet");
+    });
+    return drawn;
+  };
 
   const page = (it: HTMLIFrameElement) =>
     new DOMParser().parseFromString(it.srcdoc, "text/html");
@@ -116,6 +131,39 @@ describe("CardDesignBlock", () => {
     expect(drawn.body.className).toBe("shop");
     expect(drawn.head.innerHTML).toContain("p{color:red}");
     expect(drawn.body.textContent).toContain("Terms");
+  });
+
+  it("leaves no link an animation, a formula or a second parse would bring back", async ({
+    expect,
+  }) => {
+    await mount(
+      [
+        '<svg><a><set attributeName="href" to="https://example.com"/>',
+        '<animate attributeName="href" values="https://example.com"/>',
+        "<rect/></a></svg>",
+        '<math href="https://example.com"><mi>x</mi></math>',
+        '<math href="data:text/html,Pay"><mi>y</mi></math>',
+        // Text to the first parser, a link to the one that reads it back.
+        "<form><math><mtext></form><form><mglyph><style></math>",
+        '<a href="https://example.com">Pay</a>',
+      ].join(""),
+    );
+    const drawn = page(await frame());
+    expect(drawn.querySelector("set, animate")).toBeNull();
+    expect(drawn.querySelector("[href]")).toBeNull();
+  });
+
+  it("keeps an image's own data and a reference inside the page", async ({
+    expect,
+  }) => {
+    await mount(
+      '<svg><image href="data:image/png;base64,AA"/><use href="#cart"/></svg>',
+    );
+    const drawn = page(await frame());
+    expect(drawn.querySelector("image")?.getAttribute("href")).toContain(
+      "data:image/png",
+    );
+    expect(drawn.querySelector("use")?.getAttribute("href")).toBe("#cart");
   });
 
   it("carries the reader's theme, and follows it from light to dark", async ({
