@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -307,6 +307,119 @@ describe("BunHttpServerProvider", () => {
       expect((await limiter.consume("ip:127.0.0.1")).allowed).toBe(false);
       expect((await limiter.consume("ip:127.0.0.2")).allowed).toBe(true);
     });
+  });
+
+  describe("idle timeout", () => {
+    const SILENCE = 9_000;
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    /**
+     * A second, where Bun closes within four: every silence below outlasts it.
+     */
+    class ImpatientServer extends BunHttpServerProvider {
+      protected override readonly idleTimeout = 1;
+    }
+
+    class App {
+      quick = $route({ path: "/quick", handler: () => "quick" });
+
+      slow = $route({
+        path: "/slow",
+        handler: async () => {
+          await wait(SILENCE);
+          return "slow";
+        },
+      });
+
+      stream = $route({
+        path: "/stream",
+        handler: ({ reply }) => {
+          reply.headers["content-type"] = "text/event-stream";
+          reply.body = new ReadableStream({
+            start: async (controller) => {
+              controller.enqueue(new TextEncoder().encode("data: first\n\n"));
+              await wait(SILENCE);
+              controller.enqueue(new TextEncoder().encode("data: last\n\n"));
+              controller.close();
+            },
+          });
+        },
+      });
+
+      upload = $action({
+        method: "POST",
+        path: "/upload",
+        schema: {
+          body: z.object({ input: z.text() }),
+          response: z.object({ output: z.text() }),
+        },
+        handler: ({ body }) => ({ output: body.input }),
+      });
+    }
+
+    /**
+     * Send the parts, `SILENCE` apart, and read until the server closes the
+     * connection, or `giveUp` ms after the last part.
+     */
+    const talk = async (port: number, parts: string[], giveUp: number) => {
+      let received = "";
+      let closed = false;
+      const socket = connect(port, "127.0.0.1");
+      socket.on("data", (chunk) => {
+        received += chunk;
+      });
+      socket.on("error", () => {});
+      const end = new Promise<void>((resolve) =>
+        socket.on("close", () => {
+          closed = true;
+          resolve();
+        }),
+      );
+      for (const [index, part] of parts.entries()) {
+        if (index > 0) await wait(SILENCE);
+        socket.write(part);
+      }
+      await Promise.race([end, wait(giveUp)]);
+      const result = { received, closed };
+      socket.destroy();
+      return result;
+    };
+
+    it("never cuts a request being worked on, and closes the connection once it is idle", async () => {
+      alepha = Alepha.create({
+        env: { NODE_ENV: "test", SERVER_HOST: "127.0.0.1" },
+      });
+      alepha.with({ provide: ServerProvider, use: ImpatientServer });
+      await alepha.with(App).start();
+      const port = Number(new URL(alepha.inject(ServerProvider).hostname).port);
+      const get = (path: string) =>
+        talk(port, [`GET ${path} HTTP/1.1\r\nhost: x\r\n\r\n`], 25_000);
+
+      const json = JSON.stringify({ input: "paused" });
+      const [quick, slow, stream, upload] = await Promise.all([
+        get("/quick"),
+        get("/slow"),
+        get("/stream"),
+        talk(
+          port,
+          [
+            `POST /api/upload HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: ${json.length}\r\n\r\n${json.slice(0, 5)}`,
+            json.slice(5),
+          ],
+          16_000,
+        ),
+      ]);
+
+      expect(quick.received).toEndWith("quick");
+      expect(slow.received).toEndWith("slow");
+      expect(stream.received).toContain("data: first");
+      expect(stream.received).toContain("data: last");
+      expect(upload.received).toEndWith('{"output":"paused"}');
+      expect(
+        [quick, slow, stream, upload].map((answer) => answer.closed),
+      ).toEqual([true, true, true, true]);
+    }, 40_000);
   });
 
   it("puts an IPv6 host between brackets in its hostname", async () => {

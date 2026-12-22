@@ -269,6 +269,15 @@ A timeout is a failure, not an outcome: `isAbortError` answers `false` for a
 `TimeoutError`, and it is logged and reported like any other error. Tell the
 two apart with `signal.reason instanceof TimeoutError`.
 
+### Silent connections on Bun
+
+On Bun, the server never cuts a request for being silent: a slow answer, a
+quiet stream or a paused upload lasts as long as its handler, so the
+`timeout` above is what bounds it. Only a keep-alive connection with no
+request in progress ends, after two minutes. A client that stops sending
+halfway through a body is not cut either; a proxy in front of the server is
+the place to bound that.
+
 ### The outbound default
 
 A server-side `HttpClient.fetch` has a 30 second timeout unless the call or

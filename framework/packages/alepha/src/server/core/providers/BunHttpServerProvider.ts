@@ -8,6 +8,7 @@ import {
   prepareUnixSocket,
   unlinkUnixSocket,
 } from "../helpers/unixSocket.ts";
+import type { WebRequestEvent } from "../interfaces/ServerRequest.ts";
 import { httpServerEnvSchema } from "../schemas/httpServerEnvSchema.ts";
 import { ServerProvider } from "./ServerProvider.ts";
 import { ServerRouterProvider } from "./ServerRouterProvider.ts";
@@ -24,6 +25,13 @@ export interface BunWebSocketUpgradeServer {
     options: { data?: any; headers?: Record<string, string> },
   ): boolean;
   requestIP?: (request: Request) => { address: string } | null;
+}
+
+/**
+ * The part of Bun's server that sets the idle timeout of one connection.
+ */
+export interface BunIdleTimeoutServer {
+  timeout(request: Request, seconds: number): void;
 }
 
 /**
@@ -53,6 +61,15 @@ export class BunHttpServerProvider extends ServerProvider {
   protected readonly log = $logger();
   protected readonly env = $env(httpServerEnvSchema);
   protected readonly router = $inject(ServerRouterProvider);
+
+  /**
+   * Seconds a connection may stay silent between two requests before it is
+   * closed (0 to 255, 0 for never). A request being worked on has no limit:
+   * Bun would otherwise cut a slow answer, a silent stream or a paused
+   * upload. A client that stalls halfway through its body is held too, where
+   * Node ends it after five minutes: bound that in the proxy in front.
+   */
+  protected readonly idleTimeout: number = 120;
 
   protected bunServer?: ReturnType<typeof Bun.serve>;
   protected boundUnixPath?: string;
@@ -111,6 +128,53 @@ export class BunHttpServerProvider extends ServerProvider {
     },
   });
 
+  /**
+   * Run a request with no idle timeout on its connection, and set it back
+   * once the request is answered, so an idle keep-alive connection still
+   * ends. A streamed answer is over only when its stream is.
+   */
+  protected async withoutIdleTimeout(
+    request: Request,
+    server: BunIdleTimeoutServer,
+    handler: (event: WebRequestEvent) => Promise<Response | undefined>,
+  ): Promise<Response | undefined> {
+    const event: WebRequestEvent = { req: request };
+    server.timeout(request, 0);
+    const response = await handler(event);
+    // Upgraded to a WebSocket, which has an idle timeout of its own.
+    if (!response) {
+      return response;
+    }
+
+    const restore = () => server.timeout(request, this.idleTimeout);
+    if (!event.streamed || !response.body) {
+      restore();
+      return response;
+    }
+
+    const reader = response.body.getReader();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          const { done, value } = await reader.read();
+          if (done) {
+            restore();
+            controller.close();
+          } else {
+            controller.enqueue(value);
+          }
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    );
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  }
+
   protected async listen() {
     const unixPath = this.unix;
     const unixMode = unixPath
@@ -130,10 +194,11 @@ export class BunHttpServerProvider extends ServerProvider {
 
     const tls = this.tls();
     const wsHandler = this.alepha.store.get("alepha.bun.websocket");
-    const fetchHandler = async (
-      request: Request,
+    const handleRequest = async (
+      webRequestEvent: WebRequestEvent,
       server: BunWebSocketUpgradeServer,
     ): Promise<Response | undefined> => {
+      const request = webRequestEvent.req;
       this.log.trace(`Incoming Bun request -> ${request.url}`);
 
       if (
@@ -157,13 +222,8 @@ export class BunHttpServerProvider extends ServerProvider {
         }
       }
 
-      // Create WebRequestEvent for handleWebRequest
-      const webRequestEvent = {
-        req: request,
-        res: undefined as Response | undefined,
-        // Read now: Bun forgets it once the request is answered.
-        ip: server.requestIP?.(request)?.address,
-      };
+      // Read now: Bun forgets it once the request is answered.
+      webRequestEvent.ip = server.requestIP?.(request)?.address;
 
       try {
         await this.handleWebRequest(webRequestEvent);
@@ -186,6 +246,14 @@ export class BunHttpServerProvider extends ServerProvider {
       }
     };
 
+    const fetchHandler = (
+      request: Request,
+      server: BunWebSocketUpgradeServer & BunIdleTimeoutServer,
+    ): Promise<Response | undefined> =>
+      this.withoutIdleTimeout(request, server, (event) =>
+        handleRequest(event, server),
+      );
+
     const listenTarget = unixPath
       ? { unix: unixPath }
       : { port, hostname: this.env.SERVER_HOST };
@@ -194,6 +262,7 @@ export class BunHttpServerProvider extends ServerProvider {
       this.bunServer = wsHandler
         ? Bun.serve({
             ...listenTarget,
+            idleTimeout: this.idleTimeout,
             ...(tls ? { tls } : {}),
             fetch: fetchHandler,
             websocket: {
@@ -215,10 +284,11 @@ export class BunHttpServerProvider extends ServerProvider {
           })
         : Bun.serve({
             ...listenTarget,
+            idleTimeout: this.idleTimeout,
             ...(tls ? { tls } : {}),
             fetch: async (
               request: Request,
-              server: BunWebSocketUpgradeServer,
+              server: BunWebSocketUpgradeServer & BunIdleTimeoutServer,
             ) =>
               (await fetchHandler(request, server)) ??
               new Response("Internal Server Error", {

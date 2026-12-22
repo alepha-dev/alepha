@@ -617,6 +617,7 @@ export class ServerProvider {
     // A native Response (a proxied WebSocket's 101) goes back untouched.
     if ("native" in response && response.native) {
       ev.res = response.native;
+      ev.streamed = true;
       return;
     }
 
@@ -675,6 +676,7 @@ export class ServerProvider {
 
     // if response.body is node stream
     if (response.body instanceof Readable) {
+      ev.streamed = true;
       ev.res = new Response(
         Readable.toWeb(response.body) as unknown as ReadableStream,
         {
@@ -687,6 +689,7 @@ export class ServerProvider {
 
     // if response.body is web stream
     if (response.body instanceof ReadableStream) {
+      ev.streamed = true;
       ev.res = new Response(response.body, {
         status: response.status,
         headers: webHeaders,

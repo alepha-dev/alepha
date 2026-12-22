@@ -350,6 +350,10 @@ export interface WebRequestEvent {
    * (Bun) sets it here.
    */
   ip?: string;
+  /**
+   * Whether `res` carries a stream, so it is not over once it is returned.
+   */
+  streamed?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
