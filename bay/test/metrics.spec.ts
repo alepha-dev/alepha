@@ -216,6 +216,14 @@ describe("the metrics module", () => {
     );
     const alepha = Alepha.create().with(AlephaServerLinksClient);
     alepha.inject(MetricsReporter);
+    // The inventory's read outlasts three ticks of stats, as it does on a
+    // busy host: the spec waits for its frame, never counts on it (#Q6089).
+    const gauges = alepha.inject(HostGauges);
+    const readInventory = gauges.inventory.bind(gauges);
+    gauges.inventory = async () => {
+      await Bun.sleep(1000);
+      return readInventory();
+    };
     const daemon = alepha.inject(BayDaemon);
     const config = alepha.inject(ConfigStore);
     await config.load(paths.config);
@@ -232,7 +240,7 @@ describe("the metrics module", () => {
       await until(() => frames.filter((it) => it.type === "stats").length >= 3);
       const stats = frames.find((it) => it.type === "stats");
       expect(stats?.gauges["memory.total"]).toBeGreaterThan(0);
-      expect(frames.some((it) => it.type === "inventory")).toBe(true);
+      await until(() => frames.some((it) => it.type === "inventory"));
 
       await config.set(paths.config, "metrics:enabled", false);
       await config.reload();
