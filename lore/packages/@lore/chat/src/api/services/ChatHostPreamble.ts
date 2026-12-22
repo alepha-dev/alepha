@@ -1,6 +1,7 @@
 import {
   ChatSkillDirectory,
   ProjectRoster,
+  type ProjectRosterEntry,
   ProjectSecurityService,
   BuiltinBotRegistry,
 } from "@lore/core/api";
@@ -105,12 +106,17 @@ export class ChatHostPreamble {
     pageContext?: ChatPageContext;
     sourceChanged?: "read" | "none";
     project?: Project;
+    /**
+     * The project's members, when the caller read them already.
+     */
+    roster?: ProjectRosterEntry[];
   }): Promise<string> {
     const turnBody = await this.buildTurnInput({
       room: input.room,
       trigger: input.trigger,
       prevLastMessageId: input.prevLastMessageId,
       pageContext: input.pageContext,
+      roster: input.roster,
     });
     if (!input.firstTurn) {
       if (input.sourceChanged) {
@@ -299,11 +305,13 @@ export class ChatHostPreamble {
     trigger: ChatMessage;
     prevLastMessageId?: string;
     pageContext?: ChatPageContext;
+    roster?: ProjectRosterEntry[];
   }): Promise<string> {
     const history = await this.roomDelta(
       input.room,
       input.trigger,
       input.prevLastMessageId,
+      input.roster,
     );
     const quoted = history
       .map(
@@ -524,6 +532,7 @@ export class ChatHostPreamble {
     room: ChatRoom,
     trigger: ChatMessage,
     prevLastMessageId?: string,
+    roster?: ProjectRosterEntry[],
   ): Promise<Array<{ author: string; agent: boolean; text: string }>> {
     const rows = prevLastMessageId
       ? await this.messages.findMany({
@@ -549,7 +558,7 @@ export class ChatHostPreamble {
     const live = rows.filter(
       (it) => !it.deletedAt && (it.body.trim() || it.cards?.length),
     );
-    return this.attributed(room, live, ChatHostPreamble.MESSAGE_CAP);
+    return this.attributed(room, live, ChatHostPreamble.MESSAGE_CAP, roster);
   }
 
   /**
@@ -604,11 +613,15 @@ export class ChatHostPreamble {
     room: ChatRoom,
     live: ChatMessage[],
     cap: number,
+    roster?: ProjectRosterEntry[],
   ): Promise<Array<{ author: string; agent: boolean; text: string }>> {
     if (!live.length) return [];
 
     const names = new Map(
-      (await this.roster.of(room.projectId)).map((it) => [it.userId, it.label]),
+      (roster ?? (await this.roster.of(room.projectId))).map((it) => [
+        it.userId,
+        it.label,
+      ]),
     );
     const agentIds = [
       ...new Set(live.flatMap((it) => (it.agentId ? [it.agentId] : []))),

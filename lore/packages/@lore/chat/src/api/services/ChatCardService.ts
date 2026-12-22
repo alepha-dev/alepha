@@ -1,4 +1,8 @@
-import { ProjectRoster, ProjectSecurityService } from "@lore/core/api";
+import {
+  ProjectRoster,
+  type ProjectRosterEntry,
+  ProjectSecurityService,
+} from "@lore/core/api";
 import {
   type CardAnswerInput,
   type CardBlock,
@@ -20,7 +24,7 @@ import {
 } from "alepha/server";
 import { FileSystemProvider } from "alepha/system";
 
-import { bots } from "../entities/bots.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -280,8 +284,14 @@ export class ChatCardService {
     // the bot by its handle now (a renamed bot keeps its answers), in a
     // personal conversation every message is to it.
     let body = checked.posted;
+    let projectBots: Bot[] | undefined;
     if (!room.personalOf) {
-      const handle = await this.handleOf(message);
+      projectBots = await this.bots.findMany({
+        where: { projectId: { eq: room.projectId }, builtin: { eq: false } },
+      });
+      const handle = message.agentId
+        ? projectBots.find((it) => it.id === message.agentId)?.handle
+        : message.agent;
       if (!handle) {
         throw new NotFoundError("This bot no longer exists");
       }
@@ -295,8 +305,20 @@ export class ChatCardService {
         `The answer is longer than a message may be (${ChatCardService.BODY_MAX} characters)`,
       );
     }
+    // Read once for the whole answer (#Q5995): its own frame, and the send
+    // below, one request.
+    const [audience, roster] = await Promise.all([
+      this.audience.of(room),
+      this.roster.of(room.projectId),
+    ]);
+    const shared: ChatCardAnswerReads = {
+      room,
+      audience,
+      roster,
+      bots: projectBots,
+    };
     const answered = await this.record(
-      room.projectId,
+      shared,
       message,
       index,
       user,
@@ -309,11 +331,21 @@ export class ChatCardService {
       if (room.personalOf) {
         await this.alepha
           .inject(ChatPersonalRoomService)
-          .send(projectId, user, { roomId: room.id, body });
+          .send(projectId, user, { roomId: room.id, body }, shared);
       } else {
         await this.alepha
           .inject(ChatMessageService)
-          .send(projectId, room.id, user.id, body, [], user);
+          .send(
+            projectId,
+            room.id,
+            user.id,
+            body,
+            [],
+            user,
+            undefined,
+            undefined,
+            shared,
+          );
       }
     } catch (error) {
       // Not posted (a rate limit, an archived room): the card stays open,
@@ -321,10 +353,7 @@ export class ChatCardService {
       await this.unrecord(message.id, index);
       throw error;
     }
-    const [resource] = await this.alepha
-      .inject(ChatMessageService)
-      .decorate([answered]);
-    return resource!;
+    return answered;
   }
 
   /**
@@ -388,13 +417,15 @@ export class ChatCardService {
    * whose answers are all its one bot's) answers that bot's open input
    * card, when one of its latest answers to them holds one (#E249): as the
    * button or option it names, else as their words. How the CLI answers a
-   * card. Nothing happens when there is no open card.
+   * card. Nothing happens when there is no open card. `known` is what the
+   * send that carries the reply read already.
    */
   public async closeByTypedReply(
     room: ChatRoom,
     user: UserAccountToken,
     agent: string | undefined,
     text: string,
+    known: Pick<ChatCardAnswerReads, "audience" | "roster"> = {},
   ): Promise<void> {
     const recent = await this.messages.findMany({
       where: {
@@ -426,7 +457,7 @@ export class ChatCardService {
       );
       if (!input) return;
       await this.record(
-        room.projectId,
+        { room, ...known },
         message,
         index,
         user,
@@ -459,15 +490,16 @@ export class ChatCardService {
 
   /**
    * Writes `value` as card `index`'s answer once: the guard row's unique
-   * insert decides, and the loser gets `undefined`.
+   * insert decides, and the loser gets `undefined`. The winner gets the
+   * message as its room was told of it.
    */
   protected async record(
-    projectId: number,
+    { room, audience, roster }: ChatCardAnswerReads,
     message: ChatMessage,
     index: number,
     user: UserAccountToken,
     value: Record<string, unknown>,
-  ): Promise<ChatMessage | undefined> {
+  ): Promise<ChatMessageResource | undefined> {
     try {
       await this.answers.create({
         messageId: message.id,
@@ -479,7 +511,7 @@ export class ChatCardService {
       if (error instanceof DbConflictError) return undefined;
       throw error;
     }
-    const byName = (await this.roster.of(projectId)).find(
+    const byName = (roster ?? (await this.roster.of(room.projectId))).find(
       (it) => it.userId === user.id,
     )?.label;
     // Re-read: a card shown meanwhile must not be lost.
@@ -500,8 +532,7 @@ export class ChatCardService {
         : card,
     );
     const stored = await this.messages.updateById(message.id, { cards });
-    await this.publish(stored);
-    return stored;
+    return this.announce(room, stored, audience);
   }
 
   /**
@@ -511,15 +542,45 @@ export class ChatCardService {
     const room = await this.rooms.findOne({
       where: { id: { eq: message.roomId } },
     });
-    if (!room) return;
+    if (room) await this.announce(room, message);
+  }
+
+  /**
+   * {@link publish} in a room already read, to `audience` when this request
+   * read it already. Answers the message as it was sent.
+   */
+  protected async announce(
+    room: ChatRoom,
+    message: ChatMessage,
+    audience?: string[],
+  ): Promise<ChatMessageResource> {
     const [resource] = await this.alepha
       .inject(ChatMessageService)
       .decorate([message]);
-    await this.live.send(await this.audience.of(room), {
+    await this.live.send(audience ?? (await this.audience.of(room)), {
       type: "message.updated",
       projectId: room.projectId,
       roomId: room.id,
       message: resource!,
     });
+    return resource!;
   }
+}
+
+/**
+ * What answering a card and posting that answer both need (#Q5995), read once
+ * and passed along within one request. Never kept beyond it: a member just
+ * removed must not receive the next frame (`ChatAudience`).
+ */
+export interface ChatCardAnswerReads {
+  /**
+   * The room, which the reader was checked to see.
+   */
+  room: ChatRoom;
+  audience?: string[];
+  roster?: ProjectRosterEntry[];
+  /**
+   * The project's own bots, its built-ins' override rows left out.
+   */
+  bots?: Bot[];
 }

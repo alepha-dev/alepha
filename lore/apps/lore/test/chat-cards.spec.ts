@@ -460,6 +460,32 @@ describe("card input (#Q5872)", () => {
     expect(card.answer?.value).toEqual({ text: "and the release?" });
   });
 
+  it("opens the card again when its answer could not be posted (#Q5995)", async ({
+    expect,
+  }) => {
+    const messageId = await askedAndDone();
+    await w.repos.chatRooms.updateById(w.generalRoomId, {
+      archivedAt: new Date(0).toISOString(),
+    });
+    await expect(
+      answer(messageId, { posts: "Create the epic" }),
+    ).rejects.toThrow();
+    const kept = await w.repos.chatMessages.getById(messageId);
+    expect(kept.cards![0]!.answer).toBeUndefined();
+
+    await w.repos.chatRooms.updateById(w.generalRoomId, {
+      archivedAt: null as never,
+    });
+    const answered = await answer(messageId, { posts: "Create the epic" });
+    expect(answered.data.cards![0]!.answer?.value).toEqual({
+      posts: "Create the epic",
+    });
+    await w.alepha.inject(BotRunner).settled();
+    expect(
+      (await w.messages()).filter((it) => it.body === "@lore Create the epic"),
+    ).toHaveLength(1);
+  });
+
   it("answers once under two concurrent clicks", async ({ expect }) => {
     const messageId = await askedAndDone();
     const results = await Promise.allSettled([

@@ -50,6 +50,7 @@ export interface MachineRunners {
 export interface HostJobAnnounceReads {
   holders: Map<number, Promise<string[]>>;
   homes: Map<string, Promise<number | undefined>>;
+  readers: Map<string, Promise<Set<string>>>;
 }
 
 /**
@@ -407,7 +408,7 @@ export class HostJobStateService {
         }
         const isChat = job.kind === "agent" && job.input.lane === "chat";
         const allowed = isChat
-          ? [...(await this.port.canReadJobForUsers(job, recipients))]
+          ? [...(await this.readersIn(reads, job, home, recipients))]
           : [...recipients];
         if (allowed.length === 0) return;
         await this.feed.emit(allowed, {
@@ -442,6 +443,7 @@ export class HostJobStateService {
     const reads: HostJobAnnounceReads = {
       holders: new Map(),
       homes: new Map(),
+      readers: new Map(),
     };
     this.alepha.context.set(HostJobStateService.ANNOUNCE_KEY, reads);
     return reads;
@@ -479,6 +481,28 @@ export class HostJobStateService {
         .then((machine) => machine?.projectId);
       reads.homes.set(machineId, read);
       read.catch(() => reads.homes.delete(machineId));
+    }
+    return read;
+  }
+
+  /**
+   * Which of `recipients` may read a chat's job: one job queued and started
+   * in a unit of work is announced twice (#Q5995).
+   */
+  protected readersIn(
+    reads: HostJobAnnounceReads,
+    job: Parameters<HostJobStateService["announce"]>[0],
+    home: number | undefined,
+    recipients: Set<string>,
+  ): Promise<Set<string>> {
+    // The project's holders and the home's, both shared above, are all that
+    // `recipients` can hold.
+    const key = `${job.id}:${home ?? ""}`;
+    let read = reads.readers.get(key);
+    if (!read) {
+      read = this.port.canReadJobForUsers(job, recipients);
+      reads.readers.set(key, read);
+      read.catch(() => reads.readers.delete(key));
     }
     return read;
   }

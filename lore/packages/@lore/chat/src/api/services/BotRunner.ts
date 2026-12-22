@@ -1,12 +1,13 @@
+import type { ProjectRosterEntry } from "@lore/core/api";
 import { $inject } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
-import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { ConflictError } from "alepha/server";
 
-import { bots } from "../entities/bots.ts";
+import type { Bot } from "../entities/bots.ts";
 import type { ChatMessage } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
+import type { BotEngineResolved } from "./BotEngine.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatPendingCallService } from "./ChatPendingCallService.ts";
 
@@ -16,39 +17,37 @@ import { ChatPendingCallService } from "./ChatPendingCallService.ts";
  * host via {@link ChatHostSessions} and {@link ChatPendingCallService}.
  */
 export class BotRunner {
-  protected readonly agents = $repository(bots);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly pendingCalls = $inject(ChatPendingCallService);
 
   /**
-   * Answer `trigger`, a member's message naming `handle`, on the project's
-   * Agent host session engine (#Q4893).
+   * Answer `trigger`, a member's message naming the bot `target`, on the
+   * project's Agent host session engine (#Q4893). The send that starts it
+   * read the bot's row (none for `lore`), its engine and the roster already,
+   * and passes them (#Q5995).
    */
   public async start(
     room: ChatRoom,
     trigger: ChatMessage,
     user: UserAccountToken,
-    handle: string,
+    target: {
+      handle: string;
+      agent?: Bot;
+      resolved?: BotEngineResolved;
+      roster?: ProjectRosterEntry[];
+    },
   ): Promise<void> {
-    const normalized = handle.toLowerCase();
-    const agentRow =
-      normalized === "lore"
-        ? undefined
-        : await this.agents.findOne({
-            where: {
-              projectId: { eq: room.projectId },
-              handle: { eq: normalized },
-              builtin: { eq: false },
-            },
-          });
-    if (normalized !== "lore" && !agentRow) {
+    if (target.handle !== "lore" && !target.agent) {
       return;
     }
-    await this.hostSessions.startTurn(room, trigger, user, {
-      handle: agentRow?.handle ?? "lore",
-      agent: agentRow ?? undefined,
-    });
+    await this.hostSessions.startTurn(
+      room,
+      trigger,
+      user,
+      { handle: target.agent?.handle ?? "lore", agent: target.agent },
+      { resolved: target.resolved, roster: target.roster },
+    );
   }
 
   /**

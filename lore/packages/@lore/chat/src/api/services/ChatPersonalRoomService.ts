@@ -44,7 +44,10 @@ import { BotEngine } from "./BotEngine.ts";
 import { BotRunner } from "./BotRunner.ts";
 import { ChatAskService } from "./ChatAskService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
-import { ChatCardService } from "./ChatCardService.ts";
+import {
+  type ChatCardAnswerReads,
+  ChatCardService,
+} from "./ChatCardService.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
@@ -961,13 +964,18 @@ export class ChatPersonalRoomService {
        */
       wake?: ChatMessageWake;
     },
+    /**
+     * Set when the message is the answer to a bot's card (#Q5995): the
+     * conversation, read already, whose open card was just closed.
+     */
+    answering?: ChatCardAnswerReads,
   ): Promise<AssistantSendResult> {
     if (input.agentId && this.builtinBots.isJobBot(input.agentId)) {
       throw new BadRequestError(
         "Start a new Job session by running a prompt from the launcher",
       );
     }
-    if (input.roomId) {
+    if (input.roomId && !answering) {
       const existingRoom = await this.roomService.roomById(input.roomId);
       if (existingRoom && ChatRoomService.isJobRoom(existingRoom)) {
         if (existingRoom.projectId !== projectId) {
@@ -997,7 +1005,9 @@ export class ChatPersonalRoomService {
     let agentRow: Bot | undefined;
     const isNewRoom = !input.roomId;
     if (input.roomId) {
-      room = await this.personalRoom(projectId, input.roomId, user.id);
+      room =
+        answering?.room ??
+        (await this.personalRoom(projectId, input.roomId, user.id));
       const agentKey = room.agent ?? "lore";
       agentRow =
         agentKey === "lore"
@@ -1070,7 +1080,7 @@ export class ChatPersonalRoomService {
 
     // The member's words answer the bot's open input card first (#E249);
     // a wake is Lore's message, never an answer.
-    if (!isNewRoom && !input.wake && body.trim()) {
+    if (!isNewRoom && !answering && !input.wake && body.trim()) {
       await this.alepha
         .inject(ChatCardService)
         .closeByTypedReply(room, user, undefined, body);

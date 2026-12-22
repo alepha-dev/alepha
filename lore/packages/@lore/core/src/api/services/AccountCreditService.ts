@@ -4,7 +4,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
-import { accounts } from "../entities/accounts.ts";
+import { type Account, accounts } from "../entities/accounts.ts";
 import type { AccountExhaustion } from "../schemas/accountExhaustionSchema.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 
@@ -236,14 +236,14 @@ export class AccountCreditService {
 
   /**
    * Why a job must not take the account now, or undefined when it may.
+   * `known` is its row, when the caller read it already.
    */
-  public async refusal(ref: {
-    id: string;
-    name: string;
-  }): Promise<string | undefined> {
-    const account = await this.accounts.findOne({
-      where: { id: { eq: ref.id } },
-    });
+  public async refusal(
+    ref: { id: string; name: string },
+    known?: Account,
+  ): Promise<string | undefined> {
+    const account =
+      known ?? (await this.accounts.findOne({ where: { id: { eq: ref.id } } }));
     const exhaustion = account ? this.holding(account) : undefined;
     if (!exhaustion) return undefined;
     return AccountCreditService.refusalText(ref.name, exhaustion);

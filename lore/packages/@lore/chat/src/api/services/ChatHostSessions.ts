@@ -8,6 +8,7 @@ import {
   type HostJobSummary,
   type HostJobVisibilityRef,
   LorePermissions,
+  type ProjectRosterEntry,
 } from "@lore/core/api";
 import {
   BotSprites,
@@ -406,6 +407,11 @@ export class ChatHostSessions {
       sourceOverride?: "read" | "none" | null;
       resolved?: BotEngineResolved;
       /**
+       * The project's members, when the caller read them already: the
+       * prompt names who wrote each message.
+       */
+      roster?: ProjectRosterEntry[];
+      /**
        * What a turn already running does to this one: `note` (the default)
        * posts "I am still answering", `refuse` posts nothing and answers
        * `busy`, for a wake that waits its turn (#Q5803).
@@ -611,6 +617,7 @@ export class ChatHostSessions {
         firstTurn: !session.started,
         prevLastMessageId,
         pageContext: options?.pageContext,
+        ...(options?.roster ? { roster: options.roster } : {}),
         ...(resolved.project ? { project: resolved.project } : {}),
         ...(sourceChanged ? { sourceChanged } : {}),
       });

@@ -17,6 +17,7 @@ import {
 } from "../schemas/jobRepository.ts";
 import { AccountCreditService } from "./AccountCreditService.ts";
 import { AccountQuotaService } from "./AccountQuotaService.ts";
+import { AccountService } from "./AccountService.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import {
   AgentJobGitHub,
@@ -118,6 +119,7 @@ export class HostJobSpecService {
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly alepha = $inject(Alepha);
   protected readonly github = $inject(AgentJobGitHub);
+  protected readonly accounts = $inject(AccountService);
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly quota = $inject(AccountQuotaService);
   protected readonly state = $inject(HostJobStateService);
@@ -236,12 +238,15 @@ export class HostJobSpecService {
       }
       const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
       if (refusal) return refusal;
-      const limited = await this.quota.limitedRefusal(ref);
+      // One read of the row for the three (#Q5995): an `AgentAccount` holds
+      // neither its quota nor its exhaustion.
+      const account = await this.accounts.get(ref.id);
+      const limited = await this.quota.limitedRefusal(ref, account);
       if (limited) return limited;
-      const empty = await this.credit.refusal(ref);
+      const empty = await this.credit.refusal(ref, account);
       if (empty) return empty;
       const mismatch = this.agentMismatch(
-        await this.agentAccounts.get(ref.id),
+        { name: account.name, agent: account.provider },
         agent,
       );
       if (mismatch) return mismatch;

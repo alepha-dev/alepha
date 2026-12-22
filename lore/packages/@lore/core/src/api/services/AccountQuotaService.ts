@@ -3,7 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
-import { accounts } from "../entities/accounts.ts";
+import { type Account, accounts } from "../entities/accounts.ts";
 import { hostJobs } from "../entities/hostJobs.ts";
 import type { AccountQuotaWindow } from "../schemas/accountQuotaWindowSchema.ts";
 
@@ -244,15 +244,15 @@ export class AccountQuotaService {
 
   /**
    * Why a job must not take the account now: one of its windows rejected
-   * the last run and has not reset.
+   * the last run and has not reset. `known` is its row, when the caller read
+   * it already.
    */
-  public async limitedRefusal(ref: {
-    id: string;
-    name: string;
-  }): Promise<string | undefined> {
-    const account = await this.accounts.findOne({
-      where: { id: { eq: ref.id } },
-    });
+  public async limitedRefusal(
+    ref: { id: string; name: string },
+    known?: Account,
+  ): Promise<string | undefined> {
+    const account =
+      known ?? (await this.accounts.findOne({ where: { id: { eq: ref.id } } }));
     const until = this.limitedUntil(account?.quota);
     if (!until) return undefined;
     return `The agent account "${ref.name}" is rate limited until ${until}: pick another account, or run it after that`;

@@ -36,11 +36,14 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatServerFrame } from "../schemas/chatServerFrameSchema.ts";
-import { BotEngine } from "./BotEngine.ts";
+import { BotEngine, type BotEngineResolved } from "./BotEngine.ts";
 import { BotRunner } from "./BotRunner.ts";
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
-import { ChatCardService } from "./ChatCardService.ts";
+import {
+  type ChatCardAnswerReads,
+  ChatCardService,
+} from "./ChatCardService.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionNotifier } from "./ChatMentionNotifier.ts";
@@ -117,6 +120,10 @@ export class ChatMessageService {
    *
    * `reply` (#Q5991) names the message of this room it answers, and whether
    * it pings who wrote it ({@link pingOf}).
+   *
+   * `answering` is set when the message is the answer to a bot's card
+   * (#Q5995): what `ChatCardService.answer` read of the room, not read again,
+   * and no open card is looked for, since that one was just closed.
    */
   public async send(
     projectId: number,
@@ -127,8 +134,11 @@ export class ChatMessageService {
     user?: UserAccountToken,
     idempotencyKey?: string,
     reply?: { to: string; ping: boolean },
+    answering?: ChatCardAnswerReads,
   ): Promise<{ message: ChatMessageResource; mentioned: string[] }> {
-    const room = await this.rooms.visibleRoom(projectId, roomId, userId);
+    const room =
+      answering?.room ??
+      (await this.rooms.visibleRoom(projectId, roomId, userId));
     this.assertOpenForWrites(room);
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
@@ -150,15 +160,16 @@ export class ChatMessageService {
       await Promise.all([
         this.sendLimit.consume(userId),
         this.rooms.membershipOf(room.id, userId),
-        this.audience.of(room),
-        this.roster.of(room.projectId),
-        this.agents.findMany({
-          where: {
-            projectId: { eq: room.projectId },
-            // A built-in's override row (#E240) is not a project bot.
-            builtin: { eq: false },
-          },
-        }),
+        answering?.audience ?? this.audience.of(room),
+        answering?.roster ?? this.roster.of(room.projectId),
+        answering?.bots ??
+          this.agents.findMany({
+            where: {
+              projectId: { eq: room.projectId },
+              // A built-in's override row (#E240) is not a project bot.
+              builtin: { eq: false },
+            },
+          }),
         // Another room's message is a 404, as everywhere.
         reply ? this.messageIn(room, reply.to) : Promise.resolve(undefined),
       ]);
@@ -196,6 +207,8 @@ export class ChatMessageService {
           })
         : {};
     const activeAgents: string[] = [];
+    // The engine of each: the run after the response starts with it.
+    const engines = new Map<string, BotEngineResolved>();
     const refusedAgents: Array<{
       handle: string;
       agent?: (typeof ownAgents)[number];
@@ -209,6 +222,7 @@ export class ChatMessageService {
           const resolved = await this.engine.of(room.projectId, agentRow);
           if (resolved.ok) {
             activeAgents.push(handle);
+            engines.set(handle, resolved);
             continue;
           }
           if (this.agentJobs.available) {
@@ -299,7 +313,7 @@ export class ChatMessageService {
 
     // A reply to a bot answers its open input card (#E249), before the
     // bot's next turn reads the room.
-    if (user && parsed.agents.length > 0) {
+    if (user && !answering && parsed.agents.length > 0) {
       const agent = parsed.agents[0]!;
       await this.alepha
         .inject(ChatCardService)
@@ -308,9 +322,20 @@ export class ChatMessageService {
           user,
           agent,
           body.replace(new RegExp(`@${agent}\\b`, "gi"), ""),
+          { audience, roster },
         );
     }
-    const [resource] = await this.decorate([message]);
+    // A message stored just now has no reaction, and its mentions are known.
+    const [resource] =
+      original || attachments.length > 0
+        ? await this.decorate([message])
+        : [
+            this.toResource(message, {
+              mentions: parsed.userIds,
+              reactions: [],
+              attachments: [],
+            }),
+          ];
     // The sender's answer is the stored message. The frames to every reader
     // and the `@lore` run (#Q3930) go after the response, in this order, so
     // the agent's answer never reaches a reader before the message it answers.
@@ -352,9 +377,13 @@ export class ChatMessageService {
           // Only a member's message starts a run: an agent's never reaches
           // `send`.
           if (user && parsed.agents.length > 0) {
-            await this.alepha
-              .inject(BotRunner)
-              .start(room, message, user, parsed.agents[0]!);
+            const handle = parsed.agents[0]!;
+            await this.alepha.inject(BotRunner).start(room, message, user, {
+              handle,
+              agent: handle === "lore" ? undefined : ownByHandle.get(handle),
+              resolved: engines.get(handle),
+              roster,
+            });
           } else if (user && refusedAgents.length > 0) {
             const first = refusedAgents[0]!;
             await this.hostSessions.reportNoEngine(

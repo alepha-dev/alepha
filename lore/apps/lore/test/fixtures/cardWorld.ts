@@ -10,6 +10,7 @@ import {
   ProjectCapabilityController,
 } from "@lore/core/api";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
+import type { Alepha } from "alepha";
 import type { UserAccountToken } from "alepha/security";
 
 import { type AutomationWorld, automationWorld } from "./automationWorld.ts";
@@ -39,10 +40,14 @@ export interface CardWorld extends AutomationWorld {
   messages: (user?: UserAccountToken) => Promise<ChatMessageResource[]>;
 }
 
-export const cardWorld = async (): Promise<CardWorld> => {
-  const w = await automationWorld({
-    APP_SECRET: "test-secret-for-sealing-chat-cards-0123456789abcdef",
-  });
+export const cardWorld = async (
+  /** Substitutions of the spec's own, made before anything boots. */
+  configure?: (alepha: Alepha) => void,
+): Promise<CardWorld> => {
+  const w = await automationWorld(
+    { APP_SECRET: "test-secret-for-sealing-chat-cards-0123456789abcdef" },
+    configure,
+  );
   for (const key of ["chat", "remember", "prompts"] as const) {
     await w.alepha
       .inject(ProjectCapabilityController)
