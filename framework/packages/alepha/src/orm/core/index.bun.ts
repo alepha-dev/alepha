@@ -19,6 +19,7 @@ import { PostgresModelBuilder } from "./services/PostgresModelBuilder.ts";
 import { QueryManager } from "./services/QueryManager.ts";
 import { Repository } from "./services/Repository.ts";
 import { SqliteModelBuilder } from "./services/SqliteModelBuilder.ts";
+import { SqliteTypeAuditService } from "./services/SqliteTypeAuditService.ts";
 import { TestPostgresRegistration } from "./testing/AlephaOrmTestPostgres.ts";
 
 export const SqliteProvider = BunSqliteProvider;
@@ -34,6 +35,7 @@ export const AlephaOrm = $module({
   services: [
     DatabaseUrlParser,
     SqliteModelBuilder,
+    SqliteTypeAuditService,
     DrizzleKitProvider,
     RepositoryProvider,
     SequenceProvider,
