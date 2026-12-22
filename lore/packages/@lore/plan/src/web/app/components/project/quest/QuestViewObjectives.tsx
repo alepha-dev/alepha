@@ -72,7 +72,9 @@ const QuestViewObjectives = (props: QuestViewObjectivesProps) => {
             disabled={disabled}
             className="mt-0.5"
           />
-          <span className="flex min-w-0 flex-col gap-0.5">
+          {/* `select-text`: in the mobile app a label's text is not selected
+              (#Q6175), and an objective is the quest's own words. */}
+          <span className="flex min-w-0 flex-col gap-0.5 select-text">
             {/* Done is muted and struck through, not green. Green reads as a
                 status worth noticing, and a ticked objective is the opposite:
                 the strike already says it is handled, so the row should recede

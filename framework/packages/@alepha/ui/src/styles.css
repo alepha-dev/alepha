@@ -614,9 +614,10 @@
   /*
    * Browser tells removed inside a native shell only (`data-native`, set by
    * `@alepha/capacitor`): no grey flash on tap, no rubber band past the page,
-   * no long-press preview of links and images. Selection is never touched,
-   * and fields and editable text keep their callout, so typing, copying and
-   * assistive technology work as they do on the web.
+   * no long-press preview of links and images, no selection on what is there
+   * to be pressed. Everything else is still selected and copied, and fields
+   * and editable text keep their callout, so typing, copying and assistive
+   * technology work as they do on the web.
    */
   html[data-native] {
     -webkit-tap-highlight-color: transparent;
@@ -637,6 +638,47 @@
       .select-all
     ) {
     -webkit-touch-callout: default;
+  }
+
+  /*
+   * The interface's own text: a long press on a button, a tab, a row that
+   * opens something or a bar holds it down, and never opens the selection
+   * handles. A list of what is refused, not of what is allowed, so a page's
+   * text can be copied without asking. A link inside prose is prose.
+   */
+  html[data-native]
+    :is(
+      a,
+      button,
+      label,
+      summary,
+      nav,
+      [role="button"],
+      [role="link"],
+      [role="tab"],
+      [role="tablist"],
+      [role="switch"],
+      [role="option"],
+      [role^="menuitem"],
+      [data-slot="app-shell-topbar"],
+      [data-slot="sidebar"],
+      .cursor-pointer
+    ) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  html[data-native]
+    :is(
+      [data-slot="markdown-view"],
+      [data-slot="markdown-view"] a,
+      input,
+      textarea,
+      [contenteditable]:not([contenteditable="false"]),
+      .select-text
+    ) {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   /*

@@ -254,8 +254,10 @@ the page.
 
 Inside the shell `<html>` carries `data-native="ios"` or `"android"`. The `@alepha/ui` stylesheet
 scopes its native policy to it: no tap highlight, no rubber band past the page, no long-press
-preview of links and images. Selection is never disabled, and fields and editable text keep their
-callout. Identifier fields (`email`, `url`, `username`, `tel`, one-time codes) turn off
+preview of links and images, and no selection on what is there to be pressed: buttons, tabs, menus,
+links, labels, the sidebar and the top bar. A page's own text is still selected and copied, a link
+inside Markdown included; `select-text` gives selection back anywhere else. Fields and editable text
+keep their callout. Identifier fields (`email`, `url`, `username`, `tel`, one-time codes) turn off
 auto-capitalisation, autocorrect and spellcheck.
 
 **Safe areas.** The shell is edge to edge. Pad what must clear the notch, the status bar and the
