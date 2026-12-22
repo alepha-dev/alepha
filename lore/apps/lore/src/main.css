@@ -1386,6 +1386,7 @@ body::before {
   --folio-text-size: 15px;
 }
 
+[data-slot="folio-document"] [data-slot="folio-title"],
 [data-slot="folio-document"] .lore-md-view,
 [data-slot="folio-document"] .cm-content {
   max-width: 710px;

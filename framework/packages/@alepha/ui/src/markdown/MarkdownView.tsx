@@ -8,8 +8,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { SessionImage } from "../core/SessionImage.tsx";
-import { textLinkUnderlineClassName } from "../core/TextLink.tsx";
 import { DiagramErrorBoundary } from "./diagram/DiagramErrorBoundary.tsx";
+import { markdownLinkClassName } from "./markdownLinkClassName.ts";
 import { rehypeHighlight } from "./rehypeHighlight.ts";
 import { remarkSpoiler } from "./remarkSpoiler.ts";
 import { SpoilerSpan } from "./SpoilerSpan.tsx";
@@ -95,14 +95,6 @@ export type MarkdownLinkRenderer = (link: {
    */
   className: string;
 }) => ReactNode;
-
-/**
- * The classes a link in rendered markdown wears: medium text in the theme's
- * link blue (`--link`), with the house text link underline. Hover keeps the
- * blue and only makes the underline solid and thicker, since the underline
- * takes `currentColor`.
- */
-const markdownLinkClassName = `text-link font-medium ${textLinkUnderlineClassName}`;
 
 /**
  * Renders markdown as formatted prose.

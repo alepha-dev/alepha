@@ -28,6 +28,7 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
+import { codeHighlightSpecs } from "./codeHighlightSpecs.ts";
 import { fenceBlockHighlight } from "./fenceDecorations.ts";
 
 export interface MarkdownExtensionOptions {
@@ -43,17 +44,22 @@ export interface MarkdownExtensionOptions {
    */
   lineNumbers?: boolean;
   /**
+   * `false` leaves the highlighting to the caller, for an editor that swaps
+   * it while mounted.
+   */
+  highlight?: boolean;
+  /**
    * Additional CodeMirror extensions appended after the default setup.
    */
   extensions?: Extension[];
 }
 
 /**
- * Markdown and nested code fence syntax highlighting built on the theme CSS
+ * How raw markdown is highlighted: markdown and nested code fences, built on the theme CSS
  * variables and `MarkdownView.css` `--hljs-*` palette so edit and preview
  * stay visually aligned in both light and dark modes.
  */
-const markdownHighlightStyle = HighlightStyle.define([
+export const markdownHighlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontWeight: "600", fontSize: "1.3em" },
   { tag: tags.heading2, fontWeight: "600", fontSize: "1.15em" },
   {
@@ -81,30 +87,7 @@ const markdownHighlightStyle = HighlightStyle.define([
     color: "var(--color-muted-foreground)",
     opacity: "0.6",
   },
-  { tag: [tags.keyword, tags.moduleKeyword], color: "var(--hljs-keyword)" },
-  {
-    tag: [tags.string, tags.special(tags.string), tags.regexp],
-    color: "var(--hljs-string)",
-  },
-  {
-    tag: [tags.number, tags.bool, tags.null, tags.literal],
-    color: "var(--hljs-number)",
-  },
-  {
-    tag: [tags.comment, tags.lineComment, tags.blockComment],
-    color: "var(--hljs-comment)",
-    fontStyle: "italic",
-  },
-  {
-    tag: [tags.function(tags.variableName), tags.labelName],
-    color: "var(--hljs-title)",
-  },
-  { tag: [tags.className, tags.namespace], color: "var(--hljs-title)" },
-  { tag: tags.typeName, color: "var(--hljs-builtin)" },
-  { tag: [tags.tagName, tags.attributeName], color: "var(--hljs-tag)" },
-  { tag: tags.propertyName, color: "var(--hljs-builtin)" },
-  { tag: [tags.operator, tags.punctuation], color: "var(--hljs-fg)" },
-  { tag: tags.meta, color: "var(--hljs-meta)" },
+  ...codeHighlightSpecs,
 ]);
 
 const markdownTheme = EditorView.theme({
@@ -238,7 +221,9 @@ export const createMarkdownExtensions = (
     search({ top: true }),
     EditorView.lineWrapping,
     markdown({ base: markdownLanguage, codeLanguages: languages }),
-    syntaxHighlighting(markdownHighlightStyle),
+    options.highlight === false
+      ? []
+      : syntaxHighlighting(markdownHighlightStyle),
     fenceBlockHighlight,
     closeBrackets(),
     markdownTheme,
@@ -271,6 +256,7 @@ export const createMarkdownExtensions = (
       autocompletion({
         override: options.completionSources,
         closeOnBlur: true,
+        icons: false,
       }),
     );
   }

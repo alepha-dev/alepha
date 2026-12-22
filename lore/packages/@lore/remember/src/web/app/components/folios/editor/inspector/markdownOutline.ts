@@ -17,6 +17,11 @@ export interface FolioOutlineHeading {
    * element in the DOM.
    */
   index: number;
+  /**
+   * The heading's line in the source, counted from 1: where the editor
+   * scrolls to, since it only draws the lines on screen.
+   */
+  line: number;
 }
 
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
@@ -109,6 +114,7 @@ export const markdownOutline = (markdown: string): FolioOutlineHeading[] => {
           level: atx[1].length,
           text,
           index: headings.length,
+          line: i + 1,
         });
       }
       continue;
@@ -121,7 +127,7 @@ export const markdownOutline = (markdown: string): FolioOutlineHeading[] => {
     if (!level) continue;
     const text = stripInline(previous);
     if (text) {
-      headings.push({ level, text, index: headings.length });
+      headings.push({ level, text, index: headings.length, line: i });
     }
   }
 

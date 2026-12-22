@@ -1,7 +1,9 @@
 import { cn } from "@alepha/ui";
 import {
+  createSlashCompletion,
   MarkdownEditor as UiMarkdownEditor,
   type MarkdownEditorProps as UiMarkdownEditorProps,
+  type SlashMenuItem,
 } from "@alepha/ui/markdown-editor";
 import { startCompletion } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
@@ -22,6 +24,10 @@ export interface LoreMarkdownEditorProps extends UiMarkdownEditorProps {
    * mentions link and notify.
    */
   mentionSuggestions?: string[];
+  /**
+   * Entries of the `/` menu, on the surfaces that have one.
+   */
+  slashItems?: SlashMenuItem[];
 }
 
 /**
@@ -35,10 +41,14 @@ const LoreMarkdownEditor = (props: LoreMarkdownEditorProps) => {
   const mentionsRef = useRef(props.mentionSuggestions);
   mentionsRef.current = props.mentionSuggestions;
 
+  const slashRef = useRef(props.slashItems);
+  slashRef.current = props.slashItems;
+
   const loreSources = useMemo(
     () => [
       createWikiLinkCompletion(() => suggestionsRef.current ?? []),
       createMentionCompletion(() => mentionsRef.current ?? []),
+      createSlashCompletion(() => slashRef.current ?? []),
     ],
     [],
   );
@@ -67,6 +77,7 @@ const LoreMarkdownEditor = (props: LoreMarkdownEditorProps) => {
   const {
     wikiLinkSuggestions: _wikiLinkSuggestions,
     mentionSuggestions: _mentionSuggestions,
+    slashItems: _slashItems,
     ...rest
   } = props;
 
@@ -74,9 +85,9 @@ const LoreMarkdownEditor = (props: LoreMarkdownEditorProps) => {
     <UiMarkdownEditor
       {...rest}
       completionSources={completionSources}
-      onViewReady={(view) => {
+      onViewReady={(view, controls) => {
         viewRef.current = view;
-        props.onViewReady?.(view);
+        props.onViewReady?.(view, controls);
       }}
       editClassName={cn("lore-md-edit", props.editClassName)}
       viewClassName={cn("lore-md-view", props.viewClassName)}

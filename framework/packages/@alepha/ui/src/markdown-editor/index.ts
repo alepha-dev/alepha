@@ -10,6 +10,7 @@
  */
 
 export type { MarkdownExtensionOptions } from "./codeMirrorSetup.ts";
+export type { MarkdownEditorControls } from "./createEditorControls.ts";
 export {
   buildInsertion,
   type ImageUploadResult,
@@ -17,6 +18,7 @@ export {
   insertAtCursor,
   uploadMarkdown,
 } from "./insertAtCursor.ts";
+export type { LivePreviewOptions } from "./live/LivePreviewOptions.ts";
 export {
   type MarkdownCommandId,
   markdownCommands,
@@ -61,3 +63,7 @@ export {
   toggleLinePrefix,
   wrapAsLink,
 } from "./markdownTransforms.ts";
+export {
+  createSlashCompletion,
+  type SlashMenuItem,
+} from "./slashCompletion.ts";

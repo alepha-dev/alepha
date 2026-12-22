@@ -3,21 +3,22 @@ import {
   currentProjectAtom,
   useElementLinks,
   type MarkdownCommandId,
+  type MarkdownEditorControls,
   markdownCommands,
   type MarkdownEditorMode,
 } from "@lore/core/web";
-import { QueryCache, useAlepha, useStore } from "alepha/react";
+import { QueryCache, useAlepha, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { type ReactElement, useRef, useState } from "react";
 
+import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
 import { isRowsFolio } from "../../../../../api/schemas/folioTypeSchema.ts";
 import { rewriteFolioAssetReferences } from "../../../../../schemas/folioAssetReference.ts";
-import { folioModeAtom } from "../../../atoms/folioModeAtom.ts";
+import { folioSourceAtom } from "../../../atoms/folioSourceAtom.ts";
 import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
-import FolioModeToolbar from "./document/FolioModeToolbar.tsx";
 import { useFolioFind } from "./document/useFolioFind.ts";
 import FolioSaveStatus from "./FolioSaveStatus.tsx";
 import FolioHeader from "./header/FolioHeader.tsx";
@@ -142,38 +143,19 @@ const FolioWorkspaceContent = (
     null,
   );
 
-  // View or raw markdown. Held here, not in `FolioDocument`, because
-  // `useFolioActions` below needs a toggle for the `view.mode` id (⌘E) and
-  // this is where that hook is called.
+  // A text is edited where it is read (#Q5965): drawn, with the markdown of
+  // the cursor's line. ⌘E shows the raw source instead, and is remembered.
+  // A reader who cannot write gets the rendered text.
   //
-  // A folio WITH content opens in `"view"` — it is project memory, read far
-  // more often than written. An empty one opens in `"edit"`.
-  //
-  // The condition is the content, not the route. Create mode is the obvious
-  // empty case, but not the only one: the tree's "New folio" button creates
-  // a real, empty folio through the API and navigates to it, so it arrives
-  // here WITH a `props.folio` and would have opened in View mode showing a
-  // blank pane — nothing to read, and no visible hint that the toggle is
-  // what stands between the author and typing.
-  //
-  // The initializer runs once per mount, which is once per folio (this
-  // page remounts on a folio switch, #Q2349), so saving a new
-  // folio does not yank the author out of Edit mode mid-sentence.
-  //
-  // The reader's own choice wins once they have made one (#Q3653), with one
-  // exception kept from the rule above: an empty folio never opens in View,
-  // which would be a blank pane with nothing to read.
-  const [preference, setPreference] = useStore(folioModeAtom);
-  const [mode, setModeState] = useState<MarkdownEditorMode>(() => {
-    const empty = !props.folio?.content?.trim();
-    const chosen = preference.mode;
-    if (chosen && !(empty && chosen === "view")) return chosen;
-    return empty ? "edit" : "view";
-  });
-  const setMode = (next: MarkdownEditorMode) => {
-    setModeState(next);
-    setPreference({ mode: next });
-  };
+  // Held here, not in `FolioDocument`, because `useFolioActions` below needs
+  // the toggle.
+  const canWrite = useClient<FolioController>().update.can();
+  const [source, setSource] = useStore(folioSourceAtom);
+  const mode: MarkdownEditorMode = source.on
+    ? "edit"
+    : canWrite
+      ? "live"
+      : "view";
 
   // Both halves of wiki-link support: the `[[` picker's entries and the
   // rewritten markdown View mode renders. Hoisted to this component rather
@@ -183,6 +165,9 @@ const FolioWorkspaceContent = (
   // nulled on unmount. The menu's formatting actions and the selection
   // popup both dispatch into it.
   const editorViewRef = useRef<EditorView | null>(null);
+  const editorControlsRef = useRef<MarkdownEditorControls | undefined>(
+    undefined,
+  );
   // A table folio's grid registers its commands here (#E144).
   const tableCommands = useRef<{
     insertRow: () => void;
@@ -239,14 +224,17 @@ const FolioWorkspaceContent = (
       toggleFocus: props.onToggleFocus,
       openHistory,
     },
-    find: { show: find.show },
+    find: {
+      // The editor draws only the lines on screen, so its own search is the
+      // one that sees the whole text.
+      show: () => {
+        if (editorControlsRef.current) editorControlsRef.current.search();
+        else find.show();
+      },
+    },
     mode: {
-      // Both edits too: the caret is in the editor half (#Q3653).
-      editing: mode !== "view",
-      // ⌘E flips View and Edit for this folio; from Both it goes to View.
-      // Only a choice in the toolbar is remembered: a keystroke is a glance
-      // at the other face, not a preference.
-      toggle: () => setModeState(mode === "view" ? "edit" : "view"),
+      editing: mode !== "view" && canWrite,
+      toggle: () => setSource({ on: !source.on }),
     },
     table: tableCommands,
     format: {
@@ -282,6 +270,11 @@ const FolioWorkspaceContent = (
     saving: actions.saving,
     save: () => actions.handlers["folio.save"](),
   });
+
+  const scrollToLine = (line: number): boolean => {
+    editorControlsRef.current?.scrollToLine(line);
+    return editorControlsRef.current !== undefined;
+  };
 
   const directoryId = actions.directoryId ?? props.directoryId;
   const trail = directoryTrail(directories, directoryId);
@@ -337,17 +330,6 @@ const FolioWorkspaceContent = (
               shortId={props.folio?.shortId}
             />
           </FolioHeader>
-          {/* The mode lives in a toolbar row above the document (#Q3653),
-              where a lone pencil used to float over its corner. Outside the
-              scroll container, so it stays put while the text scrolls. A
-              table has no Markdown face to switch to (#E144), nor has a file. */}
-          {!isTable && !isFile && (
-            <FolioModeToolbar
-              mode={mode}
-              onChange={setMode}
-              disabled={actions.locked}
-            />
-          )}
           {/* A table scrolls inside its own grid (#Q3716), so the pane
               hands it its full height instead of scrolling it. */}
           <div
@@ -377,8 +359,9 @@ const FolioWorkspaceContent = (
                 element={element}
                 rendered={wikiLinks.rendered}
                 imageUpload={!actions.actionState.isProtected}
-                onEditorViewReady={(v) => {
-                  editorViewRef.current = v;
+                onEditorViewReady={(view, controls) => {
+                  editorViewRef.current = view;
+                  editorControlsRef.current = controls;
                 }}
                 onTableCommands={(commands) => {
                   tableCommands.current = commands;
@@ -418,6 +401,7 @@ const FolioWorkspaceContent = (
                 )
               }
               contentElement={contentElement}
+              scrollToLine={scrollToLine}
               protectedFolio={actions.actionState.isProtected}
               revisionsAt={draft.revisionsAt}
             />

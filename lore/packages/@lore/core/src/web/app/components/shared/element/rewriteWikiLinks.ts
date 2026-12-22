@@ -41,13 +41,24 @@ export const rewriteWikiLinks = (
   content: string,
   input: WikiLinkResolverInput,
   label: WikiLinkLabel = "title",
+): string => rewriteWith(content, () => createWikiLinkResolver(input), label);
+
+/**
+ * {@link rewriteWikiLinks} over a resolver the caller holds: the live editor
+ * rewrites every reference on screen one by one, and building the lookup
+ * maps for each would make a keystroke cost the whole project (#Q5965).
+ */
+export const rewriteWith = (
+  content: string,
+  getResolver: () => WikiLinkResolver,
+  label: WikiLinkLabel = "title",
 ): string => {
   if (!content) return content;
   const hasWiki = content.includes("[[");
   const hasAssets = /\]\(assets\//i.test(content);
   if (!hasWiki && !hasAssets) return content;
 
-  const resolver = createWikiLinkResolver(input);
+  const resolver = getResolver();
 
   // Every pass below is a regex over a raw string, and a regex cannot see a
   // code fence. Running them over the whole document turned `[[1, 2]]` in a

@@ -20,11 +20,15 @@ export interface FolioOutlineTabProps {
   /**
    * The editor's contenteditable root (or an ancestor of it), used only to
    * resolve a heading entry to the DOM element to scroll to. `null` before
-   * the editor has mounted (create mode's first paint, or while MDXEditor's
-   * lazy chunk is still loading) — clicking an entry is simply a no-op
-   * until it settles.
+   * the editor has mounted: clicking an entry is then a no-op.
    */
   contentElement: HTMLElement | null;
+  /**
+   * Scrolls the editor to a line of the source, and answers `false` when no
+   * editor is mounted: the text is then rendered whole and a heading is
+   * found in the page instead.
+   */
+  scrollToLine?: (line: number) => boolean;
 }
 
 /**
@@ -32,7 +36,9 @@ export interface FolioOutlineTabProps {
  * markdown by `markdownOutline` (Task 2).
  *
  * Navigating a click to the right place in the editor is the part that
- * looks trivial and isn't. The obvious approach —
+ * looks trivial and isn't. In the editor the heading's source line settles
+ * it. In the rendered text, which a reader who cannot write gets, the
+ * obvious approach —
  * `contentElement.querySelectorAll("h1,…,h6").item(heading.index)` —
  * assumes `markdownOutline`'s regex-based parser and MDXEditor's own
  * CommonMark parser always agree on what counts as a heading. They don't
@@ -69,9 +75,10 @@ const FolioOutlineTab = (props: FolioOutlineTabProps): ReactElement => {
     heading: FolioOutlineHeading,
   ): Element | undefined => {
     if (!props.contentElement) return undefined;
+    // The folio's title is a heading of the page, not of its text.
     const elements = [
       ...props.contentElement.querySelectorAll("h1, h2, h3, h4, h5, h6"),
-    ];
+    ].filter((element) => !element.matches('[data-slot="folio-title"]'));
     const domHeadings: FolioOutlineDomHeading[] = elements.map((el) => ({
       level: Number(el.tagName.slice(1)),
       text: el.textContent ?? "",
@@ -81,6 +88,7 @@ const FolioOutlineTab = (props: FolioOutlineTabProps): ReactElement => {
   };
 
   const scrollTo = (heading: FolioOutlineHeading) => {
+    if (props.scrollToLine?.(heading.line)) return;
     resolveHeading(heading)?.scrollIntoView({
       behavior: "smooth",
       block: "start",

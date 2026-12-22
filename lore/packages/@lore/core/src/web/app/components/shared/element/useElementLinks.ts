@@ -1,12 +1,12 @@
 import { useInject } from "alepha/react";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import {
   ElementReferenceRegistry,
   type ElementReferenceSet,
 } from "../../../registries/ElementReferenceRegistry.ts";
 import type { ElementRef } from "./elementRef.ts";
-import { rewriteWikiLinks, type WikiLinkLabel } from "./rewriteWikiLinks.ts";
+import { rewriteWith, type WikiLinkLabel } from "./rewriteWikiLinks.ts";
 import {
   type AttachmentRef,
   createWikiLinkResolver,
@@ -40,6 +40,12 @@ export interface ElementLinks {
    * that render anchors directly without markdown parsing (#Q5622).
    */
   resolve: (token: string) => WikiLinkTarget | undefined;
+  /**
+   * The same display transform as {@link rendered}, for one piece of the
+   * content: what the live editor draws a reference from (#Q5965). It keeps
+   * its identity until a reference resolves to something else.
+   */
+  rewrite: (markdown: string) => string;
 }
 
 /**
@@ -127,28 +133,21 @@ export const useElementLinks = (
     [element.projectSlug, kinds, merged],
   );
 
-  const rendered = useMemo(
-    () =>
+  const rewrite = useCallback(
+    (markdown: string) =>
       element.projectSlug
-        ? rewriteWikiLinks(
-            content,
-            {
-              projectSlug: element.projectSlug,
-              kinds,
-              refs: merged.refs,
-              pending: merged.pending,
-              attachments: merged.attachments,
-            },
-            label,
-          )
-        : content,
-    [content, element.projectSlug, kinds, merged, label],
+        ? rewriteWith(markdown, () => resolver, label)
+        : markdown,
+    [element.projectSlug, resolver, label],
   );
+
+  const rendered = useMemo(() => rewrite(content), [content, rewrite]);
 
   return {
     suggestions: merged.suggestions,
     rendered,
     attachments: merged.attachments,
     resolve: resolver.resolve,
+    rewrite,
   };
 };

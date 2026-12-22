@@ -1,5 +1,6 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
-import { EditorState, type Extension } from "@codemirror/state";
+import { syntaxHighlighting } from "@codemirror/language";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -7,15 +8,28 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
 } from "react";
 
 import { useToast } from "../core/useToast.tsx";
-import { createMarkdownExtensions } from "./codeMirrorSetup.ts";
+import {
+  createMarkdownExtensions,
+  markdownHighlightStyle,
+} from "./codeMirrorSetup.ts";
+import {
+  createEditorControls,
+  type MarkdownEditorControls,
+} from "./createEditorControls.ts";
 import {
   type ImageUploadResult,
   insertAtCursor,
   uploadMarkdown,
 } from "./insertAtCursor.ts";
+import LiveBlocks from "./live/LiveBlocks.tsx";
+import { LiveBlockStore } from "./live/LiveBlockStore.ts";
+import { refreshLivePreview } from "./live/liveInline.ts";
+import { livePreview } from "./live/livePreview.ts";
+import type { LivePreviewOptions } from "./live/LivePreviewOptions.ts";
 import { minimalChange } from "./minimalChange.ts";
 
 import "./MarkdownEditor.css";
@@ -42,6 +56,12 @@ export interface CodeMirrorEditorProps {
    */
   extensions?: Extension[];
   /**
+   * Draws the markdown as it reads, and shows the source of the cursor's
+   * line only. Absent, the editor shows raw markdown. It can be switched
+   * while mounted: the undo history, the cursor and the scroll stay.
+   */
+  live?: LivePreviewOptions;
+  /**
    * Uploads a pasted or dropped image and resolves to the reference to embed
    * at the caret, or to the whole markdown to insert there. When omitted, paste and drop keep CodeMirror's
    * default behaviour.
@@ -50,7 +70,10 @@ export interface CodeMirrorEditorProps {
   /**
    * Called with the live `EditorView` on mount and `null` on unmount.
    */
-  onViewReady?: (view: EditorView | null) => void;
+  onViewReady?: (
+    view: EditorView | null,
+    controls?: MarkdownEditorControls,
+  ) => void;
 }
 
 /**
@@ -75,6 +98,17 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
     toaster.error(error instanceof Error ? error.message : String(error));
   };
 
+  const [view, setView] = useState<EditorView | null>(null);
+  const [face] = useState(() => new Compartment());
+  const [blocks] = useState(() => new LiveBlockStore());
+  const liveRef = useRef(props.live);
+  liveRef.current = props.live;
+  const live = props.live !== undefined;
+  const faceExtension = () =>
+    liveRef.current
+      ? livePreview(blocks, () => liveRef.current ?? {})
+      : syntaxHighlighting(markdownHighlightStyle);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -88,6 +122,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
             placeholder: props.placeholder,
             readOnly: props.readOnly,
             lineNumbers: props.lineNumbers,
+            highlight: false,
             extensions: props.extensions,
             completionSources: completionSourcesRef.current?.length
               ? [
@@ -101,6 +136,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
                 ]
               : undefined,
           }),
+          face.of(faceExtension()),
           EditorView.contentAttributes.of({ "aria-describedby": hintId }),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return;
@@ -154,7 +190,8 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
     });
 
     viewRef.current = view;
-    onViewReadyRef.current?.(view);
+    setView(view);
+    onViewReadyRef.current?.(view, createEditorControls(view));
 
     return () => {
       onViewReadyRef.current?.(null);
@@ -162,6 +199,18 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
       viewRef.current = null;
     };
   }, []);
+
+  const mounted = useRef(live);
+  useEffect(() => {
+    if (mounted.current === live) return;
+    mounted.current = live;
+    viewRef.current?.dispatch({ effects: face.reconfigure(faceExtension()) });
+  }, [live]);
+
+  useEffect(() => {
+    if (!live) return;
+    viewRef.current?.dispatch({ effects: refreshLivePreview.of(null) });
+  }, [live, props.live?.resolve, props.live?.renderBlock]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -194,6 +243,9 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
         className="min-w-0 [&>.cm-editor]:[min-height:inherit]"
         style={props.minHeight ? { minHeight: props.minHeight } : undefined}
       />
+      {props.live && (
+        <LiveBlocks store={blocks} options={props.live} view={view} />
+      )}
     </>
   );
 };

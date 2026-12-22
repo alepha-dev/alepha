@@ -1,9 +1,12 @@
 import {
+  type LivePreviewOptions,
+  type MarkdownEditorControls,
   type MarkdownEditorMode,
   MarkdownModeToggle,
+  type SlashMenuItem,
 } from "@alepha/ui/markdown-editor";
 import type { EditorView } from "@codemirror/view";
-import { useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import MarkdownEditor from "../markdown-editor/MarkdownEditor.tsx";
 import type { ElementRef } from "./elementRef.ts";
@@ -46,7 +49,7 @@ export interface LoreEditorProps {
 
   /**
    * CONTROLLED mode. Pass both to drive the view/edit state from outside —
-   * the folio workspace does, because its menubar and ⌘E own the mode and
+   * the folio workspace does, because its menu and ⌘E own the mode and
    * it has to survive a re-render.
    *
    * Omit both and the editor owns the state AND renders the toggle itself.
@@ -72,12 +75,28 @@ export interface LoreEditorProps {
   /**
    * The fixed formatting bar above the editor (feedback #2056). Absent, it
    * follows the variant: on for a `field` (quest, epic and release
-   * descriptions), off for a `document`, whose menubar already carries
+   * descriptions), off for a `document`, whose menu already carries
    * every one of these commands.
    */
   formatToolbar?: boolean;
-  onViewReady?: (view: EditorView | null) => void;
+  /**
+   * `live` mode only: draws an embed alone on its line, by its token
+   * (`#F31`), such as a table folio's rows. `undefined` leaves it a link or
+   * an image.
+   */
+  renderEmbed?: (token: string) => ReactNode | undefined;
+  /**
+   * The `/` menu of an empty line. Absent, typing `/` opens nothing.
+   */
+  slashItems?: SlashMenuItem[];
+  onViewReady?: (
+    view: EditorView | null,
+    controls?: MarkdownEditorControls,
+  ) => void;
 }
+
+const REFERENCES = /!?\[\[[^\]\n]+\]\]/g;
+const EMBED = /^!\[\[([^\]\n]+)\]\]$/;
 
 /**
  * The markdown editing surface for any element.
@@ -115,11 +134,26 @@ const LoreEditor = (props: LoreEditorProps) => {
   // quest page always holds the Discussion composer, so "an editor is
   // mounted" was every quest page (#Q4817). Sticky once set.
   const [picker, setPicker] = useState(false);
-  const { suggestions, rendered } = useElementLinks(
+  const { suggestions, rendered, rewrite } = useElementLinks(
     props.element,
     props.value,
     "title",
     picker,
+  );
+
+  const { renderEmbed } = props;
+  const live = useMemo<LivePreviewOptions>(
+    () => ({
+      references: REFERENCES,
+      resolve: rewrite,
+      renderBlock: renderEmbed
+        ? (line) => {
+            const token = EMBED.exec(line)?.[1];
+            return token === undefined ? undefined : renderEmbed(token);
+          }
+        : undefined,
+    }),
+    [rewrite, renderEmbed],
   );
 
   return (
@@ -172,6 +206,8 @@ const LoreEditor = (props: LoreEditorProps) => {
         // stored text, which is what makes the round-trip lossless.
         viewContent={rendered}
         wikiLinkSuggestions={suggestions}
+        live={live}
+        slashItems={props.slashItems}
         // ⚠️ Passed straight through and NEVER derived here. `LoreEditor`
         // serves the folio body and the two description fields as well, and
         // a mention on any of those links nowhere - so the decision of

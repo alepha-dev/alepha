@@ -23,6 +23,7 @@ const heading = (
   level,
   text,
   index,
+  line: index + 1,
 });
 
 const dom = (level: number, text: string): FolioOutlineDomHeading => ({

@@ -50,7 +50,7 @@ describe("the folio menu's reading size", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "More actions" }),
     );
-    await screen.findByRole("menuitem", { name: /Focus mode/ });
+    await screen.findByRole("menuitem", { name: /Focus/ });
 
     return alepha;
   };

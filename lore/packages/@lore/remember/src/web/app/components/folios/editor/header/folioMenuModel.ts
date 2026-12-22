@@ -401,17 +401,11 @@ export const folioShortcutBindings = (): Map<string, FolioActionId> => {
  * `beforeinput` natively, so binding them here double-handled them. Every
  * one of those ids is gone with the formatting commands.
  *
- * ⌘F replaced them, and for a sharper reason. Find-in-folio has two
- * implementations by design: `useFolioFind` walks the RENDERED pane's text
- * nodes and paints through the CSS Custom Highlight API, which is exactly
- * right for View mode and completely wrong for Edit mode — CodeMirror
- * virtualizes its viewport, so a text-node walk sees only the lines
- * currently painted and silently reports no match for anything scrolled out
- * of sight. `@codemirror/search` handles that correctly and is already
- * mounted, so in Edit mode this hook stands aside and lets the keydown
- * reach it.
+ * ⌘F replaced them: `@codemirror/search` binds it itself, and with the caret
+ * in the text it also takes the selected words as the query. From anywhere
+ * else in the page the action opens the same panel.
  *
- * ⌘D joined it for a third reason again. There the editor's binding is not
+ * ⌘D joined it for another reason. There the editor's binding is not
  * another implementation of the same action but a DIFFERENT action:
  * duplicate-line, which is what ⌘D means to anyone who has used an editor.
  * Duplicating the whole folio is a file-manager action nobody reaches for
@@ -429,8 +423,8 @@ const EDITOR_OWNED_BINDINGS = new Set<FolioActionId>([
 
 export const editorOwnsBinding = (
   id: FolioActionId,
-  mode: MarkdownEditorMode,
-): boolean => mode !== "view" && EDITOR_OWNED_BINDINGS.has(id);
+  inEditor: boolean,
+): boolean => inEditor && EDITOR_OWNED_BINDINGS.has(id);
 
 /**
  * Of the above, the ones whose glyph the menu must stop advertising while
@@ -454,7 +448,6 @@ export const folioShortcutGlyph = (
   item: FolioMenuItem,
   mode?: MarkdownEditorMode,
 ): string | undefined => {
-  // `both` holds the caret as `edit` does (#Q3653).
   if (
     mode !== undefined &&
     mode !== "view" &&

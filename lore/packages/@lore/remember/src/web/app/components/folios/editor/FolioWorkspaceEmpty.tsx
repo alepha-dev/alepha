@@ -128,7 +128,7 @@ const FolioWorkspaceEmpty = (): ReactElement => {
   };
 
   // `FolioDocument` binds the shortcuts everywhere else.
-  useFolioShortcuts(handlers, state, "view");
+  useFolioShortcuts(handlers, state);
 
   const header = (children?: ReactNode, actions?: ReactNode) => (
     <FolioHeader

@@ -9,7 +9,7 @@ describe("markdownOutline", () => {
 
   it("extracts ATX headings with their level and text", () => {
     const result = markdownOutline("# Title\n\ntext\n\n## Section\n\n### Deep");
-    expect(result).toEqual([
+    expect(result).toMatchObject([
       { level: 1, text: "Title", index: 0 },
       { level: 2, text: "Section", index: 1 },
       { level: 3, text: "Deep", index: 2 },
@@ -27,7 +27,7 @@ describe("markdownOutline", () => {
       "",
       "## Also real",
     ].join("\n");
-    expect(markdownOutline(md)).toEqual([
+    expect(markdownOutline(md)).toMatchObject([
       { level: 1, text: "Real", index: 0 },
       { level: 2, text: "Also real", index: 1 },
     ]);
@@ -35,7 +35,9 @@ describe("markdownOutline", () => {
 
   it("handles tilde fences and fences with an info string", () => {
     const md = ["~~~ts", "# nope", "~~~", "# yes"].join("\n");
-    expect(markdownOutline(md)).toEqual([{ level: 1, text: "yes", index: 0 }]);
+    expect(markdownOutline(md)).toMatchObject([
+      { level: 1, text: "yes", index: 0 },
+    ]);
   });
 
   it("strips inline markdown from heading text", () => {
@@ -45,7 +47,7 @@ describe("markdownOutline", () => {
 
   it("supports setext headings", () => {
     const result = markdownOutline("Title\n=====\n\nSection\n-------");
-    expect(result).toEqual([
+    expect(result).toMatchObject([
       { level: 1, text: "Title", index: 0 },
       { level: 2, text: "Section", index: 1 },
     ]);
@@ -69,12 +71,16 @@ describe("markdownOutline", () => {
       "",
       "# real",
     ].join("\n");
-    expect(markdownOutline(md)).toEqual([{ level: 1, text: "real", index: 0 }]);
+    expect(markdownOutline(md)).toMatchObject([
+      { level: 1, text: "real", index: 0 },
+    ]);
   });
 
   it("closes a fence with a longer run of the same marker", () => {
     const md = ["```", "# not a heading", "`````", "", "# real"].join("\n");
-    expect(markdownOutline(md)).toEqual([{ level: 1, text: "real", index: 0 }]);
+    expect(markdownOutline(md)).toMatchObject([
+      { level: 1, text: "real", index: 0 },
+    ]);
   });
 
   it("leaves intra-word underscores alone", () => {
@@ -129,7 +135,9 @@ describe("markdownOutline", () => {
       "",
       "# real",
     ].join("\n");
-    expect(markdownOutline(md)).toEqual([{ level: 1, text: "real", index: 0 }]);
+    expect(markdownOutline(md)).toMatchObject([
+      { level: 1, text: "real", index: 0 },
+    ]);
   });
 
   it("strips emphasis that wraps a code span", () => {
@@ -164,5 +172,10 @@ describe("markdownOutline", () => {
 
   it("handles an empty code span", () => {
     expect(markdownOutline("## empty `` here")[0].text).toBe("empty  here");
+  });
+
+  it("says which line of the source each heading is on", () => {
+    const md = "intro\n\n## One\n\nTwo\n---\n\n```\n# no\n```\n### Three";
+    expect(markdownOutline(md).map((it) => it.line)).toEqual([3, 5, 11]);
   });
 });

@@ -6,15 +6,18 @@ import { useState } from "react";
 import { cn } from "../core/utils.ts";
 import { MarkdownView } from "../markdown/MarkdownView.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
+import type { MarkdownEditorControls } from "./createEditorControls.ts";
 import type { ImageUploadResult } from "./insertAtCursor.ts";
+import type { LivePreviewOptions } from "./live/LivePreviewOptions.ts";
 import { MarkdownFormatToolbar } from "./MarkdownFormatToolbar.tsx";
 import { MarkdownSelectionToolbar } from "./MarkdownSelectionToolbar.tsx";
 import { MarkdownToolbarBand } from "./MarkdownToolbarBand.tsx";
 
 /**
- * Rendered (`view`), raw (`edit`), or both side by side (`both`).
+ * Rendered (`view`), raw (`edit`), both side by side (`both`), or rendered
+ * and edited in place (`live`): only the cursor's line shows its markdown.
  */
-export type MarkdownEditorMode = "view" | "edit" | "both";
+export type MarkdownEditorMode = "view" | "edit" | "both" | "live";
 
 export interface MarkdownEditorInnerProps {
   value: string;
@@ -53,6 +56,10 @@ export interface MarkdownEditorInnerProps {
    */
   viewContent?: string;
   /**
+   * How `live` mode reads the app's own references. Read in that mode only.
+   */
+  live?: LivePreviewOptions;
+  /**
    * `"bare"` removes the outer input border, radius, and padding.
    */
   variant?: "framed" | "bare";
@@ -69,8 +76,13 @@ export interface MarkdownEditorInnerProps {
    * Extra class name applied to the view pane container.
    */
   viewClassName?: string;
-  onViewReady?: (view: EditorView | null) => void;
+  onViewReady?: (
+    view: EditorView | null,
+    controls?: MarkdownEditorControls,
+  ) => void;
 }
+
+const NO_REFERENCES: LivePreviewOptions = {};
 
 /**
  * Client-only implementation behind `MarkdownEditor`'s lazy boundary.
@@ -86,7 +98,7 @@ const MarkdownEditorInner = (props: MarkdownEditorInnerProps) => {
     ? ""
     : `${frame} hover:border-border-hover focus-within:border-ring focus-within:ring-ring/50 transition-[color,box-shadow,border-color] focus-within:ring-3`;
 
-  if (props.mode === "edit" || props.mode === "both") {
+  if (props.mode && props.mode !== "view") {
     const editor = (
       <div
         className={cn("alepha-md-edit min-w-0", editFrame, props.editClassName)}
@@ -108,14 +120,17 @@ const MarkdownEditorInner = (props: MarkdownEditorInnerProps) => {
           imageUploadHandler={props.imageUploadHandler}
           completionSources={props.completionSources}
           extensions={props.extensions}
-          onViewReady={(next) => {
+          live={
+            props.mode === "live" ? (props.live ?? NO_REFERENCES) : undefined
+          }
+          onViewReady={(next, controls) => {
             setView(next);
-            props.onViewReady?.(next);
+            props.onViewReady?.(next, controls);
           }}
         />
       </div>
     );
-    if (props.mode === "edit") return editor;
+    if (props.mode !== "both") return editor;
     return (
       <div
         data-slot="markdown-both"

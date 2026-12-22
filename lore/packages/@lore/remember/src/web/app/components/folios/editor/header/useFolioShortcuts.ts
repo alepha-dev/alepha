@@ -1,4 +1,3 @@
-import type { MarkdownEditorMode } from "@lore/core/web";
 import { useEffect } from "react";
 
 import type { FolioActionHandlers } from "../useFolioActions.ts";
@@ -23,6 +22,13 @@ const normalize = (event: KeyboardEvent): string => {
   parts.push(event.key.toLowerCase());
   return parts.join("+");
 };
+
+/**
+ * Whether the text editor holds the caret, so its own keys come first.
+ */
+const inEditor = (event: KeyboardEvent): boolean =>
+  event.target instanceof Element &&
+  event.target.closest(".cm-editor") !== null;
 
 /**
  * Binds every OTHER `folioMenuModel` keyboard shortcut on `window`, in
@@ -56,7 +62,6 @@ const normalize = (event: KeyboardEvent): string => {
 export const useFolioShortcuts = (
   handlers: FolioActionHandlers,
   state: FolioActionState,
-  mode: MarkdownEditorMode,
   enabled = true,
 ): void => {
   useEffect(() => {
@@ -66,7 +71,7 @@ export const useFolioShortcuts = (
     const onKeyDown = (event: KeyboardEvent): void => {
       const id = bindings.get(normalize(event));
       if (!id) return;
-      if (editorOwnsBinding(id, mode)) return;
+      if (editorOwnsBinding(id, inEditor(event))) return;
       if (!isFolioActionEnabled(id, state)) return;
       event.preventDefault();
       void handlers[id]();
@@ -76,5 +81,5 @@ export const useFolioShortcuts = (
     return () => {
       window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
-  }, [handlers, state, mode, enabled]);
+  }, [handlers, state, enabled]);
 };

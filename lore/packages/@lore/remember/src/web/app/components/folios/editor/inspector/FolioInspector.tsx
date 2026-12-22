@@ -62,6 +62,10 @@ export interface FolioInspectorProps {
    */
   contentElement: HTMLElement | null;
   /**
+   * See `FolioOutlineTabProps.scrollToLine`.
+   */
+  scrollToLine?: (line: number) => boolean;
+  /**
    * True while the open folio is end-to-end encrypted. Its files are
    * then neither renamed nor deleted: the text naming them is ciphertext.
    */
@@ -150,6 +154,7 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
           <FolioOutlineTab
             content={props.content}
             contentElement={props.contentElement}
+            scrollToLine={props.scrollToLine}
           />
         </div>
         {props.folio && first === "info" && (

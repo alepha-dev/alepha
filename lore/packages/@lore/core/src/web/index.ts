@@ -414,9 +414,11 @@ export {
 } from "./app/components/shared/markdown-editor/MarkdownEditor.tsx";
 export {
   type MarkdownCommandId,
+  type MarkdownEditorControls,
   type MarkdownEditorMode,
   MarkdownModeToggle,
   markdownCommands,
+  type SlashMenuItem,
 } from "@alepha/ui/markdown-editor";
 export { matchProjectNav } from "./app/components/shared/spotlight/matchProjectNav.ts";
 export { useBulkReport } from "./app/components/shared/useBulkReport.ts";

@@ -65,6 +65,7 @@ const recordingHandlers = (): {
 const pressKey = (
   key: string,
   modifiers: { meta?: boolean; shift?: boolean } = {},
+  target: EventTarget = window,
 ): boolean => {
   const event = new KeyboardEvent("keydown", {
     key,
@@ -73,14 +74,14 @@ const pressKey = (
     bubbles: true,
     cancelable: true,
   });
-  window.dispatchEvent(event);
+  target.dispatchEvent(event);
   return event.defaultPrevented;
 };
 
 describe("useFolioShortcuts", () => {
   it("fires an action available without a folio", () => {
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO, "view"));
+    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO));
 
     const prevented = pressKey("\\", { meta: true });
 
@@ -94,7 +95,7 @@ describe("useFolioShortcuts", () => {
     // persisted preference with nothing on screen to show for it, so the
     // user found out what they had done on opening the next folio.
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO, "view"));
+    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO));
 
     const prevented = pressKey("\\", { meta: true, shift: true });
 
@@ -108,7 +109,7 @@ describe("useFolioShortcuts", () => {
     // For a caller that cannot avoid mounting beside another listener,
     // which would dispatch every shortcut twice.
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO, "view", false));
+    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO, false));
 
     const prevented = pressKey("\\", { meta: true });
 
@@ -118,9 +119,7 @@ describe("useFolioShortcuts", () => {
 
   it("stops listening once unmounted", () => {
     const { handlers, fired } = recordingHandlers();
-    const view = renderHook(() =>
-      useFolioShortcuts(handlers, NO_FOLIO, "view"),
-    );
+    const view = renderHook(() => useFolioShortcuts(handlers, NO_FOLIO));
 
     view.unmount();
     pressKey("\\", { meta: true });
@@ -128,9 +127,9 @@ describe("useFolioShortcuts", () => {
     expect(fired).toEqual([]);
   });
 
-  it("duplicates the folio on \u2318D in View mode", () => {
+  it("duplicates the folio on \u2318D pressed outside the text", () => {
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, OPEN_FOLIO, "view"));
+    renderHook(() => useFolioShortcuts(handlers, OPEN_FOLIO));
 
     const prevented = pressKey("d", { meta: true });
 
@@ -138,7 +137,7 @@ describe("useFolioShortcuts", () => {
     expect(prevented).toBe(true);
   });
 
-  it("stands aside on \u2318D in Edit mode so the editor duplicates the line", () => {
+  it("stands aside on \u2318D in the text so the editor duplicates the line", () => {
     // The reflex this protects: \u2318D means duplicate-line to anyone who has
     // used an editor, and `duplicate()` creates the row with no dialog to
     // cancel, so a stray folio appeared in the tree mid-sentence.
@@ -148,9 +147,14 @@ describe("useFolioShortcuts", () => {
     // time: not firing the handler is not enough, the event has to reach
     // the editor untouched.
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, OPEN_FOLIO, "edit"));
+    renderHook(() => useFolioShortcuts(handlers, OPEN_FOLIO));
 
-    const prevented = pressKey("d", { meta: true });
+    const editor = document.createElement("div");
+    editor.className = "cm-editor";
+    document.body.append(editor);
+
+    const prevented = pressKey("d", { meta: true }, editor);
+    editor.remove();
 
     expect(fired).toEqual([]);
     expect(prevented).toBe(false);
@@ -160,7 +164,7 @@ describe("useFolioShortcuts", () => {
     // ⌘S is not `availableWithoutFolio`, so on the empty state it must
     // reach the browser untouched rather than call a no-op handler.
     const { handlers, fired } = recordingHandlers();
-    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO, "view"));
+    renderHook(() => useFolioShortcuts(handlers, NO_FOLIO));
 
     const prevented = pressKey("s", { meta: true });
 

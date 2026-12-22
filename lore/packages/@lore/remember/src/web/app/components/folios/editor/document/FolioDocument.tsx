@@ -4,16 +4,19 @@ import {
   type ElementRef,
   LoreEditor,
   WikiLinkHoverProvider,
+  type MarkdownEditorControls,
   type MarkdownEditorMode,
+  parseTypedReference,
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { lazy, type ReactElement, Suspense, useMemo } from "react";
+import { lazy, type ReactElement, Suspense, useCallback, useMemo } from "react";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 import { isRowsFolio } from "../../../../../../api/schemas/folioTypeSchema.ts";
 import { currentFolioAttachmentsAtom } from "../../../../atoms/currentFolioAttachmentsAtom.ts";
 import { folioTextSizeAtom } from "../../../../atoms/folioTextSizeAtom.ts";
+import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
 import { useFolioShortcuts } from "../header/useFolioShortcuts.ts";
 import type { UseFolioActionsResult } from "../useFolioActions.ts";
@@ -22,6 +25,9 @@ import FolioFileDocument from "./FolioFileDocument.tsx";
 import FolioLockedPanel from "./FolioLockedPanel.tsx";
 import FolioMoveDialog from "./FolioMoveDialog.tsx";
 import FolioSummaryDialog from "./FolioSummaryDialog.tsx";
+import FolioTableEmbed from "./FolioTableEmbed.tsx";
+import FolioTitle from "./FolioTitle.tsx";
+import { useFolioSlashItems } from "./useFolioSlashItems.ts";
 
 /**
  * The grid, a lazy chunk (#E144): a text folio never loads it.
@@ -87,7 +93,10 @@ export interface FolioDocumentProps {
    * Receives the live CodeMirror view so the workspace can dispatch
    * formatting commands into it. `null` on unmount.
    */
-  onEditorViewReady?: (view: EditorView | null) => void;
+  onEditorViewReady?: (
+    view: EditorView | null,
+    controls?: MarkdownEditorControls,
+  ) => void;
   /**
    * Receives a table folio's grid commands (Insert ▸ Row / Column, find).
    */
@@ -102,20 +111,13 @@ export interface FolioDocumentProps {
 }
 
 /**
- * The document column: summary → divider → body. Body is either the
- * `MarkdownEditor` (rendered or raw, per `props.mode`) or, for a
+ * The document column: the title, then the body. Body is either the
+ * `MarkdownEditor` (drawn live or raw, per `props.mode`) or, for a
  * protected-and-still-locked folio, `FolioLockedPanel` in its place.
  *
  * `useFolioShortcuts` is called HERE and not by the header: this component
  * never unmounts while a folio is open, so every `availableWhenLocked`
  * action keeps its key on a locked folio.
- *
- * The mode is threaded into it because two bindings belong to the editor
- * while it holds the caret. ⌘F means the same thing either way and only
- * changes implementation: the find bar walks the rendered pane's text nodes,
- * `@codemirror/search` sees past the editor's virtualized viewport. ⌘D
- * duplicates the folio here and the line there. See
- * `EDITOR_OWNED_BINDINGS` in `folioMenuModel.ts`.
  */
 const FolioDocument = (props: FolioDocumentProps): ReactElement => {
   const { tr } = useI18n();
@@ -123,13 +125,28 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
   const [project] = useStore(currentProjectAtom);
   const [textSize] = useStore(folioTextSizeAtom);
 
-  useFolioShortcuts(
-    props.actions.handlers,
-    props.actions.actionState,
-    props.mode,
-  );
+  useFolioShortcuts(props.actions.handlers, props.actions.actionState);
 
   const values = props.draft.values;
+  const readOnly = props.actions.actionState.readOnly === true;
+  const slashItems = useFolioSlashItems();
+  const [folios] = useStore(userFoliosAtom);
+  const renderEmbed = useCallback(
+    (token: string) => {
+      const typed = parseTypedReference(token);
+      if (!project || typed?.kind !== "folio") return undefined;
+      const folio = folios.find((entry) => entry.shortId === typed.id);
+      if (!folio || !isRowsFolio(folio.type)) return undefined;
+      return (
+        <FolioTableEmbed
+          projectId={project.id}
+          projectSlug={project.slug}
+          folio={folio}
+        />
+      );
+    },
+    [folios, project],
+  );
   // The hover card resolves a attachment preview from a precomputed list rather
   // than a fetch, so it needs the same rows the resolver got.
   const hoverAttachments = useMemo(
@@ -151,7 +168,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
   const directoryId = props.actions.directoryId ?? props.directoryId;
 
   return (
-    // `data-slot` is what `FolioTitleField` scopes its Enter-moves-to-body
+    // `data-slot` is what `FolioTitle` scopes its Enter-moves-to-body
     // lookup to — the tree and the inspector carry `contenteditable` nodes
     // of their own, so a document-wide query would land in the wrong one.
     //
@@ -190,22 +207,24 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
           </div>
         )
       ) : (
-        // Both (#Q3653) doubles the measure: an editor and its preview, each
-        // at the reading width.
-        <div
-          className={`mx-auto w-full px-8 py-10 ${props.mode === "both" ? "max-w-[1624px]" : "max-w-[812px]"}`}
-        >
+        <div className="mx-auto w-full max-w-[812px] px-8 py-10">
+          <FolioTitle
+            value={values.title}
+            onChange={
+              readOnly || props.actions.locked
+                ? undefined
+                : (title) => props.draft.form.input.title.set(title)
+            }
+          />
           {props.actions.locked ? (
             <FolioLockedPanel
               onUnlock={props.actions.unlock}
               onDelete={() => props.actions.handlers["folio.delete"]()}
             />
           ) : (
-            // Same hover card the reader gets. The provider delegates over the
-            // anchors `MarkdownView` renders, so one component serves View
-            // mode here and the read-only surfaces without either knowing
-            // about the other. Edit mode has no anchors to delegate over - it
-            // is raw markdown in CodeMirror.
+            // Same hover card the reader gets: the provider delegates over the
+            // anchors in the text, whether `MarkdownView` or the live editor
+            // drew them. The raw source has none.
             <WikiLinkHoverProvider
               projectId={project?.id ?? 0}
               projectSlug={project?.slug ?? ""}
@@ -223,9 +242,12 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
                 onChange={(v) => props.draft.form.input.content.set(v)}
                 placeholder={tr("folios.content-placeholder")}
                 imageUpload={props.imageUpload}
-                // CONTROLLED: the toolbar and ⌘E own the mode here, so the
-                // editor must not render its own toggle or hold its own state.
+                // CONTROLLED: ⌘E owns the mode here, so the editor must not
+                // render its own toggle or hold its own state.
                 mode={props.mode}
+                readOnly={readOnly}
+                renderEmbed={renderEmbed}
+                slashItems={slashItems}
                 onViewReady={props.onEditorViewReady}
               />
             </WikiLinkHoverProvider>
