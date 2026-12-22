@@ -267,6 +267,10 @@ export class BunSqliteProvider extends DatabaseProvider {
       // Never migrate in serverless mode - migrations should be applied during deployment
       if (!this.alepha.isServerless()) {
         await this.migrate();
+        this.keepSqliteStatistics(
+          (sql) =>
+            this.sqlite?.prepare<Record<string, unknown>, []>(sql).all() ?? [],
+        );
       }
     },
   });
@@ -275,6 +279,12 @@ export class BunSqliteProvider extends DatabaseProvider {
     on: "stop",
     priority: "last",
     handler: async () => {
+      if (this.sqlite) {
+        this.releaseSqliteStatistics(
+          (sql) =>
+            this.sqlite?.prepare<Record<string, unknown>, []>(sql).all() ?? [],
+        );
+      }
       await this.close();
     },
   });

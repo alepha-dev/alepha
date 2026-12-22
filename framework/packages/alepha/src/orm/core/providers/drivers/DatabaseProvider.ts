@@ -10,7 +10,11 @@ import {
   TimeoutError,
   type ZObject,
 } from "alepha";
-import { DateTimeProvider, type DurationLike } from "alepha/datetime";
+import {
+  DateTimeProvider,
+  type DurationLike,
+  type Timeout,
+} from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { Tracer } from "alepha/tracing";
 import { type SQL, sql } from "drizzle-orm";
@@ -977,6 +981,62 @@ export abstract class DatabaseProvider {
   }
 
   /**
+   * The next refresh of {@link keepSqliteStatistics}, while one is due.
+   */
+  protected sqliteStatisticsTimer?: Timeout;
+
+  /**
+   * Give SQLite's planner its statistics now, then every hour.
+   *
+   * SQLite never analyzes by itself: without `sqlite_stat1` it plans with
+   * built-in guesses, and leaves a partial index unused beside an older one.
+   * The hourly pass is what keeps a long-lived process right: a table measured
+   * with three rows is read whole, however large it has grown since. It costs
+   * nothing when no table changed size much. The timer holds no process open.
+   */
+  protected keepSqliteStatistics(query: SqliteQuery): void {
+    this.refreshSqliteStatistics(query);
+    this.sqliteStatisticsTimer = this.dateTime.createTimeout(
+      () => this.keepSqliteStatistics(query),
+      [1, "hour"],
+      undefined,
+      { unref: true },
+    );
+  }
+
+  /**
+   * Refresh the statistics a last time, for the next start, and stop there.
+   */
+  protected releaseSqliteStatistics(query: SqliteQuery): void {
+    this.sqliteStatisticsTimer?.clear();
+    this.sqliteStatisticsTimer = undefined;
+    this.refreshSqliteStatistics(query);
+  }
+
+  /**
+   * `PRAGMA optimize` over every table (`0x10000`; by default it looks only at
+   * those this connection has queried), reading at most 400 rows per index
+   * whatever the size of the database.
+   *
+   * It writes, so a file another process holds locked, or a read-only one,
+   * refuses it: the queries still work, planned as they were. The connection
+   * keeps the `analysis_limit` it had either way.
+   */
+  protected refreshSqliteStatistics(query: SqliteQuery): void {
+    try {
+      const [row] = query("PRAGMA analysis_limit");
+      try {
+        query("PRAGMA analysis_limit=400");
+        query("PRAGMA optimize=0x10002");
+      } finally {
+        query(`PRAGMA analysis_limit=${Number(row?.analysis_limit ?? 0)}`);
+      }
+    } catch (error) {
+      this.log.warn("SQLite planner statistics not refreshed", error);
+    }
+  }
+
+  /**
    * Awaited BEGIN/COMMIT/ROLLBACK on a single shared native connection,
    * serialized so two concurrent contexts can't collide ("cannot start a
    * transaction within a transaction") or end each other's half-finished
@@ -1578,3 +1638,8 @@ export abstract class DatabaseProvider {
     return `test_alepha_${epoch}_${random}`;
   }
 }
+
+/**
+ * A statement run on a native SQLite connection, with the rows it returns.
+ */
+export type SqliteQuery = (sql: string) => Array<Record<string, unknown>>;

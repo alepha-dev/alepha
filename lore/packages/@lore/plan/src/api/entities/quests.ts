@@ -638,7 +638,9 @@ export const quests = $entity({
     // The few quests whose `history` a report or the nightly flow snapshot
     // reads (#Q5953). `deletedAt` is a column for SQLite's planner: with
     // fewer equalities to bind than the index below, it never takes this one
-    // (see `quests_open_idx`). It does so only once `ANALYZE` has run. `id` last: those reads are paged by it.
+    // (see `quests_open_idx`). It does so only once it has statistics, which
+    // the ORM gives it at start, every hour and on stop (#Q6063). `id` last:
+    // those reads are paged by it.
     {
       name: "quests_history_held_idx",
       columns: ["projectId", "deletedAt", "id"],

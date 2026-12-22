@@ -256,6 +256,21 @@ export class NodeSqliteProvider extends DatabaseProvider {
       // Never migrate in serverless mode - migrations should be applied during deployment
       if (!this.alepha.isServerless()) {
         await this.migrate();
+        this.keepSqliteStatistics((sql) =>
+          this.requireSqlite().prepare(sql).all(),
+        );
+      }
+    },
+  });
+
+  protected readonly onStop = $hook({
+    on: "stop",
+    priority: "last",
+    handler: () => {
+      if (this.sqlite) {
+        this.releaseSqliteStatistics((sql) =>
+          this.requireSqlite().prepare(sql).all(),
+        );
       }
     },
   });

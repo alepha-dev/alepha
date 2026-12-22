@@ -1,4 +1,8 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Alepha, z } from "alepha";
 
@@ -119,6 +123,48 @@ describe("BunSqliteProvider", () => {
     setup();
     await alepha.start();
     await alepha.stop();
+  });
+
+  it("gives SQLite's planner its statistics at start and on stop", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "alepha-bun-statistics-"));
+    const path = join(dir, "app.db");
+    const run = async (work: (database: DatabaseProvider) => Promise<void>) => {
+      alepha = Alepha.create({ env: { DATABASE_SYNC: false } })
+        .with({ provide: DatabaseProvider, use: BunSqliteProvider })
+        .with(AlephaOrm);
+      alepha.store.mut(bunSqliteOptions, (old) => ({ ...old, path }));
+      await alepha.start();
+      await work(alepha.inject(DatabaseProvider));
+      await alepha.stop();
+    };
+    const counted = () => {
+      const file = new Database(path);
+      const row = file
+        .query("SELECT stat FROM sqlite_stat1 WHERE tbl = 'measured'")
+        .get() as { stat: string } | null;
+      file.close();
+      return row?.stat;
+    };
+
+    try {
+      await run(async (database) => {
+        await database.execute(sql`CREATE TABLE measured (n INTEGER)`);
+        await database.execute(sql`CREATE INDEX measured_n ON measured (n)`);
+        await database.execute(
+          sql`INSERT INTO measured VALUES (1), (2), (3), (4)`,
+        );
+      });
+      expect(counted()).toBe("4 1");
+
+      const file = new Database(path);
+      file.run("DELETE FROM sqlite_stat1");
+      file.close();
+      await run(async () => {
+        expect(counted()).toBe("4 1");
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("should create and query entities", async () => {

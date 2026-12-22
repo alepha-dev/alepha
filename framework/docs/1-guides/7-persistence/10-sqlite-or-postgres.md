@@ -155,6 +155,7 @@ The repository API is the same on both, and the [column types](/docs/guides-pers
 - **Integer width.** `z.integer()` is a 32-bit `integer` on Postgres. A value past 2,147,483,647, such as a timestamp in milliseconds, needs `z.int64()`.
 - **Raw SQL.** `PRAGMA`, `json_extract`, `typeof()` and `EXPLAIN QUERY PLAN` are SQLite only; `LIKE` on a `jsonb` or array column, and comparing a `uuid` column with text, need a cast on Postgres. The repository's own operators (`contains`, `ilike`, ...) work on both.
 - **Counts.** A raw `count(*)` comes back as a string from Postgres. Wrap it in `Number()`, or use the repository's `count()`.
+- **Planner statistics.** Postgres analyzes its tables by itself; SQLite never does. The ORM runs `PRAGMA optimize` on a SQLite file after the migrations, every hour, and when the app stops, so the planner knows which index to take. D1 is managed by Cloudflare and left alone.
 - **Transactions.** D1 has none: `$transactional()` runs its body in place there, and a failure halfway keeps the writes made before it. See [Without transactions, as on D1](/docs/guides-testing-unit-tests#without-transactions-as-on-d1).
 
 The reliable way to find the rest is to [run your specs on Postgres](#specs-on-postgres).

@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { Alepha, z } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -39,6 +43,7 @@ describe("The quest history reads", () => {
   let repos: WorkTestEntities;
   let database: DatabaseProvider;
   let logs: MemoryDestinationProvider;
+  let dir: string;
   let projectId: number;
   let now: number;
   let userId: string;
@@ -51,9 +56,16 @@ describe("The quest history reads", () => {
     action,
   });
 
-  beforeEach(async () => {
+  const boot = async (env: Record<string, unknown> = {}) => {
     alepha = Alepha.create({
-      env: { LOG_LEVEL: "trace", SERVER_PORT: 0, DATABASE_URL: ":memory:" },
+      env: {
+        LOG_LEVEL: "trace",
+        SERVER_PORT: 0,
+        DATABASE_URL: onPostgres
+          ? ":memory:"
+          : `sqlite://${join(dir, "lore.db")}`,
+        ...env,
+      },
     }).with({
       provide: LogDestinationProvider,
       use: MemoryDestinationProvider,
@@ -68,6 +80,11 @@ describe("The quest history reads", () => {
     await alepha.start();
     logs = alepha.inject(MemoryDestinationProvider);
     database = alepha.inject(DatabaseProvider);
+  };
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "lore-quest-history-"));
+    await boot();
     now = alepha.inject(DateTimeProvider).nowMillis();
 
     userId = (await repos.users.create({})).id;
@@ -113,13 +130,21 @@ describe("The quest history reads", () => {
     for (let i = 0; i < rows.length; i += 100) {
       await repos.quests.createMany(rows.slice(i, i + 100) as never);
     }
-    // Postgres analyzes by itself. SQLite does not, and without statistics it
-    // keeps to the older index: the answer is the same, not its cost.
-    await database.run(sql.raw("ANALYZE quests"), z.object({}));
+    if (onPostgres) {
+      // Autovacuum would, in its own time.
+      await database.run(sql.raw("ANALYZE quests"), z.object({}));
+      return;
+    }
+    // The server is restarted: the ORM gives SQLite its statistics then.
+    // Without them it keeps to the older index: the answer is the same, not
+    // its cost.
+    await alepha.stop();
+    await boot({ DATABASE_SYNC: false });
   });
 
   afterEach(async () => {
     await alepha.stop();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   const historyPlans = async (call: () => Promise<unknown>) => {
