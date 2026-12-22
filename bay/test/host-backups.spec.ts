@@ -438,6 +438,14 @@ describe("HostBackups (#Q5434)", () => {
     const hostBackups = alepha.inject(HostBackups);
     hostBackups.usePaths(paths);
     hostBackups.debounceMs = 60;
+    // Counted as asked for: a second one started while the first runs is
+    // refused, and would leave no trace in the list.
+    const asked: string[] = [];
+    const backup = hostBackups.backup.bind(hostBackups);
+    hostBackups.backup = (trigger = "manual") => {
+      asked.push(trigger);
+      return backup(trigger);
+    };
 
     // Metrics/state ticks do NOT trigger a host backup.
     await state.update((s) => {
@@ -450,16 +458,30 @@ describe("HostBackups (#Q5434)", () => {
     const notifier = alepha.inject(HostChangeNotifier);
     notifier.notify("app-env:a");
     notifier.notify("stack-vars:b");
+    // Packing, encrypting and writing it takes as long as the machine needs.
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline && (await hostBackups.list()).length === 0) {
+      await Bun.sleep(20);
+    }
+    expect((await hostBackups.list()).length).toBe(1);
+    // And no second one a debounce window later.
     await Bun.sleep(150);
     expect((await hostBackups.list()).length).toBe(1);
+    expect(asked).toEqual(["change:stack-vars:b"]);
 
     // Disabling apps:backup:enabled cancels an armed debounce timer.
+    // Armed for longer than writing the config takes on a loaded machine.
+    hostBackups.debounceMs = 1_000;
     notifier.notify("app-env:c");
+    expect(hostBackups["debounceTimer"]).toBeDefined();
     await config.set(paths.config, "apps:backup:enabled", false);
     await config.reload();
-    await Bun.sleep(150);
+    // The timer would find backups off and do nothing: it has to be gone.
+    expect(hostBackups["debounceTimer"]).toBeUndefined();
+    await Bun.sleep(1_200);
     expect((await hostBackups.list()).length).toBe(1);
-  });
+    expect(asked.length).toBe(1);
+  }, 30_000);
 
   it("reads hostBackup.last from state.json on disk in bay doctor even before StateStore.load", async () => {
     const identity = await generateIdentity();
