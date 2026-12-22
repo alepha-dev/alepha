@@ -171,9 +171,12 @@ to read.
 | `MqttTopicProvider`   | per topic, by `provider` | Devices, see [MQTT](/docs/guides-realtime-mqtt#device-topics).                                  |
 
 ⚠️ **Without `REDIS_URL`, a message stays in its process.** On a second instance
-a subscriber hears nothing, and nothing warns you. The same applies to Cloudflare
-Workers: a Worker runs no Redis client, so topics there are memory only, per
-isolate.
+a subscriber hears nothing, and nothing warns you.
+
+On Cloudflare Workers a topic is memory only, per isolate, since a Worker runs no
+Redis client, and the first publish logs a warning that says so. Use
+[`$room`](/docs/guides-realtime-rooms) to reach every connected client, or a
+queue to reach another isolate.
 
 `provider: "memory"` on one `$topic` keeps it local whatever the app uses. A
 substitution of your own for `TopicProvider` wins over both defaults.
