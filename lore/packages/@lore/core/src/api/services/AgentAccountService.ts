@@ -31,6 +31,7 @@ import {
 import { AccountService } from "./AccountService.ts";
 import { AgentAccountBackfill } from "./AgentAccountBackfill.ts";
 import { AgentAccountProviders } from "./AgentAccountProviders.ts";
+import { ProjectCacheSync } from "./ProjectCacheSync.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
@@ -76,6 +77,7 @@ export class AgentAccountService {
   protected readonly accounts = $repository(accounts);
   protected readonly links = $repository(accountProjects);
   protected readonly projects = $repository(projects);
+  protected readonly cacheSync = $inject(ProjectCacheSync);
 
   /**
    * A new account in its home project (`AccountService` raises `account.created`). A name
@@ -110,9 +112,14 @@ export class AgentAccountService {
 
   /**
    * The accounts a project may run jobs with: its own, then the ones lent to
-   * it, newest first in each.
+   * it, newest first in each. `hostDefault` is the project's host-agent
+   * default when the caller has read it already; left out, it is read
+   * through the project cache.
    */
-  public async list(projectId: number): Promise<AgentAccountResource[]> {
+  public async list(
+    projectId: number,
+    options: { hostDefault?: { agent: string | undefined } } = {},
+  ): Promise<AgentAccountResource[]> {
     const pairs = await this.pairsOf(projectId);
     const own = pairs
       .filter(({ account }) => account.projectId === projectId)
@@ -124,7 +131,7 @@ export class AgentAccountService {
     return this.toResources(
       ordered.map((it) => this.viewOf(it.account)),
       projectId,
-      { accounts: ordered.map((it) => it.account), pairs },
+      { accounts: ordered.map((it) => it.account), pairs, ...options },
     );
   }
 
@@ -332,6 +339,7 @@ export class AgentAccountService {
       defaultAgentAccountId: account.id,
       defaultAgent: null as never,
     });
+    await this.cacheSync.broadcastTableInvalidation(this.projects.tableName);
     return this.resourceOf(account, projectId);
   }
 
@@ -339,12 +347,20 @@ export class AgentAccountService {
    * The host-signed-in agent the project defaults to (#Q4914), `claude`,
    * `copilot` or `antigravity`, run on the host's own sign-in; undefined
    * when its default is an account (or none is set).
+   *
+   * Read through the project cache (#Q5352), since every run resolves it.
+   * `fresh` reads the row itself: what Settings > Accounts asks right after
+   * a write another replica may have made (#Q5932).
    */
-  public async defaultAgentOf(projectId: number): Promise<string | undefined> {
-    // Through the project cache (#Q5352): every run resolves it.
+  public async defaultAgentOf(
+    projectId: number,
+    options: { fresh?: boolean } = {},
+  ): Promise<string | undefined> {
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
-      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+      options.fresh
+        ? {}
+        : { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
     return project?.defaultAgent ?? undefined;
   }
@@ -369,6 +385,7 @@ export class AgentAccountService {
     await this.projects.updateById(projectId, {
       defaultAgent: agent,
     });
+    await this.cacheSync.broadcastTableInvalidation(this.projects.tableName);
     return agent;
   }
 
@@ -436,6 +453,7 @@ export class AgentAccountService {
     options: {
       accounts?: Account[];
       pairs?: ReadonlyArray<{ account: Account; link: AccountProject }>;
+      hostDefault?: { agent: string | undefined };
     } = {},
   ): Promise<AgentAccountResource[]> {
     if (rows.length === 0) return [];
@@ -464,7 +482,10 @@ export class AgentAccountService {
       pairs,
     });
     // No account is the default while a host agent is (#Q4914).
-    const defaultId = (await this.defaultAgentOf(projectId))
+    const hostDefault = options.hostDefault
+      ? options.hostDefault.agent
+      : await this.defaultAgentOf(projectId);
+    const defaultId = hostDefault
       ? undefined
       : this.defaultPairFrom(pairs)?.account.id;
     return rows.map((row) => {

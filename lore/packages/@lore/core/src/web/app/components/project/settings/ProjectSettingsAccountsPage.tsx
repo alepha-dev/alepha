@@ -90,30 +90,48 @@ const ProjectSettingsAccountsPage = () => {
   >();
 
   const projectId = project?.id;
+  // Every action below invalidates these reads: `keepPreviousData` holds the
+  // rows on screen through the refetch, instead of the table's skeleton
+  // (#Q5932). An answer carries the project it was read for, since it would
+  // also hold one project's accounts under the next.
   const key = ["project-accounts", projectId];
   const list = useQuery(
     {
       enabled: projectId !== undefined && canRead,
       key,
-      handler: () =>
-        api.listAccounts({
-          params: { projectId: projectId as number },
-          query: {},
-        }),
+      keepPreviousData: true,
+      handler: async () => ({
+        projectId,
+        items: (
+          await api.listAccounts({
+            params: { projectId: projectId as number },
+            query: {},
+          })
+        ).items,
+      }),
     },
     [api, projectId, canRead],
   );
+  const accounts =
+    list.data?.projectId === projectId ? list.data?.items : undefined;
 
   // The host-agent default (#Q4914) and its sign-ins, read as before.
   const agentKey = ["project-agent-accounts", projectId];
   const agents = useQuery(
     {
       enabled: projectId !== undefined && canReadAgents,
-      key: agentKey,
-      handler: () =>
-        agentApi.listAgentAccounts({
-          params: { projectId: projectId as number },
-        }),
+      // Under `agentKey`, so what invalidates it reaches this too; apart
+      // from it, since `useAgentRunDefaults` stores the bare answer there.
+      key: [...agentKey, "settings"],
+      keepPreviousData: true,
+      handler: async () => ({
+        projectId,
+        defaultAgent: (
+          await agentApi.listAgentAccounts({
+            params: { projectId: projectId as number },
+          })
+        ).defaultAgent,
+      }),
       onError: () => {},
     },
     [agentApi, projectId, canReadAgents],
@@ -325,18 +343,20 @@ const ProjectSettingsAccountsPage = () => {
     unlend.loading;
 
   // A host agent as the default (#Q4914) outranks any account's mark.
-  const defaultAgent = agents.data?.defaultAgent;
+  const defaultAgent =
+    // A failed refetch says nothing of the default: not the one before.
+    !agents.error && agents.data?.projectId === projectId
+      ? agents.data?.defaultAgent
+      : undefined;
   const defaultsOf = (account: AccountResource) =>
     account.defaultFor.filter((it) => !(it === "agent" && defaultAgent));
 
-  const accountRows: AccountTableRow[] = (list.data?.items ?? []).map(
-    (account) => ({
-      rowKind: "account",
-      id: account.id,
-      name: account.name,
-      account,
-    }),
-  );
+  const accountRows: AccountTableRow[] = (accounts ?? []).map((account) => ({
+    rowKind: "account",
+    id: account.id,
+    name: account.name,
+    account,
+  }));
 
   const hostItems = hosts.data?.items ?? [];
   const defaultHost = hostItems.find((it) => it.default) ?? hostItems[0];
@@ -380,7 +400,7 @@ const ProjectSettingsAccountsPage = () => {
   const rows: AccountTableRow[] = [...accountRows, ...hostRows];
   const loading = list.loading || (rows.length === 0 && hosts.loading);
   const queryData =
-    list.data !== undefined && (rows.length > 0 || !hosts.loading)
+    accounts !== undefined && (rows.length > 0 || !hosts.loading)
       ? rows
       : undefined;
 

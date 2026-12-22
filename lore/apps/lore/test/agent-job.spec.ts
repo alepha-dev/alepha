@@ -7,6 +7,7 @@ import {
   AgentHostController,
   HostJobService,
   MachineCommandTransport,
+  ProjectCacheSync,
   ProjectCapabilityController,
   ProjectSecurityService,
 } from "@lore/core/api";
@@ -29,7 +30,7 @@ import { Alepha } from "alepha";
 import { apiKeyEntity } from "alepha/api/keys";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm, DatabaseProvider, sql } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -56,6 +57,20 @@ class Repos {
   accounts = $repository(accounts);
 }
 
+/**
+ * What this replica told the others to drop.
+ */
+class RecordingCacheSync extends ProjectCacheSync {
+  public readonly broadcasts: string[] = [];
+
+  public override async broadcastTableInvalidation(
+    table: string,
+  ): Promise<void> {
+    this.broadcasts.push(table);
+    await super.broadcastTableInvalidation(table);
+  }
+}
+
 const setup = async () => {
   const dataDir = await mkdtemp(join(tmpdir(), "lore-agent-job-"));
   const alepha = Alepha.create({
@@ -71,6 +86,7 @@ const setup = async () => {
     provide: MachineCommandTransport,
     use: ConnectedMachineTransport,
   });
+  alepha.with({ provide: ProjectCacheSync, use: RecordingCacheSync });
   alepha.with(AlephaOrm);
   alepha.with(AlephaServer);
   alepha.with(AlephaSecurity);
@@ -747,6 +763,8 @@ describe("the agent job", () => {
         const projectId = w.machine.projectId;
         const account = await addAccount("Team Max");
         const service = w.alepha.inject(AgentJobService);
+        const { broadcasts } = w.alepha.inject(RecordingCacheSync);
+        broadcasts.length = 0;
 
         // The account is the default first.
         expect(await service.resolve(projectId, {})).toMatchObject({
@@ -785,10 +803,48 @@ describe("the agent job", () => {
 
         // The account again, by setting it back.
         await w.accounts.setDefault(projectId, "Team Max");
+        expect(broadcasts).toEqual(["projects", "projects"]);
         expect(await service.resolve(projectId, {})).toMatchObject({
           agent: "claude",
           account: { id: account.id },
         });
+      });
+
+      it("reads the default another replica just wrote, on Settings > Accounts (#Q5932)", async ({
+        expect,
+      }) => {
+        await makeAgentHost(w);
+        const projectId = w.machine.projectId;
+        const account = await addAccount("Team Max");
+        const hosts = w.alepha.inject(AgentHostController);
+        const read = () =>
+          hosts.listAgentAccounts.run(
+            { params: { projectId } },
+            { user: w.owner },
+          );
+        const written = (agent: string | null) =>
+          w.alepha
+            .inject(DatabaseProvider)
+            .execute(
+              sql`UPDATE projects SET default_agent = ${agent} WHERE id = ${projectId}`,
+            );
+        await w.accounts.setDefaultAgent(projectId, "antigravity");
+        // Cached here, as every run leaves it.
+        expect(await w.accounts.defaultAgentOf(projectId)).toBe("antigravity");
+
+        // Written behind this process's cache.
+        await written(null);
+        expect(await w.accounts.defaultAgentOf(projectId)).toBe("antigravity");
+        const back = await read();
+        expect(back.defaultAgent).toBeUndefined();
+        expect(back.items).toEqual([
+          expect.objectContaining({ id: account.id, isDefault: true }),
+        ]);
+
+        await written("antigravity");
+        const host = await read();
+        expect(host.defaultAgent).toBe("antigravity");
+        expect(host.items[0]?.isDefault).toBeFalsy();
       });
     });
   });

@@ -120,9 +120,16 @@ export class AgentHostController {
       }),
     },
     handler: async ({ params }) => {
-      const defaultAgent = await this.accounts.defaultAgentOf(params.projectId);
+      // Not through the cache: the page re-reads this right after it moved
+      // the default, maybe from another replica (#Q5932).
+      const defaultAgent = await this.accounts.defaultAgentOf(
+        params.projectId,
+        { fresh: true },
+      );
       return {
-        items: await this.accounts.list(params.projectId),
+        items: await this.accounts.list(params.projectId, {
+          hostDefault: { agent: defaultAgent },
+        }),
         ...(defaultAgent ? { defaultAgent } : {}),
       };
     },

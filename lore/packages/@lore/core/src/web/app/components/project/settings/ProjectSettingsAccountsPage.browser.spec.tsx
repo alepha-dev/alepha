@@ -1,5 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -27,6 +28,7 @@ const CF = "00000000-0000-4000-8000-0000000000a1";
 const CLAUDE = "00000000-0000-4000-8000-0000000000b1";
 const GONE = "00000000-0000-4000-8000-0000000000c1";
 const GITHUB = "00000000-0000-4000-8000-0000000000d1";
+const PRO = "00000000-0000-4000-8000-0000000000b2";
 
 const account = (over: Record<string, unknown>) => ({
   provider: "claude",
@@ -54,7 +56,65 @@ const world = {
   exhaustion: undefined as unknown,
   /** A GitHub code account as a fourth row, when a spec says so (#Q5263). */
   github: false,
+  /** A second Claude account, team-pro, when a spec says so (#Q5932). */
+  pro: false,
+  /** The account marked as the agent default (#Q5932). */
+  agentDefault: "team-max",
+  /** Holds every list read until resolved, when a spec sets it (#Q5932). */
+  gate: undefined as Promise<void> | undefined,
 };
+
+const accountsOf = () => [
+  account({
+    id: CF,
+    name: "cf-prod",
+    provider: "cloudflare",
+    capabilities: ["deploy", "ingress"],
+    accountCapabilities: ["deploy", "ingress"],
+    config: { accountId: "0123" },
+    hint: "wxyz",
+    defaultFor: ["deploy"],
+    lentTo: [{ id: 9, title: "Docs", slug: "docs" }],
+  }),
+  account({
+    id: CLAUDE,
+    name: "team-max",
+    config: { kind: "subscription" },
+    defaultFor: world.agentDefault === "team-max" ? ["agent"] : [],
+    ...(world.quota ? { quota: world.quota } : {}),
+    ...(world.exhaustion ? { exhaustion: world.exhaustion } : {}),
+    home: { id: 8, title: "Infra", slug: "infra" },
+    isHome: false,
+    lentTo: undefined,
+  }),
+  ...(world.pro
+    ? [
+        account({
+          id: PRO,
+          name: "team-pro",
+          defaultFor: world.agentDefault === "team-pro" ? ["agent"] : [],
+        }),
+      ]
+    : []),
+  ...(world.github
+    ? [
+        account({
+          id: GITHUB,
+          name: "github-acme",
+          provider: "github",
+          capabilities: ["code"],
+          accountCapabilities: ["code"],
+        }),
+      ]
+    : []),
+  account({
+    id: GONE,
+    name: "old-token",
+    hint: "0000",
+    status: "revoked",
+    revokedAt: "2026-11-20T10:00:00.000Z",
+  }),
+];
 
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
@@ -68,56 +128,36 @@ class FakeLinkProvider extends LinkProvider {
           : { ok: true };
       };
     return virtualClientFake({
-      listAccounts: async () => ({
-        items: [
-          account({
-            id: CF,
-            name: "cf-prod",
-            provider: "cloudflare",
-            capabilities: ["deploy", "ingress"],
-            accountCapabilities: ["deploy", "ingress"],
-            config: { accountId: "0123" },
-            hint: "wxyz",
-            defaultFor: ["deploy"],
-            lentTo: [{ id: 9, title: "Docs", slug: "docs" }],
-          }),
-          account({
-            id: CLAUDE,
-            name: "team-max",
-            config: { kind: "subscription" },
-            defaultFor: ["agent"],
-            ...(world.quota ? { quota: world.quota } : {}),
-            ...(world.exhaustion ? { exhaustion: world.exhaustion } : {}),
-            home: { id: 8, title: "Infra", slug: "infra" },
-            isHome: false,
-            lentTo: undefined,
-          }),
-          ...(world.github
-            ? [
-                account({
-                  id: GITHUB,
-                  name: "github-acme",
-                  provider: "github",
-                  capabilities: ["code"],
-                  accountCapabilities: ["code"],
-                }),
-              ]
-            : []),
-          account({
-            id: GONE,
-            name: "old-token",
-            hint: "0000",
-            status: "revoked",
-            revokedAt: "2026-11-20T10:00:00.000Z",
-          }),
-        ],
-      }),
-      listAgentAccounts: async () => ({
-        items: [],
-        ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
-      }),
+      listAccounts: async () => {
+        await world.gate;
+        return { items: accountsOf() };
+      },
+      listAgentAccounts: async () => {
+        await world.gate;
+        return {
+          items: [],
+          ...(world.defaultAgent ? { defaultAgent: world.defaultAgent } : {}),
+        };
+      },
       listProjectAgentHosts: async () => ({ items: world.hosts }),
-      setDefaultAccount: record("setDefaultAccount"),
+      setDefaultAccount: async (request: {
+        params: { account: string };
+        body: { capability: string };
+      }) => {
+        world.calls.push({ action: "setDefaultAccount", request });
+        if (request.body.capability === "agent") {
+          world.agentDefault =
+            request.params.account === PRO ? "team-pro" : "team-max";
+          world.defaultAgent = undefined;
+        }
+        return { ok: true };
+      },
+      setDefaultHostAgent: async (request: { body: { agent: string } }) => {
+        world.calls.push({ action: "setDefaultHostAgent", request });
+        world.defaultAgent = request.body.agent;
+        return { defaultAgent: request.body.agent };
+      },
+      updateAccount: record("updateAccount"),
       verifyAccount: record("verifyAccount"),
       revokeAccount: record("revokeAccount"),
       deleteAccount: record("deleteAccount"),
@@ -163,6 +203,9 @@ describe("ProjectSettingsAccountsPage", () => {
     world.hosts = [];
     world.exhaustion = undefined;
     world.github = false;
+    world.pro = false;
+    world.agentDefault = "team-max";
+    world.gate = undefined;
     localStorage.clear();
     await alepha?.stop();
     alepha = undefined;
@@ -197,7 +240,7 @@ describe("ProjectSettingsAccountsPage", () => {
     );
     await waitFor(() => {
       if (
-        screen.queryAllByTestId("account-row").length !== (world.github ? 4 : 3)
+        screen.queryAllByTestId("account-row").length !== accountsOf().length
       ) {
         throw new Error("the accounts are not drawn yet");
       }
@@ -303,6 +346,146 @@ describe("ProjectSettingsAccountsPage", () => {
       (it) => it.textContent,
     );
     expect(revoked).toEqual(["Delete"]);
+  });
+
+  describe("while the lists refetch after an action (#Q5932)", () => {
+    const drawn = () => screen.queryAllByTestId("account-row").length;
+
+    /**
+     * Holds the refetches the next action causes; answers what lets them go.
+     */
+    const hold = () => {
+      let release = () => {};
+      world.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        world.gate = undefined;
+        release();
+      };
+    };
+
+    const choose = async (row: string, label: string) => {
+      const item = (await openRowMenu(row)).find(
+        (it) => it.textContent === label,
+      );
+      fireEvent.click(item!);
+    };
+
+    const setAgentDefault = async (row: string) => {
+      const item = (await openRowMenu(row)).find((it) =>
+        it.textContent?.startsWith("Set as default"),
+      )!;
+      fireEvent.click(item);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Agent" }));
+    };
+
+    const called = (action: string) =>
+      waitFor(() => {
+        if (!world.calls.some((it) => it.action === action)) {
+          throw new Error(`${action} was not called yet`);
+        }
+      });
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    const badge = (name: string) =>
+      within(rowOf(name)).queryByTestId("account-default")?.textContent;
+
+    it("keeps the rows when a default moves, then moves the badge", async ({
+      expect,
+    }) => {
+      world.pro = true;
+      await show();
+      expect(badge("team-max")).toBe("Default: Agent");
+
+      const release = hold();
+      await setAgentDefault("team-pro");
+      await called("setDefaultAccount");
+      await settle();
+      expect(drawn()).toBe(4);
+
+      release();
+      await waitFor(() => expect(badge("team-pro")).toBe("Default: Agent"));
+      expect(badge("team-max")).toBeUndefined();
+    });
+
+    it("moves the badge between a host sign-in and an account", async ({
+      expect,
+    }) => {
+      world.hosts = [
+        {
+          id: "00000000-0000-4000-8000-0000000000e1",
+          slug: "agent-1",
+          status: "available",
+          default: true,
+          agents: ["copilot"],
+          tools: [
+            { kind: "agent", name: "copilot", found: true, signedIn: true },
+          ],
+        },
+      ];
+      await show();
+      await waitFor(() => expect(rowOf("(host)")).toBeTruthy());
+
+      await choose("(host)", "Set as default");
+      await waitFor(() => expect(badge("(host)")).toBe("Default: Agent"));
+      expect(badge("team-max")).toBeUndefined();
+
+      await setAgentDefault("team-max");
+      await waitFor(() => expect(badge("team-max")).toBe("Default: Agent"));
+      expect(badge("(host)")).toBeUndefined();
+    });
+
+    for (const [row, label, action, confirm] of [
+      ["cf-prod", "Verify again", "verifyAccount", undefined],
+      ["cf-prod", "Rename", "updateAccount", "Rename"],
+      ["cf-prod", "Revoke", "revokeAccount", "Revoke"],
+      ["old-token", "Delete", "deleteAccount", "Delete"],
+      ["team-max", "Stop borrowing", "unlendAccount", undefined],
+    ] as const) {
+      it(`keeps the rows after ${label}`, async ({ expect }) => {
+        await show();
+        const release = hold();
+        await choose(row, label);
+        if (action !== "verifyAccount") {
+          const dialog = await waitFor(() => {
+            const found = document.querySelector(
+              '[role="alertdialog"], [role="dialog"]',
+            );
+            if (!found) throw new Error("the dialog is not open yet");
+            return found as HTMLElement;
+          });
+          const input = dialog.querySelector("input");
+          if (input) fireEvent.change(input, { target: { value: "cf-live" } });
+          const buttons = within(dialog).getAllByRole("button");
+          fireEvent.click(
+            buttons.find((it) => it.textContent === confirm) ??
+              buttons.find((it) => it.textContent !== "Cancel")!,
+          );
+        }
+        await called(action);
+        await settle();
+        expect(drawn()).toBe(3);
+        release();
+      });
+    }
+
+    it("never shows one project's accounts under the next", async ({
+      expect,
+    }) => {
+      await show();
+      const release = hold();
+      act(() => {
+        alepha!.store.set(
+          currentProjectAtom,
+          projectFixture({ id: 8, title: "Infra", slug: "infra" }),
+        );
+      });
+      await waitFor(() => expect(drawn()).toBe(0));
+      release();
+      await waitFor(() => expect(drawn()).toBe(3));
+    });
   });
 
   it("offers a borrowed account only Stop borrowing, and a read-only rank no add", async ({
