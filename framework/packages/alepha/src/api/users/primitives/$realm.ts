@@ -366,7 +366,18 @@ export const $realm = (options: RealmOptions = {}): RealmPrimitive => {
 
   realm.link = (name: string) => {
     return (ctx: LinkAccountOptions) =>
-      sessionService.link(name, ctx.user, realm.name);
+      sessionService.link(name, ctx.user, realm.name, ctx.revocationToken);
+  };
+
+  realm.linkTo = (name: string, userId: string) => {
+    return (ctx: LinkAccountOptions) =>
+      sessionService.linkTo(
+        name,
+        ctx.user,
+        userId,
+        realm.name,
+        ctx.revocationToken,
+      );
   };
 
   // Second factor. Filled the same way as `login` and `link`: the login route

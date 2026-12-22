@@ -91,6 +91,7 @@ export class ServerAuthProvider {
       loginUri: z.text({ size: "long" }).optional(),
       state: z.text().optional(),
       nonce: z.text().optional(),
+      linkUserId: z.text().optional(),
     }),
   });
 
@@ -685,6 +686,43 @@ export class ServerAuthProvider {
   });
 
   // --- Public API ------------------------------------------------------------------------------------------------
+
+  /**
+   * Start adding a provider's identity to a signed-in account: returns the
+   * provider URL to send the browser to, which must be the one this response's
+   * cookie goes to. The callback comes back on `redirectUri`, with
+   * `link_error` in its query when the identity was not added: the `reason`
+   * of its `IdentityLinkError`, or `failed`.
+   *
+   * The caller has checked that `userId` is who asks, and proved it.
+   */
+  public async startLink(options: {
+    provider: string;
+    realm?: string;
+    userId: string;
+    redirectUri?: string;
+    url: URL;
+    cookies?: Cookies;
+  }): Promise<string> {
+    return this.oauthService.authorize(this.oauthHost, {
+      provider: options.provider,
+      realm: options.realm,
+      redirectUri: options.redirectUri,
+      loginUri: options.redirectUri
+        ? this.validateRedirectUri(options.redirectUri)
+        : undefined,
+      linkUserId: options.userId,
+      url: options.url,
+      cookies: options.cookies,
+    });
+  }
+
+  /**
+   * The enabled provider of this name in this realm, if there is one.
+   */
+  public getProvider(name: string, realm?: string): AuthPrimitive | undefined {
+    return this.findProvider({ provider: name, realm });
+  }
 
   /**
    * Establish a local session for an already-resolved user: mint realm tokens

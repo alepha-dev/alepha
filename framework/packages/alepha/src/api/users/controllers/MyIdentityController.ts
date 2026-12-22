@@ -1,26 +1,28 @@
 import { $inject, z } from "alepha";
 import { $secure } from "alepha/security";
 import { $action, BadRequestError, NotFoundError } from "alepha/server";
+import { IdentityLinkError, ServerAuthProvider } from "alepha/server/auth";
 
 import { RealmProvider } from "../providers/RealmProvider.ts";
 import { credentialsMustChangePassword } from "../schemas/credentialsIdentityDataSchema.ts";
 import { myIdentitySchema } from "../schemas/myIdentitySchema.ts";
 import { passkeyProofSchema } from "../schemas/passkeyProofSchema.ts";
+import { IdentityRevocationService } from "../services/IdentityRevocationService.ts";
 import { MfaService } from "../services/MfaService.ts";
 import { PasskeyService } from "../services/PasskeyService.ts";
 import { UserService } from "../services/UserService.ts";
 
 /**
  * Self-service sign-in methods, the "how do I get in" half of an account's
- * security page: list what is linked, add a first password, unlink one.
+ * security page: list what is linked, add a first password, link a provider,
+ * unlink one.
  *
  * Scoped to the caller throughout; see {@link MyProfileController} for why
  * that is what lets these actions carry no permission.
  *
- * **Linking a new OAuth provider is not here.** It needs a redirect out to
- * the provider and back with a return path, which is an authorization flow
- * rather than a CRUD action, it belongs with the OAuth module's own routes.
- * Unlinking is the half that is a plain mutation, so it lives here.
+ * **Linking a provider only starts here.** The proof is checked here and the
+ * browser is sent to the provider; the identity is written by the OAuth
+ * callback (`alepha/server/auth`), when it comes back.
  *
  * **A TOTP enrollment is not a sign-in method.** It is stored as an identity
  * row (see `MfaService.totpProvider`), but it is a second factor: it never
@@ -38,6 +40,8 @@ export class MyIdentityController {
   protected readonly userService = $inject(UserService);
   protected readonly mfaService = $inject(MfaService);
   protected readonly passkeyService = $inject(PasskeyService);
+  protected readonly identityRevocation = $inject(IdentityRevocationService);
+  protected readonly serverAuth = $inject(ServerAuthProvider);
 
   protected identities(realm?: string) {
     return this.realmProvider.identityRepository(realm);
@@ -159,6 +163,61 @@ export class MyIdentityController {
     },
   });
 
+  /**
+   * Start adding a provider (Google, Apple...) to the caller's account.
+   * Answers the URL to send this same browser to: the response's cookie is
+   * what the provider's callback goes by. The callback comes back on
+   * `redirect`, with `link_error` in its query when it was not added.
+   *
+   * Asks for the same proof as adding a passkey: it is one more way in.
+   */
+  linkMyIdentity = $action({
+    method: "POST",
+    path: "/users/me/identities/link",
+    use: [$secure({ sessionOnly: true })],
+    description: "Start linking a sign-in provider to the caller's account",
+    schema: {
+      body: z.object({
+        provider: z.text(),
+        redirect: z.text({ size: "long" }).optional(),
+        proof: passkeyProofSchema.optional(),
+      }),
+      response: z.object({ url: z.text({ size: "rich" }) }),
+    },
+    handler: async ({ body, user, url, cookies }) => {
+      const realmName = this.realmProvider.getRealm(user.realm).name;
+      const offered = this.serverAuth
+        .getAuthenticationProviders({ realmName })
+        .some((it) => it.name === body.provider && it.type !== "CREDENTIALS");
+      if (!offered) {
+        throw new NotFoundError("Sign-in provider not found");
+      }
+
+      const all = await this.signInIdentities(user);
+      if (all.some((identity) => identity.provider === body.provider)) {
+        throw new IdentityLinkError({ reason: "held" });
+      }
+
+      await this.passkeyService.assertAccountProof(
+        user,
+        body.proof,
+        url,
+        cookies,
+      );
+
+      return {
+        url: await this.serverAuth.startLink({
+          provider: body.provider,
+          realm: realmName,
+          userId: user.id,
+          redirectUri: body.redirect,
+          url,
+          cookies,
+        }),
+      };
+    },
+  });
+
   unlinkMyIdentity = $action({
     method: "DELETE",
     path: "/users/me/identities/:id",
@@ -221,6 +280,7 @@ export class MyIdentityController {
       }
 
       await repo.deleteById(target.id);
+      await this.identityRevocation.revoke([target], user.realm);
       return { ok: true };
     },
   });

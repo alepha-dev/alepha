@@ -25,6 +25,7 @@ import { RealmProvider } from "./providers/RealmProvider.ts";
 import { AvatarPermissions } from "./services/AvatarPermissions.ts";
 import { CredentialService } from "./services/CredentialService.ts";
 import { CurrentPasswordService } from "./services/CurrentPasswordService.ts";
+import { IdentityRevocationService } from "./services/IdentityRevocationService.ts";
 import { IdentityService } from "./services/IdentityService.ts";
 import { MfaService } from "./services/MfaService.ts";
 import { PasskeyService } from "./services/PasskeyService.ts";
@@ -87,6 +88,7 @@ export * from "./schemas/passwordResetIntentResponseSchema.ts";
 export * from "./schemas/realmConfigSchema.ts";
 export * from "./schemas/registrationIntentResponseSchema.ts";
 export * from "./schemas/resetPasswordSchema.ts";
+export * from "./schemas/revocableIdentityDataSchema.ts";
 export * from "./schemas/sessionQuerySchema.ts";
 export * from "./schemas/sessionResourceSchema.ts";
 export * from "./schemas/signInMethodSchema.ts";
@@ -99,6 +101,7 @@ export * from "./schemas/userStatsSchema.ts";
 export * from "./services/CodeSignInService.ts";
 export * from "./services/CredentialService.ts";
 export * from "./services/CurrentPasswordService.ts";
+export * from "./services/IdentityRevocationService.ts";
 export * from "./services/IdentityService.ts";
 export * from "./services/MfaService.ts";
 export * from "./services/PasskeyService.ts";
@@ -162,6 +165,7 @@ export const AlephaApiUsers = $module({
     UsernameSlugger,
     UserProfileMapper,
     IdentityService,
+    IdentityRevocationService,
     UserController,
     AdminUserController,
     AdminSessionController,

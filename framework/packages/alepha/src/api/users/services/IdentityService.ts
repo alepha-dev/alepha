@@ -11,6 +11,7 @@ import {
   type IdentityResource,
   identityResourceSchema,
 } from "../schemas/identityResourceSchema.ts";
+import { IdentityRevocationService } from "./IdentityRevocationService.ts";
 import { PasskeyService } from "./PasskeyService.ts";
 
 export class IdentityService {
@@ -18,6 +19,7 @@ export class IdentityService {
   protected readonly log = $logger();
   protected readonly realmProvider = $inject(RealmProvider);
   protected readonly passkeyService = $inject(PasskeyService);
+  protected readonly identityRevocation = $inject(IdentityRevocationService);
 
   /**
    * The `providerData` keys an admin response may carry: the keys of
@@ -175,6 +177,7 @@ export class IdentityService {
     }
 
     await this.identities(userRealmName).deleteById(id);
+    await this.identityRevocation.revoke([identity], userRealmName);
     this.log.info("Identity deleted", {
       id,
       provider: identity.provider,

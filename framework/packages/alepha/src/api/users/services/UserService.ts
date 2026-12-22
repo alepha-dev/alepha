@@ -22,6 +22,7 @@ import type { UserQuery } from "../schemas/userQuerySchema.ts";
 import type { UserStatsQuery } from "../schemas/userStatsQuerySchema.ts";
 import type { UserStats } from "../schemas/userStatsSchema.ts";
 import { CredentialService } from "./CredentialService.ts";
+import { IdentityRevocationService } from "./IdentityRevocationService.ts";
 
 export class UserService {
   protected readonly alepha = $inject(Alepha);
@@ -34,6 +35,7 @@ export class UserService {
   protected readonly realmProvider = $inject(RealmProvider);
   protected readonly cryptoProvider = $inject(CryptoProvider);
   protected readonly credentialService = $inject(CredentialService);
+  protected readonly identityRevocation = $inject(IdentityRevocationService);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   protected userAudits(realmName?: string) {
@@ -708,6 +710,12 @@ export class UserService {
       userId: id,
     });
 
+    // Read before they go: a provider that asks for it is told once the
+    // account is gone.
+    const identities = await this.realmProvider
+      .identityRepository(userRealmName)
+      .findMany({ where: { userId: { eq: id } } });
+
     // Clean up related sessions and identities before deleting the user
     await this.realmProvider
       .sessionRepository(userRealmName)
@@ -718,6 +726,11 @@ export class UserService {
 
     await this.users(userRealmName).deleteById(id);
     this.log.info("User deleted", { userId: id });
+
+    await this.identityRevocation.revoke(
+      identities,
+      userRealmName ?? user.realm,
+    );
 
     const realm = this.realmProvider.getRealm(userRealmName);
 

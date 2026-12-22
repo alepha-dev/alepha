@@ -748,11 +748,11 @@ Seven providers are available:
 | `google`         | `$authGoogle`        | OIDC     | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                       |
 | `github`         | `$authGithub`        | OAuth2   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                                       |
 | `microsoft`      | `$authMicrosoft`     | OIDC     | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, optional `MICROSOFT_TENANT_ID` |
-| `apple`          | `$authApple`         | OIDC     | `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET`                                         |
+| `apple`          | `$authApple`         | OIDC     | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`          |
 | `facebook`       | `$authFacebook`      | OAuth2   | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`                                   |
 | `franceconnect`  | `$authFranceConnect` | OIDC     | `FRANCECONNECT_CLIENT_ID`, `FRANCECONNECT_CLIENT_SECRET`                         |
 
-A provider whose two variables are not both set is **disabled rather than
+A provider whose variables are not all set is **disabled rather than
 broken**: the app boots, the button is absent, and nothing throws. That is what
 lets one codebase run with Google in production and without it locally.
 
@@ -781,6 +781,11 @@ The first argument is always the realm, which is what supplies the `link`
 function that turns a provider profile into a local account. The second is a
 partial OIDC or OAuth2 configuration merged over the defaults.
 
+A signed-in user adds a provider to their account from the account dialog's
+Security section, which calls `MyIdentityController.linkMyIdentity`. It asks for
+the account's password or a passkey first, and compares no email, so an Apple
+account that hides its address can be added too.
+
 Three of them have quirks worth knowing before you enable them:
 
 - **Apple** requires `response_mode=form_post` and the scope `name email`
@@ -788,8 +793,14 @@ Three of them have quirks worth knowing before you enable them:
   the very first authorization**, as a form field on the POST callback. The
   framework extracts it into the profile for you; a second login returns nothing
   but `sub` and `email`. Its client secret is not a string you copy from a
-  console, it is an ES256 JWT you sign from your Apple private key, valid for at
-  most six months. Rotate it before it expires or logins stop.
+  console, it is an ES256 JWT signed from your Apple private key, valid for at
+  most six months. Give the key itself and one is signed for each request, so
+  there is none to rotate: `APPLE_CLIENT_ID` is the Services ID, and
+  `APPLE_PRIVATE_KEY` the contents of the `.p8` file, whose line breaks may be
+  written as `\n`. A JWT signed ahead of time still works as
+  `APPLE_CLIENT_SECRET`, until the day it expires. Apple's refresh token is kept
+  encrypted with the identity and revoked when the identity is removed or the
+  account deleted. Apple redirects to an https domain only, never to localhost.
 - **Microsoft** defaults to the `common` tenant, which accepts personal,
   work and school accounts. Set `MICROSOFT_TENANT_ID` to restrict it. Its
   discovery document for `common` returns a literal `{tenantid}` placeholder as

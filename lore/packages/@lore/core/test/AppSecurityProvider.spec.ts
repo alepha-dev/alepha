@@ -10,6 +10,7 @@ import { AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
+import { ServerAuthProvider } from "alepha/server/auth";
 import { describe, it } from "vitest";
 
 import { LoreCoreApi } from "../src/api/index.ts";
@@ -54,6 +55,29 @@ describe("AppSecurityProvider", () => {
     expect(realm.settingsParameter!.name).toBe("api.realms.users");
 
     await alepha.stop();
+  });
+
+  it("offers Apple only with its four variables", async ({ expect }) => {
+    const env = {
+      APPLE_CLIENT_ID: "app.example.web",
+      APPLE_TEAM_ID: "TEAM123456",
+      APPLE_KEY_ID: "KEY1234567",
+      APPLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----",
+    };
+    const { APPLE_KEY_ID: _, ...partial } = env;
+    const offered = async (given: Record<string, string>) => {
+      const { alepha, realm } = await boot(given);
+      const providers = alepha
+        .inject(ServerAuthProvider)
+        .getAuthenticationProviders({ realmName: realm.name })
+        .map((it) => it.name);
+      await alepha.stop();
+      return providers.includes("apple");
+    };
+
+    expect(await offered({})).toBe(false);
+    expect(await offered(partial)).toBe(false);
+    expect(await offered(env)).toBe(true);
   });
 
   it("defaults registration OPEN, so turning the parameter on never closes production", async ({

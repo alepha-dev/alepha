@@ -9,8 +9,14 @@ import type {
   PasskeyProofKind,
   RealmConfig,
 } from "alepha/api/users";
-import { type RunResult, useAction, useClient, useQuery } from "alepha/react";
-import { useAuth } from "alepha/react/auth";
+import {
+  type RunResult,
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+} from "alepha/react";
+import { ReactAuthTransport, useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import {
   KeyRound,
@@ -19,10 +25,11 @@ import {
   ShieldOff,
   Trash2,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { PROVIDER_LABELS } from "../auth/providerLabels.ts";
 import { ACCOUNT_PASSKEYS_KEY, usePasskey } from "../auth/usePasskey.ts";
+import { BrandIcon } from "../core/BrandIcon.tsx";
 import { Button } from "../core/Button.tsx";
 import { useDialog } from "../core/useDialog.tsx";
 import { useToast } from "../core/useToast.tsx";
@@ -64,6 +71,7 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
   const passwordApi = useClient<MyPasswordController>();
   const passkey = usePasskey();
   const auth = useAuth();
+  const transport = useInject(ReactAuthTransport);
   const dialog = useDialog();
   const toaster = useToast();
   const { l, tr } = useI18n();
@@ -74,6 +82,7 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
   const [mfaOpen, setMfaOpen] = useState(false);
   const [passkeys, setPasskeys] = useState<MyPasskeyList>();
   const [removingPassword, setRemovingPassword] = useState(false);
+  const [linking, setLinking] = useState<string>();
 
   const { data: mfa, refetch: reloadMfa } = useQuery<MyMfaStatus>(
     { handler: () => mfaApi.getMyMfa() as Promise<MyMfaStatus> },
@@ -128,6 +137,44 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
   const passwordOffered = (
     props.realmConfig?.settings?.signIn ?? ["password"]
   ).includes("password");
+
+  /**
+   * The realm's providers this account does not have yet. The way back from
+   * the provider goes by a cookie, so a client that holds its session
+   * otherwise (a native app) offers none.
+   */
+  const linkable = transport.cookies
+    ? (props.realmConfig?.authenticationMethods ?? []).filter(
+        (method) =>
+          method.type !== "CREDENTIALS" &&
+          !identities.some((it) => it.provider === method.name),
+      )
+    : [];
+
+  // The provider's callback says in the address that nothing was added. Said
+  // once, then taken out of it, or a reload would say it again.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const reason = url.searchParams.get("link_error");
+    if (!reason) {
+      return;
+    }
+    url.searchParams.delete("link_error");
+    window.history.replaceState(window.history.state, "", url);
+    toaster.error(
+      reason === "taken"
+        ? tr("account.security.linkTaken", {
+            default: "It already signs in another account.",
+          })
+        : reason === "held"
+          ? tr("account.security.linkHeld", {
+              default: "This account already has one.",
+            })
+          : tr("account.security.linkFailed", {
+              default: "The sign-in method could not be added. Try again.",
+            }),
+    );
+  }, []);
 
   const reload = async () => setIdentities(await api.listMyIdentities());
 
@@ -235,6 +282,32 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
     [api, dialog, tr],
   );
 
+  /**
+   * Leave for the provider, and come back on this very page of the account.
+   */
+  const link = useAction<[provider: string, proof?: PasskeyProof]>(
+    {
+      handler: async (_ctx, provider, proof) => {
+        const back = new URL(window.location.href);
+        back.searchParams.set("account", "security");
+        const { url } = await api.linkMyIdentity({
+          body: { provider, proof, redirect: back.pathname + back.search },
+        });
+        window.location.assign(url);
+      },
+      // With a proof, the dialog that asked for it shows the refusal.
+      onError: useCallback(
+        (error: Error) => {
+          if (proofKind === "none") {
+            toaster.error(error.message);
+          }
+        },
+        [proofKind, toaster],
+      ),
+    },
+    [api],
+  );
+
   // A wrong password is shown on the proof dialog's own field, not toasted.
   // The passkey list is read again: it carries the proof the next change
   // asks for, which is no longer the password.
@@ -290,6 +363,32 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
             ) : null}
           </SettingsRow>
         ))}
+
+        {linkable.map((method) => {
+          const label = PROVIDER_LABELS[method.name] ?? method.name;
+          return (
+            <SettingsRow key={method.name} label={label}>
+              <Button
+                variant="solid"
+                intent="none"
+                size="sm"
+                loading={link.loading}
+                onClick={() =>
+                  proofKind === "none"
+                    ? void link.run(method.name)
+                    : setLinking(method.name)
+                }
+                aria-label={tr("account.security.linkAria", {
+                  default: "Connect $1",
+                  args: [label],
+                })}
+              >
+                <BrandIcon provider={method.name} />
+                {tr("account.security.link", { default: "Connect" })}
+              </Button>
+            </SettingsRow>
+          );
+        })}
 
         {showMfaRow ? (
           <SettingsRow
@@ -437,6 +536,14 @@ export const AccountSecurityView = (props: AccountSecurityViewProps) => {
         prove={passkey.prove}
         onProof={removePasswordWith}
         onClose={() => setRemovingPassword(false)}
+      />
+
+      <AccountPasskeyProofDialog
+        kind={linking && proofKind !== "none" ? proofKind : undefined}
+        purpose="change"
+        prove={passkey.prove}
+        onProof={(proof) => link.run(linking!, proof)}
+        onClose={() => setLinking(undefined)}
       />
 
       <AccountRecoveryCodesDialog

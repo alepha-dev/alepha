@@ -1,6 +1,7 @@
 import { $context, AlephaError, z } from "alepha";
 import type { IssuerPrimitive } from "alepha/security";
 
+import { signAppleClientSecret } from "../helpers/appleClientSecret.ts";
 import type { OAuth2Profile } from "../providers/ServerAuthProvider.ts";
 import {
   $auth,
@@ -26,19 +27,29 @@ import {
  * - `email_verified` and `is_private_email` are normalized from Apple's
  *   string ("true"/"false") representation to booleans.
  *
+ * - The refresh token is kept, encrypted, with the account's identity and
+ *   revoked at Apple when the identity is removed or the account deleted, as
+ *   Apple asks of an app that offers account deletion.
+ *
  * Client secret:
- * Apple requires the client secret to be a signed ES256 JWT generated from
- * your Apple private key, team ID, and key ID. This JWT is valid for up to 6
- * months; you must rotate it before expiration. Generate it out of band and
- * set it via `APPLE_CLIENT_SECRET`. `signAppleClientSecret`, exported by
- * `alepha/server/auth`, signs one from the private key.
+ * Apple's client secret is an ES256 JWT signed with your Apple private key,
+ * which Apple accepts for up to 6 months. Give the key itself
+ * (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`) and a secret is
+ * signed for each request, so there is none to rotate. A secret signed ahead
+ * of time still works, as `APPLE_CLIENT_SECRET`: sign-in stops the day it
+ * expires. The key wins when both are set.
+ *
+ * Apple redirects to an https domain only, never to localhost.
  *
  * See: https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret
  *
  * Environment Variables:
  * - `APPLE_CLIENT_ID`: The Service ID obtained from the Apple Developer Console.
- * - `APPLE_CLIENT_SECRET`: The signed ES256 JWT client secret generated from your
- *   Apple private key.
+ * - `APPLE_TEAM_ID`: The 10-character ID of your Apple Developer team.
+ * - `APPLE_KEY_ID`: The 10-character ID of the "Sign in with Apple" key.
+ * - `APPLE_PRIVATE_KEY`: The contents of that key's `.p8` file. Line breaks may
+ *   be written as `\n`.
+ * - `APPLE_CLIENT_SECRET`: Instead of the three above, a signed ES256 JWT.
  */
 export const $authApple = (
   realm: IssuerPrimitive & WithLinkFn,
@@ -56,16 +67,37 @@ export const $authApple = (
             "The Service ID obtained from the Apple Developer Console.",
         })
         .optional(),
+      APPLE_TEAM_ID: z
+        .text({
+          secret: false,
+          description: "The 10-character ID of your Apple Developer team.",
+        })
+        .optional(),
+      APPLE_KEY_ID: z
+        .text({
+          secret: false,
+          description: 'The 10-character ID of the "Sign in with Apple" key.',
+        })
+        .optional(),
+      APPLE_PRIVATE_KEY: z
+        .text({
+          size: "long",
+          description:
+            "The contents of the key's .p8 file. Line breaks may be written as \\n.",
+        })
+        .optional(),
       APPLE_CLIENT_SECRET: z
         .text({
+          size: "long",
           description:
-            "The signed ES256 JWT client secret generated from your Apple private key.",
+            "Instead of the team, key ID and private key: an ES256 JWT signed ahead of time, valid for 6 months at most.",
         })
         .optional(),
     }),
   );
 
-  const disabled = !env.APPLE_CLIENT_ID || !env.APPLE_CLIENT_SECRET;
+  const clientSecret = appleClientSecret(env);
+  const disabled = !env.APPLE_CLIENT_ID || !clientSecret;
 
   const name = "apple";
 
@@ -88,14 +120,42 @@ export const $authApple = (
     oidc: {
       issuer: "https://appleid.apple.com",
       clientId: env.APPLE_CLIENT_ID!,
-      clientSecret: env.APPLE_CLIENT_SECRET,
+      clientSecret,
       scope: "name email",
       responseMode: "form_post",
+      revokeOnUnlink: true,
       ...options,
       account,
     },
     disabled,
   });
+};
+
+/**
+ * A secret signed for each request when the whole key is there, else the one
+ * signed ahead of time.
+ */
+const appleClientSecret = (env: {
+  APPLE_CLIENT_ID?: string;
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
+  APPLE_CLIENT_SECRET?: string;
+}): OidcOptions["clientSecret"] => {
+  const {
+    APPLE_CLIENT_ID: serviceId,
+    APPLE_TEAM_ID: teamId,
+    APPLE_KEY_ID: keyId,
+    APPLE_PRIVATE_KEY: privateKey,
+  } = env;
+
+  if (serviceId && teamId && keyId && privateKey) {
+    const privateKeyPem = privateKey.replaceAll("\\n", "\n");
+    return () =>
+      signAppleClientSecret({ privateKeyPem, teamId, serviceId, keyId });
+  }
+
+  return env.APPLE_CLIENT_SECRET;
 };
 
 /**

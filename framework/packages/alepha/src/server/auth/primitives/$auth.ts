@@ -23,6 +23,7 @@ import {
   Configuration,
   discovery,
   refreshTokenGrant,
+  tokenRevocation,
 } from "openid-client";
 
 import type { OAuth2Profile } from "../providers/ServerAuthProvider.ts";
@@ -207,8 +208,11 @@ export interface OidcOptions {
   /**
    * Client secret for the OIDC client.
    * Optional if PKCE (Proof Key for Code Exchange) is used.
+   *
+   * A function is called on every request that authenticates the client, for
+   * a provider whose secret is a short-lived signed token.
    */
-  clientSecret?: string;
+  clientSecret?: string | (() => Async<string>);
 
   /**
    * Redirect URI for the OIDC client.
@@ -245,6 +249,14 @@ export interface OidcOptions {
   responseMode?: "query" | "fragment" | "form_post";
 
   /**
+   * Hand the provider's refresh token to the `account` function, as
+   * `revocationToken`, so that the account's link can be revoked at the
+   * provider when it ends. `$realm` keeps it encrypted, and revokes it when
+   * the identity is removed or the account deleted.
+   */
+  revokeOnUnlink?: boolean;
+
+  /**
    * Accept OpenID Connect Back-Channel Logout 1.0 from this provider: it
    * posts a signed logout token to
    * `/oauth/backchannel-logout?provider=<name>` when a session ends there
@@ -272,6 +284,11 @@ export interface LinkAccountOptions {
   id_token?: string;
   expires_in?: number;
   scope?: string;
+  /**
+   * What revokes this link at the provider, for one that sets
+   * `revokeOnUnlink`.
+   */
+  revocationToken?: string;
 }
 
 export type LinkAccountFn = (tokens: LinkAccountOptions) => Async<UserAccount>;
@@ -283,9 +300,10 @@ export interface OAuth2Options {
   clientId: string;
 
   /**
-   * Client secret for the OAuth2 client.
+   * Client secret for the OAuth2 client, or a function called on every
+   * request that authenticates it.
    */
-  clientSecret: string;
+  clientSecret: string | (() => Async<string>);
 
   /**
    * URL of the OAuth2 authorization endpoint.
@@ -490,10 +508,14 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
    * ID token or userinfo endpoint, e.g. Apple's `user` form field that is only
    * delivered once, on first authorization. ID token / userinfo fields take
    * precedence; externalProfile only fills gaps.
+   *
+   * `account` replaces the provider's own `account` function: linking an
+   * identity to a known account reads the same profile and signs nobody in.
    */
   public async user(
     tokens: Tokens,
     externalProfile?: Record<string, unknown>,
+    account?: LinkAccountFn,
   ): Promise<UserAccount> {
     try {
       if ("oauth" in this.options) {
@@ -502,8 +524,9 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
           ...(await this.options.oauth.userinfo(tokens)),
         } as OAuth2Profile;
 
-        if (this.options.oauth.account) {
-          return this.options.oauth.account({
+        const link = account ?? this.options.oauth.account;
+        if (link) {
+          return link({
             ...tokens,
             user: profile,
           });
@@ -518,10 +541,14 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
           ...this.getUserFromIdToken(tokens.id_token || ""),
         } as OAuth2Profile;
 
-        if (this.options.oidc.account) {
-          return this.options.oidc.account({
+        const link = account ?? this.options.oidc.account;
+        if (link) {
+          return link({
             ...tokens,
             user: payload,
+            revocationToken: this.options.oidc.revokeOnUnlink
+              ? tokens.refresh_token
+              : undefined,
           });
         }
 
@@ -541,6 +568,22 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
     );
   }
 
+  /**
+   * Revoke a refresh token at the provider (RFC 7009). `false` when the
+   * provider advertises no revocation endpoint. Throws when it refuses or
+   * does not answer.
+   */
+  public async revoke(refreshToken: string): Promise<boolean> {
+    const oauth = await this.getOAuth();
+    if (!oauth?.serverMetadata().revocation_endpoint) {
+      return false;
+    }
+    await tokenRevocation(oauth as Configuration, refreshToken, {
+      token_type_hint: "refresh_token",
+    });
+    return true;
+  }
+
   // Security note: No JWT signature verification here is intentional and safe.
   // The id_token is received via authorizationCodeGrant() which fetches it over a
   // back-channel TLS connection directly from the IdP's token endpoint. TLS authenticates
@@ -558,6 +601,28 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
         cause: error,
       });
     }
+  }
+
+  /**
+   * The client metadata and authentication for this secret. One given as a
+   * function is sent as `client_secret_post`, made for that very request.
+   */
+  protected clientCredentials(
+    secret: string | (() => Async<string>) | undefined,
+  ): [
+    metadata: { client_secret?: string },
+    authentication: ClientSecretAuth | undefined,
+  ] {
+    if (typeof secret !== "function") {
+      return [{ client_secret: secret }, undefined];
+    }
+    return [
+      {},
+      async (_server, client, body) => {
+        body.set("client_id", client.client_id);
+        body.set("client_secret", await secret());
+      },
+    ];
   }
 
   public async prepare() {
@@ -582,10 +647,7 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
         return discovery(
           new URL(oidc.issuer),
           oidc.clientId,
-          {
-            client_secret: oidc.clientSecret,
-          },
-          undefined,
+          ...this.clientCredentials(oidc.clientSecret),
           {
             execute,
           },
@@ -614,9 +676,7 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
           end_session_endpoint: undefined,
         },
         oauth.clientId,
-        {
-          client_secret: oauth.clientSecret,
-        },
+        ...this.clientCredentials(oauth.clientSecret),
       );
       // Plain http only for a local token endpoint, or outside production:
       // the same rule as the `oidc` branch's discovery.
@@ -641,6 +701,15 @@ export type AccessToken = string | { token: () => Async<string> };
 
 export interface WithLinkFn {
   link?: (name: string) => (opts: LinkAccountOptions) => Async<UserAccount>;
+
+  /**
+   * Add the provider's identity to this account, whatever its email says.
+   * Refused when it already belongs to another account.
+   */
+  linkTo?: (
+    name: string,
+    userId: string,
+  ) => (opts: LinkAccountOptions) => Async<UserAccount>;
 }
 
 export interface WithLoginFn {
@@ -933,3 +1002,14 @@ export interface OAuthClientConfiguration {
     supportsPKCE(method?: string): boolean;
   };
 }
+
+/**
+ * How a client secret made for each request is sent: an `openid-client`
+ * `ClientAuth` at runtime, typed here for the same reason as
+ * `OAuthClientConfiguration`.
+ */
+export type ClientSecretAuth = (
+  server: unknown,
+  client: { client_id: string },
+  body: URLSearchParams,
+) => Promise<void>;

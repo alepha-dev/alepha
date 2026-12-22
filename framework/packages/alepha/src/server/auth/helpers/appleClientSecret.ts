@@ -30,8 +30,7 @@ export interface AppleClientSecretOptions {
 
 /**
  * Signs Apple's short-lived ES256 client_secret JWT on demand (no rotation
- * job). `$authApple` does not call it: it reads a secret generated ahead of
- * time from `APPLE_CLIENT_SECRET`.
+ * job). `$authApple` signs one for each request when it has the private key.
  */
 export async function signAppleClientSecret(
   opts: AppleClientSecretOptions,

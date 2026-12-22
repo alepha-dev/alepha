@@ -159,13 +159,19 @@ export type CookieBrowserPrefix =
   | "__Host-Http-"
   | "__Http-";
 
+export interface CookieSetOptions {
+  cookies?: Cookies;
+  ttl?: DurationLike;
+  /**
+   * SameSite policy of this write, over the one the cookie declares.
+   */
+  sameSite?: "strict" | "lax" | "none";
+}
+
 export interface AbstractCookiePrimitive<T extends ZType> {
   readonly name: string;
   readonly options: CookiePrimitiveOptions<T>;
-  set(
-    value: Infer<T>,
-    options?: { cookies?: Cookies; ttl?: DurationLike },
-  ): void;
+  set(value: Infer<T>, options?: CookieSetOptions): void;
   get(options?: { cookies?: Cookies }): Infer<T> | undefined;
   del(options?: { cookies?: Cookies }): void;
 }
@@ -253,15 +259,13 @@ export class CookiePrimitive<T extends ZType>
   /**
    * Sets the cookie with the given value in the current request's response.
    */
-  public set(
-    value: Infer<T>,
-    options?: { cookies?: Cookies; ttl?: DurationLike },
-  ): void {
+  public set(value: Infer<T>, options?: CookieSetOptions): void {
     this.serverCookiesProvider.setCookie(
       this.name,
       {
         ...this.options,
         ttl: options?.ttl ?? this.options.ttl,
+        sameSite: options?.sameSite ?? this.options.sameSite,
       },
       value,
       options?.cookies,

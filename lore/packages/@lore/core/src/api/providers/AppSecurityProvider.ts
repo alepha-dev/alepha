@@ -225,6 +225,7 @@ export class AppSecurityProvider {
     identities: {
       github: true,
       google: true,
+      apple: true,
       credentials: true,
     },
     /**

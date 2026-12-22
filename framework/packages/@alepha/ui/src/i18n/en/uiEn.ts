@@ -1522,6 +1522,12 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "account.security.deleteButton": "Delete account",
   "account.security.deleteDescription":
     "Removes your account, its sign-in methods and every session.",
+  "account.security.link": "Connect",
+  "account.security.linkAria": "Connect $1",
+  "account.security.linkFailed":
+    "The sign-in method could not be added. Try again.",
+  "account.security.linkHeld": "This account already has one.",
+  "account.security.linkTaken": "It already signs in another account.",
   "account.security.methodsDescription":
     "At least one must remain. Removing the last would lock you out permanently.",
   "account.security.methodsTitle": "Sign-in methods",

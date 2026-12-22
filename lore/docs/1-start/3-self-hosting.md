@@ -174,14 +174,44 @@ otherwise promise a code that never arrives.
 
 ### Sign-in providers
 
-| Variable                                    | Description         |
-| ------------------------------------------- | ------------------- |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Sign in with Google |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Sign in with GitHub |
+| Variable                                                                   | Description         |
+| -------------------------------------------------------------------------- | ------------------- |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                                | Sign in with Google |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`                                | Sign in with GitHub |
+| `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Sign in with Apple  |
 
-Both halves of a pair are needed. With either missing, the provider is not
+Every variable of a row is needed. With one missing, the provider is not
 offered and its button does not appear, so a half-configured provider is
 invisible, not broken.
+
+Each provider asks for the address it sends people back to:
+`https://<your domain>/oauth/callback`, the same for all three.
+
+Somebody who already has an account adds a provider to it from **Account ▸
+Security ▸ Sign-in methods**.
+
+#### Sign in with Apple
+
+It needs a paid Apple Developer account and an instance on an https domain. In
+**Certificates, Identifiers & Profiles**:
+
+1. Under **Identifiers**, open or create an **App ID** and turn on **Sign in
+   with Apple**.
+2. Create a **Services ID**: its identifier is `APPLE_CLIENT_ID`. Turn on
+   **Sign in with Apple**, press **Configure**, choose the App ID, and give
+   your domain and the return address above.
+3. Under **Keys**, create a key with **Sign in with Apple** for that App ID and
+   download its `.p8` file, which Apple gives once. The file's contents are
+   `APPLE_PRIVATE_KEY`, with each line break written as `\n`, and the key's ID
+   is `APPLE_KEY_ID`.
+4. `APPLE_TEAM_ID` is the 10-character ID beside your name.
+
+Lore signs what Apple asks for from that key, so nothing expires.
+
+People may hide their email from you: their account then has an
+`@privaterelay.appleid.com` address. Apple delivers to it only from a sender it
+knows: under **Services ▸ Sign in with Apple for Email Communication**, add the
+domain your instance sends mail from. That domain needs SPF or DKIM.
 
 ### Object storage
 

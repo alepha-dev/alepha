@@ -1584,6 +1584,12 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "account.security.deleteButton": "Supprimer le compte",
   "account.security.deleteDescription":
     "Supprime votre compte, ses méthodes de connexion et toutes vos sessions.",
+  "account.security.link": "Associer",
+  "account.security.linkAria": "Associer $1",
+  "account.security.linkFailed":
+    "La méthode de connexion n'a pas pu être ajoutée. Réessayez.",
+  "account.security.linkHeld": "Ce compte en a déjà une.",
+  "account.security.linkTaken": "Elle connecte déjà un autre compte.",
   "account.security.methodsDescription":
     "Il doit en rester au moins une. Supprimer la dernière vous priverait définitivement d'accès.",
   "account.security.methodsTitle": "Méthodes de connexion",

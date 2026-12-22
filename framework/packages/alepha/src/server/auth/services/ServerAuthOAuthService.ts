@@ -13,7 +13,11 @@ import {
   type ServerReply,
   toWebRequest,
 } from "alepha/server";
-import type { AbstractCookiePrimitive, Cookies } from "alepha/server/cookies";
+import type {
+  AbstractCookiePrimitive,
+  Cookies,
+  CookieSetOptions,
+} from "alepha/server/cookies";
 import {
   authorizationCodeGrant,
   buildAuthorizationUrl,
@@ -26,10 +30,12 @@ import {
 } from "openid-client";
 
 import { alephaServerAuthRoutes } from "../constants/routes.ts";
+import { IdentityLinkError } from "../errors/IdentityLinkError.ts";
 import { safeRedirectPath } from "../helpers/safeRedirectPath.ts";
 import type {
   AuthPrimitive,
   OAuthClientConfiguration,
+  WithLinkFn,
 } from "../primitives/$auth.ts";
 import type { Tokens } from "../schemas/tokensSchema.ts";
 import { BackchannelLogoutRegistry } from "./BackchannelLogoutRegistry.ts";
@@ -45,6 +51,10 @@ export interface AuthorizationCodeCookieValue {
   loginUri?: string;
   state?: string;
   nonce?: string;
+  /**
+   * The signed-in account the identity is added to. Absent for a sign-in.
+   */
+  linkUserId?: string;
 }
 
 export interface ServerAuthOAuthHost {
@@ -136,7 +146,7 @@ export class ServerAuthOAuthService {
   }
 
   /**
-   * Handle `GET /_auth/login`.
+   * Handle `GET /oauth/login`.
    */
   public async login(
     host: ServerAuthOAuthHost,
@@ -149,16 +159,45 @@ export class ServerAuthOAuthService {
   ): Promise<void> {
     const referer =
       typeof ctx.headers.referer === "string" ? ctx.headers.referer : undefined;
-    const loginUri = this.refererPath(referer);
 
-    const provider = host.provider({
+    const url = await this.authorize(host, {
       provider: ctx.query.provider,
       realm: ctx.query.realm,
+      redirectUri: ctx.query.redirect_uri,
+      loginUri: this.refererPath(referer),
+      url: ctx.url,
+    });
+
+    ctx.reply.redirect(url, 302);
+  }
+
+  /**
+   * Start an authorization at the provider: remember it in the encrypted
+   * cookie the callback reads, and return the URL to send the browser to.
+   *
+   * With `linkUserId` the callback adds the identity to that account instead
+   * of signing in. The caller has checked who asks.
+   */
+  public async authorize(
+    host: ServerAuthOAuthHost,
+    ctx: {
+      provider: string;
+      realm?: string;
+      redirectUri?: string;
+      loginUri?: string;
+      linkUserId?: string;
+      url: URL;
+      cookies?: Cookies;
+    },
+  ): Promise<string> {
+    const provider = host.provider({
+      provider: ctx.provider,
+      realm: ctx.realm,
     });
     const oauth = await provider.getOAuth();
     if (!oauth) {
       throw new SecurityError(
-        `Auth provider '${ctx.query.provider}' does not support OAuth2`,
+        `Auth provider '${ctx.provider}' does not support OAuth2`,
       );
     }
 
@@ -169,6 +208,20 @@ export class ServerAuthOAuthService {
     }
 
     const oidc = "oidc" in provider.options && provider.options.oidc;
+
+    const pending = {
+      redirectUri: host.validateRedirectUri(ctx.redirectUri ?? "/"),
+      loginUri: ctx.loginUri,
+      provider: ctx.provider,
+      realm: ctx.realm,
+      linkUserId: ctx.linkUserId,
+    };
+    const cookieOptions: CookieSetOptions = {
+      cookies: ctx.cookies,
+      // The provider answers with a cross-site POST, which carries no `lax`
+      // cookie: the callback would find no sign-in under way.
+      sameSite: oidc && oidc.responseMode === "form_post" ? "none" : undefined,
+    };
 
     if (!oauth.serverMetadata().supportsPKCE()) {
       const state = randomState();
@@ -193,20 +246,15 @@ export class ServerAuthOAuthService {
         Object.assign(parameters, oidc.authorizationParameters);
       }
 
-      host.authorizationCodeCookie.set({
-        state,
-        nonce: parameters.nonce,
-        redirectUri: host.validateRedirectUri(ctx.query.redirect_uri ?? "/"),
-        loginUri,
-        provider: ctx.query.provider,
-        realm: ctx.query.realm,
-      });
-
-      ctx.reply.redirect(
-        buildAuthorizationUrl(oauth as Configuration, parameters).toString(),
-        302,
+      host.authorizationCodeCookie.set(
+        { ...pending, state, nonce: parameters.nonce },
+        cookieOptions,
       );
-      return;
+
+      return buildAuthorizationUrl(
+        oauth as Configuration,
+        parameters,
+      ).toString();
     }
 
     const codeVerifier = randomPKCECodeVerifier();
@@ -230,18 +278,12 @@ export class ServerAuthOAuthService {
       Object.assign(parameters, oidc.authorizationParameters);
     }
 
-    host.authorizationCodeCookie.set({
-      codeVerifier,
-      redirectUri: host.validateRedirectUri(ctx.query.redirect_uri ?? "/"),
-      loginUri,
-      provider: ctx.query.provider,
-      realm: ctx.query.realm,
-    });
-
-    ctx.reply.redirect(
-      buildAuthorizationUrl(oauth as Configuration, parameters).toString(),
-      302,
+    host.authorizationCodeCookie.set(
+      { ...pending, codeVerifier },
+      cookieOptions,
     );
+
+    return buildAuthorizationUrl(oauth as Configuration, parameters).toString();
   }
 
   /**
@@ -261,6 +303,9 @@ export class ServerAuthOAuthService {
   /**
    * Extracts provider-specific extra profile fields delivered via the
    * authorization callback form body (e.g. Apple Sign In's `user` field).
+   *
+   * The name only. The form comes through the browser unsigned, so an email in
+   * it proves nothing, and the ID token carries the real one every time.
    */
   protected async extractFormPostProfile(
     req: Request,
@@ -273,7 +318,6 @@ export class ServerAuthOAuthService {
       }
       const parsed = JSON.parse(userField) as {
         name?: { firstName?: string; lastName?: string };
-        email?: string;
       };
       const profile: Record<string, unknown> = {};
       if (parsed.name?.firstName) {
@@ -287,14 +331,24 @@ export class ServerAuthOAuthService {
           .filter(Boolean)
           .join(" ");
       }
-      if (parsed.email) {
-        profile.email = parsed.email;
-      }
       return Object.keys(profile).length > 0 ? profile : undefined;
     } catch (e) {
       this.log.warn("Failed to parse form_post profile from callback body", e);
       return undefined;
     }
+  }
+
+  /**
+   * Whether the user pressed Cancel at the provider: `access_denied`, or
+   * Apple's `user_cancelled_authorize`. They go back where they came from
+   * instead of on an error page.
+   */
+  protected async isCancelled(callback: URL | Request): Promise<boolean> {
+    const error =
+      callback instanceof URL
+        ? callback.searchParams.get("error")
+        : new URLSearchParams(await callback.clone().text()).get("error");
+    return error === "access_denied" || error === "user_cancelled_authorize";
   }
 
   /**
@@ -329,8 +383,23 @@ export class ServerAuthOAuthService {
     let externalProfile: Record<string, unknown> | undefined;
     const postRequest = await host.toWebRequest(url, raw);
     if (postRequest) {
-      currentUrl = postRequest;
       externalProfile = await this.extractFormPostProfile(postRequest.clone());
+      // The redirect URI sent to the token endpoint is read from this URL, and
+      // the runtime's own request says http behind a proxy that ends TLS.
+      currentUrl =
+        postRequest.url === url.href
+          ? postRequest
+          : new Request(url, {
+              method: "POST",
+              headers: postRequest.headers,
+              body: await postRequest.text(),
+            });
+    }
+
+    if (await this.isCancelled(currentUrl)) {
+      host.authorizationCodeCookie.del({ cookies });
+      reply.redirect(loginUri || redirectUri, 302);
+      return;
     }
 
     const externalTokens = await authorizationCodeGrant(
@@ -362,6 +431,34 @@ export class ServerAuthOAuthService {
     if (!issuer) {
       await host.setTokens(externalTokens, cookies);
       reply.redirect(redirectUri, 302);
+      return;
+    }
+
+    if (authorizationCode.linkUserId) {
+      const target = new URL(redirectUri, url.origin);
+      try {
+        const linkTo = (issuer as IssuerPrimitive & WithLinkFn).linkTo;
+        if (!linkTo) {
+          throw new SecurityError("This realm links no identity to an account");
+        }
+        await provider.user(
+          externalTokens,
+          externalProfile,
+          linkTo(provider.name, authorizationCode.linkUserId),
+        );
+      } catch (e) {
+        this.log.warn("Linking an identity to an account failed", e);
+        target.searchParams.set(
+          "link_error",
+          e instanceof IdentityLinkError ? e.data.reason : "failed",
+        );
+      }
+      reply.redirect(
+        redirectUri.startsWith("/")
+          ? target.pathname + target.search
+          : target.toString(),
+        302,
+      );
       return;
     }
 

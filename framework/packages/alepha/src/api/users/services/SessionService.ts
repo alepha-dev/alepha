@@ -21,6 +21,7 @@ import {
 import {
   type CodeSignUpPending,
   type CodeSignUpProfile,
+  IdentityLinkError,
   InvalidPasskeyError,
   type OAuth2Profile,
 } from "alepha/server/auth";
@@ -37,6 +38,7 @@ import {
   type RegistrationPreAuthorizationContext,
 } from "../providers/RealmProvider.ts";
 import { CurrentPasswordService } from "./CurrentPasswordService.ts";
+import { IdentityRevocationService } from "./IdentityRevocationService.ts";
 import { MfaService } from "./MfaService.ts";
 import { PasskeyService } from "./PasskeyService.ts";
 import { UsernameSlugger } from "./UsernameSlugger.ts";
@@ -68,6 +70,7 @@ export class SessionService {
   protected readonly currentPassword = $inject(CurrentPasswordService);
   protected readonly usernameSlugger = $inject(UsernameSlugger);
   protected readonly passkeyService = $inject(PasskeyService);
+  protected readonly identityRevocation = $inject(IdentityRevocationService);
   protected readonly mfaService = $inject(MfaService);
   protected readonly userService = $inject(UserService);
   protected readonly verificationService = $inject(VerificationService);
@@ -1335,11 +1338,126 @@ export class SessionService {
     }
   }
 
+  /**
+   * The account an OAuth2 profile signs in: the one its identity belongs to,
+   * the one with its verified email, or a new one.
+   *
+   * `revocationToken` is kept, encrypted, with the identity
+   * (`IdentityRevocationService`).
+   */
   public async link(
     provider: string,
     profile: OAuth2Profile,
     userRealmName?: string,
-  ) {
+    revocationToken?: string,
+  ): Promise<UserEntity> {
+    const user = await this.resolveLink(provider, profile, userRealmName);
+    await this.keepRevocationToken(
+      provider,
+      profile.sub,
+      userRealmName,
+      revocationToken,
+    );
+    return user;
+  }
+
+  /**
+   * Add an OAuth2 profile to a signed-in account, as one more way in. The
+   * provider's email is not compared: a hidden address matches none, and the
+   * caller has proved who they are.
+   *
+   * Refused when the identity already signs in another account, and when this
+   * account already has one of that provider.
+   */
+  public async linkTo(
+    provider: string,
+    profile: OAuth2Profile,
+    userId: string,
+    userRealmName?: string,
+    revocationToken?: string,
+  ): Promise<UserEntity> {
+    const realm = this.realmProvider.getRealm(userRealmName);
+    const identities = this.identities(userRealmName);
+
+    const user = await this.users(userRealmName).findOne({
+      where: { id: { eq: userId }, realm: { eq: realm.name } },
+    });
+    if (!user?.enabled) {
+      throw new BadRequestError("Account disabled");
+    }
+
+    const taken = await identities.findOne({
+      where: { provider, providerUserId: profile.sub },
+    });
+    if (taken && taken.userId !== user.id) {
+      this.log.warn("OAuth2 identity already linked to another account", {
+        provider,
+        userId: user.id,
+      });
+      throw new IdentityLinkError({ reason: "taken" });
+    }
+
+    if (!taken) {
+      const held = await identities.findOne({
+        where: { provider, userId: { eq: user.id } },
+      });
+      if (held) {
+        throw new IdentityLinkError({ reason: "held" });
+      }
+
+      await identities.create({
+        provider,
+        providerUserId: profile.sub,
+        userId: user.id,
+      });
+
+      await this.userAudits(userRealmName)?.user.log("update", {
+        resourceType: "user",
+        userId: user.id,
+        userEmail: user.email ?? undefined,
+        userRealm: realm.name,
+        resourceId: user.id,
+        description: `Identity provider connected: ${provider}`,
+        metadata: { provider, providerUserId: profile.sub },
+      });
+    }
+
+    await this.keepRevocationToken(
+      provider,
+      profile.sub,
+      userRealmName,
+      revocationToken,
+    );
+
+    return user;
+  }
+
+  /**
+   * Keep the newest token that revokes this identity at its provider.
+   */
+  protected async keepRevocationToken(
+    provider: string,
+    providerUserId: string,
+    userRealmName?: string,
+    revocationToken?: string,
+  ): Promise<void> {
+    if (!revocationToken) {
+      return;
+    }
+    await this.identities(userRealmName).updateOne(
+      {
+        provider: { eq: provider },
+        providerUserId: { eq: providerUserId },
+      },
+      { providerData: await this.identityRevocation.seal(revocationToken) },
+    );
+  }
+
+  protected async resolveLink(
+    provider: string,
+    profile: OAuth2Profile,
+    userRealmName?: string,
+  ): Promise<UserEntity> {
     this.log.trace("Linking OAuth2 profile", {
       provider,
       profileSub: profile.sub,

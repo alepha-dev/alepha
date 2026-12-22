@@ -341,7 +341,10 @@ export class ServerCookiesProvider {
       // are top-level redirects from the IdP, and strict cookies are not sent on cross-site
       // top-level navigations. "lax" is Chrome's own default and the industry standard.
       sameSite: options.sameSite ?? "lax",
-      secure: options.secure ?? this.alepha.isProduction(),
+      // A browser drops a `SameSite=None` cookie that has no `Secure`.
+      secure:
+        options.secure ??
+        (options.sameSite === "none" || this.alepha.isProduction()),
       httpOnly: options.httpOnly,
       domain: options.domain,
     };
