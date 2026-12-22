@@ -36,6 +36,13 @@ export class CodeIndexJobs {
     schema: z.object({ repositoryId: z.integer() }),
     timeout: [10, "minutes"],
     retry: { retries: 3 },
+    rules: {
+      "db.repeated-query": {
+        limit: CodeCommitIndex.CHUNK + 5,
+        reason:
+          "The walk asks which parents are indexed once per generation of commits, at most CHUNK per run: reading ahead would read commits already indexed from git",
+      },
+    },
     handler: async ({ payload, reschedule }) => {
       const repository = await this.repositories.findById(payload.repositoryId);
       if (!repository) return;

@@ -384,9 +384,8 @@ export class CodeCommitIndex {
             newBlobSha: change.newBlobSha,
           })),
         );
-        for (let i = 0; i < pathRows.length; i += 200) {
-          await this.paths.createMany(pathRows.slice(i, i + 200));
-        }
+        // Whole: `createMany` batches by itself, to what the driver binds.
+        await this.paths.createMany(pathRows);
 
         await this.parents.deleteMany({
           repositoryId: { eq: repository.id },
@@ -400,9 +399,7 @@ export class CodeCommitIndex {
             position,
           })),
         );
-        for (let i = 0; i < parentRows.length; i += 200) {
-          await this.parents.createMany(parentRows.slice(i, i + 200));
-        }
+        await this.parents.createMany(parentRows);
 
         await this.commits.createMany(
           toWrite.map(({ detail }) => ({

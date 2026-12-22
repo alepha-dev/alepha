@@ -1,3 +1,4 @@
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -238,6 +239,47 @@ describe("commit index", () => {
     expect(
       (await index.log(ctx.repository.id, tip, { path: "f" })).commits,
     ).toHaveLength(1);
+  });
+
+  it("indexes a chunk of a linear history with thousands of paths, repeating no query past its limit (#Q5940)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({ probes: [Tables, RuntimeViolationRecorder] });
+    const shas = ctx.history.commits(
+      Array.from({ length: CodeCommitIndex.CHUNK }, (_, i) => ({
+        message: `commit ${i}`,
+        files: Object.fromEntries(
+          Array.from({ length: 60 }, (_, j) => [
+            `d/${i}-${j}.txt`,
+            `${i} ${j}\n`,
+          ]),
+        ),
+      })),
+    );
+    ctx.history.push();
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    ctx.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    violations.clear();
+
+    await ctx.alepha.inject(CodeIndexJobs).indexRepository.trigger({
+      payload: { repositoryId: ctx.repository.id },
+    });
+    const tables = ctx.alepha.inject(Tables);
+    const where = { repositoryId: { eq: ctx.repository.id } };
+    await expect
+      .poll(() => tables.commits.count(where), { timeout: 8000 })
+      .toBe(shas.length);
+    // The run is judged once it has ended.
+    await expect
+      .poll(() => ctx.alepha.inject(RuntimeRulesProvider).takeEndedRuns())
+      .toContainEqual(expect.objectContaining({ route: "code.index" }));
+
+    violations.expectNone("db.repeated-query");
+    expect(await tables.paths.count(where)).toBe(shas.length * 60);
+    const edges = await tables.parents.findMany({ where });
+    expect(new Map(edges.map((it) => [it.sha, it.parentSha]))).toEqual(
+      new Map(shas.slice(1).map((sha, i) => [sha, shas[i]!])),
+    );
   });
 
   it("serializes concurrent walks on the same repository so neither returns early with an unindexed tail", async ({
