@@ -73,8 +73,9 @@ for a channel the translation does not declare.
 a password reset, a sign-in code. It is not a way to make marketing arrive.
 
 Channel blocks sit flat beside these options: `email: { subject, body, text? }`,
-`sms: { message }`, `inbox: { ... }` (section 13), plus any channel a plugin
-adds (section 12). One template may declare several; each push writes one job
+`sms: { message }`, `inbox: { ... }` (section 13), `push: { ... }` (section 14),
+plus any channel a plugin adds (section 12). One template may declare several;
+each push writes one job
 per declared channel.
 
 ## 2. Writing the body, and its three sharp edges
@@ -312,8 +313,8 @@ resurrects an address that bounced or complained.
 import { NotificationInboxRecipientProvider } from "alepha/api/notifications";
 ```
 
-`push({ contact })` hands **one string to every channel**, and the inbox
-channel needs a person rather than an address. This is how an app answers
+`push({ contact })` hands **one string to every channel**, and the inbox and
+push channels need a person rather than an address. This is how an app answers
 "who is this?" without the notifications module learning what a user is.
 
 The default returns null, so an app that has not implemented it declines
@@ -420,7 +421,9 @@ A custom transport feeds the same pipeline by emitting the
 `notification:delivery:reported` hook with `{ provider, eventId?, messageId,
 contact, channel, status, bounce?, smtpStatusCode?, raw, occurredAt }`; the
 built-in webhooks do exactly that. `eventId` is the provider's own id for the
-event, and it is what makes a replayed event a no-op.
+event, there for an operator reading logs: nothing compares it. A replayed
+event is harmless because the writes are idempotent, so the same event twice
+leaves one suppression and one receipt.
 
 Only a **hard** bounce suppresses. Cloudflare marks every `message.bounced`
 terminal, including ones that merely exhausted temporary retries; the split
@@ -572,16 +575,17 @@ machinery exists for.
 
 ## 12. Writing a channel
 
-`email`, `sms` and `inbox` are not special. Each is a `NotificationChannel`
+`email`, `sms`, `inbox` and `push` are not special. Each is a
+`NotificationChannel`
 service registered in the notifications module, and a package outside the
 framework adds its own the same way. `@alepha/discord` is the worked example:
 it posts an ops message into a Discord room through an incoming webhook, and
 it is about two hundred lines.
 
-The three built-ins are not a closed set and none of them takes a shortcut the
-contract does not offer: `inbox` in particular ships in the box and is written
-exactly the way the rest of this section describes, declaration merge
-included. Section 13 is what it does with that.
+The four built-ins are not a closed set and none of them takes a shortcut the
+contract does not offer: `inbox` and `push` in particular ship in the box and
+are written exactly the way the rest of this section describes, declaration
+merge included. Sections 13 and 14 are what they do with that.
 
 A channel is **three** declarations, and missing one of them is the usual
 mistake.
@@ -669,14 +673,14 @@ export const AlephaPagerNotifications = $module({
 
 ### Addressable, or a sink
 
-|                               | `addressable: true` | `addressable: false`          |
-| ----------------------------- | ------------------- | ----------------------------- |
-| goes to                       | a person            | a place named in the template |
-| `contact` on `push()`         | required            | optional                      |
-| suppression list              | checked             | skipped                       |
-| preference provider           | asked               | skipped                       |
-| unsubscribe token and headers | minted              | none                          |
-| `recipient`                   | the contact         | `<channel>:<destination>`     |
+|                               | `addressable: true`              | `addressable: false`          |
+| ----------------------------- | -------------------------------- | ----------------------------- |
+| goes to                       | a person                         | a place named in the template |
+| `contact` on `push()`         | required                         | optional                      |
+| suppression list              | checked                          | skipped                       |
+| preference provider           | asked                            | skipped                       |
+| unsubscribe token and headers | minted by the email channel only | none                          |
+| `recipient`                   | the contact                      | `<channel>:<destination>`     |
 
 The gate is skipped for a sink deliberately. A suppression row spelled
 `discord:alerts` would be indelible: nobody can click an unsubscribe link for
@@ -917,6 +921,95 @@ chime.play({ dedupeKey: message.id });
   same overrides per call.
 - In a started app that did not register it, `useNotificationChime()` returns
   a handle that does nothing.
+
+## 14. The push channel
+
+The fourth built-in delivers to a person's **phones and browsers**: one push
+per device the account registered. It is `addressable`, so it keeps the whole
+gate.
+
+```typescript check
+import { z } from "alepha";
+import { $notification } from "alepha/api/notifications";
+
+class Templates {
+  readonly shipped = $notification({
+    name: "app:shipped",
+    category: "orders",
+    schema: z.object({ order: z.text() }),
+    push: {
+      title: "Your order is on its way",
+      body: (v) => `Order ${v.order} left the warehouse`,
+      href: (v) => `/orders/${v.order}`,
+    },
+  });
+}
+```
+
+| option  | what it is                                                             |
+| ------- | ---------------------------------------------------------------------- |
+| `title` | the line the system displays, required                                 |
+| `body`  | a second line                                                          |
+| `href`  | the path the app opens when the notification is tapped                 |
+| `data`  | extra string pairs, delivered to the app with the push                 |
+| `badge` | the number on the iOS app icon                                         |
+| `sound` | the name of the sound, `"default"` by default. Always a literal string |
+
+Every option but `sound` takes a value or a function of the variables.
+
+### The device registry
+
+`NotificationDeviceController` serves three actions behind a bare `$secure()`,
+each scoped to the session's own user:
+
+| action                         | route                                        | does                                                                  |
+| ------------------------------ | -------------------------------------------- | --------------------------------------------------------------------- |
+| `registerNotificationDevice`   | `POST /api/notifications/devices`            | stores `{ token, platform, deviceId?, appVersion? }`, or refreshes it |
+| `unregisterNotificationDevice` | `POST /api/notifications/devices/unregister` | removes the caller's `{ token }`                                      |
+| `listNotificationDevices`      | `GET /api/notifications/devices`             | lists the caller's devices, without their tokens                      |
+
+`platform` is `"ios"`, `"android"` or `"web"`. The app registers its token once
+somebody is signed in and again when the token rotates, and unregisters it
+**before** signing out: a phone somebody signed out of must not go on receiving
+their notifications. A token belongs to one account at a time, so registering
+it for another account moves it. In a native app the token comes from
+`PushNotificationsProvider`, see
+[Native Apps](/docs/guides-deployment-capacitor).
+
+A token the provider reports as dead is deleted, and the other devices still
+receive the message. The attempt fails, and is retried, only when no device took
+the message and at least one failed for another reason than a dead token.
+
+### The recipient
+
+The channel finds the user with `NotificationInboxRecipientProvider`
+(section 5), the same as the inbox: an app that resolves one resolves both. A
+contact that belongs to nobody, or to a user with no registered device
+(`no-push-devices`), is a `skipped` receipt with `skipReason: "unavailable"`,
+and is not retried.
+
+`notification_devices.userId` has no foreign key either: call
+`NotificationDeviceService.deleteForUser(userId)` beside the inbox's, in the
+app's own `user:delete:before` handler.
+
+### The transport
+
+| provider             | selected                                                   | does                                        |
+| -------------------- | ---------------------------------------------------------- | ------------------------------------------- |
+| `FcmPushProvider`    | when `FCM_SERVICE_ACCOUNT_JSON` or `FCM_PROJECT_ID` is set | sends through Firebase Cloud Messaging      |
+| `MemoryPushProvider` | otherwise, and always under test                           | keeps the messages in `records`, sends none |
+
+Firebase reaches iOS, Android and the web with one set of credentials:
+
+- `FCM_SERVICE_ACCOUNT_JSON`: the whole JSON of a Google service account, in
+  one secret;
+- or `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY`, all three: with
+  the project id alone, every send fails.
+
+⚠️ Without either, a deployed app is on the memory provider too: its receipts say
+`sent` and no phone rings. To send through another service, extend
+`PushProvider` and substitute it:
+`alepha.with({ provide: PushProvider, use: MyPushProvider })`.
 
 ## See also
 

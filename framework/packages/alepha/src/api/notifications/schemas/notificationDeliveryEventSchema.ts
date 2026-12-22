@@ -11,8 +11,9 @@ import { type Infer, z } from "alepha";
 export const notificationDeliveryEventSchema = z.object({
   provider: z.text(),
   /**
-   * The provider's own id for this event, used to make replay a no-op.
-   * Queues is at-least-once and webhooks are retried.
+   * The provider's own id for this event, for an operator reading logs.
+   * Nothing compares it: Queues is at-least-once and webhooks are retried, and
+   * a replay is harmless because the writes it leads to are idempotent.
    */
   eventId: z.text().optional(),
   /**
