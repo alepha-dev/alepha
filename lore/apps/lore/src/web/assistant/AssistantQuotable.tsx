@@ -99,23 +99,27 @@ const AssistantQuotable = (props: AssistantQuotableProps) => {
             className="fixed z-50 -translate-x-1/2 -translate-y-full pb-1.5"
             style={{ top: popup.top, left: popup.left }}
           >
-            <Button
-              type="button"
-              size="sm"
-              variant="outlined"
-              data-testid="assistant-quote-action"
-              className="bg-popover h-7 gap-1.5 px-2 text-xs shadow-md"
-              // Keep the selection: a mouse down would collapse it first.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                props.onQuote(popup.text);
-                window.getSelection()?.removeAllRanges();
-                setPopup(undefined);
-              }}
-            >
-              <TextQuote className="size-3.5" />
-              {tr("assistant.quote.action")}
-            </Button>
+            {/* The opaque fill is this box's, never the button's: a button's
+                hover is a translucent tint, which needs one under it. */}
+            <div className="bg-popover border-border rounded-md border shadow-md">
+              <Button
+                type="button"
+                size="sm"
+                variant="minimal"
+                data-testid="assistant-quote-action"
+                className="h-6.5 gap-1.5 px-2 text-xs"
+                // Keep the selection: a mouse down would collapse it first.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  props.onQuote(popup.text);
+                  window.getSelection()?.removeAllRanges();
+                  setPopup(undefined);
+                }}
+              >
+                <TextQuote className="size-3.5" />
+                {tr("assistant.quote.action")}
+              </Button>
+            </div>
           </div>,
           document.body,
         )}
