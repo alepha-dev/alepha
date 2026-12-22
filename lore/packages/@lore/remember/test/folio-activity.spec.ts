@@ -180,3 +180,75 @@ describe("FolioController.listProjectActivity", () => {
     expect(feed.data.items).toEqual([]);
   });
 });
+
+describe("FolioController.listRecentFolios", () => {
+  let ctx: TestContext;
+
+  beforeEach(async () => {
+    ctx = await setup();
+  });
+
+  afterEach(async () => {
+    await ctx.alepha.stop();
+  });
+
+  it("answers each folio once, the last changed first, with its writer", async ({
+    expect,
+  }) => {
+    const owner = await createUser(ctx);
+    const project = await ctx.projects.createProject.fetch(
+      { body: { title: "Recent probe" } },
+      { user: owner },
+    );
+    const projectId = project.data.id;
+    const time = ctx.alepha.inject(DateTimeProvider);
+    const make = async (title: string) => {
+      const folio = await ctx.folios.create.fetch(
+        { body: { projectId, title, content: "" } },
+        { user: owner },
+      );
+      await time.travel(2, "hours");
+      return folio.data;
+    };
+    const a = await make("A");
+    const b = await make("B");
+    const c = await make("C");
+    await ctx.folios.update.fetch(
+      { params: { id: a.id }, body: { content: "edited" } },
+      { user: owner },
+    );
+    await time.travel(2, "hours");
+    // A pin moves `updatedAt` and is nobody's edit: B stays where it was.
+    await ctx.folios.update.fetch(
+      { params: { id: b.id }, body: { pinned: true } },
+      { user: owner },
+    );
+
+    const recent = await ctx.folios.listRecentFolios.fetch(
+      { params: { projectId }, query: { limit: 2 } },
+      { user: owner },
+    );
+
+    expect(recent.data.map((entry) => entry.folioId)).toEqual([a.id, c.id]);
+    expect(recent.data[0].write).toMatchObject({
+      userId: owner.id,
+      name: owner.username,
+    });
+    expect(recent.data[0].write.source).toBeUndefined();
+  });
+
+  it("refuses a member of nothing", async ({ expect }) => {
+    const owner = await createUser(ctx);
+    const stranger = await createUser(ctx);
+    const project = await ctx.projects.createProject.fetch(
+      { body: { title: "Closed" } },
+      { user: owner },
+    );
+    await expect(
+      ctx.folios.listRecentFolios.fetch(
+        { params: { projectId: project.data.id }, query: {} },
+        { user: stranger },
+      ),
+    ).rejects.toBeInstanceOf(HttpError);
+  });
+});

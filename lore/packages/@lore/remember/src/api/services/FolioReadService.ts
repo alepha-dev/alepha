@@ -13,6 +13,7 @@ import { type Folio, folios } from "../entities/folios.ts";
 import { knowledgeRelations } from "../relations/knowledgeRelations.ts";
 import type { FolioLastWrite } from "../schemas/folioLastWriteSchema.ts";
 import type { folioListQuerySchema } from "../schemas/folioListQuerySchema.ts";
+import type { FolioRecentEntry } from "../schemas/folioRecentEntrySchema.ts";
 import type { FolioTreeEntry } from "../schemas/folioTreeEntrySchema.ts";
 import { FolioAttachmentService } from "./FolioAttachmentService.ts";
 import {
@@ -39,6 +40,11 @@ export class FolioReadService {
    * How many numbers one `listFolioRefs` call reads.
    */
   public static readonly MAX_REF_IDS = MAX_REF_NUMBERS;
+
+  /**
+   * Revisions read per recent folio asked for: a folio keeps ten.
+   */
+  public static readonly RECENT_WINDOW = 10;
 
   /**
    * The columns `list` reads: every one `folioListEntrySchema` answers,
@@ -321,6 +327,48 @@ export class FolioReadService {
           : undefined,
       },
     };
+  }
+
+  /**
+   * The folios changed last, each once, with who changed it.
+   *
+   * Read from the revisions rather than from `updatedAt`, which a pin or a
+   * move bumps too: the writer shown would then not be who did it. The window
+   * is wide enough for the folios asked for even when each fills its history.
+   */
+  public async recent(
+    projectId: number,
+    limit: number,
+  ): Promise<FolioRecentEntry[]> {
+    const revisions = await this.revisions.findMany({
+      where: { folio: { projectId: { eq: projectId } } },
+      columns: ["id", "folioId", "at", "byUserId", "source"],
+      orderBy: [
+        { column: "at", direction: "desc" },
+        { column: "id", direction: "desc" },
+      ],
+      limit: limit * FolioReadService.RECENT_WINDOW,
+      include: {
+        author: {
+          select: ["id", "username", "firstName", "lastName", "email"],
+        },
+      },
+    });
+    const recent = new Map<string, FolioRecentEntry>();
+    for (const revision of revisions) {
+      if (recent.size === limit) break;
+      if (recent.has(revision.folioId)) continue;
+      recent.set(revision.folioId, {
+        folioId: revision.folioId,
+        write: {
+          at: revision.at,
+          userId: revision.byUserId ?? undefined,
+          name: revision.author ? displayName(revision.author) : undefined,
+          source: revision.source ?? undefined,
+        },
+      });
+    }
+    return [...recent.values()];
   }
 
   /**

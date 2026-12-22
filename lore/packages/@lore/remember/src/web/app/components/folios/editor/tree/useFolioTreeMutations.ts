@@ -49,27 +49,34 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
   } = input;
 
   const createFolioAction = useAction<
-    [string | undefined, ("text" | "table" | "calendar")?],
+    [string | undefined, ("text" | "table" | "calendar")?, string?],
     void
   >(
     {
-      handler: async (_ctx, parentId?: string, type = "text") => {
+      handler: async (
+        _ctx,
+        parentId?: string,
+        type = "text",
+        title?: string,
+      ) => {
         const created = await folioApi.create({
           body: {
             projectId,
             title:
-              type === "table"
+              title ??
+              (type === "table"
                 ? tr("folios.editor.tree.untitled-table")
                 : type === "calendar"
                   ? tr("folios.editor.tree.untitled-calendar")
-                  : tr("folios.editor.tree.untitled-folio"),
+                  : tr("folios.editor.tree.untitled-folio")),
             directoryId: parentId,
             ...(type !== "text" ? { type } : {}),
           },
         });
         setFolios([created, ...folios]);
         expandOne(parentId);
-        beginRename(created.id);
+        // Named already: the tree does not ask for a name again.
+        if (title === undefined) beginRename(created.id);
         await router.push(
           router.path("projectFoliosFolio", {
             params: {
@@ -84,8 +91,11 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
     [folios, setFolios, folioApi, projectId, projectSlug, router, tr],
   );
 
-  const createFolio = async (parentId?: string): Promise<void> => {
-    await createFolioAction.run(parentId);
+  const createFolio = async (
+    parentId?: string,
+    title?: string,
+  ): Promise<void> => {
+    await createFolioAction.run(parentId, "text", title);
   };
 
   const createTable = async (parentId?: string): Promise<void> => {

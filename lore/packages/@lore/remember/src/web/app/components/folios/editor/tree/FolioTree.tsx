@@ -80,12 +80,15 @@ export interface FolioTreeActions {
    * `parentId` is the directory to create in; absent creates at the root.
    * The empty workspace's directory listing passes the one it lists.
    */
-  createFolio: (parentId?: string) => void;
+  createFolio: (parentId?: string, title?: string) => void;
+  createTable: (parentId?: string) => void;
+  createCalendar: (parentId?: string) => void;
   createDirectory: (parentId?: string) => void;
   /**
    * Opens the file picker and files what is chosen, as a drop there would.
    */
   upload: (parentId?: string) => void;
+  addFiles: (files: File[], parentId?: string) => void;
 }
 
 /**
@@ -178,13 +181,17 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
   const upload = (directoryId?: string) => {
     void pickFiles().then((files) => addFiles(files, directoryId));
   };
-  const uploadRef = useRef(upload);
-  uploadRef.current = upload;
+  const filesRef = useRef({ upload, addFiles });
+  filesRef.current = { upload, addFiles };
   useEffect(() => {
     onActions?.({
-      createFolio: (parentId) => void commands.createFolio(parentId),
+      createFolio: (parentId, title) =>
+        void commands.createFolio(parentId, title),
+      createTable: (parentId) => void commands.createTable(parentId),
+      createCalendar: (parentId) => void commands.createCalendar(parentId),
       createDirectory: (parentId) => void commands.createDirectory(parentId),
-      upload: (parentId) => uploadRef.current(parentId),
+      upload: (parentId) => filesRef.current.upload(parentId),
+      addFiles: (files, parentId) => filesRef.current.addFiles(files, parentId),
     });
   }, [onActions, commands]);
 
@@ -293,13 +300,16 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
           projectSlug={props.projectSlug}
           selected={props.atHome === true}
         />
-        {!tree.loading && tree.rows.length === 0 && (
-          <p className="text-muted-foreground px-3 py-4 text-center text-xs italic">
-            {tree.filter.trim()
-              ? tr("folios.editor.tree.no-match")
-              : tr("folios.editor.tree.empty")}
-          </p>
-        )}
+        {/* The home page says it itself when there is no folio at all. */}
+        {!tree.loading &&
+          tree.rows.length === 0 &&
+          (tree.filter.trim() !== "" || !props.atHome) && (
+            <p className="text-muted-foreground px-3 py-4 text-center text-xs italic">
+              {tree.filter.trim()
+                ? tr("folios.editor.tree.no-match")
+                : tr("folios.editor.tree.empty")}
+            </p>
+          )}
         <TreeView<FolioTreeData>
           label={tr("folios.editor.tree.title")}
           rows={tree.rows}

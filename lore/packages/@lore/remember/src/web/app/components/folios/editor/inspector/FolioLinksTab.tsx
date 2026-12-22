@@ -14,6 +14,10 @@ import type {
   FolioLinks,
   FolioResource,
 } from "../../../../../../api/schemas/folioResourceSchema.ts";
+import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import FolioIcon from "../../FolioIcon.tsx";
+import { folioIconKind } from "../../folioIconKind.ts";
+import FolioGraph from "../graph/FolioGraph.tsx";
 import FolioAttachments from "./FolioAttachments.tsx";
 
 export interface FolioLinksTabProps {
@@ -32,6 +36,11 @@ export interface FolioLinksTabProps {
    */
   folio?: FolioResource;
   /**
+   * Whether the tab is the one on screen: the graph reads the whole
+   * project's links, so it is not mounted behind another tab.
+   */
+  active: boolean;
+  /**
    * A protected folio's files are not renamed or deleted here.
    */
   protectedFolio?: boolean;
@@ -41,31 +50,27 @@ export interface FolioLinksTabProps {
 type Ref = FolioLinks["outbound"][number] | FolioLinks["inbound"][number];
 
 /**
- * The Links tab — ported from the deleted `FolioBacklinksPanel.tsx`.
- * Reads `folio.metadata?.links`, which the route loader already populates
- * via `withLinks: true`.
+ * The Links tab: a small graph of the folios one link away (#Q5964), then
+ * every link of the folio, its own first. Reads `folio.metadata?.links`,
+ * which the route loader populates (`withLinks: true`).
  *
- * This tab is load-bearing, not a sidebar afterthought: it lists every
- * link of the folio in one place, whichever face of the document is
- * showing, and it is the only place the inbound ones appear.
- *
- * One thing this restyle deliberately does NOT add: excerpts on the
- * Backlinks (inbound) rows. `FolioLinks["inbound"]` (see
- * `folioResourceSchema.ts`) only carries `kind` / `shortId` / `title` /
- * `path` — there is no excerpt field anywhere in the resolved-links
- * payload the server sends. Showing one would mean fabricating text that
- * was never fetched; the brief called for excerpts, but the data to back
- * them doesn't exist yet. See the task report.
+ * It is the only place the inbound links appear. A row says nothing of the
+ * text around the link: the server sends none.
  */
 const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
   const { tr } = useI18n();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
+  const [folios] = useStore(userFoliosAtom);
   const projectSlug = project ? project.slug : "";
 
   const links = props.folio?.metadata?.links;
   const inbound = links?.inbound ?? [];
   const outbound = links?.outbound ?? [];
+
+  const hasFolio = [...inbound, ...outbound].some(
+    (ref) => ref.kind === "folio",
+  );
 
   const attachments = props.folio && (
     <FolioAttachments
@@ -90,18 +95,21 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
   const renderRefs = (refs: Ref[]) => (
     <ul className="flex flex-col gap-0.5 px-1.5">
       {refs.map((ref) => {
-        // Only folios sit in the directory tree, so only they have a path
-        // to show above the title.
-        const pathSegments = ref.kind === "folio" ? ref.path : undefined;
+        // Only folios sit in the directory tree, so only they have a path.
+        const place = [
+          ...((ref.kind === "folio" ? ref.path : undefined) ?? []).map(
+            (p) => p.name,
+          ),
+          ref.title,
+        ].join("/");
+        const linked =
+          ref.kind === "folio"
+            ? folios.find((folio) => folio.shortId === ref.shortId)
+            : undefined;
         const label = (
           <>
-            <span className="flex min-w-0 flex-1 flex-col items-start gap-0">
-              {pathSegments && pathSegments.length > 0 && (
-                <span className="folio-mono text-muted-foreground w-full truncate text-[10px]">
-                  {pathSegments.map((p) => p.name).join("/")}/
-                </span>
-              )}
-              <span className="w-full truncate text-left">{ref.title}</span>
+            <span className="min-w-0 flex-1 truncate text-left" title={place}>
+              {ref.title}
             </span>
             <span className="folio-mono text-muted-foreground shrink-0 text-[10px]">
               {isReferenceKind(ref.kind)
@@ -174,7 +182,11 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
                 },
               })}
             >
-              <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
+              {ref.kind === "folio" ? (
+                <FolioIcon kind={folioIconKind(linked ?? {})} />
+              ) : (
+                <ArrowUpRight className="text-muted-foreground size-3.5 shrink-0" />
+              )}
               {label}
             </Button>
           </li>
@@ -185,13 +197,10 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
 
   return (
     <div className="flex flex-col gap-4 py-2">
-      {inbound.length > 0 && (
-        <section>
-          <h3 className="text-muted-foreground mb-1 px-3 text-[10.5px] font-medium tracking-[0.1em] uppercase">
-            {tr("folios.editor.inspector.backlinks")}
-          </h3>
-          {renderRefs(inbound)}
-        </section>
+      {hasFolio && props.active && (
+        <div className="mx-2 h-52 overflow-hidden rounded-lg border">
+          <FolioGraph currentFolioId={props.folio?.id} local />
+        </div>
       )}
       {outbound.length > 0 && (
         <section>
@@ -199,6 +208,14 @@ const FolioLinksTab = (props: FolioLinksTabProps): ReactElement => {
             {tr("folios.editor.inspector.outgoing")}
           </h3>
           {renderRefs(outbound)}
+        </section>
+      )}
+      {inbound.length > 0 && (
+        <section>
+          <h3 className="text-muted-foreground mb-1 px-3 text-[10.5px] font-medium tracking-[0.1em] uppercase">
+            {tr("folios.editor.inspector.backlinks")}
+          </h3>
+          {renderRefs(inbound)}
         </section>
       )}
       {attachments}

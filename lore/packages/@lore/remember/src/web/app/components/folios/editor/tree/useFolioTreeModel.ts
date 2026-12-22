@@ -37,7 +37,7 @@ export interface UseFolioTreeModelInput {
 export interface FolioTreeVerbs {
   toggle: (id: string) => void;
   select: (node: FolioTreeNode, options?: TreeSelectOptions) => void;
-  createFolio: (parentId?: string) => Promise<void>;
+  createFolio: (parentId?: string, title?: string) => Promise<void>;
   createTable: (parentId?: string) => Promise<void>;
   createCalendar: (parentId?: string) => Promise<void>;
   importTextFiles: (files: File[], parentId?: string) => Promise<void>;
@@ -412,7 +412,8 @@ export const useFolioTreeModel = (
       ...state.commands,
       toggle: (id) => implRef.current.toggle(id),
       select: (node, options) => implRef.current.select(node, options),
-      createFolio: (parentId) => implRef.current.createFolio(parentId),
+      createFolio: (parentId, title) =>
+        implRef.current.createFolio(parentId, title),
       createTable: (parentId) => implRef.current.createTable(parentId),
       createCalendar: (parentId) => implRef.current.createCalendar(parentId),
       importTextFiles: (files, parentId) =>

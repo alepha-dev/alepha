@@ -12,6 +12,7 @@ import { folioFileSchema } from "../schemas/folioFileSchema.ts";
 import { folioIdParamsSchema } from "../schemas/folioIdParamsSchema.ts";
 import { folioListEntrySchema } from "../schemas/folioListEntrySchema.ts";
 import { folioListQuerySchema } from "../schemas/folioListQuerySchema.ts";
+import { folioRecentEntrySchema } from "../schemas/folioRecentEntrySchema.ts";
 import {
   folioLinksSchema,
   folioResourceSchema,
@@ -130,6 +131,20 @@ export class FolioController {
     },
     handler: async ({ params }) =>
       this.readService.treeEntries(params.projectId),
+  });
+
+  listRecentFolios = $action({
+    use: [this.ownsProject("folio:read")],
+    method: "GET",
+    description: "The folios changed last, with who changed each.",
+    path: "/projects/:projectId/folios/recent",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ limit: z.integer().min(1).max(50).optional() }),
+      response: z.array(folioRecentEntrySchema),
+    },
+    handler: async ({ params, query }) =>
+      this.readService.recent(params.projectId, query.limit ?? 5),
   });
 
   index = $action({

@@ -16,7 +16,6 @@ import {
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import { projectDirectoriesAtom } from "../../../atoms/projectDirectoriesAtom.ts";
 import FolioDirectoryListing from "./document/FolioDirectoryListing.tsx";
-import FolioRootPrompt from "./document/FolioRootPrompt.tsx";
 import { FolioWorkspaceShellContext } from "./FolioWorkspaceShellContext.ts";
 import FolioHeader from "./header/FolioHeader.tsx";
 import {
@@ -24,6 +23,7 @@ import {
   folioMenuItems,
 } from "./header/folioMenuModel.ts";
 import { useFolioShortcuts } from "./header/useFolioShortcuts.ts";
+import FolioHome from "./home/FolioHome.tsx";
 import type { FolioActionHandlers } from "./useFolioActions.ts";
 
 /**
@@ -52,9 +52,9 @@ const EMPTY_STATE_ACTION_STATE: FolioActionState = {
 /**
  * The document side of `/folios` itself: the tree is open in the shell,
  * nothing is chosen, so there is no editor. The pane lists the directory
- * `?dir=<shortId>` names (`FolioDirectoryListing`); without one it offers a
- * new folio or the search (`FolioRootPrompt`, #Q3655) rather than a listing
- * of the root, which only repeated the tree beside it.
+ * `?dir=<shortId>` names (`FolioDirectoryListing`); without one it is the
+ * project's graph (`FolioHome`, #Q5964) rather than a listing of the root,
+ * which only repeated the tree beside it.
  *
  * Distinct from create mode, which has an empty but real document to type
  * into. It renders inside `FolioWorkspaceShell`, from `FoliosLayout`.
@@ -154,14 +154,17 @@ const FolioWorkspaceEmpty = (): ReactElement => {
         </Suspense>
       )}
       {directoryShortId === undefined ? (
-        <>
-          {header()}
-          <FolioRootPrompt
-            onCreateFolio={
-              folioApi.create.can() ? () => openCreatePage() : undefined
-            }
+        project && (
+          <FolioHome
+            projectId={project.id}
+            projectSlug={project.slug}
+            handlers={handlers}
+            state={state}
+            treeOpen={panes.treeOpen}
+            onToggleTree={panes.toggleTree}
+            actions={folioApi.create.can() ? treeActions : undefined}
           />
-        </>
+        )
       ) : (
         <FolioDirectoryListing
           projectSlug={project?.slug ?? ""}

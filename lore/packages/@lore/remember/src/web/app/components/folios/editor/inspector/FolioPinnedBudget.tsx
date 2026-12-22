@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import { formatCount, PINNED_CAP_CHARS, pinnedChars } from "./pinnedBudget.ts";
 
 export interface FolioPinnedBudgetProps {
   folio: Folio;
@@ -14,25 +15,6 @@ export interface FolioPinnedBudgetProps {
    */
   content: string;
 }
-
-/**
- * Characters, not tokens: `project_context`'s actual budget
- * (`pinnedContentAtom.maxChars`, `PinnedFolioFolder.ts`) caps the SUM of
- * every pinned, non-protected folio's `content.length` at this many
- * characters. Ported from the deleted `FolioEditor.tsx`'s
- * `TokenEstimator` (`PINNED_CAP_CHARS = 8192`).
- */
-const PINNED_CAP_CHARS = 8192;
-
-/**
- * Abbreviate a character count as `1234` → `"1.2K"`, `8192` → `"8.2K"`.
- * Whole thousands drop the decimal (`5000` → `"5K"`).
- */
-const formatCount = (chars: number): string => {
-  if (chars < 1000) return String(chars);
-  const rounded = Math.round(chars / 100) / 10;
-  return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}K`;
-};
 
 /**
  * The pinned-context budget footer — shown only for a pinned, non-protected
@@ -67,10 +49,7 @@ const FolioPinnedBudget = (
     (f) => f.pinned && !f.protected && f.id !== props.folio.id,
   );
   const ownChars = props.content.length;
-  const otherChars = otherPinned.reduce(
-    (sum, f) => sum + (f.content?.length ?? 0),
-    0,
-  );
+  const otherChars = pinnedChars(otherPinned);
   const totalChars = ownChars + otherChars;
   const overCap = totalChars > PINNED_CAP_CHARS;
 

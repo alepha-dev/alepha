@@ -31,6 +31,10 @@ export interface FolioGraphLayout {
    * Whether each folio has at least one link.
    */
   linked: Uint8Array;
+  /**
+   * The group each folio is drawn near, or -1 for none.
+   */
+  group: Int32Array;
   edges: Array<[number, number]>;
   iteration: number;
   /**
@@ -62,6 +66,12 @@ const CUTOFF = K * 3;
 const GAP = 6;
 
 /**
+ * How hard a folio is pulled toward the middle of its group, per unit of
+ * distance: enough to gather a directory, too little to undo a link.
+ */
+const GROUP_PULL = 0.08;
+
+/**
  * The share of the iterations, at the end, that also separate overlapping
  * dots.
  */
@@ -81,11 +91,13 @@ const radiusFor = (degree: number) => 6 + Math.min(6, degree) * 1.2;
 export const createFolioGraphLayout = (
   count: number,
   edges: Array<[number, number]>,
+  groups?: readonly number[],
 ): FolioGraphLayout => {
   const x = new Float64Array(count);
   const y = new Float64Array(count);
   const radius = new Float64Array(count);
   const linked = new Uint8Array(count);
+  const group = Int32Array.from({ length: count }, (_, i) => groups?.[i] ?? -1);
   const degree = new Uint16Array(count);
   for (const [a, b] of edges) {
     linked[a] = 1;
@@ -110,6 +122,7 @@ export const createFolioGraphLayout = (
     y,
     radius,
     linked,
+    group,
     edges,
     iteration: 0,
     passes: 0,
@@ -191,6 +204,7 @@ export const stepFolioGraphLayout = (
       dx[b] += ex * f;
       dy[b] += ey * f;
     }
+    pullGroups(layout, nodes, dx, dy);
     for (const i of nodes) {
       // Gravity toward the centre, so a linked island does not drift off.
       dx[i] -= x[i] * 0.03;
@@ -268,6 +282,33 @@ const fillGrid = (
 };
 
 /**
+ * Pulls each folio toward the middle of its group.
+ */
+const pullGroups = (
+  layout: FolioGraphLayout,
+  nodes: number[],
+  dx: Float64Array,
+  dy: Float64Array,
+) => {
+  const { x, y, group } = layout;
+  const middles = new Map<number, { x: number; y: number; count: number }>();
+  for (const i of nodes) {
+    if (group[i] < 0) continue;
+    const middle = middles.get(group[i]) ?? { x: 0, y: 0, count: 0 };
+    middle.x += x[i];
+    middle.y += y[i];
+    middle.count++;
+    middles.set(group[i], middle);
+  }
+  for (const i of nodes) {
+    const middle = middles.get(group[i]);
+    if (!middle) continue;
+    dx[i] += (middle.x / middle.count - x[i]) * GROUP_PULL;
+    dy[i] += (middle.y / middle.count - y[i]) * GROUP_PULL;
+  }
+};
+
+/**
  * One pass pushing apart every two dots closer than their radii and `GAP`,
  * each by half the overlap; returns whether any pair overlapped.
  */
@@ -321,6 +362,8 @@ const placeUnlinked = (layout: FolioGraphLayout) => {
   const lone: number[] = [];
   for (let i = 0; i < x.length; i++) if (!linked[i]) lone.push(i);
   if (lone.length === 0) return;
+  // A directory's folios next to each other.
+  lone.sort((a, b) => layout.group[a] - layout.group[b] || a - b);
   const pitch = 2 * radiusFor(0) + GAP + 4;
   const cluster = folioGraphBounds(layout, (i) => linked[i] === 1);
   let rows = Math.ceil(Math.sqrt(lone.length));

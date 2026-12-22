@@ -1,4 +1,4 @@
-import { Skeleton } from "@alepha/ui";
+import { cn, Skeleton } from "@alepha/ui";
 import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -16,13 +16,22 @@ import {
 } from "react";
 
 import type { DirectoryController } from "../../../../../../api/controllers/DirectoryController.ts";
-import type { FolioGraph as FolioGraphData } from "../../../../../../api/schemas/folioGraphSchema.ts";
+import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
+import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
+import { useCoalescedRead } from "../../useCoalescedRead.ts";
+import { useFolioChanged } from "../../useFolioChanged.ts";
 import {
   createFolioGraphLayout,
   folioGraphBounds,
   type FolioGraphLayout,
   stepFolioGraphLayout,
 } from "./folioGraphLayout.ts";
+import FolioGraphMark from "./FolioGraphMark.tsx";
+import {
+  buildFolioGraph,
+  folioGraphColor,
+  type FolioGraphModel,
+} from "./folioGraphModel.ts";
 import FolioGraphTool from "./FolioGraphTool.tsx";
 
 export interface FolioGraphProps {
@@ -31,9 +40,15 @@ export interface FolioGraphProps {
    */
   currentFolioId?: string;
   /**
-   * After a node was clicked and its folio opened.
+   * Only the folios a link away from the current one, in a small picture
+   * that neither pans nor zooms: the page scrolls over it.
    */
-  onOpened?: () => void;
+  local?: boolean;
+  /**
+   * Pixels at the top something else is drawn over: the fitted view leaves
+   * them free.
+   */
+  insetTop?: number;
 }
 
 /**
@@ -41,18 +56,20 @@ export interface FolioGraphProps {
  * line per wiki link between two folios. The layout runs in slices off the
  * render, and the picture is drawn once it is done; the wheel or a pinch
  * zooms, a drag pans, and a click opens a folio. The open folio and its
- * links stand out.
+ * links stand out. A folio wears its top directory's colour (#Q5964).
  */
 const FolioGraph = (props: FolioGraphProps) => {
   const { tr } = useI18n();
   const api = useClient<DirectoryController>();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
+  const [folios] = useStore(userFoliosAtom);
+  const [directories] = useStore(projectDirectoriesAtom);
   const [hovered, setHovered] = useState<number | undefined>(undefined);
-  // The layout of the graph it was computed for: a refetched graph lays out
-  // again, and reads as not ready until it has.
+  // The graph on screen with its layout: a changed one replaces it once it
+  // is laid out, so the picture never blinks.
   const [laidOut, setLaidOut] = useState<
-    { graph: object; layout: FolioGraphLayout } | undefined
+    { graph: FolioGraphModel; layout: FolioGraphLayout } | undefined
   >(undefined);
   const [showUnlinked, setShowUnlinked] = useState(true);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -67,7 +84,7 @@ const FolioGraph = (props: FolioGraphProps) => {
     moved: boolean;
   }>({ pointers: new Map(), moved: false });
 
-  const { data } = useQuery(
+  const { data, refetch } = useQuery(
     {
       key: ["folio-graph", project?.id],
       enabled: !!project,
@@ -76,14 +93,38 @@ const FolioGraph = (props: FolioGraphProps) => {
     [api, project?.id],
   );
 
-  const graph = useMemo(() => (data ? indexGraph(data) : undefined), [data]);
-  const ready = laidOut && laidOut.graph === graph ? laidOut.layout : undefined;
+  // A link may change with any write, so any folio's change reads it again.
+  const readAgain = useCoalescedRead(() => void refetch());
+  useFolioChanged(project?.id, readAgain);
+
+  // Compared by value: a read that found nothing new keeps the picture.
+  const around = props.local ? props.currentFolioId : undefined;
+  const signature = useMemo(
+    () =>
+      data
+        ? JSON.stringify(buildFolioGraph({ data, folios, directories, around }))
+        : undefined,
+    [data, folios, directories, around],
+  );
+  const next = useMemo(
+    () =>
+      signature === undefined
+        ? undefined
+        : (JSON.parse(signature) as FolioGraphModel),
+    [signature],
+  );
+  const graph = laidOut?.graph;
+  const ready = laidOut?.layout;
 
   // Lays the graph out in slices of SLICE_MS, handing the thread back in
   // between, and renders once at the end rather than on every iteration.
   useEffect(() => {
-    if (!graph) return;
-    const layout = createFolioGraphLayout(graph.nodes.length, graph.edges);
+    if (!next) return;
+    const layout = createFolioGraphLayout(
+      next.nodes.length,
+      next.edges,
+      next.nodes.map((node) => node.group),
+    );
     let handle: ReturnType<typeof setTimeout> | undefined;
     const slice = () => {
       const started = performance.now();
@@ -91,12 +132,12 @@ const FolioGraph = (props: FolioGraphProps) => {
       while (!done && performance.now() - started < SLICE_MS) {
         done = stepFolioGraphLayout(layout, 2);
       }
-      if (done) setLaidOut({ graph, layout });
+      if (done) setLaidOut({ graph: next, layout });
       else handle = setTimeout(slice, 0);
     };
     slice();
     return () => clearTimeout(handle);
-  }, [graph]);
+  }, [next]);
 
   // The view's pixel size, for a viewBox of the same proportions.
   useEffect(() => {
@@ -113,24 +154,32 @@ const FolioGraph = (props: FolioGraphProps) => {
     return () => observer.disconnect();
   }, [ready]);
 
+  const local = props.local === true;
   const width = size.width || 800;
   const height = size.height || 600;
   const visible = (index: number) => showUnlinked || ready?.linked[index] === 1;
 
+  const insetTop = Math.min(props.insetTop ?? 0, height / 2);
   const fit = useMemo<FolioGraphView | undefined>(() => {
     if (!ready) return undefined;
     const bounds = folioGraphBounds(
       ready,
       (index) => showUnlinked || ready.linked[index] === 1,
     ) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-    const spanX = Math.max(bounds.maxX - bounds.minX, MIN_SPAN) + PAD * 2;
-    const spanY = Math.max(bounds.maxY - bounds.minY, MIN_SPAN) + PAD * 2;
+    const pad = local ? PAD / 2 : PAD;
+    const spanX = Math.max(bounds.maxX - bounds.minX, MIN_SPAN) + pad * 2;
+    const spanY = Math.max(bounds.maxY - bounds.minY, MIN_SPAN) + pad * 2;
+    const scale = Math.min(
+      MAX_FIT_SCALE,
+      width / spanX,
+      (height - insetTop) / spanY,
+    );
     return {
       cx: (bounds.minX + bounds.maxX) / 2,
-      cy: (bounds.minY + bounds.maxY) / 2,
-      scale: Math.min(width / spanX, height / spanY),
+      cy: (bounds.minY + bounds.maxY) / 2 - insetTop / 2 / scale,
+      scale,
     };
-  }, [ready, showUnlinked, width, height]);
+  }, [ready, showUnlinked, width, height, insetTop, local]);
 
   // The wheel zooms around the pointer. A native listener, because React's
   // wheel handler is passive and cannot keep the dialog from scrolling.
@@ -138,7 +187,7 @@ const FolioGraph = (props: FolioGraphProps) => {
   viewRef.current = view ?? fit;
   useEffect(() => {
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg || local) return;
     const onWheel = (event: WheelEvent) => {
       const current = viewRef.current;
       if (!current) return;
@@ -157,11 +206,13 @@ const FolioGraph = (props: FolioGraphProps) => {
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [ready]);
+  }, [ready, local]);
 
-  const current = props.currentFolioId
-    ? graph?.indexOf.get(props.currentFolioId)
-    : undefined;
+  const currentIndex =
+    props.currentFolioId && graph
+      ? graph.nodes.findIndex((node) => node.id === props.currentFolioId)
+      : -1;
+  const current = currentIndex < 0 ? undefined : currentIndex;
   const focus = dragging ? current : (hovered ?? current);
 
   const neighbours = useMemo(() => {
@@ -214,18 +265,17 @@ const FolioGraph = (props: FolioGraphProps) => {
           data-index={index}
           data-current={isCurrent ? "true" : undefined}
           transform={`translate(${ready.x[index]} ${ready.y[index]})`}
-          className="cursor-pointer"
+          className={cn(
+            "cursor-pointer transition-opacity",
+            focus !== undefined && !lit && "opacity-30",
+          )}
         >
           <title>{node.title}</title>
-          <circle
-            r={ready.radius[index] * dotScale}
-            className={
-              isCurrent
-                ? "fill-primary"
-                : lit
-                  ? "fill-primary/60"
-                  : "fill-muted-foreground/50"
-            }
+          <FolioGraphMark
+            shape={node.shape}
+            radius={ready.radius[index] * dotScale}
+            color={isCurrent ? undefined : folioGraphColor(node.group)}
+            current={isCurrent}
           />
         </g>,
       );
@@ -233,23 +283,23 @@ const FolioGraph = (props: FolioGraphProps) => {
     return nodes;
   }, [graph, ready, current, focus, neighbours, showUnlinked, dotScale]);
 
-  if (!graph || !project) {
+  if (!project || !next) {
     return <Skeleton className="h-full w-full" />;
   }
-  if (graph.nodes.length === 0) {
+  if (next.nodes.length === 0) {
     return (
       <p className="text-muted-foreground p-6 text-sm">
         {tr("folios.graph.empty")}
       </p>
     );
   }
-  if (!ready || !fit) {
+  if (!graph || !ready || !fit) {
     return (
       <div className="relative h-full w-full">
         <Skeleton className="h-full w-full" />
         <p className="text-muted-foreground absolute inset-0 flex items-center justify-center text-sm">
           {tr("folios.graph.layingOut", {
-            args: [String(graph.nodes.length)],
+            args: [String(next.nodes.length)],
           })}
         </p>
       </div>
@@ -266,6 +316,7 @@ const FolioGraph = (props: FolioGraphProps) => {
 
   const labels = placeLabels({
     graph,
+    local,
     layout: ready,
     visible,
     focus,
@@ -285,7 +336,6 @@ const FolioGraph = (props: FolioGraphProps) => {
         shortId: graph.nodes[index].shortId,
       },
     });
-    props.onOpened?.();
   };
 
   const nodeAt = (target: EventTarget | null) => {
@@ -422,13 +472,16 @@ const FolioGraph = (props: FolioGraphProps) => {
         ref={svgRef}
         data-testid="folio-graph"
         viewBox={viewBox}
-        className={`h-full w-full touch-none select-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+        className={cn(
+          "h-full w-full select-none",
+          !local && "touch-none",
+          !local && (dragging ? "cursor-grabbing" : "cursor-grab"),
+        )}
         role="application"
-        aria-label={tr("folios.graph.title")}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard pans and zooms it
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
+        aria-label={tr("folios.graph.open")}
+        tabIndex={local ? -1 : 0}
+        onKeyDown={local ? undefined : onKeyDown}
+        onPointerDown={local ? undefined : onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
@@ -445,17 +498,18 @@ const FolioGraph = (props: FolioGraphProps) => {
         <g className="pointer-events-none">
           {labels.map((label) => (
             <text
-              key={label.index}
+              key={label.key}
               x={label.x}
               y={label.y}
               textAnchor="middle"
-              fontSize={(label.strong ? LABEL_PX + 1 : LABEL_PX) * unit}
+              fontSize={label.size}
+              style={{ fill: label.color }}
               className={
                 label.strong
-                  ? "fill-foreground stroke-popover font-semibold"
-                  : "fill-muted-foreground stroke-popover"
+                  ? "fill-foreground stroke-background font-semibold"
+                  : "fill-muted-foreground stroke-background"
               }
-              // A halo in the dialog's colour, so a label stays readable
+              // A halo in the page's colour, so a label stays readable
               // over the lines it crosses.
               strokeWidth={3 * unit}
               paintOrder="stroke"
@@ -465,48 +519,50 @@ const FolioGraph = (props: FolioGraphProps) => {
           ))}
         </g>
       </svg>
-      <div className="chrome absolute top-2 right-2 flex items-center gap-0.5 rounded-md border p-0.5">
-        <FolioGraphTool
-          label={tr("folios.graph.zoomOut")}
-          onClick={() => zoomBy(1 / 1.4)}
-        >
-          <Minus className="size-3.5" />
-        </FolioGraphTool>
-        <FolioGraphTool
-          label={tr("folios.graph.zoomIn")}
-          onClick={() => zoomBy(1.4)}
-        >
-          <Plus className="size-3.5" />
-        </FolioGraphTool>
-        <FolioGraphTool
-          label={tr("folios.graph.fit")}
-          testId="folio-graph-fit"
-          onClick={() => setView(undefined)}
-        >
-          <Shrink className="size-3.5" />
-        </FolioGraphTool>
-        {unlinkedCount > 0 && (
+      {!local && (
+        <div className="chrome absolute right-2 bottom-2 flex items-center gap-0.5 rounded-md border p-0.5">
           <FolioGraphTool
-            label={
-              showUnlinked
-                ? tr("folios.graph.hideUnlinked")
-                : tr("folios.graph.showUnlinked")
-            }
-            testId="folio-graph-unlinked"
-            pressed={!showUnlinked}
-            onClick={() => {
-              setShowUnlinked(!showUnlinked);
-              setView(undefined);
-            }}
+            label={tr("folios.graph.zoomOut")}
+            onClick={() => zoomBy(1 / 1.4)}
           >
-            {showUnlinked ? (
-              <EyeOff className="size-3.5" />
-            ) : (
-              <Eye className="size-3.5" />
-            )}
+            <Minus className="size-3.5" />
           </FolioGraphTool>
-        )}
-      </div>
+          <FolioGraphTool
+            label={tr("folios.graph.zoomIn")}
+            onClick={() => zoomBy(1.4)}
+          >
+            <Plus className="size-3.5" />
+          </FolioGraphTool>
+          <FolioGraphTool
+            label={tr("folios.graph.fit")}
+            testId="folio-graph-fit"
+            onClick={() => setView(undefined)}
+          >
+            <Shrink className="size-3.5" />
+          </FolioGraphTool>
+          {unlinkedCount > 0 && (
+            <FolioGraphTool
+              label={
+                showUnlinked
+                  ? tr("folios.graph.hideUnlinked")
+                  : tr("folios.graph.showUnlinked")
+              }
+              testId="folio-graph-unlinked"
+              pressed={!showUnlinked}
+              onClick={() => {
+                setShowUnlinked(!showUnlinked);
+                setView(undefined);
+              }}
+            >
+              {showUnlinked ? (
+                <EyeOff className="size-3.5" />
+              ) : (
+                <Eye className="size-3.5" />
+              )}
+            </FolioGraphTool>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -523,8 +579,14 @@ const ALL_LABELS_UP_TO = 40;
  * The smallest extent the fitted view shows, in layout units, and the
  * margin around the graph.
  */
-const MIN_SPAN = 240;
+const MIN_SPAN = 90;
 const PAD = 40;
+
+/**
+ * The closest the fitted view gets: two folios are not spread across the
+ * whole page.
+ */
+const MAX_FIT_SCALE = 2.4;
 
 /**
  * A dot is drawn at most this many pixels per layout unit of its radius,
@@ -551,6 +613,7 @@ const DRAG_THRESHOLD = 4;
  */
 const LABEL_PX = 11;
 const LABEL_MAX_CHARS = 48;
+const LABEL_MAX_CHARS_LOCAL = 22;
 
 interface FolioGraphView {
   /**
@@ -582,9 +645,10 @@ const zoomAround = (
 };
 
 interface PlaceLabelsInput {
-  graph: ReturnType<typeof indexGraph>;
+  graph: FolioGraphModel;
   layout: FolioGraphLayout;
   visible: (index: number) => boolean;
+  local: boolean;
   focus?: number;
   current?: number;
   neighbours: Set<number>;
@@ -593,13 +657,25 @@ interface PlaceLabelsInput {
   dotScale: number;
 }
 
+interface FolioGraphLabel {
+  key: string;
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+  strong: boolean;
+  color?: string;
+  box: [number, number, number, number];
+}
+
 /**
  * The labels to draw, in layout units: the focused and the open folio's
  * always, then their neighbours' (best linked first) and, when the view
  * holds few enough folios, every other one in view, each skipped when it
- * would overlap a label already placed. A label sits above its dot.
+ * would overlap a label already placed. A view holding more names the
+ * directories instead, over the folios of each. A label sits under its dot.
  */
-const placeLabels = (input: PlaceLabelsInput) => {
+const placeLabels = (input: PlaceLabelsInput): FolioGraphLabel[] => {
   const { graph, layout, box, unit } = input;
   const inView: number[] = [];
   for (let i = 0; i < graph.nodes.length; i++) {
@@ -610,45 +686,18 @@ const placeLabels = (input: PlaceLabelsInput) => {
       inView.push(i);
     }
   }
-  const strong = new Set<number>();
-  if (input.current !== undefined) strong.add(input.current);
-  if (input.focus !== undefined) strong.add(input.focus);
-  const byDegree = (a: number, b: number) => graph.degree[b] - graph.degree[a];
-  const candidates = [
-    ...strong,
-    ...[...input.neighbours].filter((i) => !strong.has(i)).sort(byDegree),
-    ...(inView.length <= ALL_LABELS_UP_TO
-      ? inView
-          .filter((i) => !strong.has(i) && !input.neighbours.has(i))
-          .sort(byDegree)
-      : []),
-  ];
-  const placed: Array<{
-    index: number;
-    x: number;
-    y: number;
-    text: string;
-    strong: boolean;
-    box: [number, number, number, number];
-  }> = [];
-  for (const index of candidates) {
-    if (!input.visible(index)) continue;
-    const isStrong = strong.has(index);
-    const title = graph.nodes[index].title;
-    const text =
-      isStrong || title.length <= LABEL_MAX_CHARS
-        ? title
-        : `${title.slice(0, LABEL_MAX_CHARS - 1)}…`;
-    const px = (isStrong ? LABEL_PX + 1 : LABEL_PX) * unit;
-    const halfWidth = (text.length * px * 0.56) / 2;
-    const x = layout.x[index];
-    const y =
-      layout.y[index] - layout.radius[index] * input.dotScale - 4 * unit;
-    const rect: [number, number, number, number] = [
-      x - halfWidth,
-      y - px,
-      x + halfWidth,
-      y + px * 0.25,
+  const placed: FolioGraphLabel[] = [];
+  const place = (
+    label: Omit<FolioGraphLabel, "box" | "size">,
+    always = false,
+  ) => {
+    const size = (label.strong ? LABEL_PX + 1 : LABEL_PX) * unit;
+    const halfWidth = (label.text.length * size * 0.56) / 2;
+    const rect: FolioGraphLabel["box"] = [
+      label.x - halfWidth,
+      label.y - size,
+      label.x + halfWidth,
+      label.y + size * 0.25,
     ];
     const collides = placed.some(
       (other) =>
@@ -657,30 +706,71 @@ const placeLabels = (input: PlaceLabelsInput) => {
         rect[1] < other.box[3] &&
         rect[3] > other.box[1],
     );
-    // The focused folio's label is always drawn; any other one only where
-    // it has room.
-    if (collides && !isStrong) continue;
-    placed.push({ index, x, y, text, strong: isStrong, box: rect });
+    if (!collides || always) placed.push({ ...label, size, box: rect });
+  };
+  const strong = new Set<number>();
+  if (input.current !== undefined) strong.add(input.current);
+  if (input.focus !== undefined) strong.add(input.focus);
+  const placeFolio = (index: number) => {
+    if (!input.visible(index)) return;
+    const isStrong = strong.has(index);
+    const title = graph.nodes[index].title;
+    const max = input.local ? LABEL_MAX_CHARS_LOCAL : LABEL_MAX_CHARS;
+    // The focused folio's label is always drawn, whole; any other one only
+    // where it has room.
+    const text =
+      (isStrong && !input.local) || title.length <= max
+        ? title
+        : `${title.slice(0, max - 1)}…`;
+    place(
+      {
+        key: graph.nodes[index].id,
+        x: layout.x[index],
+        y:
+          layout.y[index] +
+          layout.radius[index] * input.dotScale +
+          (LABEL_PX + 3) * unit,
+        text,
+        strong: isStrong,
+      },
+      isStrong,
+    );
+  };
+  const byDegree = (a: number, b: number) => graph.degree[b] - graph.degree[a];
+  const others = (list: number[]) =>
+    list.filter((i) => !strong.has(i)).sort(byDegree);
+
+  for (const index of strong) placeFolio(index);
+  for (const index of others([...input.neighbours])) placeFolio(index);
+  if (inView.length <= ALL_LABELS_UP_TO) {
+    for (const index of others(inView)) placeFolio(index);
+    return placed;
+  }
+  const tops = new Map<number, { x: number; y: number; count: number }>();
+  for (const index of inView) {
+    const { group } = graph.nodes[index];
+    if (group < 0) continue;
+    const y = layout.y[index] - layout.radius[index] * input.dotScale;
+    const top = tops.get(group);
+    if (!top) tops.set(group, { x: layout.x[index], y, count: 1 });
+    else {
+      top.count++;
+      if (y < top.y) Object.assign(top, { x: layout.x[index], y });
+    }
+  }
+  for (const [group, top] of [...tops].sort(
+    (a, b) => b[1].count - a[1].count,
+  )) {
+    place({
+      key: `directory-${group}`,
+      x: top.x,
+      y: top.y - 6 * unit,
+      text: graph.groups[group],
+      strong: true,
+      color: folioGraphColor(group),
+    });
   }
   return placed;
-};
-
-/**
- * Folio ids to indexes, the edges as index pairs, and each node's degree.
- */
-const indexGraph = (data: FolioGraphData) => {
-  const indexOf = new Map(data.nodes.map((node, index) => [node.id, index]));
-  const edges: Array<[number, number]> = [];
-  const degree: number[] = Array.from({ length: data.nodes.length }, () => 0);
-  for (const edge of data.edges) {
-    const a = indexOf.get(edge.from);
-    const b = indexOf.get(edge.to);
-    if (a === undefined || b === undefined) continue;
-    edges.push([a, b]);
-    degree[a]++;
-    degree[b]++;
-  }
-  return { nodes: data.nodes, indexOf, edges, degree };
 };
 
 export default FolioGraph;

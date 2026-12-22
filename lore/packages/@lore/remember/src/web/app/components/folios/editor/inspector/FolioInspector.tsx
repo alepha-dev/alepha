@@ -174,6 +174,7 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
         <div className={tab === "links" ? undefined : "hidden"}>
           <FolioLinksTab
             folio={props.folio}
+            active={tab === "links"}
             protectedFolio={props.protectedFolio}
             onAttachmentRenamed={props.onAttachmentRenamed}
           />
