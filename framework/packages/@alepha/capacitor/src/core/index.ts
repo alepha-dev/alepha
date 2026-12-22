@@ -168,7 +168,7 @@ declare module "alepha" {
  *   handlers, then the router's history, then exit;
  * - natively, {@link NativeChrome}: `data-native` on `<html>`, the splash
  *   hidden on the first settled screen ({@link SplashScreenProvider}), the
- *   status bar following the theme;
+ *   status bar following the theme and the page's colour;
  * - natively, {@link NativeAuthTransport}: `ReactAuth` signs in against the
  *   API with a password and keeps the session in secure storage
  *   ({@link TokenStorageProvider}) as a Bearer token. Register this module

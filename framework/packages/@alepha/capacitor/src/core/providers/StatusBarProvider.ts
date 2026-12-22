@@ -10,6 +10,14 @@
 export class StatusBarProvider {
   public async setStyle(_style: "light" | "dark" | "default") {}
 
+  /**
+   * Paints what shows behind the bars, in `#rrggbb`. Only an Android WebView
+   * older than 140 needs it: it keeps the page between the bars, where a newer
+   * one, and iOS, draw the page under them. {@link setStyle} undoes it, so the
+   * colour comes second.
+   */
+  public async setColor(_color: string) {}
+
   public async show() {}
 
   public async hide() {}

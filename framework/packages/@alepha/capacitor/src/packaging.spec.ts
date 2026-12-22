@@ -77,6 +77,20 @@ describe("@alepha/capacitor packaging", () => {
     }
   });
 
+  it("ships the Android plugin the capacitor field names", ({ expect }) => {
+    // `cap sync` links a dependency that has this field, from its folder: a
+    // file missing from the published package breaks the app's Gradle build.
+    expect(pkg.capacitor).toEqual({ android: { src: "android" } });
+    for (const path of pkg.files.filter((it: string) =>
+      it.startsWith("android/"),
+    )) {
+      expect(existsSync(join(root, path)), path).toBe(true);
+    }
+    expect(pkg.files).toEqual(
+      expect.arrayContaining(["android/src/main", "android/build.gradle"]),
+    );
+  });
+
   it("keeps core's graph free of the cli and of Node", async ({ expect }) => {
     // core runs in a WebView. One import of the cli would pull the build
     // pipeline, the shell and the file system into the app's bundle.

@@ -19,7 +19,8 @@ import { StatusBarProvider } from "../providers/StatusBarProvider.ts";
  * - the status bar follows the theme: `class="dark"` on `<html>` (what
  *   `alepha/react/ui`'s `ColorScheme` toggles) asks for light content, and
  *   so does a page that paints itself dark through its own CSS, which says
- *   so with `color-scheme: dark` on `<html>`.
+ *   so with `color-scheme: dark` on `<html>`. On an Android WebView that keeps
+ *   the page between the bars, they take the page's background colour.
  *
  * Registered by `AlephaCapacitor` inside the native shell only.
  */
@@ -29,6 +30,12 @@ export class NativeChrome {
   protected readonly splash = $inject(SplashScreenProvider);
   protected readonly statusBar = $inject(StatusBarProvider);
   protected observer?: MutationObserver;
+
+  /**
+   * The last call to the bars: each one waits for it, or a colour sent while a
+   * style is on its way would be overwritten by the one before.
+   */
+  protected bars: Promise<void> = Promise.resolve();
 
   protected readonly onConfigure = $hook({
     on: "configure",
@@ -93,18 +100,17 @@ export class NativeChrome {
       return;
     }
     const root = document.documentElement;
-    let current: "light" | "dark" | undefined;
+    let style: "light" | "dark" | undefined;
+    let color: string | undefined;
     const apply = () => {
-      const style = this.isDark(root) ? "dark" : "light";
-      if (style === current) {
-        return;
+      const previous = { style, color };
+      style = this.isDark(root) ? "dark" : "light";
+      color = this.pageColor() ?? color;
+      if (style !== previous.style) {
+        this.applyBars(style, color);
+      } else if (color !== previous.color) {
+        this.applyBars(undefined, color);
       }
-      current = style;
-      this.statusBar
-        .setStyle(style)
-        .catch((error) =>
-          this.log.warn("Could not set the status bar style", error),
-        );
     };
     apply();
     this.observer = new MutationObserver(apply);
@@ -112,6 +118,85 @@ export class NativeChrome {
       attributes: true,
       attributeFilter: ["class", "style"],
     });
+  }
+
+  /**
+   * The style, then the colour: Android repaints the bars from the phone's
+   * theme each time a style is set.
+   */
+  protected applyBars(
+    style: "light" | "dark" | undefined,
+    color: string | undefined,
+  ): void {
+    if (style) {
+      this.bars = this.bars
+        .then(() => this.statusBar.setStyle(style))
+        .catch((error) =>
+          this.log.warn("Could not set the status bar style", error),
+        );
+    }
+    if (color) {
+      this.bars = this.bars
+        .then(() => this.statusBar.setColor(color))
+        .catch((error) =>
+          this.log.warn("Could not set the status bar color", error),
+        );
+    }
+  }
+
+  /**
+   * What the page is painted on, front to back: the first of these with an
+   * opaque background gives the bars their colour. A method so an app that
+   * covers its page can put the cover first.
+   */
+  protected surfaces(): Array<Element | null> {
+    return [
+      document.getElementById("root"),
+      document.body,
+      document.documentElement,
+    ];
+  }
+
+  /**
+   * The page's background colour in `#rrggbb`, on Android only: nowhere else
+   * does the page stop at the bars.
+   */
+  protected pageColor(): string | undefined {
+    if (this.platform() !== "android") {
+      return undefined;
+    }
+    for (const surface of this.surfaces()) {
+      const color =
+        surface && this.toHex(getComputedStyle(surface).backgroundColor);
+      if (color) {
+        return color;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * `#rrggbb`, which is all Android reads: a theme's colour is often an
+   * `oklch()`, so the browser draws it and says what it drew. Undefined when
+   * it lets something through.
+   */
+  protected toHex(color: string): string | undefined {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      return undefined;
+    }
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+    if (alpha !== 255) {
+      return undefined;
+    }
+    return `#${[red, green, blue]
+      .map((channel) => channel.toString(16).padStart(2, "0"))
+      .join("")}`;
   }
 
   /**

@@ -27,7 +27,7 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
   handlers, then the router's history, then exit;
 - natively, `NativeChrome`: `data-native` on `<html>`, the splash
   hidden on the first settled screen (`SplashScreenProvider`), the
-  status bar following the theme;
+  status bar following the theme and the page's colour;
 - natively, `NativeAuthTransport`: `ReactAuth` signs in against the
   API with a password and keeps the session in secure storage
   (`TokenStorageProvider`) as a Bearer token. Register this module

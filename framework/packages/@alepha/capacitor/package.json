@@ -20,7 +20,9 @@
   "files": [
     "dist",
     "src",
-    "docs"
+    "docs",
+    "android/src/main",
+    "android/build.gradle"
   ],
   "type": "module",
   "main": "./src/core/index.ts",
@@ -186,6 +188,11 @@
   },
   "engines": {
     "node": ">=26.0.0"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
   },
   "llms": "https://alepha.dev/llms.txt",
   "llmsLocal": "./docs"

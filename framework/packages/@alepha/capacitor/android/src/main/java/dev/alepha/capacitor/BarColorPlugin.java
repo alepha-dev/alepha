@@ -1,4 +1,4 @@
-package app.alepha.lore;
+package dev.alepha.capacitor;
 
 import android.content.res.Configuration;
 import android.view.View;
@@ -9,11 +9,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.util.WebColor;
 
 /**
- * Paints what shows behind the system bars in the page's colour (#Q6072).
+ * Paints what shows behind the system bars in the page's colour.
  *
  * On a WebView older than 140, Capacitor's SystemBars keeps the page between
  * the bars and paints the rest with the theme's `windowBackground`, again on
- * every style and configuration change. `NativeBars` (web) says the colour.
+ * every style and configuration change. `NativeChrome` (web) says the colour.
  */
 @CapacitorPlugin(name = "BarColor")
 public class BarColorPlugin extends Plugin {

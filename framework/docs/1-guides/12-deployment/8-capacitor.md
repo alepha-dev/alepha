@@ -273,7 +273,10 @@ They resolve to `var(--safe-area-inset-top, env(safe-area-inset-top, 0px))`: Cap
 and iOS uses `env()`. Both are 0 in a browser, so the same markup serves the website.
 
 **Status bar.** It follows the theme: `class="dark"` on `<html>` (what `ColorScheme` from
-`alepha/react/ui` toggles) asks for light content.
+`alepha/react/ui` toggles) asks for light content. On an Android phone whose WebView is older than
+140, the page stops at the system bars instead of running under them: the bars then take the
+background colour of `#root`, or of `<body>`. The package ships the small Android plugin that paints
+them, which `alepha capacitor sync` links. A shell built before it needs a new build.
 
 **Back button.** Android's back button runs a chain: handlers registered on `BackButtonProvider`,
 the last registered first, until one returns `true`; then the router's history when `canGoBack`;

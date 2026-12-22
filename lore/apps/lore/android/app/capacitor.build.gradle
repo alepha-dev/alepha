@@ -8,6 +8,7 @@ android {
 }
 
 dependencies {
+    implementation project(':alepha-capacitor')
     implementation project(':aparajita-capacitor-secure-storage')
     implementation project(':capacitor-firebase-messaging')
     implementation project(':capacitor-app')

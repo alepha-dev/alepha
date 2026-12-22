@@ -1,11 +1,11 @@
 import "./native.css";
-import { AlephaCapacitor } from "@alepha/capacitor";
+import { AlephaCapacitor, NativeChrome } from "@alepha/capacitor";
 import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
 import { ReactBootHealth } from "alepha/react/router";
 
 import { PhoneTouch } from "../web/phone/PhoneTouch.ts";
-import { NativeBars } from "./NativeBars.ts";
+import { LoreNativeChrome } from "./LoreNativeChrome.ts";
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
 import NativeOffline from "./NativeOffline.tsx";
@@ -28,6 +28,7 @@ import { NativeTouch } from "./NativeTouch.ts";
 export const LoreNative = $module({
   name: "lore.native",
   register(alepha) {
+    alepha.with({ provide: NativeChrome, use: LoreNativeChrome });
     alepha.with(AlephaCapacitor);
     // The opening covers the rest of the boot.
     alepha.inject(NativeStage).launch();
@@ -36,7 +37,6 @@ export const LoreNative = $module({
     alepha.with({ provide: PhoneTouch, use: NativeTouch });
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);
-    alepha.inject(NativeBars);
     alepha.inject(NativeKeyboard);
     alepha.inject(NativeShell);
     alepha.inject(NativePush);

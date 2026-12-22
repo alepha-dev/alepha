@@ -36,6 +36,14 @@ class AndroidChrome extends NativeChrome {
   protected override platform(): string {
     return "android";
   }
+
+  /**
+   * jsdom has no canvas: a colour stays as the page wrote it, and a
+   * transparent one is none.
+   */
+  protected override toHex(color: string): string | undefined {
+    return color === "rgba(0, 0, 0, 0)" ? undefined : color;
+  }
 }
 
 const boot = async () => {
@@ -126,6 +134,67 @@ describe("native chrome", () => {
     document.documentElement.classList.remove("dark");
     await act(async () => {});
     expect(statusBar.style).toBe("light");
+    await alepha.stop();
+  });
+
+  it("gives the bars the page's colour, again after each style", async ({
+    expect,
+  }) => {
+    const root = document.getElementById("root")!;
+    document.body.style.backgroundColor = "rgb(1, 1, 1)";
+    try {
+      // `#root` is transparent: the body behind it is what shows.
+      const { alepha, statusBar } = await boot();
+      expect(statusBar.color).toBe("rgb(1, 1, 1)");
+
+      root.style.backgroundColor = "rgb(2, 2, 2)";
+      document.documentElement.classList.add("dark");
+      await act(async () => {});
+      expect(statusBar).toMatchObject({ style: "dark", color: "rgb(2, 2, 2)" });
+
+      // Same colour, other style: Android dropped it with the style.
+      document.documentElement.classList.remove("dark");
+      await act(async () => {});
+      expect(statusBar).toMatchObject({
+        style: "light",
+        color: "rgb(2, 2, 2)",
+      });
+
+      // Same style, other colour.
+      root.style.backgroundColor = "rgb(3, 3, 3)";
+      document.documentElement.classList.add("theme-warm");
+      await act(async () => {});
+      expect(statusBar.color).toBe("rgb(3, 3, 3)");
+      await alepha.stop();
+    } finally {
+      document.body.style.removeProperty("background-color");
+    }
+  });
+
+  it("keeps the last colour when the page changes it while a style is on its way", async ({
+    expect,
+  }) => {
+    const root = document.getElementById("root")!;
+    const { alepha, statusBar } = await boot();
+    const setStyle = statusBar.setStyle.bind(statusBar);
+    let answer = () => {};
+    statusBar.setStyle = async (style) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await setStyle(style);
+    };
+
+    root.style.backgroundColor = "rgb(1, 1, 1)";
+    document.documentElement.classList.add("dark");
+    await act(async () => {});
+    root.style.backgroundColor = "rgb(2, 2, 2)";
+    document.documentElement.classList.add("theme-warm");
+    await act(async () => {});
+    answer();
+    await act(async () => {});
+
+    expect(statusBar).toMatchObject({ style: "dark", color: "rgb(2, 2, 2)" });
     await alepha.stop();
   });
 
