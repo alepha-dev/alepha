@@ -14,6 +14,16 @@ export const projectCreateOpenAtom = $atom({
   name: "lor.project.create.open",
   schema: z.object({
     key: z.text().optional(),
+    /**
+     * What the form starts with, when a page asks for one about something it
+     * shows (#E257): selected lines of code, say. Dropped with the dialog.
+     */
+    draft: z
+      .object({
+        title: z.string().optional(),
+        description: z.string().optional(),
+      })
+      .optional(),
   }),
   default: {},
 });

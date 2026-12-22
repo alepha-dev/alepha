@@ -33,6 +33,7 @@ const QuestCreateMenuSheet = (props: QuestCreateMenuSheetProps) => {
         </SheetHeader>
         <QuestCreate
           project={props.project}
+          quest={props.draft}
           onSubmit={() => props.onOpenChange(false)}
           onCreated={
             onKanban

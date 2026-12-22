@@ -502,6 +502,10 @@ export interface ProjectCreateDialogProps {
   project: ShellProject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * What the form starts with (`projectCreateOpenAtom.draft`).
+   */
+  draft?: { title?: string; description?: string };
 }
 
 /**

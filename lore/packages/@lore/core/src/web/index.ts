@@ -193,6 +193,7 @@ export { default as MachineModuleBadge } from "./app/components/machine/MachineM
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
 export { projectCreateMenuAtom } from "./app/atoms/projectCreateMenuAtom.ts";
+export { projectCreateOpenAtom } from "./app/atoms/projectCreateOpenAtom.ts";
 export {
   type SignedOutScreenProps,
   SignedOutScreenSlot,

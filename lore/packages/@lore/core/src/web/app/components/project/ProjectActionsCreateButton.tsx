@@ -164,6 +164,7 @@ const ProjectActionsCreateButton = () => {
               key={item.key}
               project={project}
               open={openKey === item.key}
+              draft={openKey === item.key ? createOpen.draft : undefined}
               onOpenChange={(open) => setOpenKey(open ? item.key : undefined)}
             />
           ),

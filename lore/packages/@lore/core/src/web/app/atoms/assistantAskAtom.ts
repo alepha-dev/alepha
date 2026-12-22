@@ -18,6 +18,17 @@ export const assistantAskAtom = $atom({
         message: z.string(),
       })
       .optional(),
+    /**
+     * A passage a page hands over for the reader's own next message (#E257):
+     * the panel opens on Lore with it quoted in the composer, and sends
+     * nothing.
+     */
+    quote: z
+      .object({
+        id: z.string(),
+        text: z.string(),
+      })
+      .optional(),
   }),
   default: { available: false },
 });

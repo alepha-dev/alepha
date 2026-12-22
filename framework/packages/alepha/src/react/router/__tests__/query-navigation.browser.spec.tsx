@@ -48,6 +48,41 @@ describe("query-only navigation", () => {
     expect(seen).toEqual(["foo", "bar"]);
   });
 
+  it("reads a boolean and a number back from the address", async () => {
+    window.history.replaceState({}, "", "/?blame=true&page=3");
+    class App {
+      home = $page({
+        path: "/",
+        component: () => <div>Home</div>,
+      });
+    }
+
+    const alepha = Alepha.create().with(AlephaReact).with(App);
+    await alepha.start();
+
+    const { result } = renderHook(
+      () =>
+        useQueryParams(
+          z.object({
+            blame: z.boolean().optional(),
+            page: z.integer().optional(),
+          }),
+          { format: "querystring" },
+        ),
+      {
+        wrapper: ({ children }) => (
+          <AlephaContext.Provider value={alepha}>
+            {children}
+          </AlephaContext.Provider>
+        ),
+      },
+    );
+
+    await waitFor(() =>
+      expect(result.current[0]).toEqual({ blame: true, page: 3 }),
+    );
+  });
+
   it("setQueryParams keeps router.query in sync", async () => {
     class App {
       home = $page({

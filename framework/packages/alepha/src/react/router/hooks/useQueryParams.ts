@@ -1,4 +1,4 @@
-import { type Alepha, type Infer, type ZObject, z } from "alepha";
+import { type Alepha, coerceScalar, type Infer, type ZObject, z } from "alepha";
 import { useAlepha } from "alepha/react";
 import { useState } from "react";
 
@@ -149,8 +149,8 @@ const decodeBase64 = <T extends ZObject>(
 
 /**
  * querystring read: each schema field is its own URL param. Mirrors the
- * server's per-key query decode: `codec.decode(propertySchema, rawString)`
- * coerces the raw string into the declared type (number, boolean, …).
+ * server's per-key query decode: the raw string is coerced into the declared
+ * type (number, boolean, …), then decoded.
  */
 const decodeQueryString = <T extends ZObject>(
   alepha: Alepha,
@@ -162,7 +162,8 @@ const decodeQueryString = <T extends ZObject>(
     for (const name of Object.keys(z.schema.shape(schema))) {
       const raw = query[name];
       if (raw != null && raw !== "") {
-        out[name] = alepha.codec.decode(z.schema.shape(schema)[name], raw);
+        const field = z.schema.shape(schema)[name];
+        out[name] = alepha.codec.decode(field, coerceScalar(field, raw));
       }
     }
     return out as Partial<Infer<T>>;

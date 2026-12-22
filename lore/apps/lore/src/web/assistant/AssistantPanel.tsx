@@ -412,6 +412,22 @@ const AssistantPanel = () => {
     void chat.start(request.message);
   }, [request?.id, available, effectiveAgentId]);
 
+  // A passage a page quotes (#E257): the panel opens on Lore with it in the
+  // composer, for the reader's own question. Nothing is sent.
+  const asked = ask.quote;
+  const [quotedId, setQuotedId] = useState<string | undefined>();
+  if (asked && available && asked.id !== quotedId) {
+    setQuotedId(asked.id);
+    setQuote(asked.text);
+  }
+  useEffect(() => {
+    if (!asked || !available) return;
+    select(undefined);
+    if (!onAgentsRoute) setOpen(true);
+    const { quote: _taken, ...rest } = alepha.store.get(assistantAskAtom);
+    alepha.store.set(assistantAskAtom, rest);
+  }, [asked?.id, available]);
+
   // A conversation belongs to its project (#Q4884): switching projects closes
   // the panel (even across Home where projectId is temporarily undefined).
   const lastProject = useRef(projectId);
