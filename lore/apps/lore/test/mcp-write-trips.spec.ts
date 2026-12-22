@@ -134,8 +134,8 @@ const setup = async () => {
     pinned: true,
   });
 
-  // Keep the synthetic D1 wait above CPU scheduling noise from concurrent suites.
-  // Exact trip-count assertions remain unchanged.
+  // Every statement now costs a trip. Longer than the read specs' 30 ms, for
+  // the work off the event loop between two statements.
   trips.delayMs = 90;
 
   const measure = async (name: string, params: Record<string, unknown>) => {
@@ -177,7 +177,10 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     });
     // It was ten, six after #Q2637, eight since #Q5473: `ResourceLinkService.syncLinks`
     // wraps its delete-then-insert in a transaction after token resolution.
-    expect(edited.trips, JSON.stringify(edited.chain)).toBe(8);
+    // Seven since #Q6002: the counter lets a trip's statements go together,
+    // so the audit's write no longer starts late enough to queue behind that
+    // transaction (SQLite's one writer, which D1's wire does not have).
+    expect(edited.trips, JSON.stringify(edited.chain)).toBe(7);
 
     await ctx.alepha.stop();
   }, 60_000);
@@ -222,7 +225,8 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // delete-then-insert in a transaction after token resolution.
     // Seventeen since #Q5804: the completion records `quest.status_changed`
     // too, its row and whether anyone is subscribed or a wake listens.
-    expect(completed.trips).toBe(17);
+    // Sixteen since #Q6002, for the reason above.
+    expect(completed.trips, JSON.stringify(completed.chain)).toBe(16);
     expect(
       completed.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);
@@ -249,7 +253,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
       summary: "s",
     });
     // It was twelve: no revision is read before the first one is written.
-    expect(created.trips).toBe(7);
+    // Seven, then six since #Q6002: the requirements' read is counted beside
+    // the links' write, which it never waited for.
+    expect(created.trips, JSON.stringify(created.chain)).toBe(6);
     expect(created.chain.flat()).not.toContain("folio_revisions");
 
     const updated = await ctx.measure("folio_update", {
@@ -259,8 +265,8 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     });
     // It was fifteen, eight after #Q2637, ten since #Q5473:
     // `ResourceLinkService.syncLinks` wraps its delete-then-insert in a
-    // transaction after token resolution.
-    expect(updated.trips).toBe(10);
+    // transaction after token resolution. Nine since #Q6002, as above.
+    expect(updated.trips, JSON.stringify(updated.chain)).toBe(9);
     expect(updated.result.content).toBe("changed [[#Q2]]");
 
     const history = await ctx.measure("folio_history", {

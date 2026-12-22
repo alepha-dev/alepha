@@ -29,8 +29,8 @@ import { ManualCronProvider } from "./fixtures/ManualCronProvider.ts";
  * statement the tool awaits before issuing the next costs a trip there: up
  * to ~90 ms from the US colos Claude's connector enters through (#F1362).
  * Statements issued together cost one. So the number that matters is the
- * longest chain, which `TripCounter` measures by holding every statement
- * for a fixed delay; `ReadCounter` counts statements, which is a different
+ * longest chain, which `TripCounter` measures by letting the statements go
+ * one trip at a time; `ReadCounter` counts statements, which is a different
  * question.
  *
  * A scenario: `project_context` and `folio_get` span Work and Knowledge.

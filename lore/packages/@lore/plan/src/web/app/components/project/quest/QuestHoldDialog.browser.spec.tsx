@@ -5,7 +5,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, beforeAll, describe, it } from "vitest";
 
 import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestHoldDialog from "./QuestHoldDialog.tsx";
@@ -18,6 +18,13 @@ import QuestHoldDialog from "./QuestHoldDialog.tsx";
  */
 describe("QuestHoldDialog", () => {
   let alepha: Alepha | undefined;
+
+  // The date control's calendar is a lazy chunk of `@alepha/ui`. Loaded before
+  // any test, it takes the time it takes on a loaded machine, and opening the
+  // calendar only waits for a render (#Q6002).
+  beforeAll(async () => {
+    await import("@alepha/ui/calendar");
+  }, 120_000);
 
   afterEach(async () => {
     await alepha?.stop();
@@ -51,13 +58,12 @@ describe("QuestHoldDialog", () => {
     return sent;
   };
 
-  // The calendar is a lazy chunk: the first test to open it waits for it.
   const openCalendar = async () => {
     fireEvent.click(await screen.findByTestId("quest-hold-until"));
     await waitFor(
       () => {
         if (!document.querySelector('[role="gridcell"]')) {
-          throw new Error("calendar not loaded yet");
+          throw new Error("calendar not drawn yet");
         }
       },
       { timeout: 10_000 },

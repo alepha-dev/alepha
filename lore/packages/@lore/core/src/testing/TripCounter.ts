@@ -13,13 +13,16 @@ import { CronProvider } from "alepha/scheduler";
  *
  * ## How
  *
- * Every statement is held for `delayMs` in its `:before` event, the way D1
- * holds it on the wire. A statement that started most of `delayMs` after
- * another one started cannot have been issued alongside it: it was waiting on
- * it, or on something after it. So each statement's depth is one more than
- * the deepest statement that started that long before it, and the
- * call's trip count is the deepest depth. Statements issued together start
- * within the same few milliseconds of CPU and share a depth.
+ * Statements are held in their `:before` event and let go together, one batch
+ * at a time. A batch leaves once `delayMs` has passed AND the call has nothing
+ * left to run without it: the event loop turned {@link QUIET_TURNS} times with
+ * no new statement. So a statement of the next batch was waiting on this one,
+ * and the trip count is the number of batches.
+ *
+ * ⚠️ The time between two starts decides nothing (#Q6002): a loaded machine
+ * that pauses between two statements issued together counted them as two
+ * trips. `delayMs` still has to outlast work off the event loop, a query of a
+ * database server included.
  *
  * The relational executor announces one `repository:read:before` per table
  * of a single query, sequentially and with the same `query` object; those
@@ -39,20 +42,27 @@ import { CronProvider } from "alepha/scheduler";
  */
 export class TripCounter {
   /**
-   * How long each statement is held. Larger than the CPU a tool spends
-   * between issuing two parallel statements, smaller than a spec's patience.
+   * How many turns of the event loop with no new statement say that the call
+   * is waiting on the batch held.
+   */
+  protected static readonly QUIET_TURNS = 20;
+
+  /**
+   * The least time a batch is held, for what a call does between two parallel
+   * statements that is not CPU: a timer, a file, a hash. 0 holds nothing and
+   * counts nothing, for a spec's setup.
    */
   public delayMs = 30;
 
-  protected starts: Array<{ at: number; depth: number; table: string }> = [];
+  protected batches: Array<TripBatch> = [];
   protected seen = new WeakSet<object>();
 
   public get trips(): number {
-    return this.starts.reduce((max, s) => Math.max(max, s.depth), 0);
+    return this.batches.length;
   }
 
   public get statements(): number {
-    return this.starts.length;
+    return this.batches.reduce((sum, batch) => sum + batch.tables.length, 0);
   }
 
   /**
@@ -60,17 +70,12 @@ export class TripCounter {
    * when a count goes up.
    */
   public get chain(): string[][] {
-    const out: string[][] = [];
-    for (const s of this.starts) {
-      if (!out[s.depth - 1]) out[s.depth - 1] = [];
-      out[s.depth - 1].push(s.table);
-    }
-    return out;
+    return this.batches.map((batch) => [...batch.tables]);
   }
 
   public reset(): void {
     this.stopCrons();
-    this.starts = [];
+    this.batches = [];
     this.seen = new WeakSet();
   }
 
@@ -107,22 +112,44 @@ export class TripCounter {
   });
 
   protected async hold(table: string, query: unknown): Promise<void> {
+    if (this.delayMs === 0) return;
     if (query && typeof query === "object") {
       if (this.seen.has(query)) return;
       this.seen.add(query);
     }
-    // Real time, on purpose: the measurement is of real waiting, and a spec
-    // that pauses `DateTimeProvider` must not freeze it.
-    const at = performance.now();
-    // Two thirds of the hold, not all of it: a timer may fire a fraction of
-    // a millisecond before `performance.now()` says it is due, and a
-    // statement issued alongside another starts well inside a third of it.
-    const after = (this.delayMs * 2) / 3;
-    let depth = 1;
-    for (const s of this.starts) {
-      if (s.at + after <= at) depth = Math.max(depth, s.depth + 1);
+    let batch = this.batches.at(-1);
+    if (!batch || batch.left) {
+      batch = { tables: [], left: false, gone: Promise.resolve() };
+      batch.gone = this.release(batch);
+      this.batches.push(batch);
     }
-    this.starts.push({ at, depth, table });
-    await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    batch.tables.push(table);
+    await batch.gone;
   }
+
+  /**
+   * Resolves when the batch may leave, and closes it to later statements.
+   */
+  protected async release(batch: TripBatch): Promise<void> {
+    // Real time, on purpose: a spec that pauses `DateTimeProvider` must not
+    // freeze it.
+    await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    let held = batch.tables.length;
+    for (let quiet = 0; quiet < TripCounter.QUIET_TURNS; quiet++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (batch.tables.length === held) continue;
+      held = batch.tables.length;
+      quiet = -1;
+    }
+    batch.left = true;
+  }
+}
+
+/**
+ * The statements of one trip.
+ */
+interface TripBatch {
+  tables: string[];
+  left: boolean;
+  gone: Promise<void>;
 }

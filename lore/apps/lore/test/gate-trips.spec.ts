@@ -82,7 +82,7 @@ const setup = async () => {
   const p = { params: { projectId: project.id } };
 
   // Every statement now costs a trip. Longer than the MCP trip specs' 30 ms,
-  // so a loaded machine cannot split one trip in two.
+  // for the work off the event loop between two statements.
   trips.delayMs = 100;
 
   const measure = async (fn: () => Promise<unknown>) => {
