@@ -107,6 +107,9 @@ export default defineConfig({
       // other app has a reason to claim it.
       scheme: "app.alepha.lore",
       apiUrl: process.env.LORE_MOBILE_API_URL ?? "https://lore.alepha.app",
+      // The Apple team that signs a build for a phone. Not a secret: every
+      // signed app carries it.
+      iosTeamId: process.env.LORE_MOBILE_IOS_TEAM_ID ?? "F67BQVPDUY",
       icon: {
         source: "resources/icon-1024.png",
         background: "#0A0E16",

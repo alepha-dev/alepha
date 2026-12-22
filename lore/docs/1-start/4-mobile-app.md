@@ -62,6 +62,9 @@ yarn alepha capacitor open ios
 yarn alepha capacitor open android
 ```
 
+To run it on an iPhone, set `LORE_MOBILE_IOS_TEAM_ID` to your own Apple
+developer team too, and use an app identifier of your own.
+
 An instance answers the app from the release this page came with: there is
 nothing to turn on. It must be served over **https**, with a certificate the
 phone trusts.
