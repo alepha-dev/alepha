@@ -24,14 +24,14 @@ const args = z
   .array(z.text({ maxLength: 200 }))
   .max(4)
   .describe(
-    "The prompt's args, each `name:type` or `name:type:status|status` (the statuses it accepts). Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, choice, room. A `choice` lists its options instead, `name:choice:a|b` (at least two slugs), read as `{{name.value}}`; a triggered run takes the first. A `room` arg posts a succeeded run's reply into that room (or `personal` for the starter's personal room). Custom prompts only.",
+    "The prompt's args, each `name:type` or `name:type:status|status` (the statuses it accepts). Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A `choice` lists its options instead, `name:choice:a|b` (at least two slugs), read as `{{name.value}}`; a triggered run takes the first. A `room` arg posts a succeeded run's reply into that room (or `personal` for the starter's personal room). Custom prompts only.",
   );
 
 const set = z
   .array(z.text({ maxLength: 160 }))
   .max(8)
   .describe(
-    "A value per arg, each `arg=reference`: `quest=#Q12`, `epic=E3`, `feedback=P40`, a pull request's number, a member's id, or a room name / `personal`. A member arg left out is the caller.",
+    "A value per arg, each `arg=reference`: `quest=#Q12`, `epic=E3`, `feedback=P40`, a release's tag (`release=1.2.0`), a pull request's number, a member's id, or a room name / `personal`. A member arg left out is the caller.",
   );
 
 export const promptNameParamsSchema = projectParamsSchema.extend({ name });
@@ -143,7 +143,7 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
       .array(z.text({ maxLength: 32 }))
       .max(16)
       .describe(
-        "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, errors, and with Requirements use-cases, use-case, persona, requirement.",
+        "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement.",
       )
       .optional(),
     chat_agent: z

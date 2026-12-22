@@ -52,7 +52,7 @@ const PromptPinsMenu = (props: PromptPinsMenuProps) => {
         .join(",")
     : "";
   const itemKey = props.item
-    ? `${props.item.type}:${props.item.value}:${props.item.status ?? ""}:${blockedKey}`
+    ? `${props.item.type}:${props.item.value}:${props.item.status ?? ""}:${props.item.blocked ?? ""}:${blockedKey}`
     : "";
 
   const publish = props.publish ?? true;

@@ -129,13 +129,17 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
   /**
    * Why Run cannot start, for a listed Run: undefined when it can. A
    * per-prompt item blocker (such as an epic waiting on a predecessor,
-   * #Q5411) takes precedence over the generic no-host hint.
+   * #Q5411), then one for every prompt taking the item (an unfinished
+   * release, #Q6101), takes precedence over the generic no-host hint.
    */
   const runBlocked = (
     prompt?: PromptTitle,
     item?: PinnedPromptItem,
   ): string | undefined =>
     (prompt && item?.blockedPrompts?.[prompt.name]) ||
+    (prompt?.args.some((it) => it.type === item?.type)
+      ? item?.blocked
+      : undefined) ||
     (ready ? undefined : tr("prompts.pinned.noHost"));
 
   const canRun = (prompt: PromptTitle, item?: PinnedPromptItem) =>

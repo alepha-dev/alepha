@@ -1,6 +1,11 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  type PinnedPromptItem,
+  PinnedPromptsSlot,
+} from "@lore/core/web";
 import {
   fireEvent,
   render,
@@ -116,6 +121,7 @@ class Routes {
  */
 describe("ProjectReleases - the row menu and the deletes", () => {
   let alepha: Alepha | undefined;
+  const rowItems = new Map<string, PinnedPromptItem>();
 
   beforeAll(() => {
     globalThis.ResizeObserver ??= class {
@@ -131,6 +137,7 @@ describe("ProjectReleases - the row menu and the deletes", () => {
     // The table persists its filters per project; a case must not inherit
     // the previous one's selection.
     localStorage.clear();
+    rowItems.clear();
   });
 
   const mount = async (
@@ -146,6 +153,16 @@ describe("ProjectReleases - the row menu and the deletes", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(PlanI18n);
+    alepha.inject(PinnedPromptsSlot).fill({
+      Button: (props) => <span data-testid={`pins-${props.page}`} />,
+      usePins: () => ({
+        rowGroup: (page, item) => {
+          rowItems.set(`${page}:${item.value}`, item);
+          return [];
+        },
+        dialog: null,
+      }),
+    });
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -405,5 +422,29 @@ describe("ProjectReleases - the row menu and the deletes", () => {
       );
       expect(labels).not.toContain("Delete");
     });
+  });
+
+  it("hands each row's release to the prompts pinned on the Release view, and offers the list's own (#Q6101)", async () => {
+    await mount({
+      releases: [
+        releaseOf(1, "0.28.0", { released: true }),
+        {
+          ...releaseOf(2, "0.29.0"),
+          progress: { completed: 1, inProgress: 1, shelved: 0, total: 4 },
+        },
+      ],
+    });
+    expect(screen.getByTestId("pins-releases")).toBeTruthy();
+    fireEvent.click(
+      within(rowOf("0.29.0")).getByRole("button", { name: "Open row actions" }),
+    );
+    await waitFor(() =>
+      expect(rowItems.get("release:0.29.0")).toEqual({
+        type: "release",
+        value: "0.29.0",
+        status: "open",
+        blocked: "3 quests left",
+      }),
+    );
   });
 });

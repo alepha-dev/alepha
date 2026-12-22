@@ -7,11 +7,13 @@ import {
   type RowActionEntry,
 } from "@alepha/ui/table";
 import {
+  PinnedPromptsButton,
   SubscriptionBell,
   currentProjectAtom,
   loreDocsUrl,
   formatReference,
   OutboundLink,
+  usePinnedPrompts,
 } from "@lore/core/web";
 import { type Page, z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
@@ -24,6 +26,7 @@ import type { ReleaseController } from "../../../../../api/controllers/ReleaseCo
 import { compareReleaseTags } from "../../../../../api/releaseOrder.ts";
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { releasePromptItem } from "../prompts/releasePromptItem.ts";
 import { releaseBumps, suggestedReleaseTag } from "./releaseBumps.ts";
 import ReleaseCreateDialog from "./ReleaseCreateDialog.tsx";
 import ReleaseDefaultBadge from "./ReleaseDefaultBadge.tsx";
@@ -93,6 +96,8 @@ const ProjectReleases = () => {
   const releaseApi = useClient<ReleaseController>();
   const defaultRelease = useSetDefaultRelease();
   const deleteRelease = useDeleteRelease();
+  // The prompts pinned on the Release view, on each row (#Q6101).
+  const pins = usePinnedPrompts();
 
   const [creating, setCreating] = useState(false);
   // What the dialog's field holds when it opens: the tag a row's create entry
@@ -185,6 +190,13 @@ const ProjectReleases = () => {
     }));
     if (entries.length < 2) return entries;
     return [{ icon: Plus, label: tr("release.bump.group"), children: entries }];
+  };
+
+  const promptEntries = (
+    release: ReleaseResource,
+  ): RowActionEntry<ReleaseResource>[] => {
+    const item = releasePromptItem(release, tr);
+    return item ? pins.rowGroup<ReleaseResource>("release", item) : [];
   };
 
   const filterFields = {
@@ -313,6 +325,7 @@ const ProjectReleases = () => {
         initialTag={createTag}
         suggestedTag={suggestedReleaseTag(allReleases.current)}
       />
+      {pins.dialog}
 
       <DataTable<ReleaseResource, typeof filterFields>
         className="min-h-0 flex-1"
@@ -371,12 +384,15 @@ const ProjectReleases = () => {
         // Release mail is a subscription (#Q3892): the bell subscribes its
         // viewer to `release.published`.
         toolbar={
-          <SubscriptionBell
-            events={["release.published"]}
-            label={tr("release.subscription.label")}
-            description={tr("release.subscription.description")}
-            testId="release-subscription-bell"
-          />
+          <>
+            <PinnedPromptsButton page="releases" size="icon-lg" />
+            <SubscriptionBell
+              events={["release.published"]}
+              label={tr("release.subscription.label")}
+              description={tr("release.subscription.description")}
+              testId="release-subscription-bell"
+            />
+          </>
         }
         fetch={fetchReleases}
         onRowClick={(release) =>
@@ -415,6 +431,7 @@ const ProjectReleases = () => {
           // On published and open rows alike: a patch is offered only on a
           // published one.
           ...(canCreate ? createEntries(release) : []),
+          ...promptEntries(release),
           // Never offered on a published release: the server refuses it, and
           // an affordance that always fails is worse than no affordance.
           ...(defaultRelease.can && !release.releasedAt

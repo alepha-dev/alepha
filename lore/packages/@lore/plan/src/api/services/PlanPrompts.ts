@@ -22,6 +22,7 @@ import { BadRequestError, ForbiddenError } from "alepha/server";
 import { type Epic, epics } from "../entities/epics.ts";
 import { feedback } from "../entities/feedback.ts";
 import { type Quest, quests } from "../entities/quests.ts";
+import { releases } from "../entities/releases.ts";
 import {
   dependencyUpdatePromptText,
   dependencyUpdatePromptTextFor,
@@ -64,8 +65,8 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  * a run needs, its timeout and what the project needs to use it. Their words
  * live in `api/prompts/`, the one place a change to them goes.
  *
- * The epic, quest and feedback args read their item by its number, a member
- * reading it with their own permission.
+ * The epic, quest and feedback args read their item by its number and the
+ * release arg by its tag, a member reading it with their own permission.
  */
 export class PlanPrompts {
   /**
@@ -92,6 +93,7 @@ export class PlanPrompts {
   protected readonly epics = $repository(epics);
   protected readonly quests = $repository(quests);
   protected readonly feedback = $repository(feedback);
+  protected readonly releases = $repository(releases);
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
   protected readonly landing = $inject(QuestLandingService);
@@ -424,6 +426,12 @@ export class PlanPrompts {
       },
     });
 
+    this.registry.registerArg({
+      type: "release",
+      permission: "release:read",
+      resolve: (context) => this.releaseOf(context),
+    });
+
     // What an arg's select lists (#Q4280), among the statuses it accepts.
     // The pages a prompt can be pinned to (#Q4284). A feedback item's view
     // is the detail panel of the feedback list: it has no route of its own.
@@ -434,6 +442,8 @@ export class PlanPrompts {
       { key: "epic", label: "Epic view", gives: "epic" },
       { key: "feedback", label: "Feedback list" },
       { key: "feedback-item", label: "Feedback view", gives: "feedback" },
+      { key: "releases", label: "Release list" },
+      { key: "release", label: "Release view", gives: "release" },
     ] as const) {
       this.registry.registerPage(page);
     }
@@ -445,6 +455,9 @@ export class PlanPrompts {
     );
     this.registry.registerOptions("feedback", (projectId, accepts) =>
       this.feedbackOptions(projectId, accepts),
+    );
+    this.registry.registerOptions("release", (projectId, accepts) =>
+      this.releaseOptions(projectId, accepts),
     );
 
     // What a triggered run's `check` asks (#Q4277): Plan's three sources.
@@ -515,6 +528,34 @@ export class PlanPrompts {
         value: String(it.shortId),
         label: `${formatReference("feedback", it.shortId)} ${it.title}`,
       }));
+  }
+
+  /**
+   * The newest releases an arg may take, by tag: one with no tag cannot be
+   * named.
+   */
+  protected async releaseOptions(projectId: number, accepts?: string[]) {
+    const rows = await this.releases.findMany({
+      where: { projectId: { eq: projectId } },
+      columns: ["number", "tag", "title", "releasedAt"],
+      orderBy: [{ column: "number", direction: "desc" }],
+      limit: 200,
+    });
+    return rows.flatMap((it) =>
+      it.tag &&
+      (!accepts?.length || accepts.includes(this.releaseStatus(it)))
+        ? [
+            {
+              value: it.tag,
+              label: it.title === it.tag ? it.tag : `${it.tag} ${it.title}`,
+            },
+          ]
+        : [],
+    );
+  }
+
+  protected releaseStatus(release: { releasedAt?: string | null }) {
+    return release.releasedAt ? "published" : "open";
   }
 
   /**
@@ -1121,6 +1162,29 @@ export class PlanPrompts {
         url: `${context.projectUrl}/feedback?feedback=${item.shortId}`,
         number: item.shortId,
         id: item.id,
+      },
+    };
+  }
+
+  /**
+   * A release by its tag, matched byte for byte as everywhere else.
+   */
+  protected async releaseOf(context: PromptArgContext) {
+    const release = await this.releases.findOne({
+      where: {
+        projectId: { eq: context.project.id },
+        tag: { eq: context.value.trim() },
+      },
+    });
+    if (!release?.tag) return undefined;
+    return {
+      status: this.releaseStatus(release),
+      fields: {
+        tag: release.tag,
+        title: release.title,
+        url: `${context.projectUrl}/releases/${encodeURIComponent(release.tag)}`,
+        number: release.number,
+        id: release.id,
       },
     };
   }

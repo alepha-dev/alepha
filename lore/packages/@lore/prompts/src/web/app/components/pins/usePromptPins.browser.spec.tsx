@@ -144,6 +144,7 @@ interface Row {
   number: number;
   title: string;
   status?: string;
+  blocked?: string;
   blockedPrompts?: Record<string, string>;
 }
 
@@ -169,6 +170,7 @@ const EpicRows = (props: EpicRowsProps) => {
             type: "epic",
             value: String(row.number),
             status: row.status ?? "ready",
+            ...(row.blocked ? { blocked: row.blocked } : {}),
             ...(row.blockedPrompts
               ? { blockedPrompts: row.blockedPrompts }
               : {}),
@@ -410,5 +412,38 @@ describe("usePromptPins rowGroup", () => {
     });
     fireEvent.click(reviewRun);
     await screen.findByTestId("prompt-run-dialog");
+  });
+
+  it("disables Run job with the item's reason for every prompt that takes the item, never for one that does not (#Q6101)", async ({
+    expect,
+  }) => {
+    FakeLinks.prompts = [
+      WORK_EPIC,
+      { ...LAND_PULL_REQUESTS, pinStatuses: undefined } as PromptResource,
+    ];
+    await mount([{ number: 7, title: "Unfinished", blocked: "3 quests left" }]);
+    await screen.findByText("Unfinished");
+    await waitFor(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open row actions" }));
+      await menuItem("Prompts");
+    });
+    fireEvent.click(await menuItem("Prompts"));
+    fireEvent.click(await menuItem("Work on epic"));
+    const blockedRun = await menuItem(/^Run job/);
+    expect(blockedRun.textContent).toContain("3 quests left");
+    expect(blockedRun.hasAttribute("data-disabled")).toBe(true);
+    expect((await menuItem("Copy prompt")).hasAttribute("data-disabled")).toBe(
+      false,
+    );
+
+    fireEvent.click(await menuItem("Land pull requests"));
+    await waitFor(() => {
+      const enabled = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (it) =>
+          (it.textContent ?? "").trim() === "Run job" &&
+          !it.hasAttribute("data-disabled"),
+      );
+      if (!enabled) throw new Error("no enabled Run job");
+    });
   });
 });

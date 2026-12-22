@@ -131,10 +131,7 @@ export class PromptRunService {
     const args: PromptJobArg[] = items.map(({ arg, value, item }) => ({
       name: arg.name,
       type: arg.type,
-      value: String(item.fields.number ?? item.fields.id ?? value).slice(
-        0,
-        120,
-      ),
+      value: PromptService.valueOf(item, value).slice(0, 120),
       ...(item.fields.reference
         ? { reference: String(item.fields.reference).slice(0, 120) }
         : {}),

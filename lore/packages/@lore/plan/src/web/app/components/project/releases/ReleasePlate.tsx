@@ -6,7 +6,11 @@ import {
   TooltipTrigger,
   useDialog,
 } from "@alepha/ui";
-import { type LinkedCollection, formatReference } from "@lore/core/web";
+import {
+  type LinkedCollection,
+  PinnedPromptsButton,
+  formatReference,
+} from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
@@ -22,6 +26,7 @@ import type { LucideIcon } from "lucide-react";
 
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
+import { releasePromptItem } from "../prompts/releasePromptItem.ts";
 import { releaseBuckets } from "./releaseBuckets.ts";
 import ReleaseDefaultBadge from "./ReleaseDefaultBadge.tsx";
 import ReleaseProgressBar from "./ReleaseProgressBar.tsx";
@@ -252,6 +257,13 @@ const ReleasePlate = (props: ReleasePlateProps) => {
       {/* Wraps: on a phone, three buttons in a longer language outgrow the
           row (#Q4576). */}
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {/* The prompts pinned on the Release view (#Q6101), the release
+            filled in. */}
+        <PinnedPromptsButton
+          page="release"
+          item={releasePromptItem(release, tr)}
+          size="icon-lg"
+        />
         {/* Hidden rather than disabled once published. A published release
             is a record: the server refuses every write to it, and an
             affordance that always fails is worse than no affordance. */}

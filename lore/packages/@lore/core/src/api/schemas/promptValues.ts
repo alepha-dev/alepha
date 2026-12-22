@@ -10,7 +10,8 @@
  * Requirements' built-ins (#Q4343). A `choice` (#Q4415) is no item: one of
  * the options its `accepts` lists, `bump:choice:minor|patch|major`, read
  * as `{{bump.value}}`; a triggered run takes the first. Ship's `error`
- * (#Q4471) is one error of the inbox, by its id.
+ * (#Q4471) is one error of the inbox, by its id. Plan's `release` (#Q6101)
+ * is named by its tag, as everywhere else.
  */
 export const PROMPT_ARG_TYPES = [
   "epic",
@@ -23,6 +24,7 @@ export const PROMPT_ARG_TYPES = [
   "requirement",
   "folio",
   "error",
+  "release",
   "choice",
   "room",
 ] as const;
@@ -55,6 +57,8 @@ export const PROMPT_ARG_STATUSES: Record<PromptArgType, readonly string[]> = {
   folio: [],
   // `forwarded` stands for a `quest:<id>` status.
   error: ["open", "resolved", "forwarded"],
+  // Derived from `releasedAt`: a release has no status column.
+  release: ["open", "published"],
   // A choice's list is its options, not statuses: see `PROMPT_CHOICE_OPTION`.
   choice: [],
   room: [],
@@ -118,6 +122,7 @@ export const PROMPT_ARG_FIELDS: Record<PromptArgType, readonly string[]> = {
   folio: ["reference", "title", "url", "number", "id"],
   // `title` is the error's kind ("Server error"), never its own text.
   error: ["reference", "title", "url", "number", "id"],
+  release: ["tag", "title", "url", "number", "id"],
   choice: ["value"],
   room: ["name", "id", "reference"],
 };

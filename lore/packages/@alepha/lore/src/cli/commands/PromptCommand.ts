@@ -75,6 +75,9 @@ export class PromptCommand {
     error: z
       .text({ description: "The error arg, by its id: B42 or 42." })
       .optional(),
+    release: z
+      .text({ description: "The release arg, by its tag: 1.2.0." })
+      .optional(),
     room: z
       .text({
         description:
@@ -101,7 +104,7 @@ export class PromptCommand {
     arg: z
       .array(z.text())
       .describe(
-        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, choice, room. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first.",
+        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first.",
       )
       .optional(),
     source: z
@@ -230,6 +233,7 @@ export class PromptCommand {
       requirement?: string;
       folio?: string;
       error?: string;
+      release?: string;
       room?: string;
       set?: string[];
     },
@@ -245,6 +249,7 @@ export class PromptCommand {
       ["requirement", flags.requirement],
       ["folio", flags.folio],
       ["error", flags.error],
+      ["release", flags.release],
       ["room", flags.room],
     ];
     const values = this.setOf(flags.set);
@@ -441,7 +446,7 @@ export class PromptCommand {
       pin: z
         .array(z.text())
         .describe(
-          "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, errors, and with Requirements use-cases, use-case, persona, requirement; repeat it.",
+          "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement; repeat it.",
         )
         .optional(),
       chatAgent: z
@@ -760,7 +765,7 @@ export class PromptCommand {
   public readonly pin = $command({
     name: "pin",
     description:
-      "Pin a prompt to pages: quests, quest, epics, epic, feedback, feedback-item, errors, and with Requirements use-cases, use-case, persona, requirement",
+      "Pin a prompt to pages: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement",
     args: PromptCommand.NAME,
     use: [$projectFlag()],
     flags: z.object({

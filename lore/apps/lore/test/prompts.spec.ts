@@ -4,6 +4,7 @@ import {
   PromptRegistry,
 } from "@lore/core/api";
 import { createTestMember, createTestProject } from "@lore/core/testing";
+import { releases } from "@lore/plan/schemas";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
 import { prompts } from "@lore/prompts/schemas";
@@ -21,6 +22,7 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 
 class PromptRows {
   rows = $repository(prompts);
+  releases = $repository(releases);
 }
 
 /**
@@ -128,6 +130,8 @@ describe("prompts", () => {
       "epic",
       "feedback",
       "feedback-item",
+      "releases",
+      "release",
       "errors",
       "error",
     ]);
@@ -730,6 +734,63 @@ describe("prompts", () => {
       "patch",
       "major",
     ]);
+  });
+
+  it("takes a release arg by its tag, lists the ones it accepts, and refuses a published one (#Q6101)", async ({
+    expect,
+  }) => {
+    const table = alepha.inject(PromptRows).releases;
+    await table.create({
+      projectId: project.id,
+      number: 1,
+      tag: "1.0.0",
+      title: "1.0.0",
+      releasedAt: new Date().toISOString(),
+    });
+    const open = await table.create({
+      projectId: project.id,
+      number: 2,
+      tag: "1.1.0",
+      title: "Winter",
+    });
+    await table.create({
+      projectId: project.id,
+      number: 3,
+      title: "Untagged",
+    });
+    await controller.createPrompt.run(
+      {
+        params: { projectId: project.id },
+        body: {
+          name: "ship",
+          text: "{{version.tag}}|{{version.title}}|{{version.url}}|{{version.number}}|{{version.id}}",
+          args: [{ name: "version", type: "release", accepts: ["open"] }],
+          pins: ["releases", "release"],
+        },
+      },
+      { user: owner },
+    );
+    const { text } = await render("ship", { version: "1.1.0" });
+    const [tag, title, url, number, id] = text.split("|");
+    expect([tag, title, number, id]).toEqual([
+      "1.1.0",
+      "Winter",
+      "2",
+      String(open.id),
+    ]);
+    expect(url).toMatch(/\/releases\/1\.1\.0$/);
+
+    await expect(render("ship", { version: "1.0.0" })).rejects.toThrow(
+      "accepts a release open",
+    );
+    await expect(render("ship", { version: "9.9.9" })).rejects.toThrow(
+      "no release 9.9.9",
+    );
+    const options = await controller.listPromptArgOptions.run(
+      { params: { projectId: project.id, name: "ship", arg: "version" } },
+      { user: owner },
+    );
+    expect(options.items).toEqual([{ value: "1.1.0", label: "1.1.0 Winter" }]);
   });
 
   it("duplicates a built-in into a custom prompt with the same text, args, accepted statuses and source", async ({

@@ -153,6 +153,17 @@ export class PromptService {
   }
 
   /**
+   * What names a resolved item in a run's args, and reads it again: a
+   * release's tag (#Q6101), any other item's number or id, else the value as
+   * given.
+   */
+  public static valueOf(item: PromptArgItem, value: string): string {
+    return String(
+      item.fields.tag ?? item.fields.number ?? item.fields.id ?? value,
+    );
+  }
+
+  /**
    * What an arg's select lists (#Q4280), read with the caller's permission
    * on the item type: only items whose status the arg accepts.
    */
@@ -638,8 +649,7 @@ export class PromptService {
       }
       const continued =
         kept[arg.name] !== undefined &&
-        kept[arg.name] ===
-          String(item.fields.number ?? item.fields.id ?? value);
+        kept[arg.name] === PromptService.valueOf(item, value);
       if (
         item.gone ||
         (!continued &&
