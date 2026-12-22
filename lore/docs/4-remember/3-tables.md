@@ -155,7 +155,9 @@ A table is a list a person can read, not a database:
 
 - 50 columns and 2,000 rows;
 - 2,000 characters in a text cell;
-- 50 options in a select column.
+- 50 options in a select column;
+- 1.5 MB for all its cells together, which long texts reach well before 2,000
+  rows.
 
 A table cannot be pinned to context or encrypted: its rows are searched and
 filtered by Lore itself, which a passphrase only you hold would prevent.
