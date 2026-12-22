@@ -82,6 +82,7 @@ const idle = async (): Promise<number> => {
   return last;
 };
 
+/** No LOG_LEVEL here: with it, the specs that replace the logger fail. */
 const run = async (
   cmd: string[],
   cwd: string,
@@ -90,7 +91,7 @@ const run = async (
   const s = performance.now();
   const p = Bun.spawn(cmd, {
     cwd,
-    env: { ...process.env, LOG_LEVEL: "error", TZ: "Europe/Paris", ...env },
+    env: { ...process.env, TZ: "Europe/Paris", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -107,6 +108,13 @@ const run = async (
     text: (stdout + stderr).replace(/\x1b\[[0-9;]*m/g, ""),
   };
 };
+
+/** What a suite printed, to look at its failures afterwards. */
+const keep = (suite: string, side: Side, text: string) =>
+  Bun.write(
+    join(out, `${stamp}-${suite.replace(/\W+/g, "-")}-${side}.log`),
+    text,
+  );
 
 const median = (values: number[]) =>
   values.toSorted((a, b) => a - b)[values.length >> 1]!;
@@ -234,6 +242,7 @@ if (only.has("test")) {
           env,
         );
         const r = await Bun.file(json).json();
+        await keep(suite, side, JSON.stringify(r));
         return { ms, cpuMs, pass: r.numPassedTests, fail: r.numFailedTests };
       }
       const list = join(tmpdir(), `bench-${process.pid}.txt`);
@@ -274,6 +283,7 @@ if (only.has("test")) {
         cwd,
         env,
       );
+      await keep(suite, side, text);
       const count = (word: string) =>
         Number(text.match(new RegExp(`^ *(\\d+) ${word}`, "m"))?.[1] ?? 0);
       return { ms, cpuMs, pass: count("pass"), fail: count("fail") };
@@ -288,7 +298,7 @@ if (only.has("build")) {
         const { ms, cpuMs, exit } = await run(
           cli(side, "build", "--runtime", runtime),
           join(home(side), path),
-          { DATABASE_URL: ":memory:" },
+          { DATABASE_URL: ":memory:", LOG_LEVEL: "error" },
         );
         return { ms, cpuMs, exit };
       });
