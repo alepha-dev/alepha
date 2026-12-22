@@ -1,7 +1,7 @@
 # Bots
 
 A bot is a named persona with a standing playbook, that a project's members
-talk to in **Agents** mode and the floating assistant, and mention in
+talk to in **Bots** mode and the floating assistant, and mention in
 [Chat](/lore/docs/project-chat) when Chat is on. Bots do not need Chat: a
 project with Chat off still has them. `@lore` answers
 whatever you ask it; a bot already knows what its job is. Instead of
@@ -31,7 +31,8 @@ session-capable [account](/lore/docs/project-accounts) with the `agent`
 capability or runs a host-signed-in runner such as Antigravity. The old addresses under
 **Settings ▸ Members ▸ Bots** and **Settings ▸ Machines ▸ Bots** lead here.
 
-**New bot** asks for:
+**New bot** asks for a name and a sprite, then opens the bot's page, which
+holds:
 
 | Field                    | What it is                                                                                                                                                                                                                                                     |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,8 +54,8 @@ Lore ships bots of its own. They are listed with a **built-in** badge, and
 nobody creates or deletes them; each shows only while the project can use it.
 
 - **`@lore`** answers whatever you ask, in the floating assistant, in
-  **Agents** mode and when mentioned in a room. It is drawn as Lore's logo.
-- **`@runner`** runs prompts as agent jobs, in **Agents** mode only, when the
+  **Bots** mode and when mentioned in a room. It is drawn as Lore's logo.
+- **`@runner`** runs prompts as agent jobs, in **Bots** mode only, when the
   project has **Prompts** on. Pick it in the agent picker and its launcher
   lists the prompts it runs: every prompt you wrote, and the built-in prompts
   that name no other bot. A run is a session every member who can read the
@@ -62,24 +63,24 @@ nobody creates or deletes them; each shows only while the project can use it.
   once it ended. It has its own pixel sprite.
 
 - **`@reviewer`** reviews what another session wrote: it runs **Review Epic**,
-  in **Agents** mode, when the project has **Prompts** on. Its playbook starts
+  in **Bots** mode, when the project has **Prompts** on. Its playbook starts
   each review from a fresh context, judges the change against its quest or
   epic, reports each bug with the input that shows it, and never grades its
   own work. It has its own pixel sprite.
 - **`@triager`** triages and briefs: it runs **Triage feedback and errors**,
-  **Weekly status** and **Daily brief**, in **Agents** mode, when the project
+  **Weekly status** and **Daily brief**, in **Bots** mode, when the project
   has **Plan** and **Prompts** on. Its playbook reads the incoming feedback
   and open errors, searches the existing quests and epics before filing
   anything, and files well-scoped quests with an area, a priority, a size and
   their dependencies. In a project without Plan, those prompts run as `@runner`.
   It has its own pixel sprite.
 - **`@worker`** does the work: it runs **Work on quest**, **Work on epic**,
-  **Work on feedback** and **Work on loose quests**, in **Agents** mode, when
+  **Work on feedback** and **Work on loose quests**, in **Bots** mode, when
   the project has **Plan** and **Prompts** on. In a project without Plan,
   those prompts run as `@runner`. It has its own pixel sprite.
 - **`@lander`** lands work: every landing job (**Land**, started by Lore's
   lander, by **Land now** or from the prompt) is a `@lander` session in
-  **Agents** mode, shown when the project has **Prompts** on and a connected
+  **Bots** mode, shown when the project has **Prompts** on and a connected
   repository. Its playbook stacks the landing branches on the latest default
   branch, resolves conflicts with the whole batch in view, verifies once,
   never moves the default branch past a red check, and says what it dropped
@@ -93,8 +94,8 @@ picker lists the bots you talk to first, then the job bots.
 
 ### Changing a built-in bot
 
-The pencil on a built-in bot's row edits how it runs in this project: its
-**Agent host**, **Agent account**, **Model**, **Tools** and playbook (the
+**Edit**, on a built-in bot's row, opens its page, which sets how it runs in
+this project: its **Agent host**, **Agent account**, **Model**, **Tools** and playbook (the
 **Persona and playbook** field, which starts from Lore's own when the bot has
 one). Its name and sprite stay. The first save keeps the project's
 settings; until then the bot follows the project's defaults and Lore's. A
@@ -183,8 +184,8 @@ Each member has a persistent session of their own with each bot in each room
 `@lore`, and concurrent members never share a workspace.
 
 The assistant talks to a bot too: the agent picker in the floating card and at
-the top of the **Agents** sidebar lists `@lore` and the project's bots. Pick
-one to start or reopen a private personal conversation with it. In **Agents**
+the top of the **Bots** sidebar lists `@lore` and the project's bots. Pick
+one to start or reopen a private personal conversation with it. In **Bots**
 mode (`/<project>/agents`), the session strip and right inspector show the
 bot's active runner, host, account (or _signed in on the host_), model, `./src`
 source mode, checked-out branch and commit, turn count, and context usage, and
@@ -250,8 +251,8 @@ rules and the room context.
 
 ## Editing and deleting
 
-The pencil on a bot's row edits it; a new name or sprite shows on its past
-answers too. The bin deletes it after asking: its past answers keep showing
+**Edit**, on a bot's row, opens its page; a new name or sprite shows on its past
+answers too. **Delete** deletes it after asking: its past answers keep showing
 with its name and sprite, and its handle is free for another bot. A built-in
 bot has **Reset to defaults** instead (see
 [Changing a built-in bot](#changing-a-built-in-bot)).
@@ -260,7 +261,7 @@ bot has **Reset to defaults** instead (see
 
 | Permission                                                    | Lets a member                                                          |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Read project**                                              | See the bots, read their playbooks, and talk to them in Agents mode.   |
+| **Read project**                                              | See the bots, read their playbooks, and talk to them in Bots mode.     |
 | **Write chat**                                                | Mention a bot in a chat room.                                          |
 | **Create, edit and delete the project's bots** (`bot:manage`) | Create, edit and delete the project's bots. Admins have it by default. |
 
@@ -285,7 +286,7 @@ bot runs. `--tool`, once per tool, sets the tools it uses: on an update it
 replaces the whole list, and `--tool '[]'` goes back to every allowed tool.
 
 ```bash
-lore bot create --handle jarvis --name Jarvis --source read --pre-prompt @jarvis.md --sprite hoot
+lore bot create --name Jarvis --source read --pre-prompt @jarvis.md --sprite hoot
 lore bot update jarvis --host my-machine --agent-account team-claude --tool quest_list --tool quest_get --tool folio_search
 ```
 
