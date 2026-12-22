@@ -24,6 +24,7 @@ import {
   parseCodexStatus,
 } from "../src/helpers/hostChecks.ts";
 import { laneOf, parseJobSpec } from "../src/helpers/jobSpec.ts";
+import { stripAccountEmail } from "../src/helpers/stripAccountEmail.ts";
 import { stripImages } from "../src/helpers/stripImages.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 import { AcpClient, ChunkMerger } from "../src/runners/AcpClient.ts";
@@ -558,6 +559,28 @@ describe("images in the stream", () => {
     expect(stripped.tool_use_result).toBeUndefined();
     expect(stripped.message.content[0].source.data).toBe("[image/png, 3 KB]");
     expect(stripImages("not json image")).toBe("not json image");
+  });
+
+  it("keeps the ChatGPT account's email out of a Codex job's log (#Q6084)", () => {
+    // What codex-acp 2.16.1 sends on a real login, the address aside.
+    const private_ =
+      '{"jsonrpc":"2.0","method":"_auth/status_update","params":{"authStatus":{"kind":"account","label":"ChatGPT Free","account":{"email":"jane.doe@example.com","plan":"free"}}}}';
+    const public_ =
+      '{"jsonrpc":"2.0","method":"auth/status_update","params":{"state":"authenticated","accounts":[{"label":"jane.doe@example.com","active":true,"email":"jane.doe@example.com"}]}}';
+    expect(JSON.parse(stripAccountEmail(private_)).params.authStatus).toEqual({
+      kind: "account",
+      label: "ChatGPT Free",
+      account: { email: "<redacted>", plan: "free" },
+    });
+    expect(JSON.parse(stripAccountEmail(public_)).params.accounts).toEqual([
+      { label: "<redacted>", active: true, email: "<redacted>" },
+    ]);
+    // An agent's own words about that message are not that message.
+    const said =
+      '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"text":"auth/status_update names jane.doe@example.com"}}}';
+    expect(stripAccountEmail(said)).toBe(said);
+    const broken = "auth/status_update jane.doe@example.com";
+    expect(stripAccountEmail(broken)).toBe(broken);
   });
 });
 

@@ -23,6 +23,7 @@ import {
   type JobSpec,
   laneOf,
 } from "../helpers/jobSpec.ts";
+import { stripAccountEmail } from "../helpers/stripAccountEmail.ts";
 import { stripImages } from "../helpers/stripImages.ts";
 import { AcpClient, AcpSession, ChunkMerger } from "./AcpClient.ts";
 import { GitCredentials } from "./GitCredentials.ts";
@@ -381,7 +382,7 @@ export class AgentRunner {
       reader?.line(line);
       acp?.line(line);
       closer?.line(line);
-      const kept = isAgent ? stripImages(line) : line;
+      const kept = isAgent ? stripAccountEmail(stripImages(line)) : line;
       if (merger) merger.line(kept);
       else writeOut(`${kept}\n`);
     });

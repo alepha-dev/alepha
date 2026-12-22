@@ -302,13 +302,16 @@ Any registered agent CLI that is signed in on the machine itself appears in the
   sharing a single subscription across an organization.
 - **Codex (`codex-acp`)** is host-only: it uses a ChatGPT subscription signed
   in on the machine with `codex-acp cli login --device-auth`, never an API key.
-  Bay reads its sign-in, its live 5-hour and weekly quota and its model list
-  (such as `gpt-6.2-sol`) from Codex itself, with no model call. Sign each
+  Bay reads its sign-in, its live quota and its model list from Codex itself,
+  with no model call. Both depend on the ChatGPT plan: a free plan has one
+  30-day quota window and only the Luna models, and a job that asks for a model
+  outside the plan's list, such as `gpt-6.3-astra` there, fails at start naming
+  it. Bay keeps the account's email out of the job's log. Sign each
   machine in on its own: Codex rewrites its login as it refreshes it, so one
   copied to a second machine stops working. As with Antigravity, keep a
   personal subscription on a machine for your own projects.
-  Codex support is **experimental**: it was tested against the real Codex with
-  a simulated ChatGPT service, not yet with a real subscription.
+  Codex support is **experimental**: it was tested on a free ChatGPT plan, not
+  yet on a paid one.
 - **Claude Code (`claude`)** supports both project accounts and host sign-in
   (`claude auth login`, probed via `claude auth status`). A project account
   takes precedence when selected; picking **Claude (host)** runs explicitly on
