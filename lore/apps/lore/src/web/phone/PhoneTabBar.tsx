@@ -13,6 +13,7 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import { Bot, Menu, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 
+import { PhoneScroll } from "./PhoneScroll.ts";
 import PhoneTab from "./PhoneTab.tsx";
 import { PhoneTouch } from "./PhoneTouch.ts";
 import { usePhoneTyping } from "./usePhoneTyping.ts";
@@ -40,6 +41,7 @@ const PhoneTabBar = () => {
   useStore(chatUnreadAtom);
   const shell = useInject(ProjectShellRegistry);
   const touch = useInject(PhoneTouch);
+  const scroll = useInject(PhoneScroll);
   const { can } = useRank();
   const isMobile = useIsMobile();
   // Untyped: the registry names the routes.
@@ -79,6 +81,14 @@ const PhoneTabBar = () => {
     touch.selection();
     void router.push(route, { params: { projectSlug: project.slug } });
   };
+  // A tap on the tab one is in: to the top of its first page, or back to it.
+  const goOrTop = (route: string) =>
+    context.routeName === route
+      ? () => {
+          touch.selection();
+          scroll.toTop();
+        }
+      : go(route);
   const open = (show: () => void) => () => {
     touch.open();
     show();
@@ -97,7 +107,7 @@ const PhoneTabBar = () => {
                 quests.activeOn?.(context.routeName) ??
                 context.routeName === quests.route
               }
-              onPress={go(quests.route)}
+              onPress={goOrTop(quests.route)}
             />
           )}
           {chat && (
@@ -106,7 +116,7 @@ const PhoneTabBar = () => {
               label={tr(chat.labelKey)}
               active={chat.activeOn(context.routeName)}
               count={chat.count?.(context)}
-              onPress={go(chat.landingRoute)}
+              onPress={goOrTop(chat.landingRoute)}
             />
           )}
           {creates && (

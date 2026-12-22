@@ -31,11 +31,15 @@ export const usePhoneTyping = (): boolean => {
     };
     document.addEventListener("focusin", read);
     document.addEventListener("focusout", read);
+    // A field that leaves with its page tells nobody: the keyboard going does.
+    const view = window.visualViewport;
+    view?.addEventListener("resize", read);
     read();
     return () => {
       clearTimeout(timer);
       document.removeEventListener("focusin", read);
       document.removeEventListener("focusout", read);
+      view?.removeEventListener("resize", read);
     };
   }, []);
 

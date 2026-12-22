@@ -20,8 +20,17 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { MessageCircle, Plus, Target } from "lucide-react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
+import { PhoneScroll } from "./PhoneScroll.ts";
 import PhoneTabBar from "./PhoneTabBar.tsx";
 import { PhoneTouch } from "./PhoneTouch.ts";
 
@@ -55,6 +64,14 @@ class RecordedTouch extends PhoneTouch {
   }
 }
 
+class RecordedScroll extends PhoneScroll {
+  public tops = 0;
+
+  public override toTop(): void {
+    this.tops += 1;
+  }
+}
+
 describe("PhoneTabBar", () => {
   beforeAll(() => setupJsdomMocks());
 
@@ -82,6 +99,7 @@ describe("PhoneTabBar", () => {
   const start = async () => {
     const app = Alepha.create({ env: { LOG_LEVEL: "silent" } })
       .with({ provide: PhoneTouch, use: RecordedTouch })
+      .with({ provide: PhoneScroll, use: RecordedScroll })
       .with({ provide: ReactRouter, use: RecordedRouter })
       .with(AlephaReact)
       .with(AlephaReactI18n)
@@ -138,6 +156,32 @@ describe("PhoneTabBar", () => {
     expect(app.inject(RecordedTouch).calls).toEqual(["selection", "selection"]);
   });
 
+  it("goes to the top from the tab's first page, and back to it from a quest", async () => {
+    const { app } = await start();
+    // The store tells its readers in a later microtask.
+    const at = (name: string) =>
+      act(async () => {
+        app.store.set("alepha.react.router.state", {
+          ...app.store.get("alepha.react.router.state"),
+          name,
+        } as any);
+      });
+    const router = app.inject(RecordedRouter);
+    const scroll = app.inject(RecordedScroll);
+
+    await at("projectQuests");
+    fireEvent.click(screen.getByRole("button", { name: /Quests/ }));
+    expect(scroll.tops).toBe(1);
+    expect(router.pushed).toEqual([]);
+
+    await at("projectQuest");
+    fireEvent.click(screen.getByRole("button", { name: /Quests/ }));
+    expect(scroll.tops).toBe(1);
+    expect(router.pushed).toEqual([
+      ["projectQuests", { params: { projectSlug: "acme" } }],
+    ]);
+  });
+
   it("opens the create menu, the jobs and the sidebar", async () => {
     const { app } = await start();
     expect(screen.queryByText("2")).toBeNull();
@@ -169,6 +213,30 @@ describe("PhoneTabBar", () => {
     act(() => field.blur());
     expect(tabs()).toBeNull();
     await waitFor(() => expect(tabs()).not.toBeNull());
+  });
+
+  it("comes back when the field left with its page, which no event says", async () => {
+    const view = new EventTarget();
+    vi.stubGlobal("visualViewport", view);
+    try {
+      await start();
+      const field = document.createElement("textarea");
+      document.body.append(field);
+      act(() => field.focus());
+      expect(tabs()).toBeNull();
+
+      // WebKit sends no focusout for a field taken out of the page.
+      const silent = (event: Event) => event.stopImmediatePropagation();
+      window.addEventListener("focusout", silent, true);
+      field.remove();
+      window.removeEventListener("focusout", silent, true);
+      act(() => {
+        view.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => expect(tabs()).not.toBeNull());
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("stays away while the button beside the field is tapped", async () => {

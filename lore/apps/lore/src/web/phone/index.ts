@@ -2,6 +2,7 @@ import { $module, type Alepha } from "alepha";
 
 import { AppI18n } from "../AppI18n.ts";
 import { PhoneKeyboard } from "./PhoneKeyboard.ts";
+import { PhoneScroll } from "./PhoneScroll.ts";
 import { PhoneShell } from "./PhoneShell.ts";
 import { PhoneTouch } from "./PhoneTouch.ts";
 
@@ -15,7 +16,7 @@ import { PhoneTouch } from "./PhoneTouch.ts";
  */
 export const LorePhoneWeb = $module({
   name: "lore.phone.web",
-  services: [PhoneTouch],
+  services: [PhoneTouch, PhoneScroll],
   register: (alepha: Alepha) => {
     alepha.inject(AppI18n);
     alepha.inject(PhoneShell);
