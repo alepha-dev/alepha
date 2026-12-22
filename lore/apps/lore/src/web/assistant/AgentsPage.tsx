@@ -5,7 +5,10 @@ import {
   type AiChatToolStep,
 } from "@alepha/ui/ai";
 import type { ChatAssistantController } from "@lore/chat/api";
-import type { AssistantSessionResource } from "@lore/chat/schemas";
+import type {
+  AssistantSessionResource,
+  ChatMessageResource,
+} from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
 import { HOST_JOB_CHANGED, type TraceStepCard } from "@lore/core/schemas";
 import {
@@ -45,6 +48,10 @@ import { useAssistantRuntime } from "./assistantRuntime.ts";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
+import { sessionFilePath } from "./files/sessionFiles.ts";
+import SessionStepFile from "./files/SessionStepFile.tsx";
+import { useSessionCode } from "./files/useSessionCode.ts";
+import { useSessionFiles } from "./files/useSessionFiles.ts";
 import { jobGitHubCredential } from "./jobGitHubCredential.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
 import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
@@ -386,6 +393,27 @@ const AgentsPage = (props: AgentsPageProps) => {
     /^\d+$/.test(hostJobDetail.subjectId ?? "")
       ? Number(hostJobDetail.subjectId)
       : hostJobDetail?.input.key?.questId;
+  // The files the session touches, one of them open in the inspector's place
+  // (#Q6154): only for a repository Lore hosts and the viewer reads.
+  const live = Boolean(
+    runtime?.chat.answering || effectiveSession?.hostJob?.status === "running",
+  );
+  const files = useSessionFiles({
+    messages: chatMessages ?? NO_MESSAGES,
+    workspace: effectiveSession?.workspace,
+    // Paused while the reader has a reference open in the pane.
+    live: live && !referencePanel.active,
+    scope: currentConversationId,
+    onOpen: () => {
+      referencePanel.close();
+      runtimeRef.current?.setInspectorOpen(true);
+    },
+  });
+  const code = useSessionCode({
+    branch: effectiveSession?.hostJob?.branch ?? effectiveSession?.ref,
+    commit: effectiveSession?.commit,
+    enabled: files.steps.length > 0,
+  });
   const jobChildCards = useJobChildCards({
     projectId,
     projectSlug,
@@ -409,6 +437,14 @@ const AgentsPage = (props: AgentsPageProps) => {
     ...(currentConversationId ? { roomId: currentConversationId } : {}),
     canSteer: Boolean(effectiveSession?.hostJob?.canSteer),
     ...(runtime ? { focusStep: runtime.focusStep } : {}),
+    ...(code
+      ? {
+          openFile: (path: string) =>
+            files.open(
+              sessionFilePath({ detail: path }, effectiveSession)?.path ?? path,
+            ),
+        }
+      : {}),
   });
 
   // A `review-epic` job's session docks its epic's open review questions
@@ -576,6 +612,7 @@ const AgentsPage = (props: AgentsPageProps) => {
         : {})}
       session={effectiveSession}
       inspectorOpen={runtime.inspectorOpen}
+      inspectorWide={Boolean(code && files.shown && !referencePanel.active)}
       isBelowLg={isBelowLg}
       onToggleInspector={runtime.toggleInspector}
       onFloat={!isJobSession && runtime.chatAllowed ? handleFloat : undefined}
@@ -647,6 +684,20 @@ const AgentsPage = (props: AgentsPageProps) => {
             hideHeader
             focusedStepId={runtime.focusedStepId}
             renderMessageActions={runtime.renderMessageActions}
+            renderToolDetail={(step: AiChatToolStep) => {
+              const at = code && sessionFilePath(step, effectiveSession);
+              if (!at) return undefined;
+              const view = step.kind === "edit" ? "diff" : "file";
+              return (
+                <SessionStepFile
+                  path={at.path}
+                  active={
+                    files.shown?.path === at.path && files.shown.view === view
+                  }
+                  onOpen={() => files.open(at.path, { view, line: at.line })}
+                />
+              );
+            }}
             renderToolCard={(step: AiChatToolStep) => {
               // A card the bot showed (#E249), else a job's step card.
               const payload = AssistantCards.payloadOf(step.card);
@@ -688,6 +739,10 @@ const AgentsPage = (props: AgentsPageProps) => {
             runtime.toggleInspector();
           }}
           closeLabel={tr("assistant.inspector.close")}
+          files={files}
+          code={code}
+          live={live}
+          onQuote={runtime.onQuote}
           reference={referencePanel.active}
           onBackReference={referencePanel.close}
           onOpenReference={!isBelowLg ? referencePanel.openHref : undefined}
@@ -711,3 +766,5 @@ const AgentsPage = (props: AgentsPageProps) => {
 };
 
 export default AgentsPage;
+
+const NO_MESSAGES: ChatMessageResource[] = [];

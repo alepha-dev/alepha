@@ -11,6 +11,10 @@ export interface CodeSelectionBarProps {
    */
   onCopyLink?: () => void;
   onAsk?: () => void;
+  /**
+   * Whom it asks: Lore, unless the file is beside another bot.
+   */
+  askLabel?: string;
   onQuest?: () => void;
   onClear: () => void;
 }
@@ -48,7 +52,7 @@ const CodeSelectionBar = (props: CodeSelectionBarProps) => {
         {props.onAsk && (
           <Button size="sm" variant="minimal" onClick={props.onAsk}>
             <Bot />
-            {tr("code.selection.ask")}
+            {props.askLabel ?? tr("code.selection.ask")}
           </Button>
         )}
         {props.onQuest && (

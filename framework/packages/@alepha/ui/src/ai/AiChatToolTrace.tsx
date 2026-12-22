@@ -88,6 +88,12 @@ export interface AiChatToolTraceProps {
     context: AiChatToolExtraContext,
   ) => ReactNode;
   /**
+   * Draws a step's `detail` (the path a call read, a command) in place of its
+   * text, such as a button that opens the file. Return nothing to keep the
+   * text.
+   */
+  renderToolDetail?: (step: AiChatToolStep) => ReactNode;
+  /**
    * Drawn on the line while the run works, in place of the default spinner:
    * an app's own mark. Give it a spinner's size (`size-3.5`), and hide it
    * from assistive tech, since the line already says what happens.
@@ -382,6 +388,9 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
             const isFocused = Boolean(
               props.focusedStepId && step.id === props.focusedStepId,
             );
+            const detail = step.detail
+              ? props.renderToolDetail?.(step)
+              : undefined;
             const extra = props.renderToolExtra?.(step, { folded: false });
             const stepBody = hasDrawer ? (
               <AiChatToolStepDetails
@@ -390,6 +399,7 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                 jobUrl={stepJobUrl}
                 defaultOpen={isFocused}
                 renderContent={props.renderContent}
+                renderDetail={props.renderToolDetail}
               />
             ) : step.state === "done" && step.summary ? (
               <div
@@ -421,7 +431,9 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                   />
                 )}
                 <span className="shrink-0">{labelOf(step)}</span>
-                {step.detail ? (
+                {detail ? (
+                  <span className="min-w-0 flex-1">{detail}</span>
+                ) : step.detail ? (
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
                     {step.detail}
                   </span>

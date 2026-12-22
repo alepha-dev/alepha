@@ -25,6 +25,11 @@ export interface AiChatToolStepDetailsProps {
    * Optional rich renderer for a completed write step's `summary` (e.g. `#Q42`).
    */
   renderContent?: (content: string) => ReactNode;
+  /**
+   * Draws the step's `detail` in place of its text, as `AiChatToolTrace`'s
+   * `renderToolDetail`.
+   */
+  renderDetail?: (step: AiChatToolStep) => ReactNode;
 }
 
 const STEP_KIND_ICONS: Record<AiChatToolStepKind, typeof Wrench> = {
@@ -59,6 +64,9 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const KindIcon = props.step.kind
     ? STEP_KIND_ICONS[props.step.kind]
+    : undefined;
+  const detail = props.step.detail
+    ? props.renderDetail?.(props.step)
     : undefined;
   const resolvedJobUrl = props.step.jobUrl ?? props.jobUrl;
   // The done line repeats nothing the line already shows: a shell step's
@@ -104,7 +112,7 @@ export const AiChatToolStepDetails = (props: AiChatToolStepDetailsProps) => {
           {props.step.name}
         </code>
         <span className="min-w-0 flex-1 truncate">
-          {props.step.detail ?? props.label}
+          {detail ?? props.step.detail ?? props.label}
         </span>
         {props.step.state === "done" && summary && (
           <div

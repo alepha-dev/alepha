@@ -146,6 +146,9 @@ export const useJobDiffCards = (
                 ),
               }
             : {})}
+          {...(context.openFile && repoPath
+            ? { onOpen: () => context.openFile!(group.file.path) }
+            : {})}
           {...(canReadJobs && jobId && group.file.truncated
             ? { full: { jobId, stepIds: group.stepIds } }
             : {})}

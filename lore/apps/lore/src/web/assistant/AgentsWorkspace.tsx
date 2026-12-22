@@ -2,6 +2,7 @@ import {
   Button,
   cn,
   PaneRail,
+  PaneResizer,
   Sheet,
   SheetContent,
   SheetTitle,
@@ -10,8 +11,11 @@ import {
   TooltipTrigger,
 } from "@alepha/ui";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { useStore } from "alepha/react";
 import { PanelRightOpen, PictureInPicture2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+
+import { sessionPaneAtom } from "./files/sessionPaneAtom.ts";
 
 export interface AgentsWorkspaceProps {
   title: ReactNode;
@@ -38,6 +42,11 @@ export interface AgentsWorkspaceProps {
   headerActions?: ReactNode;
   center: ReactNode;
   inspector?: ReactNode;
+  /**
+   * The pane shows a file (#Q6154): it is wider, and its width is the
+   * reader's to set.
+   */
+  inspectorWide?: boolean;
 }
 
 /**
@@ -49,6 +58,9 @@ export interface AgentsWorkspaceProps {
 const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
   const measuredBelowLg = useBelowBreakpoint(1023);
   const isBelowLg = props.isBelowLg ?? measuredBelowLg;
+  const [pane, setPane] = useStore(sessionPaneAtom);
+  const [dragged, setDragged] = useState<number | undefined>();
+  const width = dragged ?? pane.width ?? FILE_WIDTH;
   const sessionParts = props.session
     ? [props.session.machineSlug, props.session.model].filter(Boolean)
     : [];
@@ -148,9 +160,29 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
       {props.inspector && !isBelowLg && props.inspectorOpen && (
         <aside
           data-testid="assistant-harness-inspector-pane"
-          className="border-border flex h-full min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l"
+          style={props.inspectorWide ? { width } : undefined}
+          className={cn(
+            "border-border relative flex h-full min-h-0 shrink-0 flex-col border-l",
+            props.inspectorWide ? "max-w-[65%]" : "w-80",
+          )}
         >
           {props.inspector}
+          {props.inspectorWide && (
+            <PaneResizer
+              side="left"
+              quiet
+              width={width}
+              onResize={setDragged}
+              onCancel={() => setDragged(undefined)}
+              onWidth={(next) => {
+                setDragged(undefined);
+                setPane({ ...pane, width: next });
+              }}
+              minWidth={340}
+              maxWidth={900}
+              defaultWidth={FILE_WIDTH}
+            />
+          )}
         </aside>
       )}
 
@@ -170,7 +202,17 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
             if (open !== props.inspectorOpen) props.onToggleInspector();
           }}
         >
-          <SheetContent side="right" className="w-80 p-0">
+          <SheetContent
+            side="right"
+            // The inspector has its own, and an open file its way back.
+            showCloseButton={false}
+            className={cn(
+              "p-0",
+              props.inspectorWide
+                ? "data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+                : "w-80",
+            )}
+          >
             <SheetTitle className="sr-only">Session inspector</SheetTitle>
             {props.inspector}
           </SheetContent>
@@ -181,6 +223,11 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
 };
 
 export default AgentsWorkspace;
+
+/**
+ * The pane's width on a file until the reader sets one, in pixels.
+ */
+const FILE_WIDTH = 560;
 
 export const useBelowBreakpoint = (maxWidthPx: number): boolean => {
   const [matches, setMatches] = useState(() =>

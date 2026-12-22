@@ -32,6 +32,19 @@ export const LoreBuildWeb = $module({
 export { BuildI18n } from "./app/services/BuildI18n.ts";
 export { BuildRouter } from "./app/BuildRouter.ts";
 export { BuildShell } from "./app/shell/BuildShell.ts";
+/*
+ * What a page outside Code draws a repository's files with (#E257), as a bot
+ * session's pane does.
+ */
+export { codeHref } from "./app/components/project/code/codeHref.ts";
+export { default as CodePatch } from "./app/components/project/code/diff/CodePatch.tsx";
+export type { DiffFile as CodePatchFile } from "./app/components/project/code/diff/diffFiles.ts";
+export { default as FileIcon } from "./app/components/project/code/icons/FileIcon.tsx";
+export { default as CodeDelta } from "./app/components/project/code/parts/CodeDelta.tsx";
+export { default as CodeIconButton } from "./app/components/project/code/parts/CodeIconButton.tsx";
+export { codeQuote } from "./app/components/project/code/viewer/codeQuote.ts";
+export { default as CodeViewer } from "./app/components/project/code/viewer/CodeViewer.tsx";
+export { useCodeBlame } from "./app/components/project/code/viewer/useCodeBlame.ts";
 
 /**
  * Build's router in the app's router registry (#Q3187).

@@ -12,7 +12,16 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import AssistantHarnessInspector from "./AssistantHarnessInspector.tsx";
@@ -22,10 +31,28 @@ import {
 } from "./assistantInspectorChoice.ts";
 
 describe("AssistantHarnessInspector (#Q5421)", () => {
-  beforeAll(() => {
+  let alepha: Alepha;
+  const draw = (ui: ReactElement) =>
+    render(ui, {
+      wrapper: ({ children }) => (
+        <AlephaContext.Provider value={alepha}>
+          {children}
+        </AlephaContext.Provider>
+      ),
+    });
+
+  beforeAll(async () => {
     // The pane switch is a Segmented control, which measures itself.
     setupJsdomMocks();
+    alepha = Alepha.create()
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(AppI18n);
+    await alepha.start();
   });
+
+  afterAll(() => alepha.stop());
 
   afterEach(() => {
     cleanup();
@@ -34,7 +61,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
 
   it("derives Touched refs and files client-side and triggers scroll-to-step", () => {
     const onFocusStep = vi.fn();
-    render(
+    draw(
       <AssistantHarnessInspector
         projectSlug="alepha"
         messages={[
@@ -127,7 +154,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       kind: "read" as const,
       target: `/home/bay-agent/bay-jobs/alepha/job-abc/lore/apps/lore/src/web/assistant/File${idx + 1}.tsx#L1-50`,
     }));
-    render(
+    draw(
       <TooltipProvider>
         <AssistantHarnessInspector
           projectSlug="alepha"
@@ -217,9 +244,9 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     // No native HTML title attribute; Tooltip handles full path.
     expect(initialFiles[0]!.getAttribute("title")).toBeNull();
 
-    const basenames = screen.getAllByTestId("inspector-touched-file-basename");
+    const basenames = screen.getAllByTestId("session-file-name");
     expect(basenames[0]!.textContent).toBe("File1.tsx");
-    const dirs = screen.getAllByTestId("inspector-touched-file-dir");
+    const dirs = screen.getAllByTestId("session-file-dir");
     expect(dirs[0]!.textContent).toBe("…/web/assistant");
 
     // Clicking the deduplicated edited entry scrolls to the edit step.
@@ -235,7 +262,11 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
   });
 
   it("renders compact inline comma-separated links with InlineTypedReferences and click-to-open when projectId is provided (#Q5665)", async () => {
-    const alepha = Alepha.create().with(AlephaReact).with(AlephaReactRouter);
+    const alepha = Alepha.create()
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter)
+      .with(AppI18n);
     const registry = alepha.inject(ElementReferenceRegistry);
     registry.register({
       kind: "quest",
@@ -304,7 +335,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
   it("renders Workspace and Session tabs via PaneTabs, collapse button, host-login account, context meter, and machine:read gating", () => {
     const onRestart = vi.fn();
     const onClose = vi.fn();
-    const { rerender } = render(
+    const { rerender } = draw(
       <AssistantHarnessInspector
         projectSlug="alepha"
         messages={[]}
@@ -447,7 +478,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
   });
 
   it("renders @alepha/ui Tooltip instead of native title on collapse and disabled restart buttons (#Q5608)", async () => {
-    render(
+    draw(
       <TooltipProvider delay={0}>
         <AssistantHarnessInspector
           projectSlug="alepha"
@@ -517,7 +548,7 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
       .with(AlephaReactRouter)
       .with(AlephaReactI18n);
     await alepha.start();
-    render(
+    draw(
       <AlephaContext.Provider value={alepha}>
         <AssistantHarnessInspector
           projectSlug="alepha"

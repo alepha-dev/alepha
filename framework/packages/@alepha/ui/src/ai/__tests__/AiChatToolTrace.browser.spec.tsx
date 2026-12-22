@@ -327,6 +327,58 @@ describe("AiChatToolTrace (#Q5419)", () => {
   });
 });
 
+describe("AiChatToolTrace renderToolDetail", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("draws a step's detail as the app does, with or without a drawer, and keeps the text of the others", () => {
+    const opened: string[] = [];
+    wrap(
+      <AiChatToolTrace
+        defaultOpen
+        tools={[
+          {
+            id: "s1",
+            name: "Read",
+            state: "done",
+            kind: "read",
+            detail: "a.ts",
+          },
+          {
+            id: "s2",
+            name: "Edit",
+            state: "done",
+            kind: "edit",
+            detail: "b.ts",
+            result: "The file was updated.",
+          },
+          {
+            id: "s3",
+            name: "Bash",
+            state: "done",
+            kind: "shell",
+            detail: "yarn test",
+          },
+        ]}
+        renderToolDetail={(step) =>
+          step.kind === "shell" ? undefined : (
+            <button type="button" onClick={() => opened.push(step.detail!)}>
+              Open {step.detail}
+            </button>
+          )
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open a.ts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open b.ts" }));
+    expect(opened).toEqual(["a.ts", "b.ts"]);
+    expect(screen.getAllByTestId("ai-chat-tool")[2]!.textContent).toContain(
+      "yarn test",
+    );
+  });
+});
+
 describe("AiChatMessage notice", () => {
   afterEach(() => {
     cleanup();

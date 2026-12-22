@@ -100,6 +100,11 @@ export interface JobChildCardContext {
    * a card points at another one, a summary at the cards it counts.
    */
   focusStep?: (stepId: string) => void;
+  /**
+   * Opens a repository file the job changed beside the conversation (#Q6154).
+   * Absent when the viewer cannot read the code, or Lore does not host it.
+   */
+  openFile?: (path: string) => void;
 }
 
 /**

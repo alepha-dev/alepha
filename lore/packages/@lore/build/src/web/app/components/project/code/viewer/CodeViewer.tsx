@@ -46,6 +46,7 @@ export interface CodeViewerProps {
   onCopyLink?: (range: [number, number]) => void;
   onAsk?: (range: [number, number]) => void;
   onQuest?: (range: [number, number]) => void;
+  askLabel?: string;
 }
 
 /**
@@ -189,6 +190,7 @@ const CodeViewer = (props: CodeViewerProps) => {
           density={density}
           onCopyLink={props.onCopyLink && (() => props.onCopyLink?.(selected))}
           onAsk={props.onAsk && (() => props.onAsk?.(selected))}
+          askLabel={props.askLabel}
           onQuest={props.onQuest && (() => props.onQuest?.(selected))}
           onClear={() => props.onSelect(undefined)}
         />

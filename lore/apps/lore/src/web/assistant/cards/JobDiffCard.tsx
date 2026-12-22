@@ -1,9 +1,11 @@
 import { cn } from "@alepha/ui";
 import { highlightLanguageOf, highlightLines } from "@alepha/ui/markdown";
+import { FileIcon } from "@lore/build/web";
 import type { TraceEditCard } from "@lore/core/schemas";
+import { isPlainLeftClick } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ChevronDown, ChevronRight, FileCode } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
@@ -21,6 +23,10 @@ export interface JobDiffCardProps {
    * The file in the code view, on the job's branch.
    */
   openHref?: string;
+  /**
+   * Opens it beside the conversation instead, on a plain click.
+   */
+  onOpen?: () => void;
   /**
    * Where the steps of a diff whose text was cut are read whole (#Q5878).
    */
@@ -100,10 +106,7 @@ const JobDiffCard = (props: JobDiffCardProps) => {
               <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
             )
           ) : null}
-          <FileCode
-            aria-hidden="true"
-            className="text-muted-foreground size-3.5 shrink-0"
-          />
+          <FileIcon path={file.path} />
           <span
             title={file.path}
             className="min-w-0 truncate font-mono"
@@ -147,6 +150,11 @@ const JobDiffCard = (props: JobDiffCardProps) => {
           <Link
             href={props.openHref}
             data-testid="job-diff-open"
+            onClick={(event) => {
+              if (!props.onOpen || !isPlainLeftClick(event)) return;
+              event.preventDefault();
+              props.onOpen();
+            }}
             className="text-muted-foreground hover:text-foreground shrink-0 text-[11px] hover:underline"
           >
             {tr("assistant.card.diff.open")}

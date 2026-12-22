@@ -187,6 +187,12 @@ export interface AiChatViewProps {
     context: AiChatToolExtraContext,
   ) => ReactNode;
   /**
+   * Draws a step's `detail` (the path a call read, a command) in place of its
+   * text, such as a button that opens the file. Return nothing to keep the
+   * text.
+   */
+  renderToolDetail?: (step: AiChatToolStep) => ReactNode;
+  /**
    * A tool step that matters, drawn as a card of its own in the thread
    * instead of a line in its run: a step this returns a node for becomes
    * its own row, in its place in the thread, and ends the run of calls
@@ -579,6 +585,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     summary={props.toolSummary}
                     renderContent={props.renderContent}
                     renderToolExtra={props.renderToolExtra}
+                    renderToolDetail={props.renderToolDetail}
                     spinner={props.spinner}
                   />
                 ) : (

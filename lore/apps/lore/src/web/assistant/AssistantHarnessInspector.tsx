@@ -29,16 +29,18 @@ import {
   parseTypedReference,
 } from "@lore/core/web";
 import {
-  FileText,
   FolderGit2,
   PanelRightClose,
   Paperclip,
-  Pencil,
   RefreshCw,
 } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 
 import { collectTouchedFiles } from "./assistantTouchedFiles.ts";
+import SessionFilePane from "./files/SessionFilePane.tsx";
+import SessionTouchedFiles from "./files/SessionTouchedFiles.tsx";
+import type { SessionCode } from "./files/useSessionCode.ts";
+import type { SessionFiles } from "./files/useSessionFiles.ts";
 import InspectorCredentialRow from "./InspectorCredentialRow.tsx";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
@@ -76,6 +78,24 @@ export interface AssistantHarnessInspectorProps {
    * its project's repository is not on GitHub.
    */
   githubCredential?: HostJobResource["input"]["credential"];
+  /**
+   * The files the session read and edited, and the one open in the pane's
+   * place (#Q6154).
+   */
+  files?: SessionFiles;
+  /**
+   * Where those files are read: absent when Lore does not host the
+   * repository, and a file of the list then goes to its step.
+   */
+  code?: SessionCode;
+  /**
+   * The bot is at work.
+   */
+  live?: boolean;
+  /**
+   * Quotes a passage into the message box.
+   */
+  onQuote?: (text: string) => void;
 }
 
 /**
@@ -84,16 +104,9 @@ export interface AssistantHarnessInspectorProps {
  * button in the trailing slot, and titled `InspectorSection`s with plain 30 px
  * rows on the page background (no bordered cards, no muted micro-labels).
  */
-const READ_FILES_INITIAL_CAP = 8;
-
 const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
   const [tab, setTab] = useState<InspectorTab>("touched");
-  const [expandedReadFilesFor, setExpandedReadFilesFor] = useState<
-    string | null
-  >(null);
-  const readFilesScope =
-    props.session?.hostJob?.id ?? props.messages[0]?.roomId ?? "__default__";
-  const showAllReadFiles = expandedReadFilesFor === readFilesScope;
+  const filesScope = props.session?.hostJob?.id ?? props.messages[0]?.roomId;
   const [openFileId, setOpenFileId] = useState<string | null>(null);
 
   const touched = useMemo(() => {
@@ -144,13 +157,9 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
         src: att.url,
       }));
     const files = collectTouchedFiles(props.messages, props.session?.workspace);
-    const editedFiles = files.filter((file) => file.kind === "edit");
-    const readFiles = files.filter((file) => file.kind === "read");
     return {
       refs: [...refs],
       files,
-      editedFiles,
-      readFiles,
       attachments,
       previewable,
     };
@@ -196,6 +205,18 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
           closeLabel={props.closeLabel}
         />
       </div>
+    );
+  }
+
+  if (props.code && props.files?.shown) {
+    return (
+      <SessionFilePane
+        code={props.code}
+        files={props.files}
+        shown={props.files.shown}
+        live={props.live ?? false}
+        onQuote={props.onQuote}
+      />
     );
   }
 
@@ -306,93 +327,12 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
 
             {props.jobOperational}
 
-            <InspectorSection title="Files" separator>
-              {touched.files.length === 0 ? (
-                <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
-                  No files touched yet.
-                </p>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <ul className="flex flex-col">
-                    {[
-                      ...touched.editedFiles,
-                      ...(showAllReadFiles
-                        ? touched.readFiles
-                        : touched.readFiles.slice(0, READ_FILES_INITIAL_CAP)),
-                    ].map((file) => (
-                      <li key={file.key}>
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <button
-                                type="button"
-                                data-testid="inspector-touched-file"
-                                data-kind={file.kind}
-                                data-path={file.path}
-                                disabled={!file.stepId}
-                                onClick={() =>
-                                  file.stepId && props.onFocusStep(file.stepId)
-                                }
-                                className="hover:bg-hover-weak -mx-1.5 flex min-h-[30px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 py-1 text-start transition-colors disabled:cursor-default disabled:opacity-70"
-                              />
-                            }
-                          >
-                            {file.kind === "edit" ? (
-                              <Pencil
-                                className="text-primary size-3.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <FileText
-                                className="text-muted-foreground size-3.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                              <span
-                                data-testid="inspector-touched-file-basename"
-                                className="truncate font-mono text-xs font-medium"
-                              >
-                                {file.basename}
-                              </span>
-                              {file.dir && (
-                                <span
-                                  data-testid="inspector-touched-file-dir"
-                                  className="text-muted-foreground truncate font-mono text-[11px]"
-                                >
-                                  {file.dir}
-                                </span>
-                              )}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="left">
-                            <span className="font-mono text-xs">
-                              {file.path}
-                            </span>
-                          </TooltipContent>
-                        </Tooltip>
-                      </li>
-                    ))}
-                  </ul>
-                  {touched.readFiles.length > READ_FILES_INITIAL_CAP && (
-                    <button
-                      type="button"
-                      data-testid="inspector-touched-files-toggle"
-                      onClick={() =>
-                        setExpandedReadFilesFor(
-                          showAllReadFiles ? null : readFilesScope,
-                        )
-                      }
-                      className="text-muted-foreground hover:text-foreground self-start py-0.5 text-xs transition-colors"
-                    >
-                      {showAllReadFiles
-                        ? "Show fewer"
-                        : `Show ${touched.readFiles.length - READ_FILES_INITIAL_CAP} more`}
-                    </button>
-                  )}
-                </div>
-              )}
-            </InspectorSection>
+            <SessionTouchedFiles
+              key={filesScope}
+              touched={touched.files}
+              files={props.code ? props.files : undefined}
+              onFocusStep={props.onFocusStep}
+            />
           </div>
         )}
 
