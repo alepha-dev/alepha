@@ -382,8 +382,11 @@ Each host backup packs `config.json`, `state.json`, every app's `.env` (never
 folders), and regular files under `ingress/` (such as the cloudflared tunnel
 token and Caddy certificates; skipping Unix sockets and symlinks).
 
-Host backups run daily on `apps:backup:schedule` and automatically (debounced
-to 10 minutes) after configuration, app `.env`, or stack changes. They are
+Once scheduled backups are on (`sudo bay set apps:backup:enabled true`, off by
+default), with a backup target set and `apps:enabled` on, host backups run daily
+on `apps:backup:schedule` and automatically (debounced to 10 minutes) after
+configuration, app `.env`, or stack changes. Setting `hostRecipient` alone
+schedules nothing: only `bay host backup --now` then makes one. They are
 stored under `<prefix>/host/<stamp>.tar.age` with a signed manifest
 `<stamp>.tar.age.json`, and retained for **30 daily + 12 monthly** snapshots
 with bucket-lock prune tolerance.
@@ -401,17 +404,23 @@ or non-regular tar entries, and resets missing-release apps in `state.json` so
 `bay stacks deploy` brings services up cleanly while leaving app binaries
 pending deployment.
 
+It also **refuses to overwrite an existing `config.json` or `state.json`**
+unless you pass `--force`. Bay writes `state.json` at every start, so any host
+where it has started once needs the flag. `--force` replaces that host's
+configuration and state with the backup's: check that you are on the right one.
+
 To keep the age private identity off the VPS completely, decrypt on your
 workstation and pipe the tar over SSH:
 
 ```bash
 age -d -i bay-host.key host-backup.tar.age \
-  | ssh new-host 'sudo bay host restore --file -'
+  | ssh new-host 'sudo bay host restore --force --file -'
 ```
 
-Or decrypt directly on the host with `--identity <file>` (with `--file
-<local.tar.age>` or fetching the verified newest backup from the configured
-target when `--file` is omitted), then `shred -u` the identity file. Pause
+Or decrypt directly on the host with
+`sudo bay host restore --force --identity <file>` (with
+`--file <local.tar.age>`, or fetching the verified newest backup from the
+configured target when `--file` is omitted), then `shred -u` the identity file. Pause
 scheduled backups (`sudo bay set apps:backup:enabled false`) before starting
 Bay so scheduled dumps cannot run against an empty database before you restore
 your stack services.
