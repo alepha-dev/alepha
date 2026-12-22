@@ -1,9 +1,11 @@
 import {
+  BotSignatures,
   DashboardMetricRegistry,
   type DashboardMetricResolver,
   type DashboardResolvable,
 } from "@lore/core/api";
 import {
+  type BotSignature,
   DashboardMetricCatalog,
   displayName,
   type DashboardCardValue,
@@ -17,7 +19,8 @@ import { type Folio, folios } from "../entities/folios.ts";
 
 /**
  * The last edited folios, with who edited them and when (#Q2658): the
- * project's knowledge moving. "Who" is the latest revision's author.
+ * project's knowledge moving. "Who" is the latest revision's author, or
+ * the bot that wrote it for them.
  */
 export class RecentFoliosMetric implements DashboardMetricResolver {
   protected readonly dashboard = $inject(DashboardMetricRegistry);
@@ -32,6 +35,7 @@ export class RecentFoliosMetric implements DashboardMetricResolver {
   protected readonly folios = $repository(folios);
   protected readonly revisions = $repository(folioRevisions);
   protected readonly users = $repository(users);
+  protected readonly signatures = $inject(BotSignatures);
 
   async resolveAll(
     cards: DashboardResolvable[],
@@ -64,11 +68,19 @@ export class RecentFoliosMetric implements DashboardMetricResolver {
         limit: 80,
       });
       const authorOf = new Map<string, string>();
+      const signedOf = new Map<string, BotSignature>();
       for (const revision of revisions) {
         if (!authorOf.has(revision.folioId) && revision.byUserId) {
           authorOf.set(revision.folioId, revision.byUserId);
+          if (revision.bot) signedOf.set(revision.folioId, revision.bot);
         }
       }
+      // A name and no link: a board's row opens its folio.
+      const botOf = await this.signatures.resolve(
+        project.id,
+        undefined,
+        signedOf.values(),
+      );
       const ids = [...new Set(authorOf.values())];
       const people = ids.length
         ? await this.users.findMany({ where: { id: { inArray: ids } } })
@@ -81,7 +93,10 @@ export class RecentFoliosMetric implements DashboardMetricResolver {
         rows: recent.map((folio) => ({
           ...this.row(folio, slug),
           at: folio.updatedAt,
-          excerpt: nameOf.get(authorOf.get(folio.id) ?? "") || undefined,
+          excerpt:
+            botOf(signedOf.get(folio.id))?.name ||
+            nameOf.get(authorOf.get(folio.id) ?? "") ||
+            undefined,
         })),
         detail: {},
         link: this.catalog.get(this.metric).link(entry.card.scope, {

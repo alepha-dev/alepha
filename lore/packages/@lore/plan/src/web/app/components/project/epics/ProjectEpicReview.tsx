@@ -9,7 +9,14 @@ import {
   cn,
   textLinkUnderlineClassName,
 } from "@alepha/ui";
-import { currentProjectAtom, formatReference } from "@lore/core/web";
+import type { SignedBot } from "@lore/core/schemas";
+import {
+  currentProjectAtom,
+  displayName,
+  formatReference,
+  ProjectAuthor,
+  useProjectUsers,
+} from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
@@ -71,6 +78,7 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
   const dialog = useDialog();
   const router = useRouter();
   const [project] = useStore(currentProjectAtom);
+  const users = useProjectUsers();
 
   const items = (props.reviews?.reviews ?? [])
     .flatMap((review) => review.items)
@@ -103,6 +111,22 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
         value.trim() ? null : tr("epic.review.answer.required"),
     });
     if (answer?.trim()) props.onAnswer(item.number, { answer: answer.trim() });
+  };
+
+  /**
+   * Who filed or answered: the bot, else the member (#E251). An account the
+   * project no longer has is a former member.
+   */
+  const author = (userId: string | undefined, bot: SignedBot | undefined) => {
+    const user = users.find((it) => it.id === userId);
+    return (
+      <ProjectAuthor
+        name={user ? displayName(user, user.id) : tr("activity.actor.former")}
+        user={user}
+        bot={bot}
+        className="text-foreground font-medium"
+      />
+    );
   };
 
   const targetLink = (item: EpicReviewItemResource) => {
@@ -248,11 +272,20 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
                           {item.answer}
                         </p>
                       )}
+                    {item.answeredAt &&
+                      (item.kind === "question" || item.kind === "blocker") && (
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          {tr("epic.review.answeredBy")}{" "}
+                          {author(item.answeredBy, item.answeredByBot)}
+                        </p>
+                      )}
                     {item.replaces != null && (
                       <p className="text-muted-foreground mt-1 text-xs">
                         {tr("epic.review.replaces", {
                           args: [String(item.replaces)],
                         })}
+                        {" · "}
+                        {author(item.createdBy, item.createdByBot)}
                       </p>
                     )}
                   </div>
@@ -291,6 +324,8 @@ const ProjectEpicReview = (props: ProjectEpicReviewProps) => {
                   className="min-w-0 text-sm [overflow-wrap:anywhere]"
                 >
                   <p className="text-muted-foreground text-xs">
+                    {author(review.createdBy, review.createdByBot)}
+                    {" · "}
                     {tr("epic.review.filed", {
                       args: [
                         l(review.createdAt, { date: "lll" }),

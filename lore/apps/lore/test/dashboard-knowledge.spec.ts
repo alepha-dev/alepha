@@ -3,14 +3,18 @@ import {
   ProjectDashboardController,
 } from "@lore/core/api";
 import type { DashboardCardValue, Project } from "@lore/core/schemas";
-import { ReadCounter } from "@lore/core/testing";
+import { createTestBot, ReadCounter } from "@lore/core/testing";
+import { FolioController } from "@lore/remember/api";
 import { folioDirectories } from "@lore/remember/schemas";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
-import type { UserAccountToken } from "alepha/security";
-import { AlephaSecurity } from "alepha/security";
+import {
+  AlephaSecurity,
+  currentUserAtom,
+  type UserAccountToken,
+} from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -138,6 +142,34 @@ describe("dashboard knowledge tiles", () => {
     const value = await resolve("foliosThisMonth");
 
     expect(value.rows?.map((row) => row.title)).toEqual(["Decision"]);
+  });
+
+  it("names the bot that last wrote a folio, and a member who did it themselves (#Q5919)", async ({
+    expect,
+  }) => {
+    const worker = await createTestBot(alepha, {
+      projectId: project.id,
+      userId: project.createdBy,
+      bot: "worker",
+    });
+    const create = (title: string) =>
+      alepha
+        .inject(FolioController)
+        .create({ body: { projectId: project.id, title, content: "One" } });
+    await worker.run(() => create("By the bot"));
+    await alepha.context.run(
+      () => {
+        alepha.store.set(currentUserAtom, user);
+        return create("By hand");
+      },
+      { "alepha.http.request": { user, headers: {} } },
+    );
+
+    const value = await resolve("recentFolios");
+
+    const who = new Map(value.rows?.map((row) => [row.title, row.excerpt]));
+    expect(who.get("By the bot")).toBe("Worker");
+    expect(who.get("By hand")).not.toBe("Worker");
   });
 
   it("renders a full board for a knowledge-only project", async ({

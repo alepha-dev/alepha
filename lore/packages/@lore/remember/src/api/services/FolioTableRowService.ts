@@ -1,9 +1,10 @@
+import { BotSignatures } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type FolioRowRecord, folioRows } from "../entities/folioRows.ts";
-import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import {
   type FolioRowInput,
@@ -18,6 +19,7 @@ export class FolioTableRowService {
   public readonly rows = $repository(folioRows);
   protected readonly codec = $inject(FolioCellCodec);
   protected readonly cells = $inject(FolioTableCellService);
+  protected readonly signatures = $inject(BotSignatures);
 
   public async rowCount(folioId: string): Promise<number> {
     return this.rows.count({ folioId: { eq: folioId } });
@@ -53,7 +55,7 @@ export class FolioTableRowService {
     folio: FolioTableTarget,
     inputs: FolioRowInput[],
     userId?: string,
-  ): Promise<FolioRowResource[]> {
+  ): Promise<FolioTableRow[]> {
     this.cells.assertTable(folio);
     this.checkBatch(inputs.length, "add");
     const afters = [
@@ -129,6 +131,7 @@ export class FolioTableRowService {
       inputs.length,
       folio.id,
     );
+    const bot = await this.signatures.current();
     const created = await this.rows.createMany(
       prepared.map((cells, index) => ({
         folioId: folio.id,
@@ -138,6 +141,7 @@ export class FolioTableRowService {
         searchText: this.cells.searchTextOf(columns, cells),
         bytes: sizes[index],
         updatedByUserId: userId,
+        ...(bot ? { updatedByBot: bot } : {}),
       })),
     );
     created.sort((a, b) => a.number - b.number);
@@ -194,7 +198,7 @@ export class FolioTableRowService {
     number: number,
     cells: Record<string, unknown>,
     opts: { version?: number; userId?: string } = {},
-  ): Promise<{ row: FolioRowResource; replaced: string[] }> {
+  ): Promise<{ row: FolioTableRow; replaced: string[] }> {
     this.cells.assertTable(folio);
     const columns = await this.cells.columnsOf(folio.id);
     const [prepared] = await this.cells.prepareCells(
@@ -203,6 +207,7 @@ export class FolioTableRowService {
       [{ label: `Row ${number}`, cells }],
       true,
     );
+    const bot = await this.signatures.current();
     for (let attempt = 0; ; attempt += 1) {
       const row = await this.findRow(folio.id, number);
       if (opts.version !== undefined && opts.version !== row.version) {
@@ -229,6 +234,8 @@ export class FolioTableRowService {
         searchText: this.cells.searchTextOf(columns, next),
         bytes,
         updatedByUserId: opts.userId ?? row.updatedByUserId,
+        // `save` clears an absent one: a member's edit is theirs alone.
+        updatedByBot: opts.userId ? bot : row.updatedByBot,
       };
       try {
         await this.rows.save(updated);
@@ -256,7 +263,7 @@ export class FolioTableRowService {
     number: number,
     to: { before?: number; after?: number },
     userId?: string,
-  ): Promise<FolioRowResource> {
+  ): Promise<FolioTableRow> {
     this.cells.assertTable(folio);
     if ((to.before === undefined) === (to.after === undefined)) {
       throw new BadRequestError("Move a row either before or after another.");
@@ -287,9 +294,12 @@ export class FolioTableRowService {
             (others[index + 1]?.position ?? anchor.position + 1)) /
           2;
     const row = await this.findRow(folio.id, number);
+    const bot = await this.signatures.current();
     const updated = await this.rows.updateById(row.id, {
       position,
-      updatedByUserId: userId ?? row.updatedByUserId,
+      ...(userId
+        ? { updatedByUserId: userId, updatedByBot: (bot ?? null) as never }
+        : {}),
     });
     return this.cells.rowResource(columns, updated);
   }

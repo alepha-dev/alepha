@@ -12,6 +12,7 @@ import {
   LorePlanApi,
 } from "../src/api/index.ts";
 import {
+  createTestBot,
   createTestEpic,
   createTestProject,
   WorkTestEntities,
@@ -86,6 +87,51 @@ describe("EpicReviewService", () => {
         target: { kind: "quest" as const, number: 12 },
       },
     ],
+  });
+
+  /**
+   * Who filed and who answered (#Q5919): the bot, an answer dictated to one
+   * included, and nobody's name but the member's own when they answer.
+   */
+  it("signs a review and an answer a bot records, and not a member's own", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(ctx.alepha);
+    const epic = await createTestEpic(ctx.alepha, project);
+    const owner = ownerToken(project);
+    const bot = (handle: string) =>
+      createTestBot(ctx.alepha, {
+        projectId: project.id,
+        userId: project.createdBy,
+        bot: handle,
+      });
+    const reviewer = await bot("reviewer");
+    const lore = await bot("lore");
+    const two = {
+      items: [review("One?").items[0]!, review("Two?").items[0]!],
+    };
+    await reviewer.run(() => ctx.service.create(epic, reviewer.user, two));
+    await lore.run(() =>
+      ctx.service.answer(epic, 1, lore.user, { suggestion: 1 }),
+    );
+    await ctx.service.answer(epic, 2, owner, { suggestion: 0 });
+
+    const seen = await ctx.service.resultOf(epic, owner);
+    const [filed] = seen.reviews;
+    expect(filed).toMatchObject({
+      createdBy: project.createdBy,
+      createdByBot: { handle: "reviewer", jobId: reviewer.jobId },
+    });
+    const [dictated, own] = filed!.items;
+    expect(dictated).toMatchObject({
+      answeredBy: project.createdBy,
+      answeredByBot: { handle: "lore", jobId: lore.jobId },
+    });
+    expect(own!.answeredBy).toBe(project.createdBy);
+    expect(own!.answeredByBot).toBeUndefined();
+
+    const anonymous = await ctx.service.resultOf(epic, undefined);
+    expect(JSON.stringify(anonymous)).not.toContain(reviewer.jobId);
   });
 
   describe("create", () => {
@@ -439,7 +485,7 @@ describe("EpicReviewService", () => {
         questions: 1,
         blockers: 1,
       });
-      const result = await ctx.service.resultOf(epic.id);
+      const result = await ctx.service.resultOf(epic, undefined);
       expect([result.openQuestions, result.openBlockers]).toEqual([1, 1]);
 
       const answered = await ctx.service.answer(

@@ -260,6 +260,9 @@ of "Review epic" files ONE `epic_reviews` row with its `epic_review_items`
   the owner's call.
 - **Every review and every answer is an `epic` audit row** (`review`,
   `answer`, never coalesced), so both show on the epic's Activity tab.
+- **Who filed and who answered** (#Q5919): `createdByBot` / `answeredByBot` beside the
+  accounts. An answer a person dictated to `@lore` is signed by the bot, with no
+  exception, so one it made up is visible; a member's own clears it.
 - **Delete order**: `deleteEpic` deletes the reviews explicitly
   (`EpicReviewService.deleteOf`, items then reviews) after the quests and
   before the epic; the `epicId` cascades are only the project deletion's

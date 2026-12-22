@@ -1,4 +1,4 @@
-import { commentSourceSchema } from "@lore/core/schemas";
+import { botSignatureSchema, commentSourceSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -52,6 +52,11 @@ export const folioRevisions = $entity({
      * revision older than the column (#Q5960).
      */
     source: commentSourceSchema.optional(),
+    /**
+     * The bot that made the change with that user's rights (#E251), or
+     * absent. The latest edit's job when several fold into the revision.
+     */
+    bot: botSignatureSchema.optional(),
     /**
      * Validated on read: a stored value missing from this enum fails to
      * decode and takes the whole history query with it (the 2026-08-05

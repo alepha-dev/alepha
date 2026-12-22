@@ -1,4 +1,4 @@
-import { users } from "@lore/core/schemas";
+import { botSignatureSchema, users } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
@@ -66,6 +66,11 @@ export const epicReviewItems = $entity({
     answeredBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that recorded the answer (#E251), one a person dictated to
+     * `@lore` included: an answer a bot made up by itself is then visible.
+     */
+    answeredByBot: botSignatureSchema.optional(),
     answeredAt: z.datetime().optional(),
     /**
      * On a decision filed by an overturn: the number of the decision it
@@ -84,6 +89,10 @@ export const epicReviewItems = $entity({
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that overturned it for them (#E251).
+     */
+    createdByBot: botSignatureSchema.optional(),
     /**
      * On a change: the quest or epic it touched.
      */

@@ -12,7 +12,9 @@ export {
 
 // Core's helpers, for a Knowledge spec that needs a project or a member.
 export {
+  createTestBot,
   createTestMember,
   createTestMemberByProjectId,
   createTestProject,
+  type TestBot,
 } from "@lore/core/testing";

@@ -121,9 +121,10 @@ const actionIcon = (action: FolioRevision["action"]) => {
  * `[1fr]` collapse animation are all unchanged — only the surrounding
  * chrome is restyled for the inspector).
  *
- * A revision an agent wrote names the agent and who it worked for (#Q5960):
- * both authenticate as the same member, so it is `source`, not `byUserId`,
- * that tells them apart.
+ * A revision a bot wrote names the bot (#E251), and one an agent wrote names
+ * the agent, each with who it worked for (#Q5960): all of them authenticate
+ * as the same member, so it is `bot` and `source`, not `byUserId`, that tell
+ * them apart.
  */
 const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
   const { tr } = useI18n();
@@ -284,6 +285,7 @@ const FolioHistoryTab = (props: FolioHistoryTabProps): ReactElement => {
                         userId: revision.byUserId,
                         name: revision.byUsername,
                         source: revision.source,
+                        bot: revision.bot,
                       })}
                     </span>
                     {revision.pinned && (

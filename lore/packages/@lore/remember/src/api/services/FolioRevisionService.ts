@@ -1,4 +1,4 @@
-import { BestEffort, ResourceLinkService } from "@lore/core/api";
+import { BestEffort, BotSignatures, ResourceLinkService } from "@lore/core/api";
 import { displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -38,11 +38,16 @@ export class FolioRevisionService {
   protected readonly tables = $inject(FolioTableService);
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly bestEffort = $inject(BestEffort);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly readService = $inject(FolioReadService);
   protected readonly writeService = $inject(FolioWriteService);
   protected readonly live = $inject(FolioLive);
 
-  public async listProjectActivity(projectId: number, limit = 50) {
+  public async listProjectActivity(
+    projectId: number,
+    limit = 50,
+    reader?: UserAccountToken,
+  ) {
     const revisions = await this.revisionsWith.findMany({
       where: { folio: { projectId: { eq: projectId } } },
       orderBy: [{ column: "at", direction: "desc" }],
@@ -62,6 +67,12 @@ export class FolioRevisionService {
       },
     });
 
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      revisions.map((r) => r.bot),
+    );
+
     return {
       items: revisions.map((r) => {
         const folio = r.folio;
@@ -74,6 +85,7 @@ export class FolioRevisionService {
           byUserId: r.byUserId,
           byUsername: u ? displayName(u) : undefined,
           byAvatarUrl: u?.picture ? `/api/files/${u.picture}` : undefined,
+          bot: botOf(r.bot),
           folioId: r.folioId,
           folioShortId: folio?.shortId ?? 0,
           folioTitle: folio?.title ?? "",
@@ -82,7 +94,7 @@ export class FolioRevisionService {
     };
   }
 
-  public async listHistory(folio: Folio) {
+  public async listHistory(folio: Folio, reader?: UserAccountToken) {
     const live = isRowsFolio(folio.type)
       ? await this.tables.encodeSnapshot(folio.id)
       : folio.content;
@@ -105,6 +117,12 @@ export class FolioRevisionService {
         },
       },
     });
+
+    const botOf = await this.signatures.resolve(
+      folio.projectId,
+      reader,
+      revisions.map((revision) => revision.bot),
+    );
 
     return revisions.map((revision, index) => {
       const previous = revisions[index + 1];
@@ -131,6 +149,7 @@ export class FolioRevisionService {
         byAvatarUrl: author?.picture
           ? `/api/files/${author.picture}`
           : undefined,
+        bot: botOf(revision.bot),
         linesAdded: added,
         linesRemoved: removed,
         words: this.revisionStats.wordCount(after),

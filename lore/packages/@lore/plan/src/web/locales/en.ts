@@ -1077,6 +1077,7 @@ export default {
   "epic.review.kind.decision": "decision",
   "epic.review.kind.blocker": "blocker",
   "epic.review.answered": "Answer:",
+  "epic.review.answeredBy": "Answered by",
   "epic.review.replaces": "Replaces decision $1",
   "epic.review.overturn": "Overturn",
   "epic.review.overturn.title": "Overturn decision $1",

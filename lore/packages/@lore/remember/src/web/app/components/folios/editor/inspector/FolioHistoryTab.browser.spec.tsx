@@ -22,8 +22,9 @@ import type { FolioResource as Folio } from "../../../../../../api/schemas/folio
 import { RememberI18n } from "../../../../services/RememberI18n.ts";
 import FolioHistoryTab from "./FolioHistoryTab.tsx";
 
-const revisionOf = (id: string, at: string) => ({
+const revisionOf = (id: string, at: string, bot?: Record<string, string>) => ({
   id,
+  bot,
   folioId: "f1",
   action: "edit",
   at,
@@ -41,7 +42,11 @@ class FakeLinkProvider extends LinkProvider {
   override client(): any {
     return virtualClientFake({
       listHistory: async () => [
-        revisionOf("r2", "2026-09-14T11:00:00.000Z"),
+        revisionOf("r2", "2026-09-14T11:00:00.000Z", {
+          handle: "worker",
+          name: "Worker",
+          sprite: "worker",
+        }),
         revisionOf("r1", "2026-09-14T10:00:00.000Z"),
       ],
       revertHistory: async () => {
@@ -107,6 +112,9 @@ describe("FolioHistoryTab", () => {
       name: "Revision actions",
     });
     expect(triggers).toHaveLength(2);
+    // The one a bot wrote says so (#Q5919), on its row and in its summary;
+    // the other names no bot.
+    expect(screen.getAllByText(/Worker/)).toHaveLength(2);
     fireEvent.click(triggers[1]);
     const revert = await waitFor(() => {
       const found = [...document.querySelectorAll('[role="menuitem"]')].find(

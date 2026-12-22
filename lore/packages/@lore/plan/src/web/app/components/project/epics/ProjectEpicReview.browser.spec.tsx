@@ -183,6 +183,45 @@ describe("ProjectEpicReview", () => {
     await alepha.stop();
   });
 
+  it("names the bot that filed the review and the one that recorded an answer (#Q5919)", async ({
+    expect,
+  }) => {
+    const [review] = reviews.reviews;
+    const { alepha } = await mount({
+      reviews: {
+        ...reviews,
+        reviews: [
+          {
+            ...review!,
+            createdByBot: {
+              handle: "reviewer",
+              name: "Reviewer",
+              sprite: "reviewer",
+            },
+            items: review!.items.map((it) =>
+              it.number === 2
+                ? {
+                    ...it,
+                    answeredAt: "2026-11-08T11:00:00.000Z",
+                    answeredByBot: {
+                      handle: "lore",
+                      name: "Lore",
+                      sprite: "lore",
+                    },
+                  }
+                : it,
+            ),
+          },
+        ],
+      },
+    });
+
+    expect(await screen.findByText("Reviewer")).toBeDefined();
+    expect(screen.getByText(/Answered by/).textContent).toContain("Lore");
+
+    await alepha.stop();
+  });
+
   it("answers by suggestion and waives through onAnswer", async ({
     expect,
   }) => {

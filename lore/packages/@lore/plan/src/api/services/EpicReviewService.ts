@@ -1,3 +1,4 @@
+import { BotSignatures } from "@lore/core/api";
 import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -12,6 +13,8 @@ import {
 import { type EpicReview, epicReviews } from "../entities/epicReviews.ts";
 import { type Epic, epics } from "../entities/epics.ts";
 import type { EpicReviewItemKind } from "../schemas/epicReviewItemKindSchema.ts";
+import type { EpicReviewItemResource } from "../schemas/epicReviewItemResourceSchema.ts";
+import type { EpicReviewResource } from "../schemas/epicReviewResourceSchema.ts";
 import type { EpicReviewsResult } from "../schemas/epicReviewsResultSchema.ts";
 import type { EpicReviewSuggestion } from "../schemas/epicReviewSuggestionSchema.ts";
 import type { EpicReviewTarget } from "../schemas/epicReviewTargetSchema.ts";
@@ -79,6 +82,7 @@ export class EpicReviewService {
   protected readonly epics = $repository(epics);
   protected readonly workflow = $inject(EpicWorkflowService);
   protected readonly dt = $inject(DateTimeProvider);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * Per-epic counter for `epic_review_items.number`. `$sequence` keys its
@@ -98,6 +102,7 @@ export class EpicReviewService {
   ): Promise<{ review: EpicReview; items: EpicReviewItem[] }> {
     this.workflow.assertReviewWritable(epic, "file a review");
     input.items.forEach((item, index) => this.assertItemShape(item, index));
+    const bot = await this.signatures.current();
 
     return await this.database.transactional(async () => {
       // One statement for the whole batch (#Q5372), never one per item.
@@ -111,6 +116,7 @@ export class EpicReviewService {
         epicId: epic.id,
         summary: input.summary ?? "",
         ...(user ? { createdBy: user.id } : {}),
+        ...(bot ? { createdByBot: bot } : {}),
       });
 
       const items = await this.items.createMany(
@@ -171,9 +177,12 @@ export class EpicReviewService {
     }
 
     const text = this.answerText(item, input);
+    const bot = await this.signatures.current();
     const stamp = {
       answeredAt: this.dt.nowISOString(),
       ...(user ? { answeredBy: user.id } : {}),
+      // Cleared by a member's own answer over a bot's.
+      answeredByBot: (bot ?? null) as never,
     };
 
     // A blocker is answered, or waived, exactly as a question is (#Q3634).
@@ -212,6 +221,7 @@ export class EpicReviewService {
         suggestions: [],
         replaces: number,
         ...(user ? { createdBy: user.id } : {}),
+        ...(bot ? { createdByBot: bot } : {}),
       });
       const updated = await this.items.updateById(item.id, {
         ...stamp,
@@ -228,21 +238,30 @@ export class EpicReviewService {
   /**
    * Every review of an epic, newest first, each with its items by number,
    * and the open-question count: what `getEpicReviews` and `epic_get`
-   * answer. Two reads, side by side.
+   * answer. Two reads, side by side, then their bots in one resolve for
+   * `reader`.
    */
-  async resultOf(epicId: number): Promise<EpicReviewsResult> {
+  async resultOf(
+    epic: Pick<Epic, "id" | "projectId">,
+    reader: UserAccountToken | undefined,
+  ): Promise<EpicReviewsResult> {
+    const epicId = epic.id;
     const [reviews, items] = await Promise.all([
       this.reviewsOf(epicId),
       this.itemsOf(epicId),
     ]);
-    const byReview = new Map<number, EpicReviewItem[]>();
-    for (const item of items) {
+    const [answered, filed] = await Promise.all([
+      this.withItemBots(epic.projectId, reader, items),
+      this.withReviewBots(epic.projectId, reader, reviews),
+    ]);
+    const byReview = new Map<number, EpicReviewItemResource[]>();
+    for (const item of answered) {
       const list = byReview.get(item.reviewId) ?? [];
       list.push(item);
       byReview.set(item.reviewId, list);
     }
     return {
-      reviews: reviews.map((review) => ({
+      reviews: filed.map((review) => ({
         ...review,
         items: byReview.get(review.id) ?? [],
       })),
@@ -253,6 +272,46 @@ export class EpicReviewService {
         (item) => item.kind === "blocker" && item.state === "open",
       ).length,
     };
+  }
+
+  /**
+   * Items as `reader` sees them: who answered or overturned each, by the
+   * bot's name when one did (#E251).
+   */
+  async withItemBots(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    items: EpicReviewItem[],
+  ): Promise<EpicReviewItemResource[]> {
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      items.flatMap((item) => [item.answeredByBot, item.createdByBot]),
+    );
+    return items.map((item) => ({
+      ...item,
+      answeredByBot: botOf(item.answeredByBot),
+      createdByBot: botOf(item.createdByBot),
+    }));
+  }
+
+  /**
+   * Reviews as `reader` sees them, by the bot that filed each.
+   */
+  async withReviewBots(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    reviews: EpicReview[],
+  ): Promise<Array<Omit<EpicReviewResource, "items">>> {
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      reviews.map((review) => review.createdByBot),
+    );
+    return reviews.map((review) => ({
+      ...review,
+      createdByBot: botOf(review.createdByBot),
+    }));
   }
 
   /**

@@ -1,3 +1,4 @@
+import { BotSignatures } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository, DatabaseProvider } from "alepha/orm";
 
@@ -18,6 +19,7 @@ export class FolioTableSnapshotService {
   protected readonly rows = $repository(folioRows);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly cells = $inject(FolioTableCellService);
+  protected readonly signatures = $inject(BotSignatures);
 
   public async snapshot(folioId: string): Promise<FolioTableSnapshot> {
     const [columns, rows] = await Promise.all([
@@ -138,6 +140,7 @@ export class FolioTableSnapshotService {
     const weighs = await this.cells.tableBytes(folio.id);
     if (total > weighs)
       await this.cells.assertBudget(folio.id, total - weighs, weighs);
+    const bot = userId ? await this.signatures.current() : undefined;
     await this.database.transactional(async () => {
       await this.rows.deleteMany({ folioId: { eq: folio.id } });
       await this.columns.deleteMany({ folioId: { eq: folio.id } });
@@ -165,6 +168,7 @@ export class FolioTableSnapshotService {
             searchText: this.cells.searchTextOf(stored, row.cells),
             bytes: sizes[index],
             updatedByUserId: userId,
+            ...(bot ? { updatedByBot: bot } : {}),
           })),
         );
       }
@@ -210,6 +214,7 @@ export class FolioTableSnapshotService {
             searchText: row.searchText,
             bytes: this.cells.bytesOf(cells),
             updatedByUserId: row.updatedByUserId,
+            ...(row.updatedByBot ? { updatedByBot: row.updatedByBot } : {}),
           };
         }),
       );

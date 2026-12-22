@@ -121,6 +121,8 @@ A folio with `protected: true` stores a client-side `BrowserCryptoProvider` enve
 
 This is a **confidentiality requirement**, not a tidiness one. Before it existed, encrypting a folio blanked `searchText` and wiped the outbound links but left every pre-encryption plaintext snapshot in `folio_revisions` — readable by any project member through `GET /folios/:id/history`. Encrypting protected nothing already written. It also meant `revertHistory` could write a plaintext snapshot into a folio still flagged `protected`, leaving it undecryptable in the UI.
 
+**A revision is folded per account AND per bot** (`FolioHistoryService.openRevision`, #Q5919): a bot's edit writes its own row (`folio_revisions.bot`), never into its member's open one, and two jobs of one bot share a session. A table's row keeps the bot that last changed it (`folio_rows.updatedByBot`), cleared by a member's own change; its API answers it resolved, and no screen draws it.
+
 `pinned` revisions are exempt from the retention sweep but **not** from this purge. Regression guard: `test/folio-protected-history.spec.ts`.
 
 **`FolioController.update` refuses both ways of crossing the boundary without saying what is crossing it.** The server cannot re-encode `content` itself, so the caller has to be the one that keeps the flag and the bytes in the same domain, and there are two ways to fail at it:

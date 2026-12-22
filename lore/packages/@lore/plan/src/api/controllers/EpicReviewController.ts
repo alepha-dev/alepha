@@ -61,9 +61,9 @@ export class EpicReviewController {
       params: z.object({ id: z.integer() }),
       response: epicReviewsResultSchema,
     },
-    handler: async () => {
+    handler: async ({ user }) => {
       const epic = this.owned.get<Epic>();
-      const result = await this.reviews.resultOf(epic.id);
+      const result = await this.reviews.resultOf(epic, user);
       return epic.agentReviewJobId
         ? { ...result, agentJobId: epic.agentReviewJobId }
         : result;
@@ -99,7 +99,11 @@ export class EpicReviewController {
         items: items.map((item) => item.number),
       });
 
-      return { ...review, items };
+      const [[filed], answered] = await Promise.all([
+        this.reviews.withReviewBots(epic.projectId, user, [review]),
+        this.reviews.withItemBots(epic.projectId, user, items),
+      ]);
+      return { ...filed!, items: answered };
     },
   });
 
@@ -131,7 +135,16 @@ export class EpicReviewController {
           : {}),
       });
 
-      return result;
+      const [item, replacement] = await this.reviews.withItemBots(
+        epic.projectId,
+        user,
+        [result.item, ...(result.replacement ? [result.replacement] : [])],
+      );
+      return {
+        outcome: result.outcome,
+        item: item!,
+        ...(replacement ? { replacement } : {}),
+      };
     },
   });
 

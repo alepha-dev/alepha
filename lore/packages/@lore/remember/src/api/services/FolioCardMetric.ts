@@ -12,7 +12,7 @@ import { BadRequestError } from "alepha/server";
 import type { FolioColumn } from "../entities/folioColumns.ts";
 import { type Folio, folios } from "../entities/folios.ts";
 import { folioCardFiltersSchema } from "../schemas/folioCardFiltersSchema.ts";
-import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import { isRowsFolio } from "../schemas/folioTypeSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import { FolioTableService } from "./FolioTableService.ts";
@@ -176,7 +176,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
    * draws them.
    */
   protected firstRows(
-    table: { columns: FolioColumn[]; rows: FolioRowResource[] },
+    table: { columns: FolioColumn[]; rows: FolioTableRow[] },
     limit: number,
     link: { route: string; params: Record<string, string> },
   ): CardValue {
@@ -205,7 +205,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
   protected upcoming(
     table: {
       columns: FolioColumn[];
-      rows: FolioRowResource[];
+      rows: FolioTableRow[];
       view: { titleColumnId?: string };
     },
     dateColumnId: string,
@@ -219,7 +219,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
     const ahead = table.rows
       .map((row) => ({ row, at: row.cells[dateColumnId] }))
       .filter(
-        (it): it is { row: FolioRowResource; at: string } =>
+        (it): it is { row: FolioTableRow; at: string } =>
           typeof it.at === "string" && it.at.slice(0, 10) >= today,
       )
       .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
@@ -245,10 +245,7 @@ export class FolioCardMetric implements DashboardMetricResolver {
   /**
    * A row's cell as card text: a select by its label, a checkbox as a mark.
    */
-  protected text(
-    column: FolioColumn | undefined,
-    row: FolioRowResource,
-  ): string {
+  protected text(column: FolioColumn | undefined, row: FolioTableRow): string {
     if (!column) return "";
     const value = row.cells[column.id] ?? null;
     if (this.codec.typeOf(column) === "checkbox")

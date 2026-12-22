@@ -8,7 +8,7 @@ import type { FolioColumnInputOptions } from "../schemas/folioColumnInputOptions
 import type { FolioColumnOperation } from "../schemas/folioColumnOperationSchema.ts";
 import type { FolioColumnResource } from "../schemas/folioColumnResourceSchema.ts";
 import type { FolioColumnType } from "../schemas/folioColumnTypeSchema.ts";
-import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import type { FolioTableView } from "../schemas/folioTableViewSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import { FolioHistoryService } from "./FolioHistoryService.ts";
@@ -80,7 +80,7 @@ export class FolioTableService {
   public rowResource(
     columns: FolioColumn[],
     row: FolioRowRecord,
-  ): FolioRowResource {
+  ): FolioTableRow {
     return this.cellService.rowResource(columns, row);
   }
 
@@ -93,7 +93,7 @@ export class FolioTableService {
     query: FolioRowQuery = {},
   ): Promise<{
     columns: FolioColumn[];
-    rows: FolioRowResource[];
+    rows: FolioTableRow[];
     total: number;
   }> {
     return this.queryService.listRows(folio, query);
@@ -174,7 +174,7 @@ export class FolioTableService {
     folio: FolioTableTarget,
     inputs: FolioRowInput[],
     userId?: string,
-  ): Promise<FolioRowResource[]> {
+  ): Promise<FolioTableRow[]> {
     return this.recorded(folio, userId, () =>
       this.rowService.writeAddRows(folio, inputs, userId),
     );
@@ -185,7 +185,7 @@ export class FolioTableService {
     number: number,
     cells: Record<string, unknown>,
     opts: { version?: number; userId?: string } = {},
-  ): Promise<{ row: FolioRowResource; replaced: string[] }> {
+  ): Promise<{ row: FolioTableRow; replaced: string[] }> {
     return this.recorded(folio, opts.userId, () =>
       this.rowService.writeUpdateRow(folio, number, cells, opts),
     );
@@ -196,7 +196,7 @@ export class FolioTableService {
     number: number,
     to: { before?: number; after?: number },
     userId?: string,
-  ): Promise<FolioRowResource> {
+  ): Promise<FolioTableRow> {
     return this.recorded(folio, userId, () =>
       this.rowService.writeMoveRow(folio, number, to, userId),
     );
@@ -338,7 +338,7 @@ export class FolioTableService {
   ): Promise<
     Map<
       string,
-      { columns: FolioColumn[]; rows: FolioRowResource[]; view: FolioTableView }
+      { columns: FolioColumn[]; rows: FolioTableRow[]; view: FolioTableView }
     >
   > {
     return this.queryService.tablesOf(targetFolios);

@@ -1,4 +1,5 @@
 import { $ownsProject } from "@lore/core/api";
+import { signedBotSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
 import { OwnedResourceProvider } from "alepha/security";
@@ -447,6 +448,7 @@ export class FolioController {
             byUserId: z.uuid().optional(),
             byUsername: z.string().optional(),
             byAvatarUrl: z.string().optional(),
+            bot: signedBotSchema.optional(),
             folioId: z.uuid(),
             folioShortId: z.integer(),
             folioTitle: z.string(),
@@ -454,8 +456,12 @@ export class FolioController {
         ),
       }),
     },
-    handler: async ({ query }) =>
-      this.revisionService.listProjectActivity(query.projectId, query.limit),
+    handler: async ({ query, user }) =>
+      this.revisionService.listProjectActivity(
+        query.projectId,
+        query.limit,
+        user,
+      ),
   });
 
   listHistory = $action({
@@ -480,6 +486,7 @@ export class FolioController {
           byUserId: z.uuid().optional(),
           byUsername: z.string().optional(),
           byAvatarUrl: z.string().optional(),
+          bot: signedBotSchema.optional(),
           linesAdded: z.integer(),
           linesRemoved: z.integer(),
           words: z.integer(),
@@ -488,8 +495,8 @@ export class FolioController {
         }),
       ),
     },
-    handler: async () =>
-      this.revisionService.listHistory(this.owned.get<Folio>()),
+    handler: async ({ user }) =>
+      this.revisionService.listHistory(this.owned.get<Folio>(), user),
   });
 
   revertHistory = $action({

@@ -1,4 +1,4 @@
-import { projects, users } from "@lore/core/schemas";
+import { botSignatureSchema, projects, users } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { $entity, db } from "alepha/orm";
 
@@ -42,6 +42,10 @@ export const epicReviews = $entity({
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that filed it with their rights (#E251).
+     */
+    createdByBot: botSignatureSchema.optional(),
     /**
      * What the review concluded, in a line or two.
      */

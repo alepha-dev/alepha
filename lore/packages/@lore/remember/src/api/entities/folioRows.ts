@@ -1,3 +1,4 @@
+import { botSignatureSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
@@ -57,6 +58,10 @@ export const folioRows = $entity({
     updatedByUserId: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * The bot that made that last change with the user's rights (#E251).
+     */
+    updatedByBot: botSignatureSchema.optional(),
   }),
   indexes: [
     { columns: ["folioId", "position"] },

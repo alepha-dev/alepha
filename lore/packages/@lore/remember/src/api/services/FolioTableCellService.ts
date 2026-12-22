@@ -8,7 +8,7 @@ import { type FolioRowRecord, folioRows } from "../entities/folioRows.ts";
 import type { FolioCellValue } from "../schemas/folioCellValueSchema.ts";
 import type { FolioColumnResource } from "../schemas/folioColumnResourceSchema.ts";
 import type { FolioRowFilter } from "../schemas/folioRowFilterSchema.ts";
-import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import { type FolioType, isRowsFolio } from "../schemas/folioTypeSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 
@@ -129,7 +129,7 @@ export class FolioTableCellService {
   public rowResource(
     columns: FolioColumn[],
     row: FolioRowRecord,
-  ): FolioRowResource {
+  ): FolioTableRow {
     return {
       id: row.id,
       number: row.number,
@@ -139,6 +139,7 @@ export class FolioTableCellService {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       updatedByUserId: row.updatedByUserId,
+      ...(row.updatedByBot ? { updatedByBot: row.updatedByBot } : {}),
     };
   }
 

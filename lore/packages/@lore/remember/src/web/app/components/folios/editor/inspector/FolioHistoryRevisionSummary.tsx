@@ -1,3 +1,4 @@
+import { BotAvatar, ProjectAuthor } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { User } from "lucide-react";
 
@@ -32,7 +33,13 @@ const FolioHistoryRevisionSummary = (
       <div className="flex items-center gap-2">
         <dt className="sr-only">{tr("folios.history.action.edit")}</dt>
         <dd className="flex min-w-0 items-center gap-2">
-          {r.byAvatarUrl ? (
+          {r.bot ? (
+            <BotAvatar
+              name={r.bot.name}
+              sprite={r.bot.sprite}
+              className="size-5 shrink-0"
+            />
+          ) : r.byAvatarUrl ? (
             <img
               src={r.byAvatarUrl}
               alt=""
@@ -43,13 +50,15 @@ const FolioHistoryRevisionSummary = (
               <User className="size-3" />
             </span>
           )}
-          <span className="truncate font-medium">
-            {/* A revision outlives its author: `byUserId` is `set null` on
+          {/* A revision outlives its author: `byUserId` is `set null` on
                 user deletion so the content survives the account. Reusing
                 the string the feedback threads already show for the same
                 situation rather than minting a second one. */}
-            {r.byUsername ?? tr("feedback.thread.unknownAuthor")}
-          </span>
+          <ProjectAuthor
+            name={r.byUsername ?? tr("feedback.thread.unknownAuthor")}
+            bot={r.bot}
+            className="truncate font-medium"
+          />
         </dd>
       </div>
 

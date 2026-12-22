@@ -1,4 +1,5 @@
-import type { CommentSource } from "@lore/core/schemas";
+import { BotSignatures } from "@lore/core/api";
+import type { BotSignature, CommentSource } from "@lore/core/schemas";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
@@ -91,6 +92,7 @@ export class FolioHistoryService {
   protected readonly log = $logger();
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly writeSource = $inject(FolioWriteSource);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * How long a revision stays open to further edits by the same author.
@@ -147,11 +149,16 @@ export class FolioHistoryService {
     head: FolioRevision | undefined,
     byUserId: string,
     source: CommentSource | undefined,
+    bot: BotSignature | undefined,
   ): FolioRevision | undefined {
     if (
       !head ||
       head.byUserId !== byUserId ||
-      !this.writeSource.same(head.source, source) ||
+      // Per bot, never per job: a bot's edit is not its owner's, and two runs
+      // of one bot within the window are one revision (#E251), whatever
+      // client each run wrote through.
+      !BotSignatures.same(head.bot, bot) ||
+      (!bot && !this.writeSource.same(head.source, source)) ||
       head.pinned ||
       head.action === "revert"
     )
@@ -166,11 +173,12 @@ export class FolioHistoryService {
     byUserId: string,
     source: Promise<CommentSource | undefined>,
   ): Promise<FolioRevision | undefined> {
-    const [head, from] = await Promise.all([
+    const [head, from, bot] = await Promise.all([
       this.latestRevision(folioId),
       source,
+      this.signatures.current(),
     ]);
-    return this.openRevision(head, byUserId, from);
+    return this.openRevision(head, byUserId, from, bot);
   }
 
   /**
@@ -180,7 +188,8 @@ export class FolioHistoryService {
    * ## Append, or fold into the one already open
    *
    * If the newest revision is the same author's, from the same place (the
-   * page, one agent, the CLI), is less than an hour old,
+   * page, one agent, the CLI, or the same bot when a bot made it), is less
+   * than an hour old,
    * and is not one of the two kinds that must stay untouched, this UPDATES
    * it in place instead of inserting: same row, new snapshot, refreshed
    * timestamp. One continuous writing session is therefore one history
@@ -314,11 +323,12 @@ export class FolioHistoryService {
     byUserId: string,
     plan: RevisionPlan,
   ): Promise<AppendedRevision> {
+    const bot = await this.signatures.current();
     if (plan.open) {
-      const revision = await this.revisions.updateById(
-        plan.open.id,
-        this.revisionData(folio),
-      );
+      const revision = await this.revisions.updateById(plan.open.id, {
+        ...this.revisionData(folio),
+        ...(bot ? { bot } : {}),
+      });
       await this.announce(folio.id, revision.id, false);
       return { created: false, revision };
     }
@@ -329,6 +339,7 @@ export class FolioHistoryService {
       source:
         plan.source ??
         (plan.first ? await this.writeSource.current() : undefined),
+      ...(bot ? { bot } : {}),
       action: plan.action,
       pinned: false,
     });

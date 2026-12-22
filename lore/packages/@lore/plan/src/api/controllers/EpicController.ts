@@ -380,7 +380,7 @@ export class EpicController {
       }),
       response: epicDetailSchema,
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, user }) => {
       const epic = await this.epics.getOne({
         where: {
           projectId: { eq: params.projectId },
@@ -395,7 +395,7 @@ export class EpicController {
           .then((filed) =>
             this.resources.describe("folio", params.projectId, filed),
           ),
-        this.reviews.resultOf(epic.id),
+        this.reviews.resultOf(epic, user),
       ]);
 
       return {

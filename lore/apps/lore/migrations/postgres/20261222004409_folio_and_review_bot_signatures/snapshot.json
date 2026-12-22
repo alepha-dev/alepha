@@ -1,0 +1,151 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3a3ec5c2-b93c-4c2b-9c40-dfd255de2e7d",
+  "prevIds": ["14493391-72fb-4e1b-b296-0d7bf097857b"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "epic_review_items",
+        "answered_by_bot"
+      ],
+      "writes": [
+        "s|col|public.epic_review_items.answered_by_bot",
+        "n|col|public.epic_review_items.answered_by_bot",
+        "e|col|public.epic_review_items.answered_by_bot"
+      ],
+      "reads": ["n|tbl|public.epic_review_items", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "epic_review_items",
+        "created_by_bot"
+      ],
+      "writes": [
+        "s|col|public.epic_review_items.created_by_bot",
+        "n|col|public.epic_review_items.created_by_bot",
+        "e|col|public.epic_review_items.created_by_bot"
+      ],
+      "reads": ["n|tbl|public.epic_review_items", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "epic_reviews", "created_by_bot"],
+      "writes": [
+        "s|col|public.epic_reviews.created_by_bot",
+        "n|col|public.epic_reviews.created_by_bot",
+        "e|col|public.epic_reviews.created_by_bot"
+      ],
+      "reads": ["n|tbl|public.epic_reviews", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "folio_revisions", "bot"],
+      "writes": [
+        "s|col|public.folio_revisions.bot",
+        "n|col|public.folio_revisions.bot",
+        "e|col|public.folio_revisions.bot"
+      ],
+      "reads": ["n|tbl|public.folio_revisions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "folio_rows", "updated_by_bot"],
+      "writes": [
+        "s|col|public.folio_rows.updated_by_bot",
+        "n|col|public.folio_rows.updated_by_bot",
+        "e|col|public.folio_rows.updated_by_bot"
+      ],
+      "reads": ["n|tbl|public.folio_rows", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "epic_review_items",
+        "name": "answered_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "epic_review_items",
+        "name": "created_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "epic_reviews",
+        "name": "created_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "folio_revisions",
+        "name": "bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "folio_rows",
+        "name": "updated_by_bot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

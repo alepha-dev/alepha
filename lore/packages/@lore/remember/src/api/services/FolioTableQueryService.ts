@@ -8,7 +8,7 @@ import { folios } from "../entities/folios.ts";
 import { folioViews } from "../entities/folioViews.ts";
 import type { FolioCellValue } from "../schemas/folioCellValueSchema.ts";
 import type { FolioRowFilter } from "../schemas/folioRowFilterSchema.ts";
-import type { FolioRowResource } from "../schemas/folioRowResourceSchema.ts";
+import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import type { FolioTableView } from "../schemas/folioTableViewSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
 import { FolioSearchTerms } from "./FolioSearchTerms.ts";
@@ -35,7 +35,7 @@ export class FolioTableQueryService {
     query: FolioRowQuery = {},
   ): Promise<{
     columns: FolioColumn[];
-    rows: FolioRowResource[];
+    rows: FolioTableRow[];
     total: number;
   }> {
     this.cells.assertTable(folio);
@@ -156,13 +156,13 @@ export class FolioTableQueryService {
   ): Promise<
     Map<
       string,
-      { columns: FolioColumn[]; rows: FolioRowResource[]; view: FolioTableView }
+      { columns: FolioColumn[]; rows: FolioTableRow[]; view: FolioTableView }
     >
   > {
     const ids = [...new Set(targetFolios.map((folio) => folio.id))];
     const out = new Map<
       string,
-      { columns: FolioColumn[]; rows: FolioRowResource[]; view: FolioTableView }
+      { columns: FolioColumn[]; rows: FolioTableRow[]; view: FolioTableView }
     >();
     if (ids.length === 0) return out;
     const [columns, rows, views] = await Promise.all([

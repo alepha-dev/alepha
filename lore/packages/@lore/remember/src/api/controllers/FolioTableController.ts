@@ -1,8 +1,8 @@
 import { FolioCsv } from "@alepha/lore/csv";
-import { $ownsProject } from "@lore/core/api";
+import { $ownsProject, BotSignatures } from "@lore/core/api";
 import { $inject, z } from "alepha";
 import { $repository } from "alepha/orm";
-import { OwnedResourceProvider } from "alepha/security";
+import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import { $action, NotFoundError } from "alepha/server";
 
 import { type Folio, folios } from "../entities/folios.ts";
@@ -12,7 +12,11 @@ import { folioColumnResourceSchema } from "../schemas/folioColumnResourceSchema.
 import { folioColumnTypeSchema } from "../schemas/folioColumnTypeSchema.ts";
 import { folioIdParamsSchema } from "../schemas/folioIdParamsSchema.ts";
 import { folioRowFilterSchema } from "../schemas/folioRowFilterSchema.ts";
-import { folioRowResourceSchema } from "../schemas/folioRowResourceSchema.ts";
+import {
+  type FolioRowResource,
+  folioRowResourceSchema,
+  type FolioTableRow,
+} from "../schemas/folioRowResourceSchema.ts";
 import { folioTableViewSchema } from "../schemas/folioTableViewSchema.ts";
 import { FolioTableService } from "../services/FolioTableService.ts";
 
@@ -34,6 +38,7 @@ import { FolioTableService } from "../services/FolioTableService.ts";
 export class FolioTableController {
   protected readonly folios = $repository(folios);
   protected readonly tables = $inject(FolioTableService);
+  protected readonly signatures = $inject(BotSignatures);
   protected readonly owned = $inject(OwnedResourceProvider);
 
   /**
@@ -109,8 +114,8 @@ export class FolioTableController {
       }),
       response: this.tableSchema,
     },
-    handler: async ({ query }) =>
-      this.tableOf(this.owned.get<Folio>(), query.limit),
+    handler: async ({ query, user }) =>
+      this.tableOf(this.owned.get<Folio>(), user, query.limit),
   });
 
   getFolioTableByShortId = $action({
@@ -123,7 +128,7 @@ export class FolioTableController {
       params: z.object({ projectId: z.integer(), shortId: z.integer() }),
       response: this.tableSchema,
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, user }) => {
       const folio = await this.folios.findOne({
         where: {
           projectId: { eq: params.projectId },
@@ -131,7 +136,7 @@ export class FolioTableController {
         },
       });
       if (!folio) throw new NotFoundError("Folio not found");
-      return this.tableOf(folio);
+      return this.tableOf(folio, user);
     },
   });
 
@@ -149,19 +154,17 @@ export class FolioTableController {
         total: z.integer(),
       }),
     },
-    handler: async ({ query }) => {
-      const { rows, total } = await this.tables.listRows(
-        this.owned.get<Folio>(),
-        {
-          where: query.where,
-          sort: query.sort
-            ? { column: query.sort, direction: query.direction }
-            : undefined,
-          limit: query.limit ?? 100,
-          offset: query.offset ?? 0,
-        },
-      );
-      return { rows, total };
+    handler: async ({ query, user }) => {
+      const folio = this.owned.get<Folio>();
+      const { rows, total } = await this.tables.listRows(folio, {
+        where: query.where,
+        sort: query.sort
+          ? { column: query.sort, direction: query.direction }
+          : undefined,
+        limit: query.limit ?? 100,
+        offset: query.offset ?? 0,
+      });
+      return { rows: await this.answered(folio, user, rows), total };
     },
   });
 
@@ -190,7 +193,7 @@ export class FolioTableController {
       const folio = this.owned.get<Folio>();
       const rows = await this.tables.addRows(folio, body.rows, user.id);
       await this.touch(folio);
-      return { rows };
+      return { rows: await this.answered(folio, user, rows) };
     },
   });
 
@@ -213,7 +216,7 @@ export class FolioTableController {
     },
     handler: async ({ params, body, user }) => {
       const folio = this.owned.get<Folio>();
-      const answer = await this.tables.updateRow(
+      const { row, replaced } = await this.tables.updateRow(
         folio,
         params.number,
         body.cells,
@@ -223,7 +226,8 @@ export class FolioTableController {
         },
       );
       await this.touch(folio);
-      return answer;
+      const [answer] = await this.answered(folio, user, [row]);
+      return { row: answer!, replaced };
     },
   });
 
@@ -249,7 +253,8 @@ export class FolioTableController {
         user.id,
       );
       await this.touch(folio);
-      return { row };
+      const [answer] = await this.answered(folio, user, [row]);
+      return { row: answer! };
     },
   });
 
@@ -373,9 +378,33 @@ export class FolioTableController {
   });
 
   /**
+   * Rows as `reader` sees them: the bot that last changed each, by name, and
+   * its job for who may open it (#E251). One resolve for the whole page.
+   */
+  protected async answered(
+    folio: Folio,
+    reader: UserAccountToken | undefined,
+    rows: FolioTableRow[],
+  ): Promise<FolioRowResource[]> {
+    const botOf = await this.signatures.resolve(
+      folio.projectId,
+      reader,
+      rows.map((row) => row.updatedByBot),
+    );
+    return rows.map((row) => ({
+      ...row,
+      updatedByBot: botOf(row.updatedByBot),
+    }));
+  }
+
+  /**
    * The table's columns, its row count and its first rows.
    */
-  protected async tableOf(folio: Folio, limit?: number) {
+  protected async tableOf(
+    folio: Folio,
+    reader: UserAccountToken | undefined,
+    limit?: number,
+  ) {
     const { columns, rows, total } = await this.tables.listRows(folio, {
       limit: limit ?? FolioTableController.FIRST_PAGE,
     });
@@ -383,7 +412,7 @@ export class FolioTableController {
       folioId: folio.id,
       columns: columns.map((column) => this.tables.columnResource(column)),
       rowCount: total,
-      rows,
+      rows: await this.answered(folio, reader, rows),
       view: await this.tables.viewOf(folio, columns),
     };
   }
