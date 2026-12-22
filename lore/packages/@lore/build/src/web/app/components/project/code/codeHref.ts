@@ -41,6 +41,13 @@ export const codeHref = (
   return `/${projectSlug}/code/${kind}/${tail}`;
 };
 
+export const codeCompareHref = (
+  projectSlug: string,
+  base: string,
+  head: string,
+): `/${string}` =>
+  `/${projectSlug}/code/compare/${encodeCodePath(base)}...${encodeCodePath(head)}`;
+
 /**
  * The raw download of a file, by commit sha so an image keeps pointing at
  * the bytes the page showed.

@@ -21,8 +21,13 @@ import { type CodePageKind, codeHref } from "./codeHref.ts";
 export interface CodeRevisionMenuProps {
   projectSlug: string;
   revision: Infer<typeof codeRevisionSchema>;
-  kind: CodePageKind;
-  path: string;
+  kind?: CodePageKind;
+  path?: string;
+  /**
+   * Where picking a name goes, for a page that is not one `kind` at a
+   * revision.
+   */
+  hrefOf?: (name: string) => `/${string}`;
 }
 
 /**
@@ -35,7 +40,10 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
   const [detail] = useStore(currentCodeRepoAtom);
   if (!detail) return null;
   const go = (name: string) =>
-    router.push(codeHref(props.kind, props.projectSlug, name, props.path));
+    router.push(
+      props.hrefOf?.(name) ??
+        codeHref(props.kind ?? "tree", props.projectSlug, name, props.path),
+    );
   const label =
     props.revision.kind === "commit"
       ? props.revision.sha.slice(0, 7)

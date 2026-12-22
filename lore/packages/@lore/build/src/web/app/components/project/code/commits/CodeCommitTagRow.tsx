@@ -4,7 +4,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { Tag } from "lucide-react";
 
-import { encodeCodePath } from "../codeHref.ts";
+import { codeCompareHref } from "../codeHref.ts";
 
 export interface CodeCommitTagRowProps {
   projectSlug: string;
@@ -46,7 +46,11 @@ const CodeCommitTagRow = (props: CodeCommitTagRowProps) => {
           nativeButton={false}
           render={
             <Link
-              href={`/${props.projectSlug}/code/compare/${encodeCodePath(props.name)}...${encodeCodePath(props.since.revision)}`}
+              href={codeCompareHref(
+                props.projectSlug,
+                props.name,
+                props.since.revision,
+              )}
             />
           }
         >

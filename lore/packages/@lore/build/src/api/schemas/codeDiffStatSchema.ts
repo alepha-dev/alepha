@@ -11,6 +11,10 @@ export const codeDiffStatSchema = z.object({
       path: z.string(),
       oldPath: z.string().optional(),
       kind: z.enum(["added", "modified", "deleted", "renamed"]),
+      /**
+       * A lockfile, a minified bundle: nobody reads it unasked.
+       */
+      generated: z.boolean(),
       additions: z.integer(),
       deletions: z.integer(),
     }),

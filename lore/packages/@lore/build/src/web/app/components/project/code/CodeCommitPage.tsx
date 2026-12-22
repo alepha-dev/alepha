@@ -1,119 +1,229 @@
-import { TimeAgo } from "@alepha/ui";
+import {
+  Button,
+  CopyButton,
+  TimeAgo,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@alepha/ui";
 import { currentProjectAtom, type I18n } from "@lore/core/web";
 import type { Infer } from "alepha";
-import { useStore } from "alepha/react";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Link, useRouter } from "alepha/react/router";
+import { Link } from "alepha/react/router";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderTree,
+  type LucideIcon,
+} from "lucide-react";
+import { Fragment } from "react";
 
+import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import type { codeCommitDetailSchema } from "../../../../../api/schemas/codeCommitDetailSchema.ts";
 import type { codeDiffSchema } from "../../../../../api/schemas/codeDiffSchema.ts";
-import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
-import CodeDiff from "./CodeDiff.tsx";
+import type { CodeDiffStat } from "../../../../../api/schemas/codeDiffStatSchema.ts";
 import { codeHref } from "./codeHref.ts";
-import CodeQuestChips from "./CodeQuestChips.tsx";
+import CodeChangeView from "./diff/CodeChangeView.tsx";
+import CodeCommitStory from "./diff/CodeCommitStory.tsx";
+import CodeAuthor, { codeAuthorName } from "./parts/CodeAuthor.tsx";
+import CodeQuestChip from "./parts/CodeQuestChip.tsx";
+import CodeTypeTag from "./parts/CodeTypeTag.tsx";
+import { commitSubject } from "./parts/commitSubject.ts";
 
 export interface CodeCommitPageProps {
   commit: Infer<typeof codeCommitDetailSchema>;
   diff: Infer<typeof codeDiffSchema>;
+  stat?: CodeDiffStat;
 }
 
 /**
- * One commit, `/commit/<sha>` (#Q4136): its message, who wrote and who
- * committed it, its parents, its quests, and its diff against its first
- * parent (from the empty tree for a root commit; a merge says which
- * parent it is diffed against).
+ * One commit, `/commit/<sha>` (#Q4136): its message, its diff against its
+ * first parent (from the empty tree for a root commit; a merge says which
+ * parent it is diffed against), the commits beside it, and its story.
  */
 const CodeCommitPage = (props: CodeCommitPageProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const router = useRouter();
+  const api = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
-  const [detail] = useStore(currentCodeRepoAtom);
-  if (!project || !detail) return null;
-  const { commit, diff } = props;
-  const commitHref = (sha: string) =>
+  const { commit } = props;
+  const { data: context } = useQuery(
+    {
+      enabled: Boolean(project),
+      key: ["code-commit-context", project?.id, commit.sha],
+      handler: async () =>
+        api.getCodeCommitContext({
+          params: { projectId: project!.id, sha: commit.sha },
+        }),
+      onError: () => {},
+    },
+    [project?.id, commit.sha],
+  );
+  if (!project) return null;
+  const hrefOf = (sha: string) =>
     `/${project.slug}/code/commit/${sha}` as const;
+  const { type, scope, text } = commitSubject(commit.subject);
+  const author = {
+    authorName: commit.author.name,
+    member: commit.member,
+    bot: context?.bot,
+  };
 
-  return (
-    <div className="flex flex-col gap-4 p-4" data-testid="code-commit">
-      <header className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">{commit.subject}</h2>
-        {commit.body && (
-          <pre className="text-muted-foreground text-sm whitespace-pre-wrap">
-            {commit.body}
-          </pre>
-        )}
-        <CodeQuestChips projectSlug={project.slug} quests={commit.quests} />
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span>
-            {tr("code.commit.authored", {
-              args: [commit.member?.username ?? commit.author.name],
-            })}{" "}
-            <TimeAgo value={commit.author.at * 1000} />
-          </span>
-          {(commit.committer.email !== commit.author.email ||
-            commit.committer.name !== commit.author.name) && (
-            <span>
-              {tr("code.commit.committed", { args: [commit.committer.name] })}{" "}
-              <TimeAgo value={commit.committer.at * 1000} />
-            </span>
-          )}
-          <code className="font-mono" data-testid="code-commit-sha">
-            {commit.sha}
-          </code>
-          <Link
-            href={codeHref("tree", project.slug, commit.sha)}
-            className="hover:text-foreground underline"
-          >
-            {tr("code.commit.browse")}
-          </Link>
-        </div>
-        <div
-          className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs"
-          data-testid="code-commit-parents"
+  const step = (
+    icon: LucideIcon,
+    label: string,
+    href: `/${string}` | undefined,
+    testId: string,
+  ) => {
+    const Icon = icon;
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="minimal"
+              className="text-muted-foreground"
+              data-testid={testId}
+              {...(href
+                ? {
+                    nativeButton: false,
+                    render: <Link href={href} aria-label={label} />,
+                  }
+                : { disabled: true, "aria-label": label })}
+            />
+          }
         >
-          {commit.parents.length === 0 ? (
-            <span>{tr("code.commit.root")}</span>
-          ) : (
-            <>
+          <Icon />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  const merge = commit.parents.length > 1;
+  return (
+    <CodeChangeView
+      data-testid="code-commit"
+      projectId={project.id}
+      projectSlug={project.slug}
+      diff={props.diff}
+      stat={props.stat}
+      empty={tr("code.diff.noChange")}
+      detailsLabel={tr("code.commit.details")}
+      details={
+        <CodeCommitStory
+          projectSlug={project.slug}
+          commit={commit}
+          context={context}
+        />
+      }
+      header={
+        <>
+          <h1
+            className="text-[15px] leading-snug font-semibold text-balance wrap-anywhere"
+            title={commit.subject}
+          >
+            {text}
+          </h1>
+          <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <CodeTypeTag type={type} className="text-foreground" />
+            {scope && <span>{scope}</span>}
+            {commit.quests.map((quest) => (
+              <CodeQuestChip
+                key={quest.number}
+                projectSlug={project.slug}
+                quest={quest}
+              />
+            ))}
+            <span className="flex items-center gap-1.5">
+              <CodeAuthor commit={author} className="size-4" />
+              {codeAuthorName(author)}
+            </span>
+            {(commit.committer.email !== commit.author.email ||
+              commit.committer.name !== commit.author.name) && (
               <span>
-                {tr(
-                  commit.parents.length > 1
-                    ? "code.commit.parents"
-                    : "code.commit.parent",
-                )}
+                {tr("code.commit.committed", { args: [commit.committer.name] })}
               </span>
-              {commit.parents.map((parent) => (
-                <Link
-                  key={parent}
-                  href={commitHref(parent)}
-                  className="font-mono hover:underline"
-                >
-                  {parent.slice(0, 7)}
-                </Link>
-              ))}
-              {commit.parents.length > 1 && (
-                <span>
-                  {tr("code.commit.mergeDiff", {
-                    args: [commit.parents[0]!.slice(0, 7)],
-                  })}
-                </span>
-              )}
-            </>
+            )}
+            <TimeAgo
+              value={commit.committer.at * 1000}
+              className="tabular-nums"
+            />
+            <span
+              className="flex items-center font-mono"
+              data-testid="code-commit-sha"
+              title={commit.sha}
+            >
+              {commit.sha.slice(0, 7)}
+              <CopyButton
+                value={commit.sha}
+                size="icon-xs"
+                variant="minimal"
+                label={tr("code.commit.copySha")}
+              />
+            </span>
+          </div>
+        </>
+      }
+      actions={
+        <>
+          {step(
+            FolderTree,
+            tr("code.commit.browse"),
+            codeHref("tree", project.slug, commit.sha),
+            "code-commit-browse",
           )}
-        </div>
-      </header>
-      <CodeDiff
-        diff={diff}
-        projectId={project.id}
-        from={diff.from}
-        to={diff.to}
-        onPage={(page) =>
-          router.push(
-            `${commitHref(commit.sha)}${page ? `?page=${page}` : ""}` as `/${string}`,
-          )
-        }
-      />
-    </div>
+          {step(
+            ChevronLeft,
+            tr("code.commit.newer"),
+            context?.newer && hrefOf(context.newer.sha),
+            "code-commit-newer",
+          )}
+          {step(
+            ChevronRight,
+            tr("code.commit.older"),
+            context?.older && hrefOf(context.older.sha),
+            "code-commit-older",
+          )}
+        </>
+      }
+      intro={
+        (commit.body.trim() || merge) && (
+          <div className="flex flex-col gap-3 border-b px-4 py-3 text-[13px]">
+            {commit.body.trim() && (
+              <p
+                className="max-w-[80ch] wrap-anywhere whitespace-pre-wrap"
+                data-testid="code-commit-body"
+              >
+                {commit.body.trim()}
+              </p>
+            )}
+            {merge && (
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="code-commit-parents"
+              >
+                {tr("code.commit.parents")}{" "}
+                {commit.parents.map((parent) => (
+                  <Fragment key={parent}>
+                    <Link
+                      href={hrefOf(parent)}
+                      className="font-mono hover:underline"
+                    >
+                      {parent.slice(0, 7)}
+                    </Link>{" "}
+                  </Fragment>
+                ))}
+                {tr("code.commit.mergeDiff", {
+                  args: [commit.parents[0]!.slice(0, 7)],
+                })}
+              </p>
+            )}
+          </div>
+        )
+      }
+    />
   );
 };
 

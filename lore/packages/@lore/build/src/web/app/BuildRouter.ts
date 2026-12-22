@@ -231,23 +231,21 @@ export class BuildRouter {
     path: "/commit/:sha",
     schema: {
       params: z.object({ sha: z.text({ maxLength: 40 }) }),
-      query: z.object({ page: z.integer().min(0).optional() }),
     },
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Commit`,
     }),
     lazy: () => import("./components/project/code/CodeCommitPage.tsx"),
-    loader: async ({ params, query }) => {
+    loader: async ({ params }) => {
       const repo = this.currentRepo();
       const ids = { projectId: repo.projectId };
       const commit = await this.codeApi.getCodeCommit({
         params: { ...ids, sha: params.sha },
       });
-      const diff = await this.codeApi.getCodeDiff({
-        params: ids,
-        query: { from: commit.parents[0], to: commit.sha, page: query.page },
-      });
-      return { commit, diff };
+      return {
+        commit,
+        ...(await this.openDiff(ids.projectId, commit.parents[0], commit.sha)),
+      };
     },
   });
 
@@ -284,13 +282,12 @@ export class BuildRouter {
     path: "/compare/*",
     schema: {
       params: z.object({ "*": z.text({ maxLength: 4096 }).optional() }),
-      query: z.object({ page: z.integer().min(0).optional() }),
     },
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Compare`,
     }),
     lazy: () => import("./components/project/code/CodeComparePage.tsx"),
-    loader: async ({ params, query }) => {
+    loader: async ({ params }) => {
       const repo = this.currentRepo();
       const [base = "", head = ""] = decodeCodePath(params["*"]).split("...");
       if (!base || !head)
@@ -300,17 +297,16 @@ export class BuildRouter {
         params: ids,
         query: { base, head },
       });
-      const diff = compare.mergeBase
-        ? await this.codeApi.getCodeDiff({
-            params: ids,
-            query: {
-              from: compare.mergeBase,
-              to: compare.head.sha,
-              page: query.page,
-            },
-          })
-        : undefined;
-      return { compare, diff };
+      return {
+        compare,
+        ...(compare.mergeBase
+          ? await this.openDiff(
+              ids.projectId,
+              compare.mergeBase,
+              compare.head.sha,
+            )
+          : {}),
+      };
     },
   });
 
@@ -525,6 +521,24 @@ export class BuildRouter {
       path: tree.path,
     });
     return tree;
+  }
+
+  /**
+   * A diff's first files with their hunks, and every file it changes with
+   * its totals. The diff reads without the totals.
+   */
+  protected async openDiff(
+    projectId: number,
+    from: string | undefined,
+    to: string,
+  ) {
+    const params = { projectId };
+    const query = { from, to };
+    const [diff, stat] = await Promise.all([
+      this.codeApi.getCodeDiff({ params, query }),
+      this.codeApi.getCodeDiffStat({ params, query }).catch(() => undefined),
+    ]);
+    return { diff, stat };
   }
 
   protected treeAt(repo: { projectId: number }, at: string) {

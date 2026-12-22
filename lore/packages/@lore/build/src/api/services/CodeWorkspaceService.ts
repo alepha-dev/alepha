@@ -125,6 +125,7 @@ export class CodeWorkspaceService {
           path: change.path,
           oldPath: change.oldPath,
           kind: change.kind,
+          generated: CodeDiffService.generated(change.path),
           additions: line?.additions ?? 0,
           deletions: line?.deletions ?? 0,
         };

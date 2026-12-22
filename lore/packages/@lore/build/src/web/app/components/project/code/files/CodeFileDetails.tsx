@@ -26,8 +26,8 @@ import CodeQuestStatus from "../parts/CodeQuestStatus.tsx";
 import CodeTypeTag from "../parts/CodeTypeTag.tsx";
 import { commitSubject } from "../parts/commitSubject.ts";
 import { type CodeOutlineKind, codeOutline } from "./codeOutline.ts";
+import CodePane from "./CodePane.tsx";
 import { questShares } from "./questShares.ts";
-import { useCodePane } from "./useCodePane.ts";
 
 export interface CodeFileDetailsProps {
   file: Infer<typeof codeFileSchema>;
@@ -46,7 +46,6 @@ const CodeFileDetails = (props: CodeFileDetailsProps) => {
   const { tr, l } = useI18n<I18n, "en">();
   const api = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
-  const pane = useCodePane("details");
   const [tab, setTab] = useState<"history" | "outline">("history");
   const { file, blame } = props;
   const { path } = file;
@@ -92,15 +91,11 @@ const CodeFileDetails = (props: CodeFileDetailsProps) => {
   const taggedAt = since?.tag?.commit?.committedAt;
 
   return (
-    <aside
-      aria-label={tr("code.file.details")}
+    <CodePane
+      pane="details"
+      label={tr("code.file.details")}
+      width={300}
       data-testid="code-file-details"
-      className={cn(
-        "bg-background flex w-[300px] shrink-0 flex-col border-s",
-        "max-[1199px]:absolute max-[1199px]:inset-y-0 max-[1199px]:end-0 max-[1199px]:top-11 max-[1199px]:z-10 max-[1199px]:shadow-xl",
-        !pane.column && "min-[1200px]:hidden",
-        !pane.drawer && "max-[1199px]:hidden",
-      )}
     >
       <PaneTabs
         aria-label={tr("code.file.details")}
@@ -267,7 +262,7 @@ const CodeFileDetails = (props: CodeFileDetailsProps) => {
           </ul>
         )}
       </div>
-    </aside>
+    </CodePane>
   );
 };
 

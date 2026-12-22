@@ -19,6 +19,7 @@ import CodeCommitPage from "./CodeCommitPage.tsx";
 import CodeCommitsPage, {
   type CodeCommitsPageProps,
 } from "./CodeCommitsPage.tsx";
+import CodeComparePage from "./CodeComparePage.tsx";
 
 /**
  * Commits (#Q4136): a history row links its commit and its quests, a
@@ -249,6 +250,131 @@ describe("code browser: commit pages", () => {
       [...parents.querySelectorAll("a")].map((it) => it.textContent),
     ).toEqual(["bbbbbbb", "ccccccc"]);
     expect(parents.textContent).toContain("against bbbbbbb, its first parent");
+  });
+
+  it("tells a commit's quest, session, place and neighbours", async ({
+    expect,
+  }) => {
+    answers.getCodeCommitContext = async () => ({
+      quests: [
+        {
+          number: 12,
+          title: "The thing",
+          status: "completed",
+          objectives: [
+            { title: "It works", state: "done" },
+            { title: "It is fast", state: "open" },
+          ],
+        },
+      ],
+      bot: { name: "Ada" },
+      session: {
+        jobId: "11111111-1111-4111-8111-111111111111",
+        status: "done",
+        turns: 9,
+        startedAt: "2026-12-22T10:00:00Z",
+        endedAt: "2026-12-22T10:21:00Z",
+      },
+      verify: { state: "passing", targetUrl: "/acme/ci/1" },
+      live: [
+        {
+          app: "web",
+          env: "production",
+          url: "https://acme.example",
+          commitSha: SHA,
+          dirty: false,
+          at: "2026-12-22T10:30:00Z",
+        },
+      ],
+      release: { name: "1.4.0", tagged: false },
+      newer: { sha: OTHER, subject: "next" },
+      sameQuest: [
+        { sha: PARENT, subject: "fix(web): a bug (#Q12)", committedAt: NOW },
+      ],
+    });
+    const person = { name: "Ada", email: "ada@example.com", at: NOW };
+    await mount(
+      <CodeCommitPage
+        commit={{
+          sha: SHA,
+          parents: [PARENT],
+          subject: "feat(web): the thing (#Q12)",
+          body: "Why it is so.",
+          author: person,
+          committer: person,
+          quests: [{ number: 12, title: "The thing", status: "completed" }],
+        }}
+        diff={{
+          from: PARENT,
+          to: SHA,
+          files: [],
+          total: 0,
+          page: 0,
+          pageSize: 50,
+          partial: false,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "the thing",
+    );
+    expect(screen.getByTestId("code-commit-body").textContent).toBe(
+      "Why it is so.",
+    );
+    const session = await screen.findByTestId("code-commit-session");
+    expect(session.textContent).toBe("9 turns, 21 min");
+    expect(session.getAttribute("href")).toBe(
+      "/acme/jobs/11111111-1111-4111-8111-111111111111",
+    );
+    const details = within(screen.getByTestId("code-change-details"));
+    expect(details.getByText("It is fast")).toBeTruthy();
+    expect(screen.getByTestId("code-commit-where").textContent).toBe(
+      "VerifyPassedweb productionLiveRelease1.4.0, open",
+    );
+    expect(details.getByText("a bug").closest("a")?.getAttribute("href")).toBe(
+      `/acme/code/commit/${PARENT}`,
+    );
+    expect(screen.getByTestId("code-commit-newer").getAttribute("href")).toBe(
+      `/acme/code/commit/${OTHER}`,
+    );
+    expect(
+      screen.getByTestId("code-commit-older").hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("lists what a comparison brings: its quests once, its commits, both sides", async ({
+    expect,
+  }) => {
+    const quests = [{ number: 12, title: "The thing", status: "completed" }];
+    await mount(
+      <CodeComparePage
+        compare={{
+          base: { name: "1.0.0", kind: "tag", sha: PARENT },
+          head: { name: "main", kind: "branch", sha: SHA },
+          mergeBase: PARENT,
+          mergeBaseCapped: false,
+          indexing: false,
+          ahead: 2,
+          aheadCapped: false,
+          behind: 0,
+          behindCapped: false,
+          commits: [
+            entry(SHA, "feat(web): the thing (#Q12)", NOW, { quests }),
+            entry(OTHER, "fix(web): a bug (#Q12)", NOW, { quests }),
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("code-compare-counts").textContent).toBe(
+      "2 commits",
+    );
+    const details = within(screen.getByTestId("code-change-details"));
+    expect(details.getByText("Quests since 1.0.0")).toBeTruthy();
+    expect(details.getAllByText("#Q12")).toHaveLength(1);
+    expect(details.getByText("a bug")).toBeTruthy();
+    expect(
+      screen.getAllByTestId("code-revision-menu").map((it) => it.textContent),
+    ).toEqual(["1.0.0", "main"]);
   });
 
   it("links a commit same-tab into the project's Lore Git repository via repositoryForge (#Q5379)", async ({

@@ -108,8 +108,20 @@ describe("code browser: what surrounds the code", () => {
     expect(since.commits).toBe(1);
     expect(since.diff).toEqual({
       files: [
-        { path: "a.txt", kind: "modified", additions: 2, deletions: 1 },
-        { path: "c.txt", kind: "added", additions: 1, deletions: 0 },
+        {
+          path: "a.txt",
+          kind: "modified",
+          generated: false,
+          additions: 2,
+          deletions: 1,
+        },
+        {
+          path: "c.txt",
+          kind: "added",
+          generated: false,
+          additions: 1,
+          deletions: 0,
+        },
       ],
       additions: 3,
       deletions: 1,
@@ -383,6 +395,11 @@ describe("code browser: what surrounds the code", () => {
     });
     const stranger = as({ id: crypto.randomUUID() });
     const sha = tip;
+    // Read by a member first: what is kept for the pair opens nothing.
+    await api().getCodeDiffFile.fetch(
+      { params: params(), query: { to: sha, path: "a.ts" } },
+      as(),
+    );
     const refused = { status: 403 };
     for (const read of [
       () => api().getCodePaths.fetch({ params: params(), query: {} }, stranger),
@@ -391,6 +408,11 @@ describe("code browser: what surrounds the code", () => {
       () =>
         api().getCodeDiffStat.fetch(
           { params: params(), query: { to: sha } },
+          stranger,
+        ),
+      () =>
+        api().getCodeDiffFile.fetch(
+          { params: params(), query: { to: sha, path: "a.ts" } },
           stranger,
         ),
       () =>

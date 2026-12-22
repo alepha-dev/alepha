@@ -17,6 +17,7 @@ import type { CodeDeployment } from "../../../../../../api/schemas/codeDeploymen
 import type { codeLogSchema } from "../../../../../../api/schemas/codeLogSchema.ts";
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { useHydrated } from "../parts/useHydrated.ts";
+import { whenNear } from "../parts/whenNear.ts";
 import CodeCommitRow from "./CodeCommitRow.tsx";
 import {
   CODE_COMMITS_PAGE,
@@ -157,17 +158,11 @@ const CodeCommitTimeline = (props: CodeCommitTimelineProps) => {
   useEffect(() => {
     const node = end.current;
     if (!node || !hasMore) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((it) => it.isIntersecting)) return;
-        if (list.loadingMore || askedAt.current === commits.length) return;
-        askedAt.current = commits.length;
-        void list.loadMore();
-      },
-      { rootMargin: "600px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
+    return whenNear(node, 600, () => {
+      if (list.loadingMore || askedAt.current === commits.length) return;
+      askedAt.current = commits.length;
+      void list.loadMore();
+    });
   }, [hasMore, list, commits.length]);
 
   if (!project) return null;

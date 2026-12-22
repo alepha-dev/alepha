@@ -1,4 +1,4 @@
-import { cn, PaneResizer, Skeleton } from "@alepha/ui";
+import { PaneResizer, Skeleton } from "@alepha/ui";
 import { flattenTree, TreeView } from "@alepha/ui/tree";
 import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
@@ -16,8 +16,8 @@ import CodeRevisionMenu from "../CodeRevisionMenu.tsx";
 import FileIcon from "../icons/FileIcon.tsx";
 import FolderIcon from "../icons/FolderIcon.tsx";
 import CodeIconButton from "../parts/CodeIconButton.tsx";
+import CodePane from "./CodePane.tsx";
 import { codeTree, foldersAbove } from "./codeTree.ts";
-import { useCodePane } from "./useCodePane.ts";
 
 export interface CodeFilesWorkspaceProps {
   children: ReactNode;
@@ -39,7 +39,6 @@ const CodeFilesWorkspace = (props: CodeFilesWorkspaceProps) => {
   const [place] = useStore(currentCodePlaceAtom);
   const [layout, setLayout] = useStore(codeFilesAtom);
   const [, setDrawer] = useStore(codeDrawerAtom);
-  const pane = useCodePane("tree");
   const [dragged, setDragged] = useState<number | undefined>();
   const width = dragged ?? layout.width ?? TREE_WIDTH;
   const [onlyChanged, setOnlyChanged] = useState(false);
@@ -125,16 +124,7 @@ const CodeFilesWorkspace = (props: CodeFilesWorkspaceProps) => {
 
   return (
     <div className="relative flex min-h-0 flex-1" data-testid="code-files">
-      <aside
-        aria-label={tr("code.tab.files")}
-        className={cn(
-          "bg-background relative flex max-w-[85vw] shrink-0 flex-col border-e",
-          "max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:start-0 max-[899px]:z-20 max-[899px]:shadow-xl",
-          !pane.column && "min-[900px]:hidden",
-          !pane.drawer && "max-[899px]:hidden",
-        )}
-        style={{ width }}
-      >
+      <CodePane pane="tree" label={tr("code.tab.files")} width={width}>
         <div className="flex h-11 shrink-0 items-center gap-1 px-2">
           <CodeRevisionMenu
             projectSlug={project.slug}
@@ -245,7 +235,7 @@ const CodeFilesWorkspace = (props: CodeFilesWorkspaceProps) => {
           side="right"
           quiet
         />
-      </aside>
+      </CodePane>
       <div className="flex min-w-0 flex-1">{props.children}</div>
     </div>
   );

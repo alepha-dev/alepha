@@ -10,17 +10,23 @@ import { codeFilesAtom } from "../../../../atoms/codeFilesAtom.ts";
 const WIDE = { tree: "(min-width: 900px)", details: "(min-width: 1200px)" };
 
 /**
- * One pane of the Files page: shown as a column on a wide window, which is
+ * One pane beside a file or a diff: shown as a column on a wide window, which is
  * remembered, and as a drawer on a narrow one, which is not.
  */
 export const useCodePane = (
   pane: "tree" | "details",
-): { column: boolean; drawer: boolean; toggle: () => void } => {
+): {
+  column: boolean;
+  drawer: boolean;
+  toggle: () => void;
+  close: () => void;
+} => {
   const [layout, setLayout] = useStore(codeFilesAtom);
   const [drawer, setDrawer] = useStore(codeDrawerAtom);
   return {
     column: layout[pane],
     drawer: drawer.open === pane,
+    close: () => setDrawer({}),
     toggle: () => {
       if (window.matchMedia(WIDE[pane]).matches) {
         setLayout({ ...layout, [pane]: !layout[pane] });

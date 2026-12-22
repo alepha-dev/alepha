@@ -80,4 +80,8 @@ export default CodeRepoLayout;
 /**
  * The pages that scroll under a toolbar of their own.
  */
-const SELF_SCROLLING = new Set(["codeRepoCommits"]);
+const SELF_SCROLLING = new Set([
+  "codeRepoCommits",
+  "codeRepoCommit",
+  "codeRepoCompare",
+]);

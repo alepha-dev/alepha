@@ -1,7 +1,7 @@
 import { type HighlightToken, highlightLines } from "@alepha/ui/markdown";
 import type { Infer } from "alepha";
 
-import type { codeDiffHunkSchema } from "../../../../../api/schemas/codeDiffHunkSchema.ts";
+import type { codeDiffHunkSchema } from "../../../../../../api/schemas/codeDiffHunkSchema.ts";
 
 type Hunk = Infer<typeof codeDiffHunkSchema>;
 
@@ -66,3 +66,42 @@ export const gapBefore = (
       : 0;
   return { start, end, delta };
 };
+
+export type DiffLine = Hunk["lines"][number];
+
+/**
+ * A hunk's lines side by side: the lines deleted beside the ones added in
+ * their place, an unchanged line on both sides, and an empty half where one
+ * side has nothing. Each half is the line's index in the hunk.
+ */
+export const pairLines = (
+  lines: DiffLine[],
+): Array<[number | undefined, number | undefined]> => {
+  const pairs: Array<[number | undefined, number | undefined]> = [];
+  let at = 0;
+  while (at < lines.length) {
+    if (lines[at]!.kind === "context") {
+      pairs.push([at, at]);
+      at += 1;
+      continue;
+    }
+    const deleted: number[] = [];
+    const added: number[] = [];
+    while (lines[at]?.kind === "del") deleted.push(at++);
+    while (lines[at]?.kind === "add") added.push(at++);
+    for (let i = 0; i < Math.max(deleted.length, added.length); i++) {
+      pairs.push([deleted[i], added[i]]);
+    }
+  }
+  return pairs;
+};
+
+/**
+ * About how tall a file's diff will be, in lines, before it is read: its
+ * changes and the context around them. It holds the place, so the page does
+ * not jump when the diff arrives.
+ */
+export const estimateLines = (file: {
+  additions?: number;
+  deletions?: number;
+}): number => Math.min((file.additions ?? 0) + (file.deletions ?? 0) + 8, 600);

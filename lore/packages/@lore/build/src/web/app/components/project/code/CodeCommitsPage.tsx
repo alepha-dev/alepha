@@ -16,6 +16,7 @@ import {
 } from "./commits/codeCommitsQuery.ts";
 import CodeCommitTimeline from "./commits/CodeCommitTimeline.tsx";
 import CodeTypeTag from "./parts/CodeTypeTag.tsx";
+import { CODE_SCROLLER } from "./parts/whenNear.ts";
 
 export interface CodeCommitsPageProps extends CodeCommitsQuery {
   log: Infer<typeof codeLogSchema>;
@@ -117,6 +118,7 @@ const CodeCommitsPage = (props: CodeCommitsPageProps) => {
         </div>
       </div>
       <div
+        {...CODE_SCROLLER}
         role="region"
         aria-label={tr("code.tab.commits")}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1)
