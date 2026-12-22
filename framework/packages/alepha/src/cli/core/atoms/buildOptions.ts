@@ -38,14 +38,6 @@ export const buildOptions = $atom({
   description: "Build configuration options",
   schema: z.object({
     /**
-     * Generate build stats report.
-     *
-     * - `true` - Generate a static HTML report
-     * - `"json"` - Generate a JSON report
-     */
-    stats: z.union([z.boolean(), z.enum(["json"])]).optional(),
-
-    /**
      * Bundle `alepha/inspector` into the server, registered before the app
      * starts, so the production build can be inspected by `alepha mcp`.
      *

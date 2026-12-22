@@ -95,7 +95,6 @@ node dist/index.node.js   # or name the slice
 | Flag              | Description                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--runtime`, `-r` | Runtimes to link the server for, comma-separated and in order: `node`, `bun`, `workerd`. The first is the primary. `static` declares an app with no server.         |
-| `--stats`         | Generate build statistics report (use `--stats=json` for JSON output)                                                                                               |
 | `--inspect`       | Bundle `alepha/inspector` so `alepha mcp` can inspect the production build. Off until started with `ALEPHA_INSPECT=1`. See [Inspector](/docs/guides-core-inspector) |
 | `--prebuilt`      | Skip the bundle steps; only regenerate the target-specific deploy config (e.g. `wrangler.jsonc`) when `dist/` is already built                                      |
 | `--if-stale`      | Build only when `dist/` is missing or older than its sources (the app's `src/`, `public/`, `migrations/`, `package.json`, and the workspace packages it bundles)    |
@@ -214,32 +213,6 @@ Produces `dist/public/sitemap.xml` with all your routes:
 </urlset>
 ```
 
-## Build Statistics
-
-```bash
-alepha build --stats
-```
-
-Generates interactive reports about your bundles:
-
-```bash
-# View client bundle analysis
-open dist/public/stats.html
-
-# View server bundle analysis (one report per slice)
-open dist/server/node/stats.html
-```
-
-The reports show:
-
-- File sizes (before and after compression)
-- Chunk breakdown
-- Dependency analysis
-
-> **Bundle Analysis**
->
-> Use this to find large dependencies dragging down your bundle size.
-
 ## Environment Variables
 
 The build loads `.env`, `.env.<mode>` and `.env.<mode>.local` (`--mode` is `production` by default) into its own process. That is the environment it analyzes the app in, and the one prerendered pages are rendered with:
@@ -262,12 +235,12 @@ import { defineConfig } from "alepha/cli/config";
 export default defineConfig({
   build: {
     runtime: ["bun"],
-    stats: true,
+    sbom: true,
   },
 });
 ```
 
-Build options include `stats`, `inspect`, `runtime` and `sbom`, plus the sections below. Binary compilation and container packaging belong to `alepha compile` and `alepha image`; configure images under top-level `image`, not `build`.
+Build options include `inspect`, `runtime` and `sbom`, plus the sections below. Binary compilation and container packaging belong to `alepha compile` and `alepha image`; configure images under top-level `image`, not `build`.
 
 | Section      | Description                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -351,8 +324,6 @@ alepha deploy --env production --prebuilt
 ## Tips
 
 **Run verify first.** The `alepha verify` command catches issues before you build. Don't ship broken code.
-
-**Check bundle sizes.** Run `alepha build --stats` periodically. Large bundles slow down your users.
 
 **Test the production build locally.** After building, run `node dist/index.node.js` locally for a Node slice before deploying. Catch issues early.
 

@@ -151,7 +151,7 @@ if (failed) {
     `\nThe image is over its ${budgetMb} MB budget.\n` +
       "Cheapest levers first: confirm `dist/package.json` has no dependencies (an\n" +
       "`npm install` line in the Dockerfile means Vite did not bundle something),\n" +
-      "then drop source maps and the `--stats` report from the shipped build.",
+      "then drop source maps from the shipped build.",
   );
   process.exit(1);
 }

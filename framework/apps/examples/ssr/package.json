@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "alepha dev",
-    "build": "alepha build --stats=json",
+    "build": "alepha build",
     "typecheck": "tsc --noEmit",
     "check:migrations": "alepha db migrations check",
-    "build:docker": "alepha build --stats=json",
+    "build:docker": "alepha build",
     "deploy": "alepha deploy --env production",
     "studio": "alepha db studio --mode=production",
     "db:generate": "alepha db generate",

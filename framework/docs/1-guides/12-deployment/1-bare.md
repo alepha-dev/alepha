@@ -40,7 +40,6 @@ This bundles both server and client code into a single optimized output. The ser
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--runtime`, `-r` | Comma-separated runtimes, in order (`node,workerd`). Replaces `build.runtime` rather than adding to it                                           |
 | `--mode`, `-m`    | Which `.env.<mode>` file to load (default `production`)                                                                                          |
-| `--stats`         | Write a bundle size report; `--stats=json` for machine-readable output                                                                           |
 | `--inspect`       | Bundle [the inspector](/docs/guides-core-inspector) into the server. It stays off until the process runs with `ALEPHA_INSPECT=1`. Not on workerd |
 | `--if-stale`      | Build only when `dist/` is missing or older than the sources it was built from. A pipeline that builds then runs skips the second build          |
 | `--prebuilt`      | Skip the bundle steps and only regenerate deploy config such as `wrangler.jsonc`, for a `dist/` built upstream. Refused for a static build       |

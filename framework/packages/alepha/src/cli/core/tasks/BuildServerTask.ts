@@ -89,7 +89,6 @@ export class BuildServerTask extends BuildTask {
     }
     const distDir = ctx.options.output?.dist ?? "dist";
     const publicDir = ctx.options.output?.public ?? "public";
-    const stats = ctx.options.stats ?? false;
     const isCI = this.alepha.isCI();
 
     const clientIndexPath = this.fs.join(
@@ -140,7 +139,6 @@ export class BuildServerTask extends BuildTask {
             distDir,
             runtime,
             clientDir: clientBuilt ? publicDir : undefined,
-            stats,
             silent: !isCI,
             alepha: ctx.alepha,
             meta: ctx.meta ? this.metaResolver.define(ctx.meta) : undefined,
@@ -244,7 +242,6 @@ export class BuildServerTask extends BuildTask {
      */
     runtime: BuildRuntime;
     clientDir?: string;
-    stats?: boolean | "json";
     silent?: boolean;
     alepha: Alepha;
     /**
@@ -347,15 +344,6 @@ export class BuildServerTask extends BuildTask {
 
     if (opts.sbom) {
       plugins.push(this.sbom.plugin());
-    }
-
-    if (opts.stats) {
-      const viteAnalyzer = await this.viteUtils.importAnalyzer();
-      plugins.push(
-        viteAnalyzer({
-          analyzerMode: opts.stats === "json" ? "json" : "static",
-        }),
-      );
     }
 
     const logger = opts.silent

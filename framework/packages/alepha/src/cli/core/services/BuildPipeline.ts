@@ -138,7 +138,6 @@ export class BuildPipeline {
 
     return {
       ...current,
-      stats: request.stats ?? current.stats ?? false,
       inspect: request.inspect ?? current.inspect ?? false,
       runtime,
       runtimes,
@@ -366,11 +365,6 @@ export interface BuildRequest {
    * Only read with `shell`.
    */
   shellViewport?: string;
-
-  /**
-   * Generate a bundle stats report.
-   */
-  stats?: boolean | "json";
 
   /**
    * Bundle `alepha/inspector` into the server slices (not workerd), off until

@@ -61,7 +61,6 @@ export class BuildClientTask extends BuildTask {
 
     const distDir = ctx.options.output?.dist ?? "dist";
     const publicDir = ctx.options.output?.public ?? "public";
-    const stats = ctx.options.stats ?? false;
     const isCI = this.alepha.isCI();
 
     // Write index.html template for Vite to consume
@@ -80,7 +79,6 @@ export class BuildClientTask extends BuildTask {
           await this.buildClient({
             root: ctx.root,
             dist: `${distDir}/${publicDir}`,
-            stats,
             silent: !isCI,
             meta: ctx.meta ? this.metaResolver.define(ctx.meta) : undefined,
             define: ctx.define,
@@ -96,7 +94,6 @@ export class BuildClientTask extends BuildTask {
   protected async buildClient(opts: {
     root: string;
     dist: string;
-    stats?: boolean | "json";
     silent?: boolean;
     /**
      * The build metadata token, already encoded as a `define` entry.
@@ -139,15 +136,6 @@ export class BuildClientTask extends BuildTask {
 
     if (opts.sbom) {
       plugins.push(this.sbom.plugin());
-    }
-
-    if (opts.stats) {
-      const viteAnalyzer = await this.viteUtils.importAnalyzer();
-      plugins.push(
-        viteAnalyzer({
-          analyzerMode: opts.stats === "json" ? "json" : "static",
-        }),
-      );
     }
 
     const logger = opts.silent

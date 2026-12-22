@@ -19,8 +19,8 @@ export interface BuildTaskContext {
 
   /**
    * Resolved build options: the project's, with the request's overrides on
-   * top, as `BuildPipeline.resolveOptions` returns them. `stats`, `runtime`
-   * and `runtimes` are resolved values.
+   * top, as `BuildPipeline.resolveOptions` returns them. `runtime` and
+   * `runtimes` are resolved values.
    */
   options: BuildOptions;
 

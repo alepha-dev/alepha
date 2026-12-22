@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "alepha build --stats",
+    "build": "alepha build",
     "check:migrations": "alepha db migrations check",
     "db:generate": "alepha db migrations create",
     "dev": "alepha dev",

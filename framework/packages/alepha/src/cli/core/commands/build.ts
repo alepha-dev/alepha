@@ -14,10 +14,6 @@ export class BuildCommand {
     mode: "production",
     description: "Build the project for production",
     flags: z.object({
-      stats: z
-        .union([z.boolean(), z.enum(["json"])])
-        .describe("Generate build stats report")
-        .optional(),
       runtime: z
         .text()
         .meta({ aliases: ["r"] })
@@ -61,7 +57,6 @@ export class BuildCommand {
         runtime: this.slices.parseFlag(flags.runtime) as
           | BuildRuntimeDeclaration
           | undefined,
-        stats: flags.stats,
         inspect: flags.inspect,
         prebuilt: flags.prebuilt,
         ifStale: flags.ifStale,
