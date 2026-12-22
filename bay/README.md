@@ -25,7 +25,7 @@ host. To try it without installing anything: `bunx @alepha/bay`.
 
 ```
 $ alepha deploy
-  ssh host bay deploy -    artifact on stdin
+  ssh host bay apps deploy -    artifact on stdin
   unpack     manifest.json, checked as it is read
   provision  database, APP_SECRET, .env
   start      beside the running release
@@ -56,8 +56,8 @@ app that is just a Docker image deploys the same way. See
 over SSH, with no monitoring stack to run:
 
 ```bash
-bay apps list                    # instances, memory, restarts, backup freshness
-bay apps logs myapp -n 200
+bay apps list                    # state, release, domain
+bay apps logs myapp/production --lines 200
 bay doctor                       # config, Docker, ingress, the Lore link
 ```
 
@@ -66,9 +66,11 @@ bay doctor                       # config, Docker, ingress, the Lore link
 - **No inbound control port, no bearer token.** The control API deploys code,
   so it is root-equivalent. It listens on a unix socket whose authorization is
   the file mode, enforced by the kernel. Remote access is SSH and nothing else.
-- **Backups cover the databases and nothing else**, and every backup response
-  says so. Uploads are made durable by putting them in a bucket, and secrets
-  come from the deploy.
+- **An app's backup covers its database and its `APP_SECRET`, never its
+  uploads**, and every backup response says what it left out. Uploads are made
+  durable by putting them in a bucket. A host backup, encrypted and turned on
+  apart, covers the machine's configuration and state, every app's `.env` and
+  the stacks. See [Backups](./docs/1-guides/5-backups.md).
 - **One host.** Bay is not a cluster scheduler: it hosts what fits on one
   machine, and two hosts are two Bays.
 
