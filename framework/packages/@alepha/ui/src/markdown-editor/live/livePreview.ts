@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
 import { codeHighlightSpecs } from "../codeHighlightSpecs.ts";
-import { liveBlocks } from "./liveBlocks.ts";
+import { liveBlocks } from "./liveBlocksExtension.ts";
 import type { LiveBlockStore } from "./LiveBlockStore.ts";
 import { liveInline } from "./liveInline.ts";
 import { liveMouse } from "./liveMouse.ts";
