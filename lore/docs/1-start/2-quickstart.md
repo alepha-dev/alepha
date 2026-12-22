@@ -35,9 +35,10 @@ Choose **New Project** on the home page. The wizard asks three things:
 2. **What the project does.** Each switch is a capability. **General** comes
    first: **Activity** and **Reports** (on by default), **Chat** and
    **Prompts**. **Pillars** follow: **Plan** (quests, epics, releases,
-   feedback), **Remember** (folios) and **Ship** (apps and their deploys).
-   Pick at least one besides Activity and Reports. **Plan** and **Remember**
-   are on by default, and they are all this page needs.
+   feedback), **Remember** (folios), **Build** (git repositories hosted in
+   Lore) and **Ship** (apps and their deploys). Pick at least one besides
+   Activity and Reports. **Plan** and **Remember** are on by default, and they
+   are all this page needs.
 3. **How to set it up.** The options of what you picked, such as epics,
    releases and feedback.
 
@@ -50,7 +51,7 @@ each one.
 
 Once inside a project, the sidebar switches between **Project** (your planning,
 memory, and ops pages), **Chat** (project rooms and direct messages, when Chat
-is on), and **Agents** (full-page conversations with Lore's assistant and your
+is on), and **Bots** (full-page conversations with Lore's assistant and your
 project bots, when an Agent host is ready). Click the cog button beside the
 project name to open **Settings** in its own sidebar mode, listing **Back to
 project** and each visible settings section. Each mode remembers the last page
