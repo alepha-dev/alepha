@@ -8,7 +8,7 @@ import {
   ShellExtensionRegistry,
 } from "@lore/core/web";
 import { $inject } from "alepha";
-import { Bot } from "lucide-react";
+import { Bot, BotMessageSquare } from "lucide-react";
 
 import AgentsSidebar from "./AgentsSidebar.tsx";
 import { assistantConfirmCard } from "./assistantConfirmCard.ts";
@@ -76,6 +76,25 @@ export class LoreAssistantShell {
         return undefined;
       },
       sidebar: AgentsSidebar,
+    });
+    // New session (#Q6095), where a bot answers this reader.
+    this.projectShell.registerCreate({
+      key: "session",
+      order: 15,
+      primary: true,
+      labelKey: "assistant.newSession",
+      icon: BotMessageSquare,
+      route: "projectAgentNew",
+      reads: [assistantStatusAtom],
+      enabled: (project, context) => {
+        const status = context.get(assistantStatusAtom);
+        return (
+          canInProject(project, "project:read") &&
+          status?.projectId === project.id &&
+          status.enabled &&
+          status.allowed
+        );
+      },
     });
     // `@lore` in a chat room shows the dock's own tool labels and write
     // cards (#Q3956): drawn once, in the app, and lent to chat.

@@ -438,6 +438,12 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     expect(readInspectorOpen()).toBe(false);
     writeInspectorOpen(true);
     expect(readInspectorOpen()).toBe(true);
+
+    // A sheet over the conversation on a phone: never open on arrival.
+    const matchMedia = window.matchMedia;
+    window.matchMedia = () => ({ matches: true }) as MediaQueryList;
+    expect(readInspectorOpen()).toBe(false);
+    window.matchMedia = matchMedia;
   });
 
   it("renders @alepha/ui Tooltip instead of native title on collapse and disabled restart buttons (#Q5608)", async () => {

@@ -17,7 +17,7 @@ import {
   TooltipTrigger,
 } from "@alepha/ui";
 import { useInviteOrganizationMember } from "@alepha/ui/organizations";
-import { useInject, useStore } from "alepha/react";
+import { useAlepha, useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { Mail, Plus, UserPlus } from "lucide-react";
@@ -48,6 +48,7 @@ const ProjectActionsCreateButton = () => {
   // supplies at runtime (a registry entry, a search row), which core's
   // registered routers cannot name.
   const router = useRouter<any>();
+  const alepha = useAlepha();
   const shell = useInject(ProjectShellRegistry);
   const [project] = useStore(currentProjectAtom);
 
@@ -59,10 +60,11 @@ const ProjectActionsCreateButton = () => {
   // gate them (#E75, #Q2624): a capability says the project does this at
   // all; a rank says whether THIS reader may. Offering a create the rank
   // refuses is a dialog that can only answer 400 or 403.
-  const items = shell.createItems().filter((item) => item.enabled(project));
+  const items = shell.offeredCreates(project, {
+    get: (atom) => alepha.store.get(atom),
+  });
   const primary = items.filter((item) => item.primary);
-  // Everything BELOW the separator. New quest is deliberately not in it: it
-  // is what the separator separates from.
+  // Everything BELOW the separator.
   const secondary = items.filter((item) => !item.primary);
 
   // ⚠️ No button at all rather than an empty dropdown. A project with every

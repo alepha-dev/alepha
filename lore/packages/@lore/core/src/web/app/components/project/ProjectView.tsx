@@ -185,8 +185,8 @@ const ProjectView = () => {
   // who may not create sees the count and no "+".
   const navAction = (route: string) => {
     const create = shell
-      .createItems()
-      .find((item) => item.navRoute === route && item.enabled(project));
+      .offeredCreates(project, context)
+      .find((item) => item.navRoute === route);
     if (!create) return undefined;
     return {
       label: tr(create.labelKey),

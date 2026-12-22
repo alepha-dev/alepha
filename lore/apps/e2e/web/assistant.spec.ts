@@ -329,6 +329,27 @@ test.describe("the assistant", () => {
     await expect(page.getByTestId("assistant-button-dot")).toHaveCount(0);
   });
 
+  test("a phone's + menu opens a new session (#Q6095)", async ({ page }) => {
+    test.setTimeout(120_000);
+    const ts = Date.now();
+    await page.setViewportSize({ width: 411, height: 785 });
+    await registerAndVerify(page, `phone${ts}@example.com`, "GoodPassw0rd");
+    const { slug } = await createProjectViaWizard(
+      page,
+      `Phone${ts}`.slice(0, 20),
+      { capabilities: ["plan", "chat"] },
+    );
+    await scriptAssistant(page, "Hello.");
+    await page.goto(`/${slug}/quests`);
+
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await expect(bar).toBeVisible();
+    await bar.getByRole("button", { name: "Create" }).click();
+    await page.getByRole("menuitem", { name: "New session" }).click();
+    await page.waitForURL(`**/${slug}/agents/new**`);
+    await expect(page.getByPlaceholder("Ask Lore")).toBeFocused();
+  });
+
   test("shows no button while the project has no host engine", async ({
     page,
   }) => {

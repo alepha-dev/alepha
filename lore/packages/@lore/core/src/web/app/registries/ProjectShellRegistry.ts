@@ -355,6 +355,16 @@ export class ProjectShellRegistry {
     return this.creates;
   }
 
+  /**
+   * The rows this reader is offered.
+   */
+  public offeredCreates(
+    project: ShellProject,
+    context: Pick<ProjectShellContext, "get">,
+  ): ProjectCreateItem[] {
+    return this.creates.filter((item) => item.enabled(project, context));
+  }
+
   public crumbContributions(): ProjectCrumbContribution[] {
     return this.crumbs;
   }
@@ -376,6 +386,7 @@ export class ProjectShellRegistry {
         ...[...this.nav.values(), ...this.extensions.values()]
           .flat()
           .flatMap((it) => it.reads ?? []),
+        ...this.creates.flatMap((it) => it.reads ?? []),
         ...this.crumbs.flatMap((it) => it.reads ?? []),
         ...this.sections.flatMap((section) =>
           section.tabs.flatMap((tab) => tab.reads ?? []),
@@ -454,18 +465,22 @@ export interface ProjectCreateItem {
   key: string;
   order: number;
   /**
-   * Above the separator. Only New quest: it is what the separator separates
-   * the rest from.
+   * Above the separator: New quest, and New session, a bot one tap away
+   * (#Q6095).
    */
   primary?: boolean;
   labelKey: string;
   icon: ComponentType<{ className?: string }>;
   /**
    * ⚠️ Capability AND rank, on every row. A capability says the project does
-   * this at all; a rank says whether THIS reader may. A pure function of the
-   * project, which carries the reader's rank.
+   * this at all; a rank says whether THIS reader may. A function of the
+   * project, which carries the reader's rank, and of the atoms in `reads`.
    */
-  enabled: (project: ShellProject) => boolean;
+  enabled: (
+    project: ShellProject,
+    context: Pick<ProjectShellContext, "get">,
+  ) => boolean;
+  reads?: Atom<any>[];
   /**
    * Where the row navigates, with the project's slug as the one param.
    */

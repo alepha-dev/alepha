@@ -73,7 +73,7 @@ const PhoneTabBar = () => {
   // What the "+" menu holds: the rows, and Invite.
   const creates =
     can("invitation:create") ||
-    shell.createItems().some((item) => item.enabled(project));
+    shell.offeredCreates(project, context).length > 0;
 
   const go = (route: string) => () => {
     touch.selection();
