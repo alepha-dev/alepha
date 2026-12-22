@@ -1,7 +1,11 @@
-import { Button, useToast } from "@alepha/ui";
+import {
+  CopyButton,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@alepha/ui";
 import type { I18n } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { Copy } from "lucide-react";
 
 export interface CodeCloneBoxProps {
   projectSlug: string;
@@ -9,47 +13,40 @@ export interface CodeCloneBoxProps {
 }
 
 /**
- * How to get a repository (#Q4133): `lore clone`, which installs the
- * credential helper, and the plain `.git` URL for any other git client.
+ * How to get a repository (#Q4133): the plain `.git` URL for any git client,
+ * and `lore clone`, which installs the credential helper.
  */
 const CodeCloneBox = (props: CodeCloneBoxProps) => {
   const { tr } = useI18n<I18n, "en">();
-  const toaster = useToast();
   const lines = [
+    { key: "url", label: tr("code.clone.url"), value: props.cloneUrl },
     {
       key: "lore",
       label: tr("code.clone.lore"),
       value: `lore clone ${props.projectSlug}`,
     },
-    { key: "url", label: tr("code.clone.url"), value: props.cloneUrl },
   ];
   return (
-    <div className="flex flex-col gap-2" data-testid="code-clone-box">
+    <div className="flex flex-col gap-3" data-testid="code-clone-box">
       {lines.map((line) => (
-        <div key={line.key} className="flex items-center gap-2">
-          <span className="text-muted-foreground w-12 shrink-0 text-xs">
-            {line.label}
-          </span>
-          <code className="bg-muted grow overflow-x-auto rounded px-2 py-1 font-mono text-xs whitespace-nowrap">
-            {line.value}
-          </code>
-          <Button
-            size="sm"
-            variant="outlined"
-            aria-label={tr("code.clone.copy")}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(line.value);
-                toaster.success(tr("code.clone.copied"));
-              } catch (error) {
-                toaster.error(
-                  error instanceof Error ? error.message : String(error),
-                );
-              }
-            }}
-          >
-            <Copy />
-          </Button>
+        <div key={line.key} className="flex flex-col gap-1">
+          <span className="text-muted-foreground text-xs">{line.label}</span>
+          <InputGroup>
+            <InputGroupInput
+              readOnly
+              value={line.value}
+              aria-label={line.label}
+              className="font-mono text-xs"
+            />
+            <InputGroupAddon align="inline-end">
+              <CopyButton
+                value={line.value}
+                size="icon-xs"
+                variant="minimal"
+                label={tr("code.clone.copy")}
+              />
+            </InputGroupAddon>
+          </InputGroup>
         </div>
       ))}
     </div>

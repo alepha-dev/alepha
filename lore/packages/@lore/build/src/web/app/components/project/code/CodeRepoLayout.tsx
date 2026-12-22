@@ -3,16 +3,17 @@ import { currentProjectAtom, type I18n } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { NestedView, useRouterState } from "alepha/react/router";
-import { FolderGit2 } from "lucide-react";
 
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
 import { CODE_REPO_TABS } from "./codeRepoTabs.ts";
 import CodeFilesWorkspace from "./files/CodeFilesWorkspace.tsx";
+import CodeClone from "./shell/CodeClone.tsx";
+import CodeGoToFile from "./shell/CodeGoToFile.tsx";
 
 /**
- * A repository's shell (#Q4133): its name and default branch on a plate,
- * the tabs the code pages mount under, and a note while the commit index
- * is still catching up with the default branch.
+ * A repository's shell (#Q4133): the tabs the code pages mount under, each
+ * with its count, Go to file and Clone at their end, and a note while the
+ * commit index is still catching up with the default branch.
  */
 const CodeRepoLayout = () => {
   const { tr } = useI18n<I18n, "en">();
@@ -25,9 +26,20 @@ const CodeRepoLayout = () => {
   const visibleTabs = CODE_REPO_TABS.filter(
     (tab) => tab.key !== "pulls" || project.repositoryProvider !== "lore",
   );
+  // Nothing pushed yet: no tab claims a zero.
+  const counts: Record<string, number | undefined> = detail.head
+    ? {
+        files: detail.counts?.files,
+        commits: detail.counts?.commits,
+        branches: detail.branches.length,
+        tags: detail.tags.length,
+      }
+    : {};
   const tabs: PlateTab[] = visibleTabs.map((tab) => ({
     key: tab.key,
     label: tr(tab.labelKey),
+    icon: tab.icon,
+    count: counts[tab.key],
     href: tab.href(project.slug, detail.repository.defaultBranch),
   }));
   const activeTab =
@@ -42,26 +54,32 @@ const CodeRepoLayout = () => {
       tabsTestId="code-repo-tabs"
       tabs={tabs}
       active={activeTab}
-      plate={
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 pb-3">
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <FolderGit2 className="text-muted-foreground size-5" aria-hidden />
-            {detail.repository.slug}
-          </h1>
-          <span className="text-muted-foreground text-xs">
-            {tr("code.repo.defaultBranch", {
-              args: [detail.repository.defaultBranch],
-            })}
-          </span>
+      tabsActions={
+        <>
           {detail.indexing && (
             <span
-              className="text-muted-foreground ml-auto text-xs"
+              className="text-muted-foreground text-xs max-md:hidden"
               data-testid="code-indexing"
             >
               {tr("code.repo.indexing")}
             </span>
           )}
-        </div>
+          {detail.head && (
+            <>
+              <CodeGoToFile
+                projectId={project.id}
+                projectSlug={project.slug}
+                branch={detail.repository.defaultBranch}
+              />
+              <CodeClone
+                projectId={project.id}
+                projectSlug={project.slug}
+                cloneUrl={detail.repository.cloneUrl}
+                branch={detail.repository.defaultBranch}
+              />
+            </>
+          )}
+        </>
       }
     >
       {files ? (
