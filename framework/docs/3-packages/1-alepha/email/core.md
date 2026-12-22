@@ -24,7 +24,7 @@ Email delivery over pluggable providers.
 There is **no template rendering**: `send()` takes an already-rendered
 `subject` and `body` - bring your own templating if you need it.
 
-For SMTP support, use `AlephaEmailSmtp` from `alepha/email/smtp`.
+For SMTP support, install `@alepha/smtp` and register `AlephaEmailSmtp`.
 For Brevo support, use `AlephaEmailBrevo` from `alepha/email/brevo`.
 
 ## API Reference

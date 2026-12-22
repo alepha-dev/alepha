@@ -231,9 +231,8 @@ export class NodemailerEmailProvider implements EmailProvider {
 /**
  * The part of a nodemailer transport this provider calls.
  *
- * nodemailer is bundled into `alepha`, so a consumer has no `nodemailer` for a
- * declaration file to import from: `transporter` and `createTransporter()`
- * are typed by this instead, which nodemailer's `Transporter` satisfies.
+ * nodemailer ships no types of its own: `transporter` and
+ * `createTransporter()` are typed by this, which its `Transporter` satisfies.
  */
 export interface SmtpTransporter {
   sendMail(mail: SmtpMail): Promise<{ messageId: string; response: string }>;

@@ -13,6 +13,7 @@ import { projects as discord } from "./packages/@alepha/discord/vitest.config.ts
 import { projects as mqtt } from "./packages/@alepha/mqtt/vitest.config.ts";
 import { projects as paymentsStripe } from "./packages/@alepha/payments-stripe/vitest.config.ts";
 import { projects as protobuf } from "./packages/@alepha/protobuf/vitest.config.ts";
+import { projects as smtp } from "./packages/@alepha/smtp/vitest.config.ts";
 import { projects as ui } from "./packages/@alepha/ui/vitest.config.ts";
 import { projects as alepha } from "./packages/alepha/vitest.config.ts";
 import { projects as createAlepha } from "./packages/create-alepha/vitest.config.ts";
@@ -101,6 +102,7 @@ export default defineConfig({
       ...protobuf,
       ...relations,
       ...shop,
+      ...smtp,
       ...ui,
       ...uiApp,
     ],

@@ -1,0 +1,73 @@
+{
+  "name": "@alepha/smtp",
+  "version": "0.37.0",
+  "description": "SMTP email provider for Alepha framework, on Nodemailer.",
+  "keywords": [
+    "alepha",
+    "email",
+    "nodemailer",
+    "smtp",
+    "typescript"
+  ],
+  "homepage": "https://alepha.dev",
+  "license": "MIT",
+  "author": "Nicolas Foures",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alepha-dev/alepha.git"
+  },
+  "files": [
+    "dist",
+    "src",
+    "docs"
+  ],
+  "type": "module",
+  "main": "./src/core/index.ts",
+  "types": "./src/core/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/core/index.ts",
+      "workerd": "./src/core/index.workerd.ts",
+      "import": "./src/core/index.ts",
+      "default": "./src/core/index.ts"
+    }
+  },
+  "publishConfig": {
+    "main": "./dist/core/index.js",
+    "types": "./dist/core/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/core/index.d.ts",
+        "workerd": "./dist/core/index.workerd.js",
+        "import": "./dist/core/index.js",
+        "default": "./dist/core/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "lint": "alepha lint && yarn build:check",
+    "typecheck": "alepha typecheck",
+    "test": "alepha test",
+    "build": "node ../../../scripts/build-package.ts",
+    "build:check": "node ../../../scripts/build-package.ts --check"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.10"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "alepha": "0.37.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "alepha": "^0.37.0"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "llms": "https://alepha.dev/llms.txt",
+  "llmsLocal": "./docs"
+}

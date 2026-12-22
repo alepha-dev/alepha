@@ -463,7 +463,7 @@ mail without one.
 
 | provider   | module                    | needs                                                                                                      |
 | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| SMTP       | `alepha/email/smtp`       | `EMAIL_HOST`, `EMAIL_FROM`, optionally `EMAIL_USER` / `EMAIL_PASS`, `EMAIL_PORT` (587), `EMAIL_SECURE`     |
+| SMTP       | `@alepha/smtp`            | `EMAIL_HOST`, `EMAIL_FROM`, optionally `EMAIL_USER` / `EMAIL_PASS`, `EMAIL_PORT` (587), `EMAIL_SECURE`     |
 | Brevo      | `alepha/email/brevo`      | `BREVO_API_KEY`, `EMAIL_FROM`                                                                              |
 | Cloudflare | `alepha/email/cloudflare` | `EMAIL_FROM`, plus a `SEND_EMAIL` binding, or `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` off Workers |
 | Local      | built in                  | the default outside tests: writes `.eml.json` files under `DATA_DIR/emails`, which `alepha mcp` reads      |
@@ -473,8 +473,15 @@ mail without one.
 bundle. Local is also what a production app gets when it registers no real
 provider, so set `DATA_DIR` to a writable path, or better, register one.
 
+SMTP is a package of its own, so an app that sends no mail through it does not
+install nodemailer:
+
+```bash
+npm install @alepha/smtp
+```
+
 SMTP does not run on Cloudflare Workers: nodemailer needs `node:net` and
-`node:tls`. A Cloudflare build resolves `alepha/email/smtp` to an entry
+`node:tls`. A Cloudflare build resolves `@alepha/smtp` to an entry
 without nodemailer, so it costs the Worker nothing to import, and registering
 `AlephaEmailSmtp` there throws, naming the Cloudflare provider instead of
 dropping mail in silence.

@@ -7,9 +7,21 @@ import { NodemailerEmailProvider } from "./providers/NodemailerEmailProvider.ts"
 export * from "./providers/NodemailerEmailProvider.ts";
 
 /**
- * Plugin for Alepha Email that provides SMTP capabilities via Nodemailer.
+ * SMTP for `alepha/email`, on Nodemailer.
  *
- * @see {@link NodemailerEmailProvider}
+ * Registering it makes {@link NodemailerEmailProvider} the app's email
+ * provider, configured by `EMAIL_HOST` and the other `EMAIL_*` variables.
+ *
+ * It does not run on Cloudflare Workers, which have no `node:net`: send
+ * through `AlephaEmailCloudflare` from `alepha/email/cloudflare` there.
+ *
+ * @example
+ * ```ts
+ * import { AlephaEmailSmtp } from "@alepha/smtp";
+ *
+ * alepha.with(AlephaEmailSmtp);
+ * ```
+ *
  * @module alepha.email.smtp
  */
 export const AlephaEmailSmtp = $module({

@@ -26,6 +26,7 @@
     "@alepha/capacitor": "workspace:*",
     "@alepha/discord": "workspace:*",
     "@alepha/lore": "workspace:*",
+    "@alepha/smtp": "workspace:*",
     "@alepha/ui": "workspace:*",
     "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor-firebase/messaging": "9.0.0",

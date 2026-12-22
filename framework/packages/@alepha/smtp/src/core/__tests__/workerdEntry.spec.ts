@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import { AlephaEmailSmtp } from "../index.workerd.ts";
 
 /**
- * What a Cloudflare Worker gets when it imports `alepha/email/smtp`.
+ * What a Cloudflare Worker gets when it imports `@alepha/smtp`.
  *
  * Nodemailer needs `node:net` and `node:tls`, which workerd does not have, and
  * a server build bundles every `import()` it can see - including Lore's, which
@@ -16,7 +16,7 @@ import { AlephaEmailSmtp } from "../index.workerd.ts";
  * Worker's bundle loses 222 kB it could never run, and a Worker that registers
  * SMTP anyway is told so at boot, not on its first send.
  */
-describe("alepha/email/smtp under workerd", () => {
+describe("@alepha/smtp under workerd", () => {
   const root = resolve(__dirname, "..");
 
   /**
@@ -48,12 +48,10 @@ describe("alepha/email/smtp under workerd", () => {
 
   it("is the entry the workerd condition selects", ({ expect }) => {
     const pkg = JSON.parse(
-      readFileSync(resolve(root, "../../../package.json"), "utf8"),
+      readFileSync(resolve(root, "../../package.json"), "utf8"),
     ) as { exports: Record<string, Record<string, string>> };
 
-    expect(pkg.exports["./email/smtp"].workerd).toBe(
-      "./src/email/smtp/index.workerd.ts",
-    );
+    expect(pkg.exports["."].workerd).toBe("./src/core/index.workerd.ts");
   });
 
   it("never reaches nodemailer or the provider that wraps it", ({ expect }) => {

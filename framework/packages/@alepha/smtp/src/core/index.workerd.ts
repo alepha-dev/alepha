@@ -1,7 +1,7 @@
 import { $module, AlephaError } from "alepha";
 
 /**
- * What `alepha/email/smtp` is under the `workerd` export condition: a module
+ * What `@alepha/smtp` is under the `workerd` export condition: a module
  * that refuses to register.
  *
  * Nodemailer opens its own sockets through `node:net` and `node:tls`, which a

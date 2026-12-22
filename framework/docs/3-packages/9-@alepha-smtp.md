@@ -1,16 +1,22 @@
-# Alepha - Email Smtp
+# @alepha/smtp
+
+SMTP email provider for Alepha framework, on Nodemailer.
 
 ## Installation
 
-Part of the `alepha` package. Import from `alepha/email/smtp`.
-
 ```bash
-npm install alepha
+npm install @alepha/smtp
 ```
 
 ## Overview
 
-Plugin for Alepha Email that provides SMTP capabilities via Nodemailer.
+SMTP for `alepha/email`, on Nodemailer.
+
+Registering it makes `NodemailerEmailProvider` the app's email
+provider, configured by `EMAIL_HOST` and the other `EMAIL_*` variables.
+
+It does not run on Cloudflare Workers, which have no `node:net`: send
+through `AlephaEmailCloudflare` from `alepha/email/cloudflare` there.
 
 ## API Reference
 

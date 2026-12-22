@@ -267,12 +267,6 @@
       "import": "./src/email/core/index.ts",
       "default": "./src/email/core/index.ts"
     },
-    "./email/smtp": {
-      "types": "./src/email/smtp/index.ts",
-      "workerd": "./src/email/smtp/index.workerd.ts",
-      "import": "./src/email/smtp/index.ts",
-      "default": "./src/email/smtp/index.ts"
-    },
     "./inspector": {
       "types": "./src/inspector/index.ts",
       "react-native": "./src/inspector/index.browser.ts",
@@ -799,12 +793,6 @@
         "import": "./dist/email/core/index.js",
         "default": "./dist/email/core/index.js"
       },
-      "./email/smtp": {
-        "types": "./dist/email/smtp/index.d.ts",
-        "workerd": "./dist/email/smtp/index.workerd.js",
-        "import": "./dist/email/smtp/index.js",
-        "default": "./dist/email/smtp/index.js"
-      },
       "./inspector": {
         "types": "./dist/inspector/index.d.ts",
         "react-native": "./dist/inspector/index.browser.js",
@@ -1110,7 +1098,6 @@
     "@vitejs/plugin-react": "^6.3.1",
     "drizzle-orm": "1.0.0-rc.6",
     "magic-string": "^1.5.2",
-    "nodemailer": "^10.6.10",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",

@@ -84,7 +84,7 @@ if (alepha.isProduction()) {
 // configured (see `AppSecurityProvider`). The import stays dynamic so an
 // instance with no EMAIL_HOST never loads nodemailer at all.
 if (alepha.env.EMAIL_HOST) {
-  const { AlephaEmailSmtp } = await import("alepha/email/smtp");
+  const { AlephaEmailSmtp } = await import("@alepha/smtp");
   alepha.with(AlephaEmailSmtp);
 }
 
