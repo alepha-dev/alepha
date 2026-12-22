@@ -404,6 +404,10 @@ const InvoicePage = (props: InvoicePageProps) => {
   scoped list.
 - `emptyCentered` centres the empty state (the hero and the suggestions) in the thread, as a
   welcome, instead of resting it above the composer.
+- `emptyComposer` goes further: a new conversation's composer sits in the middle too, right under
+  the hero, with `emptyFooter` (your own questions to start from, say) under it. The first message
+  glides that same composer down to its usual place, so a draft, its files and the focus survive.
+  At once under reduced motion.
 - The composer takes the focus when the panel opens or comes back from the pill, so the reader
   types at once. Not on a touch screen, where it would open the keyboard; `focusOnOpen={false}`
   turns it off everywhere.

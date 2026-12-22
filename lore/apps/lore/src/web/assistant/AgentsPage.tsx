@@ -554,6 +554,9 @@ const AgentsPage = (props: AgentsPageProps) => {
               />
             )}
             emptyHero={runtime.expandedEmptyHero}
+            // The URL of a session names one to open, never a new one.
+            emptyComposer={!urlConversationId}
+            emptyFooter={runtime.expandedEmptyFooter}
             suggestions={[]}
             maximized
             hideHeader

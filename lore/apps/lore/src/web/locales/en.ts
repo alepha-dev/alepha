@@ -76,6 +76,10 @@ export default {
   "assistant.message.copied": "Copied",
   "assistant.message.viewJob": "View job",
   "assistant.session.loadMore": "Load older sessions",
+  "assistant.empty.title": "What should $1 do?",
+  "assistant.starter.codebase": "Explore the codebase",
+  "assistant.starter.codebase.fill":
+    "Explore the codebase in ./src and summarize its structure.",
   "assistant.suggest.open": "What is still open in this project?",
   "assistant.suggest.epic": "What does the current epic still lack?",
   "assistant.suggest.file": "File a quest for ...",

@@ -97,12 +97,11 @@ two panes beside the project sidebar:
 
 ![Bots mode with grouped sessions in the sidebar, conversation trace, and right inspector](/screenshots/lore/assistant-harness-light.png)
 
-When a conversation is empty in Bots mode, the starting surface shows the
-agent's portrait, a one-line Bay session summary (`Backed by <runner> on
-<machine> · <source mode>`), and up to six starter cards — up to four of the
-project's chat skills, route-aware starters for the current page, and **Explore
-the codebase** when `./src` is mounted read-only. Clicking a starter card fills
-the composer and focuses it without sending so you can add context first.
+A new session with Lore or one of the project's bots opens on one block in the
+middle of the page: the bot's picture, "What should Lore do?", the message box,
+and a few questions as small chips, **Explore the codebase** among them when
+`./src` is mounted read-only. A chip fills the message box without sending it.
+With the first message, the box moves down to the bottom of the page.
 
 ### Composer, overrides, and queued follow-ups
 

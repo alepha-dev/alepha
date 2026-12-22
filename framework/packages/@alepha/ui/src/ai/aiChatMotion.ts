@@ -9,6 +9,11 @@ export const AI_CHAT_CLOSE_MS = 180;
 export const AI_CHAT_MORPH_MS = 240;
 
 /**
+ * How long the composer of a new conversation takes to reach the bottom.
+ */
+export const AI_CHAT_COMPOSER_MS = 320;
+
+/**
  * False where the reader asked for less motion, or the browser cannot
  * animate an element: everything then happens at once.
  */
@@ -42,6 +47,29 @@ export const animateAiChatClose = (
       duration: AI_CHAT_CLOSE_MS,
       easing: "cubic-bezier(0.4, 0, 1, 1)",
       fill: "forwards",
+    },
+  );
+};
+
+/**
+ * Glides the composer, just drawn at the bottom of the thread, from where it
+ * sat in the middle of a new conversation: `fromTop` is the top it had there.
+ * Nothing where it cannot animate.
+ */
+export const animateAiChatComposer = (
+  composer: HTMLElement,
+  fromTop: number,
+): Animation | undefined => {
+  if (!canAnimate(composer)) return undefined;
+  const dy = fromTop - composer.getBoundingClientRect().top;
+  if (Math.abs(dy) < 1) return undefined;
+  return composer.animate(
+    [{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+    {
+      duration: AI_CHAT_COMPOSER_MS,
+      easing: "cubic-bezier(0.2, 0, 0, 1)",
+      // Held at its start until the first frame, never flashed at the bottom.
+      fill: "backwards",
     },
   );
 };

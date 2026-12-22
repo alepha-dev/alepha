@@ -46,13 +46,20 @@ export interface AssistantRuntimeSnapshot {
   panelProps: Omit<
     AiChatPanelProps,
     | "emptyHero"
+    | "emptyComposer"
+    | "emptyFooter"
     | "suggestions"
     | "maximized"
     | "hideHeader"
     | "focusedStepId"
     | "renderMessageActions"
   >;
+  /**
+   * What a new session opens on in Agents mode: above the message box, and
+   * under it.
+   */
   expandedEmptyHero: ReactNode;
+  expandedEmptyFooter?: ReactNode;
   renderMessageActions: (item: AiChatItem) => ReactNode;
   /**
    * Quotes a passage of a reply into the composer (#Q5755).

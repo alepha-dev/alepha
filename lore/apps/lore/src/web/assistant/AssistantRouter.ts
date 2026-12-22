@@ -7,6 +7,7 @@ import {
   hasCapability,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
+import { $page } from "alepha/react/router";
 import { HttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 
@@ -28,34 +29,46 @@ export class AssistantRouter {
   protected readonly alepha = $inject(Alepha);
   protected readonly assistantApi = $client<ChatAssistantController>();
 
-  projectAgents = $pageProject({
-    name: "projectAgents",
+  /**
+   * Draws every page below, so moving between them keeps the open
+   * conversation mounted.
+   */
+  agentsLayout = $pageProject({
     path: "/agents",
+    lazy: () => import("./AgentsLayout.tsx"),
+  });
+
+  projectAgents = $page({
+    parent: this.agentsLayout,
+    name: "projectAgents",
+    path: "/",
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Agents`,
     }),
-    lazy: () => import("./AgentsPage.tsx"),
+    component: () => null,
     loader: async (): Promise<AgentsRouteLoaderData> => this.gate(),
   });
 
-  projectAgentNew = $pageProject({
+  projectAgentNew = $page({
+    parent: this.agentsLayout,
     name: "projectAgentNew",
-    path: "/agents/new",
+    path: "/new",
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Agents`,
     }),
-    lazy: () => import("./AgentsPage.tsx"),
+    component: () => null,
     loader: async (): Promise<AgentsRouteLoaderData> => this.gate(),
   });
 
-  projectAgentConversation = $pageProject({
+  projectAgentConversation = $page({
+    parent: this.agentsLayout,
     name: "projectAgentConversation",
-    path: "/agents/:conversationId",
+    path: "/:conversationId",
     schema: { params: z.object({ conversationId: z.text() }) },
     head: (_props, previous) => ({
       title: `${previous?.title ?? ""} › Agents`,
     }),
-    lazy: () => import("./AgentsPage.tsx"),
+    component: () => null,
     loader: async ({ params }): Promise<AgentsRouteLoaderData> =>
       this.gate(params.conversationId),
   });

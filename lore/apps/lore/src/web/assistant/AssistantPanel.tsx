@@ -58,6 +58,7 @@ import {
 import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
+import AssistantStarters from "./AssistantStarters.tsx";
 import AssistantWelcome from "./AssistantWelcome.tsx";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
@@ -750,25 +751,16 @@ const AssistantPanel = () => {
         }
       : sessionQuery.data;
 
-  const expandedPortrait = agent ? (
-    <BotAvatar
-      name={agent.name}
-      sprite={agent.sprite}
-      className="size-14 rounded-xl text-lg"
-    />
-  ) : (
-    <span className="flex" data-testid="assistant-listening">
-      <BotAvatar name={title} builtin="lore" className="size-14" />
-    </span>
-  );
-
   const expandedEmptyHero = (
     <AssistantHarnessEmpty
-      portrait={expandedPortrait}
       name={title}
-      session={effectiveSession}
-      effectiveSource={effectiveSource}
+      {...(agent ? { sprite: agent.sprite } : { builtin: "lore" })}
+    />
+  );
+  const expandedEmptyFooter = (
+    <AssistantStarters
       routeStarters={suggestions.map((s) => s.label)}
+      readsCode={effectiveSource === "read"}
       onFillDraft={(text) =>
         setDraftFill((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
       }
@@ -816,6 +808,7 @@ const AssistantPanel = () => {
       conversationTitle,
       panelProps,
       expandedEmptyHero,
+      expandedEmptyFooter,
       renderMessageActions,
       onQuote: setQuote,
       onRestartWarmSession: () => void restartAction.run(),

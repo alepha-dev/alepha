@@ -1,136 +1,121 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@alepha/ui";
-import type { AssistantSessionResource } from "@lore/chat/schemas";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
-import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
+import { LinkProvider } from "alepha/server/links";
+import { type ReactNode, useState } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { AppI18n } from "../AppI18n.ts";
 import AssistantComposer from "./AssistantComposer.tsx";
 import AssistantHarnessEmpty from "./AssistantHarnessEmpty.tsx";
+import AssistantStarters from "./AssistantStarters.tsx";
 import AssistantWelcome from "./AssistantWelcome.tsx";
 
-const BASE_SESSION: AssistantSessionResource = {
-  machineSlug: "mac-studio",
-  runner: "claude",
-  accountName: "claude-team",
-  model: "claude-sonnet-4-6",
-  defaultModel: "claude-sonnet-4-6",
-  availableModels: [{ id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" }],
-  skills: [
-    { name: "triage", description: "Triage incoming quests", args: [] },
-    { name: "review-pr", description: "Review an open PR", args: [] },
-  ],
-  source: "read",
-  defaultSource: "read",
-  warm: false,
-  activeStatus: "idle",
-};
-
-describe("AssistantHarnessEmpty (#Q5423)", () => {
-  it("renders Bay session summary, skills, route starters, and codebase card for @lore when source is read (capped at 6)", () => {
-    const filled: string[] = [];
-    render(
-      <AssistantHarnessEmpty
-        portrait={<span data-testid="portrait">P</span>}
-        name="Lore"
-        session={BASE_SESSION}
-        effectiveSource="read"
-        routeStarters={[
-          "What's open?",
-          "Summarize this epic",
-          "File a new quest",
-        ]}
-        onFillDraft={(text) => filled.push(text)}
-      />,
-    );
-
-    expect(
-      screen.getByTestId("assistant-harness-empty-summary").textContent,
-    ).toBe("Backed by claude on mac-studio · read-only ./src");
-
-    const grid = screen.getByTestId("assistant-harness-starters");
-    expect(grid.querySelectorAll("button")).toHaveLength(6);
-    expect(grid.textContent).toContain("/triage");
-    expect(grid.textContent).toContain("/review-pr");
-    expect(grid.textContent).toContain("What's open?");
-    expect(grid.textContent).toContain("Explore the codebase");
-
-    fireEvent.click(screen.getAllByTestId("assistant-starter-skill")[0]!);
-    expect(filled).toEqual(["/triage "]);
+describe("a new session's page in Agents mode (#Q5956)", () => {
+  afterEach(() => {
+    cleanup();
   });
 
-  it("renders skills and hides the codebase card for a project agent when effective source is none", () => {
-    render(
-      <AssistantHarnessEmpty
-        portrait={<span data-testid="portrait">A</span>}
-        name="Release Bot"
-        session={{
-          ...BASE_SESSION,
-          runner: "antigravity",
-          machineSlug: "build-box",
-          source: "none",
-          defaultSource: "none",
-        }}
-        effectiveSource="none"
-        routeStarters={[]}
+  const mount = async (node: ReactNode, lang = "en") => {
+    const alepha = Alepha.create().with(AlephaReactI18n);
+    alepha.inject(AppI18n);
+    alepha.inject(LinkProvider);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang(lang);
+    return render(
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider>{node}</TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+  };
+
+  it("asks what the bot should do, in English and in French", async () => {
+    await mount(<AssistantHarnessEmpty name="Louis" sprite="runner" />);
+    expect(screen.getByRole("heading").textContent).toBe(
+      "What should Louis do?",
+    );
+    cleanup();
+    await mount(<AssistantHarnessEmpty name="Louis" />, "fr");
+    expect(screen.getByRole("heading").textContent).toBe(
+      "Que doit faire Louis ?",
+    );
+  });
+
+  it("offers the route's questions, and the codebase only when the bot reads it", async () => {
+    const view = await mount(
+      <AssistantStarters
+        routeStarters={["What's open?", "File a quest"]}
+        readsCode
         onFillDraft={() => {}}
       />,
     );
-
     expect(
-      screen.getByTestId("assistant-harness-empty-summary").textContent,
-    ).toBe("Backed by antigravity on build-box · no ./src");
-    expect(screen.getAllByTestId("assistant-starter-skill")).toHaveLength(2);
-    expect(screen.queryByTestId("assistant-starter-codebase")).toBeNull();
+      [...view.container.querySelectorAll("button")].map(
+        (it) => it.textContent,
+      ),
+    ).toEqual(["What's open?", "File a quest", "Explore the codebase"]);
+    cleanup();
+
+    // A project's bot with no code mounted has nothing to offer.
+    await mount(
+      <AssistantStarters
+        routeStarters={[]}
+        readsCode={false}
+        onFillDraft={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("assistant-harness-starters")).toBeNull();
   });
 
-  it("fills AssistantComposer without sending when a starter card is clicked", () => {
-    const alepha = Alepha.create();
+  it("fills the message box from a chip without sending", async () => {
     const sent: string[] = [];
-
     const Harness = () => {
       const [draftFill, setDraftFill] = useState<
         { id: number; text: string } | undefined
       >();
       return (
-        <AlephaContext.Provider value={alepha}>
-          <TooltipProvider>
-            <AssistantHarnessEmpty
-              portrait={<span>L</span>}
-              name="Lore"
-              session={BASE_SESSION}
-              effectiveSource="read"
-              routeStarters={["What's open?"]}
-              onFillDraft={(text) =>
-                setDraftFill((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
-              }
-            />
-            <AssistantComposer
-              busy={false}
-              onSend={(msg) => sent.push(msg)}
-              onClear={() => {}}
-              session={BASE_SESSION}
-              draftFill={draftFill}
-            />
-          </TooltipProvider>
-        </AlephaContext.Provider>
+        <>
+          <AssistantComposer
+            busy={false}
+            onSend={(message) => sent.push(message)}
+            onClear={() => {}}
+            draftFill={draftFill}
+          />
+          <AssistantStarters
+            routeStarters={["What's open?"]}
+            readsCode
+            onFillDraft={(text) =>
+              setDraftFill((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
+            }
+          />
+        </>
       );
     };
-
-    render(<Harness />);
-    fireEvent.click(screen.getAllByTestId("assistant-starter-skill")[0]!);
-
-    const input = screen.getByTestId(
+    await mount(<Harness />);
+    const box = screen.getByTestId(
       "assistant-composer-input",
     ) as HTMLTextAreaElement;
-    expect(input.value).toBe("/triage ");
+    fireEvent.click(screen.getByTestId("assistant-starter-route"));
+    expect(box.value).toBe("What's open?");
+    fireEvent.click(screen.getByTestId("assistant-starter-codebase"));
+    expect(box.value).toBe(
+      "Explore the codebase in ./src and summarize its structure.",
+    );
+    await waitFor(() => expect(document.activeElement).toBe(box));
     expect(sent).toHaveLength(0);
   });
 
-  it("leaves the float AssistantWelcome unchanged", () => {
-    render(
+  it("leaves the float AssistantWelcome unchanged", async () => {
+    await mount(
       <AssistantWelcome
         testId="assistant-lore-welcome"
         portrait={<span>L</span>}

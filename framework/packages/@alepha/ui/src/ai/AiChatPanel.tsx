@@ -13,6 +13,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,7 @@ import { AiChatHeaderButton } from "./AiChatHeaderButton.tsx";
 import { AiChatHistory } from "./AiChatHistory.tsx";
 import { AiChatMessage, type AiChatToolLabel } from "./AiChatMessage.tsx";
 import { AiChatMessageActions } from "./AiChatMessageActions.tsx";
+import { animateAiChatComposer } from "./aiChatMotion.ts";
 import { AiChatThreadSkeleton } from "./AiChatThreadSkeleton.tsx";
 import {
   type AiChatToolExtraContext,
@@ -73,6 +75,18 @@ export interface AiChatViewProps {
    * Defaults to `false`.
    */
   emptyCentered?: boolean;
+  /**
+   * Put a new conversation's composer in the middle of the thread, right
+   * under the hero, as one centred block with `emptyFooter`. The first
+   * message sent glides that same composer down to its usual place, at once
+   * where the reader asked for less motion. Defaults to `false`.
+   */
+  emptyComposer?: boolean;
+  /**
+   * What sits under the composer while `emptyComposer` centres it: questions
+   * to start from, say.
+   */
+  emptyFooter?: ReactNode;
   /**
    * The composer's placeholder. Defaults to "Ask the assistant".
    */
@@ -320,6 +334,36 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     toBottom();
   }, [conversation]);
 
+  // A new conversation's composer sits in the middle (`emptyComposer`), then
+  // glides to the bottom with the first message. It is the same element in
+  // both places, so what it holds (a draft, files, the focus) stays.
+  const composerBand = useRef<HTMLDivElement>(null);
+  const centredTop = useRef<number | undefined>(undefined);
+  const centred = empty && Boolean(props.emptyComposer);
+  const sent = chat.items.length > 0;
+  useLayoutEffect(() => {
+    const band = composerBand.current;
+    const node = thread.current;
+    if (!band || !node) return;
+    if (!centred) {
+      const from = centredTop.current;
+      centredTop.current = undefined;
+      // Opening a stored conversation leaves the middle too: no glide there.
+      if (from !== undefined && sent) animateAiChatComposer(band, from);
+      return;
+    }
+    const measure = () => {
+      centredTop.current = band.getBoundingClientRect().top;
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // The draft grows the composer without a render of the panel.
+    const observer = new ResizeObserver(measure);
+    observer.observe(band);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [centred, sent]);
+
   const rows = groupToolRuns(
     chat.items,
     chat.activity,
@@ -476,7 +520,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           // thread fill the space above the composer when short (preserving
           // `emptyCentered`) while never compressing overflowing content.
           className={cn(
-            "group/thread flex w-full shrink-0 grow flex-col gap-4 px-4 pt-4 *:shrink-0",
+            "group/thread flex w-full shrink-0 flex-col gap-4 px-4 pt-4 *:shrink-0",
+            centred ? "mt-auto" : "grow",
             empty ? "pb-4" : "pb-10",
             props.maximized && "mx-auto max-w-3xl",
           )}
@@ -604,8 +649,15 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
           )}
         </div>
         <div
+          ref={composerBand}
           data-testid="ai-chat-composer-band"
-          className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--ai-chat-surface,var(--background))] px-3 pt-1 pb-2.5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:[background:linear-gradient(to_top,var(--ai-chat-surface,var(--background)),transparent)]"
+          data-centered={centred || undefined}
+          className={cn(
+            "z-10 shrink-0 px-3 pt-1 pb-2.5",
+            centred
+              ? "relative"
+              : "sticky bottom-0 mt-auto bg-[var(--ai-chat-surface,var(--background))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:[background:linear-gradient(to_top,var(--ai-chat-surface,var(--background)),transparent)]",
+          )}
         >
           {scrolledUp && !empty && (
             <button
@@ -639,6 +691,17 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
             })()}
           </div>
         </div>
+        {centred && (
+          <div
+            data-testid="ai-chat-empty-footer"
+            className={cn(
+              "mb-auto w-full shrink-0 px-4 pt-2 pb-4",
+              props.maximized && "mx-auto max-w-3xl",
+            )}
+          >
+            {props.emptyFooter}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -204,6 +204,27 @@ describe("the route table", () => {
     expect(router.path("projectError", { params })).toBe("/demo/errors/42");
   });
 
+  // The router remounts a page whose URL param changes. The first message of a
+  // new session replaces /agents/new with the session's URL, and the message
+  // box must stay the same element through it (#Q5956).
+  it("draws every Agents page in one layout, which their URLs share", ({
+    expect,
+  }) => {
+    const params = { projectSlug: "demo", conversationId: "c1" };
+    const urls = {
+      projectAgents: "/demo/agents",
+      projectAgentNew: "/demo/agents/new",
+      projectAgentConversation: "/demo/agents/c1",
+    };
+    const pages = alepha.inject(ReactPageProvider).getPages();
+    for (const [name, url] of Object.entries(urls)) {
+      expect(router.path(name, { params })).toBe(url);
+      expect(pages.find((it) => it.name === name)?.parent?.name).toBe(
+        "agentsLayout",
+      );
+    }
+  });
+
   it("puts quests under /quests and drops the /p prefix", ({ expect }) => {
     const params = { projectSlug: "demo", shortId: "19" };
 

@@ -191,6 +191,8 @@ describe("projectViewRoutes", () => {
       "projectApp",
       "projectReports",
       "projectSettings",
+      // The layout every Agents page is drawn by (#Q5956).
+      "agentsLayout",
       // Redirects in its loader and never paints.
       "projectAppRedirect",
     ]);
