@@ -240,7 +240,7 @@ Beyond `name` / `schema` / `default`, an atom takes a few options that decide wh
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `description` | Shown by the inspector and in generated docs                                                                                                                                                              |
 | `persist`     | `"cookie"`, `"localStorage"` or `"sessionStorage"`: the browser keeps the value across reloads                                                                                                            |
-| `serverOnly`  | The value never goes into the SSR payload, and the inspector shows the atom without its value                                                                                                             |
+| `serverOnly`  | The value never goes into the SSR payload                                                                                                                                                                 |
 | `personal`    | The value belongs to the visitor: it goes into a per-request `<script id="__ssr_private">`, never the shared payload, so a cached page cannot hand it to the next visitor. Default for cookie-bound atoms |
 | `serialize`   | `(value) => value`: shapes the copy written into the HTML, to drop fields the browser has no business seeing. The server keeps the full value                                                             |
 
@@ -252,8 +252,8 @@ Four things to know before reaching for them:
 - Cookie persistence is unsigned and unencrypted, and anything client-persisted is
   attacker-writable. Never persist roles, permissions, or entitlements in an atom; treat a
   persisted value as user input.
-- `serverOnly` only covers the SSR payload and the inspector: an `$action` that returns the
-  value still returns it.
+- `serverOnly` only covers the SSR payload: the inspector still shows the value, and an
+  `$action` that returns it still returns it.
 
 ### Reading and writing atoms
 
