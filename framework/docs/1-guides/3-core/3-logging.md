@@ -239,8 +239,13 @@ interface LogEntry {
   app?: string; // alepha.name, absent for the no-build "app" fallback
   data?: unknown; // arbitrary payload or Error object
   timestamp: number; // milliseconds since epoch
+  traceId?: string; // the active trace, absent outside any trace
+  spanId?: string; // the active span, absent outside any trace
 }
 ```
+
+`traceId` and `spanId` lead from a log line to its trace. See
+[Tracing](/docs/guides-features-tracing).
 
 ## Redaction
 
