@@ -1,22 +1,22 @@
 # Capabilities
 
 A project is a container: a name, an address, its members, and the parts of
-Lore it uses. Those parts are its **capabilities**: the three pillars, **Plan**,
-**Remember** and **Ship**, and four general ones, **Activity**, **Chat**,
-**Prompts** and **Reports**. A team that only wants a wiki turns on Remember
-alone; a team that plans, documents, operates and talks about a product turns
-on everything. The
-code itself lives on GitHub: a project names its repository in **Settings ▸
-General**, and its commits link there.
+Lore it uses. Those parts are its **capabilities**: the four pillars, **Plan**,
+**Remember**, **Build** and **Ship**, and four general ones, **Activity**,
+**Chat**, **Prompts** and **Reports**. A team that only wants a wiki turns on
+Remember alone; a team that plans, documents, operates and talks about a
+product turns on everything. With Build, the code itself lives in Lore.
+Otherwise it lives on GitHub or GitLab: the project names its repository in
+**Settings ▸ General**, and its commits link there.
 
 ## The general capabilities
 
-| Capability   | Where it lives                                     | What it is for                                                                |
-| ------------ | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Activity** | Project sidebar (Activity)                         | Every change made in the project, newest first. On by default.                |
-| **Chat**     | Sidebar switch (**Chat** / **Agents**)             | Project rooms, direct messages, and Lore's interactive assistant.             |
-| **Prompts**  | Sidebar switch (**Agents**), Settings & footer bar | Prompts and autonomous job sessions running on your machines. Off by default. |
-| **Reports**  | Project sidebar (Reports)                          | Figures over a period, one tab per pillar. On by default.                     |
+| Capability   | Where it lives                                   | What it is for                                                                   |
+| ------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| **Activity** | Project sidebar (Activity)                       | Every change made in the project, newest first. On by default.                   |
+| **Chat**     | Sidebar switch (**Chat**)                        | Project rooms and direct messages.                                               |
+| **Prompts**  | Sidebar switch (**Bots**), Settings & footer bar | Prompts and autonomous job sessions running on your machines. Off by default.    |
+| **Reports**  | Project sidebar (Reports)                        | Figures over a period. See [Reports](/lore/docs/project-reports). On by default. |
 
 ## The four pillars
 
@@ -123,11 +123,13 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 ⚠️ **Delete this project** removes the project and everything in it, for good.
 Only the owner can do it.
 
-**Prompts** then has its own settings section, named after it. The other
-capabilities add to existing sections: Plan adds **Quests** (and **Requirements**
-when enabled) under **General**, Ship adds its **Errors** section to **General ▸
-Quests**, Chat adds **Bots** under **Members**, and Reports' Quality option adds
-**Quality** under **General**.
+Three capabilities have a settings section of their own: Plan has **Quests**
+(with a **Requirements** tab when that option is on), Build has **Pipelines**
+and Prompts has **Prompts**. Two add to an existing section: Ship adds its
+**Errors** settings to **Settings ▸ Quests** when Plan is on too, and Reports'
+Quality option adds a **Reports** tab to **General**. **Bots** is a section too,
+with Chat on or off, once the project can run a
+[bot](/lore/docs/project-bots).
 
 ## From the command line
 

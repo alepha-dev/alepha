@@ -629,7 +629,7 @@ export default {
     "Des applications et leurs déploiements, analytique, erreurs, Web Vitals.",
   "project.capability.chat.label": "Discussion",
   "project.capability.chat.description":
-    "Des salons où les membres échangent entre eux et interrogent l'agent Lore.",
+    "Des salons où les membres échangent entre eux, et des messages directs.",
   "project.capability.prompts.label": "Prompts",
   "project.capability.prompts.description":
     "Des prompts que les membres copient ou lancent sur un hôte Agent, à la main, selon un planning ou sur un événement. Désactivé, aucun agent ne tourne dans ce projet : ni travail sur une quête, ni revue de plan, ni tri par un agent.",

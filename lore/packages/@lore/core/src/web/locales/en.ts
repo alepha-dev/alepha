@@ -619,7 +619,7 @@ export default {
     "Apps and their deploys, analytics, errors, vitals.",
   "project.capability.chat.label": "Chat",
   "project.capability.chat.description":
-    "Rooms where members talk to each other and ask the Lore agent.",
+    "Rooms where members talk to each other, and direct messages.",
   "project.capability.prompts.label": "Prompts",
   "project.capability.prompts.description":
     "Prompts your members copy or run on an Agent host, by hand, on a schedule or on an event. Off, no agent runs in this project: no quest work, plan review or triage by an agent either.",
