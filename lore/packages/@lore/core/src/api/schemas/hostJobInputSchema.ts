@@ -137,6 +137,14 @@ export const hostJobInputSchema = z.object({
       chatSessionId: z.uuid().optional(),
       chatAgentId: z.uuid().optional(),
       allowedTools: z.array(z.text()).optional(),
+      pipeline: z
+        .object({
+          slug: z.string().max(64),
+          inputs: z.record(z.string(), z.string()),
+          unconfirmed: z.array(z.string()).max(8),
+        })
+        .optional(),
+      rehearsal: z.boolean().optional(),
     })
     .optional(),
 });

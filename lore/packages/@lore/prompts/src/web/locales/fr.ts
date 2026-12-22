@@ -159,6 +159,7 @@ export default {
   "prompts.save": "Enregistrer",
   "prompts.copy": "Copier",
   "prompts.run": "Lancer",
+  "prompts.run.confirm.title": "$1 : $2, $3 ?",
   "prompts.view": "Voir",
   "prompts.duplicate": "Dupliquer",
   "prompts.edit": "Modifier",
@@ -199,6 +200,9 @@ export default {
   "prompts.editor.argName": "Argument $1",
   "prompts.editor.argType": "Type",
   "prompts.editor.argName.placeholder": "quest",
+  "prompts.editor.pipeline": "Pipeline",
+  "prompts.editor.pipeline.description":
+    "Le pipeline CI que ses exécutions peuvent lancer",
   "prompts.editor.argAccepts": "Accepte",
   "prompts.editor.argAccepts.placeholder": "todo, in_progress",
   "prompts.editor.text": "Contenu",

@@ -1,3 +1,4 @@
+import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
@@ -126,16 +127,18 @@ describe("AgentTextRunDialog", () => {
     );
     render(
       <AlephaContext.Provider value={alepha}>
-        <AgentTextRunDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) world.closed++;
-          }}
-          projectId={7}
-          projectSlug="acme"
-          title="Fix the alerts of VPS 1"
-          text="Machine `vps-1` has the following Bay doctor alerts"
-        />
+        <DialogProvider>
+          <AgentTextRunDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) world.closed++;
+            }}
+            projectId={7}
+            projectSlug="acme"
+            title="Fix the alerts of VPS 1"
+            text="Machine `vps-1` has the following Bay doctor alerts"
+          />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
 

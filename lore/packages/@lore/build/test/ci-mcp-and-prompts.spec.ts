@@ -225,4 +225,129 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     );
     expect(ownerRun.event).toBe("dispatch");
   });
+
+  it("lets a prompt's run dispatch the pipeline its prompt names, its args filling the inputs, and nothing else (#Q6102)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({
+      mcp: true,
+      probes: [McpProbe],
+      providers: [
+        { provide: MachineCommandTransport, use: RecordingTransport },
+      ],
+    });
+    const world = ctx;
+    const pipelines = world.alepha.inject(CiPipelineService);
+    const hostJobsSvc = world.alepha.inject(HostJobService);
+    const jobKeys = world.alepha.inject(JobKeyService);
+    const machine = await createTestMachine(world.alepha, {
+      projectId: world.projectId,
+      slug: "runner-prompt",
+    });
+    await setTestRunners(world.alepha, machine.id, {
+      lanes: { write: 1, read: 2, chat: 1 },
+    });
+    world.history.commit("init", { "README.md": "v1\n" });
+    world.history.push();
+    const jobs = {
+      ship: { name: "Ship", steps: [{ name: "Run", run: "echo ok" }] },
+    };
+    for (const slug of ["release", "blind"]) {
+      await pipelines.create(
+        world.projectId,
+        {
+          slug,
+          name: slug,
+          triggers: {
+            dispatch:
+              slug === "release"
+                ? {
+                    inputs: {
+                      mode: {
+                        type: "choice",
+                        options: ["dry-run", "real"],
+                        default: "real",
+                      },
+                      note: { type: "string" },
+                    },
+                  }
+                : {},
+          },
+          jobs,
+        } as never,
+        world.owner,
+      );
+    }
+    const keyFor = async (slug: string, mode: string) => {
+      const pipeline = {
+        slug,
+        inputs: { mode, release: "0.2.0" },
+        unconfirmed: mode === "real" ? [] : ["mode"],
+      };
+      const key = {
+        pipeline,
+        ...(mode === "real" ? {} : { rehearsal: true }),
+      };
+      const job = await hostJobsSvc.start({
+        projectId: world.projectId,
+        machineId: machine.id,
+        kind: "agent",
+        startedBy: world.owner.id,
+        input: {
+          agent: "claude",
+          hostLogin: true,
+          workspace: `prompt-${slug}-${mode}`,
+          source: { mode: "read" },
+          prompt: "release",
+          timeoutSeconds: 600,
+          key,
+        },
+      });
+      return await jobKeys.mint(job, key);
+    };
+    const dispatch = (token: string, args: Record<string, unknown>) =>
+      callMcp(world, token, "ci_dispatch", {
+        project: world.projectId,
+        ...args,
+      });
+    const inputsOf = (res: Awaited<ReturnType<typeof callMcp>>) =>
+      ((res.data?.run ?? res.data) as { inputs?: unknown }).inputs;
+
+    const dry = await keyFor("release", "dry-run");
+    // The pipeline's own default is `real`: the run's arg wins over it.
+    const started = await dispatch(dry, {
+      pipeline: "release",
+      inputs: { note: "hello" },
+    });
+    expect(started.text).not.toContain("cannot");
+    expect(started.isError).toBe(false);
+    expect(inputsOf(started)).toMatchObject({ mode: "dry-run", note: "hello" });
+
+    const lied = await dispatch(dry, {
+      pipeline: "release",
+      inputs: { mode: "real" },
+    });
+    expect(lied.isError).toBe(true);
+    expect(lied.text).toContain('"mode" is this run\'s own');
+
+    const other = await dispatch(dry, { pipeline: "blind" });
+    expect(other.text).toContain('the pipeline "release" only');
+
+    const branch = await dispatch(dry, { pipeline: "release", ref: "feat/x" });
+    expect(branch.isError).toBe(true);
+    expect(branch.text).toContain("only");
+
+    // A pipeline with no `mode` input cannot be told it is a dry run.
+    const blind = await dispatch(await keyFor("blind", "dry-run"), {
+      pipeline: "blind",
+    });
+    expect(blind.isError).toBe(true);
+    expect(blind.text).toContain('has no "mode" input');
+
+    const real = await dispatch(await keyFor("release", "real"), {
+      pipeline: "release",
+    });
+    expect(real.isError).toBe(false);
+    expect(inputsOf(real)).toMatchObject({ mode: "real" });
+  });
 });

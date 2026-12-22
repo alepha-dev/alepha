@@ -24,7 +24,7 @@ const args = z
   .array(z.text({ maxLength: 200 }))
   .max(4)
   .describe(
-    "The prompt's args, each `name:type` or `name:type:status|status` (the statuses it accepts). Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A `choice` lists its options instead, `name:choice:a|b` (at least two slugs), read as `{{name.value}}`; a triggered run takes the first. A `room` arg posts a succeeded run's reply into that room (or `personal` for the starter's personal room). Custom prompts only.",
+    "The prompt's args, each `name:type` or `name:type:status|status` (the statuses it accepts). Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A `choice` lists its options instead, `name:choice:a|b` (at least two slugs), read as `{{name.value}}`; a triggered run takes the first. An option ending in `!` (`mode:choice:dry-run|real!`) needs a confirmation at each run, never the first one. A `room` arg posts a succeeded run's reply into that room (or `personal` for the starter's personal room). Custom prompts only.",
   );
 
 const set = z
@@ -86,6 +86,12 @@ export const promptCreateParamsSchema = projectParamsSchema.extend({
     .max(AGENT_JOB_MAX_TIMEOUT_SECONDS)
     .describe(
       `A run's idle window in seconds, ${AGENT_JOB_MIN_IDLE_SECONDS} or more: an agent that writes nothing for that long is poked once, then killed as timed out when as long again (10 minutes at most) brings still nothing. Raise it for a prompt that runs something long and quiet on purpose. On prompt_update, 0 returns to the default (${AGENT_JOB_DEFAULT_IDLE_SECONDS / 60} minutes).`,
+    )
+    .optional(),
+  pipeline: z
+    .text({ maxLength: 64 })
+    .describe(
+      "The Lore CI pipeline its runs may start with ci_dispatch, by slug, on the default branch: its args fill the pipeline's inputs of the same name. A run then needs ci:run, and the source cannot be write. Custom prompts only; on prompt_update, empty clears it.",
     )
     .optional(),
   chat_skill: z
@@ -194,6 +200,12 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
     .uuid()
     .describe(
       "A run of this prompt that failed, timed out or was cancelled: the new run continues it on its host, in its workspace and on its branch, with the work it left, and resumes its agent session. Its args stand when set is absent.",
+    )
+    .optional(),
+  confirm: z
+    .boolean()
+    .describe(
+      "Confirms an option that needs it (`mode=real`): a run taking one without it is refused. Pass it only when the person asked for that very option.",
     )
     .optional(),
 });

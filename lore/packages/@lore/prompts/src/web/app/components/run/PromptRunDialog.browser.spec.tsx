@@ -1,3 +1,4 @@
+import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
 import {
@@ -144,24 +145,26 @@ describe("PromptRunDialog", () => {
     );
     render(
       <AlephaContext.Provider value={alepha}>
-        <PromptRunDialog
-          open
-          onOpenChange={() => {}}
-          projectId={1}
-          prompt={
-            {
-              name: "weekly-status",
-              title: "Weekly status",
-              args: [{ name: "member", type: "member" }],
-              ...options.stored,
-            } as never
-          }
-          mode={mode}
-          hosts={options.hosts ?? ["desktop"]}
-          agents={world.agents}
-          busy={busy}
-          onSubmit={(body) => submitted.push(body)}
-        />
+        <DialogProvider>
+          <PromptRunDialog
+            open
+            onOpenChange={() => {}}
+            projectId={1}
+            prompt={
+              {
+                name: "weekly-status",
+                title: "Weekly status",
+                args: [{ name: "member", type: "member" }],
+                ...options.stored,
+              } as never
+            }
+            mode={mode}
+            hosts={options.hosts ?? ["desktop"]}
+            agents={world.agents}
+            busy={busy}
+            onSubmit={(body) => submitted.push(body)}
+          />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
     await screen.findByTestId("prompt-run-dialog");
@@ -561,5 +564,49 @@ describe("PromptRunDialog", () => {
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]).not.toHaveProperty("agent");
     expect(submitted[0]).not.toHaveProperty("agentAccount");
+  });
+
+  it("starts on the first option, and asks once more before a run that takes one needing a confirmation (#Q6102)", async ({
+    expect,
+  }) => {
+    const stored = {
+      title: "Ship",
+      args: [
+        {
+          name: "mode",
+          type: "choice",
+          accepts: ["dry-run", "real"],
+          confirm: ["real"],
+        },
+      ],
+    };
+    world.members = [
+      { value: "dry-run", label: "dry-run" },
+      { value: "real", label: "real" },
+    ];
+    await show("run", false, { stored: stored as never });
+    const select = () =>
+      screen
+        .getAllByRole("combobox")
+        .find((it) => /dry-run|real/.test(it.textContent ?? "")) as HTMLElement;
+    await waitFor(() => expect(select()).toBeTruthy());
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({ args: { mode: "dry-run" } });
+    expect(submitted[0]).not.toHaveProperty("confirm");
+
+    fireEvent.click(select());
+    fireEvent.click(await screen.findByRole("option", { name: "real" }));
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    const asked = await screen.findByRole("alertdialog");
+    expect(asked.textContent).toContain("Ship");
+    expect(asked.textContent).toContain("real");
+    expect(submitted).toHaveLength(1);
+    fireEvent.click(within(asked).getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(submitted).toHaveLength(2));
+    expect(submitted[1]).toMatchObject({
+      args: { mode: "real" },
+      confirm: true,
+    });
   });
 });

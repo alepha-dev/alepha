@@ -70,6 +70,7 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
     text: z.string().max(131_072).optional(),
     source: z.enum(["none", "read", "write"]),
     concurrency: z.enum(PROMPT_CONCURRENCIES),
+    pipeline: z.string().max(64).optional(),
   };
   for (const slot of SLOTS) {
     shape[`arg${slot}_name`] = z.string().max(32).optional();
@@ -86,13 +87,16 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
     text: props.prompt?.text ?? "",
     source: props.prompt?.source ?? "read",
     concurrency: props.prompt?.concurrency ?? "queue",
+    pipeline: props.prompt?.pipeline ?? "",
   };
   for (const slot of SLOTS) {
     const arg = props.prompt?.args[slot];
     if (arg) {
       initial[`arg${slot}_name`] = arg.name;
       initial[`arg${slot}_type`] = arg.type;
-      initial[`arg${slot}_accepts`] = (arg.accepts ?? []).join(", ");
+      initial[`arg${slot}_accepts`] = (arg.accepts ?? [])
+        .map((it) => (arg.confirm?.includes(it) ? `${it}!` : it))
+        .join(", ");
     }
   }
 
@@ -114,7 +118,32 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
             .split(",")
             .map((it) => it.trim())
             .filter(Boolean);
-          args.push({ name, type, ...(accepts.length ? { accepts } : {}) });
+          // An option of a choice ending in `!` needs a confirmation
+          // (#Q6102), as the CLI writes it.
+          const confirm =
+            type === "choice"
+              ? accepts
+                  .filter((it) => it.endsWith("!"))
+                  .map((it) => it.slice(0, -1))
+              : [];
+          const stored = props.prompt?.args.find(
+            (it) => it.name === name && it.type === type,
+          );
+          args.push({
+            name,
+            type,
+            ...(accepts.length
+              ? {
+                  accepts:
+                    type === "choice"
+                      ? accepts.map((it) => it.replace(/!$/, ""))
+                      : accepts,
+                }
+              : {}),
+            ...(confirm.length ? { confirm } : {}),
+            // Not editable here, and never dropped by a save.
+            ...(stored?.optional ? { optional: true } : {}),
+          });
         }
         const body = {
           ...(text("title") ? { title: text("title") } : {}),
@@ -123,6 +152,9 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
           args,
           source: values.source as PromptResource["source"],
           concurrency: values.concurrency as PromptResource["concurrency"],
+          ...(edit || text("pipeline")
+            ? { pipeline: text("pipeline") ?? null }
+            : {}),
         };
         props.onSaved(
           edit && props.prompt
@@ -286,6 +318,12 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
                   label: tr("prompts.concurrency.unique"),
                 },
               ]}
+              disabled={busy}
+            />
+            <Control
+              input={input.pipeline}
+              label={tr("prompts.editor.pipeline")}
+              description={tr("prompts.editor.pipeline.description")}
               disabled={busy}
             />
           </div>

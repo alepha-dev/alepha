@@ -16,6 +16,7 @@ import { ForbiddenError } from "alepha/server";
 import { type JobKey, jobKeys } from "../entities/jobKeys.ts";
 import { projects } from "../entities/projects.ts";
 import { ChatToolPolicy } from "../schemas/ChatToolPolicy.ts";
+import { LorePermissions } from "../security/LorePermissions.ts";
 import {
   HostJobs,
   type HostJobKeyScope,
@@ -95,6 +96,20 @@ export class JobKeyService {
     "error_resolve",
     "error_forward",
   ]);
+
+  /**
+   * What a dry run's key may do (#Q6102), under its owner's rank: read
+   * everything a member reads, file quests and folios, and start the
+   * pipeline its prompt names, which is told it is a dry run. Listed rather
+   * than subtracted, so a permission added later stays out until named here.
+   */
+  public static readonly REHEARSAL_PERMISSIONS = [
+    ...LorePermissions.MEMBER_DEFAULT.filter((it) => it.endsWith(":read")),
+    "quest:create",
+    "quest:update",
+    "folio:write",
+    "ci:run",
+  ];
 
   public static readonly UNPINNED_TOOLS = new Set([
     "quest_list",
@@ -324,7 +339,11 @@ export class JobKeyService {
       userId,
       name: `job ${job.id}`,
       description: `Host job ${job.id} (${job.kind}${job.input.agent ? `, ${job.input.agent}` : ""})`,
-      roles,
+      roles: scope.rehearsal && roles.length === 0 ? ["user"] : roles,
+      // A dry run's key is scoped, any other bounded by its owner's rank.
+      ...(scope.rehearsal
+        ? { permissions: JobKeyService.REHEARSAL_PERMISSIONS }
+        : {}),
       expiresAt,
       prefix: JobKeyService.PREFIX,
       // It lives for one job and is revoked when the job ends: no notice
@@ -371,6 +390,16 @@ export class JobKeyService {
         revokedAt: new Date(this.dateTime.nowMillis()).toISOString(),
       });
     }
+  }
+
+  /**
+   * The pipeline a job key's run may start (#Q6102), from its job: undefined
+   * for a run whose prompt names none.
+   */
+  public async pipelineOf(
+    key: Pick<JobKey, "jobId">,
+  ): Promise<HostJobKeyScope["pipeline"]> {
+    return (await this.port.get(key.jobId))?.input.key?.pipeline;
   }
 
   /**

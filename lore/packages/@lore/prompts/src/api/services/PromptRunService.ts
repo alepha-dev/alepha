@@ -21,6 +21,7 @@ import {
   type HostJobToolModel,
   type PromptJobArg,
   type PromptJobCause,
+  type PromptResource,
   hostJobs,
   renderPromptText,
 } from "@lore/core/schemas";
@@ -61,6 +62,11 @@ import { PromptService } from "./PromptService.ts";
  *   waits as ONE queued run when the prompt's concurrency is `queue`
  *   (started by the running job's end), and is refused with the running
  *   job's id when it is `unique`. A continued run is always `unique`.
+ * - **Confirmation** (#Q6102): an option its prompt marks (`confirm`) runs
+ *   only with `confirm: true`, from a member, never from a trigger; with a
+ *   release arg it needs `release:manage`. A prompt naming a `pipeline` needs
+ *   `ci:run`. A run that took no such option is a rehearsal: its keys
+ *   publish nothing.
  * - What only the server knows is the built-in's `prepare`: its key's pin,
  *   its workspace, the items a triage is given.
  *
@@ -141,6 +147,7 @@ export class PromptRunService {
           }
         : {}),
     }));
+    this.assertConfirmed(prompt, args, kept, body, cause, permissions);
     const key = PromptRunService.keyOf(args);
     const active = await this.activeJob(projectId, name, key);
     if (active) {
@@ -345,6 +352,7 @@ export class PromptRunService {
       ...(botSettings?.tools?.length
         ? { allowedTools: botSettings.tools }
         : {}),
+      ...PromptRunService.scopeOf(prompt, args),
       // What the prompt does, not where its code comes from (#Q4586): a
       // prompt that writes changes code and runs the checks even in a
       // project with no repository, where its source falls back to none.
@@ -383,6 +391,99 @@ export class PromptRunService {
       jobId: job.id,
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
       skipped: skipped ?? [],
+    };
+  }
+
+  /**
+   * Refuses a run that takes an option needing a confirmation without it, or
+   * that its starter's rank does not allow (#Q6102): here, before a host is
+   * asked. A run that continues a job keeps the options that job was
+   * confirmed with, and its starter still needs the permissions.
+   */
+  protected assertConfirmed(
+    prompt: Pick<PromptResource, "name" | "args" | "pipeline">,
+    args: PromptJobArg[],
+    kept: Record<string, string>,
+    body: Pick<PromptRunBody, "confirm">,
+    cause: PromptJobCause,
+    permissions: string[] | undefined,
+  ): void {
+    const taken = PromptRunService.confirmedOf(prompt, args);
+    const item = args.find((it) => it.type !== "choice");
+    const named = taken.map((it) => `${it.name}=${it.value}`).join(", ");
+    // A release is known by its tag, which is its value here.
+    const subject =
+      item?.reference ??
+      (item?.type === "release" ? item.value : item?.title) ??
+      item?.value;
+    const what = `${named}${subject ? ` on ${subject}` : ""}`;
+    if (taken.length && !["hand", "continuation"].includes(cause.kind)) {
+      throw new BadRequestError(
+        `A triggered run of ${prompt.name} cannot take ${named}: it needs a member's confirmation`,
+      );
+    }
+    const needed = [
+      ...(prompt.pipeline ? ["ci:run"] : []),
+      ...(taken.length && prompt.args.some((it) => it.type === "release")
+        ? ["release:manage"]
+        : []),
+    ];
+    for (const permission of needed) {
+      if (!this.security.grants(permissions, permission)) {
+        throw new ForbiddenError(
+          `A run of ${prompt.name}${taken.length ? ` with ${named}` : ""} needs the ${permission} permission`,
+        );
+      }
+    }
+    if (
+      body.confirm !== true &&
+      taken.some((it) => kept[it.name] !== it.value)
+    ) {
+      throw new BadRequestError(
+        `${prompt.name} with ${what} needs a confirmation: run it again with confirm`,
+      );
+    }
+  }
+
+  /**
+   * The args of a run that took an option needing a confirmation.
+   */
+  public static confirmedOf(
+    prompt: Pick<PromptResource, "args">,
+    args: PromptJobArg[],
+  ): PromptJobArg[] {
+    return args.filter((it) =>
+      prompt.args
+        .find((arg) => arg.name === it.name)
+        ?.confirm?.includes(it.value),
+    );
+  }
+
+  /**
+   * What the run's key may start and may not do (#Q6102), read from the
+   * prompt once, so an edit of it changes no running job.
+   */
+  public static scopeOf(
+    prompt: Pick<PromptResource, "args" | "pipeline">,
+    args: PromptJobArg[],
+  ): Pick<AgentJobRequest, "pipeline" | "rehearsal"> {
+    const confirmed = new Set(
+      PromptRunService.confirmedOf(prompt, args).map((it) => it.name),
+    );
+    const guarded = prompt.args.filter((arg) => arg.confirm?.length);
+    return {
+      ...(prompt.pipeline
+        ? {
+            pipeline: {
+              slug: prompt.pipeline,
+              inputs: Object.fromEntries(args.map((it) => [it.name, it.value])),
+              unconfirmed: guarded
+                .map((arg) => arg.name)
+                .filter((name) => !confirmed.has(name)),
+            },
+          }
+        : {}),
+      ...(guarded.length && confirmed.size === 0 ? { rehearsal: true } : {}),
     };
   }
 
@@ -649,6 +750,10 @@ export interface PromptRunBody {
    */
   agent?: string;
   model?: string;
+  /**
+   * The member's confirmation of an option that needs one (#Q6102).
+   */
+  confirm?: boolean;
   /**
    * The job this run continues (#Q4340): one of the prompt's runs that
    * failed, timed out or was cancelled. Its args stand when none are given.

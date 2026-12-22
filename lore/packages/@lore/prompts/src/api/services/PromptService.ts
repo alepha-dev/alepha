@@ -329,6 +329,11 @@ export class PromptService {
     const args = body.args ?? [];
     this.assertArgs(args);
     this.assertPlaceholders(body.text, args);
+    this.assertReadOnly({
+      args,
+      source: body.source ?? "read",
+      pipeline: body.pipeline,
+    });
     await this.assertWhere(projectId, body);
     const row = await this.rows.create({
       projectId,
@@ -356,6 +361,7 @@ export class PromptService {
         : {}),
       ...(body.chatSkill === undefined ? {} : { chatSkill: body.chatSkill }),
       ...(copied.branch ? { branch: copied.branch } : {}),
+      ...(body.pipeline ? { pipeline: body.pipeline } : {}),
     });
     return this.toResource(undefined, row);
   }
@@ -372,7 +378,14 @@ export class PromptService {
     const { builtin, row } = await this.find(projectId, name);
     if (builtin) {
       const frozen = (
-        ["title", "description", "text", "args", "concurrency"] as const
+        [
+          "title",
+          "description",
+          "text",
+          "args",
+          "concurrency",
+          "pipeline",
+        ] as const
       )
         .filter((key) => body[key] !== undefined)
         .join(", ");
@@ -387,6 +400,11 @@ export class PromptService {
       if (body.text !== undefined || body.args !== undefined) {
         this.assertPlaceholders(body.text ?? row!.text ?? "", args);
       }
+      this.assertReadOnly({
+        args,
+        source: body.source ?? row!.source ?? "read",
+        pipeline: body.pipeline === undefined ? row!.pipeline : body.pipeline,
+      });
     }
     await this.assertWhere(projectId, body, row);
     const promptContext = await this.promptContextOf(
@@ -435,6 +453,7 @@ export class PromptService {
         "text",
         "args",
         "concurrency",
+        "pipeline",
       ] as const) {
         if (body[key] !== undefined) patch[key] = body[key];
       }
@@ -497,6 +516,7 @@ export class PromptService {
         ...(from.chatAgent ? { chatAgent: from.chatAgent } : {}),
         ...(from.chatSkill === false ? { chatSkill: false } : {}),
         concurrency: from.concurrency,
+        ...(from.pipeline ? { pipeline: from.pipeline } : {}),
       },
       from.branch ? { branch: from.branch } : {},
     );
@@ -756,6 +776,11 @@ export class PromptService {
         this.assertChoice(arg);
         continue;
       }
+      if (arg.confirm?.length) {
+        throw new BadRequestError(
+          `The arg '${arg.name}' (${arg.type}) asks for no confirmation: only an option of a choice does`,
+        );
+      }
       const statuses = PROMPT_ARG_STATUSES[arg.type];
       for (const status of arg.accepts ?? []) {
         if (!statuses.includes(status)) {
@@ -766,6 +791,29 @@ export class PromptService {
           );
         }
       }
+    }
+  }
+
+  /**
+   * A prompt that starts a pipeline, or has an option needing a confirmation,
+   * never writes code (#Q6102): a write run holds a git token that pushes
+   * branches and tags, which would go around both.
+   */
+  protected assertReadOnly(prompt: {
+    args: PromptArg[];
+    source: PromptResource["source"];
+    pipeline?: string | null;
+  }): void {
+    if (prompt.source !== "write") return;
+    if (prompt.pipeline) {
+      throw new BadRequestError(
+        "A prompt that starts a pipeline cannot have the source write: use read or none",
+      );
+    }
+    if (prompt.args.some((arg) => arg.confirm?.length)) {
+      throw new BadRequestError(
+        "A prompt with an option that needs a confirmation cannot have the source write: use read or none",
+      );
     }
   }
 
@@ -790,6 +838,25 @@ export class PromptService {
     if (new Set(options).size !== options.length) {
       throw new BadRequestError(
         `The arg '${arg.name}' (choice) lists an option twice`,
+      );
+    }
+    // The options needing a confirmation (#Q6102): among its own, never the
+    // first, which a trigger takes, and never on an arg that may be left out.
+    for (const option of arg.confirm ?? []) {
+      if (!options.includes(option)) {
+        throw new BadRequestError(
+          `The arg '${arg.name}' (choice) has no option '${option}' to confirm`,
+        );
+      }
+      if (option === options[0]) {
+        throw new BadRequestError(
+          `The arg '${arg.name}' (choice): its first option, '${option}', is the default and cannot need a confirmation`,
+        );
+      }
+    }
+    if (arg.confirm?.length && arg.optional) {
+      throw new BadRequestError(
+        `The arg '${arg.name}' (choice) needs a confirmation and cannot be optional`,
       );
     }
   }
@@ -1043,6 +1110,7 @@ export class PromptService {
         ? { bot: builtin.bot }
         : {}),
       chatSkill: row?.chatSkill ?? true,
+      ...(!builtin && row?.pipeline ? { pipeline: row.pipeline } : {}),
       ...((builtin?.branch ?? row?.branch)
         ? { branch: builtin?.branch ?? row?.branch }
         : {}),

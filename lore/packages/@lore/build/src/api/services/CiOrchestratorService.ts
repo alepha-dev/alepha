@@ -1,6 +1,7 @@
 import {
   auditActor,
   auditScope,
+  type HostJobKeyScope,
   HostJobs,
   type HostJobSummary,
   type JobCiRunTarget,
@@ -561,7 +562,9 @@ export class CiOrchestratorService {
   }
 
   /**
-   * Manual dispatch (`ci:run`, audited, #Q5507).
+   * Manual dispatch (`ci:run`, audited, #Q5507). A prompt's run starts the
+   * one pipeline its prompt names, on the default branch, its args filling
+   * the inputs of the same name (#Q6102, {@link promptInputs}).
    */
   public async dispatch(
     projectId: number,
@@ -569,7 +572,7 @@ export class CiOrchestratorService {
     body: CiDispatch,
     user?: UserAccountToken,
   ): Promise<CiRunDetail> {
-    await this.refuseNonChatJobKey(user, "ci_dispatch");
+    const grant = await this.promptGrant(user, pipelineSlug);
     const repo = await this.requireRepo(projectId, user);
     const pipeline = await this.pipelineOrBuiltin(
       projectId,
@@ -592,9 +595,21 @@ export class CiOrchestratorService {
 
     const validatedInputs = this.validateDispatchInputs(
       pipeline.triggers.dispatch?.inputs,
-      body.inputs,
+      grant
+        ? this.promptInputs(
+            pipeline.slug,
+            grant,
+            pipeline.triggers.dispatch?.inputs,
+            body.inputs,
+          )
+        : body.inputs,
     );
     const ref = body.ref?.trim() || repo.defaultBranch;
+    if (grant && ref !== repo.defaultBranch) {
+      throw new ForbiddenError(
+        `A prompt's run starts a pipeline on ${repo.defaultBranch} only`,
+      );
+    }
     const sha = await this.resolveRefToSha(repo.backendRef, ref);
 
     const run = await this.enqueueRun({
@@ -1251,6 +1266,71 @@ export class CiOrchestratorService {
     return repo;
   }
 
+  /**
+   * What an autonomous job's key may dispatch (#Q6102): the pipeline its
+   * prompt names, else nothing. Undefined for a member and for a chat's call,
+   * which are bounded by the member's rank alone.
+   */
+  protected async promptGrant(
+    user: UserAccountToken | undefined,
+    pipelineSlug: string,
+  ): Promise<PromptPipelineGrant | undefined> {
+    const key =
+      (await this.jobKeys.scopeOf(user)) ?? (await this.jobKeys.current());
+    if (!key || this.jobKeys.isChatCallTo(key, ["ci_dispatch"])) {
+      return undefined;
+    }
+    const grant = await this.jobKeys.pipelineOf(key);
+    if (!grant) {
+      throw new ForbiddenError(
+        "An autonomous agent job cannot call ci_dispatch unless its prompt names a pipeline: use ci_run for PR verification",
+      );
+    }
+    if (grant.slug !== pipelineSlug) {
+      throw new ForbiddenError(
+        `This job's prompt starts the pipeline "${grant.slug}" only, not "${pipelineSlug}"`,
+      );
+    }
+    return grant;
+  }
+
+  /**
+   * A prompt run's inputs (#Q6102): each input named as one of its args is
+   * the arg's value, set here and never the agent's to change, so a dry run
+   * starts a dry run. An arg whose option needing a confirmation was not
+   * taken must be an input: a pipeline that cannot be told is not started.
+   */
+  protected promptInputs(
+    pipelineSlug: string,
+    grant: PromptPipelineGrant,
+    schema: Record<string, { type: string }> | undefined,
+    provided: Record<string, string | boolean> | undefined,
+  ): Record<string, string | boolean> {
+    for (const name of grant.unconfirmed) {
+      if (!schema || !Object.hasOwn(schema, name)) {
+        throw new ForbiddenError(
+          `The pipeline "${pipelineSlug}" has no "${name}" input, so it cannot be told this run was not confirmed: add the input, or run the prompt with its confirmation`,
+        );
+      }
+    }
+    const inputs = { ...provided };
+    for (const [name, value] of Object.entries(grant.inputs)) {
+      if (!schema || !Object.hasOwn(schema, name)) continue;
+      const set =
+        schema[name]!.type === "boolean" &&
+        (value === "true" || value === "false")
+          ? value === "true"
+          : value;
+      if (inputs[name] !== undefined && inputs[name] !== set) {
+        throw new ForbiddenError(
+          `The input "${name}" is this run's own, ${value}: it cannot be ${String(inputs[name])}`,
+        );
+      }
+      inputs[name] = set;
+    }
+    return inputs;
+  }
+
   protected async refuseNonChatJobKey(
     user: UserAccountToken | undefined,
     toolName: string,
@@ -1352,3 +1432,8 @@ export type BuiltinPipeline = Pick<
   CodeCiPipelineRow,
   "slug" | "name" | "triggers" | "jobs"
 >;
+
+/**
+ * The pipeline a prompt's run may start, as its job's key scope holds it.
+ */
+type PromptPipelineGrant = NonNullable<HostJobKeyScope["pipeline"]>;

@@ -6,6 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  useDialog,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
@@ -70,6 +71,10 @@ export interface PromptRunDialogProps {
     agentAccount?: string;
     agent?: string;
     model?: string;
+    /**
+     * The member confirmed an option that needs it (#Q6102).
+     */
+    confirm?: boolean;
   }) => void;
 }
 
@@ -86,12 +91,15 @@ export interface PromptRunDialogProps {
  *
  * A member arg starts on the signed-in member (#Q4294), which is what the
  * server takes for a member left out, so the default is visible and one
- * click runs it. Only once the options say they are a member: a privileged
+ * click runs it. A choice with an option that needs a confirmation (#Q6102)
+ * starts on its first one, the default, and a run taking such an option asks
+ * once more, naming the item and the option. Only once the options say they are a member: a privileged
  * identity outside the project keeps an empty select.
  */
 const PromptRunDialog = (props: PromptRunDialogProps) => {
   const { tr } = useI18n();
   const api = useClient<PromptController>();
+  const dialog = useDialog();
   const me = useAuth().user?.id;
   const missing = props.prompt.args.filter((arg) => !props.given?.[arg.name]);
   // A page name another router declares: Settings is core's.
@@ -115,14 +123,46 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   const form = useForm(
     {
       schema: z.object(shape) as never,
-      initialValues: (props.hosts?.length
-        ? { host: props.hosts[0] }
-        : {}) as never,
+      initialValues: {
+        ...(props.hosts?.length ? { host: props.hosts[0] } : {}),
+        ...Object.fromEntries(
+          missing
+            .filter((arg) => arg.confirm?.length)
+            .map((arg) => [`arg_${arg.name}`, arg.accepts?.[0]]),
+        ),
+      } as never,
       handler: async (values: Record<string, unknown>) => {
         const args: Record<string, string> = { ...props.given };
         for (const arg of missing) {
           const value = values[`arg_${arg.name}`];
           if (typeof value === "string" && value) args[arg.name] = value;
+        }
+        const confirm =
+          props.mode === "run"
+            ? props.prompt.args
+                .filter((arg) => arg.confirm?.includes(args[arg.name] ?? ""))
+                .map((arg) => args[arg.name])
+            : [];
+        if (confirm.length) {
+          const subject = props.prompt.args.find(
+            (arg) => arg.type !== "choice" && args[arg.name],
+          );
+          const value = subject && args[subject.name];
+          const confirmed = await dialog.confirm({
+            title: tr("prompts.run.confirm.title", {
+              args: [
+                props.prompt.title,
+                (subject &&
+                  options.data?.[subject.name]?.find((it) => it.value === value)
+                    ?.label) ??
+                  value ??
+                  "",
+                confirm.join(", "),
+              ],
+            }),
+            confirmLabel: tr("prompts.run"),
+          });
+          if (!confirmed) return;
         }
         // `<agent>|<model>`, one of the chosen host's (#Q4504): the account
         // or host agent decides the agent, so only the model id is sent.
@@ -146,6 +186,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
             : {}),
           ...(pickedAccount.agent ? { agent: pickedAccount.agent } : {}),
           ...(model ? { model } : {}),
+          ...(confirm.length ? { confirm: true } : {}),
         });
       },
     },

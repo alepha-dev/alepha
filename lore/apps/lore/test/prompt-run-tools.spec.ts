@@ -2,16 +2,30 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { HostJobService, MachineCommandTransport } from "@lore/core/api";
+import {
+  HostJobService,
+  JobKeyService,
+  MachineCommandTransport,
+  ProjectSecurityService,
+  RunKeyService,
+} from "@lore/core/api";
 import { hostJobs, projects } from "@lore/core/schemas";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import {
   ConnectedMachineTransport,
   createTestMachine,
 } from "@lore/core/testing/machines";
+import { ReleaseController } from "@lore/plan/api";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
-import { AgentHostController, PromptController } from "@lore/prompts/api";
+import {
+  AgentHostController,
+  PromptController,
+  PromptTriggers,
+} from "@lore/prompts/api";
+import { prompts } from "@lore/prompts/schemas";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
+import { RankService } from "alepha/api/organizations";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
@@ -34,6 +48,7 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 class Repos {
   jobs = $repository(hostJobs);
   projects = $repository(projects);
+  prompts = $repository(prompts);
 }
 
 const setup = async () => {
@@ -81,8 +96,36 @@ const setup = async () => {
       ],
     },
   });
+  /**
+   * A member who may run a custom prompt, and holds neither `ci:run` nor
+   * `release:manage`.
+   */
+  const addOperator = async (): Promise<UserAccountToken> => {
+    const member = await entities.users.create({});
+    await alepha.inject(RankService).save(
+      await alepha
+        .inject(ProjectSecurityService)
+        .organizationIdOf(machine.projectId),
+      {
+        key: "operator",
+        name: "Operator",
+        permissions: [
+          "project:read",
+          "machine:read",
+          "machine:update",
+          "release:read",
+        ],
+      },
+      owner,
+    );
+    await createTestMemberByProjectId(alepha, machine.projectId, member.id, {
+      rank: "operator",
+    });
+    return { id: member.id, roles: ["user"] };
+  };
   return {
     alepha,
+    addOperator,
     dataDir,
     repos,
     owner,
@@ -369,5 +412,213 @@ describe("lore prompt run, and prompt_run", () => {
     expect(answer.error).toBeUndefined();
     expect(answer.result?.isError).not.toBe(true);
     w.violations.expectNone();
+  });
+
+  describe("a prompt with an option that needs a confirmation (#Q6102)", () => {
+    const shipIt = (over: Record<string, unknown> = {}) =>
+      w.prompts.createPrompt.run(
+        {
+          params: { projectId: w.projectId },
+          body: {
+            name: "ship",
+            text: "Release {{release.tag}} as {{mode.value}}.",
+            source: "none",
+            pipeline: "release",
+            args: [
+              { name: "release", type: "release", accepts: ["open"] },
+              {
+                name: "mode",
+                type: "choice",
+                accepts: ["dry-run", "real"],
+                confirm: ["real"],
+              },
+            ],
+            ...over,
+          } as never,
+        },
+        { user: w.owner },
+      );
+    const release = async () => {
+      await w.alepha.inject(ReleaseController).createRelease.run(
+        {
+          params: { projectId: w.projectId },
+          body: { tag: "0.2.0", title: "Two" },
+        } as never,
+        { user: w.owner },
+      );
+    };
+    const jobOf = async (id: string | undefined) =>
+      w.repos.jobs.getOne({ where: { id: { eq: id } } });
+
+    it("refuses the option without confirm, naming the release, and marks what each run may do on its key", async ({
+      expect,
+    }) => {
+      await release();
+      await shipIt();
+      const args = (mode: string) => ({ release: "0.2.0", mode });
+      await expect(run(w, "ship", { args: args("real") })).rejects.toThrow(
+        /mode=real on .*0\.2\.0.* needs a confirmation/,
+      );
+      expect(await w.repos.jobs.findMany({})).toHaveLength(0);
+
+      const dry = await jobOf(
+        (await run(w, "ship", { args: args("dry-run") })).jobId,
+      );
+      expect(dry.input.key).toMatchObject({
+        rehearsal: true,
+        pipeline: {
+          slug: "release",
+          inputs: { mode: "dry-run", release: "0.2.0" },
+          unconfirmed: ["mode"],
+        },
+      });
+      const real = await jobOf(
+        (await run(w, "ship", { args: args("real"), confirm: true })).jobId,
+      );
+      expect(real.input.key?.rehearsal).toBeUndefined();
+      expect(real.input.key?.pipeline).toMatchObject({
+        inputs: { mode: "real" },
+        unconfirmed: [],
+      });
+    });
+
+    it("refuses a dry run's keys every publishing call, with the owner's own rank behind them", async ({
+      expect,
+    }) => {
+      await release();
+      await shipIt();
+      const { jobId } = await run(w, "ship", {
+        args: { release: "0.2.0", mode: "dry-run" },
+      });
+      const job = await jobOf(jobId);
+      const spec = await w.alepha.inject(HostJobService).spec(job, w.baseUrl);
+      const token = String(spec.key);
+      const read = await mcp(w, token, "release_list", {
+        project: w.projectId,
+      });
+      expect(JSON.stringify(read)).toContain("0.2.0");
+      for (const [name, args] of [
+        ["release_publish", { tag: "0.2.0" }],
+        ["release_update", { tag: "0.2.0", title: "Mine" }],
+      ] as const) {
+        const answer = await mcp(w, token, name, {
+          project: w.projectId,
+          ...args,
+        });
+        expect(
+          Boolean(answer.error) || answer.result?.isError === true,
+          `${name}: ${JSON.stringify(answer)}`,
+        ).toBe(true);
+        expect(JSON.stringify(answer)).toMatch(/permission|forbidden/i);
+      }
+      expect(JobKeyService.REHEARSAL_PERMISSIONS).not.toContain(
+        "release:manage",
+      );
+      expect(
+        RunKeyService.REHEARSAL_PERMISSIONS.every((it) => it.endsWith(":read")),
+      ).toBe(true);
+    });
+
+    it("refuses a member without ci:run or release:manage before any job starts", async ({
+      expect,
+    }) => {
+      await release();
+      await shipIt();
+      const member = await w.addOperator();
+      const start = (mode: string) =>
+        w.prompts.runPrompt.run(
+          {
+            params: { projectId: w.projectId, name: "ship" },
+            body: { args: { release: "0.2.0", mode }, confirm: true },
+          },
+          { user: member },
+        );
+      await expect(start("dry-run")).rejects.toThrow("ci:run");
+      await w.prompts.updatePrompt.run(
+        {
+          params: { projectId: w.projectId, name: "ship" },
+          body: { pipeline: null },
+        },
+        { user: w.owner },
+      );
+      await expect(start("real")).rejects.toThrow("release:manage");
+      expect(await w.repos.jobs.findMany({})).toHaveLength(0);
+    });
+
+    it("never takes the option from a trigger, stored or filled in", async ({
+      expect,
+    }) => {
+      await shipIt({
+        text: "Ship as {{mode.value}}.",
+        args: [
+          {
+            name: "mode",
+            type: "choice",
+            accepts: ["dry-run", "real"],
+            confirm: ["real"],
+          },
+        ],
+      });
+      await expect(
+        w.prompts.updatePrompt.run(
+          {
+            params: { projectId: w.projectId, name: "ship" },
+            body: { on: "hourly", argValues: { mode: "real" } },
+          },
+          { user: w.owner },
+        ),
+      ).rejects.toThrow("needs a member's confirmation");
+      await w.prompts.updatePrompt.run(
+        {
+          params: { projectId: w.projectId, name: "ship" },
+          body: { on: "hourly" },
+        },
+        { user: w.owner },
+      );
+      const row = await w.repos.prompts.getOne({
+        where: { name: { eq: "ship" } },
+      });
+      const triggers = w.alepha.inject(PromptTriggers);
+      const refused = await triggers.runTriggered(
+        row,
+        { kind: "schedule" },
+        { mode: "real" },
+      );
+      expect(refused.jobId).toBeUndefined();
+      expect(refused.skipped).toContain("cannot take mode=real");
+      const taken = await triggers.runTriggered(row, { kind: "schedule" }, {});
+      expect((await jobOf(taken.jobId)).input.key?.rehearsal).toBe(true);
+    });
+
+    it("writes and confirms the option over MCP, as real! and confirm", async ({
+      expect,
+    }) => {
+      const { token } = await w.alepha
+        .inject(ApiKeyController)
+        .createApiKey.run({ body: { name: "cli" } }, { user: w.owner });
+      const made = await mcp(w, token, "prompt_create", {
+        project: w.projectId,
+        name: "ship",
+        text: "Ship as {{mode.value}}.",
+        args: ["mode:choice:dry-run|real!"],
+        source: "none",
+        pipeline: "release",
+      });
+      expect(made.result?.isError).not.toBe(true);
+      const prompt = JSON.parse(made.result?.content?.[0]?.text ?? "{}");
+      expect(prompt).toMatchObject({
+        pipeline: "release",
+        args: [{ accepts: ["dry-run", "real"], confirm: ["real"] }],
+      });
+      const start = (more: object) =>
+        mcp(w, token, "prompt_run", {
+          project: w.projectId,
+          name: "ship",
+          set: ["mode=real"],
+          ...more,
+        });
+      expect(JSON.stringify(await start({}))).toContain("needs a confirmation");
+      expect(JSON.stringify(await start({ confirm: true }))).toContain("jobId");
+    });
   });
 });

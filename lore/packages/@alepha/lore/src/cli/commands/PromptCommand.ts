@@ -104,7 +104,7 @@ export class PromptCommand {
     arg: z
       .array(z.text())
       .describe(
-        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first.",
+        "An arg, name:type or name:type:status|status (the statuses it accepts); repeat it. Types: epic, quest, feedback, pullRequest, member, useCase, persona, requirement, folio, error, release, choice, room. A choice lists its options instead, name:choice:a|b, read as {{name.value}}; a triggered run takes the first, and an option ending in ! (mode:choice:dry-run|real!) needs --confirm at each run.",
       )
       .optional(),
     source: z
@@ -149,6 +149,12 @@ export class PromptCommand {
       .describe(
         "Include this prompt as a skill in chat sessions (use --no-chat-skill to hide it from chat).",
       )
+      .optional(),
+    pipeline: z
+      .text({
+        description:
+          "The Lore CI pipeline its runs may start with ci_dispatch, by slug, on the default branch: its args fill the pipeline's inputs of the same name. A run then needs ci:run, and the source cannot be write. Custom prompts only; on update, empty clears it.",
+      })
       .optional(),
   };
 
@@ -197,9 +203,29 @@ export class PromptCommand {
       return {
         name,
         type: type as "epic",
-        ...(accepts ? { accepts: accepts.split("|").filter(Boolean) } : {}),
+        ...this.optionsOf(type, accepts),
       };
     });
+  }
+
+  /**
+   * What an arg's third part lists: an option of a choice ending in `!`
+   * needs a confirmation (#Q6102).
+   */
+  protected optionsOf(
+    type: string,
+    list: string | undefined,
+  ): { accepts?: string[]; confirm?: string[] } {
+    const options = (list ?? "").split("|").filter(Boolean);
+    if (!options.length) return {};
+    if (type !== "choice") return { accepts: options };
+    const confirm = options
+      .filter((it) => it.endsWith("!"))
+      .map((it) => it.slice(0, -1));
+    return {
+      accepts: options.map((it) => it.replace(/!$/, "")),
+      ...(confirm.length ? { confirm } : {}),
+    };
   }
 
   /**
@@ -340,11 +366,14 @@ export class PromptCommand {
             it.args
               .map(
                 (arg) =>
-                  `${arg.name}:${arg.type}${arg.accepts?.length ? `:${arg.accepts.join("|")}` : ""}`,
+                  `${arg.name}:${arg.type}${arg.accepts?.length ? `:${arg.accepts.map((it) => (arg.confirm?.includes(it) ? `${it}!` : it)).join("|")}` : ""}`,
               )
               .join(" "),
           ],
           ["Source", `${it.source}${it.ref ? ` @ ${it.ref}` : ""}`],
+          ...(it.pipeline
+            ? [["Pipeline", it.pipeline] as [string, string]]
+            : []),
           ...(it.host ? [["Host", it.host] as [string, string]] : []),
           ...(it.agentAccount
             ? [["Agent account", it.agentAccount] as [string, string]]
@@ -400,6 +429,7 @@ export class PromptCommand {
           ...(flags.chatSkill === undefined
             ? {}
             : { chatSkill: flags.chatSkill }),
+          ...(flags.pipeline ? { pipeline: flags.pipeline } : {}),
         },
       });
       this.render.written(print, flags.output, it, `Created ${it.name}`);
@@ -477,6 +507,9 @@ export class PromptCommand {
           ...(flags.agent === undefined ? {} : { agent: flags.agent || null }),
           ...(flags.model === undefined ? {} : { model: flags.model || null }),
           ...(flags.enabled === undefined ? {} : { enabled: flags.enabled }),
+          ...(flags.pipeline === undefined
+            ? {}
+            : { pipeline: flags.pipeline || null }),
           ...(flags.on ? { on: flags.on } : {}),
           ...(flags.check ? { check: this.checksOf(flags.check) } : {}),
           ...(flags.set ? { argValues: this.setOf(flags.set) } : {}),
@@ -606,6 +639,12 @@ export class PromptCommand {
             "A job of this prompt that failed, timed out or was cancelled: continue it in its workspace and on its branch, resuming its agent session",
         })
         .optional(),
+      confirm: z
+        .boolean()
+        .describe(
+          "Confirm an option that needs it (--set mode=real); a run taking one without it is refused",
+        )
+        .optional(),
       wait: z
         .boolean()
         .describe(
@@ -625,6 +664,7 @@ export class PromptCommand {
             ? {}
             : { args: values }),
           ...(flags.continue ? { continue: flags.continue } : {}),
+          ...(flags.confirm ? { confirm: true } : {}),
           ...(flags.host ? { host: flags.host } : {}),
           ...(flags["agent-account"]
             ? { agentAccount: flags["agent-account"] }

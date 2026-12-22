@@ -350,6 +350,8 @@ export class AgentJobService {
           ...(request.allowedTools?.length
             ? { allowedTools: request.allowedTools }
             : {}),
+          ...(request.pipeline ? { pipeline: request.pipeline } : {}),
+          ...(request.rehearsal ? { rehearsal: true } : {}),
         },
       },
     });

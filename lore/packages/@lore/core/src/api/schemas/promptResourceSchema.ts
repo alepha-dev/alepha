@@ -102,6 +102,11 @@ export const promptResourceSchema = z.object({
    * (#Q5830).
    */
   branch: z.enum(["batch"]).optional(),
+  /**
+   * The Lore CI pipeline its runs may start with `ci_dispatch`, by slug
+   * (#Q6102): absent, a run starts none.
+   */
+  pipeline: z.text({ maxLength: 64 }).optional(),
 });
 
 export type PromptResource = Infer<typeof promptResourceSchema>;

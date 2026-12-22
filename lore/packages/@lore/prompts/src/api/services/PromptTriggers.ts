@@ -372,6 +372,12 @@ export class PromptTriggers {
           `The arg '${name}' is one of ${(arg.accepts ?? []).join(", ")}, not '${value}'`,
         );
       }
+      // Nobody is there to confirm a triggered run (#Q6102).
+      if (arg.confirm?.includes(value)) {
+        throw new BadRequestError(
+          `The arg '${name}' cannot store '${value}': it needs a member's confirmation at each run`,
+        );
+      }
     }
     if (trigger.eventKeys?.length || trigger.schedule) {
       // A choice needs no stored value: a triggered run takes its first
@@ -654,7 +660,8 @@ export class PromptTriggers {
           projectId,
           await this.ownerToken(entry.userId),
           name,
-          body,
+          // Queued once confirmed, when it needed it (#Q6102).
+          { ...body, confirm: true },
           entry.cause,
           entry.startedByJobId ?? undefined,
         )

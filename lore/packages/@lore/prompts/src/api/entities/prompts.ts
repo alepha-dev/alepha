@@ -97,6 +97,14 @@ export const prompts = $entity({
      */
     branch: z.enum(["batch"]).meta({ mode: "text" }).optional(),
     /**
+     * The Lore CI pipeline its runs may start, by slug (#Q6102). A custom
+     * prompt's only: a run starts it with `ci_dispatch`, its args filling
+     * the pipeline's inputs of the same name.
+     *
+     * ⚠️ Nullable with no default: an `ADD COLUMN`, never a rebuild.
+     */
+    pipeline: z.string().max(64).optional(),
+    /**
      * How long a triggered run whose event fills no item waits after a
      * burst's first event, so the burst lands in one run (#Q4501). Seconds;
      * absent, the built-in's (triage 300) or 0, at once.

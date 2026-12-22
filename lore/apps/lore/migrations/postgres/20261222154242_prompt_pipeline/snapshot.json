@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "672bd970-0da8-49aa-a95f-900933b41710",
+  "prevIds": ["1204d6ea-1e89-4bd2-99fb-ba1eaf039392"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "prompts", "pipeline"],
+      "writes": [
+        "s|col|public.prompts.pipeline",
+        "n|col|public.prompts.pipeline",
+        "e|col|public.prompts.pipeline"
+      ],
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "prompts",
+        "name": "pipeline",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

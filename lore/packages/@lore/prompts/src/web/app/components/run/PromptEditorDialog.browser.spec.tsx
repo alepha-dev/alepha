@@ -175,4 +175,27 @@ describe("PromptEditorDialog", () => {
     await waitFor(() => expect(selected()).toBe("args"));
     expect(saved).toHaveLength(0);
   });
+
+  it("keeps an arg's confirmation, its optional mark and the pipeline through a save (#Q6102)", async ({
+    expect,
+  }) => {
+    const args = [
+      {
+        name: "mode",
+        type: "choice" as const,
+        accepts: ["dry-run", "real"],
+        confirm: ["real"],
+      },
+      { name: "room", type: "room" as const, optional: true },
+    ];
+    await show("edit", prompt({ args, text: "Ship.", pipeline: "release" }));
+    expect(
+      screen
+        .getAllByLabelText("Accepts")
+        .map((it) => (it as HTMLInputElement).value)[0],
+    ).toBe("dry-run, real!");
+    fireEvent.click(screen.getByTestId("prompt-save"));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ args, pipeline: "release" });
+  });
 });

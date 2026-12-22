@@ -222,6 +222,22 @@ export interface HostJobKeyScope {
   chatSessionId?: string;
   chatAgentId?: string;
   allowedTools?: string[];
+  /**
+   * The CI pipeline a prompt's run may start (#Q6102): its slug, the run's
+   * args, which fill the pipeline's inputs of the same name, and the args
+   * whose option needing a confirmation the run did not take.
+   */
+  pipeline?: {
+    slug: string;
+    inputs: Record<string, string>;
+    unconfirmed: string[];
+  };
+  /**
+   * A run of a prompt with an option needing a confirmation that took none
+   * (#Q6102), a dry run: its keys read, file and start its pipeline, and
+   * publish nothing.
+   */
+  rehearsal?: boolean;
 }
 
 export interface HostJobSummary {

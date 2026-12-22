@@ -66,6 +66,8 @@ export const usePromptActions = (
         agent?: string;
         model?: string;
         fix?: boolean;
+        // An option that needs a confirmation, confirmed (#Q6102).
+        confirm?: boolean;
         // A job that ended unfinished, continued (#Q4340).
         continue?: string;
       },

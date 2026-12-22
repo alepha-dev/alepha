@@ -542,8 +542,7 @@ export class PlanPrompts {
       limit: 200,
     });
     return rows.flatMap((it) =>
-      it.tag &&
-      (!accepts?.length || accepts.includes(this.releaseStatus(it)))
+      it.tag && (!accepts?.length || accepts.includes(this.releaseStatus(it)))
         ? [
             {
               value: it.tag,

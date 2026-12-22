@@ -339,7 +339,10 @@ const PromptTriggerForm = (props: PromptTriggerFormProps) => {
           args: [tr(`prompts.arg.${arg.type}`)],
         }),
         triggerClassName: width,
-        items: options.data?.[arg.name] ?? [],
+        // Nobody confirms a triggered run (#Q6102).
+        items: (options.data?.[arg.name] ?? []).filter(
+          (it) => !arg.confirm?.includes(it.value),
+        ),
         disabled: options.loading,
       })),
       {

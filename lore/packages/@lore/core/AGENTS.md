@@ -180,20 +180,22 @@ A **prompt** is what Lore hands a coding agent: copied into a session, or run on
 
 Since #E175 the engine (the `prompts` entity, `PromptService`, `PromptRunService`, `PromptTriggers`, the pages) lives in `@lore/prompts`, behind the capability `prompts`, off by default; the table below says what each piece is, and "Prompts: the contract" what stays here.
 
-| piece       | where                                                                                                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| built-ins   | `PromptRegistry` (server): registered by the module that owns them, Plan's ten in `PlanPrompts` (texts in `@lore/plan`'s `api/prompts/`). A built-in's text is frozen |
-| a row       | configures a built-in (source, trigger, pins, enabled) without copying its words, or is a custom prompt with its own text and typed args                              |
-| args        | `epic`, `quest`, `feedback`, `pullRequest`, `member`, each with the statuses it accepts; a resolver per type reads the item with the caller's permissions             |
-| render, run | `PromptService.render` (Copy), `PromptRunService.run` (an agent job recording prompt, args, cause and the agent's final reply)                                        |
-| triggers    | `PromptTriggers`: events that fill an arg, a schedule, `check`, ceilings, pause                                                                                       |
-| pins        | `prompts.pins`, page keys registered with `PromptRegistry.registerPage`; the web's `PinnedPromptsButton` and `usePinnedPrompts().rowGroup` show what is pinned        |
-| the page    | Settings > Prompts: the Prompts tab (`ProjectSettingsPromptsPage`) and the Jobs tab (`ProjectSettingsPromptJobsPage`, with `machine:read`)                            |
+| piece       | where                                                                                                                                                                   |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| built-ins   | `PromptRegistry` (server): registered by the module that owns them, Plan's ten in `PlanPrompts` (texts in `@lore/plan`'s `api/prompts/`). A built-in's text is frozen   |
+| a row       | configures a built-in (source, trigger, pins, enabled) without copying its words, or is a custom prompt with its own text and typed args                                |
+| args        | `epic`, `quest`, `feedback`, `pullRequest`, `member`, `release`..., each with the statuses it accepts; a resolver per type reads the item with the caller's permissions |
+| render, run | `PromptService.render` (Copy), `PromptRunService.run` (an agent job recording prompt, args, cause and the agent's final reply)                                          |
+| triggers    | `PromptTriggers`: events that fill an arg, a schedule, `check`, ceilings, pause                                                                                         |
+| pins        | `prompts.pins`, page keys registered with `PromptRegistry.registerPage`; the web's `PinnedPromptsButton` and `usePinnedPrompts().rowGroup` show what is pinned          |
+| the page    | Settings > Prompts: the Prompts tab (`ProjectSettingsPromptsPage`) and the Jobs tab (`ProjectSettingsPromptJobsPage`, with `machine:read`)                              |
 
 Rules a change keeps:
 
 - **No page offers a prompt by itself** (#Q4281): what a page shows is what the project pinned there, and an entry shows only when the page's item has a status its arg accepts. A new project pins nothing, so no robot button shows until someone pins.
 - **The source is the prompt's, never asked at a run**: no repository, read-only or read-write.
+- **What cannot be undone is confirmed by a member, at each run** (#Q6102): a choice arg's `confirm` options need `confirm: true` (`PromptRunService.assertConfirmed`), never come from a trigger, and need `release:manage` beside a release arg. A run that took none of them is a rehearsal: its job key and run key are minted with `REHEARSAL_PERMISSIONS`, which publish nothing.
+- **A run starts one CI pipeline at most, the one its prompt names** (`prompts.pipeline`, #Q6102), on the default branch, its args filling the inputs of the same name (`CiOrchestratorService.promptInputs`); the grant is on the job's key scope, so editing the prompt changes no running job. Such a prompt never has the source `write`, whose git token pushes tags.
 - **`prompt:manage` writes; every member reads and copies.** Run needs a ready Agent host and the prompt's own permission.
 - A job belongs to the project, not to a host: its list is the Jobs tab, and no host page lists jobs.
 

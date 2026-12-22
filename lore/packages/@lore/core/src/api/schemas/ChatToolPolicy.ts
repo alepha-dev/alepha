@@ -59,7 +59,8 @@ export class ChatToolPolicy {
    * does (#Q5896, `mcp-destructive-hints.spec.ts`), and a tool of
    * {@link CONFIRM_WHEN_RUNNING} whose job is running (`jobStatus`, which the
    * caller reads, #Q5795), and a call whose `verb` removes
-   * ({@link REMOVING_VERBS}). Nothing else asks: a bot is trusted, under
+   * ({@link REMOVING_VERBS}), and a prompt run that passes the confirmation
+   * its option needs (#Q6102), which is the member's to give. Nothing else asks: a bot is trusted, under
    * its member's rank (#Q5093).
    */
   public static needsConfirmation(
@@ -69,6 +70,7 @@ export class ChatToolPolicy {
     args?: Record<string, unknown>,
   ): boolean {
     if (annotations?.destructiveHint === true) return true;
+    if (name === "prompt_run" && args?.confirm === true) return true;
     const removing = ChatToolPolicy.REMOVING_VERBS[name];
     if (removing !== undefined && args?.verb === removing) return true;
     return (

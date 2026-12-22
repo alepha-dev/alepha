@@ -76,6 +76,15 @@ export class RunKeyService {
   );
 
   /**
+   * What a dry run's run key may do (#Q6102): read. It pushes, releases and
+   * deploys nothing.
+   */
+  public static readonly REHEARSAL_PERMISSIONS =
+    RunKeyService.AGENT_PERMISSIONS.filter((permission) =>
+      permission.endsWith(":read"),
+    );
+
+  /**
    * Routes that resolve their project in their handler, which reports it to
    * `McpProjectScope`: the CLI names a project by its slug.
    */
@@ -140,7 +149,9 @@ export class RunKeyService {
       permissions:
         job.kind === "ci"
           ? RunKeyService.PERMISSIONS
-          : RunKeyService.AGENT_PERMISSIONS,
+          : job.input.key?.rehearsal
+            ? RunKeyService.REHEARSAL_PERMISSIONS
+            : RunKeyService.AGENT_PERMISSIONS,
       expiresAt,
       prefix: RunKeyService.PREFIX,
       // It lives for one job and is revoked when the job ends.

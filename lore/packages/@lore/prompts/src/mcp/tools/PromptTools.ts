@@ -72,9 +72,29 @@ export class PromptTools {
       return {
         name: argName,
         type: type as PromptArgType,
-        ...(accepts ? { accepts: accepts.split("|").filter(Boolean) } : {}),
+        ...PromptTools.optionsOf(type, accepts),
       };
     });
+  }
+
+  /**
+   * What an arg's third part lists: an option of a choice ending in `!`
+   * needs a confirmation (#Q6102).
+   */
+  public static optionsOf(
+    type: string,
+    list: string | undefined,
+  ): Pick<PromptArg, "accepts" | "confirm"> {
+    const options = (list ?? "").split("|").filter(Boolean);
+    if (!options.length) return {};
+    if (type !== "choice") return { accepts: options };
+    const confirm = options
+      .filter((it) => it.endsWith("!"))
+      .map((it) => it.slice(0, -1));
+    return {
+      accepts: options.map((it) => it.replace(/!$/, "")),
+      ...(confirm.length ? { confirm } : {}),
+    };
   }
 
   /**
@@ -141,6 +161,7 @@ export class PromptTools {
           ...(params.chat_skill === undefined
             ? {}
             : { chatSkill: params.chat_skill }),
+          ...(params.pipeline ? { pipeline: params.pipeline } : {}),
         },
       });
     },
@@ -190,6 +211,9 @@ export class PromptTools {
         ...(params.chat_skill === undefined
           ? {}
           : { chatSkill: params.chat_skill }),
+        ...(params.pipeline === undefined
+          ? {}
+          : { pipeline: params.pipeline || null }),
       };
       return this.controller.updatePrompt({
         params: { projectId: await this.project(params), name: params.name },
@@ -244,7 +268,7 @@ export class PromptTools {
   });
 
   prompt_run = $tool({
-    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one; a chat bot can, as its member. ${PromptTools.WHAT}`,
+    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. An option that needs a confirmation is refused without confirm. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one; a chat bot can, as its member. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptRunParamsSchema, result: promptRunResultSchema },
     handler: async ({ params }) => {
@@ -260,6 +284,7 @@ export class PromptTools {
           ...(params.agent ? { agent: params.agent } : {}),
           ...(params.model ? { model: params.model } : {}),
           ...(params.continue ? { continue: params.continue } : {}),
+          ...(params.confirm ? { confirm: true } : {}),
         },
       });
     },

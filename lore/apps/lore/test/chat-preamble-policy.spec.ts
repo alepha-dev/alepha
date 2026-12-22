@@ -465,6 +465,12 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(subscription("remove")).toBe(true);
     expect(subscription("mute")).toBe(false);
     expect(subscription()).toBe(false);
+    // A prompt's option that needs a confirmation is the member's to confirm
+    // (#Q6102).
+    const promptRun = (args: Record<string, unknown>) =>
+      ChatToolPolicy.needsConfirmation("prompt_run", {}, undefined, args);
+    expect(promptRun({ confirm: true })).toBe(true);
+    expect(promptRun({ set: ["mode=dry-run"] })).toBe(false);
   });
 
   it("enforces agent.tools server-side on tools/list and tools/call, and a room message cannot widen tools", async ({

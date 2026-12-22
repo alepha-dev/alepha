@@ -94,6 +94,15 @@ export const promptWriteSchema = z.object({
    * by default, false hides it from chat. Writable on a built-in.
    */
   chatSkill: z.boolean().optional(),
+  /**
+   * The Lore CI pipeline a custom prompt's runs may start, by slug
+   * (#Q6102); `null` clears it.
+   */
+  pipeline: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+    .nullable()
+    .optional(),
 });
 
 export type PromptWrite = Infer<typeof promptWriteSchema>;

@@ -384,6 +384,11 @@ export class PromptController {
          * workspace and on its branch (#Q4340).
          */
         continue: z.uuid().optional(),
+        /**
+         * Confirms an option that needs it (#Q6102): without it, a run
+         * taking one is refused.
+         */
+        confirm: z.boolean().optional(),
       }),
       response: z.object({
         /**

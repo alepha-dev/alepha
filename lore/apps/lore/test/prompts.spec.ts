@@ -3,6 +3,7 @@ import {
   ProjectMergeService,
   PromptRegistry,
 } from "@lore/core/api";
+import type { PromptArg } from "@lore/core/schemas";
 import { createTestMember, createTestProject } from "@lore/core/testing";
 import { releases } from "@lore/plan/schemas";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
@@ -977,5 +978,60 @@ describe("prompts", () => {
     ]) {
       expect(byName[name]!.description).toContain("b/<job>");
     }
+  });
+
+  it("marks options needing a confirmation and names a pipeline, never on a prompt that writes code (#Q6102)", async ({
+    expect,
+  }) => {
+    const create = (
+      name: string,
+      args: PromptArg[],
+      more: Record<string, unknown> = {},
+    ) =>
+      controller.createPrompt.run(
+        {
+          params: { projectId: project.id },
+          body: { name, text: "Ship it.", args, ...more } as never,
+        },
+        { user: owner },
+      );
+    const mode = (over: Partial<PromptArg> = {}): PromptArg => ({
+      name: "mode",
+      type: "choice",
+      accepts: ["dry-run", "real"],
+      confirm: ["real"],
+      ...over,
+    });
+    await expect(
+      create("ship", [mode({ confirm: ["dry-run"] })]),
+    ).rejects.toThrow("is the default");
+    await expect(
+      create("ship", [mode({ confirm: ["other"] })]),
+    ).rejects.toThrow("no option 'other'");
+    await expect(
+      create("ship", [{ name: "quest", type: "quest", confirm: ["todo"] }]),
+    ).rejects.toThrow("asks for no confirmation");
+    await expect(create("ship", [mode()], { source: "write" })).rejects.toThrow(
+      "cannot have the source write",
+    );
+    await expect(
+      create("ship", [], { source: "write", pipeline: "release" }),
+    ).rejects.toThrow("cannot have the source write");
+
+    const made = await create("ship", [mode()], { pipeline: "release" });
+    expect(made).toMatchObject({ pipeline: "release", args: [mode()] });
+    const update = (name: string, body: Record<string, unknown>) =>
+      controller.updatePrompt.run(
+        { params: { projectId: project.id, name }, body: body as never },
+        { user: owner },
+      );
+    await expect(update("ship", { source: "write" })).rejects.toThrow(
+      "cannot have the source write",
+    );
+    const cleared = await update("ship", { pipeline: null });
+    expect(cleared.pipeline).toBeUndefined();
+    await expect(
+      update("work-quest", { pipeline: "release" }),
+    ).rejects.toThrow();
   });
 });

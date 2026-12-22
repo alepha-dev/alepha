@@ -5,7 +5,11 @@ import { AgentJobsUnavailableError } from "../errors/AgentJobsUnavailableError.t
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
 import type { PromptJobArg } from "../schemas/promptJobArgSchema.ts";
 import type { PromptJobCause } from "../schemas/promptJobCauseSchema.ts";
-import type { AgentHostRef, HostJobSummary } from "./HostJobs.ts";
+import type {
+  AgentHostRef,
+  HostJobKeyScope,
+  HostJobSummary,
+} from "./HostJobs.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 /**
@@ -133,6 +137,11 @@ export interface AgentJobRequest {
   chatSessionId?: string;
   chatAgentId?: string;
   allowedTools?: string[];
+  /**
+   * What a prompt's run may start and may not do (#Q6102), on its key.
+   */
+  pipeline?: HostJobKeyScope["pipeline"];
+  rehearsal?: boolean;
   /**
    * The bot that runs the job, by handle (#E240): `job` or another job-mode
    * bot for a prompt's run, the answering bot for a chat turn. Stamped on

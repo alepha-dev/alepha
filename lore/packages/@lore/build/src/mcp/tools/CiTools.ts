@@ -252,7 +252,7 @@ export class CiTools {
   ciDispatch = $tool({
     name: "ci_dispatch",
     description:
-      "Manually dispatch an enabled Lore CI pipeline that declares a dispatch trigger.",
+      "Manually dispatch an enabled Lore CI pipeline that declares a dispatch trigger. An agent job starts only the pipeline its prompt names, on the default branch, its args filling the inputs of the same name; follow the run with ci_run_get and ci_job_logs.",
     schema: {
       params: ciDispatchParamsSchema,
       result: this.anything,
