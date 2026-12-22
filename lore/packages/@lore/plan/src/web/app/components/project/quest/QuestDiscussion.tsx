@@ -70,6 +70,9 @@ const QuestDiscussion = (props: QuestDiscussionProps) => {
   const commentsQuery = useQuery(
     {
       key: commentsKey,
+      // The route's loader seeds it (#Q6139), so the thread is there on the
+      // first paint; this only keeps the mount from asking for it again.
+      staleTime: [10, "seconds"],
       keepPreviousData: true,
       handler: async () => ({
         questId: props.quest.id,

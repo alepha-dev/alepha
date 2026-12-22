@@ -24,6 +24,7 @@ import type { AreaController } from "../../api/controllers/AreaController.ts";
 import type { EpicController } from "../../api/controllers/EpicController.ts";
 import type { FeedbackController } from "../../api/controllers/FeedbackController.ts";
 import type { ProjectReportsController } from "../../api/controllers/ProjectReportsController.ts";
+import type { QuestCommentController } from "../../api/controllers/QuestCommentController.ts";
 import type { QuestController } from "../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../api/schemas/questResourceSchema.ts";
 import { currentAreaAtom } from "./atoms/currentAreaAtom.ts";
@@ -40,6 +41,7 @@ export class WorkRouter {
   core = $inject(CoreRouter);
   alepha = $inject(Alepha);
   questApi = $client<QuestController>();
+  questCommentApi = $client<QuestCommentController>();
   projectReportsApi = $client<ProjectReportsController>();
   reportsUrl = $inject(ReportsUrlQuery);
   reportsTabs = $inject(ReportsTabRegistry);
@@ -203,6 +205,7 @@ export class WorkRouter {
         ? (cache.get(key)?.data as QuestResource | undefined)
         : undefined;
       if (cached) {
+        await this.seedQuestContext(cached);
         this.alepha.store.set(currentQuestAtom, cached);
         return { quest: cached };
       }
@@ -212,10 +215,11 @@ export class WorkRouter {
           shortId: params.shortId,
         },
       });
-      this.alepha.store.set(currentQuestAtom, quest);
       // Seeds the page's own refresh query (#Q3860), so it starts fresh on
       // the quest just read instead of asking for it a second time.
       cache.set(key, quest);
+      await this.seedQuestContext(quest);
+      this.alepha.store.set(currentQuestAtom, quest);
       return { quest };
     },
     onLeave: () => {
@@ -227,6 +231,38 @@ export class WorkRouter {
       }
     },
   });
+
+  /**
+   * Reads what the quest page draws around its quest, the questline above
+   * the description and the comments between its history and its composer,
+   * into the entries `QuestView` and `QuestDiscussion` read. Read after the
+   * first paint, both came in above what was already on screen and pushed it
+   * down (#Q6139). A failed read is left to the page, which makes it again.
+   */
+  protected async seedQuestContext(quest: QuestResource): Promise<void> {
+    const cache = this.alepha.inject(QueryCache);
+    const seed = async (key: unknown[], read: () => Promise<unknown>) => {
+      if (cache.get(key)) return;
+      try {
+        cache.set(key, await read());
+      } catch {
+        // The page's own query asks again, and reports.
+      }
+    };
+    const params = { id: quest.id };
+    await Promise.all([
+      seed(["quest-line", quest.id], () =>
+        this.questApi.getQuestLine({ params }),
+      ),
+      seed(["quest-comments", quest.id, quest.updatedAt], async () => ({
+        questId: quest.id,
+        rows: await this.questCommentApi.listQuestComments({
+          params,
+          query: {},
+        }),
+      })),
+    ]);
+  }
 
   // Quest dependency graph page (Lore #98). Focused quest's connected
   // `dependsOn` component, laid out client-side, loaded once on mount.
