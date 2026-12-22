@@ -1,4 +1,4 @@
-import { comments } from "@lore/core/schemas";
+import { comments, signedBotSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { commentSubjectKindSchema } from "./commentSubjectKindSchema.ts";
@@ -29,6 +29,15 @@ export const requirementsCommentResourceSchema = comments.schema
      */
     agentClient: z.string().max(60).optional(),
     byAgent: z.boolean().optional(),
+    /**
+     * The bot that wrote it, for this reader (#E251).
+     */
+    bot: signedBotSchema.optional(),
+    /**
+     * The author's display name, read with the thread: "for whom" a bot
+     * wrote. Absent once the account is gone.
+     */
+    authorName: z.string().optional(),
   });
 
 export type RequirementsCommentResource = Infer<

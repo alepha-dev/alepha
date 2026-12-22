@@ -18,6 +18,7 @@ import type { CapabilityKey } from "../../api/schemas/capabilityKeySchema.ts";
 import { projectMergeResultSchema } from "../../api/schemas/projectMergeResultSchema.ts";
 import { ProjectSlugService } from "../../api/schemas/ProjectSlugService.ts";
 import { LoreViewerAllowlist } from "../../api/security/LoreViewerAllowlist.ts";
+import { BotSignatures } from "../../api/services/BotSignatures.ts";
 import { JobKeyService } from "../../api/services/JobKeyService.ts";
 import { McpProjectScope } from "../../api/services/McpProjectScope.ts";
 import { ProjectArchiveGuard } from "../../api/services/ProjectArchiveGuard.ts";
@@ -499,7 +500,7 @@ export class ProjectTools {
       "Everything that happened in a project since a timestamp, in one call: quests filed, accepted, assigned, completed, shelved, edited or deleted, comments posted, epics and releases moved, folios written, feedback triaged. Read-only. " +
       "Call it at the START of a session with the stamp your last session ended on, and again before writing back to a quest you have not re-read: this is what stops you answering a conversation you never saw. " +
       "Events come back oldest first with an `until` cursor to pass as the next call's `since`; events sharing that exact millisecond are not repeated, so treat the cursor as the boundary it is. " +
-      "Your own events are excluded unless you pass `includeOwn`. For the per-quest version of the same signal while scanning a list, `quest_list` rows carry `lastCommentAt`. " +
+      "Your own events are excluded unless you pass `includeOwn`; a bot's are not its member's, so each side sees the other's, with the `bot` named beside the `actor`. For the per-quest version of the same signal while scanning a list, `quest_list` rows carry `lastCommentAt`. " +
       "⚠️ This reads a recorded event log, so it reports only what happened AFTER the log existed. Anything older lives on the entities themselves - a quest's own history, a folio's revisions - and is reached with `quest_get` / `folio_history`.",
     title: "Project activity since",
     annotations: { readOnlyHint: true, idempotentHint: true },
@@ -542,10 +543,18 @@ export class ProjectTools {
       // serve a default nobody asked for would be the wrong place to spend it.
       // The cursor below is computed from what was READ, not from what was
       // kept, so an excluded event is never handed out again.
+      // "Own" is per bot, never per job (#Q5920): a bot reads what its member
+      // and their other bots did, and a member's agent what the bots did.
+      const mine = BotSignatures.keyOf(
+        await this.alepha.inject(BotSignatures).current(),
+      );
       const own =
         params.includeOwn || !me?.id
           ? rows
-          : rows.filter((row) => row.userId !== me.id);
+          : rows.filter(
+              (row) =>
+                row.userId !== me.id || (row.delegate ?? undefined) !== mine,
+            );
       // Under a job key, no event of an item written outside the team that
       // no member trusted, nor of a quest born of one (#Q4287).
       const hidden = await this.alepha
@@ -568,6 +577,7 @@ export class ProjectTools {
           action: row.action,
           userId: row.userId,
           actor: row.actor,
+          bot: row.bot,
           resourceId: row.resourceId,
           description: row.description,
           // ⚠️ Load-bearing since #1872, not decoration. Coalescing means one

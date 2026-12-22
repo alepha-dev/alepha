@@ -249,7 +249,9 @@ export class PersonaCommand {
           {
             title: "Discussion",
             lines: comments.flatMap((it) => [
-              `${it.createdAt}${it.byAgent ? `  (agent${it.agentClient ? `: ${it.agentClient}` : ""})` : ""}`,
+              [it.createdAt, this.render.requirementsAuthor(it)]
+                .filter(Boolean)
+                .join("  "),
               it.body,
             ]),
           },

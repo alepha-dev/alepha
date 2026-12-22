@@ -1,6 +1,7 @@
 import {
   attachmentPushResultSchema,
   projectParamsSchema,
+  writtenByBotSchema,
 } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
@@ -140,7 +141,13 @@ export const useCaseGetParamsSchema = projectParamsSchema.extend({
 
 export const useCaseGetResultSchema = useCaseResourceSchema.extend({
   comments: z.array(
-    z.object({ id: z.integer(), body: z.string(), createdAt: z.datetime() }),
+    z.object({
+      id: z.integer(),
+      author: z.string().optional(),
+      bot: writtenByBotSchema.optional(),
+      body: z.string(),
+      createdAt: z.datetime(),
+    }),
   ),
 });
 

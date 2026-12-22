@@ -6,6 +6,7 @@ import { epicStatusSchema } from "./epicStatusSchema.ts";
 import { prioritySchema } from "./prioritySchema.ts";
 import { projectInfoMemberSchema } from "./projectInfoMemberSchema.ts";
 import { projectParamsSchema } from "./projectParamsSchema.ts";
+import { writtenByBotSchema } from "./writtenByBotSchema.ts";
 
 // -----------------------------------------------------------------------------
 // Shared sub-schemas
@@ -374,7 +375,7 @@ export const projectActivityParamsSchema = projectParamsSchema.extend({
   includeOwn: z
     .boolean()
     .describe(
-      "Include events you performed yourself. Off by default: the question this answers is what OTHER people did, and your own writes are noise. Note that over MCP your account is the owner's, so your own comments and the owner's are indistinguishable here; `actorKind: \"agent\"` on a comment is the finer signal.",
+      'Include events you performed yourself. Off by default: the question this answers is what OTHERS did, and your own writes are noise. For a bot, "own" is what that bot did, from any of its jobs: what the member it works for did, and what their other bots did, is shown. For anyone else (a member, or their own agent on their API key), "own" is what the account did without a bot: what its bots did is shown, each event naming its `bot`.',
     )
     .optional(),
 });
@@ -387,8 +388,15 @@ export const projectActivityParamsSchema = projectParamsSchema.extend({
  * decoding `type` and `action` against each other.
  */
 const projectActivityEventSchema = projectActivityRowSchema
-  .omit({ id: true, metadata: true, resourceType: true })
+  .omit({
+    id: true,
+    metadata: true,
+    resourceType: true,
+    delegate: true,
+    bot: true,
+  })
   .extend({
+    bot: writtenByBotSchema.optional(),
     summary: z
       .string()
       .describe(

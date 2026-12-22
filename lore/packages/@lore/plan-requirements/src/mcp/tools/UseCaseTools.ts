@@ -149,6 +149,8 @@ export class UseCaseTools {
         ...useCase,
         comments: comments.map((it) => ({
           id: it.id,
+          author: it.authorName,
+          bot: it.bot,
           body: it.body,
           createdAt: it.createdAt,
         })),
@@ -215,7 +217,7 @@ export class UseCaseTools {
 
   usecase_comment_add = $tool({
     description:
-      "Comment on a use case, as yourself; recorded as agent-authored. ⚠️ `@name` reaches a project member's inbox and e-mail.",
+      "Comment on a use case, as yourself; recorded as agent-authored, and a bot's is signed with the bot's name by Lore, so do not sign it. ⚠️ `@name` reaches a project member's inbox and e-mail.",
     title: "Comment on use case",
     schema: {
       params: useCaseCommentAddParamsSchema,

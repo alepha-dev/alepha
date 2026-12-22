@@ -9,7 +9,11 @@ import {
   DiagramCheckService,
   ProjectTools,
 } from "@lore/core/mcp";
-import { formatReference, displayName } from "@lore/core/schemas";
+import {
+  formatReference,
+  displayName,
+  type SignedBot,
+} from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
 import { currentUserAtom } from "alepha/security";
@@ -159,6 +163,7 @@ export class QuestTools {
       author?: string;
       authorKind: "human" | "agent";
       client?: string;
+      bot?: SignedBot;
       body: string;
       createdAt: string;
       editedAt?: string;
@@ -193,6 +198,7 @@ export class QuestTools {
         // exactly why this field has to exist.
         authorKind: this.authorKindOf(comment),
         client: comment.source?.client,
+        bot: comment.bot,
         body: comment.body,
         createdAt: comment.createdAt,
         editedAt: comment.editedAt,
@@ -307,7 +313,7 @@ export class QuestTools {
   quest_comment_add = $tool({
     description:
       "Leave a comment on a quest, as yourself. Comments interleave with the quest's own history into its Discussion, and are what an agent uses to report what it decided, what it could not do, or what the next session should know. Read them back with `quest_get`. " +
-      "Anything posted through this tool is recorded as agent-authored and shown that way in Lore, so do not sign your messages or announce that you are an AI: the thread already says so. " +
+      "Anything posted through this tool is recorded as agent-authored and shown that way in Lore, so do not sign your messages or announce that you are an AI: the thread already says so. A bot's comment is signed with the bot's name by Lore. " +
       "⚠️ **`@name` reaches a person.** A handle matching a project member puts a message in their inbox and, unless they have turned it off, sends them an email. Mention somebody when you need them, not to address the room. " +
       "That includes the owner of the API key you are working as: a comment written here is yours, not theirs, so `@<their handle>` lands in their bell, named after your `as`. Use it when you need their decision.",
     title: "Comment on a quest",
@@ -345,6 +351,7 @@ export class QuestTools {
         id: comment.id,
         authorKind: this.authorKindOf(comment),
         client: comment.source?.client,
+        bot: comment.bot,
         body: comment.body,
         createdAt: comment.createdAt,
         editedAt: comment.editedAt,
@@ -473,6 +480,7 @@ export class QuestTools {
           acceptedAt: quest.acceptedAt,
           agentJobId: quest.agentJobId,
           agentName: quest.agentName,
+          agentBot: quest.agentJobId ? quest.agentBot : undefined,
           completedAt: quest.completedAt,
           shelvedAt: quest.shelvedAt,
           heldAt: quest.heldAt,
@@ -1335,6 +1343,7 @@ export class QuestTools {
         acceptedAt: quest.acceptedAt,
         agentJobId: quest.agentJobId,
         agentName: quest.agentName,
+        agentBot: quest.agentJobId ? quest.agentBot : undefined,
         branch: quest.branch,
         completedAt: quest.completedAt,
         shelvedAt: quest.shelvedAt,

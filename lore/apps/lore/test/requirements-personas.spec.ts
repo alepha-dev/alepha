@@ -1,5 +1,7 @@
 import { ResourceLinkService } from "@lore/core/api";
+import { createTestBot } from "@lore/core/testing";
 import { PersonaController } from "@lore/plan-requirements/api";
+import { PersonaTools } from "@lore/plan-requirements/mcp";
 import { QuestController } from "@lore/plan/api";
 import { AuditService } from "alepha/api/audits";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -218,6 +220,29 @@ describe("personas", () => {
     expect(got.refused).toBe(false);
     expect(got.text).toContain("Restocks");
     expect(got.text).toContain("Runs nightly");
+
+    // A bot's comment names the bot, beside the member it works for (#Q5920).
+    const worker = await createTestBot(ctx.alepha, {
+      projectId: ctx.projectId,
+      userId: ctx.owner,
+      bot: "worker",
+    });
+    await worker.run(() =>
+      ctx.alepha.inject(PersonaTools).persona_comment_add.execute({
+        project: ctx.projectId,
+        number: 1,
+        body: "Checked",
+      }),
+    );
+    const signed = await worker.run(() =>
+      ctx.alepha
+        .inject(PersonaTools)
+        .persona_get.execute({ project: ctx.projectId, number: 1 }),
+    );
+    expect(signed.comments.map((it) => it.bot?.name)).toEqual([
+      undefined,
+      "Worker",
+    ]);
 
     const gone = await ctx.mcp(token, "persona_delete", { number: 1 });
     expect(gone.refused).toBe(false);

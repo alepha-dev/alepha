@@ -2,6 +2,7 @@ import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
+import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
 import { AlephaServer } from "alepha/server";
@@ -14,6 +15,7 @@ import {
   FolioTableController,
   LoreRememberApi,
 } from "../src/api/index.ts";
+import { FolioTools, LoreRememberMcp } from "../src/mcp/index.ts";
 import {
   createTestBot,
   createTestProject,
@@ -49,6 +51,8 @@ describe("a folio written by a bot", () => {
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(LoreRememberApi);
+    alepha.with(AlephaMcp);
+    alepha.with(LoreRememberMcp);
     alepha.inject(KnowledgeTestEntities);
     stored = alepha.inject(Rows);
     await alepha.start();
@@ -107,6 +111,18 @@ describe("a folio written by a bot", () => {
       bot: { handle: "worker", jobId: again.jobId },
     });
     expect(history[1]!.bot).toBeUndefined();
+
+    const read = await writer.run(() =>
+      alepha.inject(FolioTools).folio_history.execute({
+        project: projectId,
+        shortId: folio.shortId,
+      }),
+    );
+    expect(read.revisions.map((it) => it.bot?.handle)).toEqual([
+      "worker",
+      undefined,
+    ]);
+    expect(read.revisions[0]!.by).toBeTruthy();
 
     // Back to the owner: a third revision, not the bot's reopened.
     await folios.update.run(

@@ -594,9 +594,13 @@ export class FolioCommand {
           handle: revision.id,
           title: revision.titleSnapshot,
           fields: [
-            revision.action,
-            revision.at.slice(0, 16),
-            ...(revision.source
+            `${revision.action} ${revision.at.slice(0, 16)}`,
+            this.render.author({
+              name: revision.byUsername,
+              bot: revision.bot,
+            }),
+            // A bot is named already, whatever client it wrote through.
+            ...(revision.source && !revision.bot
               ? [revision.source.client ?? revision.source.kind]
               : []),
           ],

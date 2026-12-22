@@ -58,6 +58,16 @@ export interface LoreObjective {
 }
 
 /**
+ * Who wrote something: the account, the bot that wrote it for them, and what
+ * marks a machine that is no bot.
+ */
+export interface LoreAuthor {
+  name?: string;
+  bot?: { name: string };
+  source?: { client?: string };
+}
+
+/**
  * How the `project`, `quest` and `folio` commands print a result.
  *
  * ## Human by default, everywhere: decided 2026-09-13
@@ -203,6 +213,52 @@ export class LoreOutput {
       return;
     }
     this.write(print, line);
+  }
+
+  /**
+   * A member as the web names them: first and last name, else the handle.
+   */
+  public memberName(member: {
+    firstName?: string | null;
+    lastName?: string | null;
+    username?: string | null;
+  }): string | undefined {
+    return (
+      [member.firstName, member.lastName].filter(Boolean).join(" ") ||
+      member.username ||
+      undefined
+    );
+  }
+
+  /**
+   * Who wrote a line: `Triager (bot, for Ada Admin)`, `Ada Admin  (agent:
+   * claude-code)` for a member's own agent, or the account's name.
+   */
+  public author(by: LoreAuthor): string {
+    if (by.bot) {
+      return `${by.bot.name} (bot${by.name ? `, for ${by.name}` : ""})`;
+    }
+    const agent = by.source
+      ? `(agent${by.source.client ? `: ${by.source.client}` : ""})`
+      : "";
+    return [by.name, agent].filter(Boolean).join("  ");
+  }
+
+  /**
+   * {@link author} for a persona's or a use case's comment, whose machine
+   * mark is `byAgent`.
+   */
+  public requirementsAuthor(comment: {
+    authorName?: string;
+    bot?: { name: string };
+    byAgent?: boolean;
+    agentClient?: string;
+  }): string {
+    return this.author({
+      name: comment.authorName,
+      bot: comment.bot,
+      ...(comment.byAgent ? { source: { client: comment.agentClient } } : {}),
+    });
   }
 
   /**

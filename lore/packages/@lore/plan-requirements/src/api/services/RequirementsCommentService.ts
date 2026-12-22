@@ -2,8 +2,9 @@ import {
   CommentService,
   MentionNotifier,
   type MentionSubject,
+  ProjectMembershipService,
 } from "@lore/core/api";
-import type { Comment } from "@lore/core/schemas";
+import { type Comment, displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
@@ -28,6 +29,7 @@ import type { RequirementsCommentResource } from "../schemas/requirementsComment
 export class RequirementsCommentService {
   protected readonly comments = $inject(CommentService);
   protected readonly mentions = $inject(MentionNotifier);
+  protected readonly membership = $inject(ProjectMembershipService);
   protected readonly personas = $repository(personas);
   protected readonly useCases = $repository(useCases);
 
@@ -58,11 +60,11 @@ export class RequirementsCommentService {
   }
 
   public async list(
-    subjectKind: CommentSubjectKind,
-    subjectId: number,
+    subject: { projectId: number; kind: CommentSubjectKind; id: number },
+    reader: UserAccountToken | undefined,
   ): Promise<RequirementsCommentResource[]> {
-    const rows = await this.comments.list(subjectKind, subjectId);
-    return rows.map((row) => this.toResource(subjectKind, row));
+    const rows = await this.comments.list(subject.kind, subject.id);
+    return await this.toResources(subject, reader, rows);
   }
 
   /**
@@ -99,7 +101,16 @@ export class RequirementsCommentService {
       body: options.body,
       agent: options.agent,
     });
-    return this.toResource(options.subjectKind, comment);
+    const [resource] = await this.toResources(
+      {
+        projectId: options.projectId,
+        kind: options.subjectKind,
+        id: options.subjectId,
+      },
+      options.user,
+      [comment],
+    );
+    return resource!;
   }
 
   /**
@@ -111,6 +122,30 @@ export class RequirementsCommentService {
     subjectId: number,
   ): Promise<void> {
     await this.comments.deleteForSubjects(subjectKind, [subjectId]);
+  }
+
+  /**
+   * A thread as `reader` sees it, its bots resolved in one read.
+   */
+  protected async toResources(
+    subject: { projectId: number; kind: CommentSubjectKind; id: number },
+    reader: UserAccountToken | undefined,
+    rows: Comment[],
+  ): Promise<RequirementsCommentResource[]> {
+    if (rows.length === 0) return [];
+    const [signed, people] = await Promise.all([
+      this.comments.withBots(subject.projectId, reader, rows),
+      this.membership.membersOf(subject.projectId),
+    ]);
+    return rows.map((row, index) => {
+      const author = people.find((it) => it.id === row.authorId);
+      const bot = signed[index]?.bot;
+      return {
+        ...this.toResource(subject.kind, row),
+        ...(bot ? { bot } : {}),
+        ...(author ? { authorName: displayName(author, author.id) } : {}),
+      };
+    });
   }
 
   /**

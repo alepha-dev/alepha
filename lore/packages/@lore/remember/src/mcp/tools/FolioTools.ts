@@ -8,6 +8,7 @@ import {
   DIAGRAM_CAPABILITY,
   attachmentPushResultSchema,
   formatReference,
+  writtenByBotSchema,
 } from "@lore/core/schemas";
 import { $inject, type Infer, z } from "alepha";
 import { $tool } from "alepha/mcp";
@@ -782,7 +783,7 @@ export class FolioTools {
 
   folio_history = $tool({
     description:
-      "List the revision history of a folio (newest first). Each entry includes `action` (create / edit / rename / revert), `at` timestamp, the user who made the change, `source` when an agent or the CLI made it for them, and a snapshot of the folio's title/content/summary at the time. Capped at 10 revisions per folio by default (oldest non-pinned drop off when the cap is exceeded). Use this to see how a folio evolved, then `folio_revert` to roll back if needed. On a table folio `contentSnapshot` is the table as JSON (`{ v: 1, columns, rows }`), cells keyed by column id; a snapshot that cannot be read is an empty string or `{ v: 1, tooLarge: true }`.",
+      "List the revision history of a folio (newest first). Each entry includes `action` (create / edit / rename / revert), `at` timestamp, the user who made the change (`by`, and the `bot` that made it for them, when one did), `source` when an agent or the CLI made it for them, and a snapshot of the folio's title/content/summary at the time. Capped at 10 revisions per folio by default (oldest non-pinned drop off when the cap is exceeded). Use this to see how a folio evolved, then `folio_revert` to roll back if needed. On a table folio `contentSnapshot` is the table as JSON (`{ v: 1, columns, rows }`), cells keyed by column id; a snapshot that cannot be read is an empty string or `{ v: 1, tooLarge: true }`.",
     title: "Folio history",
     annotations: {
       readOnlyHint: true,
@@ -796,6 +797,8 @@ export class FolioTools {
             id: z.uuid(),
             at: z.string(),
             byUserId: z.uuid().optional(),
+            by: z.string().optional(),
+            bot: writtenByBotSchema.optional(),
             action: folioRevisions.schema.shape.action,
             source: folioRevisions.schema.shape.source,
             titleSnapshot: z.string(),
@@ -816,6 +819,8 @@ export class FolioTools {
           id: r.id,
           at: r.at,
           byUserId: r.byUserId,
+          by: r.byUsername,
+          bot: r.bot,
           action: r.action,
           source: r.source,
           titleSnapshot: r.titleSnapshot,

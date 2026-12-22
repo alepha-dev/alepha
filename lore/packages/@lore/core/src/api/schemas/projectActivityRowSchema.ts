@@ -40,6 +40,11 @@ export const projectActivityRowSchema = audits.schema
      * Who did it. The page's "who" filter, and what {@link actor} names.
      */
     userId: true,
+    /**
+     * Which bot did it with that account's rights: what tells a bot's own
+     * events from another's. {@link bot} is what a reader is shown.
+     */
+    delegate: true,
     resourceType: true,
     /**
      * The identifier the resource is ADDRESSED by, which is what lets a row

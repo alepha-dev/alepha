@@ -294,7 +294,12 @@ export class UseCaseCommand {
           },
           {
             title: "Discussion",
-            lines: comments.flatMap((it) => [it.createdAt, it.body]),
+            lines: comments.flatMap((it) => [
+              [it.createdAt, this.render.requirementsAuthor(it)]
+                .filter(Boolean)
+                .join("  "),
+              it.body,
+            ]),
           },
         ].filter((section) => section.lines.length > 0),
       });

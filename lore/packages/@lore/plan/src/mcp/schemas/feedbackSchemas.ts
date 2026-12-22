@@ -1,4 +1,4 @@
-import { projectParamsSchema } from "@lore/core/schemas";
+import { projectParamsSchema, writtenByBotSchema } from "@lore/core/schemas";
 import { z } from "alepha";
 
 import { feedback } from "../../api/entities/feedback.ts";
@@ -54,6 +54,7 @@ const feedbackCommentRefSchema = z.object({
     .describe(
       "Who actually wrote this. Over MCP the session user is the project owner's account, so on an agent-written comment the name says nothing about who to answer.",
     ),
+  bot: writtenByBotSchema.optional(),
   body: z.string(),
   attachments: z
     .array(feedbackAttachmentRefSchema)

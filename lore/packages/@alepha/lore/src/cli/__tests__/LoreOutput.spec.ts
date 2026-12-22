@@ -45,6 +45,25 @@ class RecordingConsoleDestination extends ConsoleDestinationProvider {
 }
 
 describe("LoreOutput", () => {
+  it("names the bot and who it works for, a member's agent, or the member (#Q5920)", ({
+    expect,
+  }) => {
+    const { render } = setup();
+    const name = render.memberName({ firstName: "Ada", lastName: "Admin" });
+    const source = { client: "claude-code" };
+    expect(render.author({ name, bot: { name: "Triager" }, source })).toBe(
+      "Triager (bot, for Ada Admin)",
+    );
+    expect(render.author({ bot: { name: "Triager" } })).toBe("Triager (bot)");
+    expect(render.author({ name, source })).toBe(
+      "Ada Admin  (agent: claude-code)",
+    );
+    expect(render.author({ name, source: {} })).toBe("Ada Admin  (agent)");
+    expect(render.author({ name })).toBe("Ada Admin");
+    expect(render.author({})).toBe("");
+    expect(render.memberName({ username: "ada" })).toBe("ada");
+  });
+
   describe("a list", () => {
     it("puts the handle first, aligned, then the title, then at most two fields", ({
       expect,

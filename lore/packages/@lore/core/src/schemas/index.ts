@@ -200,6 +200,7 @@ export { entityRefSchema } from "../mcp/schemas/entityRefSchema.ts";
 export { epicStatusSchema } from "../mcp/schemas/epicStatusSchema.ts";
 export { prioritySchema } from "../mcp/schemas/prioritySchema.ts";
 export { projectParamsSchema } from "../mcp/schemas/projectParamsSchema.ts";
+export { writtenByBotSchema } from "../mcp/schemas/writtenByBotSchema.ts";
 export { folioLinks } from "../api/entities/folioLinks.ts";
 export { type Project, projects } from "../api/entities/projects.ts";
 export { type User, users } from "../api/entities/users.ts";

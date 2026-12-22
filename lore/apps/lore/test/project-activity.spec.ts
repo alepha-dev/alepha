@@ -1,5 +1,6 @@
 import { ProjectController } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
+import { CoreTestEntities, createTestBot } from "@lore/core/testing";
 import { FeedbackController } from "@lore/plan/api";
 import { EpicTools, QuestTools, ReleaseTools } from "@lore/plan/mcp";
 import { FolioTools } from "@lore/remember/mcp";
@@ -47,6 +48,7 @@ const setup = async () => {
   const feedbackApi = alepha.inject(FeedbackController);
   const users = alepha.inject(UserService);
   const dt = alepha.inject(DateTimeProvider);
+  alepha.inject(CoreTestEntities);
   await alepha.start();
 
   const owner = await users.createUser({ username: "owner" });
@@ -175,6 +177,57 @@ describe("Lore MCP: project_activity", () => {
       includeOwn: true,
     });
     expect(pairs(shown)).toContain("quest:comment");
+  });
+
+  it("counts as own what the same bot did, and leaves its member's and other bots' work in (#Q5920)", async ({
+    expect,
+  }) => {
+    const { alepha, questTools, projectTools, project, call, dt, OWNER } =
+      await setup();
+    const since = anHourAgo(dt);
+    const bot = (handle: string) =>
+      createTestBot(alepha, {
+        projectId: project.id,
+        userId: OWNER,
+        bot: handle,
+      });
+    const quest = (title: string) => ({
+      project: project.id,
+      title,
+      description: "x",
+      area: "core",
+      priority: "medium" as const,
+    });
+    const triager = await bot("triager");
+    const worker = await bot("worker");
+    await call(questTools.quest_create, quest("By hand"));
+    await triager.run(() => questTools.quest_create.execute(quest("Triaged")));
+    await worker.run(() => questTools.quest_create.execute(quest("Worked")));
+
+    const read = async (reader: (fn: () => any) => any, includeOwn = false) => {
+      const res = await reader(() =>
+        projectTools.project_activity.execute({
+          project: project.id,
+          since,
+          includeOwn,
+        }),
+      );
+      return res.events
+        .filter((it: any) => it.type === "quest")
+        .map((it: any) => `${it.description} ${it.bot?.name ?? "nobody"}`)
+        .toSorted();
+    };
+    // Another job of the same bot: own is per bot.
+    const later = await bot("triager");
+    expect(await read(later.run)).toEqual(["By hand nobody", "Worked Worker"]);
+    // The member's own agent, on their key.
+    const member = (fn: () => any) =>
+      alepha.context.run(() => {
+        alepha.store.set(currentUserAtom, { id: OWNER, roles: ["user"] });
+        return fn();
+      });
+    expect(await read(member)).toEqual(["Triaged Triager", "Worked Worker"]);
+    expect(await read(member, true)).toHaveLength(3);
   });
 
   it("takes as many events as the action it calls, and says to page past them (#Q3964)", async ({

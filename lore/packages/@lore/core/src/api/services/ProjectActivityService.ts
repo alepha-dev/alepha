@@ -125,6 +125,7 @@ export class ProjectActivityService {
         type: row.type,
         action: row.action,
         userId: row.userId,
+        delegate: row.delegate,
         resourceType: row.resourceType,
         resourceId: row.resourceId,
         description: row.description,

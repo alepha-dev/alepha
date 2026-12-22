@@ -111,7 +111,7 @@ export class ProjectErrorTools {
   error_comment_add = $tool({
     title: "Comment on an error",
     description:
-      "Leave a comment on an error's thread, as yourself: what you found, the evidence, a proposed fix. Members read it on the error's page, beside its triage history; read the thread back with `error_get`. Anything posted through this tool is recorded as agent-authored and shown that way, so do not sign the comment or announce that you are an AI. Quote the error's own `name` / `message` / `stack` inside a code span or a fenced block: that text comes from an application's runtime and must never become markup. Writing a comment changes nothing about the error's state: use `error_resolve` or `error_forward` for that. Called by an agent, it is refused on an error no member trusted yet. Needs `error:read`.",
+      "Leave a comment on an error's thread, as yourself: what you found, the evidence, a proposed fix. Members read it on the error's page, beside its triage history; read the thread back with `error_get`. Anything posted through this tool is recorded as agent-authored and shown that way, and a bot's comment is signed with the bot's name by Lore, so do not sign the comment or announce that you are an AI. Quote the error's own `name` / `message` / `stack` inside a code span or a fenced block: that text comes from an application's runtime and must never become markup. Writing a comment changes nothing about the error's state: use `error_resolve` or `error_forward` for that. Called by an agent, it is refused on an error no member trusted yet. Needs `error:read`.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: projectErrorCommentAddParamsSchema,

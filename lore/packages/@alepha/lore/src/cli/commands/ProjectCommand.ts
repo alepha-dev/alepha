@@ -667,8 +667,9 @@ export class ProjectCommand {
         const times =
           (event.eventCount ?? 1) > 1 ? ` x${event.eventCount}` : "";
         const title = event.description ? ` (${event.description})` : "";
+        const by = this.render.author({ name: event.actor, bot: event.bot });
         print(
-          `${event.createdAt}  ${event.action}${times} ${event.type} ${event.resourceId ?? ""}${title}`,
+          `${event.createdAt}  ${event.action}${times} ${event.type} ${event.resourceId ?? ""}${title}${by ? `  by ${by}` : ""}`,
         );
       }
       print(`Next: --since ${events.at(-1)?.createdAt}`);

@@ -3,6 +3,7 @@ import {
   DIAGRAM_CAPABILITY,
   diagramWarningsShape,
   entityRefSchema,
+  writtenByBotSchema,
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
@@ -31,6 +32,7 @@ export const questCommentSchema = z.object({
       "Which agent wrote it, when the writer named itself via `quest_comment_add`'s `as`. Self-reported, so it identifies rather than authenticates.",
     )
     .optional(),
+  bot: writtenByBotSchema.optional(),
   body: z.string(),
   createdAt: z.datetime(),
   editedAt: z.datetime().optional(),
@@ -148,7 +150,7 @@ export const questCommentAddParamsSchema = entityRefSchema.extend({
     .min(1)
     .max(60)
     .describe(
-      "Your own name as a client, e.g. `claude-code`. Optional, and only ever used to label the comment more precisely: it is marked as agent-authored whether or not you pass this, so there is never a need to sign the body.",
+      "Your own name as a client, e.g. `claude-code`. Optional, and only ever used to label the comment more precisely: it is marked as agent-authored whether or not you pass this, so there is never a need to sign the body. A bot's comment carries its signature (`bot`) whatever is passed here.",
     )
     .optional(),
 });

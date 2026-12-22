@@ -261,8 +261,8 @@ export class ErrorCommand {
             lines: thread.entries.length
               ? thread.entries.map((entry) =>
                   entry.type === "comment"
-                    ? `${entry.at}  ${entry.userName ?? "(deleted account)"}${entry.source ? `  (agent${entry.source.client ? `: ${entry.source.client}` : ""})` : ""}\n${entry.body ?? ""}`
-                    : `${entry.at}  ${entry.kind}${entry.userName ? `  by ${entry.userName}` : "  by Lore"}${entry.quest?.shortId ? `  Q${entry.quest.shortId}` : ""}`,
+                    ? `${entry.at}  ${this.render.author({ ...entry, name: entry.userName ?? "(deleted account)" })}\n${entry.body ?? ""}`
+                    : `${entry.at}  ${entry.kind}  by ${this.render.author({ bot: entry.bot, name: entry.userName }) || "Lore"}${entry.quest?.shortId ? `  Q${entry.quest.shortId}` : ""}`,
                 )
               : ["Nothing yet."],
           },

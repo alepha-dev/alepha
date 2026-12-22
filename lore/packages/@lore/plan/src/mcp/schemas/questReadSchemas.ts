@@ -3,6 +3,7 @@ import {
   epicStatusSchema,
   prioritySchema,
   projectParamsSchema,
+  writtenByBotSchema,
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
@@ -187,6 +188,11 @@ export const questListResultSchema = z.object({
           "The agent CLI the job in `agentJobId` runs (`claude`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
         )
         .optional(),
+      agentBot: writtenByBotSchema
+        .describe(
+          "The bot the job in `agentJobId` is a session of, beside the CLI it runs in `agentName`.",
+        )
+        .optional(),
       completedAt: z.datetime().optional(),
       shelvedAt: z.datetime().optional(),
       heldAt: z
@@ -250,6 +256,11 @@ export const questGetResultSchema = z.object({
     .string()
     .describe(
       "The agent CLI the job in `agentJobId` runs (`claude`, #Q4353), drawn as its icon over the assignee's avatar in Lore. Present only beside `agentJobId`, and absent there when the job named no agent and its host chose its only one.",
+    )
+    .optional(),
+  agentBot: writtenByBotSchema
+    .describe(
+      "The bot the job in `agentJobId` is a session of, beside the CLI it runs in `agentName`.",
     )
     .optional(),
   branch: z

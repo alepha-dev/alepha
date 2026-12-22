@@ -1,4 +1,4 @@
-import { projectParamsSchema } from "@lore/core/schemas";
+import { projectParamsSchema, writtenByBotSchema } from "@lore/core/schemas";
 import { z } from "alepha";
 
 import { personaInputSchema } from "../../api/schemas/personaInputSchema.ts";
@@ -117,6 +117,8 @@ export const personaGetResultSchema = personaResourceSchema.extend({
     z.object({
       id: z.integer(),
       authorId: z.string().optional(),
+      author: z.string().optional(),
+      bot: writtenByBotSchema.optional(),
       body: z.string(),
       createdAt: z.datetime(),
     }),

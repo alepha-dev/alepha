@@ -242,7 +242,11 @@ export class QuestCommand {
             // The agent job working it (#Q4350).
             ...(quest.agentJobId
               ? [
-                  [quest.agentName, `job ${quest.agentJobId.slice(0, 8)}`]
+                  [
+                    quest.agentBot?.name,
+                    quest.agentName,
+                    `job ${quest.agentJobId.slice(0, 8)}`,
+                  ]
                     .filter(Boolean)
                     .join(" "),
                 ]
@@ -322,6 +326,15 @@ export class QuestCommand {
         return;
       }
 
+      // Who a comment is by, when there is one to name.
+      const members = comments.length
+        ? await this.projectApi.getProjectUsers({ params: { id: projectId } })
+        : [];
+      const nameOf = (id: string | undefined) => {
+        const member = members.find((it) => it.id === id);
+        return member ? this.render.memberName(member) : undefined;
+      };
+
       const { objectivesProgress } = quest.metadata;
       this.render.entity(print, {
         fields: [
@@ -336,6 +349,7 @@ export class QuestCommand {
           ["Accepted", quest.acceptedAt],
           ["Agent job", quest.agentJobId],
           ["Agent", quest.agentJobId ? quest.agentName : undefined],
+          ["Bot", quest.agentJobId ? quest.agentBot?.name : undefined],
           ["Completed", quest.completedAt],
           [
             "Objectives",
@@ -408,7 +422,15 @@ export class QuestCommand {
                   title: "Discussion",
                   lines: comments.flatMap((comment, index) => [
                     ...(index > 0 ? [""] : []),
-                    `${comment.createdAt}${comment.source ? `  (agent${comment.source.client ? `: ${comment.source.client}` : ""})` : ""}`,
+                    [
+                      comment.createdAt,
+                      this.render.author({
+                        ...comment,
+                        name: nameOf(comment.authorId),
+                      }),
+                    ]
+                      .filter(Boolean)
+                      .join("  "),
                     comment.body,
                   ]),
                 },

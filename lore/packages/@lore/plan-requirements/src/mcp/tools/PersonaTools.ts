@@ -93,6 +93,8 @@ export class PersonaTools {
         comments: comments.map((it) => ({
           id: it.id,
           authorId: it.authorId,
+          author: it.authorName,
+          bot: it.bot,
           body: it.body,
           createdAt: it.createdAt,
         })),
@@ -185,7 +187,7 @@ export class PersonaTools {
 
   persona_comment_add = $tool({
     description:
-      "Comment on a persona, as yourself; recorded as agent-authored. ⚠️ `@name` reaches a project member's inbox and e-mail.",
+      "Comment on a persona, as yourself; recorded as agent-authored, and a bot's is signed with the bot's name by Lore, so do not sign it. ⚠️ `@name` reaches a project member's inbox and e-mail.",
     title: "Comment on persona",
     schema: {
       params: personaCommentAddParamsSchema,

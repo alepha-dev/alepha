@@ -194,6 +194,32 @@ warm session without losing history.
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits bots and shows why they cannot answer yet.
 
+## What a bot signs
+
+A bot works with the rights of one member: whoever mentioned it, or started
+the run. What it writes is still that member's in every rule of the project,
+and Lore signs it with the bot's name, so you can tell the two apart.
+
+- **On the page.** A comment, a quest it created, worked or completed, an
+  entry of a quest's history, a revision of a folio, a review of an epic and
+  its recorded answers, and a row of the Activity page show the bot's sprite
+  and name. Click it to read which member it worked for and to open the session
+  it worked in, when you may read that session.
+- **On the Activity page**, the **Who** filter lists the members, then the
+  bots. Picking a member shows only what they did themselves.
+- **In a notification**, a message about what a bot did ends with its name:
+  "By Triager." A bot's webhook event carries a `bot` field.
+- **An answer you dictate is the bot's.** Tell `@lore` "answer 3: B" and the
+  epic's review reads "Lore", for you. The one you type on the Review tab is
+  yours.
+
+The signature comes from the bot's own session, never from what it says: a
+bot cannot sign as another, and nobody can sign as a bot. A bot's
+comment that a member edits loses its signature and shows the member's name. What was written before Lore signed
+anything keeps the member's name, and so does what your own agent does with
+your API key: it shows as an agent, not as a bot. What Lore writes by itself
+carries no signature.
+
 ## Its memory
 
 Each project bot remembers between conversations. Its memory is a folio named
@@ -271,4 +297,6 @@ Over MCP, `bot_list`, `bot_get`, `bot_create`, `bot_update`, `bot_delete`
 and `bot_reset` do the same. `sprite` picks a bot's sprite; `host`,
 `agent_account`, `model`, `source` and `tools` configure where the bot runs and which tools it uses. A message
 sent with `chat_message_send` that mentions a bot starts it, as from the
-page. See [MCP tools](/lore/docs/reference-mcp-tools).
+page. A discussion, `project_activity` and `folio_history` name the bot behind
+a write in `bot`, beside the member; `lore quest get` and the other commands
+print it as `Triager (bot, for Ada Admin)`. See [MCP tools](/lore/docs/reference-mcp-tools).

@@ -179,7 +179,7 @@ export class FeedbackCommand {
                 {
                   title: "Discussion",
                   lines: comments.flatMap((comment) => [
-                    `${comment.authorName ?? "someone"}, ${comment.createdAt}:`,
+                    `${this.render.author({ ...comment, name: comment.authorName ?? "someone" })}, ${comment.createdAt}:`,
                     ...(comment.body ? [comment.body] : []),
                     // Read like the item's own: `attachment get --attachment <id>`.
                     ...(comment.attachmentUrls ?? []).map(

@@ -432,9 +432,12 @@ export class UseCaseController {
       params: z.object({ projectId: z.integer(), number: z.integer() }),
       response: z.array(requirementsCommentResourceSchema),
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, user }) => {
       const row = await this.byNumber(params.projectId, params.number);
-      return await this.comments.list("usecase", row.id);
+      return await this.comments.list(
+        { projectId: row.projectId, kind: "usecase", id: row.id },
+        user,
+      );
     },
   });
 

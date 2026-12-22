@@ -384,9 +384,12 @@ export class PersonaController {
       params: z.object({ projectId: z.integer(), number: z.integer() }),
       response: z.array(requirementsCommentResourceSchema),
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, user }) => {
       const persona = await this.byNumber(params.projectId, params.number);
-      return await this.comments.list("persona", persona.id);
+      return await this.comments.list(
+        { projectId: persona.projectId, kind: "persona", id: persona.id },
+        user,
+      );
     },
   });
 

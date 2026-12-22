@@ -156,6 +156,35 @@ describe("Lore MCP: agent-authored comments", () => {
         body: { reason: "One more." },
       });
     });
+    const read = await asUser(OWNER, () =>
+      questTools.quest_get.execute({ id: quest.id }),
+    );
+    expect(read.discussion[0]).toMatchObject({
+      author: "owner",
+      authorKind: "agent",
+      client: "claude-code",
+      bot: { handle: "worker" },
+    });
+    // The bot by name, never its job.
+    expect(read.discussion[0]!.bot).not.toHaveProperty("jobId");
+    // While its job works a quest, the quest names the bot.
+    const taken = await worker.run(() =>
+      questTools.quest_create.execute({
+        project: project.id,
+        title: "Taken",
+        description: "x",
+        area: "core",
+        priority: "medium",
+        accept: true,
+      }),
+    );
+    expect(
+      await asUser(OWNER, () => questTools.quest_get.execute({ id: taken.id })),
+    ).toMatchObject({
+      agentJobId: worker.jobId,
+      agentBot: { handle: "worker" },
+    });
+
     const forged = { handle: "lore", jobId: crypto.randomUUID() };
     await asUser(OWNER, () =>
       commentApi.createQuestComment({

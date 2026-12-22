@@ -134,6 +134,16 @@ describe("lore error get, comment add and list", () => {
               body: "Likely the cart reducer.",
               source: { kind: "mcp", client: "claude" },
             },
+            {
+              type: "comment",
+              id: 12,
+              at: "2026-11-12T10:00:00.000Z",
+              userId: "u1",
+              userName: "Ada",
+              body: "Reproduced.",
+              source: { kind: "mcp" },
+              bot: { handle: "triager", name: "Triager", sprite: "triager" },
+            },
           ],
         })),
         createProjectErrorComment: record(
@@ -181,6 +191,7 @@ describe("lore error get, comment add and list", () => {
     expect(out).toContain("run_resolved  by Lore");
     expect(out).toContain("Ada  (agent: claude)");
     expect(out).toContain("Likely the cart reducer.");
+    expect(out).toContain("Triager (bot, for Ada)");
 
     sent.length = 0;
     await run(errors.get, "42");
@@ -199,7 +210,7 @@ describe("lore error get, comment add and list", () => {
     };
     expect(json.error.id).toBe(42);
     expect(json.trend.total).toBe(7);
-    expect(json.thread).toHaveLength(3);
+    expect(json.thread).toHaveLength(4);
   });
 
   it("comments as the account's owner, and as an agent only with --as", async ({

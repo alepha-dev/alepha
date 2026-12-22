@@ -77,6 +77,7 @@ export class FeedbackTools {
         id: comment.id,
         author: comment.authorName,
         authorKind: comment.source ? ("agent" as const) : ("human" as const),
+        bot: comment.bot,
         body: comment.body,
         attachments: (comment.attachmentUrls ?? []).map((a) => ({
           id: a.id,
@@ -305,7 +306,7 @@ export class FeedbackTools {
   feedback_comment_add = $tool({
     description:
       'Leave a comment on a feedback item. This is where a triage question to the reporter goes, and where a finding like "reproduced on Safari only, not on Chrome" lives before there is a quest to put it on. The reporter can read and answer it even though they are usually not a project member. ' +
-      "The reporter reads it in their account's Feedback section (Lore sends them no message), and an `@handle` naming a project member reaches them as their mention subscription says, the owner of the API key you are working as included. Read it back with `feedback_get`. Comments posted here are marked as agent-authored, so do not sign them.",
+      "The reporter reads it in their account's Feedback section (Lore sends them no message), and an `@handle` naming a project member reaches them as their mention subscription says, the owner of the API key you are working as included. Read it back with `feedback_get`. Comments posted here are marked as agent-authored, and a bot's is signed with the bot's name by Lore, so do not sign them.",
     title: "Comment on feedback",
     annotations: { readOnlyHint: false, idempotentHint: false },
     schema: {
@@ -329,6 +330,7 @@ export class FeedbackTools {
       return {
         id: comment.id,
         authorKind: "agent" as const,
+        bot: comment.bot,
         body: comment.body,
         // `feedback_comment_add` posts no files, so there are none to list.
         attachments: [],
