@@ -238,10 +238,12 @@ jobs:
       # The restore point (#Q5325): when the commit carries a Postgres
       # migration that lore.alepha.app does not run yet, the stack's `db` is
       # dumped to the machine's backup target before the deploy migrates it.
-      # Only then: Bay keeps the newest 14 dumps per service, and a dump on
-      # every push would push the daily ones (a timer on the machine, 03:30
-      # UTC) out within a day. An unreadable /version dumps too. Restore with
-      # `sudo bay stacks restore lore/next db` on the machine.
+      # Bay already dumps `db` every hour on its own and keeps 24 hourly, 14
+      # daily, 8 weekly and 12 monthly dumps. This one is tagged `pre-deploy`,
+      # which has 5 slots of its own: a dump on every push would fill them and
+      # push out the restore points of older migrations. An unreadable
+      # /version dumps too. Restore with `sudo bay stacks restore lore/next db`
+      # on the machine.
       # The host key is pinned here, not learned on first contact: it is
       # public, and a changed one must fail the deploy rather than be trusted.
       - name: Deploy
@@ -254,7 +256,7 @@ jobs:
           deployed=$(curl -fsS https://lore.alepha.app/version | jq -r '.commit // empty' || true)
           if [ -z "$deployed" ] || ! git cat-file -e "$deployed^{commit}" 2>/dev/null \
             || ! git diff --quiet "$deployed" HEAD -- migrations/postgres; then
-            ssh ubuntu@51.255.160.17 sudo bay stacks backup lore/next db
+            ssh ubuntu@51.255.160.17 sudo bay stacks backup lore/next db --tag pre-deploy
           fi
           printf 'SIGIL_CONFIG=%s\n' "$SIGIL_CONFIG" | ssh ubuntu@51.255.160.17 \
             "remote_secrets=\$(mktemp); trap 'rm -f \"\$remote_secrets\"' EXIT; cat > \"\$remote_secrets\"; chmod 600 \"\$remote_secrets\"; sudo bay apps deploy --image 'ghcr.io/alepha-dev/lore@${IMAGE_DIGEST}' --name lore.web --env next --port 3000 --health /health --volume /data --secrets-file \"\$remote_secrets\""
