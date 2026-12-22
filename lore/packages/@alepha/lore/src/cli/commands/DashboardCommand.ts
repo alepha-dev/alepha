@@ -77,8 +77,11 @@ export class DashboardCommand {
       .optional(),
     filters: z
       .text({
+        // A Bot card is up to `CardFormat.MAX_CARD_BYTES` (16 KiB) of JSON.
+        size: "rich",
+        atFile: true,
         description:
-          "The metric's filters as a JSON object; lore dashboard metrics gives their schema.",
+          "The metric's filters as a JSON object; lore dashboard metrics gives their schema. @file reads a file, @- reads stdin.",
       })
       .optional(),
     size: z.text({ description: "Columns wide, 1 to 6." }).optional(),

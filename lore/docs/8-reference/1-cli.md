@@ -185,15 +185,15 @@ needs membership; changing a dashboard needs `project:update`, as on the page.
 Every command takes `--dashboard <id>`, as `lore dashboard list` prints it;
 none means the project's first.
 
-| Command                        | What it does                                                                                      | Flags                                                                                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lore dashboard list`          | The project's dashboards, in order.                                                               |                                                                                                                                                                          |
-| `lore dashboard metrics`       | The metrics a card can show, the scopes each accepts, its default filters and what it needs.      |                                                                                                                                                                          |
-| `lore dashboard cards`         | A dashboard's stored cards, in grid order. Empty while the first one shows the default dashboard. | `--dashboard`                                                                                                                                                            |
-| `lore dashboard add <metric>`  | Add a card at the end of a dashboard, on the project unless a scope flag narrows it.              | `--app` (names or sigil ids, comma-separated), `--epic`, `--release`, `--viewer`, `--filters` (JSON), `--size` (1 to 6), `--height` (1 or 2), `--section`, `--dashboard` |
-| `lore dashboard update <card>` | Change a card; what is not given is left alone.                                                   | `--metric`, and the flags of `add` but `--dashboard`                                                                                                                     |
-| `lore dashboard remove <card>` | Remove a card.                                                                                    |                                                                                                                                                                          |
-| `lore dashboard reorder <ids>` | Put a dashboard's cards in a new order: every card id, comma-separated.                           | `--dashboard`                                                                                                                                                            |
+| Command                        | What it does                                                                                      | Flags                                                                                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lore dashboard list`          | The project's dashboards, in order.                                                               |                                                                                                                                                                                      |
+| `lore dashboard metrics`       | The metrics a card can show, the scopes each accepts, its default filters and what it needs.      |                                                                                                                                                                                      |
+| `lore dashboard cards`         | A dashboard's stored cards, in grid order. Empty while the first one shows the default dashboard. | `--dashboard`                                                                                                                                                                        |
+| `lore dashboard add <metric>`  | Add a card at the end of a dashboard, on the project unless a scope flag narrows it.              | `--app` (names or sigil ids, comma-separated), `--epic`, `--release`, `--viewer`, `--filters` (JSON, or `@file`), `--size` (1 to 6), `--height` (1 or 2), `--section`, `--dashboard` |
+| `lore dashboard update <card>` | Change a card; what is not given is left alone.                                                   | `--metric`, and the flags of `add` but `--dashboard`                                                                                                                                 |
+| `lore dashboard remove <card>` | Remove a card.                                                                                    |                                                                                                                                                                                      |
+| `lore dashboard reorder <ids>` | Put a dashboard's cards in a new order: every card id, comma-separated.                           | `--dashboard`                                                                                                                                                                        |
 
 For example, a unique-visitors card for one app:
 `lore dashboard add uniqueVisitors --app docs`.
@@ -203,6 +203,7 @@ content is its filters:
 `lore dashboard add card --filters '{"card":{"v":1,"title":"CI","blocks":[{"type":"text","text":"All green."}]}}'`.
 `add` prints its id, and
 `lore dashboard update <card> --filters '...'` with the whole card refreshes it.
+A longer card reads better from a file: `--filters @card.json`, or `@-` for stdin.
 The first card added to a dashboard that still shows the default one keeps the
 cards on screen: they are stored with it.
 

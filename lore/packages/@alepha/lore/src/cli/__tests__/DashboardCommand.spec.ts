@@ -1,3 +1,4 @@
+import { CardFormat } from "@lore/core/schemas";
 import { Alepha } from "alepha";
 import {
   CliProvider,
@@ -104,7 +105,7 @@ describe("lore dashboard", () => {
     const run = async (command: any, argv: string) => {
       await alepha.inject(CliProvider).run(command, { argv });
     };
-    return { run, printed, sent, dashboard };
+    return { alepha, run, printed, sent, dashboard };
   };
 
   it("lists the dashboards, the metrics and a dashboard's cards", async ({
@@ -169,6 +170,41 @@ describe("lore dashboard", () => {
       ],
     ]);
     expect(printed.join("\n")).toContain('"Weekly"');
+  });
+
+  it("adds and updates a card at the format's size limit, inline or from a file (#Q6106)", async ({
+    expect,
+  }) => {
+    const filters = {
+      card: {
+        v: 1,
+        title: "Weekly",
+        blocks: [{ type: "text", text: "" }],
+      },
+    };
+    filters.card.blocks[0].text = "x".repeat(
+      CardFormat.MAX_CARD_BYTES - JSON.stringify(filters.card).length,
+    );
+    const json = JSON.stringify(filters);
+    const { alepha, run, sent, dashboard } = create();
+    // As a person writes it: indented, so longer than the card it holds.
+    await alepha
+      .inject(FileSystemProvider)
+      .writeFile("/cards/weekly.json", JSON.stringify(filters, null, 2));
+
+    await run(dashboard.add, `card --filters ${json}`);
+    await run(dashboard.update, `3 --filters ${json}`);
+    await run(dashboard.add, "card --filters @/cards/weekly.json");
+    await run(dashboard.update, "3 --filters @/cards/weekly.json");
+
+    expect(
+      sent.map(([name, request]) => [name, (request as any).body.filters]),
+    ).toEqual([
+      ["addProjectDashboardCard", filters],
+      ["updateProjectDashboardCard", filters],
+      ["addProjectDashboardCard", filters],
+      ["updateProjectDashboardCard", filters],
+    ]);
   });
 
   it("adds a card scoped to an app by its name, and one on the project by default", async ({
