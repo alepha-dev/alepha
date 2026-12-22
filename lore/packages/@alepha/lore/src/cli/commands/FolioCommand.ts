@@ -676,6 +676,7 @@ export class FolioCommand {
     flags: z.object({
       where: z
         .text({
+          size: "rich",
           atFile: true,
           description:
             'Conditions, a JSON array: [{"column":"Due","from":"2026-11-01","to":"2026-11-30"}]; also equals, contains, isEmpty. A date range sorted by that column is the agenda.',
@@ -781,6 +782,7 @@ export class FolioCommand {
     flags: z.object({
       row: z.integer().min(1).describe("The row's number."),
       cells: z.text({
+        size: "rich",
         atFile: true,
         description:
           'The cells to write, by column name, as JSON: {"Status":"Done"}; null empties one.',

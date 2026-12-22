@@ -96,6 +96,24 @@ describe("lore registry", () => {
     expect(printed.join("\n")).not.toContain("glpat");
   });
 
+  it("stores a token over 255 characters read from a file (#Q6123)", async ({
+    expect,
+  }) => {
+    const token = "t".repeat(1200);
+    const { alepha, run, printed, sent } = create();
+    await alepha
+      .inject(FileSystemProvider)
+      .writeFile("/secrets/token", `${token}\n`);
+    await run("add", "registry.acme.io -u ci --password @/secrets/token");
+    expect(sent).toEqual([
+      {
+        params: { projectId: 7 },
+        body: { host: "registry.acme.io", username: "ci", secret: token },
+      },
+    ]);
+    expect(printed.join("\n")).not.toContain("ttt");
+  });
+
   it("refuses an empty token rather than storing one", async ({ expect }) => {
     const { run, sent } = create("");
     await expect(

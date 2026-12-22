@@ -123,18 +123,21 @@ export class GitHubCommand {
     flags: z.object({
       privateKey: z
         .text({
+          size: "rich",
           atFile: true,
           description: "The new private key, as @key.pem",
         })
         .optional(),
       webhookSecret: z
         .text({
+          size: "rich",
           atFile: true,
           description: "The new webhook secret, as @file or @- for stdin",
         })
         .optional(),
       clientSecret: z
         .text({
+          size: "rich",
           atFile: true,
           description: "The new client secret, as @file or @- for stdin",
         })

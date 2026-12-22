@@ -47,6 +47,7 @@ export class RegistryCommand {
         .optional(),
       password: z
         .text({
+          size: "rich",
           atFile: true,
           description:
             "The token, as @file or @- for stdin; never typed inline",
