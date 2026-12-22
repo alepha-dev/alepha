@@ -235,13 +235,34 @@ test.describe("Link prefetching", () => {
     });
     const { slug } = await setup(page, "PrefetchSave");
 
+    const traffic = scriptTraffic(page);
     await page.goto(`/${slug}/activity`);
     await page.waitForLoadState("networkidle");
+    await traffic.settled();
 
-    const seen = scripts(page);
-    await page.locator(`a[href="/${slug}/quests"]`).first().hover();
+    const link = page.locator(`a[href="/${slug}/quests"]`).first();
+    await link.hover();
     await page.waitForTimeout(500);
+    await traffic.settled();
 
-    expect(seen).toEqual([]);
+    // Not "no script since the hover": on a slow machine the page starts its
+    // own lazy chunks after it went network-idle, hovered or not (#Q6120).
+    // What the hover must not have fetched is the link's code, and a chunk is
+    // fetched once: the same hover without `saveData` still has it to fetch.
+    await page.evaluate(() => {
+      (
+        navigator as unknown as { connection: { saveData: boolean } }
+      ).connection.saveData = false;
+    });
+    let fetched = false;
+    page.on("response", async (response) => {
+      if (response.request().resourceType() !== "script") return;
+      // Only the Quests page draws the table: this is its own code.
+      const code = await response.text().catch(() => "");
+      fetched ||= code.includes("quests-table");
+    });
+    await page.mouse.move(0, 0);
+    await link.hover();
+    await expect.poll(() => fetched).toBe(true);
   });
 });
