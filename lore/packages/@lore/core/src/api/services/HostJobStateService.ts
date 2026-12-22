@@ -1,4 +1,4 @@
-import { $inject, z } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -44,6 +44,15 @@ export interface MachineRunners {
 }
 
 /**
+ * What the `job.changed` frames of one unit of work share (#Q5937): who may
+ * see each project's jobs, and the project each machine is home to.
+ */
+export interface HostJobAnnounceReads {
+  holders: Map<number, Promise<string[]>>;
+  homes: Map<string, Promise<number | undefined>>;
+}
+
+/**
  * Leaf state, query, transition, and projection service for host jobs
  * (#Q5470): owns conditional status transitions, member-feed announcements,
  * job queries, chain checks, step snapshots, usual duration calculation,
@@ -85,6 +94,9 @@ export class HostJobStateService {
    */
   public static readonly USUAL_MIN_RUNS = 5;
 
+  protected static readonly ANNOUNCE_KEY = "lore.hostJobs.announce";
+
+  protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly jobs = $repository(hostJobs);
   protected readonly machines = $repository(machines);
@@ -364,7 +376,8 @@ export class HostJobStateService {
 
   /**
    * The `job.changed` frame (#Q4760), on the member feed of everyone who
-   * lists the job.
+   * lists the job. One unit of work can move many jobs: who may hear of them
+   * is read once in it (#Q5937).
    */
   public announce(
     job: Pick<
@@ -380,21 +393,15 @@ export class HostJobStateService {
     >,
     status: HostJob["status"],
   ): void {
+    const reads = this.announceReads();
     this.background.defer(async () => {
       try {
-        const machine = job.machineId
-          ? await this.machines.findOne({
-              where: { id: { eq: job.machineId } },
-            })
+        const recipients = new Set(await this.holdersIn(reads, job.projectId));
+        const home = job.machineId
+          ? await this.homeOf(reads, job.machineId)
           : undefined;
-        const recipients = new Set(
-          await this.audience.holders(job.projectId, "machine:read"),
-        );
-        if (machine && machine.projectId !== job.projectId) {
-          for (const id of await this.audience.holders(
-            machine.projectId,
-            "machine:read",
-          )) {
+        if (home !== undefined && home !== job.projectId) {
+          for (const id of await this.holdersIn(reads, home)) {
             recipients.add(id);
           }
         }
@@ -419,6 +426,61 @@ export class HostJobStateService {
         });
       }
     });
+  }
+
+  /**
+   * What the announcements of the current unit of work share: a request, a
+   * machine's message or a job run, each with a context of its own. Gone with
+   * it, so a member who loses `machine:read` hears of nothing after it.
+   * Outside a context, nothing is shared.
+   */
+  protected announceReads(): HostJobAnnounceReads {
+    const held = this.alepha.context.get<HostJobAnnounceReads>(
+      HostJobStateService.ANNOUNCE_KEY,
+    );
+    if (held) return held;
+    const reads: HostJobAnnounceReads = {
+      holders: new Map(),
+      homes: new Map(),
+    };
+    this.alepha.context.set(HostJobStateService.ANNOUNCE_KEY, reads);
+    return reads;
+  }
+
+  /**
+   * The members who may see a project's jobs. The promise is kept, not its
+   * result: the announcements run side by side.
+   */
+  protected holdersIn(
+    reads: HostJobAnnounceReads,
+    projectId: number,
+  ): Promise<string[]> {
+    let read = reads.holders.get(projectId);
+    if (!read) {
+      read = this.audience.holders(projectId, "machine:read");
+      reads.holders.set(projectId, read);
+      // A read that failed is not the next frame's answer.
+      read.catch(() => reads.holders.delete(projectId));
+    }
+    return read;
+  }
+
+  /**
+   * The project a machine is home to, undefined for a machine deleted since.
+   */
+  protected homeOf(
+    reads: HostJobAnnounceReads,
+    machineId: string,
+  ): Promise<number | undefined> {
+    let read = reads.homes.get(machineId);
+    if (!read) {
+      read = this.machines
+        .findOne({ where: { id: { eq: machineId } } })
+        .then((machine) => machine?.projectId);
+      reads.homes.set(machineId, read);
+      read.catch(() => reads.homes.delete(machineId));
+    }
+    return read;
   }
 
   /**

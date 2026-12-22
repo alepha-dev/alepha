@@ -13,6 +13,7 @@ import {
   MachineCommandTransport,
   MemberFeed,
   ProjectMachineController,
+  ProjectSecurityService,
 } from "@lore/core/api";
 import {
   hostJobLogs,
@@ -21,10 +22,15 @@ import {
   type Machine,
   machineCommands,
   machineInventories,
+  machineProjects,
   machines,
   projectRepositories,
   projects,
 } from "@lore/core/schemas";
+import {
+  createTestMemberByProjectId,
+  createTestProject,
+} from "@lore/core/testing";
 // Its own subpath: `./testing` is loaded by browser specs, and this one
 // boots the machine services (#E166).
 import {
@@ -162,6 +168,7 @@ class Repos {
   commands = $repository(machineCommands);
   keys = $repository(jobKeys);
   inventories = $repository(machineInventories);
+  loans = $repository(machineProjects);
   machines = $repository(machines);
   projectRepositories = $repository(projectRepositories);
   projects = $repository(projects);
@@ -2468,6 +2475,95 @@ describe("HostJobService", () => {
     await ack(w, { id: command.id, status: "done" });
     await background.flush();
     expect(statuses().at(-1)).toBe("succeeded");
+  });
+
+  it("reads who hears of the jobs once for a message that moves many, on a lent machine too (#Q5937)", async ({
+    expect,
+  }) => {
+    const background = w.alepha.inject(BackgroundTaskProvider);
+    const rules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    const feed = w.alepha.inject(RecordingMemberFeed);
+    // The machine is `w.projectId`'s, lent to the project the jobs are of.
+    const borrower = await createTestProject(w.alepha);
+    await w.repos.loans.create({
+      machineId: w.machineId,
+      projectId: borrower.id,
+    });
+    const outsider = await w.alepha.inject(DeployTestEntities).users.create({});
+    await createTestMemberByProjectId(w.alepha, borrower.id, outsider.id, {
+      rank: "nobody",
+    });
+    const parent = await w.service.start({
+      projectId: borrower.id,
+      machineId: w.machineId,
+      kind: "agent",
+      input,
+      startedBy: borrower.createdBy,
+    });
+    const command = await commandOf(w, parent.id);
+    const children: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const child = await w.repos.jobs.create({
+        projectId: borrower.id,
+        machineId: w.machineId,
+        kind: "ci",
+        status: "queued",
+        parentJobId: parent.id,
+        input: { timeoutSeconds: 120 },
+        queuedAt: w.alepha.inject(DateTimeProvider).nowISOString(),
+      });
+      children.push(child.id);
+    }
+    await background.flush();
+    feed.frames.length = 0;
+    violations.clear();
+    rules.options.coldStart = false;
+
+    // The parent's end cancels its children, all in the machine's one message.
+    await w.alepha.context.run(() =>
+      rules.runUnit({ kind: "message", route: "/ws/machines" }, async () => {
+        await ack(w, { id: command.id, status: "done" });
+        await background.flush();
+      }),
+    );
+
+    // The members are read once per project, whatever the jobs. What each
+    // job's own end reads and writes (its row, its log, its key) still
+    // repeats, one job at a time.
+    const repeated = violations
+      .of("db.repeated-query")
+      .map((it) => String(it.context.table));
+    expect(repeated).toContain("host_jobs");
+    expect(repeated).not.toContain("organization_members");
+
+    const changed = feed.frames.filter((it) => it.frame.kind === "job.changed");
+    expect(changed).toHaveLength(13);
+    expect(new Set(changed.map((it) => it.frame.data.jobId))).toEqual(
+      new Set([parent.id, ...children]),
+    );
+    for (const { userIds, frame } of changed) {
+      expect(frame.data.status).toBe(
+        frame.data.jobId === parent.id ? "succeeded" : "cancelled",
+      );
+      expect(new Set(userIds)).toEqual(
+        new Set([w.ownerId, borrower.createdBy]),
+      );
+    }
+
+    // The next message asks again: a member who left hears of nothing more.
+    await w.alepha
+      .inject(ProjectSecurityService)
+      .members.deleteMany({ userId: { eq: borrower.createdBy } });
+    feed.frames.length = 0;
+    const next = await w.repos.jobs.getOne({
+      where: { id: { eq: parent.id } },
+    });
+    await w.alepha.context.run(async () => {
+      w.alepha.inject(HostJobStateService).announce(next, next.status);
+      await background.flush();
+    });
+    expect(feed.frames.map((it) => it.userIds)).toEqual([[w.ownerId]]);
   });
 
   it("reads a step a session card cut back whole from the job's log (#Q5878)", async ({
