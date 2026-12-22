@@ -1,13 +1,14 @@
 import {
+  type AgentMemoryFolio,
   AgentMemoryFolioPort,
   type AgentMemoryFolioStore,
   ProjectArchiveGuard,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DbVersionMismatchError } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
-import { BadRequestError, ForbiddenError } from "alepha/server";
+import { BadRequestError, ConflictError, ForbiddenError } from "alepha/server";
 
 import { folios } from "../entities/folios.ts";
 import { FolioDirectoryService } from "./FolioDirectoryService.ts";
@@ -34,10 +35,14 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
   public async readText(
     projectId: number,
     folioId: string,
-  ): Promise<{ shortId: number; content: string } | undefined> {
+  ): Promise<AgentMemoryFolio | undefined> {
     const folio = await this.live(projectId, folioId);
     if (!folio || folio.type !== "text" || folio.protected) return undefined;
-    return { shortId: folio.shortId, content: folio.content };
+    return {
+      shortId: folio.shortId,
+      content: folio.content,
+      version: folio.version,
+    };
   }
 
   public async createInDirectory(input: {
@@ -65,8 +70,9 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
     projectId: number;
     folioId: string;
     content: string;
+    expectedVersion?: number;
     user: UserAccountToken;
-  }): Promise<{ id: string; shortId: number }> {
+  }): Promise<{ id: string; shortId: number; version: number }> {
     await this.assertCanWrite(input.projectId, input.user);
     const folio = await this.live(input.projectId, input.folioId);
     if (!folio || folio.type !== "text" || folio.protected) {
@@ -74,12 +80,22 @@ export class RememberAgentMemoryFolios implements AgentMemoryFolioStore {
         "This agent's memory folio is not a plain text folio any more: a member can make it one again, or remove it so a new one is created.",
       );
     }
-    const saved = await this.writeService.update(
-      folio,
-      { content: input.content },
-      input.user,
-    );
-    return { id: saved.id, shortId: saved.shortId };
+    try {
+      const saved = await this.writeService.update(
+        folio,
+        { content: input.content, expectedVersion: input.expectedVersion },
+        input.user,
+      );
+      return { id: saved.id, shortId: saved.shortId, version: saved.version };
+    } catch (error) {
+      // Another write landed between the read above and the save.
+      if (error instanceof DbVersionMismatchError) {
+        throw new ConflictError(
+          "Folio version changed; re-read before writing",
+        );
+      }
+      throw error;
+    }
   }
 
   protected async assertCanWrite(

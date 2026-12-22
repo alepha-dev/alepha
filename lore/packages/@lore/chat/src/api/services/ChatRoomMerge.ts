@@ -8,6 +8,7 @@ import {
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
+import { botMemories } from "../entities/botMemories.ts";
 import { bots } from "../entities/bots.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
@@ -28,7 +29,9 @@ import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
  * answers point at them. Two live agents with one handle is a conflict that
  * refuses the merge: a handle is what people type, and renaming one to
  * `jarvis (2)` would leave a handle no message can mention. A deleted
- * agent has no handle and never collides.
+ * agent has no handle and never collides. A built-in's memory (#Q5993) moves
+ * when the target's bot has none; else the target's stays the bot's, and the
+ * merged-in one is a folio of the project like any other.
  */
 export class ChatRoomMerge {
   protected static readonly moved: ProjectMergeTable[] = [
@@ -42,6 +45,12 @@ export class ChatRoomMerge {
     { kind: "chat session", entity: chatSessions },
     { kind: "chat pending call", entity: chatPendingCalls },
     { kind: "chat session wake", entity: chatSessionWakes },
+    {
+      kind: "bot memory",
+      entity: botMemories,
+      keys: ["handle"],
+      onCollision: "keepTarget",
+    },
   ];
 
   protected readonly agents = $repository(bots);
@@ -61,6 +70,7 @@ export class ChatRoomMerge {
         "chat_sessions",
         "chat_pending_calls",
         "chat_session_wakes",
+        "bot_memories",
       ],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
@@ -74,6 +84,10 @@ export class ChatRoomMerge {
           ChatRoomMerge.moved[3]!,
         );
         const wakes = await this.tables.move(context, ChatRoomMerge.moved[4]!);
+        const memories = await this.tables.move(
+          context,
+          ChatRoomMerge.moved[5]!,
+        );
         const targetGeneral = await this.rooms.findOne({
           where: {
             projectId: { eq: context.targetProjectId },
@@ -99,10 +113,11 @@ export class ChatRoomMerge {
             chat_sessions: sessions.moved,
             chat_pending_calls: pendingCalls.moved,
             chat_session_wakes: wakes.moved,
+            bot_memories: memories.moved,
           },
           renumbered: [],
           joined: [],
-          changed: result.changed,
+          changed: [...result.changed, ...memories.changed],
           conflicts: [
             ...result.conflicts,
             ...(await this.agentConflicts(
@@ -117,6 +132,7 @@ export class ChatRoomMerge {
             ...sessions.statements,
             ...pendingCalls.statements,
             ...wakes.statements,
+            ...memories.statements,
           ],
         };
       },

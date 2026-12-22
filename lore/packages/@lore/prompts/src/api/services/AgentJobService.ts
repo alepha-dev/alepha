@@ -7,6 +7,7 @@ import {
   type AgentHostRef,
   type AgentJobRequest,
   AgentJobs,
+  BuiltinBotRegistry,
   CodeForgeRegistry,
   type AgentRunOption,
   type AgentRunPick,
@@ -90,6 +91,7 @@ export class AgentJobService {
   protected readonly port = $inject(HostJobs);
   protected readonly keys = $inject(JobKeyService);
   protected readonly preamble = $inject(AgentRunPreamble);
+  protected readonly bots = $inject(BuiltinBotRegistry);
   protected readonly projects = $repository(projects);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly accounts = $inject(AgentAccountService);
@@ -224,6 +226,10 @@ export class AgentJobService {
       projectForPreamble?.repositoryProvider === "lore"
         ? await this.verifyCommandOf(request.projectId)
         : undefined;
+    const memory =
+      request.lane === "chat"
+        ? undefined
+        : await this.memoryOf(request, projectForPreamble?.createdBy);
     const prompt =
       request.lane === "chat"
         ? request.prompt
@@ -249,6 +255,7 @@ export class AgentJobService {
                   : {}),
               }),
               verifyCommand,
+              memory,
             ),
           );
     return this.port.start({
@@ -381,6 +388,33 @@ export class AgentJobService {
     }
     if (!hasRepository) return { mode: "none" };
     return { mode: request.defaultSource ?? "read" };
+  }
+
+  /**
+   * What the job's bot remembers (#Q5993), as the member the job runs as: the
+   * owner of its key. A memory that cannot be read never stops a run, and a
+   * later write is refused until the bot has seen it.
+   */
+  protected async memoryOf(
+    request: AgentJobRequest,
+    projectOwner: string | undefined,
+  ): Promise<string | undefined> {
+    const userId = request.startedBy ?? projectOwner;
+    if (!request.bot || !userId) return undefined;
+    try {
+      return await this.bots.memoryOf({
+        projectId: request.projectId,
+        handle: request.bot,
+        userId,
+      });
+    } catch (error) {
+      this.log.warn("A bot's memory could not be read for its job", {
+        projectId: request.projectId,
+        bot: request.bot,
+        error,
+      });
+      return undefined;
+    }
   }
 
   /**

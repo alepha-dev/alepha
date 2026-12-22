@@ -108,6 +108,10 @@ export class AgentRunPreamble {
      * The `verify` command of the default branch's `lore.json` (#Q5851).
      */
     verifyCommand?: string,
+    /**
+     * What the job's bot remembers (`BuiltinBotRegistry.memoryOf`, #Q5993).
+     */
+    memory?: string,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
     const loreGitLine =
@@ -151,6 +155,7 @@ export class AgentRunPreamble {
       '- **You act as the member who started this job**: `assignee: "me"` on `quest_list` is them. A quest assigned to them, or to nobody, is yours to take; a quest assigned to anybody else is theirs, Lore refuses `quest_accept` on it, and you never `quest_assign` it to yourself to get past that.',
       AgentRunPreamble.BROWSER,
       mayAsk ? AgentRunPreamble.ONE_SHOT_ASK : AgentRunPreamble.ONE_SHOT,
+      ...(memory ? ["", memory] : []),
     ].join("\n");
   }
 

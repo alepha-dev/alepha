@@ -104,12 +104,12 @@ export class ChatToolPolicy {
    */
   public static isAllowed(
     name: string,
-    scope?: { allowedTools?: string[] | null; hasAgentMemory?: boolean },
+    scope?: { allowedTools?: string[] | null; hasMemory?: boolean },
   ): boolean {
     if (name === ChatToolPolicy.ATTACHMENT_TOOL) return true;
     if (name === ChatToolPolicy.CARD_TOOL) return true;
     if (name === ChatToolPolicy.MEMORY_TOOL) {
-      return scope?.hasAgentMemory === true;
+      return scope?.hasMemory === true;
     }
     if (scope?.allowedTools && scope.allowedTools.length > 0) {
       return scope.allowedTools.includes(name);

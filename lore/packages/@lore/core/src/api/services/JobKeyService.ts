@@ -241,6 +241,16 @@ export class JobKeyService {
   }
 
   /**
+   * Whether a key is a bot's: a project bot's chat (`chatAgentId`) or a
+   * built-in's chat or job (`bot`). A CI job's key names none.
+   */
+  public static isBot(
+    key: Pick<JobKey, "chatAgentId" | "bot"> | undefined,
+  ): boolean {
+    return !!key && !!(key.chatAgentId || key.bot);
+  }
+
+  /**
    * Computes the canonical SHA-256 hex digest of MCP tool arguments (#Q4896).
    */
   public static argumentsHash(args: Record<string, unknown>): string {
@@ -410,9 +420,10 @@ export class JobKeyService {
 
   /**
    * Filters `tools/list` per caller (#Q4895): a chat job key sees only the
-   * tools permitted by `ChatToolPolicy` and `allowedTools` (plus
-   * `memory_update` for project agents); non-chat callers never see
-   * `memory_update` (#Q4897) nor `card_show` (#E249). `onToolCall` remains the authoritative guard.
+   * tools permitted by `ChatToolPolicy` and `allowedTools`; non-chat callers
+   * never see `card_show` (#E249). `memory_update` is every bot's, in a chat
+   * or a job, and nobody else's (#Q5993). `onToolCall` remains the
+   * authoritative guard.
    */
   protected readonly onToolsList = $hook({
     on: "mcp:tool:list:before",
@@ -428,19 +439,21 @@ export class JobKeyService {
         payload.tools = payload.tools.filter((tool) =>
           ChatToolPolicy.isAllowed(tool.name, {
             allowedTools: key.allowedTools,
-            hasAgentMemory: !!key.chatAgentId,
+            hasMemory: JobKeyService.isBot(key),
           }),
         );
         return;
       }
       payload.tools = payload.tools.filter(
         (tool) =>
-          tool.name !== ChatToolPolicy.MEMORY_TOOL &&
+          (tool.name !== ChatToolPolicy.MEMORY_TOOL ||
+            JobKeyService.isBot(key)) &&
           // A card goes under a chat answer, which no other caller has (#E249).
           tool.name !== ChatToolPolicy.CARD_TOOL &&
           // A job-mode bot's declared tools (#E240) narrow its job's list.
           (!key?.allowedTools?.length ||
             tool.name === ChatToolPolicy.ATTACHMENT_TOOL ||
+            tool.name === ChatToolPolicy.MEMORY_TOOL ||
             key.allowedTools.includes(tool.name)),
       );
     },
@@ -561,12 +574,12 @@ export class JobKeyService {
     if (key.revokedAt) {
       throw new ForbiddenError("This job key is revoked");
     }
+    if (name === ChatToolPolicy.MEMORY_TOOL && !JobKeyService.isBot(key)) {
+      throw new ForbiddenError(
+        "memory_update is a bot's own: this job runs as no bot",
+      );
+    }
     if (key.chatSessionId) {
-      if (name === ChatToolPolicy.MEMORY_TOOL && !key.chatAgentId) {
-        throw new ForbiddenError(
-          "memory_update is only available to a project bot",
-        );
-      }
       if (
         key.allowedTools?.length &&
         name !== ChatToolPolicy.MEMORY_TOOL &&
@@ -582,6 +595,7 @@ export class JobKeyService {
     } else if (
       key.allowedTools?.length &&
       name !== ChatToolPolicy.ATTACHMENT_TOOL &&
+      name !== ChatToolPolicy.MEMORY_TOOL &&
       !key.allowedTools.includes(name)
     ) {
       // A job-mode bot's declared tools (#E240) bound its job's key too.

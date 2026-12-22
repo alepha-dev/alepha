@@ -24,12 +24,13 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * `memory_update` MCP tool for host-backed project bots (#E202, #Q4897):
- * - Visible in `tools/list` ONLY to a chat job key with `chatAgentId` (even
- *   when `agent.tools` narrows the agent's other tools).
- * - Hidden from `tools/list` and refused on `tools/call` for `@lore`, non-chat
- *   agent job keys, and member API keys.
- * - Never takes an agent id in arguments; writes only its own agent's memory
+ * `memory_update` MCP tool for host-backed bots (#E202, #Q4897, #Q5993):
+ * - Visible in `tools/list` ONLY to a job key naming a bot, a project's or a
+ *   built-in, in a chat or a job (even when the bot's declared tools narrow
+ *   the others).
+ * - Hidden from `tools/list` and refused on `tools/call` for a job no bot
+ *   runs and member API keys.
+ * - Never takes a bot in arguments; writes only its own bot's memory
  *   folio, enforcing the 8,000-character cap and preserving folio history.
  */
 describe("memory_update MCP tool (#Q4897)", () => {
@@ -196,6 +197,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
       id: string;
       shortId: number;
       length: number;
+      version: number;
     };
     expect(parsedFirst.id).toBe(jarvis.memoryFolioId);
     expect(parsedFirst.length).toBe("- Ship on Fridays.".length);
@@ -230,6 +232,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
     );
     const second = await w.mcp(teammateJarvisToken, "memory_update", {
       content: "- Ship on Fridays.\n- Keep replies brief.",
+      version: parsedFirst.version,
     });
     expect(second.result?.isError).not.toBe(true);
     const revisions = await w.alepha
@@ -256,17 +259,27 @@ describe("memory_update MCP tool (#Q4897)", () => {
     );
   });
 
-  it("hides and refuses memory_update for @lore, non-chat job keys, and member API keys", async ({
+  it("shows memory_update to a built-in's key, and hides and refuses it for a job of no bot and a member API key", async ({
     expect,
   }) => {
-    // 1. `@lore` chat job key (no `chatAgentId`).
+    // 1. A built-in's, in a chat and in a job with declared tools.
     const { token: loreToken } = await startMentionJob("@lore remember this");
-    expect(await listTools(loreToken)).not.toContain("memory_update");
-    const loreCall = await w.mcp(loreToken, "memory_update", {
-      content: "From @lore",
+    expect(await listTools(loreToken)).toContain("memory_update");
+    const review = await w.alepha.inject(AgentJobs).start({
+      projectId: w.projectId,
+      prompt: "Review",
+      source: { mode: "none" },
+      startedBy: w.owner.id,
+      subjectType: "manual",
+      subjectId: "mem-review",
+      bot: "reviewer",
+      allowedTools: ["quest_list"],
     });
-    expect(loreCall.result?.isError).toBe(true);
-    expect(loreCall.result?.content?.[0]?.text).toContain("project bot");
+    expect((await listTools(await w.keyOf(review.id))).sort()).toEqual([
+      "chat_attachment_get",
+      "memory_update",
+      "quest_list",
+    ]);
 
     // 2. Non-bot job key (prompt job).
     const nonChatJob = await w.alepha.inject(AgentJobs).start({
@@ -284,7 +297,7 @@ describe("memory_update MCP tool (#Q4897)", () => {
     });
     expect(nonChatCall.result?.isError).toBe(true);
     expect(nonChatCall.result?.content?.[0]?.text).toContain(
-      "not a non-bot job",
+      "this job runs as no bot",
     );
 
     // 3. Member's own API key token.

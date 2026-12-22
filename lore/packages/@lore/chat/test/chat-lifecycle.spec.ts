@@ -131,6 +131,7 @@ describe("chat lifecycle", () => {
       chat_sessions: 0,
       chat_pending_calls: 0,
       chat_session_wakes: 0,
+      bot_memories: 0,
     });
     const names = (await roomsOf(kit.projectId)).map((it) => it.name).sort();
     expect(names).toEqual(["general", "general (2)", "secret"]);

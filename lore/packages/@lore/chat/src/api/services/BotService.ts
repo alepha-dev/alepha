@@ -32,7 +32,7 @@ import type {
   BotSource,
 } from "../schemas/botResourceSchema.ts";
 import { BotEngine } from "./BotEngine.ts";
-import { BotMemory } from "./BotMemory.ts";
+import { BotMemoryService } from "./BotMemoryService.ts";
 
 /**
  * A project's bots (#E170, #Q4196): create, read, edit and delete,
@@ -82,7 +82,7 @@ export class BotService {
   protected readonly agentAccounts = $inject(AgentAccountService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected readonly memory = $inject(BotMemory);
+  protected readonly memory = $inject(BotMemoryService);
   protected readonly engine = $inject(BotEngine);
   protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly log = $logger();
@@ -137,7 +137,7 @@ export class BotService {
    * and the settings page alike.
    */
   public async list(projectId: number): Promise<BotResource[]> {
-    const [project, rows, hosts, accounts, hostEngine, usable] =
+    const [project, rows, hosts, accounts, hostEngine, usable, memories] =
       await Promise.all([
         this.projects.findOne({ where: { id: { eq: projectId } } }),
         this.agents.findMany({
@@ -148,6 +148,7 @@ export class BotService {
         this.agentAccounts.list(projectId),
         this.engine.of(projectId),
         this.builtinBots.usable(projectId),
+        this.memory.builtinFolios(projectId),
       ]);
     const own = rows.filter((row) => !row.builtin);
     const overrides = new Map(
@@ -159,12 +160,21 @@ export class BotService {
     const hostSlugs = new Map(hosts.map((host) => [host.id, host.slug]));
     const accountNames = new Map(accounts.map((acc) => [acc.id, acc.name]));
     const resolved = { hostSlugs, accountNames, defaultSource };
+    const shortIds = await this.memoryShortIds(projectId, [
+      ...own.map((agent) => agent.memoryFolioId),
+      ...memories.values(),
+    ]);
     const builtins = usable
       .filter((bot) => bot.mode === "job" || hostEngine.ok)
-      .map((bot) =>
-        this.builtinResource(bot, overrides.get(bot.handle), false, resolved),
-      );
-    const shortIds = await this.memoryShortIds(projectId, own);
+      .map((bot) => ({
+        ...this.builtinResource(
+          bot,
+          overrides.get(bot.handle),
+          false,
+          resolved,
+        ),
+        ...BotService.memoryLink(memories.get(bot.handle), shortIds),
+      }));
     return [
       ...builtins,
       ...own.map((agent) =>
@@ -195,9 +205,20 @@ export class BotService {
       defaultSource: BotEngine.defaultSource(project?.repositoryUrl),
     };
     if (builtin) {
-      return this.builtinResource(builtin.bot, builtin.row, true, resolved);
+      const folioId = (await this.memory.builtinFolios(projectId)).get(
+        builtin.bot.handle,
+      );
+      return {
+        ...this.builtinResource(builtin.bot, builtin.row, true, resolved),
+        ...BotService.memoryLink(
+          folioId,
+          await this.memoryShortIds(projectId, [folioId]),
+        ),
+      };
     }
-    const shortIds = await this.memoryShortIds(projectId, [agent!]);
+    const shortIds = await this.memoryShortIds(projectId, [
+      agent!.memoryFolioId,
+    ]);
     return this.toResource(agent!, true, shortIds, resolved);
   }
 
@@ -288,17 +309,15 @@ export class BotService {
   }
 
   /**
-   * The short ids of the agents' memory folios, for their links: none when
-   * the app gives no lookup or it fails.
+   * The short ids of bots' memory folios, for their links: none when the
+   * lookup fails.
    */
   protected async memoryShortIds(
     projectId: number,
-    agents: Bot[],
+    folioIds: (string | undefined)[],
   ): Promise<Record<string, number>> {
-    const ids = agents.flatMap((agent) =>
-      agent.memoryFolioId ? [agent.memoryFolioId] : [],
-    );
-    if (!ids.length || !this.memory.shortIds) return {};
+    const ids = folioIds.filter((it): it is string => !!it);
+    if (!ids.length) return {};
     try {
       return await this.memory.shortIds(projectId, ids);
     } catch (error) {
@@ -308,9 +327,25 @@ export class BotService {
   }
 
   /**
+   * A bot's memory folio as its resource carries it: the short id only while
+   * the folio is there to open.
+   */
+  protected static memoryLink(
+    folioId: string | undefined,
+    shortIds: Record<string, number>,
+  ): Pick<BotResource, "memoryFolioId" | "memoryFolioShortId"> {
+    if (!folioId) return {};
+    const shortId = shortIds[folioId];
+    return {
+      memoryFolioId: folioId,
+      ...(shortId !== undefined ? { memoryFolioShortId: shortId } : {}),
+    };
+  }
+
+  /**
    * Every tool name an agent may declare (#Q4895): derived directly from the
    * MCP registry, every tool of it (#Q5896) but the two a chat holds whatever
-   * is chosen: `memory_update`, attached to every project agent, and
+   * is chosen: `memory_update`, every bot's, and
    * `card_show`.
    */
   public toolNames(): string[] {
@@ -405,7 +440,7 @@ export class BotService {
     // Its memory (#Q4612), created with it, as its creator: best effort,
     // since the agent's first run creates one that is missing.
     const memoryFolioId = await this.memory
-      .create?.({ projectId, agentId: agent.id, name: agent.name, user })
+      .create(projectId, agent.name, user)
       .catch((error: unknown) => {
         this.log.warn("Bot: its memory folio was not created", error);
         return undefined;
@@ -743,9 +778,6 @@ export class BotService {
       defaultSource?: BotSource;
     },
   ): BotResource {
-    const memoryShortId = agent.memoryFolioId
-      ? memoryShortIds[agent.memoryFolioId]
-      : undefined;
     const hostSlug = agent.hostId
       ? resolved?.hostSlugs?.get(agent.hostId)
       : undefined;
@@ -767,10 +799,7 @@ export class BotService {
       ...(agent.model ? { model: agent.model } : {}),
       ...(source ? { source } : {}),
       ...(agent.tools?.length ? { tools: agent.tools } : {}),
-      ...(agent.memoryFolioId ? { memoryFolioId: agent.memoryFolioId } : {}),
-      ...(memoryShortId !== undefined
-        ? { memoryFolioShortId: memoryShortId }
-        : {}),
+      ...BotService.memoryLink(agent.memoryFolioId, memoryShortIds),
       ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
       createdAt: agent.createdAt,
       ...(agent.deletedAt ? { deletedAt: agent.deletedAt } : {}),

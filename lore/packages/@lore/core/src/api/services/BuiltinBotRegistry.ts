@@ -53,6 +53,17 @@ export type BuiltinBotOverrideReader = (
 ) => Promise<BuiltinBotOverride | undefined>;
 
 /**
+ * What a job of a built-in bot is told of its memory (#Q5993): the section
+ * of its preamble, read as the member the job runs as, or nothing when that
+ * member may not read it. Filled by `@lore/chat`, which owns bot memories.
+ */
+export type BuiltinBotMemoryReader = (input: {
+  projectId: number;
+  handle: string;
+  userId: string;
+}) => Promise<string | undefined>;
+
+/**
  * The built-in bots (#E240): `@lore` (interactive) and `@runner` (job-backed)
  * are pre-registered; a module registers its own from its constructor, so
  * Chat, Prompts and the web read one list without importing each other.
@@ -100,6 +111,7 @@ export class BuiltinBotRegistry {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly bots = new Map<string, BuiltinBot>();
   protected overrides?: BuiltinBotOverrideReader;
+  protected memories?: BuiltinBotMemoryReader;
 
   constructor() {
     this.register({
@@ -243,6 +255,27 @@ export class BuiltinBotRegistry {
   ): Promise<BuiltinBotOverride | undefined> {
     if (!this.overrides || !this.has(handle)) return undefined;
     return this.overrides(projectId, handle);
+  }
+
+  /**
+   * Where a job's memory section is read from: `@lore/chat`, once.
+   */
+  public registerMemory(reader: BuiltinBotMemoryReader): void {
+    if (this.memories) {
+      throw new AlephaError("A built-in bot memory reader is registered");
+    }
+    this.memories = reader;
+  }
+
+  /**
+   * The memory section of a job the built-in `handle` runs, or nothing: no
+   * such built-in, no reader, or a member who may not read folios.
+   */
+  public async memoryOf(
+    input: Parameters<BuiltinBotMemoryReader>[0],
+  ): Promise<string | undefined> {
+    if (!this.memories || !this.has(input.handle)) return undefined;
+    return this.memories(input);
   }
 
   /**

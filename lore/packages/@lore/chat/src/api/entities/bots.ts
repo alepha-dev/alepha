@@ -93,7 +93,7 @@ export const bots = $entity({
      * directory: read into every run, rewritten by its `memory_update`.
      * Folios are Remember's, so no foreign key: a folio deleted since reads
      * as no memory, and the next run creates another. Deleting the agent
-     * leaves the folio.
+     * leaves the folio. A built-in's is in `bot_memories`, never here.
      *
      * ⚠️ Nullable with no default, as `tools`: an `ADD COLUMN`.
      */

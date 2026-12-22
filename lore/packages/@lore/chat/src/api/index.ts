@@ -9,7 +9,6 @@ import { ChatMessageController } from "./controllers/ChatMessageController.ts";
 import { ChatRoomController } from "./controllers/ChatRoomController.ts";
 import { ChatRoomHooks } from "./hooks/ChatRoomHooks.ts";
 import { BotEngine } from "./services/BotEngine.ts";
-import { BotMemory } from "./services/BotMemory.ts";
 import { BotMemoryService } from "./services/BotMemoryService.ts";
 import { BotRunner } from "./services/BotRunner.ts";
 import { BotService } from "./services/BotService.ts";
@@ -73,7 +72,6 @@ export const LoreChatApi = $module({
     ChatRoomInspectorService,
     ChatMentionNotifier,
     ChatTyping,
-    BotMemory,
     BotMemoryService,
     BotEngine,
     ChatHostPreamble,
@@ -118,6 +116,7 @@ export { ChatAudits } from "./services/ChatAudits.ts";
 export { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
 export { ChatMessageController } from "./controllers/ChatMessageController.ts";
 export { ChatRoomController } from "./controllers/ChatRoomController.ts";
+export { type BotMemory, botMemories } from "./entities/botMemories.ts";
 export { type Bot, bots } from "./entities/bots.ts";
 export {
   type ChatCardAnswer,
@@ -164,7 +163,6 @@ export {
   type BotEngineResolved,
   type BotEngineResult,
 } from "./services/BotEngine.ts";
-export { BotMemory } from "./services/BotMemory.ts";
 export { BotMemoryService } from "./services/BotMemoryService.ts";
 export {
   type AssistantConversationResource,

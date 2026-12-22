@@ -8,6 +8,7 @@ import {
 import { BotMemoryTools } from "@lore/chat/mcp";
 import {
   AgentAccountService,
+  AgentJobs,
   HostJobService,
   ProjectCapabilityController,
 } from "@lore/core/api";
@@ -25,10 +26,11 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * A project bot's memory (#Q4612, #Q4897, #Q4899): a folio in the
- * `agents` directory, created with the agent, read into every host session
- * preamble after its playbook, and rewritten by its own `memory_update` MCP
- * tool with no card, reaching that folio and no other.
+ * A bot's memory (#Q4612, #Q4897, #Q4899, #Q5993): a folio in the `agents`
+ * directory, read into the preamble of each of its chats and jobs after its
+ * playbook, and rewritten by its own `memory_update` MCP tool with no card,
+ * reaching that folio and no other. A project bot's is created with it, a
+ * built-in's by its first write.
  */
 describe("a bot's memory", () => {
   let w: AutomationWorld | undefined;
@@ -42,7 +44,7 @@ describe("a bot's memory", () => {
     w = await automationWorld({
       APP_SECRET: "test-secret-for-bot-memory-0123456789abcdef",
     });
-    for (const key of ["remember", "chat"] as const) {
+    for (const key of ["remember", "chat", "prompts"] as const) {
       await w.alepha.inject(ProjectCapabilityController).setCapability.run(
         {
           params: { projectId: w.projectId, key },
@@ -123,8 +125,56 @@ describe("a bot's memory", () => {
       return { job, token };
     };
 
+    // What a run of a built-in is given, and the key it holds.
+    const startJob = async (bot: string, allowedTools?: string[]) => {
+      const job = await w!.alepha.inject(AgentJobs).start({
+        projectId: w!.projectId,
+        prompt: "Look at the open quests.",
+        source: { mode: "none" },
+        startedBy: w!.owner.id,
+        subjectType: "prompt",
+        subjectId: "look",
+        bot,
+        ...(allowedTools ? { allowedTools } : {}),
+      });
+      const { input } = await w!.repos.jobs.getById(job.id);
+      return { prompt: input.prompt ?? "", token: await w!.keyOf(job.id) };
+    };
+
+    const remember = async (
+      token: string,
+      content: string,
+      version?: number,
+    ) => {
+      const res = await w!.mcp(token, "memory_update", {
+        content,
+        ...(version === undefined ? {} : { version }),
+      });
+      const text = res.result?.content?.[0]?.text ?? "";
+      return {
+        refused: res.result?.isError === true,
+        text,
+        saved: (res.result?.isError ? {} : JSON.parse(text)) as {
+          id: string;
+          shortId: number;
+          version: number;
+        },
+      };
+    };
+
+    const builtin = async (handle: string) =>
+      (
+        await agents.listBots.fetch(
+          { params: { projectId: w!.projectId } },
+          { user: w!.owner },
+        )
+      ).data.items.find((it) => it.handle === handle)!;
+
     return {
       w,
+      startJob,
+      remember,
+      builtin,
       rooms,
       general,
       agents,
@@ -250,9 +300,7 @@ describe("a bot's memory", () => {
     expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe("");
   });
 
-  it("writes no folio outside an agent's run, and refuses @lore", async ({
-    expect,
-  }) => {
+  it("writes no folio outside a bot's run", async ({ expect }) => {
     const ctx = await boot();
     const jarvis = await ctx.create("jarvis", "Jarvis");
 
@@ -262,16 +310,183 @@ describe("a bot's memory", () => {
       .catch((error: Error) => error);
     expect(refused).toBeInstanceOf(Error);
     expect((refused as Error).message).toContain("bot's own");
-
-    const { token: loreToken } = await ctx.startTurn(
-      ctx.general.id,
-      "@lore remember this",
-    );
-    const loreWrite = await ctx.w.mcp(loreToken, "memory_update", {
-      content: "From @lore.",
-    });
-    expect(loreWrite.result?.isError).toBe(true);
     expect((await ctx.readFolio(jarvis.memoryFolioId!)).content).toBe("");
+  });
+
+  it("gives @lore a memory of its own, read in its next conversation", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const first = await ctx.startTurn(
+      ctx.general.id,
+      "@lore remember that we ship on Fridays",
+    );
+    expect(first.job.input.prompt).toContain("You have noted nothing yet.");
+    expect(first.job.input.prompt).toContain("`version: 0`");
+
+    const write = await ctx.remember(first.token, "- Ship on Fridays.", 0);
+    expect(write.refused).toBe(false);
+    const folio = await ctx.readFolio(write.saved.id);
+    expect(folio).toMatchObject({
+      title: "Lore",
+      content: "- Ship on Fridays.",
+    });
+    expect(
+      (
+        await ctx.w.alepha
+          .inject(FolioDirectoryService)
+          .listChildren(ctx.w.projectId, undefined)
+      ).find((it) => it.id === folio.directoryId)?.name,
+    ).toBe("agents");
+
+    // Its version goes on from the call: no reading in between.
+    const again = await ctx.remember(
+      first.token,
+      "- Ship on Fridays, before noon.",
+      write.saved.version,
+    );
+    expect(again).toMatchObject({ refused: false });
+    expect(again.saved.id).toBe(folio.id);
+
+    const random = (
+      await ctx.rooms.createChatRoom.fetch(
+        {
+          params: { projectId: ctx.w.projectId },
+          body: { name: "random", private: false },
+        },
+        { user: ctx.w.owner },
+      )
+    ).data;
+    const second = await ctx.startTurn(random.id, "@lore when do we ship?");
+    expect(second.job.input.prompt).toContain(
+      "<agent-memory>\n- Ship on Fridays, before noon.\n</agent-memory>",
+    );
+    expect(second.job.input.prompt).toContain(
+      `\`version: ${again.saved.version}\``,
+    );
+  });
+
+  it("gives a job-mode built-in a memory, whatever its declared tools, read by its next run and no other bot's", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const first = await ctx.startJob("reviewer", ["quest_list"]);
+    expect(first.prompt).toContain("## Your memory");
+    expect(first.prompt).toContain("What this run did is not a memory");
+    expect(first.prompt).toContain("Look at the open quests.");
+    const refused = await ctx.w.mcp(first.token, "quest_get", { shortId: 1 });
+    expect(refused.result?.isError).toBe(true);
+
+    const write = await ctx.remember(first.token, "- Specs run on SQLite.", 0);
+    expect(write.refused).toBe(false);
+    expect((await ctx.readFolio(write.saved.id)).title).toBe("Reviewer");
+
+    const notes = "<agent-memory>\n- Specs run on SQLite.\n</agent-memory>";
+    expect((await ctx.startJob("reviewer")).prompt).toContain(notes);
+    expect((await ctx.startJob("triager")).prompt).not.toContain(notes);
+    expect(
+      (await ctx.startTurn(ctx.general.id, "@lore hello")).job.input.prompt,
+    ).not.toContain(notes);
+  });
+
+  it("keeps a built-in's memory through Reset to defaults, and does not mark it customized", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const { token } = await ctx.startJob("reviewer");
+    const { saved } = await ctx.remember(token, "- Specs run on SQLite.");
+    expect(await ctx.builtin("reviewer")).toMatchObject({
+      overridden: false,
+      memoryFolioId: saved.id,
+      memoryFolioShortId: saved.shortId,
+    });
+    expect((await ctx.builtin("triager")).memoryFolioShortId).toBeUndefined();
+
+    const params = { projectId: ctx.w.projectId, botId: "reviewer" };
+    const as = { user: ctx.w.owner };
+    const changed = await ctx.agents.updateBot.run(
+      { params, body: { prePrompt: "Be strict." } },
+      as,
+    );
+    expect(changed).toMatchObject({
+      overridden: true,
+      memoryFolioShortId: saved.shortId,
+    });
+    await ctx.agents.resetBot.run({ params }, as);
+    expect(await ctx.builtin("reviewer")).toMatchObject({
+      overridden: false,
+      memoryFolioShortId: saved.shortId,
+    });
+    expect((await ctx.startJob("reviewer")).prompt).toContain(
+      "- Specs run on SQLite.",
+    );
+  });
+
+  it("refuses a rewrite of a memory that changed since, and gives it to merge", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const [one, two] = [
+      await ctx.startJob("reviewer"),
+      await ctx.startJob("reviewer"),
+    ];
+    // Both read an empty memory.
+    const first = await ctx.remember(one.token, "- From the first run.", 0);
+    const late = await ctx.remember(two.token, "- From the second run.", 0);
+    expect(late.refused).toBe(true);
+    expect(late.text).toContain("- From the first run.");
+    expect(late.text).toContain(`version: ${first.saved.version}`);
+    // A call that names no version saw none.
+    expect((await ctx.remember(two.token, "- Blind.")).refused).toBe(true);
+    expect((await ctx.readFolio(first.saved.id)).content).toBe(
+      "- From the first run.",
+    );
+
+    const merged = await ctx.remember(
+      two.token,
+      "- From the first run.\n- From the second run.",
+      first.saved.version,
+    );
+    expect(merged.refused).toBe(false);
+    // A member's edit counts as well.
+    await ctx.folios.update.run(
+      {
+        params: { id: first.saved.id },
+        body: { content: "- Corrected by Ada." },
+      },
+      { user: ctx.w.owner },
+    );
+    const stale = await ctx.remember(one.token, "- Old.", merged.saved.version);
+    expect(stale.refused).toBe(true);
+    expect(stale.text).toContain("- Corrected by Ada.");
+  });
+
+  it("loses nothing when two runs write a first memory at once", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const runs = [
+      await ctx.startJob("reviewer"),
+      await ctx.startJob("reviewer"),
+    ];
+    const results = await Promise.all(
+      runs.map((run, i) => ctx.remember(run.token, `- Run ${i}.`, 0)),
+    );
+    const written = results.filter((it) => !it.refused);
+    expect(written).toHaveLength(1);
+    const kept = await ctx.builtin("reviewer");
+    expect(kept.memoryFolioId).toBe(written[0]!.saved.id);
+    expect((await ctx.readFolio(kept.memoryFolioId!)).content).toBe(
+      `- Run ${results.indexOf(written[0]!)}.`,
+    );
+    // No second folio left behind that nobody reads.
+    const listed = await ctx.folios.list.run(
+      { query: { projectId: ctx.w.projectId } },
+      { user: ctx.w.owner },
+    );
+    expect(listed.filter((it) => it.title.startsWith("Reviewer"))).toHaveLength(
+      1,
+    );
   });
 
   it("creates a replacement memory folio when the original was deleted", async ({

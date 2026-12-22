@@ -571,7 +571,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(loreListed).toContain("quest_list");
     expect(loreListed).toContain("folio_search");
     expect(loreListed).toContain("folio_list");
-    expect(loreListed).not.toContain(ChatToolPolicy.MEMORY_TOOL);
+    // Its memory, as every bot (#Q5993).
+    expect(loreListed).toContain(ChatToolPolicy.MEMORY_TOOL);
 
     // And a normal member's own API key is unaffected and still sees `project_list` & `chat_room_list`.
     const { token: memberKey } = await w.alepha

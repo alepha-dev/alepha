@@ -352,12 +352,12 @@ describe("lore prompt run, and prompt_run", () => {
       .inject(ApiKeyController)
       .createApiKey.run({ body: { name: "owner-mcp" } }, { user: w.owner });
 
-    // Lower db.too-many-queries ceiling from 60 to 41 to prove substantial
-    // headroom: 40, plus the read of the running bot's project override
-    // (#E240).
+    // Lower db.too-many-queries ceiling from 60 to 42 to prove substantial
+    // headroom: 40, plus the reads of the running bot's project override
+    // (#E240) and of its memory (#Q5993).
     w.alepha.store.mut(ormRulesOptions, (current) => ({
       ...current,
-      "db.too-many-queries": { ...current["db.too-many-queries"], limit: 41 },
+      "db.too-many-queries": { ...current["db.too-many-queries"], limit: 42 },
     }));
     w.violations.clear();
 

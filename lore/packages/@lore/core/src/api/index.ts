@@ -1024,6 +1024,7 @@ export type {
 export { AgentJobsUnavailableError } from "./errors/AgentJobsUnavailableError.ts";
 export {
   AgentMemoryFolioPort,
+  type AgentMemoryFolio,
   type AgentMemoryFolioStore,
 } from "./services/AgentMemoryFolioPort.ts";
 export {
@@ -1037,6 +1038,7 @@ export {
 } from "./services/ProjectBotDirectory.ts";
 export {
   type BuiltinBotOverride,
+  type BuiltinBotMemoryReader,
   type BuiltinBotOverrideReader,
   BuiltinBotRegistry,
   type BuiltinBotSettings,

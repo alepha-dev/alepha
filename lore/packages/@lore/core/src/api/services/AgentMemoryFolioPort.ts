@@ -2,19 +2,29 @@ import { AlephaError } from "alepha";
 import type { UserAccountToken } from "alepha/security";
 
 /**
+ * A bot's memory folio as it reads now. `version` is the folio's, one more at
+ * each save: what a rewrite is checked against (#Q5993).
+ */
+export interface AgentMemoryFolio {
+  shortId: number;
+  content: string;
+  version: number;
+}
+
+/**
  * Storage contract `@lore/remember` fills so `@lore/chat` can read, create and
- * rewrite a project bot's memory folio without importing `@lore/remember`
+ * rewrite a bot's memory folio without importing `@lore/remember`
  * (#E202, #Q4897).
  */
 export interface AgentMemoryFolioStore {
   /**
-   * Reads a live, non-protected text folio's shortId and content, or
-   * `undefined` when missing, deleted, protected, or not a text folio.
+   * Reads a live, non-protected text folio, or `undefined` when missing,
+   * deleted, protected, or not a text folio.
    */
   readText(
     projectId: number,
     folioId: string,
-  ): Promise<{ shortId: number; content: string } | undefined>;
+  ): Promise<AgentMemoryFolio | undefined>;
 
   /**
    * Creates a new empty text folio inside `directory` (creating the root
@@ -31,14 +41,16 @@ export interface AgentMemoryFolioStore {
 
   /**
    * Replaces a text folio's content through `FolioController.update` as `user`
-   * so folio gates, revision history and search indexing stay intact.
+   * so folio gates, revision history and search indexing stay intact. A
+   * folio no longer at `expectedVersion` is a `ConflictError`.
    */
   updateText(input: {
     projectId: number;
     folioId: string;
     content: string;
+    expectedVersion?: number;
     user: UserAccountToken;
-  }): Promise<{ id: string; shortId: number }>;
+  }): Promise<{ id: string; shortId: number; version: number }>;
 
   /**
    * Returns `{ [folioId]: shortId }` for live folios in `projectId`, or `{}`
@@ -73,7 +85,7 @@ export class AgentMemoryFolioPort {
   public async readText(
     projectId: number,
     folioId: string,
-  ): Promise<{ shortId: number; content: string } | undefined> {
+  ): Promise<AgentMemoryFolio | undefined> {
     return this.store?.readText(projectId, folioId);
   }
 
@@ -91,8 +103,9 @@ export class AgentMemoryFolioPort {
     projectId: number;
     folioId: string;
     content: string;
+    expectedVersion?: number;
     user: UserAccountToken;
-  }): Promise<{ id: string; shortId: number }> {
+  }): Promise<{ id: string; shortId: number; version: number }> {
     if (!this.store) {
       throw new AlephaError(
         "No agent memory folio store is registered: Remember owns folios",

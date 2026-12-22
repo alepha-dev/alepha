@@ -618,9 +618,9 @@ describe("card sources (#Q5875)", () => {
     const { token } = await w.mention("@lore first");
     await w.mcp(token, "quest_list", { project: w.projectId });
     // A call the key refuses never ran: not counted.
-    const refused = await w.mcp(token, "memory_update", {
-      project: w.projectId,
-      content: "Not a project bot's.",
+    const refused = await w.mcp(token, "quest_get", {
+      project: w.projectId + 1000,
+      shortId: 1,
     });
     expect(refused.result?.isError).toBe(true);
     const [session] = await w.repos.chatSessions.findMany({

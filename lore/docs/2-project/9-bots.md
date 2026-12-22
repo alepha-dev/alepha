@@ -108,7 +108,8 @@ bot's model.
 
 **Reset to defaults**, on the row of a changed built-in bot, deletes the
 project's settings for it after asking: it follows the project's defaults and
-Lore's again. A built-in bot is never deleted.
+Lore's again. It keeps its [memory](#its-memory). A built-in bot is never
+deleted.
 
 ## Code access (`source: read`)
 
@@ -158,8 +159,8 @@ tools its playbook needs, or leave it empty to offer every tool
   capabilities and the rank of the member who mentioned it.
 - A destructive call (a delete, changing a table's columns, disconnecting the
   repository...) waits on a confirmation card; every other write runs at once.
-- Its memory write, `memory_update`, is always available to a project bot
-  when **Remember** is on and the mentioner holds `folio:write`: it is not
+- Its memory write, `memory_update`, is always available to a bot when
+  **Remember** is on and the member it works for holds `folio:write`: it is not
   needed in **Tools** (see [Its memory](#its-memory)).
 
 ## Project skills
@@ -223,31 +224,35 @@ carries no signature.
 
 ## Its memory
 
-Each project bot remembers between conversations. Its memory is a folio named
-after it, in the project's **agents** folder, created with the bot: Jarvis's
-is **agents/Jarvis**. The folder wears a small robot in the folio tree, and the
-**Memory** link on the bot's row in **Settings ▸ Bots** opens the
-folio.
+Every bot remembers between conversations, the built-in ones as well. Its memory
+is a folio named after it, in the project's **agents** folder: Jarvis's is
+**agents/Jarvis**, `@lore`'s is **agents/Lore**. A project bot's is created with
+the bot, a built-in bot's the first time it notes something. Each project has its
+own, shared by its members. The folder wears a small robot in the folio tree, and
+the **Memory** link on the bot's row in **Settings ▸ Bots** opens the folio.
 
-- **It is read every time.** Whatever the folio says is included in the
-  session's first-message preamble after the bot's playbook.
+- **It is read every time.** Whatever the folio says is given to the bot at the
+  start of each conversation, and of each run of a prompt.
 - **The bot writes it on its own.** Tell `@jarvis` "I prefer short answers",
   or ask it to remember something, and it calls the `memory_update` MCP tool
   with no confirmation card. The folio's history shows each change, who asked
   and when, and you can read, edit or roll it back like any folio.
+- **A bot that runs prompts notes what its next run needs**: how the project
+  works, what to check, a mistake not to repeat. What a run did stays on the
+  quest, the epic or the folio it worked on.
+- **Nothing is lost when two runs write at once.** A bot whose memory was
+  changed since it read it, by another run or by you, has its update refused,
+  and merges its notes into the newer text.
 - **It stays short.** A memory holds 8,000 characters at most. Past that, the
   bot compacts it, merging and dropping what matters least, rather than
   adding to it.
-- **It reaches that folio and no other.** The bot reads and writes its memory
-  as the member who mentioned it, with **Remember** on: a member who may read
-  folios gets a bot that remembers; one who may also write them gets a
-  bot that can update its memory.
+- **It reaches that folio and no other.** The bot reads and writes its memory as
+  the member who mentioned it or started its run, with **Remember** on: a member
+  who may read folios gets a bot that remembers; one who may also write them
+  gets a bot that can update its memory.
 - **Deleting the bot keeps the folio.** Delete it from the folio tree if you
   no longer want it. A bot whose folio was deleted starts a new one the next
   time it remembers something.
-
-Only a project's own bots have a memory folio: `@lore` starts fresh from its
-rules and the room context.
 
 ## Editing and deleting
 

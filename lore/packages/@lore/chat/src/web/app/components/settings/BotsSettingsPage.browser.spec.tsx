@@ -385,16 +385,17 @@ describe("Settings > Bots (#Q5502, #Q5863)", () => {
     expect,
   }) => {
     FakeLinkProvider.items = [
-      LORE,
+      { ...LORE, memoryFolioId: crypto.randomUUID(), memoryFolioShortId: 7 },
       { ...JARVIS, memoryFolioId: crypto.randomUUID(), memoryFolioShortId: 12 },
     ];
     await mount();
 
-    const links = screen.getAllByTestId("bot-memory");
-    // `@lore` has none: only the project's own agents remember.
-    expect(links).toHaveLength(1);
-    expect(links[0]!.textContent).toBe("Memory");
-    expect(links[0]!.getAttribute("href")).toMatch(/\/folios\/12$/);
+    const memoryOf = (handle: string) =>
+      within(tableRowOf(handle)).getByTestId("bot-memory");
+    // A built-in's as a project bot's (#Q5993).
+    expect(memoryOf("lore").getAttribute("href")).toMatch(/\/folios\/7$/);
+    expect(memoryOf("jarvis").textContent).toBe("Memory");
+    expect(memoryOf("jarvis").getAttribute("href")).toMatch(/\/folios\/12$/);
   });
 
   it("hides create, edit and delete without bot:manage", async ({ expect }) => {
