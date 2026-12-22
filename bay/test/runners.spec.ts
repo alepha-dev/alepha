@@ -35,6 +35,7 @@ import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
 import { Workspaces } from "../src/runners/Workspaces.ts";
+import { limitToolProbes } from "./fixtures/limitToolProbes.ts";
 
 /**
  * The runner against a socket and an API that speak Lore's side, with a
@@ -164,18 +165,7 @@ async function setup(specs: Record<string, Record<string, unknown>>) {
   await alepha.inject(ConfigStore).load(paths.config);
   await alepha.inject(StateStore).load(paths.state);
   const runners = alepha.inject(Runners);
-  // The fake `claude` says it is signed in, so the inventory's probe would
-  // read the quota of this host's own Claude login (its credentials file or
-  // the macOS keychain) and ask the usage endpoint with it: neither belongs
-  // in a spec, and either can stall the inventory on a busy host.
-  const probes = alepha.inject(ToolProbes) as unknown as {
-    claudeCredentials: () => Promise<string | undefined>;
-    fetcher: () => Promise<Response>;
-  };
-  probes.claudeCredentials = async () => undefined;
-  probes.fetcher = async () => {
-    throw new Error("no network in this spec");
-  };
+  limitToolProbes(alepha);
   let running: Promise<void> | undefined;
   const start = () => {
     running = daemon.run(paths);
@@ -248,15 +238,6 @@ const agent = (extra: Record<string, unknown> = {}) => ({
 });
 
 setDefaultTimeout(30_000);
-
-/**
- * How long the spec waits for the inventory: it goes out once every tool
- * is probed, one after the other, each call bounded by ProcessRunner's
- * 15 s. One call at its bound already passes the spec's usual 10 s, which
- * a loaded host missed (#Q5225); 20 s is a margin past one such call, not
- * the probe's worst case.
- */
-const INVENTORY_MILLIS = 20_000;
 
 /** The error a promise rejects with, or a failure when it resolves. */
 const failure = async (promise: Promise<unknown>): Promise<Error> => {
@@ -493,16 +474,19 @@ echo '{"type":"result","is_error":false,"num_turns":1,"result":""}'`,
       expect(JSON.stringify(ctx.received)).not.toContain(ACCOUNT);
       expect(ctx.logOf(JOB, "stdout")).toContain('"result":"all done"');
       // What this host can run is in Lore's inventory and in state.json.
-      await ctx.until(
-        () => ctx.received.some((f) => f.type === "inventory"),
-        INVENTORY_MILLIS,
-      );
+      await ctx.until(() => ctx.received.some((f) => f.type === "inventory"));
       const inventory = ctx.received.find((f) => f.type === "inventory");
       expect(inventory?.data?.runners?.tools).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: "claude", signedIn: true }),
         ]),
       );
+      // No CLI this host happens to have was probed (#Q6051).
+      expect(
+        inventory?.data?.runners?.tools
+          .filter((tool: { found: boolean }) => tool.found)
+          .map((tool: { name: string }) => tool.name),
+      ).toEqual(["claude", "git"]);
       await ctx.until(
         () => ctx.alepha.inject(StateStore).current.runners?.probedAt,
       );
@@ -714,7 +698,7 @@ echo '{"type":"result","is_error":false,"num_turns":1,"result":""}'`,
       Bun.spawn(
         [process.execPath, FIXTURE, "start", "--user", "--foreground"],
         {
-          env: { ...process.env, BAY_HOME: home },
+          env: { ...process.env, BAY_HOME: home, FIXTURE_LIMIT_TOOLS: "1" },
           stdout: "ignore",
           stderr: "inherit",
         },

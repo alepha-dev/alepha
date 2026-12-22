@@ -4,11 +4,13 @@ import { AlephaCommand } from "alepha/command";
 import { LifecycleCommand } from "../../src/commands/LifecycleCommand.ts";
 import { BayDaemon } from "../../src/daemon/BayDaemon.ts";
 import { AlephaBayCli } from "../../src/index.ts";
+import { limitToolProbes } from "./limitToolProbes.ts";
 
 /**
  * The real `bay` CLI, plus a stand-in for the apps proxy when FIXTURE_PORT
  * is set: an `overlap` part bound with `reusePort` that answers with its
- * process id, which is how the handoff spec tells the two Bays apart.
+ * process id, which is how the handoff spec tells the two Bays apart. With
+ * FIXTURE_LIMIT_TOOLS, its probes leave the host's own CLIs alone.
  */
 const alepha = Alepha.create({
   env: { APP_NAME: "BAY", CLI_NAME: "bay", LOG_LEVEL: "warn" },
@@ -16,8 +18,11 @@ const alepha = Alepha.create({
 alepha.with(AlephaCommand).with(AlephaBayCli);
 
 const port = Number(process.env.FIXTURE_PORT);
-if (port) {
+const limitTools = Boolean(process.env.FIXTURE_LIMIT_TOOLS);
+if (port || limitTools) {
   alepha.inject(LifecycleCommand).onDaemon = (daemonContainer) => {
+    if (limitTools) limitToolProbes(daemonContainer);
+    if (!port) return;
     let server: ReturnType<typeof Bun.serve> | undefined;
     daemonContainer.events.on("configure", () => {
       daemonContainer.inject(BayDaemon).register({
