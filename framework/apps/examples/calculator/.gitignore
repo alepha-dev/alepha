@@ -6,3 +6,6 @@
 *.mobileprovision
 /.capacitor-dev.json
 /.capacitor-lock
+
+# Written by every `cap sync`, a link into node_modules.
+/ios/App/CapApp-SPM/symlinks

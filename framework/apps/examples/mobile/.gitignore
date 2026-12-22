@@ -11,3 +11,6 @@
 
 # @alepha/capacitor: the publisher's private key
 /.ota/
+
+# Written by every `cap sync`, a link into node_modules.
+/ios/App/CapApp-SPM/symlinks

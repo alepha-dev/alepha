@@ -6,7 +6,8 @@
     "packages": [
       "packages/**/*",
       "apps/**/*",
-      "!apps/**/*/dist"
+      "!apps/**/*/dist",
+      "!apps/**/symlinks/*"
     ]
   },
   "type": "module",
