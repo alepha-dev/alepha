@@ -89,16 +89,26 @@ holding one blocks others for at most `maxDuration`.
 | `RedisLockProvider`  | when `REDIS_URL` is set | Every instance. |
 
 ⚠️ **Without `REDIS_URL`, a lock only excludes callers in the same process.** Two
-instances both enter, and nothing warns you. The same applies to Cloudflare
-Workers, where a lock is memory only, per isolate. A substitution of your own for
-`LockProvider` wins over both defaults.
+instances both enter, and nothing warns you.
+
+On Cloudflare Workers a lock is memory only, per isolate, and the first call logs
+a warning that says so. Use an [`$actor`](/docs/guides-persistence-actors) to
+exclude callers across isolates.
+
+A substitution of your own for `LockProvider` wins over both defaults.
 
 ## Cron jobs
 
-A `$job` with a `cron` already takes a lock around each tick, so with `REDIS_URL`
-set one instance runs it, and without it every replica does. If taking that lock
-fails, the tick runs anyway. Its `lock` option is `true` by default, and it has no
-effect on queue or direct jobs, which rely on claiming a row instead. See
+A `$job` with a `cron` claims each tick in the database, so a tick runs once
+across the replicas that share it, with no Redis. A claim that fails for another
+reason than a replica having taken it lets the tick run anyway.
+
+The job also takes a lock while it runs, which keeps a manual `trigger()` from
+overlapping a scheduled run. That lock is per process without `REDIS_URL`, and
+across every instance with it.
+
+Both come with the `lock` option, `true` by default. It has no effect on queue or
+direct jobs, which rely on claiming a row instead. See
 [Background jobs](/docs/guides-features-background-jobs).
 
 ## Hooks
