@@ -27,7 +27,10 @@ import {
 
 import { alephaServerAuthRoutes } from "../constants/routes.ts";
 import { safeRedirectPath } from "../helpers/safeRedirectPath.ts";
-import type { AuthPrimitive } from "../primitives/$auth.ts";
+import type {
+  AuthPrimitive,
+  OAuthClientConfiguration,
+} from "../primitives/$auth.ts";
 import type { Tokens } from "../schemas/tokensSchema.ts";
 import { BackchannelLogoutRegistry } from "./BackchannelLogoutRegistry.ts";
 import { OAuthTokenNormalizer } from "./OAuthTokenNormalizer.ts";
@@ -200,7 +203,7 @@ export class ServerAuthOAuthService {
       });
 
       ctx.reply.redirect(
-        buildAuthorizationUrl(oauth, parameters).toString(),
+        buildAuthorizationUrl(oauth as Configuration, parameters).toString(),
         302,
       );
       return;
@@ -236,7 +239,7 @@ export class ServerAuthOAuthService {
     });
 
     ctx.reply.redirect(
-      buildAuthorizationUrl(oauth, parameters).toString(),
+      buildAuthorizationUrl(oauth as Configuration, parameters).toString(),
       302,
     );
   }
@@ -330,11 +333,15 @@ export class ServerAuthOAuthService {
       externalProfile = await this.extractFormPostProfile(postRequest.clone());
     }
 
-    const externalTokens = await authorizationCodeGrant(oauth, currentUrl, {
-      pkceCodeVerifier: authorizationCode.codeVerifier,
-      expectedState: authorizationCode.state,
-      expectedNonce: authorizationCode.nonce,
-    })
+    const externalTokens = await authorizationCodeGrant(
+      oauth as Configuration,
+      currentUrl,
+      {
+        pkceCodeVerifier: authorizationCode.codeVerifier,
+        expectedState: authorizationCode.state,
+        expectedNonce: authorizationCode.nonce,
+      },
+    )
       .then((tokens) => ({
         issued_at: this.dateTimeProvider.now().unix(),
         provider: provider.name,
@@ -470,7 +477,10 @@ export class ServerAuthOAuthService {
       return;
     }
 
-    ctx.reply.redirect(buildEndSessionUrl(oauth, params).toString(), 302);
+    ctx.reply.redirect(
+      buildEndSessionUrl(oauth as Configuration, params).toString(),
+      302,
+    );
   }
 
   /**
@@ -507,7 +517,7 @@ export class ServerAuthOAuthService {
    * advertises a revocation endpoint.
    */
   protected async revokeTokens(
-    oauth: Configuration,
+    oauth: OAuthClientConfiguration,
     tokens: Tokens,
     provider: string,
   ): Promise<void> {
@@ -519,7 +529,7 @@ export class ServerAuthOAuthService {
       return;
     }
     try {
-      await tokenRevocation(oauth, token, {
+      await tokenRevocation(oauth as Configuration, token, {
         token_type_hint: tokens.refresh_token
           ? "refresh_token"
           : "access_token",

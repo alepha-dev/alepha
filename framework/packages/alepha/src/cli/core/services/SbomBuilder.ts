@@ -49,6 +49,10 @@ export interface SbomComponent {
  * id to its nearest named `package.json`. The document is the union of all
  * of them, plus the externals `dist/package.json` declares.
  *
+ * A library `alepha` ships inside its own `dist/vendor/<library>/` (`jose`,
+ * `openid-client`...) names itself in a `vendor.json` there, read the same
+ * way: it is listed under its own version, never hidden behind `alepha`.
+ *
  * ## What is left out
  *
  * - The app's own modules: the app is `metadata.component`.
@@ -252,7 +256,7 @@ export class SbomBuilder {
 
   /**
    * The nearest `package.json` above a directory that carries a name and a
-   * version. A bare `{ "type": "module" }` inside a package's `dist/` is
+   * version, or the `vendor.json` of a library `alepha` ships in its `dist`. A bare `{ "type": "module" }` inside a package's `dist/` is
    * skipped: it says how to load the files, not what they are.
    */
   protected async findPackage(start: string): Promise<PackageJson | null> {
@@ -265,8 +269,11 @@ export class SbomBuilder {
         break;
       }
       visited.push(dir);
-      const file = this.fs.join(dir, "package.json");
-      if (await this.fs.exists(file)) {
+      for (const manifest of ["package.json", "vendor.json"]) {
+        const file = this.fs.join(dir, manifest);
+        if (!(await this.fs.exists(file))) {
+          continue;
+        }
         try {
           const json =
             await this.fs.readJsonFile<Record<string, unknown>>(file);
@@ -286,6 +293,9 @@ export class SbomBuilder {
         } catch {
           // An unreadable file names nothing; keep walking.
         }
+      }
+      if (found) {
+        break;
       }
       const parent = dirname(dir);
       if (parent === dir) {

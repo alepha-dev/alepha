@@ -7,7 +7,8 @@ import { SbomBuilder } from "../services/SbomBuilder.ts";
 /**
  * A project with four packages installed: three the bundle reaches, one it
  * never does (a test runner, the dev-only case), plus a workspace package
- * marked private and a nested `{ "type": "module" }` that names nothing.
+ * marked private, a nested `{ "type": "module" }` that names nothing, and
+ * `alepha` with a library in its `dist/vendor`.
  */
 const fixture = async () => {
   const alepha = Alepha.create().with({
@@ -41,6 +42,16 @@ const fixture = async () => {
   await json("/app/node_modules/vitest/package.json", {
     name: "vitest",
     version: "5.1.0",
+    license: "MIT",
+  });
+  await json("/app/node_modules/alepha/package.json", {
+    name: "alepha",
+    version: "1.6.0",
+    license: "MIT",
+  });
+  await json("/app/node_modules/alepha/dist/vendor/jose/vendor.json", {
+    name: "jose",
+    version: "6.3.1",
     license: "MIT",
   });
   await json("/repo/packages/internal/package.json", {
@@ -78,6 +89,8 @@ const fixture = async () => {
           "/app/node_modules/react/cjs/react.production.js",
           "/app/node_modules/@scope/util/dist/index.js?commonjs-es-import",
           "/app/node_modules/odd-license/index.js",
+          "/app/node_modules/alepha/dist/security/index.js",
+          "/app/node_modules/alepha/dist/vendor/jose/index.js",
           "/repo/packages/internal/src/index.ts",
         ],
       },
@@ -115,6 +128,8 @@ describe("SbomBuilder", () => {
     const { document } = await fixture();
     expect(document.components.map((it: { purl: string }) => it.purl)).toEqual([
       "pkg:npm/%40scope/util@1.2.3",
+      "pkg:npm/alepha@1.6.0",
+      "pkg:npm/jose@6.3.1",
       "pkg:npm/odd-license@2.0.0",
       "pkg:npm/react@19.2.0",
       "pkg:npm/sharp@0.34.0",

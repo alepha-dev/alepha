@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { access, readdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import * as os from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { $inject, AlephaError, run, z } from "alepha";
 import { $command } from "alepha/command";
@@ -30,6 +30,47 @@ interface Module {
  * should be able to `import`.
  */
 const NOT_EXPORTED = new Set(["bin"]);
+
+/**
+ * The libraries `alepha` ships inside its own `dist` (#Q6163), with every
+ * specifier its sources import, or another library of this list does.
+ *
+ * Each one is built once into `dist/vendor/<library>/`, and every entry of
+ * `dist` imports it from there by relative path. Inlined by the bundler
+ * instead, `jose` would be in `alepha/security`, in `alepha/server/auth` and
+ * in `openid-client`, so three times in an app that signs its users in.
+ *
+ * They are devDependencies: the workspace runs on the npm packages, and only
+ * the published `dist` differs. `from` names the library that brings one in
+ * when `alepha` does not list it.
+ */
+const VENDORED: Array<{ name: string; from?: string; specifiers: string[] }> = [
+  { name: "cron-schedule", specifiers: ["cron-schedule"] },
+  {
+    name: "dayjs",
+    specifiers: [
+      "dayjs",
+      "dayjs/locale/ar.js",
+      "dayjs/locale/fr.js",
+      "dayjs/plugin/duration.js",
+      "dayjs/plugin/localizedFormat.js",
+      "dayjs/plugin/relativeTime.js",
+      "dayjs/plugin/timezone.js",
+      "dayjs/plugin/utc.js",
+    ],
+  },
+  {
+    name: "jose",
+    specifiers: ["jose", "jose/errors", "jose/jwe/compact/decrypt"],
+  },
+  {
+    name: "oauth4webapi",
+    from: "openid-client",
+    specifiers: ["oauth4webapi"],
+  },
+  { name: "openid-client", specifiers: ["openid-client"] },
+  { name: "s3mini", specifiers: ["s3mini"] },
+];
 
 class AlephaPackageBuilderCli {
   src = "src";
@@ -243,10 +284,25 @@ class AlephaPackageBuilderCli {
 
       await run.rm(this.dist);
 
+      const vendored = packageName === "alepha" ? VENDORED : [];
+      const neverBundle = [
+        ...external,
+        ...vendored.map((it) => toExternalPattern(it.name)),
+      ];
+      if (vendored.length > 0) {
+        await run("vendored libraries", async () => {
+          await this.buildVendored(root, tmpDir, tsdownBin, vendored, run);
+        });
+      }
+
       const build = async (item: Module) => {
         const entries: InlineConfig[] = [];
         const src = this.fs.join(root, this.src, item.name);
         const dest = this.fs.join(root, this.dist, item.name);
+        const deps = { neverBundle };
+        const outputOptions = {
+          paths: vendoredPaths(vendored, dest, join(root, this.dist)),
+        };
 
         entries.push({
           entry: this.fs.join(src, "index.ts"),
@@ -255,9 +311,8 @@ class AlephaPackageBuilderCli {
           sourcemap: true,
           fixedExtension: false,
           platform: "node", // TODO: node must be enabled only if index.node.ts exists
-          deps: {
-            neverBundle: external,
-          },
+          deps,
+          outputOptions,
           // Declarations are emitted once by `tsc` after this loop, not per
           // module by rolldown-plugin-dts. Measured on this package: the dts
           // pass was ~105s of a ~115s build, because 76 isolated builds each
@@ -267,10 +322,6 @@ class AlephaPackageBuilderCli {
           dts: false,
         });
 
-        const deps = {
-          neverBundle: external,
-        };
-
         if (item.workerd) {
           entries.push({
             entry: this.fs.join(src, "index.workerd.ts"),
@@ -279,6 +330,7 @@ class AlephaPackageBuilderCli {
             sourcemap: true,
             dts: false,
             deps,
+            outputOptions,
             inputOptions: {
               resolve: {
                 // platform: "neutral" defaults mainFields to [], so packages
@@ -299,6 +351,7 @@ class AlephaPackageBuilderCli {
             sourcemap: true,
             dts: false,
             deps,
+            outputOptions,
           });
         }
 
@@ -310,6 +363,7 @@ class AlephaPackageBuilderCli {
             sourcemap: true,
             dts: false,
             deps,
+            outputOptions,
           });
         }
 
@@ -322,6 +376,7 @@ class AlephaPackageBuilderCli {
             fixedExtension: false,
             dts: false,
             deps,
+            outputOptions,
           });
         }
 
@@ -439,6 +494,28 @@ class AlephaPackageBuilderCli {
         }
       });
 
+      // The JS half of the same promise (#Q6163): an import of a vendored
+      // library that kept its package name works here, where it is installed,
+      // and fails in every app. A specifier {@link VENDORED} does not list is
+      // how it happens.
+      if (vendored.length > 0) {
+        await run("vendored imports", async () => {
+          const leaks = await findVendoredImports(
+            this.fs.join(root, this.dist),
+            vendored.map((it) => it.name),
+          );
+          if (leaks.length > 0) {
+            throw new AlephaError(
+              [
+                `${leaks.length} import(s) of a vendored library name its package, which consumers do not install:`,
+                ...leaks.map((leak) => `  ${leak}`),
+                "Add the specifier to VENDORED in scripts/build-package.ts.",
+              ].join("\n"),
+            );
+          }
+        });
+      }
+
       // Files a built module reaches through `new URL("<file>", import.meta.url)`
       // at runtime. The bundler never sees them, so they are copied next to
       // the entry that names them. `jsdomProject` points Vitest at
@@ -514,6 +591,96 @@ class AlephaPackageBuilderCli {
       }
     },
   });
+
+  /**
+   * Build each library of {@link VENDORED} into `dist/vendor/<library>/`,
+   * with its license text and a `vendor.json` naming the version. `alepha
+   * build` reads that manifest to list the library in an app's SBOM; it is not
+   * a `package.json` for the reason `drizzle-kit`'s is not.
+   */
+  protected async buildVendored(
+    root: string,
+    tmpDir: string,
+    tsdownBin: string,
+    libraries: typeof VENDORED,
+    run: (command: string) => Promise<unknown>,
+  ): Promise<void> {
+    const vendorDir = join(root, this.dist, "vendor");
+    const entries: InlineConfig[] = [];
+    const manifests: Array<() => Promise<void>> = [];
+
+    for (const library of libraries) {
+      const owner = library.from
+        ? join(packageDir(library.from, root), "package.json")
+        : join(root, "package.json");
+      const source = packageDir(library.name, dirname(owner));
+      const require = createRequire(owner);
+      const dest = join(vendorDir, library.name);
+
+      entries.push({
+        entry: Object.fromEntries(
+          library.specifiers.map((it) => [
+            vendoredFile(library.name, it),
+            require.resolve(it),
+          ]),
+        ),
+        outDir: dest,
+        format: ["esm"],
+        platform: "neutral",
+        fixedExtension: false,
+        dts: false,
+        // `neutral` reads no `main`, and dayjs has nothing else: its plugins
+        // and locales would keep a `require("dayjs")` nobody can answer.
+        inputOptions: { resolve: { mainFields: ["module", "main"] } },
+        // An entry is all of the library's exports: the app's own bundler
+        // is the one that drops what it does not use.
+        deps: {
+          neverBundle: libraries
+            .filter((it) => it !== library)
+            .map((it) => toExternalPattern(it.name)),
+        },
+        outputOptions: {
+          paths: vendoredPaths(
+            libraries.filter((it) => it !== library),
+            dest,
+            join(root, this.dist),
+          ),
+        },
+      });
+
+      const pkg = JSON.parse(
+        await readFile(join(source, "package.json"), "utf8"),
+      );
+      const license = (await readdir(source)).find((file) =>
+        /^licen[cs]e/i.test(file),
+      );
+      if (!license) {
+        throw new AlephaError(`${library.name} ships no license text`);
+      }
+      // Written after the build, which empties the folder.
+      manifests.push(async () => {
+        await this.fs.cp(join(source, license), join(dest, "LICENSE"));
+        await this.fs.writeFile(
+          join(dest, "vendor.json"),
+          `${JSON.stringify(
+            {
+              name: pkg.name,
+              version: pkg.version,
+              license: pkg.license,
+              homepage: pkg.homepage,
+            },
+            null,
+            2,
+          )}\n`,
+        );
+      });
+    }
+
+    const config = join(tmpDir, "tsdown-vendor.config.js");
+    await this.fs.writeFile(config, `export default ${stringify(entries)};`);
+    await run(`node ${tsdownBin} -c=${config}`);
+    for (const write of manifests) await write();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -535,6 +702,81 @@ run(AlephaPackageBuilderCli, {
  */
 function toExternalPattern(pkg: string): RegExp {
   return new RegExp(`^${pkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(/|$)`);
+}
+
+/**
+ * The installed folder of a package, looked for from another folder. Read from
+ * the disk rather than through `require.resolve("<name>/package.json")`, which
+ * a package's own `exports` may refuse.
+ */
+function packageDir(name: string, from: string): string {
+  const require = createRequire(join(from, "package.json"));
+  const dir = (require.resolve.paths(name) ?? [])
+    .map((it) => join(it, name))
+    .find((it) => existsSync(join(it, "package.json")));
+  if (!dir) {
+    throw new AlephaError(`${name} is not installed`);
+  }
+  return dir;
+}
+
+/**
+ * The file of `dist/vendor/<library>/` a specifier is built to, without its
+ * extension: `jose/errors` is `errors`, `jose` is `index`.
+ */
+function vendoredFile(library: string, specifier: string): string {
+  return specifier === library
+    ? "index"
+    : specifier.slice(library.length + 1).replace(/\.js$/, "");
+}
+
+/**
+ * Where the files of `outDir` find each vendored specifier, for rolldown's
+ * `output.paths`: `{ "jose": "../vendor/jose/index.js" }`.
+ */
+function vendoredPaths(
+  libraries: typeof VENDORED,
+  outDir: string,
+  distDir: string,
+): Record<string, string> {
+  return Object.fromEntries(
+    libraries.flatMap((library) =>
+      library.specifiers.map((specifier) => {
+        const file = join(
+          distDir,
+          "vendor",
+          library.name,
+          `${vendoredFile(library.name, specifier)}.js`,
+        );
+        const path = relative(outDir, file).replaceAll("\\", "/");
+        return [specifier, path.startsWith(".") ? path : `./${path}`];
+      }),
+    ),
+  );
+}
+
+/**
+ * Every `<file>: <specifier>` where the built JS still imports a vendored
+ * library by its package name. `dist/vendor/drizzle-kit` is copied as it is
+ * and imports none of them.
+ */
+async function findVendoredImports(
+  distDir: string,
+  libraries: string[],
+): Promise<string[]> {
+  const leaks = new Set<string>();
+  const pattern = new RegExp(
+    `^(?:import|export)\\b[^"'\\n]*["']((?:${libraries.join("|")})(?:/[^"']*)?)["']|\\b(?:import|require|__require)\\(\\s*["']((?:${libraries.join("|")})(?:/[^"']*)?)["']`,
+    "gm",
+  );
+  for (const file of await readdir(distDir, { recursive: true })) {
+    if (!file.endsWith(".js")) continue;
+    const content = await readFile(join(distDir, file), "utf8");
+    for (const match of content.matchAll(pattern)) {
+      leaks.add(`${file}: ${match[1] ?? match[2]}`);
+    }
+  }
+  return [...leaks].sort();
 }
 
 /**

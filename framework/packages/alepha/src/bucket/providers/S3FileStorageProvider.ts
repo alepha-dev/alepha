@@ -12,7 +12,7 @@ import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileDetector, FileSystemProvider } from "alepha/system";
-import { S3mini, type UploadPart } from "s3mini";
+import { S3mini } from "s3mini";
 
 import { FileNotFoundError } from "../errors/FileNotFoundError.ts";
 import { MultipartChunker } from "../helpers/MultipartChunker.ts";
@@ -51,7 +51,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
   protected readonly fileDetector = $inject(FileDetector);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
-  protected client?: S3mini;
+  protected client?: S3Client;
 
   /**
    * Key prefix, so several apps can share one bucket.
@@ -64,7 +64,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
     return this.env.S3_KEY_PREFIX || this.alepha.name;
   }
 
-  protected getClient(): S3mini {
+  protected getClient(): S3Client {
     if (!this.client) {
       const endpoint = this.env.S3_ENDPOINT.replace(/\/+$/, "");
       this.client = new S3mini({
@@ -184,7 +184,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
    * otherwise, and nobody ever does.
    */
   protected async uploadStreamed(
-    client: S3mini,
+    client: S3Client,
     key: string,
     file: FileLike,
   ): Promise<void> {
@@ -214,7 +214,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
       file.type || "application/octet-stream",
     );
 
-    const uploaded: UploadPart[] = [];
+    const uploaded: S3UploadedPart[] = [];
 
     try {
       uploaded.push(await client.uploadPart(key, uploadId, head, 1));
@@ -437,4 +437,53 @@ export class S3FileStorageProvider implements FileStorageProvider {
       }
     }
   }
+}
+
+/**
+ * The part of the `s3mini` client this provider calls.
+ *
+ * `s3mini` ships inside `alepha`, so a published declaration cannot name its
+ * `S3mini`, which satisfies this.
+ */
+export interface S3Client {
+  putObject(
+    key: string,
+    data: Uint8Array,
+    fileType?: string,
+    ssecHeaders?: undefined,
+    additionalHeaders?: Record<`x-amz-${string}`, string>,
+    contentLength?: number,
+  ): Promise<Response>;
+  getObjectResponse(key: string): Promise<Response | null>;
+  getObjectRaw(
+    key: string,
+    wholeFile?: boolean,
+    rangeFrom?: number,
+    rangeTo?: number,
+  ): Promise<Response>;
+  objectExists(key: string): Promise<boolean | null>;
+  deleteObject(key: string): Promise<boolean>;
+  deleteObjects(keys: string[]): Promise<boolean[]>;
+  listObjects(
+    delimiter?: string,
+    prefix?: string,
+  ): Promise<Array<{ Key: string }> | null>;
+  getMultipartUploadId(key: string, fileType?: string): Promise<string>;
+  uploadPart(
+    key: string,
+    uploadId: string,
+    data: Uint8Array,
+    partNumber: number,
+  ): Promise<S3UploadedPart>;
+  completeMultipartUpload(
+    key: string,
+    uploadId: string,
+    parts: S3UploadedPart[],
+  ): Promise<unknown>;
+  abortMultipartUpload(key: string, uploadId: string): Promise<unknown>;
+}
+
+export interface S3UploadedPart {
+  partNumber: number;
+  etag: string;
 }

@@ -2,7 +2,7 @@ import { $hook, $inject, AbortedError, Alepha, AlephaError } from "alepha";
 import { type DateTime, DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { Tracer } from "alepha/tracing";
-import { type Cron, parseCronExpression } from "cron-schedule";
+import { parseCronExpression } from "cron-schedule";
 
 /**
  * The single registry of cron expressions in the container.
@@ -155,7 +155,7 @@ export class CronProvider {
   /**
    * Validates that the name is unused and the expression parses.
    */
-  protected parseCronJob(name: string, expression: string): Cron {
+  protected parseCronJob(name: string, expression: string): CronSchedule {
     if (this.cronJobs.some((job) => job.name === name)) {
       throw new AlephaError(`Cron job '${name}' is already registered`);
     }
@@ -311,7 +311,7 @@ export interface CronJob {
   name: string;
   expression: string;
   handler: (context: { now: DateTime }) => Promise<void>;
-  cron: Cron;
+  cron: CronSchedule;
   running?: boolean;
   executing?: boolean;
   /**
@@ -323,4 +323,15 @@ export interface CronJob {
    * The running tick's signal, aborted when the task stops.
    */
   tick?: AbortController;
+}
+
+/**
+ * The part of a parsed cron expression the providers call.
+ *
+ * `cron-schedule` ships inside `alepha`, so a published declaration cannot
+ * name its `Cron`, which satisfies this.
+ */
+export interface CronSchedule {
+  getNextDates(amount: number, startDate?: Date): Date[];
+  matchDate(date: Date): boolean;
 }
