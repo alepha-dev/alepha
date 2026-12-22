@@ -213,7 +213,7 @@ model your plan offers, such as `mai-code-2-flash`.
 A triage, a prompt run or a quest's work runs on a Copilot account like on a
 Claude one, and so does a run that keeps a conversation: continuing a
 Copilot run resumes its conversation, on the Agent host that started it. The
-job's page shows the new turn only: the conversation so far, which Copilot
+job's session shows the new turn only: the conversation so far, which Copilot
 replays first, stays in the raw log.
 
 **GitHub Enterprise Cloud with data residency** (an address under `ghe.com`):
@@ -387,12 +387,17 @@ once.
 
 **A write worktree goes when its job ends**, whatever the outcome, once every
 commit is pushed and nothing is left uncommitted. Otherwise Bay keeps it, the
-job shows **kept** with the count of unpushed commits, and the next job on that
-workspace is refused until someone pushes or removes it. Deleting a project
-removes its workspaces on every machine that ran its jobs.
+job carries a warning with the count of unpushed commits, and the next job on
+that workspace is refused until someone pushes or removes it.
 
-The job's page and `lore job get <id>` show the source, its ref or branch, the
-commit the job ran on, and a kept worktree's warning.
+⚠️ **A kept `job-<id>` worktree is deleted after 7 days**, its branch with it,
+unpushed commits and uncommitted changes included. `runners:workspaceTtl` on the
+machine sets that time. Push what you want to keep before then. Deleting a
+project removes its workspaces on every machine that ran its jobs.
+
+The job session's **Workspace** tab and `lore job get <id>` show the source, its
+branch and the commit the job ran on. `lore job get <id>` also shows a kept
+worktree's warning, as does the card that ends a failed job's session.
 
 On the machine, `sudo bay runners workspaces` lists the workspaces, the mirror,
 the read trees and the kept worktrees, and
@@ -462,6 +467,8 @@ job accepted is looked for on its epic's `e/<n>`, or its own `q/<id>`.
 
 1. **Completing** a quest whose branch holds commits the default branch lacks
    makes it **Landing** (see [Epics](/lore/docs/plan-epics#the-statuses)).
+   Under a review policy it may go to **Review** first, and lands once a member
+   approves it.
 2. **Waiting.** Lore waits **five minutes** after the last quest went landing,
    or the last write job ended, so the work of several jobs ending close
    together lands in one run. Each new one starts the five minutes again. A
@@ -491,6 +498,15 @@ quest and lands nothing: the branches stay landing until the next run.
 - **Lore lands**, the default: on its own, once the five minutes run out.
 - **Leave for review**: only when a member presses **Land now**.
 
+**Review policy**, just below, says which finished quests a member approves
+before they can land:
+
+- **None (AI Fast Lane)**, the default: every one goes straight to **Landing**.
+- **Always require review**: every one waits in **Review** until a member
+  approves it. A job cannot approve one.
+- **Risk-gated review**: only the quests tagged `migration`, `security`, `auth`,
+  `billing`, `breaking`, `compliance` or `risk` wait in **Review**.
+
 **Land now** skips the wait and lands what is waiting: the button beside the
 policy in Settings, `lore job land-now`, or the `job_landing_now` MCP tool. It
 is refused while a landing job runs, when nothing waits to land, when the
@@ -499,15 +515,15 @@ project has no Agent host, or when Prompts is off.
 Outside contributors' pull requests on GitHub stay outside this: Lore does
 not land them, and merging one is a person's call on GitHub.
 
-## A job's page
+## A job's session
 
 On desktop, **Jobs** (the terminal button in the project footer status bar)
 follows the jobs you are waiting for from any page of the project: the count of
 jobs in flight (`0 jobs` when idle), and in its upward popover the jobs queued,
 running or ended in the last 15 minutes, a running one with its time and the
-last line of its transcript. A row opens the job's page: its job session
-in **Agents** mode, or its run for a CI job. A middle or Ctrl/Cmd click opens it
-in a new tab. **Move to…** and **Cancel** are on that page. A right click on a
+last line of its transcript. A row opens the job: its session in **Bots**
+mode, or its run for a CI job. A middle or Ctrl/Cmd click opens it
+in a new tab. **Move to…** and **Cancel** are in the session's toolbar. A right click on a
 queued or running job, or the bell at the end of its row, offers
 **[Notify me when it's done](/lore/docs/project-notifications)**: once, whatever
 the outcome.
@@ -516,26 +532,28 @@ the outcome.
 its prompt and the items it was given, what started it (you, an event, the
 schedule, an automatic continuation, or the run before it), its host, status, duration and tokens. Filter by prompt, status or
 host. A queued or running job has **Cancel** in its row's **Actions**, asked
-first, as on its page. A job belongs to the project. The `host_jobs` MCP tool
+first, as in its session. A job belongs to the project. The `host_jobs` MCP tool
 lists what ran on a machine for every project, and shows of another project's job
 only its status, times, tokens and
 project.
 
-A job's page names it by its prompt and its items, with its facts on the
-side, one to a row: who or what started it, the host, the agent CLI and its
-model, when it started (hover it for when it was queued and ended), the
-source and the GitHub credential, the ref, branch and commit, its pull
-requests, a failed job's exit code, and the tokens, turns and cost the agent
-CLI reports at its end. While a job runs, **Last output** says when its log
-last moved: a job silent for long is stuck, whatever its steps say.
-**Details**, at the foot, unfolds the rest: the workspace, the three times,
-the last output, an exit code of 0 and the job's id. Two tabs:
+A job's session is titled by its prompt and its items. The conversation shows
+what the agent said and did, each tool call on one line that opens on its input
+and its result, and its final reply. Once the job ends, a card sums it up: how
+it ended and when, its time, turns, tokens and cost, and what it produced
+(files, commits, Lore items, tests). On a failed job the card also says why, in
+plain words when Lore knows the cause, with the raw reason below.
 
-- **Transcript**, first: on a failed job, why it failed; then the agent's
-  final reply; then what the agent said and did, each tool call on one line
-  that opens on its input and its result. Bookkeeping lines are hidden, with
-  their count, and a line Lore cannot read is shown as it is.
-- **Prompt**: the words the agent received.
+The inspector on the right has three tabs:
+
+- **Touched**: the items and files the job worked on, and how far it has gone.
+  A failed job's exit code is here too.
+- **Workspace**: the workspace, the source, the branch and the commit, and the
+  files sent in the conversation.
+- **Session**: the prompt, the status and duration, the machine, the agent CLI,
+  the account and the model, and the turns, tokens and cost.
+
+The words the agent received are under **Prompt**, in the toolbar's **⋮** menu.
 
 ### What a job cost its quests
 
@@ -570,12 +588,12 @@ range: **About 20 min to 35 min for the 4 quests left**. The low end is the
 pace up to the last completed step, the high end counts the time since it, so
 a job that stalls sees its range widen. The range leaves out the review, checks
 and push that follow the last quest. When the time run so far, the low end
-and half an hour for that last part pass the job's time limit, the job page
+and half an hour for that last part pass the job's time limit, the job's session
 and its row in the list warn that the steps left may not fit. The warning
 stops nothing: the job runs on until it ends or reaches its limit.
 
-A job still running an hour after its last quest was done is flagged too, on
-its page, in its row and in `job_list`: **Every step was done 3 h ago, and the
+A job still running an hour after its last quest was done is flagged too, in
+its session, in its row and in `job_list`: **Every step was done 3 h ago, and the
 job still runs**. A run that did its work and goes on for hours (chasing a red
 check, looping on a command) keeps writing, so it never looks idle. Lore pokes
 such a job once, asking it to end if its work is finished; an agent that takes
@@ -583,7 +601,7 @@ no poke is only flagged.
 
 A job that works no quest (a triage, a feedback run, an epic review) is timed
 instead against the last runs of the same prompt: once the prompt's words have
-run 5 times, its page shows a bar that fills toward the time most of those runs
+run 5 times, its session shows a bar that fills toward the time most of those runs
 took, never quite full while the job runs, and **Usually 1 min to 2 min**
 beside it. Editing a prompt's words starts its history again.
 
@@ -596,13 +614,13 @@ same items. The **⋮** menu beside it holds the rest: **Download log** saves th
 whole raw log, stderr included, **Prompt** opens the rendered prompt the agent
 received, **Copy prompt** copies it (until the prompt is cleared, 14 days after
 the job ends), and **Cancel** stops a running job. Existing `/jobs/<jobId>`
-links redirect automatically to the job session in **Agents** mode (or to
+links redirect automatically to the job session in **Bots** mode (or to
 the CI run page for CI jobs).
 
 ### Move a queued job
 
 A job waits in the queue while its machine is busy or offline. **Move to…**,
-in the toolbar of a queued job and at the foot of its panel, sends it to
+in the toolbar of a queued job's session, sends it to
 another machine of the project, its own or one lent to it, that runs jobs.
 Each machine says whether it could take the job now: **Free**, **Busy** in the
 job's lane, or **Offline**, with how many jobs already wait there. A free one
@@ -647,7 +665,7 @@ job its machine never ends is marked **Timed out** by Lore ten minutes past its
 own time.
 
 A Copilot or Antigravity job that failed because its quota is spent says so on
-its page: **The job failed: the agent account's quota is exceeded**.
+the card that ends its session: **The job failed: the agent account's quota is exceeded**.
 
 On a job that failed, timed out or was cancelled, **Run again** continues
 it: the new job runs on the same machine, in the same workspace and on the same
@@ -673,7 +691,7 @@ conversation, 2 times at most. Past that, its quests wait in **To do** for the
 next run.
 
 A job its machine lost reads **Failed**, its reason starting with `lost:`, and
-its job page says it was lost: the machine restarted while it ran (Bay reports
+its session says it was lost: the machine restarted while it ran (Bay reports
 it once it is back), or Lore found the job silent for ten minutes while the
 machine, connected again, no longer ran it. A lost job never reads
 **Cancelled** unless a member had asked to stop it. Lore continues a prompt's
@@ -681,7 +699,7 @@ lost run once, whatever the prompt, in the same workspace and on the same
 branch, resuming its conversation when the agent had started one.
 
 A job its agent account's provider stops for want of credit reads **Failed**,
-its reason starting with `out_of_credit:`, and its job page says the account
+its reason starting with `out_of_credit:`, and its session says the account
 ran out of credit. Lore marks the account **Out of credit** (see
 [Accounts](/lore/docs/project-accounts)), and resumes the job, when it left a
 quest in progress, once the account works
@@ -771,8 +789,9 @@ session, with the words you give it next.
 branch, tag, commit or `pull/<n>/head` the agent reads, `--timeout` its time in
 seconds, and `--idle` how long the agent may stay silent before it is poked,
 then stopped. The agent reads the project's repository and never writes to it.
-The job's **Prompt** tab shows the words it ran, for 14 days after the job
-ends: the rendered prompt is then cleared, and the tab says so.
+**Prompt**, in the **⋮** menu of the job's session, shows the words it ran, for
+14 days after the job ends: the rendered prompt is then cleared, and the entry
+goes from the menu.
 
 Free text skips the review a saved prompt gets, so running it needs
 `prompt:manage` and `machine:update` in the project, as writing and running a
@@ -843,7 +862,7 @@ agent reads it until a member trusts it.**
   they send later arrives trusted, still marked by the shield, whatever they
   send it through: the form, an API key or the MCP. The trust holds in this
   project only. An item already trusted, accepted or rejected offers the
-  reporter's trust alone, until they are trusted. **Settings ▸ General ▸
+  reporter's trust alone, until they are trusted. **Settings ▸
   Quests** (under **Feedback**) lists the trusted reporters, and **Withdraw** ends a trust: what
   they send next waits for a member again, and the items already trusted stay
   trusted. A trust also ends once the member who gave it leaves the project or
@@ -859,7 +878,7 @@ agent reads it until a member trusts it.**
   400 or a 404 is never reported, so the usual echoes of a visitor's input
   do not arrive. A browser error and an uptime outage start untrusted. A group
   reported again keeps its trust. To have a member decide on server errors
-  too, turn off **Trust server errors on arrival** in **Settings ▸ General ▸
+  too, turn off **Trust server errors on arrival** in **Settings ▸
   Quests** (under **Errors**): new server groups then wait like browser ones, and the groups
   already trusted stay trusted.
 - **Withdraw trust** puts a trusted group back out of an agent's reach, for

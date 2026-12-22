@@ -27,9 +27,10 @@ export interface JobSummaryCardProps {
 
 /**
  * The card that ends a finished job's transcript (#Q5809): how it ended and
- * when, what the run took (time, turns, tokens, cost, as the inspector
- * reads them from the host job), and what it produced, as counts that bring
- * the matching card into view rather than repeating it.
+ * when, why it failed in plain words above the raw reason (#Q6031), what the
+ * run took (time, turns, tokens, cost, as the inspector reads them from the
+ * host job), and what it produced, as counts that bring the matching card into
+ * view rather than repeating it.
  */
 const JobSummaryCard = (props: JobSummaryCardProps) => {
   const { tr, l } = useI18n();
@@ -70,6 +71,27 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
             Icon: CircleX,
             tone: "text-danger-text",
           };
+
+  // Why it failed, in plain words (#Q6031): the known causes only, the raw
+  // reason below says the rest. A job stopped for its silence also reads
+  // `timed_out`, but it never ran past its timeout.
+  const reason = job.reason ?? "";
+  const why =
+    outcome.key !== "failed"
+      ? undefined
+      : job.status === "timed_out"
+        ? reason.startsWith("no output for")
+          ? undefined
+          : tr("assistant.card.summary.why.timedOut")
+        : reason.startsWith("out_of_credit:")
+          ? tr("assistant.card.summary.why.outOfCredit")
+          : reason.startsWith("lost:")
+            ? tr("assistant.card.summary.why.lost")
+            : reason.includes("quota_exceeded:")
+              ? tr("assistant.card.summary.why.quotaExceeded")
+              : reason.includes("context_limit:")
+                ? tr("assistant.card.summary.why.contextLimit")
+                : undefined;
 
   // A job cancelled while queued never ran: its wait is no run time.
   const started = job.startedAt;
@@ -193,12 +215,25 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
           </span>
         )}
       </div>
+      {why && (
+        <p className="px-2.5 pt-1 break-words" data-testid="job-summary-why">
+          {why}
+        </p>
+      )}
       {outcome.key === "failed" && job.reason && (
         <p
           className="text-muted-foreground px-2.5 pt-1 break-words"
           data-testid="job-summary-reason"
         >
           {job.reason}
+        </p>
+      )}
+      {outcome.key === "failed" && job.warning && (
+        <p
+          className="text-muted-foreground px-2.5 pt-1 break-words"
+          data-testid="job-summary-warning"
+        >
+          {job.warning}
         </p>
       )}
       {stats.length > 0 && (

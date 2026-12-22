@@ -95,8 +95,6 @@ export default {
   "jobs.tab.prompt": "Invite",
   "jobs.downloadLog": "Télécharger le journal",
   "jobs.copyPrompt": "Copier l'invite",
-  "jobs.poke.from": "Message de $1",
-  "jobs.poke.someone": "un membre",
   "jobs.cancel.title": "Annuler cette tâche ?",
   "jobs.cancel.confirm":
     "Son agent est arrêté là où il en est : ce qu'il n'a pas commité ni poussé reste dans l'espace de travail, et Relancer reprend à partir de là.",
@@ -116,29 +114,6 @@ export default {
   "jobs.runAgain": "Relancer",
   "jobs.startFresh": "Repartir de zéro",
   "jobs.notFound": "Cette tâche n'existe pas, ou vous ne pouvez pas la voir.",
-  "jobs.transcript.rawMore": "Afficher $1 caractères de plus",
-  "jobs.transcript.rawLess": "Afficher moins",
-  "jobs.transcript.title": "Ce que l'agent a fait",
-  "jobs.transcript.failed": "La tâche a échoué",
-  "jobs.transcript.lost":
-    "La tâche a été perdue : sa machine a redémarré, ou ne l'exécutait plus. L'exécution d'un prompt est reprise une fois",
-  "jobs.transcript.outOfCredit":
-    "La tâche s'est arrêtée : le compte d'agent n'a plus de crédit. Lore la reprend dès que le compte fonctionne à nouveau",
-  "jobs.transcript.quotaExceeded":
-    "La tâche a échoué : le quota du compte d'agent est dépassé",
-  "jobs.transcript.contextLimit":
-    "La tâche a échoué : le modèle a atteint sa limite de contexte",
-  "jobs.transcript.timedOut": "La tâche a dépassé son délai",
-  "jobs.transcript.replyLater":
-    "La réponse s'affiche quand la tâche se termine.",
-  "jobs.transcript.noReply": "L'agent s'est arrêté sans réponse.",
-  "jobs.transcript.truncated":
-    "Le journal a été coupé : la transcription s'arrête là.",
-  "jobs.transcript.truncatedRunning":
-    "Le journal est plein : la tâche tourne toujours, et ce qu'elle fait désormais n'est pas affiché.",
-  "jobs.field.reply": "Réponse finale",
-  "jobs.field.replyCut":
-    "La réponse a été coupée à 32 Ko : le journal a la suite.",
   "jobs.usual.text": "D'habitude $1 à $2",
   "jobs.usual.aria": "Temps écoulé, comparé à la durée habituelle de ce prompt",
   "jobs.field.machines": "Machines",

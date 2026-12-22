@@ -95,8 +95,6 @@ export default {
   "jobs.tab.prompt": "Prompt",
   "jobs.downloadLog": "Download log",
   "jobs.copyPrompt": "Copy prompt",
-  "jobs.poke.from": "Poke from $1",
-  "jobs.poke.someone": "a member",
   "jobs.cancel.title": "Cancel this job?",
   "jobs.cancel.confirm":
     "Its agent is stopped where it is: what it has not committed or pushed stays in the workspace, and Run again continues from there.",
@@ -116,27 +114,6 @@ export default {
   "jobs.runAgain": "Run again",
   "jobs.startFresh": "Start fresh",
   "jobs.notFound": "This job does not exist, or you cannot see it.",
-  "jobs.transcript.rawMore": "Show $1 more characters",
-  "jobs.transcript.rawLess": "Show less",
-  "jobs.transcript.title": "What the agent did",
-  "jobs.transcript.failed": "The job failed",
-  "jobs.transcript.lost":
-    "The job was lost: its machine restarted, or no longer ran it. A prompt's run is continued once",
-  "jobs.transcript.outOfCredit":
-    "The job stopped: its agent account ran out of credit. Lore resumes it once the account works again",
-  "jobs.transcript.quotaExceeded":
-    "The job failed: the agent account's quota is exceeded",
-  "jobs.transcript.contextLimit":
-    "The job failed: the model reached its context limit",
-  "jobs.transcript.timedOut": "The job ran past its timeout",
-  "jobs.transcript.replyLater": "The reply shows when the job ends.",
-  "jobs.transcript.noReply": "The agent ended with no reply.",
-  "jobs.transcript.truncated":
-    "The log was cut: the transcript stops where it does.",
-  "jobs.transcript.truncatedRunning":
-    "The log is full: the job is still running, and what it does from here is not shown.",
-  "jobs.field.reply": "Final reply",
-  "jobs.field.replyCut": "The reply was cut at 32 KB: the log has the rest.",
   "jobs.usual.text": "Usually $1 to $2",
   "jobs.usual.aria": "Time run, against how long this prompt usually takes",
   "jobs.field.machines": "Machines",

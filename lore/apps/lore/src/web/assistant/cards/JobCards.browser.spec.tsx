@@ -1420,5 +1420,71 @@ describe("Job session cards (#E245)", () => {
       );
       await alepha.stop();
     });
+
+    it("says why a job failed in plain words, above the raw reason (#Q6031)", async () => {
+      const alepha = await boot();
+      const cases: Array<{ status: string; reason: string; why?: string }> = [
+        {
+          status: "failed",
+          reason: "lost: its machine lost it",
+          why: "The job was lost: its machine restarted, or no longer ran it. A prompt's run is continued once",
+        },
+        {
+          status: "failed",
+          reason: "out_of_credit: Credit balance is too low",
+          why: "The job stopped: its agent account ran out of credit. Lore resumes it once the account works again",
+        },
+        {
+          // Bay's own words come before the prefix.
+          status: "failed",
+          reason: "the agent exited with status 1: quota_exceeded: 402",
+          why: "The job failed: the agent account's quota is exceeded",
+        },
+        {
+          status: "failed",
+          reason: "the agent exited with status 1: context_limit: too long",
+          why: "The job failed: the model reached its context limit",
+        },
+        {
+          status: "timed_out",
+          reason: "the job ran past its 3600 s timeout",
+          why: "The job ran past its timeout",
+        },
+        {
+          // Stopped for its silence, not at its timeout.
+          status: "timed_out",
+          reason: "no output for 20 min, and none in the 10 min after",
+        },
+        { status: "failed", reason: "unfinished: #Q12 is in progress" },
+      ];
+      for (const it of cases) {
+        hostJob = {
+          id: "job-1",
+          projectId: 7,
+          kind: "agent",
+          status: it.status,
+          reason: it.reason,
+          warning: "2 unpushed commits kept",
+          input: {},
+          queuedAt: "2026-12-20T10:00:00.000Z",
+          startedAt: "2026-12-20T10:00:00.000Z",
+          endedAt: "2026-12-20T10:00:05.000Z",
+        };
+        const one = draw(alepha, useJobSummaryCards, context([]));
+        await waitFor(() =>
+          expect(screen.getByTestId("job-summary-reason").textContent).toBe(
+            it.reason,
+          ),
+        );
+        expect(screen.queryByTestId("job-summary-why")?.textContent).toBe(
+          it.why,
+        );
+        expect(screen.getByTestId("job-summary-warning").textContent).toBe(
+          "2 unpushed commits kept",
+        );
+        one.unmount();
+      }
+      await alepha.stop();
+    });
   });
 });

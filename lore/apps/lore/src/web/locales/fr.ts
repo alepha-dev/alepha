@@ -191,6 +191,15 @@ export default {
   "assistant.card.summary.done": "Tâche terminée",
   "assistant.card.summary.failed": "Tâche en échec",
   "assistant.card.summary.timedOut": "Tâche hors délai",
+  "assistant.card.summary.why.timedOut": "La tâche a dépassé son délai",
+  "assistant.card.summary.why.outOfCredit":
+    "La tâche s'est arrêtée : le compte d'agent n'a plus de crédit. Lore la reprend dès que le compte fonctionne à nouveau",
+  "assistant.card.summary.why.lost":
+    "La tâche a été perdue : sa machine a redémarré, ou ne l'exécutait plus. L'exécution d'un prompt est reprise une fois",
+  "assistant.card.summary.why.quotaExceeded":
+    "La tâche a échoué : le quota du compte d'agent est dépassé",
+  "assistant.card.summary.why.contextLimit":
+    "La tâche a échoué : le modèle a atteint sa limite de contexte",
   "assistant.card.summary.cancelled": "Tâche annulée",
   "assistant.card.summary.waiting": "Tâche en pause sur une question",
   "assistant.card.summary.turns": "$1 tours",

@@ -185,6 +185,15 @@ export default {
   "assistant.card.summary.done": "Job done",
   "assistant.card.summary.failed": "Job failed",
   "assistant.card.summary.timedOut": "Job timed out",
+  "assistant.card.summary.why.timedOut": "The job ran past its timeout",
+  "assistant.card.summary.why.outOfCredit":
+    "The job stopped: its agent account ran out of credit. Lore resumes it once the account works again",
+  "assistant.card.summary.why.lost":
+    "The job was lost: its machine restarted, or no longer ran it. A prompt's run is continued once",
+  "assistant.card.summary.why.quotaExceeded":
+    "The job failed: the agent account's quota is exceeded",
+  "assistant.card.summary.why.contextLimit":
+    "The job failed: the model reached its context limit",
   "assistant.card.summary.cancelled": "Job cancelled",
   "assistant.card.summary.waiting": "Job paused on a question",
   "assistant.card.summary.turns": "$1 turns",
