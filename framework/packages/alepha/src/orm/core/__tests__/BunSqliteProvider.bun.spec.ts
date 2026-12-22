@@ -119,6 +119,35 @@ describe("BunSqliteProvider", () => {
     expect(Number(n)).toBe(2);
   });
 
+  it("throws the error that made SQLite roll back by itself", async () => {
+    setup();
+    await alepha.start();
+    const database = alepha.inject(DatabaseProvider);
+    await database.execute(sql`CREATE TABLE self_rollback (n INTEGER UNIQUE)`);
+
+    const error = await database
+      .transactional(async () => {
+        await database.execute(sql`INSERT INTO self_rollback VALUES (1)`);
+        await database.execute(
+          sql`INSERT OR ROLLBACK INTO self_rollback VALUES (1)`,
+        );
+      })
+      .then(
+        () => undefined,
+        (cause: Error) => cause,
+      );
+
+    const messages = `${error?.message} ${(error?.cause as Error)?.message}`;
+    expect(messages).toContain("UNIQUE constraint failed");
+    expect(messages).not.toContain("cannot rollback");
+    // The connection takes the next transaction.
+    await database.transactional(() =>
+      database.execute(sql`INSERT INTO self_rollback VALUES (2)`),
+    );
+    const rows = await database.execute(sql`SELECT n FROM self_rollback`);
+    expect(rows.map((it) => Number(it.n))).toEqual([2]);
+  });
+
   it("should start and stop cleanly", async () => {
     setup();
     await alepha.start();

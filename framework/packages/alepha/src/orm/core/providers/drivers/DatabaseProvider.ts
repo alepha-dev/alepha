@@ -1073,7 +1073,16 @@ export abstract class DatabaseProvider {
         exec("COMMIT");
         return result;
       } catch (error) {
-        exec("ROLLBACK");
+        try {
+          exec("ROLLBACK");
+        } catch (rollbackError) {
+          // On some errors (disk full, I/O, out of memory) SQLite has rolled
+          // back by itself, and refuses this one. Whatever the refusal, the
+          // error to throw is the one that caused the rollback.
+          if (!String(rollbackError).includes("no transaction is active")) {
+            this.log.warn("SQLite rollback failed", rollbackError);
+          }
+        }
         throw error;
       } finally {
         this.alepha.store.set("alepha.orm.tx", undefined, {

@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { $entity, $repository, DatabaseProvider, db } from "alepha/orm";
+import { $entity, $repository, DatabaseProvider, db, sql } from "alepha/orm";
 import { describe, it } from "vitest";
 
 const notes = $entity({
@@ -113,5 +113,41 @@ describe("sync SQLite: a transaction does not absorb other requests' statements"
     await second;
 
     expect((await repo.findMany()).map((row) => row.name)).toEqual(["second"]);
+  });
+});
+
+describe("sync SQLite: a transaction SQLite rolled back by itself", () => {
+  it("throws the error that caused it, not the refused ROLLBACK", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({
+      env: { DATABASE_URL: "sqlite://:memory:" },
+    });
+    alepha.inject(Notes);
+    await alepha.start();
+    const database = alepha.inject(DatabaseProvider);
+    await database.execute(sql`CREATE TABLE self_rollback (n INTEGER UNIQUE)`);
+
+    const error = await database
+      .transactional(async () => {
+        await database.execute(sql`INSERT INTO self_rollback VALUES (1)`);
+        await database.execute(
+          sql`INSERT OR ROLLBACK INTO self_rollback VALUES (1)`,
+        );
+      })
+      .then(
+        () => undefined,
+        (cause: Error) => cause,
+      );
+
+    const messages = `${error?.message} ${(error?.cause as Error)?.message}`;
+    expect(messages).toContain("UNIQUE constraint failed");
+    expect(messages).not.toContain("cannot rollback");
+    // The connection takes the next transaction.
+    await database.transactional(() =>
+      database.execute(sql`INSERT INTO self_rollback VALUES (2)`),
+    );
+    const rows = await database.execute(sql`SELECT n FROM self_rollback`);
+    expect(rows.map((it) => Number(it.n))).toEqual([2]);
   });
 });
