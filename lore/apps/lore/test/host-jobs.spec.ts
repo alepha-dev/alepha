@@ -314,6 +314,61 @@ describe("HostJobService", () => {
     expect(await w.service.removeWorkspaces(w.projectId)).toBe(1);
   });
 
+  it("asks only the machines whose jobs ran in the workspace, without reading a prompt or a reply (#Q5994)", async ({
+    expect,
+  }) => {
+    const second = await createTestMachine(w.alepha, {
+      slug: "agent-2",
+      createdBy: w.ownerId,
+      projectId: w.projectId,
+    });
+    const third = await createTestMachine(w.alepha, {
+      slug: "agent-3",
+      createdBy: w.ownerId,
+      projectId: w.projectId,
+    });
+    const ended = (
+      machineId: string | undefined,
+      workspace: string,
+      kind: "agent" | "ci" = "agent",
+    ) => ({
+      projectId: w.projectId,
+      machineId,
+      kind,
+      status: "succeeded" as const,
+      queuedAt: new Date(0).toISOString(),
+      // The name in the text of a prompt or a reply matches nothing.
+      input: { ...input, workspace, prompt: 'Clean {"workspace":"q12"}' },
+      result: '"q12"',
+    });
+    await w.repos.jobs.createMany([
+      ended(w.machineId, "q12"),
+      ended(w.machineId, "q12"),
+      ended(second.id, "q12"),
+      ended(second.id, "q123"),
+      ended(third.id, "q1"),
+      ended(third.id, "q12", "ci"),
+      ended(undefined, "q12"),
+    ]);
+    const reads: Array<string[] | undefined> = [];
+    w.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName === "host_jobs") reads.push(query.columns);
+    });
+    const asked = async (workspace?: string) => {
+      const from = w.transport.pushed.length;
+      const count = await w.service.removeWorkspaces(w.projectId, workspace);
+      const ids = w.transport.pushed.slice(from).map((it) => it.machineId);
+      expect(ids).toHaveLength(count);
+      return ids.sort();
+    };
+
+    expect(await asked("q12")).toEqual([w.machineId, second.id].sort());
+    expect(await asked("q1")).toEqual([third.id]);
+    expect(await asked("q9")).toEqual([]);
+    expect(await asked()).toEqual([w.machineId, second.id, third.id].sort());
+    expect(reads).toEqual(Array(4).fill(["machineId"]));
+  });
+
   it("dispatches a job as a job-run command to the machine link, one at a time per lane, the others waiting in order", async ({
     expect,
   }) => {

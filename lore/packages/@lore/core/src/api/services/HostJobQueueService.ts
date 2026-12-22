@@ -1,7 +1,7 @@
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, sql } from "alepha/orm";
 import {
   BadRequestError,
   ConflictError,
@@ -320,17 +320,27 @@ export class HostJobQueueService {
     projectId: number,
     workspace?: string,
   ): Promise<number> {
+    const ofProject = {
+      projectId: { eq: projectId },
+      kind: { eq: "agent" as const },
+      machineId: { isNotNull: true as const },
+    };
+    // The workspace is matched in the database (#Q5994): an agent job's row
+    // carries its prompt and its reply, and a project has thousands. `->>`
+    // reads the key the same way on SQLite and Postgres.
     const ran = await this.jobs.findMany({
-      where: { projectId: { eq: projectId }, kind: { eq: "agent" } },
+      where: workspace
+        ? {
+            and: [
+              ofProject,
+              sql`${this.jobs.table.input} ->> 'workspace' = ${workspace}`,
+            ],
+          }
+        : ofProject,
+      columns: ["machineId"],
+      distinct: ["machineId"],
     });
-    const machineIds = [
-      ...new Set(
-        ran
-          .filter((job) => !workspace || job.input.workspace === workspace)
-          .map((job) => job.machineId)
-          .filter(Boolean),
-      ),
-    ] as string[];
+    const machineIds = ran.flatMap((job) => job.machineId ?? []);
     if (!machineIds.length) return 0;
     const project = await this.specService.projectDirName(projectId);
     let asked = 0;
