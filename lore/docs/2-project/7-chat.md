@@ -8,11 +8,11 @@ starts without it.
 
 ## Rooms
 
-Switch the sidebar to **Chat** using the **Project / Chat / Agents** mode
+Switch the sidebar to **Chat** using the **Project / Chat / Bots** mode
 switch at the top of the project sidebar. In Chat mode, the sidebar lists the
 project's rooms and your direct messages while the active conversation fills the
 page, with a collapsible right inspector showing the room's members. Switching
-back to **Project** or **Agents** remembers the last room you had open.
+back to **Project** or **Bots** remembers the last room you had open.
 
 ![Chat mode with rooms and direct messages in the sidebar, the conversation, and the collapsible Members inspector](/screenshots/lore/chat-light.png)
 
@@ -95,8 +95,8 @@ the room as they are sent.
 - **Reactions.** The smile beside a message adds one of six emoji; click a
   reaction again to take yours back.
 - **Edit and delete** your own messages from their menu. An edited message
-  says so. A deleted one leaves a line saying it was deleted. A rank with chat
-  management deletes anyone's.
+  says so. A deleted one disappears, except when a bot answered it: a line
+  then says it was deleted. A rank with chat management deletes anyone's.
 
 While someone else types in the room you see it under the conversation.
 
@@ -128,7 +128,7 @@ playbook and a model: see [Bots](/lore/docs/project-bots).
 
 To ask Lore something on your own, about the page you are on, open the
 [Assistant](/lore/docs/agents-assistant) from the **Talk to Lore** agent button
-in the top bar, or switch to **Agents** in the sidebar.
+in the top bar, or switch to **Bots** in the sidebar.
 
 ## Notifications
 
