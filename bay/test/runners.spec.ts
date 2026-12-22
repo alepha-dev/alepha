@@ -27,6 +27,7 @@ import { Ledger, LedgerBusy } from "../src/daemon/Ledger.ts";
 import { BusyError } from "../src/errors/BayErrors.ts";
 import type { JobSpec } from "../src/helpers/jobSpec.ts";
 import { AlephaBay } from "../src/index.ts";
+import { AgentRunner } from "../src/runners/AgentRunner.ts";
 import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
@@ -318,6 +319,66 @@ describe.skipIf(asRoot)("runners", () => {
       expect((await onDisk()).runners?.probedAt).toBeUndefined();
     } finally {
       release();
+      await ctx.cleanup();
+    }
+  });
+
+  /** A fake `claude` that answers its prompt with `turns`, then never exits. */
+  const scripted = async (dir: string, turns: string) => {
+    await writeFile(
+      join(dir, "bin", "claude"),
+      `#!/bin/sh
+if [ "$1" = "auth" ]; then echo '{"loggedIn":true,"email":"bot@example.app"}'; exit 0; fi
+if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi
+read -r line
+${turns}
+exec sleep 599
+`,
+    );
+  };
+  const EMPTY_TURN = `echo '{"type":"system","subtype":"init"}'
+echo '{"type":"result","is_error":false,"num_turns":0,"result":""}'`;
+
+  it("leaves a turn that starts after the last one the time it takes (#Q5957)", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    try {
+      await scripted(
+        ctx.dir,
+        `${EMPTY_TURN}
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"result","is_error":false,"num_turns":1,"result":"half"}'
+echo '{"type":"system","subtype":"init"}'
+sleep 2
+echo '{"type":"result","is_error":false,"num_turns":3,"result":"all done"}'`,
+      );
+      ctx.alepha.inject(AgentRunner).finishGraceMillis = 700;
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB), 20_000);
+      expect(ctx.ack(JOB)!.status).toBe("done");
+      expect(ctx.results[JOB].result).toBe("all done");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("fails a job it stopped after a turn that said nothing (#Q5957)", async () => {
+    const ctx = await setup({ [JOB]: agent() });
+    try {
+      await scripted(
+        ctx.dir,
+        `${EMPTY_TURN}
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"result","is_error":false,"num_turns":1,"result":""}'`,
+      );
+      ctx.alepha.inject(AgentRunner).finishGraceMillis = 200;
+      ctx.send(JOB, "job-run");
+      ctx.start();
+      await ctx.until(() => ctx.ack(JOB), 20_000);
+      expect(ctx.ack(JOB)!.status).toBe("failed");
+      expect(ctx.results[JOB].exitCode).toBe(1);
+      expect(ctx.results[JOB].reason).toContain("its last turn said nothing");
+    } finally {
       await ctx.cleanup();
     }
   });

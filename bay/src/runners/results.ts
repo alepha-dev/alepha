@@ -109,6 +109,20 @@ export class ClaudeResult implements ResultReader {
     }
   }
 
+  /**
+   * A `result` for a turn that never reached the model and says nothing
+   * (#Q5957). A resumed session prints one for the notification of a
+   * background task the restart killed, before its real turn starts.
+   */
+  public static isEmptyTurn(event: Record<string, any>): boolean {
+    return (
+      event.type === "result" &&
+      event.num_turns === 0 &&
+      event.is_error !== true &&
+      !(typeof event.result === "string" && event.result.trim())
+    );
+  }
+
   public line(line: string): void {
     if (!this.session && line.includes('"session_id"')) {
       const event = ClaudeResult.parse(line);
@@ -119,6 +133,8 @@ export class ClaudeResult implements ResultReader {
     if (!line.includes('"result"')) return;
     const event = ClaudeResult.parse(line);
     if (!event || event.type !== "result") return;
+    // It never replaces the reply and the figures of a turn that worked.
+    if (this.reply && ClaudeResult.isEmptyTurn(event)) return;
     const isError = event.is_error === true;
     const text = typeof event.result === "string" ? event.result : "";
     this.reply = {

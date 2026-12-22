@@ -321,17 +321,9 @@ export class AgentRunner {
 
     let closer: InputCloser | undefined;
     let chatTimer: ReturnType<typeof setTimeout> | undefined;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
     if (run.input) {
-      const finish = () => {
-        input.close();
-        guard?.pause();
-        setTimeout(() => {
-          lingered = true;
-          stop(new AlephaError("finished"));
-        }, this.finishGraceMillis).unref?.();
-      };
       closer = new InputCloser(
-        finish,
         isChat
           ? {
               onTurnEnd: () => {
@@ -349,7 +341,25 @@ export class AgentRunner {
                 guard?.resume();
               },
             }
-          : undefined,
+          : {
+              onTurnEnd: () => {
+                input.close();
+                guard?.pause();
+                clearTimeout(finishTimer);
+                finishTimer = setTimeout(() => {
+                  lingered = true;
+                  stop(new AlephaError("finished"));
+                }, this.finishGraceMillis);
+                finishTimer.unref?.();
+              },
+              // Its input is closed, but the CLI still works (#Q5957): it
+              // exits by itself once that turn ends.
+              onTurnStart: () => {
+                clearTimeout(finishTimer);
+                guard?.resume();
+              },
+            },
+        isChat,
       );
       if (isChat) {
         input.onSend = () => {
@@ -441,6 +451,7 @@ export class AgentRunner {
         job.signal.removeEventListener("abort", onAbort);
         guard?.end();
         clearTimeout(chatTimer);
+        clearTimeout(finishTimer);
         input.close();
       });
     if (cgroup) {
@@ -495,7 +506,13 @@ export class AgentRunner {
       }
     }
     out.exitCode = code ?? undefined;
-    if (lingered) out.exitCode = out.result !== undefined ? 0 : 1;
+    // Stopped by Bay after its last turn: it succeeded if it said something.
+    if (lingered) {
+      out.exitCode = out.result?.trim() ? 0 : 1;
+      if (out.exitCode)
+        out.errorResult ??=
+          "its last turn said nothing and its CLI did not exit, so Bay stopped it";
+    }
     if (acp) {
       if (acp.failure && !out.errorResult) out.errorResult = acp.failure;
       if (out.errorResult && out.exitCode === 0) {

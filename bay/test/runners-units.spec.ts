@@ -780,7 +780,10 @@ describe("the ACP client", () => {
 describe("Claude's input", () => {
   it("closes once a turn ended with no background task left", () => {
     let finished = 0;
-    const closer = new InputCloser(() => finished++);
+    const closer = new InputCloser({
+      onTurnEnd: () => finished++,
+      onTurnStart: () => {},
+    });
     closer.line(
       '{"type":"system","subtype":"background_tasks_changed","tasks":[{}]}',
     );
@@ -790,6 +793,65 @@ describe("Claude's input", () => {
       '{"type":"system","subtype":"background_tasks_changed","tasks":[]}',
     );
     expect(finished).toBe(1);
+  });
+
+  const replay = (events: Array<Record<string, unknown>>) => {
+    const calls: string[] = [];
+    const closer = new InputCloser({
+      onTurnEnd: () => calls.push("end"),
+      onTurnStart: () => calls.push("start"),
+    });
+    return events.map((event) => {
+      calls.length = 0;
+      closer.line(JSON.stringify(event));
+      return calls.join();
+    });
+  };
+  const INIT = { type: "system", subtype: "init" };
+  const EMPTY = { type: "result", num_turns: 0, duration_ms: 70, result: "" };
+  const DONE = { type: "result", num_turns: 4, result: "done" };
+
+  it("does not end a resumed job on the empty turn it opens with (#Q5957)", () => {
+    expect(
+      replay([
+        { type: "system", subtype: "task_notification", status: "killed" },
+        INIT,
+        EMPTY,
+        INIT,
+        { type: "user" },
+        DONE,
+      ]),
+    ).toEqual(["", "start", "", "start", "start", "end"]);
+  });
+
+  it("starts again after its last turn, and ends again even on an empty one (#Q5957)", () => {
+    expect(replay([INIT, DONE, INIT, DONE, INIT, EMPTY])).toEqual([
+      "start",
+      "end",
+      "start",
+      "end",
+      "start",
+      "end",
+    ]);
+  });
+
+  it("ends on a turn that failed or answered before reaching the model", () => {
+    expect(
+      replay([{ type: "result", num_turns: 0, is_error: true, result: "" }]),
+    ).toEqual(["end"]);
+    expect(
+      replay([{ type: "result", num_turns: 0, result: "Unknown command" }]),
+    ).toEqual(["end"]);
+  });
+
+  it("keeps the reply and figures of the turn that worked, not an empty one's", () => {
+    const reader = new ClaudeResult();
+    reader.line(JSON.stringify(EMPTY));
+    expect(reader.final()?.reply).toBe("");
+    reader.line(JSON.stringify(DONE));
+    reader.line(JSON.stringify(EMPTY));
+    expect(reader.final()?.reply).toBe("done");
+    expect(reader.totals()?.turns).toBe(4);
   });
 });
 

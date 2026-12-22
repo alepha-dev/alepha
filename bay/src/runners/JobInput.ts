@@ -6,6 +6,7 @@ import {
   JobInputNone,
 } from "../errors/BayErrors.ts";
 import type { AcpClient } from "./AcpClient.ts";
+import { ClaudeResult } from "./results.ts";
 
 export { IdleError, JobInputNone };
 
@@ -61,47 +62,58 @@ export class JobInput {
   }
 }
 
+/** What an {@link InputCloser} reports of the turns it reads. */
+export interface TurnListener {
+  /** A turn ended with nothing left to wait for. */
+  onTurnEnd: () => void;
+  onTurnStart: () => void;
+}
+
 /**
- * Reads Claude Code's stdout lines and closes its input when a turn ended
- * (a `result`) with no background task left; a chat keeps it open and
- * reports the turn's end instead.
+ * Reads Claude Code's stdout lines and says when a turn starts, and when one
+ * ended (a `result`) with no background task left: a job then closes its
+ * input, a chat keeps it open.
+ *
+ * An empty turn (#Q5957) ends nothing by itself: a resumed job opens on one,
+ * before its real turn.
  */
 export class InputCloser {
   protected tasks = 0;
+  /** A turn is running: something started since the last `result`. */
+  protected running = false;
+  /** The last turn that did something has ended. */
   protected idle = false;
 
-  protected readonly finish: () => void;
-  protected readonly chat?: { onTurnEnd: () => void; onTurnStart: () => void };
+  protected readonly listener: TurnListener;
+  protected readonly chat: boolean;
 
-  constructor(
-    finish: () => void,
-    chat?: { onTurnEnd: () => void; onTurnStart: () => void },
-  ) {
-    this.finish = finish;
+  constructor(listener: TurnListener, chat = false) {
+    this.listener = listener;
     this.chat = chat;
   }
 
   public line(raw: string): void {
     if (!raw.includes('"type"')) return;
-    let event: { type?: string; subtype?: string; tasks?: unknown[] };
-    try {
-      event = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    const ended = () => (this.chat ? this.chat.onTurnEnd() : this.finish());
+    const event = ClaudeResult.parse(raw);
+    if (!event) return;
     if (
       event.type === "system" &&
       event.subtype === "background_tasks_changed"
     ) {
       this.tasks = Array.isArray(event.tasks) ? event.tasks.length : 0;
-      if (this.tasks === 0 && this.idle) ended();
-    } else if (event.type === "user") {
-      this.idle = false;
-      this.chat?.onTurnStart();
+      if (this.tasks === 0 && this.idle && !this.running) {
+        this.listener.onTurnEnd();
+      }
+    } else if (
+      event.type === "user" ||
+      (event.type === "system" && event.subtype === "init")
+    ) {
+      this.running = true;
+      this.listener.onTurnStart();
     } else if (event.type === "result") {
-      this.idle = true;
-      if (this.tasks === 0) ended();
+      this.running = false;
+      if (this.chat || !ClaudeResult.isEmptyTurn(event)) this.idle = true;
+      if (this.tasks === 0 && this.idle) this.listener.onTurnEnd();
     }
   }
 }
