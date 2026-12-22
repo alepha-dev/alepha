@@ -410,4 +410,3 @@ These are limitations of `with`, not of relations - [Relations](/docs/guides-per
 - **No `columns` selection with joins.** The full joined entity is always returned, and a `columns` on the base table narrows the returned row but not the SQL when `with` is set (the query stays `SELECT *`). `include` takes a `select` per relation.
 - **No aggregate queries with joins.** Use `repository.aggregate()` separately or raw SQL via `repository.query()`.
 - **No `distinct` with joins.** A `findMany` that sets both is refused.
-- **SQL join conditions require PostgreSQL.** SQLite only supports the tuple syntax `["localCol", entity.cols.foreignCol]`.
