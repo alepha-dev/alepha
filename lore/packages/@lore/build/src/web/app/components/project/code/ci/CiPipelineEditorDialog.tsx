@@ -153,14 +153,6 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
   const [prEnabled, setPrEnabled] = useState(
     props.pipeline ? Boolean(props.pipeline.triggers.pull_request) : true,
   );
-  const [prBranches, setPrBranches] = useState(
-    props.pipeline
-      ? (props.pipeline.triggers.pull_request?.branches ?? []).join(", ")
-      : "main",
-  );
-  const [prPaths, setPrPaths] = useState(
-    (props.pipeline?.triggers.pull_request?.paths ?? []).join(", "),
-  );
 
   const [pushEnabled, setPushEnabled] = useState(
     Boolean(props.pipeline?.triggers.push),
@@ -228,8 +220,6 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
     setEnabled(def.enabled ?? true);
 
     setPrEnabled(Boolean(def.triggers.pull_request));
-    setPrBranches((def.triggers.pull_request?.branches ?? []).join(", "));
-    setPrPaths((def.triggers.pull_request?.paths ?? []).join(", "));
 
     setPushEnabled(Boolean(def.triggers.push));
     setPushBranches((def.triggers.push?.branches ?? []).join(", "));
@@ -247,12 +237,7 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
       handler: async () => {
         const triggers: CiPipelineTriggers = {};
         if (prEnabled) {
-          const branches = splitCsv(prBranches);
-          const paths = splitCsv(prPaths);
-          triggers.pull_request = {
-            ...(branches.length ? { branches } : {}),
-            ...(paths.length ? { paths } : {}),
-          };
+          triggers.pull_request = {};
         }
         if (pushEnabled) {
           const branches = splitCsv(pushBranches);
@@ -311,8 +296,6 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
       name,
       enabled,
       prEnabled,
-      prBranches,
-      prPaths,
       pushEnabled,
       pushBranches,
       pushPaths,
@@ -397,29 +380,13 @@ export const CiPipelineEditorDialog = (props: CiPipelineEditorDialogProps) => {
               {tr("code.ci.editor.triggers")}
             </span>
 
-            <div className="flex flex-col gap-2">
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={prEnabled}
-                  onCheckedChange={(checked) => setPrEnabled(checked === true)}
-                />
-                <span>{tr("code.ci.trigger.pullRequest")}</span>
-              </label>
-              {prEnabled && (
-                <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-2">
-                  <Input
-                    value={prBranches}
-                    onChange={(e) => setPrBranches(e.target.value)}
-                    placeholder={tr("code.ci.editor.branchesPlaceholder")}
-                  />
-                  <Input
-                    value={prPaths}
-                    onChange={(e) => setPrPaths(e.target.value)}
-                    placeholder={tr("code.ci.editor.pathsPlaceholder")}
-                  />
-                </div>
-              )}
-            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={prEnabled}
+                onCheckedChange={(checked) => setPrEnabled(checked === true)}
+              />
+              <span>{tr("code.ci.trigger.pullRequest")}</span>
+            </label>
 
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2 text-sm">

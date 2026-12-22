@@ -41,7 +41,7 @@ const samplePipeline: CiPipeline = {
   name: "Verify",
   enabled: true,
   triggers: {
-    pull_request: { branches: ["main"] },
+    pull_request: {},
     dispatch: {},
   },
   jobs: {

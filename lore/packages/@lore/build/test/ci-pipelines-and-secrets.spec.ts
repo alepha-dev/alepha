@@ -6,6 +6,7 @@ import {
   CiGlobMatcher,
   CiPipelineService,
   CiPipelineValidator,
+  ciPipelineTriggersSchema,
   CiSecretService,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
@@ -27,7 +28,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     expect(() =>
       validator.validatePipeline({
         name: "Verify",
-        triggers: { pull_request: { branches: ["main"] } },
+        triggers: { pull_request: {} },
         jobs: {
           build: { steps: [{ name: "Build", run: "yarn build" }] },
           test: {
@@ -161,7 +162,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     }
   });
 
-  it("matches branches, tags, and paths deterministically including initial push and PR merge-base", async ({
+  it("matches branches, tags, and paths deterministically including initial push", async ({
     expect,
   }) => {
     ctx = await bootCodeRepo();
@@ -197,7 +198,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     expect(matcher.matchesTag({ tag: { tags: ["v*"] } }, "v1.2.3")).toBe(true);
     expect(matcher.matchesTag({ tag: { tags: ["v*"] } }, "beta-1")).toBe(false);
 
-    // Real git diff for push & PR merge-base
+    // Real git diff for push
     const h = ctx.history;
     const baseSha = h.commit("base", { "README.md": "hello\n" });
     const nextSha = h.commit("feat", { "src/app.ts": "export const x = 1;\n" });
@@ -216,6 +217,17 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     expect(initPaths).toBeUndefined();
   });
 
+  it("drops the filters a pipeline stored on its pull_request trigger (#Q6033)", ({
+    expect,
+  }) => {
+    expect(
+      ciPipelineTriggersSchema.parse({
+        pull_request: { branches: ["main"], paths: ["src/**"] },
+        push: { branches: ["main"] },
+      }),
+    ).toEqual({ pull_request: {}, push: { branches: ["main"] } });
+  });
+
   it("creates, updates, deletes pipelines and enforces max 25 per repo", async ({
     expect,
   }) => {
@@ -228,7 +240,7 @@ describe("Lore CI pipelines & encrypted secrets (#Q5506)", () => {
     const created = await svc.create(ctx.projectId, {
       slug: "verify",
       name: "Verify",
-      triggers: { pull_request: { branches: ["main"] } },
+      triggers: { pull_request: {} },
       jobs: {
         check: { steps: [{ name: "Lint", run: "yarn lint" }] },
       },

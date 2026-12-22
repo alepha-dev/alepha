@@ -165,7 +165,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     await machineConsole.setDefaultCi(ctx.projectId, m2.id);
     expect(await machineConsole.getDefaultCi(ctx.projectId)).toBe(m2.id);
 
-    const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.checkout("-b", "feat/dag");
     const headSha = ctx.history.commit("feat", {
       "src/app.ts": "export const x = 1;\n",
@@ -177,7 +177,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       {
         slug: "verify",
         name: "Verify",
-        triggers: { pull_request: { branches: ["main"] } },
+        triggers: { pull_request: {}, dispatch: {} },
         jobs: {
           lint: { steps: [{ name: "Lint", run: "echo lint" }] },
           test: { steps: [{ name: "Test", run: "echo test" }] },
@@ -195,21 +195,19 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       .latestOf(ctx.projectId);
     expect(await forge.hasCiPipelines(conn!)).toBe(true);
 
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 1,
-      headRef: "feat/dag",
-      baseRef: "main",
-      headSha,
-      baseSha: mainSha,
-    });
+    await orchestrator.dispatch(
+      ctx.projectId,
+      "verify",
+      { ref: "feat/dag" },
+      ctx.owner,
+    );
 
     const runs = await orchestrator.listRuns(ctx.projectId, {});
     expect(runs).toHaveLength(1);
     const run = runs[0];
     expect(run.runNumber).toBe(1);
-    expect(run.event).toBe("pull_request");
+    expect(run.event).toBe("dispatch");
     expect(run.sha).toBe(headSha);
-    expect(run.pullRequestNumber).toBe(1);
 
     const detail1 = await orchestrator.getRun(ctx.projectId, run.id);
     const lintJob = detail1.jobs.find((j) => j.jobKey === "lint")!;
@@ -223,16 +221,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       new Set([m1.id, m2.id]),
     );
     expect(lintJob.machineId).toBe(m2.id);
-
-    const statuses1 = await ctx.probe.statuses.findMany({
-      where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: headSha } },
-    });
-    expect(statuses1).toHaveLength(3);
-    expect(statuses1.every((s) => s.state === "pending")).toBe(true);
-    const expectedPrefix = `/${ctx.projectSlug}/settings/pipelines/runs/${run.id}?job=`;
-    expect(
-      statuses1.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
-    ).toBe(true);
 
     // Complete lint -> package stays queued until test finishes.
     await finishHostJob(ctx, lintJob.hostJobId!, "done", {
@@ -271,7 +259,12 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     const statusesFinal = await ctx.probe.statuses.findMany({
       where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: headSha } },
     });
+    expect(statusesFinal).toHaveLength(3);
     expect(statusesFinal.every((s) => s.state === "passing")).toBe(true);
+    const expectedPrefix = `/${ctx.projectSlug}/settings/pipelines/runs/${run.id}?job=`;
+    expect(
+      statusesFinal.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
+    ).toBe(true);
 
     // Deleting m2 clears defaultCiMachineId.
     await machineConsole.delete(m2);
@@ -305,7 +298,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       {
         slug: "pr-check",
         name: "PR Check",
-        triggers: { pull_request: { branches: ["main"] } },
+        triggers: { pull_request: {}, dispatch: {} },
         jobs: {
           check: { steps: [{ name: "Check", run: "echo ok" }] },
         },
@@ -332,14 +325,13 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       status: "running",
     });
 
-    // Enqueue standalone PR run while m1's write lane is occupied -> stays queued.
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 1,
-      headRef: "feat/child",
-      baseRef: "main",
-      headSha,
-      baseSha: mainSha,
-    });
+    // Dispatch a standalone run while m1's write lane is occupied -> stays queued.
+    await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "feat/child" },
+      ctx.owner,
+    );
     const beforePromote = await orchestrator.listRuns(ctx.projectId, {});
     expect(beforePromote).toHaveLength(1);
     expect(beforePromote[0].status).toBe("queued");
@@ -378,9 +370,30 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         user: ctx.owner,
       }),
     ).rejects.toThrow(/default branch/i);
+
+    // A newer commit gets a run of its own, pending at once on the commit,
+    // and leaves the older run alone (#Q6033).
+    const nextSha = ctx.history.commit("next", { "a.txt": "again\n" });
+    ctx.history.push();
+    const next = await orchestrator.runChild({
+      projectId: ctx.projectId,
+      pipelineSlug: pipeline.slug,
+      ref: "feat/child",
+      parentJobId: parent.id,
+      user: ctx.owner,
+    });
+    expect(next.id).not.toBe(promoted.id);
+    expect(next.event).toBe("child");
+    expect(next.sha).toBe(nextSha);
+    const pending = await ctx.probe.statuses.findMany({
+      where: { repositoryId: { eq: ctx.repository.id }, sha: { eq: nextSha } },
+    });
+    expect(pending.map((s) => s.state)).toEqual(["pending"]);
+    const older = await orchestrator.getRun(ctx.projectId, promoted.id);
+    expect(older.status).toBe("running");
   });
 
-  it("skips unmatched path-filtered pipelines without creating commit statuses, and supersedes PR runs", async ({
+  it("skips a push no path filter matches, without creating commit statuses", async ({
     expect,
   }) => {
     ctx = await bootCiWorld();
@@ -404,7 +417,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         slug: "src-verify",
         name: "Src Verify",
         triggers: {
-          pull_request: { branches: ["main"], paths: ["src/**"] },
+          push: { branches: ["docs/*", "feat/*"], paths: ["src/**"] },
         },
         jobs: {
           test: { steps: [{ name: "Test", run: "echo test" }] },
@@ -413,17 +426,15 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       ctx.owner,
     );
 
-    // 1. Docs-only PR triggers 0 runs and 0 commit statuses.
+    // 1. A docs-only push triggers 0 runs and 0 commit statuses.
     ctx.history.checkout("-b", "docs/readme");
     const docsSha = ctx.history.commit("docs", { "docs/guide.md": "hi\n" });
     ctx.history.push();
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 1,
-      headRef: "docs/readme",
-      baseRef: "main",
-      headSha: docsSha,
-      baseSha: mainSha,
-    });
+    await orchestrator.onPush(
+      ctx.repository,
+      [{ ref: "refs/heads/docs/readme", oldId: mainSha, newId: docsSha }],
+      ctx.owner,
+    );
     expect(await orchestrator.listRuns(ctx.projectId, {})).toHaveLength(0);
     expect(
       await ctx.probe.statuses.findMany({
@@ -434,46 +445,21 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       }),
     ).toHaveLength(0);
 
-    // 2. Src PR triggers run #1; newer push supersedes run #1 with run #2.
+    // 2. A push that changes src triggers a run.
     ctx.history.checkout("main");
     ctx.history.checkout("-b", "feat/code");
     const sha1 = ctx.history.commit("a", {
       "src/a.ts": "export const a = 1;\n",
     });
     ctx.history.push();
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 2,
-      headRef: "feat/code",
-      baseRef: "main",
-      headSha: sha1,
-      baseSha: mainSha,
-    });
-    const runsAfterCreate = await orchestrator.listRuns(ctx.projectId, {});
-    expect(runsAfterCreate).toHaveLength(1);
-    expect(runsAfterCreate[0].sha).toBe(sha1);
-
-    const sha2 = ctx.history.commit("b", {
-      "src/a.ts": "export const a = 2;\n",
-    });
-    ctx.history.push();
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 2,
-      headRef: "feat/code",
-      baseRef: "main",
-      headSha: sha2,
-      baseSha: mainSha,
-    });
-
-    const run1After = await orchestrator.getRun(
-      ctx.projectId,
-      runsAfterCreate[0].id,
+    await orchestrator.onPush(
+      ctx.repository,
+      [{ ref: "refs/heads/feat/code", oldId: mainSha, newId: sha1 }],
+      ctx.owner,
     );
-    expect(run1After.status).toBe("cancelled");
-
-    const runsAfterSync = await orchestrator.listRuns(ctx.projectId, {});
-    const run2 = runsAfterSync.find((r) => r.sha === sha2)!;
-    expect(run2).toBeDefined();
-    expect(run2.status).toBe("running");
+    const runs = await orchestrator.listRuns(ctx.projectId, {});
+    expect(runs).toHaveLength(1);
+    expect(runs[0].sha).toBe(sha1);
   });
 
   it("enforces protectedOnly secrets at pull time, supports rerunFailed, skips downstream jobs on failure, and emits workflow_run.failed on default branch", async ({
@@ -505,7 +491,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
 
     const mainSha = ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.checkout("-b", "feat/sec");
-    const prSha = ctx.history.commit("feat", { "x.txt": "x\n" });
+    ctx.history.commit("feat", { "x.txt": "x\n" });
     ctx.history.push();
 
     await secrets.set(
@@ -528,7 +514,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         name: "Release",
         triggers: {
           push: { branches: ["main"] },
-          pull_request: { branches: ["main"] },
+          pull_request: {},
           dispatch: {},
         },
         jobs: {
@@ -546,40 +532,44 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       ctx.owner,
     );
 
-    // 1. PR run must NOT receive protectedOnly secret DEPLOY_KEY.
-    await orchestrator.onPullRequest(ctx.repository, {
-      number: 10,
-      headRef: "feat/sec",
-      baseRef: "main",
-      headSha: prSha,
-      baseSha: mainSha,
-    });
-    const prRun = (await orchestrator.listRuns(ctx.projectId, {}))[0];
-    const prRunDetail = await orchestrator.getRun(ctx.projectId, prRun.id);
-    const prBuildJob = prRunDetail.jobs.find((j) => j.jobKey === "build")!;
-    await finishHostJob(ctx, prBuildJob.hostJobId!, "done");
+    // 1. A branch run must NOT receive protectedOnly secret DEPLOY_KEY.
+    const branchRun = await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "feat/sec" },
+      ctx.owner,
+    );
+    const branchBuildJob = branchRun.jobs.find((j) => j.jobKey === "build")!;
+    await finishHostJob(ctx, branchBuildJob.hostJobId!, "done");
 
-    const prRunAfterBuild = await orchestrator.getRun(ctx.projectId, prRun.id);
-    const prDeployJob = prRunAfterBuild.jobs.find(
+    const branchAfterBuild = await orchestrator.getRun(
+      ctx.projectId,
+      branchRun.id,
+    );
+    const branchDeployJob = branchAfterBuild.jobs.find(
       (j) => j.jobKey === "deploy",
     )!;
-    const prDeployHostJob = await hostJobsSvc.getRow(prDeployJob.hostJobId!);
-    expect(JSON.stringify(prDeployHostJob.input)).not.toContain("pub-123");
-    expect(JSON.stringify(prDeployHostJob.input)).not.toContain(
+    const branchDeployHostJob = await hostJobsSvc.getRow(
+      branchDeployJob.hostJobId!,
+    );
+    expect(JSON.stringify(branchDeployHostJob.input)).not.toContain("pub-123");
+    expect(JSON.stringify(branchDeployHostJob.input)).not.toContain(
       "super-secret-456",
     );
 
     // Build job (non-protected secret only) receives PUBLIC_TOKEN.
-    const prBuildHostJob = await hostJobsSvc.getRow(prBuildJob.hostJobId!);
-    const prBuildSpec = (await specService.spec(
-      prBuildHostJob,
+    const branchBuildHostJob = await hostJobsSvc.getRow(
+      branchBuildJob.hostJobId!,
+    );
+    const branchBuildSpec = (await specService.spec(
+      branchBuildHostJob,
       "http://localhost:3000",
     )) as { secrets?: Record<string, string> };
-    expect(prBuildSpec.secrets).toEqual({ PUBLIC_TOKEN: "pub-123" });
+    expect(branchBuildSpec.secrets).toEqual({ PUBLIC_TOKEN: "pub-123" });
 
-    // Deploy job (references protectedOnly DEPLOY_KEY) MUST be refused on PR!
+    // Deploy job (references protectedOnly DEPLOY_KEY) MUST be refused on a branch!
     await expect(
-      specService.spec(prDeployHostJob, "http://localhost:3000"),
+      specService.spec(branchDeployHostJob, "http://localhost:3000"),
     ).rejects.toThrow(/protected/i);
 
     // 2. Default-branch push run DOES receive DEPLOY_KEY; failure emits workflow_run.failed.
@@ -638,7 +628,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     );
 
     // Free the write slots from previous runs before dispatching.
-    await finishHostJob(ctx, prDeployJob.hostJobId!, "failed");
+    await finishHostJob(ctx, branchDeployJob.hostJobId!, "failed");
     await finishHostJob(
       ctx,
       rerun.jobs.find((j) => j.jobKey === "deploy")!.hostJobId!,

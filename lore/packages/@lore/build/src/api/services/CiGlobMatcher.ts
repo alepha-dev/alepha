@@ -79,21 +79,6 @@ export class CiGlobMatcher {
   }
 
   /**
-   * Checks whether a pipeline's `pull_request` trigger matches a PR against
-   * `baseRef` with the given changed paths.
-   */
-  public matchesPullRequest(
-    triggers: CiPipelineTriggers,
-    baseRef: string,
-    changedPaths?: string[],
-  ): boolean {
-    const pr = triggers.pull_request;
-    if (!pr) return false;
-    if (!CiGlobMatcher.matchesList(pr.branches, baseRef)) return false;
-    return CiGlobMatcher.matchesPaths(pr.paths, changedPaths);
-  }
-
-  /**
    * Checks whether a pipeline's `tag` trigger matches `tagName` (ignores paths).
    */
   public matchesTag(triggers: CiPipelineTriggers, tagName: string): boolean {
@@ -118,36 +103,6 @@ export class CiGlobMatcher {
     const [fromCommit, toCommit] = await Promise.all([
       this.git.commit(backendRef, oldSha),
       this.git.commit(backendRef, newSha),
-    ]);
-    const diff = await this.treeDiff.diff(
-      backendRef,
-      fromCommit?.treeSha,
-      toCommit?.treeSha,
-    );
-    return diff.changes.flatMap((c) =>
-      c.oldPath ? [c.path, c.oldPath] : [c.path],
-    );
-  }
-
-  /**
-   * Computes the list of changed file paths for a `pull_request` event
-   * (`merge-base(baseSha, headSha)..headSha`).
-   */
-  public async changedPathsForPullRequest(
-    backendRef: string,
-    baseSha: string,
-    headSha: string,
-  ): Promise<string[]> {
-    const mergeBaseResult = await this.git
-      .mergeBase(backendRef, baseSha, headSha)
-      .catch(() => undefined);
-    const mergeBase =
-      mergeBaseResult?.kind === "ok" && mergeBaseResult.sha
-        ? mergeBaseResult.sha
-        : baseSha;
-    const [fromCommit, toCommit] = await Promise.all([
-      this.git.commit(backendRef, mergeBase),
-      this.git.commit(backendRef, headSha),
     ]);
     const diff = await this.treeDiff.diff(
       backendRef,

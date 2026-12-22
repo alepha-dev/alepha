@@ -53,7 +53,7 @@ import { type LoreProjectConfig, LoreJsonService } from "./LoreJsonService.ts";
 /**
  * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
  * (#E231, #Q5507):
- * - Evaluates push, tag, merge, PR, manual dispatch, and `parentJobId` child
+ * - Evaluates push, tag, manual dispatch, and `parentJobId` child
  *   triggers against enabled `code_ci_pipelines`.
  * - Persists `code_ci_runs` + `code_ci_jobs` with snapshotted job definitions.
  * - Syncs per-job status into `code_commit_statuses` with validated
@@ -430,83 +430,6 @@ export class CiOrchestratorService {
       },
     });
     return pipeline ?? undefined;
-  }
-
-  /**
-   * Enqueues the `pull_request` pipelines matching a branch against its base
-   * (#Q5507). Lore pull requests called it until #E246 deleted them; the
-   * trigger stays, for `ci_run` on a job's own branch.
-   */
-  public async onPullRequest(
-    repo: CodeRepository,
-    pr: {
-      number: number;
-      headRef: string;
-      baseRef: string;
-      headSha: string;
-      baseSha: string;
-    },
-    user?: UserAccountToken,
-  ): Promise<CodeCiRunRow[]> {
-    const enabled = await this.pipelineService.listEnabledForRepository(
-      repo.id,
-    );
-    const prPipelines = enabled.filter((p) => Boolean(p.triggers.pull_request));
-    if (prPipelines.length === 0) return [];
-
-    const changedPaths = await this.matcher.changedPathsForPullRequest(
-      repo.backendRef,
-      pr.baseSha,
-      pr.headSha,
-    );
-    const created: CodeCiRunRow[] = [];
-
-    for (const pipeline of prPipelines) {
-      if (
-        !this.matcher.matchesPullRequest(
-          pipeline.triggers,
-          pr.baseRef,
-          changedPaths,
-        )
-      ) {
-        continue;
-      }
-
-      // Skip redundant PR run if an identical (pipeline, sha) already succeeded or is running.
-      const existingSameSha = await this.runs.findOne({
-        where: {
-          repositoryId: { eq: repo.id },
-          pipelineSlug: { eq: pipeline.slug },
-          sha: { eq: pr.headSha },
-          status: { inArray: ["queued", "running", "succeeded"] },
-        },
-      });
-      if (existingSameSha) continue;
-
-      // Supersede older in-progress PR runs for the same branch & pipeline.
-      await this.supersedePullRequestRuns(
-        repo,
-        pipeline.slug,
-        pr.headRef,
-        pr.headSha,
-      );
-
-      const run = await this.enqueueRun({
-        repo,
-        pipeline,
-        event: "pull_request",
-        ref: pr.headRef,
-        sha: pr.headSha,
-        pullRequestNumber: pr.number,
-        triggeredBy: user?.id,
-      });
-      created.push(run);
-    }
-
-    if (created.length > 0) {
-      await this.scheduler.schedule(repo.projectId);
-    }
-    return created;
   }
 
   /**
@@ -958,7 +881,6 @@ export class CiOrchestratorService {
     event: CiRunEvent;
     ref: string;
     sha: string;
-    pullRequestNumber?: number;
     parentJobId?: string;
     inputs?: Record<string, string | boolean>;
     triggeredBy?: string;
@@ -975,9 +897,6 @@ export class CiOrchestratorService {
         event: input.event,
         ref: input.ref,
         sha: input.sha,
-        ...(input.pullRequestNumber !== undefined
-          ? { pullRequestNumber: input.pullRequestNumber }
-          : {}),
         ...(input.parentJobId ? { parentJobId: input.parentJobId } : {}),
         ...(input.inputs ? { inputs: input.inputs } : {}),
         snapshot: input.pipeline.jobs,
@@ -999,35 +918,10 @@ export class CiOrchestratorService {
       return { run: createdRun, createdJobs: jobs };
     });
 
-    if (
-      input.event === "pull_request" ||
-      input.event === "child" ||
-      CiOrchestratorService.isBuiltinVerify(run)
-    ) {
+    if (input.event === "child" || CiOrchestratorService.isBuiltinVerify(run)) {
       await this.syncAllJobStatuses(input.repo, run, createdJobs);
     }
     return run;
-  }
-
-  protected async supersedePullRequestRuns(
-    repo: CodeRepository,
-    pipelineSlug: string,
-    headRef: string,
-    newSha: string,
-  ): Promise<void> {
-    const active = await this.runs.findMany({
-      where: {
-        repositoryId: { eq: repo.id },
-        pipelineSlug: { eq: pipelineSlug },
-        event: { inArray: ["pull_request", "child"] },
-        ref: { eq: headRef },
-        status: { inArray: ["queued", "running"] },
-      },
-    });
-    for (const old of active) {
-      if (old.sha === newSha) continue;
-      await this.cancelRunInternal(repo, old);
-    }
   }
 
   protected async cancelRunInternal(

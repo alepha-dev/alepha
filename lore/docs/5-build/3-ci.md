@@ -93,11 +93,11 @@ Pipelines are for custom steps; the project's check is Verify, above. Click
 preset. Each pipeline defines:
 
 - **Triggers**:
-  - **Pull request**: the checks a job runs on its own pushed branch with
-    `ci_run` (a work job on its branch, or the landing job on `lore/land`), with
-    optional target `branches` and changed-file `paths` globs. Older
-    in-progress runs for the same branch and pipeline are superseded
-    automatically when a newer commit is pushed.
+  - **Pull request**: lets a job run this pipeline on its own pushed branch with
+    `ci_run` (a work job on its branch, or the landing job on `lore/land`). It
+    takes no filter: the job asked for the check, so it runs. A run of the same
+    commit that is running or green is reused instead of starting another, and
+    so is a queued one no other job started.
   - **Push**: runs on branch pushes (the landing job's fast-forward of the
     default branch included), with optional `branches` and `paths` globs.
   - **Tag**: runs on matching git tag pushes (for example `v*`).
@@ -114,8 +114,8 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
 - **Standalone runs** (triggered by pushes, tags, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
   free `write` slot. Lore prefers the **Default CI machine** configured in
-  **Settings ▸ General ▸ CI** (falling back to the project's default machine and
-  then the oldest attached runner) and fans out parallel DAG jobs across other
+  **Settings ▸ Pipelines ▸ Options** (falling back to the project's default
+  machine and then the oldest attached runner) and fans out parallel DAG jobs across other
   attached machines automatically.
 - **Child CI runs** (`ci_run`): when an autonomous coding or landing job holds a
   machine's `write` slot on a single-runner setup, it can invoke `ci_run` for an
@@ -155,8 +155,8 @@ the runner machine each job ran on, and its live step logs:
 
 ## Encrypted CI secrets
 
-Open **Settings ▸ General ▸ CI** (or use `lore ci secret set <NAME>` from a
-terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
+Open **Settings ▸ Pipelines ▸ Options** (or use `lore ci secret set <NAME>` from
+a terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
 
 - Secret values are encrypted at rest with a dedicated purpose key, write-only,
   and never returned over HTTP, MCP, or chat.
@@ -171,8 +171,8 @@ terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
 
 Every step sees `LORE_CI=1`, `LORE_PROJECT`, `LORE_REPO`, `LORE_PIPELINE`,
 `LORE_RUN_ID`, `LORE_RUN_NUMBER`, `LORE_CI_JOB` (the job's name in the
-pipeline), `LORE_EVENT`, `LORE_REF`, `LORE_SHA`, `LORE_PR_NUMBER` on a pull
-request run, and `LORE_INPUT_<NAME>` for each dispatch input. `LORE_JOB_KEY`
+pipeline), `LORE_EVENT`, `LORE_REF`, `LORE_SHA`, and
+`LORE_INPUT_<NAME>` for each dispatch input. `LORE_JOB_KEY`
 is the former name of `LORE_CI_JOB`, still set for one release: read
 `LORE_CI_JOB`.
 

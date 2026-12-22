@@ -313,9 +313,6 @@ export class CiSchedulerService {
       LORE_EVENT: run.event,
       LORE_REF: run.ref,
       LORE_SHA: run.sha,
-      ...(run.pullRequestNumber !== undefined
-        ? { LORE_PR_NUMBER: String(run.pullRequestNumber) }
-        : {}),
       ...credentials.env,
       ...jobDef.env,
     };

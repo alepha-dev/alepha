@@ -52,11 +52,11 @@ export class CiPipelineService {
       id: "node-test",
       label: "Node test & build",
       description:
-        "Install dependencies, run tests, and build on pull requests.",
+        "Install dependencies, run tests, and build, on main and on a job's own branch.",
       slug: "ci",
       name: "CI",
       triggers: {
-        pull_request: { branches: ["main"] },
+        pull_request: {},
         push: { branches: ["main"] },
         dispatch: {},
       },

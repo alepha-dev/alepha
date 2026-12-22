@@ -28,7 +28,7 @@ const ciSecretFormSchema = z.object({
 });
 
 /**
- * Project Settings > General > CI card for managing encrypted CI secrets
+ * Project Settings > Pipelines > Options card for managing encrypted CI secrets
  * (`code_ci_secrets`, #E231, #Q5506). Secret values are write-only and never
  * returned on read.
  */

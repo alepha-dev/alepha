@@ -115,7 +115,7 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
         slug: "verify",
         name: "Verify",
         triggers: {
-          pull_request: { branches: ["main"] },
+          pull_request: {},
           dispatch: {},
         },
         jobs: {

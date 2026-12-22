@@ -24,7 +24,7 @@ export interface CiDefaultMachineCardProps {
 }
 
 /**
- * Project Settings > General > CI card for picking the project's preferred
+ * Project Settings > Pipelines > Options card for picking the project's preferred
  * CI runner machine (`projects.defaultCiMachineId`, #E231, #Q5508).
  */
 export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
