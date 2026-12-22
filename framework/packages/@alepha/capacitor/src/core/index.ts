@@ -36,6 +36,7 @@ import { NativeBrowserSignIn } from "./services/NativeBrowserSignIn.ts";
 import { NativeChrome } from "./services/NativeChrome.ts";
 import { NativeFileSources } from "./services/NativeFileSources.ts";
 import { NativeSession } from "./services/NativeSession.ts";
+import { NativeSwipeBack } from "./services/NativeSwipeBack.ts";
 import { NativeWebSocketConnection } from "./services/NativeWebSocketConnection.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -92,6 +93,7 @@ export * from "./services/NativeBrowserSignIn.ts";
 export * from "./services/NativeChrome.ts";
 export * from "./services/NativeFileSources.ts";
 export * from "./services/NativeSession.ts";
+export * from "./services/NativeSwipeBack.ts";
 export * from "./services/NativeWebSocketConnection.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -174,6 +176,8 @@ declare module "alepha" {
  * - natively, {@link NativeChrome}: `data-native` on `<html>`, the splash
  *   hidden on the first settled screen ({@link SplashScreenProvider}), the
  *   status bar following the theme and the page's colour;
+ * - natively, on iOS, a swipe from the screen's edge goes back, which
+ *   {@link NativeSwipeBack} pauses while a dialog is open;
  * - natively, {@link NativeAuthTransport}: `ReactAuth` signs in against the
  *   API with a password and keeps the session in secure storage
  *   ({@link TokenStorageProvider}) as a Bearer token. Register this module
@@ -227,6 +231,7 @@ export const AlephaCapacitor = $module({
       });
       alepha.with({ provide: BadgeProvider, use: NativeBadgeProvider });
       alepha.with(NativeChrome);
+      alepha.with(NativeSwipeBack);
       alepha.with({
         provide: SystemBrowserProvider,
         use: NativeSystemBrowserProvider,

@@ -30,6 +30,8 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
 - natively, `NativeChrome`: `data-native` on `<html>`, the splash
   hidden on the first settled screen (`SplashScreenProvider`), the
   status bar following the theme and the page's colour;
+- natively, on iOS, a swipe from the screen's edge goes back, which
+  `NativeSwipeBack` pauses while a dialog is open;
 - natively, `NativeAuthTransport`: `ReactAuth` signs in against the
   API with a password and keeps the session in secure storage
   (`TokenStorageProvider`) as a Bearer token. Register this module

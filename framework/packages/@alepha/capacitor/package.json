@@ -22,7 +22,9 @@
     "src",
     "docs",
     "android/src/main",
-    "android/build.gradle"
+    "android/build.gradle",
+    "ios/Sources",
+    "Package.swift"
   ],
   "type": "module",
   "main": "./src/core/index.ts",
@@ -192,6 +194,9 @@
   "capacitor": {
     "android": {
       "src": "android"
+    },
+    "ios": {
+      "src": "ios"
     }
   },
   "llms": "https://alepha.dev/llms.txt",

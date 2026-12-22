@@ -312,6 +312,18 @@ export class OverlayBackHandler {
 }
 ```
 
+**Swipe back on iOS.** A swipe from the edge of the screen goes back, or forward, through the
+router's history. The package ships the small iOS plugin that turns the gesture on, which
+`alepha capacitor sync` links. It pauses while a dialog, a sheet or a menu is open. An app
+whose own gestures start at the edge turns it off:
+
+```ts
+capacitor({
+  // ...
+  config: { plugins: { SwipeBack: { enabled: false } } },
+});
+```
+
 **Haptics, device, app state.** `HapticsProvider` (`impact`, `notification`, `selection`),
 `DeviceProvider` (`info`), `AppStateProvider` (the `capacitor:app:stateChanged` event) and
 `StatusBarProvider` are injectable anywhere; each is a no-op or a web fallback in a browser.

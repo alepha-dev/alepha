@@ -77,18 +77,41 @@ describe("@alepha/capacitor packaging", () => {
     }
   });
 
-  it("ships the Android plugin the capacitor field names", ({ expect }) => {
+  it("ships the native plugins the capacitor field names", ({ expect }) => {
     // `cap sync` links a dependency that has this field, from its folder: a
-    // file missing from the published package breaks the app's Gradle build.
-    expect(pkg.capacitor).toEqual({ android: { src: "android" } });
-    for (const path of pkg.files.filter((it: string) =>
-      it.startsWith("android/"),
+    // file missing from the published package breaks the app's native build.
+    expect(pkg.capacitor).toEqual({
+      android: { src: "android" },
+      ios: { src: "ios" },
+    });
+    for (const path of pkg.files.filter(
+      (it: string) => it.startsWith("android/") || it.startsWith("ios/"),
     )) {
       expect(existsSync(join(root, path)), path).toBe(true);
     }
     expect(pkg.files).toEqual(
-      expect.arrayContaining(["android/src/main", "android/build.gradle"]),
+      expect.arrayContaining([
+        "android/src/main",
+        "android/build.gradle",
+        "ios/Sources",
+        "Package.swift",
+      ]),
     );
+  });
+
+  it("keeps the Swift manifest free of the app it was last synced with", ({
+    expect,
+  }) => {
+    // `cap sync` rewrites the manifest of a linked plugin to a path inside
+    // the app being synced. In `node_modules` that is nobody's file; here it
+    // is this one, and committed it would break every other app:
+    // `git checkout` it after a sync.
+    const manifest = readFileSync(join(root, "Package.swift"), "utf-8");
+
+    expect(manifest).toContain(
+      '.package(url: "https://github.com/ionic-team/capacitor.git", from: "9.0.0")',
+    );
+    expect(manifest).not.toContain("symlinks");
   });
 
   it("keeps core's graph free of the cli and of Node", async ({ expect }) => {
