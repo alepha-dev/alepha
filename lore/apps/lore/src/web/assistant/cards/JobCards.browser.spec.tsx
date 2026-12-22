@@ -1421,6 +1421,39 @@ describe("Job session cards (#E245)", () => {
       await alepha.stop();
     });
 
+    it("shows the work its host kept on a job that did not fail, in the warning tone (#Q6058)", async () => {
+      const alepha = await boot();
+      const warning = "the worktree is kept: 2 unpushed commit(s)";
+      for (const it of [
+        { status: "succeeded", outcome: "done" },
+        { status: "succeeded", outcome: "waiting", waiting: true },
+        { status: "cancelled", outcome: "cancelled" },
+      ]) {
+        hostJob = {
+          id: "job-1",
+          projectId: 7,
+          kind: "agent",
+          status: it.status,
+          waiting: it.waiting,
+          warning,
+          input: {},
+          queuedAt: "2026-12-20T10:00:00.000Z",
+          startedAt: "2026-12-20T10:00:00.000Z",
+          endedAt: "2026-12-20T10:00:05.000Z",
+        };
+        const one = draw(alepha, useJobSummaryCards, context([]));
+        const card = await screen.findByTestId("job-summary-card");
+        expect(card.getAttribute("data-outcome")).toBe(it.outcome);
+        const shown = screen.getByTestId("job-summary-warning");
+        expect(shown.textContent).toBe(warning);
+        expect(shown.className).toContain("text-warning-text");
+        one.unmount();
+        // The next case is the same job, read again.
+        alepha.inject(QueryCache).invalidate(["job-session-host-job"]);
+      }
+      await alepha.stop();
+    });
+
     it("says why a job failed in plain words, above the raw reason (#Q6031)", async () => {
       const alepha = await boot();
       const cases: Array<{ status: string; reason: string; why?: string }> = [

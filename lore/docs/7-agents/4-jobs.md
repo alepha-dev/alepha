@@ -421,7 +421,8 @@ project removes its workspaces on every machine that ran its jobs.
 
 The job session's **Workspace** tab and `lore job get <id>` show the source, its
 branch and the commit the job ran on. `lore job get <id>` also shows a kept
-worktree's warning, as does the card that ends a failed job's session.
+worktree's warning, as does the card that ends the job's session, however the
+job ended.
 
 On the machine, `sudo bay runners workspaces` lists the workspaces, the mirror,
 the read trees and the kept worktrees, and

@@ -27,10 +27,11 @@ export interface JobSummaryCardProps {
 
 /**
  * The card that ends a finished job's transcript (#Q5809): how it ended and
- * when, why it failed in plain words above the raw reason (#Q6031), what the
- * run took (time, turns, tokens, cost, as the inspector reads them from the
- * host job), and what it produced, as counts that bring the matching card into
- * view rather than repeating it.
+ * when, why it failed in plain words above the raw reason (#Q6031), the
+ * worktree its host kept however it ended (#Q6058), what the run took (time,
+ * turns, tokens, cost, as the inspector reads them from the host job), and what
+ * it produced, as counts that bring the matching card into view rather than
+ * repeating it.
  */
 const JobSummaryCard = (props: JobSummaryCardProps) => {
   const { tr, l } = useI18n();
@@ -228,9 +229,14 @@ const JobSummaryCard = (props: JobSummaryCardProps) => {
           {job.reason}
         </p>
       )}
-      {outcome.key === "failed" && job.warning && (
+      {job.warning && (
         <p
-          className="text-muted-foreground px-2.5 pt-1 break-words"
+          className={cn(
+            "px-2.5 pt-1 break-words",
+            outcome.key === "failed"
+              ? "text-muted-foreground"
+              : "text-warning-text",
+          )}
           data-testid="job-summary-warning"
         >
           {job.warning}
