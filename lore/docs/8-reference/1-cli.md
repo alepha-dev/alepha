@@ -476,12 +476,12 @@ room. A private room you are not in does not exist here, as in the app.
 `@name` in a message notifies that member; `@lore`, or a bot's name, in any case, asks
 that bot, which answers in the room with your rights.
 
-| Command                                | What it does                                                          | Flags                                         |
-| -------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------- |
-| `lore chat room list`                  | The rooms you can see, open and private, with what is unread in each. |                                               |
-| `lore chat message list <room>`        | A room's latest messages, newest first.                               | `--before <message id>`, `--limit` (1 to 100) |
-| `lore chat message send <room> <text>` | Post a message as you.                                                |                                               |
-| `lore chat attachment get <file>`      | Read a file attached to a message: text is printed.                   | `--out <path>` saves any file                 |
+| Command                                | What it does                                                             | Flags                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `lore chat room list`                  | The rooms you can see, open and private, with what is unread in each.    |                                                                   |
+| `lore chat message list <room>`        | A room's latest messages, newest first, with the id each one replies to. | `--before <message id>`, `--limit` (1 to 100)                     |
+| `lore chat message send <room> <text>` | Post a message as you.                                                   | `--reply-to <message id>`, `--silent` (a reply that pings nobody) |
+| `lore chat attachment get <file>`      | Read a file attached to a message: text is printed.                      | `--out <path>` saves any file                                     |
 
 ## Bots
 

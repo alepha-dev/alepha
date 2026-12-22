@@ -243,12 +243,12 @@ A project's chat rooms. A private room you are not in does not exist for
 these tools. A sent `@lore`, or a bot's name, in any case, starts that bot with your
 rights, under the same limits as the app.
 
-| Tool                  | What it does                                                                            |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `chat_room_list`      | The rooms you can see, with how many messages and mentions of you are unread in each.   |
-| `chat_message_list`   | A room's latest messages, newest first, paged with `before`.                            |
-| `chat_message_send`   | Post a message in a room, as you.                                                       |
-| `chat_attachment_get` | Open a file attached to a message of a room you can see: an image inline, text decoded. |
+| Tool                  | What it does                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `chat_room_list`      | The rooms you can see, with how many messages and mentions of you are unread in each.                  |
+| `chat_message_list`   | A room's latest messages, newest first, paged with `before`, each with the id it replies to.           |
+| `chat_message_send`   | Post a message in a room, as you; `reply_to` answers one message, `silent` without pinging its author. |
+| `chat_attachment_get` | Open a file attached to a message of a room you can see: an image inline, text decoded.                |
 
 ## Bots
 

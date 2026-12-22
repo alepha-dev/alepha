@@ -164,6 +164,18 @@ export const chatMessages = $entity({
      */
     wake: chatMessageWakeSchema.optional(),
     /**
+     * The message of the same room this one replies to (#Q5991). A link,
+     * never a copy of its text, so the quoted line follows an edit or a
+     * deletion. No foreign key: a deleted message keeps its row, and an
+     * added one on SQLite is a table rebuild.
+     */
+    replyToId: z.uuid().optional(),
+    /**
+     * Whether the reply pinged who wrote that message: an edit rewrites the
+     * message's mentions from its text, and keeps this one.
+     */
+    replyPing: z.boolean().optional(),
+    /**
      * The cards a bot showed with this answer (#E249), through `card_show`:
      * a top-level column, never inside `agentRun`, which `ChatHostSessions`
      * rewrites from the stream on every turn update. Blocks are stored as

@@ -33,6 +33,12 @@ One order for the whole project (`chat_rooms.position`): a rank with `chat:manag
 - **A send answers before its frames go** (#Q4112): `ChatMessageService.send` stores the message and returns it, then sends `message.created` (and starts an `@lore` run) through `BackgroundTaskProvider` so fan-out latency never holds up the sender. The page shows the message as pending meanwhile. A spec reading a send's frames waits for `RecordingChatLive.created(id)`.
 - **A frame is a hint.** The page's messages are one `useInfiniteQuery` entry (`["chat-messages", projectId, roomId]`) that frames are written into; the room list and unread counts are invalidated, at most once per half second. On every reconnection after the first, the page invalidates all three and reads the database again.
 
+## Replies
+
+`chat_messages.replyToId` links a reply to a message of its room, never a copy of its text (#Q5991): `ChatMessageService.decorate` reads a page's originals in one query and answers `replyTo`, made by `ChatReplyQuote`, which the page uses too when a live frame changes an original it quotes (`requoted`). `pingOf` decides whom a reply pings, as a mention would: `Conversation.canPing` mirrors it to show the switch, so a change to one is a change to both. `replyPing` is stored because an edit rewrites the mentions from the text. A bot's turn gets the original in `<replied-message>`, whatever its age (`ChatHostPreamble.repliedMessage`).
+
+A message's action bar hides without taking clicks and shows on hover, focus, or a tap (`useTappedMessage`): a touch screen has no hover.
+
 ## Permissions
 
 `chat:read` (Viewer), `chat:write` (Member), `chat:manage` (Admin), declared in core's `LorePermissions` and claimed by the capability's `permissionGroups`. Migration `chat_permissions` granted them to stored ranks and API keys. They gate team rooms and direct messages only.

@@ -6,9 +6,13 @@ import {
   useChatInputDictation,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { ChatRoomResource } from "../../../schemas/index.ts";
+import type {
+  ChatMessageResource,
+  ChatRoomResource,
+} from "../../../schemas/index.ts";
+import ChatReplyBar from "./ChatReplyBar.tsx";
 
 /**
  * Who the `@` popup offers: a member who can see the room, or an agent.
@@ -40,6 +44,19 @@ export interface ChatPendingFile {
   size: number;
 }
 
+/**
+ * The reply being written (#Q5991): the message it answers, and whether it
+ * pings who wrote it, absent when there is nobody to ping.
+ */
+export interface ChatReplyDraft {
+  message: ChatMessageResource;
+  ping?: boolean;
+  /**
+   * Which press of Reply opened it: each takes the focus to the text once.
+   */
+  press: number;
+}
+
 export interface ChatComposerProps {
   room: ChatRoomResource;
   /**
@@ -59,7 +76,18 @@ export interface ChatComposerProps {
     body: string,
     files: ChatPendingFile[],
     key: string,
+    reply?: ChatReplyDraft,
   ) => Promise<boolean>;
+  /**
+   * The next message replies to this one, written by `replyAuthor`.
+   */
+  reply?: ChatReplyDraft;
+  replyAuthor?: string;
+  /**
+   * The switch was turned, the reply was sent or cancelled, or a failed send
+   * gives it back.
+   */
+  onReplyChange?: (reply: ChatReplyDraft | undefined) => void;
   /**
    * Uploads one file for the next message; `undefined` when it failed (the
    * toast says why).
@@ -101,7 +129,7 @@ const ChatComposer = (props: ChatComposerProps) => {
   // (#Q5199): sent again unchanged, it is the same message. Edited or
   // cleared, it is a new one, and takes a new key.
   const retry = useRef<
-    { key: string; text: string; fileIds: string } | undefined
+    { key: string; text: string; fileIds: string; reply: string } | undefined
   >(undefined);
   const dictation = useChatInputDictation(() => current.current, setValue);
 
@@ -118,6 +146,16 @@ const ChatComposer = (props: ChatComposerProps) => {
     }
   };
 
+  // Reply was pressed: the next words are the answer.
+  const form = useRef<HTMLFormElement>(null);
+  const press = props.reply?.press;
+  const focused = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (press === undefined || press === focused.current) return;
+    focused.current = press;
+    form.current?.querySelector("textarea")?.focus();
+  }, [press]);
+
   // Empty on Enter, not when the server answers (#Q4112): the page shows
   // the message as pending meanwhile. A failed send gives the words and
   // files back, unless the member has started the next message.
@@ -127,22 +165,27 @@ const ChatComposer = (props: ChatComposerProps) => {
     const text = value;
     const files = pending;
     const fileIds = files.map((file) => file.id).join(",");
+    const reply = props.reply;
+    const replyId = reply ? `${reply.message.id}:${reply.ping}` : "";
     const key =
       retry.current &&
       retry.current.text === text &&
-      retry.current.fileIds === fileIds
+      retry.current.fileIds === fileIds &&
+      retry.current.reply === replyId
         ? retry.current.key
         : crypto.randomUUID();
     retry.current = undefined;
     dictation.abort();
     setValue("");
     setPending([]);
-    const sent = await props.onSend(body, files, key);
+    if (reply) props.onReplyChange?.(undefined);
+    const sent = await props.onSend(body, files, key, reply);
     // Given back only to an empty composer: a member who started the next
     // message keeps it, and the failed one is theirs to send again.
     if (!sent && !current.current) {
-      retry.current = { key, text, fileIds };
+      retry.current = { key, text, fileIds, reply: replyId };
       setValue(text);
+      props.onReplyChange?.(reply);
       setPending((now) => (now.length ? now : files));
     }
   };
@@ -160,6 +203,7 @@ const ChatComposer = (props: ChatComposerProps) => {
 
   return (
     <form
+      ref={form}
       className="relative flex flex-col px-3.5"
       onSubmit={(event) => {
         event.preventDefault();
@@ -183,6 +227,13 @@ const ChatComposer = (props: ChatComposerProps) => {
               })
         }
         onSend={() => void send()}
+        // An open popup takes its Escape first.
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !props.reply) return;
+          event.preventDefault();
+          event.stopPropagation();
+          props.onReplyChange?.(undefined);
+        }}
         // Sending is optimistic (the box empties on Enter), so it never
         // spins; it waits, disabled, while an attachment still uploads.
         canSend={
@@ -190,24 +241,36 @@ const ChatComposer = (props: ChatComposerProps) => {
         }
         sendLabel={tr("chat.composer.send")}
         attachments={
-          (pending.length > 0 || uploading > 0) && (
-            // The files waiting for the next message, inside the box above
-            // the text: the same tiles as a discussion's.
-            <div
-              className="px-3 pt-3"
-              role="group"
-              aria-label={tr("chat.composer.files")}
-              data-testid="chat-pending-files"
-            >
-              <DiscussionAttachments
-                items={pending}
-                uploading={uploading}
-                onRemove={(id) =>
-                  setPending((held) => held.filter((it) => it.id !== id))
+          <>
+            {props.reply && (
+              <ChatReplyBar
+                author={props.replyAuthor ?? ""}
+                ping={props.reply.ping}
+                onPing={(ping) =>
+                  props.onReplyChange?.({ ...props.reply!, ping })
                 }
+                onCancel={() => props.onReplyChange?.(undefined)}
               />
-            </div>
-          )
+            )}
+            {(pending.length > 0 || uploading > 0) && (
+              // The files waiting for the next message, inside the box above
+              // the text: the same tiles as a discussion's.
+              <div
+                className="px-3 pt-3"
+                role="group"
+                aria-label={tr("chat.composer.files")}
+                data-testid="chat-pending-files"
+              >
+                <DiscussionAttachments
+                  items={pending}
+                  uploading={uploading}
+                  onRemove={(id) =>
+                    setPending((held) => held.filter((it) => it.id !== id))
+                  }
+                />
+              </div>
+            )}
+          </>
         }
         onFiles={(files) => void attach(files)}
         addLabel={tr("chat.composer.more")}

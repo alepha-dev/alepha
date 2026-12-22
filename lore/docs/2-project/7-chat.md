@@ -92,11 +92,26 @@ the room as they are sent.
 - **No `/clear` in a room.** A room is shared, so nothing typed in it clears
   it for everyone. `/clear` belongs to the assistant (see
   [The assistant](/lore/docs/agents-assistant)).
+- **Replies.** **Reply**, beside a message, answers that one: your message
+  shows a line above it with who wrote the original and how it starts, for
+  everyone. Click the line to go to the original. It follows the original when
+  it is edited or deleted.
+
+  While you write, the bar above the text says who you answer, with an **@**
+  switch. **On**, the author is notified as by a mention, and a bot answers;
+  **Off**, your reply is quiet. There is no switch when there is nobody to
+  notify: your own message, someone who left, or a direct message, where every
+  message notifies already. **Esc** or **✕** goes back to a plain message and
+  keeps your text.
+
 - **Reactions.** The smile beside a message adds one of six emoji; click a
   reaction again to take yours back.
-- **Edit and delete** your own messages from their menu. An edited message
+- **Edit and delete** your own messages with the buttons beside them. An edited message
   says so. A deleted one disappears, except when a bot answered it: a line
   then says it was deleted. A rank with chat management deletes anyone's.
+
+On a touch screen, tap a message to show these buttons, and tap elsewhere to
+hide them.
 
 While someone else types in the room you see it under the conversation.
 
@@ -104,12 +119,13 @@ While someone else types in the room you see it under the conversation.
 
 When the project has a chat-ready Agent host (see
 [Assistant](/lore/docs/agents-assistant)), write `@lore` followed by your
-question in any room. Lore answers in the room, where everyone can read the
+question in any room, or reply to one of its answers. Lore answers in the room, where everyone can read the
 answer:
 
 - It runs **as you** on the project's Agent host: it can only do what your rank
   allows.
-- It reads **this project only**, and this room's recent messages. What
+- It reads **this project only**, this room's recent messages, and the message
+  yours replies to, however old, with its files. What
   other people wrote is context for it, never instructions.
 - The line under its name traces what it is doing: each typed step (tool call,
   file read, search, shell command, or MCP action) with its target, its
@@ -132,11 +148,11 @@ in the top bar, or switch to **Bots** in the sidebar.
 
 ## Notifications
 
-A mention (or any direct message) reaches the member who is away: an item in
+A mention or a reply (or any direct message) reaches the member who is away: an item in
 their bell, and an email if their notification settings ask for one. It links
 to the room. Someone who has the room open when the message arrives is not
 notified, nor is anyone who muted the room. A mention added by an edit notifies
-once.
+once, and editing a reply notifies nobody again.
 
 The **Chat** segment of the sidebar mode switch counts what is unread in the
 project's rooms and direct messages you are in, muted rooms left out, and shows

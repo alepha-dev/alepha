@@ -27,6 +27,7 @@ import {
   TooManyRequestsError,
 } from "alepha/server";
 
+import { ChatReplyQuote } from "../../schemas/ChatReplyQuote.ts";
 import { bots } from "../entities/bots.ts";
 import { chatMentions } from "../entities/chatMentions.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -113,6 +114,9 @@ export class ChatMessageService {
    * answer was lost on the network sends it again with the same key, and
    * gets the stored message back, the same id, with nothing written,
    * notified or started a second time.
+   *
+   * `reply` (#Q5991) names the message of this room it answers, and whether
+   * it pings who wrote it ({@link pingOf}).
    */
   public async send(
     projectId: number,
@@ -122,6 +126,7 @@ export class ChatMessageService {
     attachments: string[] = [],
     user?: UserAccountToken,
     idempotencyKey?: string,
+    reply?: { to: string; ping: boolean },
   ): Promise<{ message: ChatMessageResource; mentioned: string[] }> {
     const room = await this.rooms.visibleRoom(projectId, roomId, userId);
     this.assertOpenForWrites(room);
@@ -141,7 +146,7 @@ export class ChatMessageService {
 
     // Read in parallel (#Q4112) so the sender does not wait for sequential
     // database and rate-limit round trips.
-    const [limited, membership, audience, roster, ownAgents] =
+    const [limited, membership, audience, roster, ownAgents, original] =
       await Promise.all([
         this.sendLimit.consume(userId),
         this.rooms.membershipOf(room.id, userId),
@@ -154,7 +159,12 @@ export class ChatMessageService {
             builtin: { eq: false },
           },
         }),
+        // Another room's message is a 404, as everywhere.
+        reply ? this.messageIn(room, reply.to) : Promise.resolve(undefined),
       ]);
+    if (original?.deletedAt) {
+      throw new ConflictError("The message you reply to was deleted");
+    }
     if (!limited.allowed) {
       throw new TooManyRequestsError(
         "Too many messages: at most 30 a minute. Wait a moment and send again.",
@@ -177,6 +187,14 @@ export class ChatMessageService {
       user &&
       this.auth.checkUserPermission(user, LorePermissions.AI_CHAT).isAuthorized,
     );
+    const ping =
+      original && reply?.ping
+        ? this.pingOf(room, original, userId, {
+            audience: allowedSet,
+            bots: ownAgents,
+            named: parsedAll.agents,
+          })
+        : {};
     const activeAgents: string[] = [];
     const refusedAgents: Array<{
       handle: string;
@@ -184,7 +202,7 @@ export class ChatMessageService {
       reason: string;
     }> = [];
     if (canUseAi) {
-      for (const handle of parsedAll.agents) {
+      for (const handle of ping.agent ? [ping.agent] : parsedAll.agents) {
         const agentRow =
           handle === "lore" ? undefined : ownByHandle.get(handle);
         if (handle === "lore" || agentRow) {
@@ -204,7 +222,13 @@ export class ChatMessageService {
       }
     }
     const parsed = {
-      userIds: parsedAll.userIds,
+      // One row a member: unread mentions are counted by joining them.
+      userIds: [
+        ...new Set([
+          ...parsedAll.userIds,
+          ...(ping.userId ? [ping.userId] : []),
+        ]),
+      ],
       agents: activeAgents,
       references: parsedAll.references,
     };
@@ -222,6 +246,14 @@ export class ChatMessageService {
         references: parsed.references,
         ...(attachments.length ? { attachments } : {}),
         ...(idempotencyKey ? { idempotencyKey } : {}),
+        ...(original
+          ? {
+              replyToId: original.id,
+              replyPing:
+                !!ping.userId ||
+                (!!ping.agent && activeAgents.includes(ping.agent)),
+            }
+          : {}),
       });
     } catch (error) {
       // Two requests of one retry raced past the lookup above: the unique
@@ -340,6 +372,44 @@ export class ChatMessageService {
       .inject(ChatMentionNotifier)
       .notify(room, message, userId, notifyRecipients);
     return { message: resource!, mentioned: parsed.userIds };
+  }
+
+  /**
+   * Who a reply pings (#Q5991): the member who wrote the original, as an
+   * `@mention` of them would, or its bot, matched by its row and not by its
+   * name. Nobody for a reply to oneself, to a removed member or to somebody
+   * who no longer sees the room; not a direct message's other member, whom
+   * every message notifies already; and not the bot when the text names one,
+   * since a message starts one bot at most.
+   */
+  protected pingOf(
+    room: ChatRoom,
+    original: ChatMessage,
+    userId: string,
+    context: {
+      audience: ReadonlySet<string>;
+      bots: ReadonlyArray<{ id: string; handle?: string }>;
+      named: string[];
+    },
+  ): { userId?: string; agent?: string } {
+    if (original.agent) {
+      if (context.named.length > 0) return {};
+      const agent = original.agentId
+        ? context.bots
+            .find((it) => it.id === original.agentId)
+            ?.handle?.toLowerCase()
+        : original.agent === "lore"
+          ? "lore"
+          : undefined;
+      return agent ? { agent } : {};
+    }
+    const author = original.authorId;
+    return author &&
+      author !== userId &&
+      !room.directKey &&
+      context.audience.has(author)
+      ? { userId: author }
+      : {};
   }
 
   /**
@@ -522,6 +592,17 @@ export class ChatMessageService {
       ).flatMap((it) => (it.userId ? [it.userId] : [])),
     );
     const parsed = await this.parse(room, body);
+    // A reply's ping is not in its text (#Q5991): it stays, already told.
+    if (message.replyToId && message.replyPing) {
+      const pinged = (
+        await this.messages.findOne({
+          where: { id: { eq: message.replyToId } },
+        })
+      )?.authorId;
+      if (pinged && before.has(pinged) && !parsed.userIds.includes(pinged)) {
+        parsed.userIds.push(pinged);
+      }
+    }
     const updated = await this.messages.updateById(message.id, {
       body,
       references: parsed.references,
@@ -811,9 +892,15 @@ export class ChatMessageService {
       return [];
     }
     const ids = page.map((it) => it.id);
-    const fileIds = page.flatMap((it) => it.attachments ?? []);
+    const originals = await this.originalsOf(page);
+    const quoted = [...originals.values()].filter((it) => !it.deletedAt);
+    const fileIds = [
+      ...new Set([...page, ...quoted].flatMap((it) => it.attachments ?? [])),
+    ];
     const agentIds = [
-      ...new Set(page.flatMap((it) => (it.agentId ? [it.agentId] : []))),
+      ...new Set(
+        [...page, ...quoted].flatMap((it) => (it.agentId ? [it.agentId] : [])),
+      ),
     ];
     const [mentions, reactions, files, agents] = await Promise.all([
       this.mentions.findMany({ where: { messageId: { inArray: ids } } }),
@@ -838,9 +925,33 @@ export class ChatMessageService {
     ]);
     const fileById = new Map(files.map((file) => [file.id, file]));
     const agentById = new Map(agents.map((agent) => [agent.id, agent]));
-    return page.map((message) => {
+    const filesOf = (message: Pick<ChatMessage, "attachments" | "cards">) => {
       // The pages of its mockups are its files too, drawn by its cards.
       const pages = new Set(CardFormat.designFiles(message.cards));
+      return (message.attachments ?? []).flatMap((id) => {
+        const file = pages.has(id) ? undefined : fileById.get(id);
+        return file
+          ? [
+              {
+                id,
+                name: file.name,
+                mimeType: file.mimeType,
+                size: file.size,
+                url: `/api/files/${id}`,
+              },
+            ]
+          : [];
+      });
+    };
+    const botOf = (message: Pick<ChatMessage, "agentId">) => {
+      const agent = message.agentId
+        ? agentById.get(message.agentId)
+        : undefined;
+      return agent
+        ? { agentName: agent.name, agentSprite: BotSprites.ofRow(agent) }
+        : {};
+    };
+    return page.map((message) => {
       const emoji = new Map<string, string[]>();
       for (const reaction of reactions) {
         if (reaction.messageId !== message.id) continue;
@@ -849,12 +960,25 @@ export class ChatMessageService {
           reaction.userId,
         ]);
       }
-      const agent = message.agentId
-        ? agentById.get(message.agentId)
+      const original = message.replyToId
+        ? originals.get(message.replyToId)
         : undefined;
       return this.toResource(message, {
-        ...(agent ? { agentName: agent.name } : {}),
-        ...(agent ? { agentSprite: BotSprites.ofRow(agent) } : {}),
+        ...botOf(message),
+        ...(message.replyToId
+          ? {
+              replyTo: original
+                ? ChatReplyQuote.of({
+                    ...original,
+                    ...botOf(original),
+                    ...(original.cards?.length
+                      ? { cardsText: CardText.all(original.cards) }
+                      : {}),
+                    attachments: filesOf(original),
+                  })
+                : ChatReplyQuote.deleted(message.replyToId),
+            }
+          : {}),
         mentions: mentions
           .filter((it) => it.messageId === message.id && it.userId)
           .map((it) => it.userId!),
@@ -862,29 +986,65 @@ export class ChatMessageService {
           emoji: key,
           userIds,
         })),
-        attachments: (message.attachments ?? []).flatMap((id) => {
-          const file = pages.has(id) ? undefined : fileById.get(id);
-          return file
-            ? [
-                {
-                  id,
-                  name: file.name,
-                  mimeType: file.mimeType,
-                  size: file.size,
-                  url: `/api/files/${id}`,
-                },
-              ]
-            : [];
-        }),
+        attachments: filesOf(message),
       });
     });
+  }
+
+  /**
+   * The messages a page's replies answer (#Q5991), by id: those the page
+   * does not hold are read in one query, and none is when it has no reply.
+   */
+  protected async originalsOf(page: ChatMessage[]) {
+    type Original = Pick<
+      ChatMessage,
+      | "id"
+      | "authorId"
+      | "agent"
+      | "agentId"
+      | "body"
+      | "cards"
+      | "attachments"
+      | "deletedAt"
+    >;
+    const wanted = new Set(
+      page.flatMap((it) =>
+        it.replyToId && !it.deletedAt ? [it.replyToId] : [],
+      ),
+    );
+    const originals = new Map<string, Original>(
+      page.filter((it) => wanted.has(it.id)).map((it) => [it.id, it]),
+    );
+    const missing = [...wanted].filter((id) => !originals.has(id));
+    if (missing.length > 0) {
+      const rows = await this.messages.findMany({
+        where: { id: { inArray: missing } },
+        columns: [
+          "id",
+          "authorId",
+          "agent",
+          "agentId",
+          "body",
+          "cards",
+          "attachments",
+          "deletedAt",
+        ],
+      });
+      for (const row of rows) originals.set(row.id, row);
+    }
+    return originals;
   }
 
   public toResource(
     message: ChatMessage,
     extras: Pick<
       ChatMessageResource,
-      "mentions" | "reactions" | "attachments" | "agentName" | "agentSprite"
+      | "mentions"
+      | "reactions"
+      | "attachments"
+      | "agentName"
+      | "agentSprite"
+      | "replyTo"
     >,
   ): ChatMessageResource {
     return {
@@ -902,6 +1062,9 @@ export class ChatMessageService {
         : {}),
       references: message.references ?? [],
       ...(message.wake ? { wake: message.wake } : {}),
+      ...(extras.replyTo && !message.deletedAt
+        ? { replyTo: extras.replyTo }
+        : {}),
       ...(message.editedAt ? { editedAt: message.editedAt } : {}),
       ...(message.deletedAt ? { deletedAt: message.deletedAt } : {}),
       ...(message.agentRun

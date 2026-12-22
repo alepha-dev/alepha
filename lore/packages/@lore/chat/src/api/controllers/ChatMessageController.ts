@@ -131,6 +131,18 @@ export class ChatMessageController {
           .describe(
             "A key naming this message across retries, such as a UUID. Sent again with the same key, the message is not posted twice: the stored one is returned.",
           ),
+        replyTo: z
+          .uuid()
+          .optional()
+          .describe(
+            "The id of the message this one replies to, in the same room. Refused when that message was deleted.",
+          ),
+        ping: z
+          .boolean()
+          .optional()
+          .describe(
+            "Whether a reply pings who wrote the message it answers: a member is notified as by a mention, a bot answers. On by default; `false` for a quiet reply.",
+          ),
       }),
       response: chatMessageResourceSchema,
     },
@@ -144,6 +156,9 @@ export class ChatMessageController {
           body.attachments ?? [],
           user,
           body.idempotencyKey,
+          body.replyTo
+            ? { to: body.replyTo, ping: body.ping !== false }
+            : undefined,
         )
       ).message,
   });

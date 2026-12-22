@@ -11,6 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   UserAvatar,
+  useToast,
 } from "@alepha/ui";
 import {
   displayName,
@@ -44,12 +45,15 @@ import type {
   BotResource,
   ChatMessageResource,
   ChatReactionEmoji,
+  ChatReplyTarget,
   ChatRoomResource,
 } from "../../../schemas/index.ts";
+import { useTappedMessage } from "../hooks/useTappedMessage.ts";
 import CardInputTray from "./cards/CardInputTray.tsx";
 import ChatComposer, {
   type ChatMentionCandidate,
   type ChatPendingFile,
+  type ChatReplyDraft,
 } from "./ChatComposer.tsx";
 import ChatMessageRow from "./ChatMessageRow.tsx";
 import type { RoomListRowAction } from "./RoomListRow.tsx";
@@ -114,6 +118,7 @@ export interface ConversationProps {
     body: string,
     files: ChatPendingFile[],
     key: string,
+    reply?: ChatReplyDraft,
   ) => Promise<boolean>;
   /**
    * The messages this tab sent that the server has not answered yet: drawn
@@ -156,6 +161,7 @@ export interface ConversationProps {
  */
 const Conversation = (props: ConversationProps) => {
   const { tr, l } = useI18n();
+  const toast = useToast();
   const isClient = useSyncExternalStore(
     subscribeHydration,
     getClientSnapshot,
@@ -179,6 +185,24 @@ const Conversation = (props: ConversationProps) => {
   >(undefined);
   const highlightedId =
     highlight?.roomId === room.id ? highlight.id : undefined;
+  // The original of a reply the reader clicked (#Q5991).
+  const [quoteJump, setQuoteJump] = useState<
+    { id: string; nonce: number } | undefined
+  >(undefined);
+  const [tapped, clearTapped] = useTappedMessage();
+
+  // The reply being written (#Q5991). It ends with its room, and with the
+  // message it answers.
+  const [draft, setDraft] = useState<ChatReplyDraft | undefined>(undefined);
+  const presses = useRef(0);
+  const openRoom = useRef(room.id);
+  openRoom.current = room.id;
+  if (draft && draft.message.roomId !== room.id) setDraft(undefined);
+  const reply =
+    draft &&
+    !props.messages.some((it) => it.id === draft.message.id && it.deletedAt)
+      ? draft
+      : undefined;
 
   const userById = useMemo(
     () => new Map(props.users.map((user) => [user.id, user])),
@@ -240,6 +264,10 @@ const Conversation = (props: ConversationProps) => {
   ]);
 
   useEffect(() => {
+    if (quoteJump) pendingJump.current = { id: quoteJump.id, loads: 0 };
+  }, [quoteJump]);
+
+  useEffect(() => {
     const target = pendingJump.current;
     if (!target) return;
     const found = props.messages.some((it) => it.id === target.id);
@@ -273,8 +301,10 @@ const Conversation = (props: ConversationProps) => {
       props.onLoadOlder();
     } else {
       pendingJump.current = undefined;
+      toast.info(tr("chat.reply.tooFar"));
     }
   }, [
+    quoteJump,
     room.id,
     props.messages,
     props.hasMore,
@@ -324,7 +354,7 @@ const Conversation = (props: ConversationProps) => {
 
   // A project agent is named by its row, read on the server, so a renamed
   // or deleted agent's answers show its current name (#Q4198).
-  const authorOf = (message: ChatMessageResource): string =>
+  const authorOf = (message: ChatMessageResource | ChatReplyTarget): string =>
     message.agentName ||
     (message.agent && (props.agentLabels[message.agent] ?? message.agent)) ||
     (message.authorId
@@ -333,6 +363,38 @@ const Conversation = (props: ConversationProps) => {
           tr("chat.message.removedMember"),
         )
       : tr("chat.message.removedMember"));
+
+  /**
+   * Whether a reply to `message` has somebody to ping, as the server
+   * decides it: a bot the reader may mention, or another member who sees the
+   * room, except in a direct message, where every message is for them.
+   */
+  const canPing = (message: ChatMessageResource): boolean => {
+    if (message.agent) {
+      const bot = props.bots?.find((it) =>
+        message.agentId ? it.id === message.agentId : it.builtin,
+      );
+      return props.candidates.some(
+        (it) => it.agent && it.handle === (bot?.handle ?? message.agent),
+      );
+    }
+    const author = message.authorId;
+    if (!author || author === props.me || room.direct) return false;
+    return room.private ? props.members.includes(author) : userById.has(author);
+  };
+
+  const jumpTo = (id: string) =>
+    setQuoteJump((last) => ({ id, nonce: (last?.nonce ?? 0) + 1 }));
+
+  const startReply = (message: ChatMessageResource) => {
+    presses.current += 1;
+    clearTapped();
+    setDraft({
+      message,
+      press: presses.current,
+      ...(canPing(message) ? { ping: true } : {}),
+    });
+  };
 
   const rows: ReactNode[] = [];
   let previousDay: string | undefined;
@@ -371,6 +433,7 @@ const Conversation = (props: ConversationProps) => {
       !!previous &&
       !previous.deletedAt &&
       !message.deletedAt &&
+      !message.replyTo &&
       (previous.authorId ?? previous.agentId ?? previous.agent) ===
         (message.authorId ?? message.agentId ?? message.agent);
     const own = !!props.me && message.authorId === props.me;
@@ -421,6 +484,23 @@ const Conversation = (props: ConversationProps) => {
             ? (emoji) => props.onReact(message, emoji)
             : undefined
         }
+        onReply={
+          props.canWrite && !room.archivedAt
+            ? () => startReply(message)
+            : undefined
+        }
+        repliedTo={
+          message.replyTo
+            ? {
+                author: authorOf(message.replyTo),
+                user: message.replyTo.authorId
+                  ? userById.get(message.replyTo.authorId)
+                  : undefined,
+                onJump: () => jumpTo(message.replyTo!.id),
+              }
+            : undefined
+        }
+        tapped={tapped === message.id}
         onReferenceClick={props.onReferenceClick}
       />,
     );
@@ -647,6 +727,14 @@ const Conversation = (props: ConversationProps) => {
               candidates={props.candidates}
               mentionHandles={mentionHandles}
               onSend={props.onSend}
+              reply={reply}
+              replyAuthor={reply && authorOf(reply.message)}
+              onReplyChange={(next) => {
+                // A send that failed after its room was left gives back
+                // nothing to answer here.
+                if (next && next.message.roomId !== openRoom.current) return;
+                setDraft(next);
+              }}
               onUpload={props.onUpload}
               onTyping={props.onTyping}
             />

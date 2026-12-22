@@ -10,9 +10,11 @@ import {
 import { useMemo, useState } from "react";
 
 import type { ChatMessageController } from "../../../api/controllers/ChatMessageController.ts";
-import type {
-  ChatMessageResource,
-  ChatServerFrame,
+import {
+  type ChatMessageResource,
+  ChatReplyQuote,
+  type ChatReplyTarget,
+  type ChatServerFrame,
 } from "../../../schemas/index.ts";
 
 /**
@@ -53,6 +55,25 @@ export const roomMessages = (
   );
   return pending.length ? [...stored, ...pending] : stored;
 };
+
+/**
+ * The pages with every reply to a message quoting it as it reads now
+ * (#Q5991): the original was edited, finished or deleted.
+ */
+export const requoted = (
+  pages: MessagePage[],
+  target: ChatReplyTarget,
+): MessagePage[] =>
+  pages.map((page) =>
+    page.items.some((it) => it.replyTo?.id === target.id)
+      ? {
+          ...page,
+          items: page.items.map((it) =>
+            it.replyTo?.id === target.id ? { ...it, replyTo: target } : it,
+          ),
+        }
+      : page,
+  );
 
 /**
  * The messages of the open room (#E161, #Q3929), oldest first, as the
@@ -116,14 +137,22 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
         page.items.some((it) => it.id === message.id),
       );
       if (held) {
-        return pages.map((page) => ({
-          ...page,
-          items: page.items.map((it) => (it.id === message.id ? message : it)),
-        }));
+        return requoted(
+          pages.map((page) => ({
+            ...page,
+            items: page.items.map((it) =>
+              it.id === message.id ? message : it,
+            ),
+          })),
+          ChatReplyQuote.of(message),
+        );
       }
       const [first, ...rest] = pages;
       return first
-        ? [{ ...first, items: [message, ...first.items] }, ...rest]
+        ? requoted(
+            [{ ...first, items: [message, ...first.items] }, ...rest],
+            ChatReplyQuote.of(message),
+          )
         : pages;
     });
 
@@ -140,14 +169,17 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     } else if (frame.type === "message.deleted") {
       const deletedAt = dateTime.nowISOString();
       write((pages) =>
-        pages.map((page) => ({
-          ...page,
-          items: page.items.map((it) =>
-            it.id === frame.messageId
-              ? { ...it, body: "", mentions: [], references: [], deletedAt }
-              : it,
-          ),
-        })),
+        requoted(
+          pages.map((page) => ({
+            ...page,
+            items: page.items.map((it) =>
+              it.id === frame.messageId
+                ? { ...it, body: "", mentions: [], references: [], deletedAt }
+                : it,
+            ),
+          })),
+          ChatReplyQuote.deleted(frame.messageId),
+        ),
       );
     }
   };
@@ -178,6 +210,10 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
        * carries it back, and the pending copy goes as it appears.
        */
       idempotencyKey: string;
+      /**
+       * The message it replies to, quoted above it at once.
+       */
+      replyTo?: ChatMessageResource;
     }): string => {
       const id = crypto.randomUUID();
       setSending((current) => [
@@ -189,6 +225,9 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
           ...(draft.authorId ? { authorId: draft.authorId } : {}),
           body: draft.body,
           idempotencyKey: draft.idempotencyKey,
+          ...(draft.replyTo
+            ? { replyTo: ChatReplyQuote.of(draft.replyTo) }
+            : {}),
           mentions: [],
           references: [],
           reactions: [],

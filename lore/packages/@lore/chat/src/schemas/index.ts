@@ -7,6 +7,11 @@
  * @module
  */
 export { ChatFeedKind } from "./ChatFeedKind.ts";
+export { ChatReplyQuote } from "./ChatReplyQuote.ts";
+export {
+  type ChatReplyTarget,
+  chatReplyTargetSchema,
+} from "../api/schemas/chatReplyTargetSchema.ts";
 export {
   type AssistantAgentId,
   assistantAgentIdSchema,

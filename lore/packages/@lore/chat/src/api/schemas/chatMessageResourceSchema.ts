@@ -7,6 +7,7 @@ import {
 import { type Infer, z } from "alepha";
 
 import { chatMessageWakeSchema } from "./chatMessageWakeSchema.ts";
+import { chatReplyTargetSchema } from "./chatReplyTargetSchema.ts";
 
 /**
  * A message as a reader sees it (#E161, #Q3926). A deleted one keeps its id,
@@ -39,6 +40,10 @@ export const chatMessageResourceSchema = z.object({
    * Posted by Lore to wake the session (#Q5803), not typed by the member.
    */
   wake: chatMessageWakeSchema.optional(),
+  /**
+   * The message it replies to (#Q5991), as it reads now.
+   */
+  replyTo: chatReplyTargetSchema.optional(),
   editedAt: z.datetime().optional(),
   deletedAt: z.datetime().optional(),
   /**

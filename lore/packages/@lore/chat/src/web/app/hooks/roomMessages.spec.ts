@@ -1,7 +1,10 @@
 import { describe, it } from "vitest";
 
-import type { ChatMessageResource } from "../../../schemas/index.ts";
-import { roomMessages } from "./useRoomMessages.ts";
+import {
+  type ChatMessageResource,
+  ChatReplyQuote,
+} from "../../../schemas/index.ts";
+import { requoted, roomMessages } from "./useRoomMessages.ts";
 
 const ROOM = crypto.randomUUID();
 const ME = crypto.randomUUID();
@@ -113,5 +116,44 @@ describe("roomMessages", () => {
       theirs,
       pending,
     ]);
+  });
+});
+
+/**
+ * A reply quotes its original as it reads now (#Q5991): a frame that changes
+ * the original changes every loaded reply to it, on whatever page.
+ */
+describe("requoted", () => {
+  const target = message({ body: "before" });
+  const reply = message({ replyTo: ChatReplyQuote.of(target) });
+  const other = message({
+    replyTo: { id: crypto.randomUUID(), deleted: false, excerpt: "other" },
+  });
+
+  it("changes the replies to that message and leaves the other pages alone", ({
+    expect,
+  }) => {
+    const pages = [
+      { items: [other], hasMore: true },
+      { items: [reply], hasMore: false },
+    ];
+
+    const edited = requoted(
+      pages,
+      ChatReplyQuote.of({ ...target, body: "after" }),
+    );
+    expect(edited[1]!.items[0]!.replyTo).toMatchObject({
+      deleted: false,
+      authorId: ME,
+      excerpt: "after",
+    });
+    expect(edited[0]).toBe(pages[0]);
+
+    const deleted = requoted(edited, ChatReplyQuote.deleted(target.id));
+    expect(deleted[1]!.items[0]!.replyTo).toEqual({
+      id: target.id,
+      deleted: true,
+      excerpt: "",
+    });
   });
 });

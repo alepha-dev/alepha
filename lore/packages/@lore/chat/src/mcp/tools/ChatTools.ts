@@ -122,6 +122,10 @@ export class ChatTools {
             createdAt: z.text(),
             edited: z.boolean(),
             deleted: z.boolean(),
+            replyTo: z
+              .text()
+              .describe("The id of the message it replies to.")
+              .optional(),
           }),
         ),
         hasMore: z.boolean(),
@@ -153,6 +157,7 @@ export class ChatTools {
           createdAt: message.createdAt,
           edited: !!message.editedAt,
           deleted: !!message.deletedAt,
+          ...(message.replyTo ? { replyTo: message.replyTo.id } : {}),
         })),
         hasMore: page.hasMore,
       };
@@ -198,7 +203,7 @@ export class ChatTools {
 
   chat_message_send = $tool({
     description:
-      "Post a message in a chat room or direct message, as you. Pass either `room` or `to` (a member's handle; opens the direct room on first send). Markdown, 4000 characters at most. `@name` mentions a member who can see the room and notifies them; `@lore`, or a bot's handle (bot_list), asks that bot, which answers in the room with your rights. `#Q12` references link.",
+      "Post a message in a chat room or direct message, as you. Pass either `room` or `to` (a member's handle; opens the direct room on first send). Markdown, 4000 characters at most. `@name` mentions a member who can see the room and notifies them; `@lore`, or a bot's handle (bot_list), asks that bot, which answers in the room with your rights. `#Q12` references link. `reply_to` answers one message: it is quoted above yours, and its author is pinged as by a mention unless `silent`.",
     title: "Send a chat message",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -211,18 +216,38 @@ export class ChatTools {
           )
           .optional(),
         body: z.string().describe("The message, in Markdown."),
+        reply_to: z
+          .string()
+          .describe(
+            "The id of the message this one replies to, in the same room, as chat_message_list gives it.",
+          )
+          .optional(),
+        silent: z
+          .boolean()
+          .describe(
+            "With `reply_to`: do not ping the author of the message replied to. A bot replied to silently does not answer.",
+          )
+          .optional(),
         ...this.projectParams,
       }),
       result: z.object({ id: z.text() }),
     },
     handler: async ({ params }) => {
+      if (params.silent && !params.reply_to) {
+        throw new BadRequestError("`silent` goes with `reply_to`.");
+      }
       const target = await this.roomOrDirect(params, true);
       const { projectId, roomId } = target!;
       // A bot never posts a credential a tool answered it (#Q5896).
       const mask = await this.credentials.maskOfCall();
       const sent = await this.messages.sendChatMessage({
         params: { projectId, roomId },
-        body: { body: mask?.text(params.body) ?? params.body },
+        body: {
+          body: mask?.text(params.body) ?? params.body,
+          ...(params.reply_to
+            ? { replyTo: params.reply_to, ping: !params.silent }
+            : {}),
+        },
       });
       return { id: sent.id };
     },

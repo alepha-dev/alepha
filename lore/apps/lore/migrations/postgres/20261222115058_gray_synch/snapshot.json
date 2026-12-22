@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "55ab9a72-5ac6-47d5-b0ee-a4870e2bed8f",
+  "prevIds": ["03d9de46-228a-4390-96e6-e85e7d0b5613"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_messages", "reply_to_id"],
+      "writes": [
+        "s|col|public.chat_messages.reply_to_id",
+        "n|col|public.chat_messages.reply_to_id",
+        "e|col|public.chat_messages.reply_to_id"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_messages", "reply_ping"],
+      "writes": [
+        "s|col|public.chat_messages.reply_ping",
+        "n|col|public.chat_messages.reply_ping",
+        "e|col|public.chat_messages.reply_ping"
+      ],
+      "reads": ["n|tbl|public.chat_messages", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "reply_to_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_messages",
+        "name": "reply_ping",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -45,7 +45,11 @@ import {
 import { useRoomMessages } from "../hooks/useRoomMessages.ts";
 import { ChatFeedHub } from "../services/ChatFeedHub.ts";
 import { ChatUnread } from "../services/ChatUnread.ts";
-import type { ChatMentionCandidate, ChatPendingFile } from "./ChatComposer.tsx";
+import type {
+  ChatMentionCandidate,
+  ChatPendingFile,
+  ChatReplyDraft,
+} from "./ChatComposer.tsx";
 import Conversation from "./Conversation.tsx";
 import NewDirectMessageDialog from "./NewDirectMessageDialog.tsx";
 import NewRoomDialog from "./NewRoomDialog.tsx";
@@ -373,17 +377,24 @@ const ChatPage = () => {
   }, [room?.id, newest]);
 
   const sendMessage = useAction<
-    [roomId: string, body: string, attachments: string[], key: string],
+    [
+      roomId: string,
+      body: string,
+      attachments: string[],
+      key: string,
+      reply: ChatReplyDraft | undefined,
+    ],
     void
   >(
     {
-      handler: async (_context, roomId, body, attachments, key) => {
+      handler: async (_context, roomId, body, attachments, key, reply) => {
         const message = await messagesApi.sendChatMessage({
           params: { projectId, roomId },
           body: {
             ...(body ? { body } : {}),
             ...(attachments.length ? { attachments } : {}),
             idempotencyKey: key,
+            ...(reply ? { replyTo: reply.message.id, ping: !!reply.ping } : {}),
           },
         });
         conversation.add(message);
@@ -399,6 +410,7 @@ const ChatPage = () => {
     body: string,
     files: ChatPendingFile[],
     key: string,
+    reply?: ChatReplyDraft,
   ): Promise<boolean> => {
     if (!room) return false;
     const local = conversation.pend({
@@ -407,12 +419,14 @@ const ChatPage = () => {
       body,
       files,
       idempotencyKey: key,
+      replyTo: reply?.message,
     });
     const result = await sendMessage.run(
       room.id,
       body,
       files.map((file) => file.id),
       key,
+      reply,
     );
     conversation.settle(local);
     return result.ok;

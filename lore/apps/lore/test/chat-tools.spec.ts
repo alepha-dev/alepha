@@ -108,6 +108,53 @@ describe("chat tools", () => {
     ).rejects.toThrow(/No room named "secret"/);
   });
 
+  it("replies to a message, silently or not, and lists what a message replies to (#Q5991)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const send = (
+      userId: string,
+      params: { body: string; reply_to?: string; silent?: boolean },
+    ) =>
+      ctx.call(userId, () =>
+        ctx.tools.chat_message_send.execute({
+          project: ctx.project.id,
+          room: "general",
+          ...params,
+        }),
+      );
+    const original = await send(ctx.member.id, { body: "Any news?" });
+    const loud = await send(ctx.owner.id, {
+      body: "Yes",
+      reply_to: original.id,
+    });
+    const silent = await send(ctx.owner.id, {
+      body: "More later",
+      reply_to: original.id,
+      silent: true,
+    });
+
+    const page = await ctx.call(ctx.member.id, () =>
+      ctx.tools.chat_message_list.execute({
+        project: ctx.project.id,
+        room: "general",
+      }),
+    );
+    expect(page.messages.map((it) => [it.id, it.replyTo])).toEqual([
+      [silent.id, original.id],
+      [loud.id, original.id],
+      [original.id, undefined],
+    ]);
+    const { rooms } = await ctx.call(ctx.member.id, () =>
+      ctx.tools.chat_room_list.execute({ project: ctx.project.id }),
+    );
+    expect(rooms.find((it) => it.name === "general")?.mentions).toBe(1);
+
+    await expect(
+      send(ctx.owner.id, { body: "Yes", silent: true }),
+    ).rejects.toThrow(/reply_to/);
+  });
+
   it("reads back a message longer than 255 characters (#Q4334)", async ({
     expect,
   }) => {

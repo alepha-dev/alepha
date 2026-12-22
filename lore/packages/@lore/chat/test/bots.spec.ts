@@ -462,6 +462,96 @@ describe("bots", () => {
     expect(startedJobs).toHaveLength(1);
   });
 
+  it("starts the bot a reply answers, found by its row, one bot at most, none when silent (#Q5991)", async ({
+    expect,
+  }) => {
+    const { agents, messages, rooms, runner, rows, startedJobs } = await boot();
+    const { data: jarvis } = await create(agents, kit.owner, {
+      name: "Jarvis",
+    });
+    await create(agents, kit.owner, { name: "Friday" });
+    const { data: dm } = await rooms.openDirectChatRoom.fetch(
+      { params: { projectId: kit.projectId }, body: { userId: kit.owner.id } },
+      { user: kit.member },
+    );
+    const general = (
+      await rooms.listChatRooms.fetch(
+        { params: { projectId: kit.projectId } },
+        { user: kit.member },
+      )
+    ).data.items.find((it) => it.name === "general")!;
+    const answerIn = (roomId: string) =>
+      rows.messages.create({
+        roomId,
+        agent: "jarvis",
+        agentId: jarvis.id,
+        body: "Checked.",
+        references: [],
+      });
+    const answer = await answerIn(general.id);
+    // Renamed since: its old answers still reach it.
+    await agents.updateBot.fetch(
+      {
+        params: { projectId: kit.projectId, botId: jarvis.id },
+        body: { name: "Edwin" },
+      },
+      { user: kit.owner },
+    );
+    const started = async (body: string, ping?: boolean) => {
+      const before = startedJobs.length;
+      const { data } = await messages.sendChatMessage.fetch(
+        {
+          params: { projectId: kit.projectId, roomId: general.id },
+          body: { body, replyTo: answer.id, ping },
+        },
+        { user: kit.member },
+      );
+      await kit.alepha.inject(RecordingChatLive).created(data.id);
+      await runner.settled();
+      expect(data.replyTo).toMatchObject({
+        id: answer.id,
+        agentName: "Edwin",
+        excerpt: "Checked.",
+      });
+      return {
+        jobs: startedJobs.slice(before).map((it) => it.startedBy),
+        bots: (
+          await rows.mentions.findMany({
+            where: { messageId: { eq: data.id } },
+          })
+        ).map((it) => it.agent),
+      };
+    };
+
+    // As the member who replied.
+    expect(await started("And now?")).toEqual({
+      jobs: [kit.member.id],
+      bots: ["edwin"],
+    });
+    expect(await started("Thanks", false)).toEqual({ jobs: [], bots: [] });
+    expect((await started("@friday what do you think?")).bots).toEqual([
+      "friday",
+    ]);
+
+    // In a direct message too. Not settled: a direct message waits before it
+    // notifies the other member.
+    const before = startedJobs.length;
+    await messages.sendChatMessage.fetch(
+      {
+        params: { projectId: kit.projectId, roomId: dm.id },
+        body: { body: "And here?", replyTo: (await answerIn(dm.id)).id },
+      },
+      { user: kit.member },
+    );
+    await expect.poll(() => startedJobs.length).toBe(before + 1);
+
+    await agents.deleteBot.fetch(
+      { params: { projectId: kit.projectId, botId: jarvis.id } },
+      { user: kit.owner },
+    );
+    expect(await started("Still there?")).toEqual({ jobs: [], bots: [] });
+  });
+
   it("keeps @lore for the built-in with no engine, so enabling one finds no impostor", async ({
     expect,
   }) => {

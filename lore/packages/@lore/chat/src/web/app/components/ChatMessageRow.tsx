@@ -17,7 +17,7 @@ import {
 } from "@lore/core/web";
 import { ClientOnly } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Pencil, SmilePlus, Trash2 } from "lucide-react";
+import { Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type {
@@ -30,6 +30,7 @@ import { useStreamReveal } from "../hooks/useStreamReveal.ts";
 import BotAnswer from "./BotAnswer.tsx";
 import BotCard from "./BotCard.tsx";
 import BotMark from "./BotMark.tsx";
+import ChatReplyLine from "./ChatReplyLine.tsx";
 
 export interface ChatMessageRowProps {
   message: ChatMessageResource;
@@ -73,6 +74,18 @@ export interface ChatMessageRowProps {
    * Toggles the reader's emoji, absent when they may not react.
    */
   onReact?: (emoji: ChatReactionEmoji) => void;
+  /**
+   * Starts a reply to it, absent when the reader may not write (#Q5991).
+   */
+  onReply?: () => void;
+  /**
+   * Who wrote the message this one replies to, and the way to it.
+   */
+  repliedTo?: { author: string; user?: ProjectUser; onJump: () => void };
+  /**
+   * The bar shows without a hover: the message was tapped.
+   */
+  tapped?: boolean;
   /**
    * An agent's answer: who asked it, and the decision on a paused write.
    */
@@ -141,6 +154,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
   ) : undefined;
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const [reacting, setReacting] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const editing = draft !== undefined;
   // An agent's answer still streaming types itself out (#Q4190); anything
@@ -192,7 +206,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
     !props.pending &&
     !message.deletedAt &&
     draft === undefined &&
-    (props.canEdit || props.canDelete || !!props.onReact);
+    (props.canEdit || props.canDelete || !!props.onReact || !!props.onReply);
 
   return (
     <li
@@ -205,13 +219,23 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
       aria-busy={props.pending || undefined}
       className={cn(
         props.pending && "opacity-60",
-        "group hover:bg-foreground/7 focus-within:bg-foreground/7 has-[[data-popup-open]]:bg-foreground/7 relative flex gap-2.5 px-3.5 py-0.5 transition-colors",
+        "group hover:bg-foreground/7 focus-within:bg-foreground/7 has-[[data-popup-open]]:bg-foreground/7 relative flex flex-wrap gap-x-2.5 px-3.5 py-0.5 transition-colors",
         !props.continued && "mt-2",
-        props.highlighted && "bg-hover",
         props.mentionsMe &&
           "bg-amber-500/10 shadow-[inset_2px_0_0_var(--color-amber-500)]",
+        // Last, so a jump shows on a message that mentions the reader too.
+        props.highlighted && "bg-hover",
       )}
     >
+      {message.replyTo && !message.deletedAt && (
+        // A row of its own above the avatar and the words.
+        <ChatReplyLine
+          target={message.replyTo}
+          author={props.repliedTo?.author ?? ""}
+          user={props.repliedTo?.user}
+          onJump={props.repliedTo?.onJump}
+        />
+      )}
       <div
         data-testid="chat-message-gutter"
         className={cn(
@@ -491,10 +515,18 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
       </div>
       {actions && (
         // Discord's hover bar: one floating block over the row's top edge,
-        // every action one click away.
-        <div className="bg-background absolute -top-4 right-4 z-10 flex items-center rounded-lg border p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
+        // every action one click away. Hidden, it takes no click either: on
+        // a touch screen a tap would land on a button nobody sees.
+        <div
+          data-testid="chat-message-actions"
+          className={cn(
+            "bg-background absolute -top-4 right-4 z-10 flex items-center rounded-lg border p-0.5 shadow-sm",
+            !props.tapped &&
+              "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-popup-open]]:pointer-events-auto has-[[data-popup-open]]:opacity-100",
+          )}
+        >
           {props.onReact && (
-            <Popover>
+            <Popover open={reacting} onOpenChange={setReacting}>
               <PopoverTrigger
                 render={
                   <Button
@@ -506,20 +538,36 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               >
                 <SmilePlus className="size-4" />
               </PopoverTrigger>
-              <PopoverContent align="end" className="flex w-auto gap-1 p-1">
-                {EMOJI.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={emoji}
-                    className="hover:bg-hover-weak rounded-md px-1.5 py-1 text-base"
-                    onClick={() => props.onReact?.(emoji)}
-                  >
-                    {emoji}
-                  </button>
-                ))}
+              <PopoverContent align="end" className="w-auto p-1">
+                {/* A row on a phone too, where the content is a sheet. */}
+                <div className="flex justify-center gap-1">
+                  {EMOJI.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={emoji}
+                      className="hover:bg-hover-weak rounded-md px-1.5 py-1 text-base max-md:px-3 max-md:py-2 max-md:text-2xl"
+                      onClick={() => {
+                        setReacting(false);
+                        props.onReact?.(emoji);
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
               </PopoverContent>
             </Popover>
+          )}
+          {props.onReply && (
+            <Button
+              variant="minimal"
+              size="icon-sm"
+              aria-label={tr("chat.message.reply")}
+              onClick={props.onReply}
+            >
+              <Reply className="size-4" />
+            </Button>
           )}
           {props.canEdit && (
             <Button

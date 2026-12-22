@@ -225,6 +225,198 @@ test.describe("Chat", () => {
     }
   });
 
+  test("a reply quotes the message it answers and pings its author, live, and follows its edit and its deletion (#Q5991)", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    await registerAndVerify(
+      page,
+      `chat-reply-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Chat replies", {
+      capabilities: ["chat"],
+    });
+    const member = await newUserContext(browser, baseURL!, "chat-replier");
+    try {
+      await inviteAndAccept(page, member, slug);
+      await page.goto(`/${slug}/chat/general`);
+      await member.page.goto(`/${slug}/chat/general`);
+      const rowOf = (side: Page, text: string) =>
+        side
+          .locator('[data-testid="chat-message"]:not([data-pending])')
+          .filter({ hasText: text });
+      const say = async (side: Page, text: string) => {
+        const composer = side.getByTestId("chat-composer");
+        await composer.fill(text);
+        await composer.press("Enter");
+        await expect(composer).toHaveValue("");
+      };
+
+      await say(member.page, "Is the **release** out?");
+      const question = rowOf(page, "Is the release out?");
+      await expect(question).toBeVisible({ timeout: 15_000 });
+      await question.hover();
+      await question.getByRole("button", { name: "Reply" }).click();
+      await expect(page.getByTestId("chat-reply-bar")).toContainText(
+        "Replying to",
+      );
+      await expect(page.getByTestId("chat-reply-ping")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(page.getByTestId("chat-composer")).toBeFocused();
+      expect(
+        await scanPageAccessibility(page, {
+          include: ['[data-testid="chat-conversation"]'],
+        }),
+      ).toEqual([]);
+      await say(page, "Shipped this morning");
+      await expect(page.getByTestId("chat-reply-bar")).toHaveCount(0);
+
+      // The member reads the quoted line and is pinged.
+      const reply = rowOf(member.page, "Shipped this morning");
+      const quote = reply.getByTestId("chat-reply-line");
+      await expect(quote).toContainText("Is the release out?", {
+        timeout: 15_000,
+      });
+      await expect(reply).toHaveAttribute("data-mentions-me", "true");
+      expect(
+        await scanPageAccessibility(member.page, {
+          include: ['[data-testid="chat-conversation"]'],
+        }),
+      ).toEqual([]);
+
+      // The quoted line leads to the original.
+      await reply.getByTestId("chat-reply-jump").click();
+      await expect(
+        member.page.locator('[data-testid="chat-message"][data-highlighted]'),
+      ).toContainText("Is the release out?");
+
+      // Edited, then deleted: the owner's quoted line follows.
+      const mine = rowOf(member.page, "Is the release out?").first();
+      await mine.hover();
+      await mine.getByRole("button", { name: "Edit" }).click();
+      const editor = member.page.getByRole("textbox", { name: "Edit message" });
+      await editor.fill("Is 1.6 out?");
+      await editor.press("Enter");
+      const ownersQuote = rowOf(page, "Shipped this morning").getByTestId(
+        "chat-reply-line",
+      );
+      await expect(ownersQuote).toContainText("Is 1.6 out?", {
+        timeout: 15_000,
+      });
+
+      // A quiet reply, by the switch.
+      const first = rowOf(page, "Is 1.6 out?").first();
+      await first.hover();
+      await first.getByRole("button", { name: "Reply" }).click();
+      await page.getByTestId("chat-reply-ping").click();
+      await say(page, "Notes to follow");
+      const quiet = rowOf(member.page, "Notes to follow");
+      await expect(quiet).toBeVisible({ timeout: 15_000 });
+      await expect(quiet).not.toHaveAttribute("data-mentions-me", "true");
+
+      const edited = rowOf(member.page, "Is 1.6 out?").first();
+      await edited.hover();
+      await edited.getByRole("button", { name: "Delete" }).click();
+      await member.page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(ownersQuote).toHaveText("Message deleted", {
+        timeout: 15_000,
+      });
+    } finally {
+      await member.ctx.close();
+    }
+  });
+
+  test("on a touch screen, a tap shows a message's actions (#Q5991)", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    await registerAndVerify(
+      page,
+      `chat-touch-${crypto.randomUUID()}@example.com`,
+      "GoodPassw0rd",
+    );
+    const { slug } = await createProjectViaWizard(page, "Chat touch", {
+      capabilities: ["chat"],
+    });
+    const phone = await browser.newContext({
+      baseURL,
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      storageState: await page.context().storageState(),
+    });
+    try {
+      const touch = await phone.newPage();
+      await touch.goto(`/${slug}/chat/general`);
+      await touch.waitForSelector("html[data-alepha-hydrated='true']");
+      const composer = touch.getByTestId("chat-composer");
+      const send = async (text: string) => {
+        await composer.fill(text);
+        await touch.getByTestId("chat-composer-send").tap();
+        await expect(composer).toHaveValue("");
+      };
+      const rowOf = (text: string) =>
+        touch
+          .locator('[data-testid="chat-message"]:not([data-pending])')
+          .filter({ hasText: text });
+      await send("Tap me");
+      const row = rowOf("Tap me");
+      const actions = row.getByTestId("chat-message-actions");
+      await expect(actions).toHaveCSS("opacity", "0");
+
+      await row.getByText("Tap me").tap();
+      await expect(actions).toHaveCSS("opacity", "1");
+      await actions.getByRole("button", { name: "Add a reaction" }).tap();
+      await touch.getByRole("button", { name: "👍" }).tap();
+      await expect(row.getByTestId("chat-reactions")).toContainText("👍 1");
+
+      await row.getByText("Tap me").tap();
+      await actions.getByRole("button", { name: "Edit" }).tap();
+      // The row reads "Tap me" no more: its words are in the editor.
+      await touch.getByRole("textbox", { name: "Edit message" }).fill("Tapped");
+      await touch.getByRole("button", { name: "Save" }).tap();
+      const edited = rowOf("Tapped");
+      await expect(edited).toContainText("(edited)");
+
+      await edited.getByText("Tapped").tap();
+      await edited.getByRole("button", { name: "Reply" }).tap();
+      await expect(touch.getByTestId("chat-reply-bar")).toBeVisible();
+      await expect(composer).toBeFocused();
+      await send("Answered");
+      await expect(
+        rowOf("Answered").getByTestId("chat-reply-line"),
+      ).toContainText("Tapped");
+
+      // A tap elsewhere hides it.
+      const answer = rowOf("Answered");
+      await answer.getByText("Answered").tap();
+      const bar = answer.getByTestId("chat-message-actions");
+      await expect(bar).toHaveCSS("opacity", "1");
+      await touch.getByTestId("chat-room-title").tap();
+      await expect(bar).toHaveCSS("opacity", "0");
+
+      await answer.getByText("Answered").tap();
+      await bar.getByRole("button", { name: "Delete" }).tap();
+      await touch
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Delete" })
+        .tap();
+      await expect(rowOf("Answered")).toHaveCount(0);
+    } finally {
+      await phone.close();
+    }
+  });
+
   test("a private room is seen by its members only, and an invite brings it to the member live", async ({
     page,
     browser,

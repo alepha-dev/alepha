@@ -132,6 +132,7 @@ export class ChatCommand {
         createdAt: message.createdAt,
         edited: !!message.editedAt,
         deleted: !!message.deletedAt,
+        ...(message.replyTo ? { replyTo: message.replyTo.id } : {}),
       }));
       if (flags.output === "json") {
         this.render.json(print, { messages: rows, hasMore: page.hasMore });
@@ -139,7 +140,7 @@ export class ChatCommand {
       }
       for (const row of rows.toReversed()) {
         print(
-          `${row.createdAt}  ${row.author}: ${row.deleted ? "(deleted)" : row.body}`,
+          `${row.createdAt}  ${row.author}${row.replyTo ? ` (reply to ${row.replyTo})` : ""}: ${row.deleted ? "(deleted)" : row.body}`,
         );
       }
       if (page.hasMore) {
@@ -175,9 +176,24 @@ export class ChatCommand {
             "A project member's handle to send a direct message to, in place of a room.",
         })
         .optional(),
+      "reply-to": z
+        .text({
+          description:
+            "The id of the message this one replies to, in the same room (--output json on the list gives it).",
+        })
+        .optional(),
+      silent: z
+        .boolean()
+        .describe(
+          "With --reply-to: do not ping the author of the message replied to. A bot replied to silently does not answer.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ args, flags, print }) => {
+      if (flags.silent && !flags["reply-to"]) {
+        throw new UsageError("--silent goes with --reply-to <message id>.");
+      }
       const [first, second] = args;
       let roomName: string | undefined;
       let text: string;
@@ -206,7 +222,12 @@ export class ChatCommand {
       const { projectId, roomId } = target!;
       const sent = await this.messages.sendChatMessage({
         params: { projectId, roomId },
-        body: { body: text },
+        body: {
+          body: text,
+          ...(flags["reply-to"]
+            ? { replyTo: flags["reply-to"], ping: !flags.silent }
+            : {}),
+        },
       });
       this.render.written(
         print,
