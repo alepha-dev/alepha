@@ -11,14 +11,16 @@ Alepha uses a hook-based event system for lifecycle management and cross-service
 
 When `alepha.start()` is called, the framework emits `configure`, `start` and `ready`, in that order; `alepha.stop()` emits `stop`. Each one waits for every hook of the previous one to finish. [The Alepha Instance](/docs/guides-core-alepha-instance#lifecycle) draws the whole sequence, failure path included.
 
-| Hook        | When                                    | Typical use                               |
-| ----------- | --------------------------------------- | ----------------------------------------- |
-| `configure` | Before start, after container is locked | Register providers, resolve configuration |
-| `start`     | After configure                         | Connect to databases, start listeners     |
-| `ready`     | After start                             | Application is fully operational          |
-| `stop`      | On shutdown (SIGINT/SIGTERM or manual)  | Close connections, flush buffers          |
+| Hook        | When                                        | Typical use                               |
+| ----------- | ------------------------------------------- | ----------------------------------------- |
+| `configure` | Before start, once every service is created | Register providers, resolve configuration |
+| `start`     | After configure                             | Connect to databases, start listeners     |
+| `ready`     | After start                                 | Application is fully operational          |
+| `stop`      | On shutdown (SIGINT/SIGTERM or manual)      | Close connections, flush buffers          |
 
 All four receive the `Alepha` instance as payload.
+
+A new service is refused once the `start` hooks have run, so a `configure` or a `start` hook can still register one.
 
 Hooks of one event run one after the other, each awaited before the next, never in parallel. A hook that throws during `configure`, `start` or `ready` aborts the boot. During `stop`, every hook runs even when one throws, and `stop()` reports the failures together once all of them have run.
 
