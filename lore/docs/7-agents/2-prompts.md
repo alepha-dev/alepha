@@ -5,7 +5,7 @@ A prompt is a ready-made instruction for a coding agent: "review this epic",
 the item you picked, and paste it into your agent. When the project has an
 [Agent host](/lore/docs/agents-jobs), you can also **run** it there: Lore
 starts the agent on the host and streams its progress into a shared job
-session in **Agents** mode (`/<project>/agents/<sessionId>`).
+session in **Bots** mode (`/<project>/agents/<sessionId>`).
 
 ## Turning Prompts on
 
@@ -44,8 +44,11 @@ last run beside three tabs:
 - **Settings**, for whoever manages prompts: where it is pinned (**Pinned
   on**), its **Source**, and where it runs (**Agent host**, **Agent account** —
   including signed-in **`<Agent> (host)`** options with live quota bars — and
-  **Model**), each saved as soon as you pick it, then its **Trigger**, set in
-  place and saved with **Save**, with the switch that turns it on or off.
+  **Model**). A prompt with a `room` arg also has **Bot**, the bot that posts
+  its reply into the room. Every prompt has **Available in chat**, which lists
+  it as a skill agents can load in chat sessions. Each of these is saved as soon
+  as you pick it. The **Trigger** follows, set in place and saved with
+  **Save**, with the switch that turns it on or off.
 
 Its toolbar holds **Copy**, **Run** and, for whoever manages prompts,
 **Duplicate**, and **Edit** on your own prompt.
@@ -72,7 +75,7 @@ prompt itself asks for (working a quest needs to update quests).
 
 **Review Epic** runs as the built-in
 [`@reviewer` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
-**Agents** mode, so the work `@worker` wrote is reviewed by another identity.
+**Bots** mode, so the work `@worker` wrote is reviewed by another identity.
 **Triage feedback and errors**, **Weekly status** and **Daily brief** run as
 the built-in [`@triager` bot](/lore/docs/project-bots#built-in-bots) when the
 project has Plan on, and as `@runner` otherwise. **Land** runs as the
@@ -100,11 +103,11 @@ And one more, Chat on or off:
 | --------------- | ---------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------- |
 | **Daily brief** | optionally, a room (or `personal`) | none | summarizes what moved since yesterday, what waits on a person, and what is overdue, posted into the room when one is given |
 
-Without a room, the brief is the reply of its session in **Agents** mode;
+Without a room, the brief is the reply of its session in **Bots** mode;
 picking a room needs Chat on.
 
 Any prompt with a `room` arg posts its succeeded reply into that room as the
-prompt's configured **Chat agent** (`@lore` by default), verifying room access
+prompt's configured **Bot** (`@lore` by default), verifying room access
 at post time. Answering that message in chat resumes the prompt run's session in
 its original workspace. Set `room=personal` to post into your private personal
 conversation with the agent.
@@ -283,7 +286,7 @@ counts the jobs in flight (`1 job`, `2 jobs`, or `0 jobs` when idle) with a
 live running dot, and announces the job's name again when it ends. Clicking it
 opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
-line of its transcript; a row opens its job session in **Agents** mode
+line of its transcript; a row opens its job session in **Bots** mode
 (a CI job opens its run), in a new tab with a middle or Ctrl/Cmd click, where
 you can watch live tool steps and inline child CI cards, steer a
 running job with messages or files, or reply afterward to resume in the same
