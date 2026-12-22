@@ -8,7 +8,10 @@ import {
 } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 
-import type { ProjectModeContribution } from "../../registries/ProjectShellRegistry.ts";
+import type {
+  ProjectModeContribution,
+  ProjectModeDot,
+} from "../../registries/ProjectShellRegistry.ts";
 import type { ProjectShellContext } from "./capabilityNav.ts";
 
 export interface ProjectModeSwitchProps {
@@ -59,10 +62,7 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
           <span
             data-slot="project-mode-dot"
             data-state={dot}
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              dot === "waiting" ? "bg-warning-text" : "bg-success-text",
-            )}
+            className={cn("size-1.5 shrink-0 rounded-full", DOT_COLOR[dot])}
           />
         </span>
       ) : (
@@ -108,12 +108,7 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
           const dot = mode.dot?.(props.context);
           const count = mode.count?.(props.context);
           const hasIndicator = dot !== undefined || count !== undefined;
-          const indicatorColor =
-            dot === "waiting"
-              ? "bg-warning-text"
-              : dot === "running"
-                ? "bg-success-text"
-                : "bg-primary";
+          const indicatorColor = dot ? DOT_COLOR[dot] : "bg-primary";
 
           return (
             <Tooltip key={mode.key}>
@@ -169,6 +164,15 @@ const ProjectModeSwitch = (props: ProjectModeSwitchProps) => {
       </div>
     </div>
   );
+};
+
+/**
+ * An unread answer wears the colour of an unread count.
+ */
+const DOT_COLOR: Record<ProjectModeDot, string> = {
+  running: "bg-success-text",
+  waiting: "bg-warning-text",
+  unread: "bg-primary",
 };
 
 export default ProjectModeSwitch;

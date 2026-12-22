@@ -1,10 +1,4 @@
-import {
-  Button,
-  cn,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@alepha/ui";
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 import {
   currentProjectAtom,
   lastModePath,
@@ -15,21 +9,8 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { BotMessageSquare } from "lucide-react";
 
-import {
-  assistantActivityAtom,
-  assistantOpenAtom,
-  isAgentsRoute,
-} from "./assistantOpenAtom.ts";
+import { assistantOpenAtom, isAgentsRoute } from "./assistantOpenAtom.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
-
-/**
- * What the closed agent button says beside "Talk to Lore".
- */
-const ACTIVITY_LABEL = {
-  running: "assistant.activity.running",
-  waiting: "assistant.activity.waiting",
-  unread: "assistant.activity.unread",
-} as const;
 
 /**
  * The header's floating agent toggle (#Q3211, #Q5580), registered on core's
@@ -38,14 +19,13 @@ const ACTIVITY_LABEL = {
  * page with no project (#Q4793). Inside a project it is OFF, with a tooltip
  * saying why, for a reader who may not chat (#Q4783).
  *
- * A running agent draws nothing here (#Q5819): the Agents mode's dot in the
- * project rail says it already. Only what asks for something does: an
- * unread answer, a question waiting.
+ * It carries no indicator, by design (#Q5819, #Q6130): it is a shortcut to
+ * ask, not a monitor. A running agent, an unread answer and a waiting
+ * question are the Agents mode's dot in the project rail; add none here.
  *
  * On Project and Chat pages it toggles the floating card. On an Agents route
  * it floats the current conversation and returns to the last Project page
- * (falling back to the dashboard), suppressing the unread dot while the
- * conversation is already on screen.
+ * (falling back to the dashboard).
  *
  * Not on a phone (#Q6112), where a bot is talked to on its own page.
  */
@@ -53,7 +33,6 @@ const AssistantHeaderButton = () => {
   const { tr } = useI18n();
   const { enabled, allowed } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);
-  const [activity] = useStore(assistantActivityAtom);
   const [project] = useStore(currentProjectAtom);
   const [, setSidePanel] = useStore(sidePanelAtom);
   const routerState = useRouterState();
@@ -99,18 +78,7 @@ const AssistantHeaderButton = () => {
   }
 
   const onAgentsRoute = isAgentsRoute(routerState.name);
-  // Open, or already reading the conversation on an Agents route: suppress the
-  // unread dot since the answer is already on screen (#Q5580).
-  const shown = open
-    ? "idle"
-    : onAgentsRoute && activity === "unread"
-      ? "idle"
-      : (activity ?? "idle");
-  const label = onAgentsRoute
-    ? tr("assistant.float")
-    : shown === "idle"
-      ? tr("assistant.open")
-      : `${tr("assistant.open")} · ${tr(ACTIVITY_LABEL[shown])}`;
+  const label = tr(onAgentsRoute ? "assistant.float" : "assistant.open");
 
   const handleClick = () => {
     if (onAgentsRoute) {
@@ -142,7 +110,6 @@ const AssistantHeaderButton = () => {
             aria-label={label}
             aria-pressed={open && !onAgentsRoute}
             data-testid={AssistantHeaderButton.TEST_ID}
-            data-activity={shown}
             // The cluster's `gap-1` reads as cramped against the round
             // account avatar that follows (#Q3235).
             className="relative me-1.5 max-md:hidden"
@@ -151,24 +118,6 @@ const AssistantHeaderButton = () => {
             <span className="relative grid size-4 place-items-center">
               <BotMessageSquare className="size-4" />
             </span>
-            {(shown === "unread" || shown === "waiting") && (
-              <span
-                aria-hidden="true"
-                data-testid="assistant-button-dot"
-                className={cn(
-                  "ring-background absolute top-1 right-1 size-2 rounded-full ring-2",
-                  shown === "waiting" ? "bg-warning" : "bg-primary",
-                )}
-              >
-                {/* A halo pulsing out of it, so the eye finds it. */}
-                <span
-                  className={cn(
-                    "absolute inset-0 rounded-full opacity-75 motion-safe:animate-ping",
-                    shown === "waiting" ? "bg-warning" : "bg-primary",
-                  )}
-                />
-              </span>
-            )}
           </Button>
         }
       />

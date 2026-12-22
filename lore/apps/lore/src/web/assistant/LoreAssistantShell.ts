@@ -73,6 +73,7 @@ export class LoreAssistantShell {
         const activity = context.get(assistantActivityAtom);
         if (activity === "waiting") return "waiting";
         if (activity === "running") return "running";
+        if (activity === "unread") return "unread";
         return undefined;
       },
       sidebar: AgentsSidebar,

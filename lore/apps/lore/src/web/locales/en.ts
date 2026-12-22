@@ -7,9 +7,6 @@ export default {
   "admin.projectsTile.note": "Created in 7 days: $1",
   "admin.projectsTile.delta":
     "Projects created, last 7 days vs the 7 before (archived included)",
-  "assistant.activity.running": "Lore is answering",
-  "assistant.activity.waiting": "Lore waits for your approval",
-  "assistant.activity.unread": "Lore answered",
   "assistant.offRole":
     "Lore answers members with the user role: ask an administrator to promote your account.",
   "assistant.open": "Talk to Lore",

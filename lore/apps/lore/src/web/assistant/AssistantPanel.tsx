@@ -81,7 +81,8 @@ import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
  *
  * Closing fades the card out (#Q4568), gives focus to the header's chat button,
  * and never stops a turn: the host job runs on, `ChatLive` streams updates, and
- * `assistantActivityAtom` shows running/waiting/unread on the header button.
+ * `assistantActivityAtom` shows running/waiting/unread on the Agents mode's
+ * dot in the project rail.
  */
 const AssistantPanel = () => {
   const { tr } = useI18n();
@@ -430,7 +431,8 @@ const AssistantPanel = () => {
     }
   }, [side?.panel]);
 
-  // Track conversation activity for the header button while closed (#Q4563).
+  // Track conversation activity for the Agents mode's dot while closed
+  // (#Q4563).
   const running = chat.answering && !chat.pending;
   const waiting = chat.pending?.kind === "confirm";
   const [unread, setUnread] = useState(false);

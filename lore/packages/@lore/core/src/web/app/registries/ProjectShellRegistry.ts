@@ -403,7 +403,7 @@ export const PROJECT_MODE_KEY = "project";
 
 export const SETTINGS_MODE_KEY = "settings";
 
-export type ProjectModeDot = "running" | "waiting";
+export type ProjectModeDot = "running" | "waiting" | "unread";
 
 /**
  * One mode of the project sidebar (Project, Chat, Agents, Settings — #Q5577,

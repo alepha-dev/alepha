@@ -6,6 +6,7 @@ import {
   rememberModePath,
 } from "@lore/core/web";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -96,13 +97,12 @@ describe("AssistantHeaderButton (#Q5580)", () => {
     return { alepha, router };
   };
 
-  it("toggles the floating card on Project routes and shows running/waiting/unread activity states", async ({
+  it("toggles the floating card on Project routes, with no indicator whatever the agent does (#Q6130)", async ({
     expect,
   }) => {
     const { alepha: a } = await boot("/acme");
     // Simulate signed-in user for `useAssistantStatus`.
     a.store.set("alepha.security.user" as any, { id: "u1", roles: ["user"] });
-    a.store.set(assistantActivityAtom, "running");
 
     render(
       <AlephaContext.Provider value={a}>
@@ -111,22 +111,25 @@ describe("AssistantHeaderButton (#Q5580)", () => {
     );
 
     const button = await screen.findByTestId("assistant-button");
-    expect(button.getAttribute("data-activity")).toBe("running");
-    // No spinning ring (#Q5819): the rail's Agents dot says it runs.
-    expect(screen.queryByTestId("assistant-button-ring")).toBeNull();
-    expect(screen.queryByTestId("assistant-button-dot")).toBeNull();
+    const idle = button.outerHTML;
+    for (const activity of ["running", "waiting", "unread"] as const) {
+      act(() => {
+        a.store.set(assistantActivityAtom, activity);
+      });
+      expect(button.outerHTML).toBe(idle);
+      expect(button.getAttribute("aria-label")).toBe("Talk to Lore");
+    }
 
     fireEvent.click(button);
     expect(a.store.get(assistantOpenAtom)).toBe(true);
   });
 
-  it("suppresses unread dot on an Agents route and floats back to the remembered Project page on click", async ({
+  it("floats back from an Agents route to the remembered Project page on click", async ({
     expect,
   }) => {
     rememberModePath("acme", "project", "/acme/quests");
     const { alepha: a, router } = await boot("/acme/agents");
     a.store.set("alepha.security.user" as any, { id: "u1", roles: ["user"] });
-    a.store.set(assistantActivityAtom, "unread");
 
     render(
       <AlephaContext.Provider value={a}>
@@ -135,8 +138,6 @@ describe("AssistantHeaderButton (#Q5580)", () => {
     );
 
     const button = await screen.findByTestId("assistant-button");
-    expect(button.getAttribute("data-activity")).toBe("idle");
-    expect(screen.queryByTestId("assistant-button-dot")).toBeNull();
     expect(button.getAttribute("aria-label")).toBe("Float over project");
 
     fireEvent.click(button);

@@ -640,7 +640,7 @@ describe("AssistantPanel", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
     await waitFor(() => expect(app.inject(PanelLinks).sends).toHaveLength(1));
 
-    // Close while turn is running -> header button shows running activity.
+    // Close while turn is running -> the activity reads running.
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(app.store.get(assistantActivityAtom)).toBe("running"),
@@ -649,7 +649,7 @@ describe("AssistantPanel", () => {
     const hub = app.inject(ChatFeedHub);
     const now = new Date().toISOString();
 
-    // Live frame pauses on a risky write -> header button shows waiting.
+    // Live frame pauses on a risky write -> the activity reads waiting.
     act(() => {
       hub.publish({
         type: "message.updated",

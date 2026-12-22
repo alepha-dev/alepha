@@ -17,7 +17,7 @@ import {
  * when the project has `chat` on and a host engine, the panel floats over the
  * page's corner (#Q4269), a turn renders, a link in the reply navigates the
  * page under the conversation, and closing keeps a turn running, shown on the
- * header's button (#Q4563).
+ * Agents mode's dot in the sidebar (#Q4563, #Q6130).
  *
  * The e2e server runs without a connected machine, so the browser is told a
  * host engine is available and the turn is scripted at the network:
@@ -273,7 +273,7 @@ test.describe("the assistant", () => {
     });
   });
 
-  test("closing keeps Lore answering: the card fades out, and the chat button shows the turn, then the answer (#Q4563, #Q4568)", async ({
+  test("closing keeps Lore answering: the card fades out, and the Agents mode shows the turn, then the answer (#Q4563, #Q4568)", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -309,24 +309,29 @@ test.describe("the assistant", () => {
     await composer.press("Enter");
 
     // Closed mid-turn: the card fades away, no pill is left, and the
-    // header's button knows Lore answers, drawing no ring (#Q5819).
+    // Agents mode's dot says Lore answers. The header's button, a shortcut to
+    // ask, says nothing (#Q6130).
+    const dot = page
+      .getByTestId("project-mode-switch")
+      .locator('[data-slot="project-mode-dot"]');
     await header.getByRole("button", { name: "Close" }).click();
     await expect(card).toHaveCount(0);
     await expect(page.getByTestId("ai-chat-launcher")).toHaveCount(0);
-    await expect(button).toHaveAttribute("data-activity", "running");
-    await expect(page.getByTestId("assistant-button-ring")).toHaveCount(0);
+    await expect(dot).toHaveAttribute("data-state", "running");
+    await expect(button).toHaveAccessibleName("Talk to Lore");
 
     // The answer lands while closed: a dot says it waits to be read.
     release();
-    await expect(button).toHaveAttribute("data-activity", "unread");
-    await expect(page.getByTestId("assistant-button-dot")).toBeVisible();
-    await expect(button).toHaveAccessibleName("Talk to Lore · Lore answered");
+    await expect(dot).toHaveAttribute("data-state", "unread");
+    await expect(button).toHaveAccessibleName("Talk to Lore");
+    await expect(button.locator('[aria-hidden="true"]:not(svg)')).toHaveCount(
+      0,
+    );
 
     // Reopened, the conversation is where it was, and the dot is gone.
     await button.click();
     await expect(card.getByText("Three quests are open.")).toBeVisible();
-    await expect(button).toHaveAttribute("data-activity", "idle");
-    await expect(page.getByTestId("assistant-button-dot")).toHaveCount(0);
+    await expect(dot).toHaveCount(0);
   });
 
   test("a phone's + menu opens a new session (#Q6095)", async ({ page }) => {

@@ -13,8 +13,8 @@ export const assistantOpenAtom = $atom({
 
 /**
  * What the assistant's conversation is doing (#Q4563), as `AiChat` reports
- * it: the header's chat button shows it while the panel is closed, since
- * closing never stops a turn.
+ * it: the Agents mode's dot in the project rail shows it while the panel is
+ * closed, since closing never stops a turn.
  */
 export const assistantActivityAtom = $atom({
   name: "lore.assistant.activity",

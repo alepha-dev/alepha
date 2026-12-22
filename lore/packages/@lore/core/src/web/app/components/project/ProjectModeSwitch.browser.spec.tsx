@@ -366,6 +366,10 @@ describe("Project sidebar modes (#Q5577)", () => {
     const dotEl = seg.querySelector('[data-slot="project-mode-dot"]');
     expect(dotEl?.getAttribute("data-state")).toBe("waiting");
     expect(dotEl?.className).toContain("bg-warning-text");
+    const collapsed = screen
+      .getByTestId("project-mode-icon-agents")
+      .querySelector('[data-slot="project-mode-collapsed-dot"]');
+    expect(collapsed?.className).toContain("bg-warning-text");
 
     // Re-clicking active segment is a no-op; clicking Chat selects it.
     fireEvent.click(radios[0]!);

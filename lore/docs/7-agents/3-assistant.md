@@ -26,9 +26,9 @@ conversation:
   card by its header to move it out of the way (a double click puts it back in
   its corner), or click **Open in Agents** to move the conversation onto its
   full page. Closing the card fades it out without stopping the agent: an
-  answer on its way keeps streaming, the button shows that the agent is still
-  working, then that an answer is waiting, and reopening shows the conversation
-  where it was.
+  answer on its way keeps streaming, a dot on **Bots** in the sidebar says that
+  the agent is still working, then that an answer is waiting, and reopening
+  shows the conversation where it was.
 - **Bots mode (`/<project>/agents`).** Switch the sidebar to **Bots** using
   the **Project / Chat / Bots** mode switch, or click **Open in Agents** in
   the floating card. Bots mode is available whenever the project can run
