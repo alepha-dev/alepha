@@ -646,6 +646,7 @@ export {
 export { default as LandNowButton } from "./app/components/project/landing/LandNowButton.tsx";
 export { jobHref } from "../api/schemas/jobHref.ts";
 export {
+  type ComposerTrayCard,
   type ComposerTrayContext,
   type ComposerTrayEntry,
   ComposerTrayRegistry,

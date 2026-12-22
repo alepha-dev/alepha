@@ -50,8 +50,8 @@ import type {
   ChatRoomResource,
 } from "../../../schemas/index.ts";
 import { epicsUnderDiscussion } from "../helpers/epicsUnderDiscussion.ts";
+import { openInputCards } from "../helpers/openInputCards.ts";
 import { useTappedMessage } from "../hooks/useTappedMessage.ts";
-import CardInputTray from "./cards/CardInputTray.tsx";
 import ChatComposer, {
   type ChatMentionCandidate,
   type ChatPendingFile,
@@ -369,6 +369,12 @@ const Conversation = (props: ConversationProps) => {
           tr("chat.message.removedMember"),
         )
       : tr("chat.message.removedMember"));
+
+  const inputCards = useMemo(
+    () => openInputCards(props.messages, props.me, authorOf),
+    // `authorOf` reads the labels and the members.
+    [props.messages, props.me, props.agentLabels, userById],
+  );
 
   /**
    * Whether a reply to `message` has somebody to ping, as the server
@@ -719,16 +725,9 @@ const Conversation = (props: ConversationProps) => {
           </p>
         ) : props.canWrite ? (
           <>
-            {/* A bot's open questions to the reader dock here (#E249). */}
-            <CardInputTray
-              projectId={props.projectId}
-              roomId={room.id}
-              me={props.me}
-              messages={props.messages}
-              botNameOf={authorOf}
-            />
-            {/* An epic the last bot answer names docks its open review
-                questions above the box (#Q5880). */}
+            {/* What waits for the reader docks above the box: the cards a bot
+                asked them (#E249), then the open review questions of an epic
+                the last bot answer names (#Q5880). */}
             <ComposerTray
               className="mx-3.5 mb-2"
               context={{
@@ -736,6 +735,7 @@ const Conversation = (props: ConversationProps) => {
                 projectSlug: props.projectSlug,
                 roomId: room.id,
                 epicNumbers,
+                cards: inputCards,
                 send: (text) =>
                   void props.onSend(text, [], crypto.randomUUID()),
               }}

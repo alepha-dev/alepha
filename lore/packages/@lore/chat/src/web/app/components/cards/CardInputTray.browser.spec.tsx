@@ -1,5 +1,5 @@
 import { virtualClientFake } from "@lore/core/testing";
-import { I18n } from "@lore/core/web";
+import { ComposerTray, ComposerTrayRegistry, I18n } from "@lore/core/web";
 import { cleanup, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -11,8 +11,9 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { ChatMessageResource } from "../../../../schemas/index.ts";
+import { openInputCards } from "../../helpers/openInputCards.ts";
 import { ChatI18n } from "../../services/ChatI18n.ts";
-import CardInputTray from "./CardInputTray.tsx";
+import { useCardInputTray } from "./useCardInputTray.tsx";
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
@@ -55,7 +56,8 @@ const answer = (
 
 /**
  * The tray above a room's composer (#E249, #Q5872): the input cards a bot
- * asked the reader, open and answerable, and nothing else.
+ * asked the reader, open and answerable, and nothing else. Drawn as the
+ * room draws it, an entry of the shared tray (#Q5923).
  */
 describe("CardInputTray (#Q5872)", () => {
   let alepha: Alepha | undefined;
@@ -79,16 +81,23 @@ describe("CardInputTray (#Q5872)", () => {
       .with(AlephaReactI18n);
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
+    alepha.inject(ComposerTrayRegistry).register({
+      key: "card-input",
+      order: 0,
+      useTray: useCardInputTray,
+    });
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <CardInputTray
-          projectId={7}
-          roomId="0193f000-0000-7000-8000-0000000000ff"
-          me={me}
-          messages={messages}
-          botNameOf={() => "Lore"}
+        <ComposerTray
+          context={{
+            projectId: 7,
+            projectSlug: "acme",
+            roomId: "0193f000-0000-7000-8000-0000000000ff",
+            epicNumbers: [],
+            cards: openInputCards(messages, me, () => "Lore"),
+          }}
         />
       </AlephaContext.Provider>,
     );

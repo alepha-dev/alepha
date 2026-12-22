@@ -1,5 +1,6 @@
 import {
   canInProject,
+  ComposerTrayRegistry,
   hasCapability,
   ProjectShellRegistry,
   ShellExtensionRegistry,
@@ -10,6 +11,7 @@ import { Bot, MessagesSquare } from "lucide-react";
 
 import { botsAvailableAtom } from "../atoms/botsAvailableAtom.ts";
 import { chatUnreadAtom } from "../atoms/chatUnreadAtom.ts";
+import { useCardInputTray } from "../components/cards/useCardInputTray.tsx";
 import ChatLiveFeed from "../components/ChatLiveFeed.tsx";
 import ChatSidebar from "../components/ChatSidebar.tsx";
 import UserCardDirectMessageAction from "../components/UserCardDirectMessageAction.tsx";
@@ -24,8 +26,16 @@ export class ChatShell {
   protected readonly shell = $inject(ProjectShellRegistry);
   protected readonly extensions = $inject(ShellExtensionRegistry);
   protected readonly userCardActions = $inject(UserCardActionRegistry);
+  protected readonly trays = $inject(ComposerTrayRegistry);
 
   constructor() {
+    // The input cards a bot asked the reader, docked above the composer,
+    // before what the conversation is about (#Q5923).
+    this.trays.register({
+      key: "card-input",
+      order: 0,
+      useTray: useCardInputTray,
+    });
     this.shell.registerMode({
       key: "chat",
       labelKey: "project.mode.chat",
