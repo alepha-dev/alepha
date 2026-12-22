@@ -595,6 +595,51 @@ describe("ProjectFeedbackDetail - Trust", () => {
     );
   });
 
+  it("offers no Trust <reporter> once the reporter is a member, on an item already trusted (#Q5922)", async ({
+    expect,
+  }) => {
+    const { view } = await show({
+      ...pendingFeedback,
+      untrusted: true,
+      trustedAt: "2026-08-26T11:00:00.000Z",
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
+      reporterTrusted: false,
+      reporterMembership: "member",
+    });
+    await view.findByTestId("feedback-untrusted");
+    expect(view.queryByTestId("feedback-trust-group")).toBeNull();
+    expect(view.queryByRole("button", { name: /^Trust/ })).toBeNull();
+  });
+
+  it("keeps the item's own Trust, with no ..., on a pending item nobody trusted whose reporter is a member (#Q5922)", async ({
+    expect,
+  }) => {
+    const { view } = await show({
+      ...pendingFeedback,
+      untrusted: true,
+      reporterUserId: "00000000-0000-4000-8000-000000000002",
+      reporterTrusted: false,
+      reporterMembership: "member",
+    });
+    expect(await view.findByTestId("feedback-trust")).toBeTruthy();
+    expect(view.queryByTestId("feedback-trust-more")).toBeNull();
+  });
+
+  it.for(["none", "invited"] as const)(
+    "still offers Trust <reporter> to a reporter whose membership is %s (#Q5922)",
+    async (reporterMembership, { expect }) => {
+      const { view } = await show({
+        ...pendingFeedback,
+        untrusted: true,
+        trustedAt: "2026-08-26T11:00:00.000Z",
+        reporterUserId: "00000000-0000-4000-8000-000000000002",
+        reporterTrusted: false,
+        reporterMembership,
+      });
+      expect(await view.findByRole("button", { name: /^Trust/ })).toBeTruthy();
+    },
+  );
+
   it("offers no trust at all once the item and its reporter are both trusted (#Q4786)", async ({
     expect,
   }) => {

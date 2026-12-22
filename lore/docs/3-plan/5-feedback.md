@@ -95,9 +95,9 @@ it until a member who can triage clicks **Trust**. The **...** beside it trusts
 the reporter instead, in this project: their pending reports now, and what
 they send later, whether they send it from the form, a script or an agent. A
 report already trusted, accepted or rejected offers **Trust** and the
-reporter's name alone, until the reporter is trusted. **Settings ▸ General ▸
-Quests** (under **Feedback**) lists the trusted reporters, with **Withdraw**. A trust lasts as
-long as the member who gave it can triage: once they leave the project or
+reporter's name alone, until the reporter is trusted or is a member of the
+project. **Settings ▸ General ▸ Quests** (under **Feedback**) lists the trusted
+reporters, with **Withdraw**. A trust lasts as long as the member who gave it can triage: once they leave the project or
 their rank loses that right, the reporters they trusted are untrusted, and
 another member can trust them again. See
 [Text from outside the team](/lore/docs/agents-jobs#text-from-outside-the-team).

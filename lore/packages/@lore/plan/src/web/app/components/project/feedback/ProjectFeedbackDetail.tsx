@@ -363,10 +363,14 @@ const ProjectFeedbackDetail = (props: ProjectFeedbackDetailProps) => {
             canTriage &&
             !feedback.trustedAt &&
             feedback.status === "pending";
+          // Not a member's name (#Q5922): what a member sends now is not
+          // untrusted. Their old item keeps its own Trust, or no agent would
+          // ever read it.
           const trustReporter =
             feedback.untrusted &&
             canTriage &&
             !!feedback.reporterUserId &&
+            feedback.reporterMembership !== "member" &&
             feedback.reporterTrusted !== true;
           const inviteReporter =
             can("invitation:create") &&
