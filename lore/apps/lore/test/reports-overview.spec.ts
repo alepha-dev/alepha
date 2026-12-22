@@ -2,6 +2,8 @@ import { ReportsOverviewRegistry } from "@lore/core/api";
 import { type CapabilityKey, hostJobs } from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { createTestQuest, WorkTestEntities } from "@lore/plan/testing";
+import { DeliveryReportsController } from "@lore/ship/api";
+import { appInstances, deployments } from "@lore/ship/schemas";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -12,6 +14,11 @@ import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
+
+class DeployRows {
+  instances = $repository(appInstances);
+  deployments = $repository(deployments);
+}
 
 class JobRows {
   public readonly rows = $repository(hostJobs);
@@ -39,6 +46,7 @@ describe("ReportsOverviewRegistry", () => {
     alepha.inject(CoreTestEntities);
     alepha.inject(WorkTestEntities);
     alepha.inject(JobRows);
+    alepha.inject(DeployRows);
     alepha.inject(RuntimeViolationRecorder);
     await alepha.start();
     now = alepha.inject(DateTimeProvider).nowMillis();
@@ -147,6 +155,61 @@ describe("ReportsOverviewRegistry", () => {
       { kind: "job", title: "quest: Out of memory" },
       { kind: "quest", id: String(blocker.shortId), title: "Blocker" },
     ]);
+  });
+
+  it("counts the deploys the Delivery tab counts, this period and the one before (#Q5954)", async ({
+    expect,
+  }) => {
+    const { project, read } = await setup();
+    const rows = alepha.inject(DeployRows);
+    const instance = await rows.instances.create({
+      projectId: project.id,
+      app: "web",
+      env: "production",
+    });
+    const deploys = [
+      ["succeeded", 1],
+      ["succeeded", 2],
+      ["failed", 25],
+      ["running", 1],
+      ["succeeded", 90],
+      ["failed", 95],
+      ["succeeded", 24 * 30],
+    ] as const;
+    for (const [i, [status, hours]] of deploys.entries()) {
+      await rows.deployments.create({
+        projectId: project.id,
+        instanceId: instance.id,
+        app: "web",
+        tag: `v${i}`,
+        sha256: String(i).padStart(64, "0"),
+        status,
+        createdAt: ago(hours),
+      });
+    }
+
+    const { delivery } = await read();
+    const tab = (
+      await alepha.inject(DeliveryReportsController).getReportsDelivery.fetch(
+        {
+          params: { id: project.id },
+          query: { from: ago(48), compare: true },
+        },
+        { user: { id: project.createdBy, roles: ["user"] } },
+      )
+    ).data;
+
+    expect(delivery).toMatchObject({
+      deploys: { value: 3, previous: 2 },
+      failed: 1,
+    });
+    expect(delivery).toEqual({
+      deploys: tab.deploys,
+      failed: tab.failed,
+      errorsOpen: tab.open.count,
+      errorsOpened: tab.opened,
+      errorsFixed: tab.fixed.value,
+    });
   });
 
   // #Q5342: the Summary before it went past the 60 statements of a request.

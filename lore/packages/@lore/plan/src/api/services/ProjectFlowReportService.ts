@@ -45,11 +45,37 @@ export class ProjectFlowReportService {
   protected readonly top = 50;
 
   async report(projectId: number, query: ReportsQuery): Promise<ReportsFlow> {
+    const open = this.reads.open(await this.reports.scopeOf(projectId, query));
+    return this.reportOn(projectId, query, open);
+  }
+
+  /**
+   * {@link report}, and the open quests of the same scope that hold up the
+   * most others, from one read of the open quests (#Q5954).
+   */
+  async reportWithBlockers(
+    projectId: number,
+    query: ReportsQuery,
+    limit: number,
+  ): Promise<{ flow: ReportsFlow; blockers: ReportBlocker[] }> {
+    const open = this.reads.open(await this.reports.scopeOf(projectId, query));
+    const [flow, rows] = await Promise.all([
+      this.reportOn(projectId, query, open),
+      open,
+    ]);
+    return { flow, blockers: this.blockers(rows, limit) };
+  }
+
+  protected async reportOn(
+    projectId: number,
+    query: ReportsQuery,
+    opened: ReturnType<ReportQuestReads["open"]>,
+  ): Promise<ReportsFlow> {
     const scope = await this.reports.scopeOf(projectId, query);
     const [createdDays, completedDays, open] = await Promise.all([
       this.reports.createdByDay(projectId, query),
       this.reports.completedByDay(projectId, query),
-      this.reads.open(scope),
+      opened,
     ]);
     const earliest = createdDays.map((row) => row.date).toSorted()[0];
     const period = this.periods.resolve(query, earliest);
@@ -124,16 +150,10 @@ export class ProjectFlowReportService {
     };
   }
 
-  /**
-   * The open quests that hold up the most others.
-   */
-  async blockers(
-    projectId: number,
+  protected blockers(
+    open: Awaited<ReturnType<ReportQuestReads["open"]>>,
     limit: number,
-  ): Promise<Array<{ shortId: number; title: string; blocks: number }>> {
-    const open = await this.reads.open(
-      await this.reports.scopeOf(projectId, {}),
-    );
+  ): ReportBlocker[] {
     return this.periods
       .groups(open, (row) => row.dependsOn)
       .flatMap((group) => {
@@ -224,4 +244,13 @@ export class ProjectFlowReportService {
         };
       });
   }
+}
+
+/**
+ * An open quest others wait for.
+ */
+export interface ReportBlocker {
+  shortId: number;
+  title: string;
+  blocks: number;
 }

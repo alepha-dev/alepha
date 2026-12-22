@@ -44,9 +44,8 @@ export class WorkReportsOverview {
     projectId: number,
     query: ReportsQuery,
   ): Promise<ReportsOverviewPart> {
-    const [flow, blockers, release] = await Promise.all([
-      this.flow.report(projectId, query),
-      this.flow.blockers(projectId, 5),
+    const [{ flow, blockers }, release] = await Promise.all([
+      this.flow.reportWithBlockers(projectId, query, 5),
       this.releases.next(projectId),
     ]);
     return {

@@ -159,6 +159,16 @@ export class ReportsPeriods {
   }
 
   /**
+   * {@link figure}, of rows the database counted by day.
+   */
+  dayFigure(
+    period: ReportsPeriod,
+    days: readonly ReportsDayCount[],
+  ): ReportsFigure {
+    return this.figure(period, days, (row) => this.dayAt(row.date), this.sum);
+  }
+
+  /**
    * How many there were at the end of each point: everything opened before it,
    * less everything closed. Both lists start at the very first day.
    */

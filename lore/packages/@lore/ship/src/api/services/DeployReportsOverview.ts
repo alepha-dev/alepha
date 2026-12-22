@@ -27,16 +27,16 @@ export class DeployReportsOverview {
     projectId: number,
     query: ReportsQuery,
   ): Promise<ReportsOverviewPart> {
-    const report = await this.reports.report(projectId, query);
+    const report = await this.reports.summary(projectId, query);
     return {
       delivery: {
         deploys: report.deploys,
         failed: report.failed,
-        errorsOpen: report.open.count,
+        errorsOpen: report.open,
         errorsOpened: report.opened,
         errorsFixed: report.fixed.value ?? 0,
       },
-      attention: report.errors.open.slice(0, 5).map((error) => ({
+      attention: report.errors.slice(0, 5).map((error) => ({
         kind: "error",
         id: String(error.id),
         title: error.message ? `${error.name}: ${error.message}` : error.name,
