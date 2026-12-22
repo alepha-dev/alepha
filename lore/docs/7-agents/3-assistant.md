@@ -29,25 +29,25 @@ conversation:
   answer on its way keeps streaming, the button shows that the agent is still
   working, then that an answer is waiting, and reopening shows the conversation
   where it was.
-- **Agents mode (`/<project>/agents`).** Switch the sidebar to **Agents** using
-  the **Project / Chat / Agents** mode switch, or click **Open in Agents** in
-  the floating card. Agents mode is available whenever the project can run
-  bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Agents
+- **Bots mode (`/<project>/agents`).** Switch the sidebar to **Bots** using
+  the **Project / Chat / Bots** mode switch, or click **Open in Agents** in
+  the floating card. Bots mode is available whenever the project can run
+  bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Bots
   mode also shows the built-in **`Runner`** bot to members holding
   `machine:read`). Each session
   has a shareable URL (`/<project>/agents/<conversationId>`, and
   `/<project>/agents/new` for a fresh one). Clicking **Float over project** (or
-  the top-bar agent button while in Agents mode) returns to your last Project
+  the top-bar agent button while in Bots mode) returns to your last Project
   page with your `Lore` or custom-bot conversation open in the floating card.
 
 ![The floating assistant card over the project dashboard](/screenshots/lore/assistant-float-light.png)
 
-### Agents mode
+### Bots mode
 
-Agents mode gives longer sessions a dedicated page with its own URL, built on
+Bots mode gives longer sessions a dedicated page with its own URL, built on
 two panes beside the project sidebar:
 
-- **Agents sidebar**: its agent picker lists the bots you talk to first —
+- **Bots sidebar**: its agent picker lists the bots you talk to first —
   **`Lore`** (for personal interactive chat) and the project's custom bots —
   then the job bots — **`Runner`** (for project-shared autonomous prompt runs)
   and any other [built-in job bot](/lore/docs/project-bots#built-in-bots) the
@@ -94,9 +94,9 @@ two panes beside the project sidebar:
     to Project mode. Cmd/Ctrl-click and middle-click open the page in a new
     tab.
 
-![Agents mode with grouped sessions in the sidebar, conversation trace, and right inspector](/screenshots/lore/assistant-harness-light.png)
+![Bots mode with grouped sessions in the sidebar, conversation trace, and right inspector](/screenshots/lore/assistant-harness-light.png)
 
-When a conversation is empty in Agents mode, the starting surface shows the
+When a conversation is empty in Bots mode, the starting surface shows the
 agent's portrait, a one-line Bay session summary (`Backed by <runner> on
 <machine> · <source mode>`), and up to six starter cards — up to four of the
 project's chat skills, route-aware starters for the current page, and **Explore
@@ -107,7 +107,7 @@ the composer and focuses it without sending so you can add context first.
 
 Each conversation with the assistant is stored as a private personal room
 visible only to you (hidden from the project's room list and unread counts).
-Reopen an earlier conversation from the Agents sidebar or the floating card's
+Reopen an earlier conversation from the Bots sidebar or the floating card's
 history menu: it lists your conversations in this project with whoever answers
 now, `@lore` or the project agent you picked. Moving to another project closes
 the floating card.
@@ -203,7 +203,7 @@ session in its original workspace.
 A bot shows some answers as a **card** under its words, drawn by Lore itself:
 a choice to make, figures, live references. Prose stays prose; a card is for
 what text does badly. Cards appear in rooms, in the floating assistant and in
-Agents mode, and every card also reads as plain text in `lore chat` and over
+Bots mode, and every card also reads as plain text in `lore chat` and over
 MCP.
 
 A card is a short list of blocks from a fixed set. It never carries HTML or
@@ -234,7 +234,7 @@ from outside Lore, drawn marked **not verified by Lore**.
 
 In a room, the question waits above the message box, for the member who asked
 the bot only, and the bot's message keeps a line of what it asked. In the
-floating assistant and in Agents mode, where text and cards read in the order
+floating assistant and in Bots mode, where text and cards read in the order
 the bot wrote them, it waits at the end of the answer. Clicking a button or
 sending the form posts your answer as your next message to the bot (a button
 posts its `posts` text), which then acts with its own tools and your rights.
