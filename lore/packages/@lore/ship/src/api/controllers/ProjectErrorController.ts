@@ -590,7 +590,7 @@ export class ProjectErrorController {
   /**
    * Trust several error groups at once, from the Errors bulk bar (#Q4881).
    * The rules of {@link trustProjectError} hold for each group: an open,
-   * untrusted group is trusted through `ErrorTrustEvents.trust`, so each
+   * untrusted group is trusted through `ErrorTrustEvents.trustMany`, so each
    * one records its own `error.trusted` event and thread line. A group
    * already trusted, not open, or of another project is skipped, not
    * refused: a mixed selection trusts what it can.
@@ -623,17 +623,12 @@ export class ProjectErrorController {
           projectId: { eq: params.projectId },
         },
       });
-      let trusted = 0;
-      for (const row of rows) {
-        if (row.status !== "open" || row.trustedAt) continue;
-        const done = await this.trustEvents.trust(
-          row,
-          user.id,
-          this.dateTime.nowISOString(),
-        );
-        // Another member's trust won the race: theirs, not counted here.
-        if (done.trustedBy === user.id) trusted++;
-      }
+      // Another member's trust that won the race is theirs, not counted.
+      const trusted = await this.trustEvents.trustMany(
+        rows.filter((row) => row.status === "open" && !row.trustedAt),
+        user.id,
+        this.dateTime.nowISOString(),
+      );
       return { trusted };
     },
   });
@@ -664,23 +659,22 @@ export class ProjectErrorController {
       response: z.object({ untrusted: z.integer() }),
     },
     handler: async ({ params, body, user }) => {
-      const rows = await this.currentProjectErrors.findMany({
-        where: {
+      const untrusted = await this.currentProjectErrors.updateMany(
+        {
           id: { inArray: body.ids },
           projectId: { eq: params.projectId },
+          trustedAt: { isNotNull: true },
         },
-      });
-      let untrusted = 0;
-      for (const row of rows) {
-        if (!row.trustedAt) continue;
-        await this.currentProjectErrors.updateById(row.id, {
-          trustedAt: null,
-          trustedBy: null,
-        });
-        await this.thread.record(row.id, "untrusted", { actorId: user.id });
-        untrusted++;
-      }
-      return { untrusted };
+        { trustedAt: null, trustedBy: null },
+      );
+      await this.thread.recordMany(
+        untrusted.map((id) => ({
+          errorId: Number(id),
+          kind: "untrusted" as const,
+          actorId: user.id,
+        })),
+      );
+      return { untrusted: untrusted.length };
     },
   });
 

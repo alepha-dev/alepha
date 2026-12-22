@@ -2,7 +2,7 @@ import { ProjectEvents, SourceRepository } from "@lore/core/api";
 import { projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { ConflictError } from "alepha/server";
 
 import { type ProjectError, projectErrors } from "../entities/projectErrors.ts";
@@ -28,6 +28,7 @@ export class ErrorTrustEvents {
    */
   protected readonly eventDefinitions = $inject(ShipProjectEvents);
   protected readonly log = $logger();
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly projects = $repository(projects);
   protected readonly errors = $inject(SourceRepository.of(projectErrors));
   protected readonly events = $inject(ProjectEvents);
@@ -71,6 +72,53 @@ export class ErrorTrustEvents {
       if (!row?.trustedAt) throw failure;
       return row;
     }
+  }
+
+  /**
+   * A member trusts several groups of one project (#Q6137): what
+   * {@link trust} does for each, in as many statements whatever their number.
+   * One transaction holds the guarded update and the event of every group it
+   * changed, so a group trusted by somebody else in the meantime gets no
+   * event and no thread line. Returns how many groups this call trusted.
+   */
+  public async trustMany(
+    errors: ProjectError[],
+    trustedBy: string,
+    trustedAt: string,
+  ): Promise<number> {
+    if (errors.length === 0) return 0;
+    const project = await this.projects.getById(errors[0]!.projectId);
+    const trusted = await this.database.transactional(async () => {
+      const ids = new Set(
+        await this.errors.updateMany(
+          {
+            id: { inArray: errors.map((error) => error.id) },
+            projectId: { eq: project.id },
+            trustedAt: { isNull: true },
+          },
+          { trustedAt, trustedBy },
+        ),
+      );
+      const changed = errors.filter((error) => ids.has(error.id));
+      await this.events.emitMany(
+        changed.map((error) => ({
+          projectId: project.id,
+          name: "error.trusted",
+          subjectId: error.id,
+          actorId: trustedBy,
+          fields: this.fields(project, error, trustedBy),
+        })),
+      );
+      return changed;
+    });
+    await this.thread.recordMany(
+      trusted.map((error) => ({
+        errorId: error.id,
+        kind: "trusted" as const,
+        actorId: trustedBy,
+      })),
+    );
+    return trusted.length;
   }
 
   /**

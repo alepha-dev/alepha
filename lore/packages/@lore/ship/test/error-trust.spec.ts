@@ -1,6 +1,6 @@
 import { projectEvents } from "@lore/core/api";
 import { jobKeys } from "@lore/core/schemas";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeViolationRecorder } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -13,6 +13,7 @@ import {
   ProjectErrorController,
   SigilIngestService,
 } from "../src/api/index.ts";
+import { ErrorTrustEvents } from "../src/api/services/ErrorTrustEvents.ts";
 import { UptimeErrorService } from "../src/api/services/UptimeErrorService.ts";
 import {
   projectErrorEvents,
@@ -42,6 +43,7 @@ const setup = async () => {
   alepha.with(LoreShipApi);
   const entities = alepha.inject(DeployTestEntities);
   const repos = alepha.inject(Repos);
+  alepha.inject(RuntimeViolationRecorder);
   await alepha.start();
   const created = await entities.users.create({});
   const owner: UserAccountToken = { id: created.id, roles: ["user"] };
@@ -391,6 +393,80 @@ describe("error group Trust", () => {
     );
     expect(res.untrusted).toBe(1);
     expect((await group(w, "crash")).trustedAt).toBeFalsy();
+  });
+
+  it("trusts and untrusts more than 10 groups with no query repeated per group (#Q6137)", async ({
+    expect,
+  }) => {
+    for (let i = 0; i < 12; i++) await report(w, `bulk-${i}`);
+    const ids = (await w.repos.errors.findMany({})).map((row) => row.id);
+    expect(ids).toHaveLength(12);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    const input = { params: { projectId: w.projectId }, body: { ids } };
+    const lines = async (kind: "trusted" | "untrusted") =>
+      (await w.repos.threadLines.findMany({ where: { kind: { eq: kind } } }))
+        .map((line) => line.projectErrorId)
+        .sort((a, b) => a - b);
+    const events = async () =>
+      (
+        await w.repos.projectEvents.findMany({
+          where: { name: { eq: "error.trusted" } },
+        })
+      )
+        .map((event) => Number(event.subjectId))
+        .sort((a, b) => a - b);
+
+    violations.clear();
+    const trusted = await w.controller.trustProjectErrors.fetch(input, {
+      user: w.owner,
+    });
+    violations.expectNone("db.repeated-query");
+    expect(trusted.data.trusted).toBe(12);
+    expect(await lines("trusted")).toEqual(ids);
+    expect(await events()).toEqual(ids);
+
+    violations.clear();
+    const untrusted = await w.controller.untrustProjectErrors.fetch(input, {
+      user: w.owner,
+    });
+    violations.expectNone("db.repeated-query");
+    expect(untrusted.data.untrusted).toBe(12);
+    expect(await lines("untrusted")).toEqual(ids);
+    const rows = await w.repos.errors.findMany({});
+    expect(rows.every((row) => !row.trustedAt && !row.trustedBy)).toBe(true);
+  });
+
+  it("gives a group somebody else trusted in the meantime no second event nor thread line, and does not count it", async ({
+    expect,
+  }) => {
+    await report(w, "mine");
+    await report(w, "theirs");
+    // Read before the other member's trust, as the bulk action reads them.
+    const selection = [await group(w, "mine"), await group(w, "theirs")];
+    const other = await w.alepha.inject(DeployTestEntities).users.create({});
+    const service = w.alepha.inject(ErrorTrustEvents);
+    const at = "2026-12-22T18:00:00.000Z";
+    await service.trust(selection[1]!, other.id, at);
+
+    expect(await service.trustMany(selection, w.owner.id, at)).toBe(1);
+
+    expect((await group(w, "mine")).trustedBy).toBe(w.owner.id);
+    expect((await group(w, "theirs")).trustedBy).toBe(other.id);
+    for (const row of selection) {
+      expect(
+        await w.repos.threadLines.findMany({
+          where: { projectErrorId: { eq: row.id } },
+        }),
+      ).toHaveLength(1);
+      expect(
+        await w.repos.projectEvents.findMany({
+          where: {
+            name: { eq: "error.trusted" },
+            subjectId: { eq: String(row.id) },
+          },
+        }),
+      ).toHaveLength(1);
+    }
   });
 
   it("leaves an uptime outage untrusted: its error text comes from the monitored URL", async ({
