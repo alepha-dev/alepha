@@ -1,4 +1,10 @@
-import { Badge, useDialog } from "@alepha/ui";
+import {
+  Badge,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useDialog,
+} from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
   DataTable,
@@ -692,11 +698,24 @@ const ProjectSettingsNotificationsPage = () => {
             mobile: "badge",
             cell: (row) => (
               <span className="flex flex-wrap gap-1">
-                {row.how.map((it) => (
-                  <Badge key={it} variant="secondary">
-                    {howLabel(it)}
-                  </Badge>
-                ))}
+                {row.how.map((it) =>
+                  it === "channel" ? (
+                    <Badge key={it} variant="secondary">
+                      {howLabel(it)}
+                    </Badge>
+                  ) : (
+                    <Tooltip key={it}>
+                      <TooltipTrigger render={<Badge variant="secondary" />}>
+                        {howLabel(it)}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {tr(`notifications.channel.${it}.hint`, {
+                          default: howLabel(it),
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
+                  ),
+                )}
               </span>
             ),
           },

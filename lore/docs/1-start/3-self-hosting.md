@@ -213,7 +213,7 @@ widget. Without the secret key every submission is refused.
 
 Pushes to iOS and Android travel through Firebase Cloud Messaging, from the
 Firebase project the mobile app was built with. Without the variable the
-**On your phone** channel can be chosen and reaches no phone.
+**Push** channel can be chosen and reaches no phone.
 
 ### Overrides
 

@@ -37,7 +37,7 @@ app. A link you copy is the public one, for anybody with a browser.
 
 Your mentions and direct messages, in every project, reach your phone once you
 are signed in on the app, which asks for your permission then. To get anything
-else there, or to stop these, choose **On your phone** on a subscription, as
+else there, or to stop these, choose **Push** on a subscription, as
 described in [Notifications](/lore/docs/project-notifications). A tap on a
 notification opens what it is about.
 

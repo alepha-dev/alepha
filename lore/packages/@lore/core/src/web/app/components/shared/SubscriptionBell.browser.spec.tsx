@@ -242,7 +242,7 @@ describe("SubscriptionBell", () => {
     const options = (await screen.findAllByRole("option")).map(
       (it) => it.textContent,
     );
-    expect(options).toEqual(["Inbox", "On your phone", "By email"]);
+    expect(options).toEqual(["Inbox", "Push", "Email"]);
     expect(server.calls).not.toContain("listProjectChannels");
   });
 

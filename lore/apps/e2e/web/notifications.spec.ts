@@ -279,18 +279,24 @@ test.describe("Notifications", () => {
       .getByRole("row")
       .filter({ has: page.getByTestId("notification-event-mention") });
     await expect(row).toBeVisible();
-    await expect(row).not.toContainText("By email");
+    await expect(row).not.toContainText("Email");
 
     await row.getByRole("button").last().click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const form = page.getByTestId("notification-edit-form");
     await expect(form.getByRole("switch", { name: "Inbox" })).toBeChecked();
-    await form.getByRole("switch", { name: "By email" }).click();
+    await form.getByRole("switch", { name: "Email" }).click();
     await page.getByTestId("notification-edit-save").click();
 
     await expect(form).toBeHidden();
     await expect(row).toContainText("Inbox");
-    await expect(row).toContainText("By email");
+    await expect(row).toContainText("Email");
+
+    // A tag says what it means.
+    await row.getByText("Push", { exact: true }).hover();
+    await expect(
+      page.getByText("On the phone, from the Lore app"),
+    ).toBeVisible();
   });
 });
 

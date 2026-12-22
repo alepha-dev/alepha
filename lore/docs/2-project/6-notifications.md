@@ -59,8 +59,8 @@ and no prompt starts on it.
 
 - **Joining a project subscribes you to your mentions, in the app and on your
   phone.** Your phone gets them once you are signed in on
-  [the mobile app](/lore/docs/start-mobile-app). Never by email: add **By
-  email** to the row yourself if you want it.
+  [the mobile app](/lore/docs/start-mobile-app). Never by email: add **Email**
+  to the row yourself if you want it.
 - **The row is yours.** It is listed on **Settings ▸ Notifications** like any
   other: edit how it tells you, pause it, or stop it. Only you can: a manager
   sees it but cannot change it for you. Once stopped, it stays stopped: Lore never
@@ -169,7 +169,8 @@ status.
 - **When**: the event, and its filter where it has one. An event the project
   cannot emit is listed as **Unavailable**, with the switch that turns it on.
 - **Notify**: **Me**, another member, or one of the project's channels.
-- For a member, **Inbox**, **On your phone** and **By email**, one or several.
+- For a member, **Inbox**, **Push** (on their phone, from
+  [the mobile app](/lore/docs/start-mobile-app)) and **Email**, one or several.
 
 From the command line or an agent, a member's subscription can also skip the
 events that member caused, such as a report they filed themselves:
