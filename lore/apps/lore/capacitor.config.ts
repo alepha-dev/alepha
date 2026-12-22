@@ -4,7 +4,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "app.alepha.lore",
-  appName: "Lore",
+  appName: "Alepha Lore",
   webDir: "dist-capacitor/public",
   backgroundColor: "#0a0e16",
   plugins: {

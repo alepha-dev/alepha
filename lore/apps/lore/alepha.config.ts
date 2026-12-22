@@ -102,7 +102,7 @@ export default defineConfig({
     // Its Firebase files are not in the repository (see .gitignore).
     capacitor({
       appId: "app.alepha.lore",
-      appName: "Lore",
+      appName: "Alepha Lore",
       // Reverse-DNS, as a sign-in's redirect should be (RFC 8252, 7.1): no
       // other app has a reason to claim it.
       scheme: "app.alepha.lore",
