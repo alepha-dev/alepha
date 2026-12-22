@@ -111,7 +111,7 @@ update = $action({
     response: z.object({ id: z.uuid(), name: z.text(), price: z.number() }),
   },
   handler: async ({ params, body }) => {
-    return await this.repo.update(params.id, body);
+    return await this.repo.updateById(params.id, body);
   },
 });
 ```
@@ -182,6 +182,7 @@ Beyond `method`, `path`, `schema` and `handler`:
 | `description` | A short description for the [OpenAPI](/docs/guides-server-openapi) document                                                     |
 | `name`        | The action's name, which defaults to the property name and feeds its permission name                                            |
 | `silent`      | Keep the action's requests out of the request log                                                                               |
+| `mcp`         | Serve the action as an MCP tool too: `true`, or an options object. See [MCP](/docs/guides-ai-mcp)                               |
 | `disabled`    | See [Disabling an Action](#disabling-an-action)                                                                                 |
 
 No action has a timeout by default; the `serverApiOptions` atom's `timeout` (in milliseconds) sets one for all of them, and an action's own `timeout` wins. The deadline covers the `use` middlewares and the handler, and aborts the request's `signal`, the same object as `alepha.context.signal`, so that queries and outbound calls, which read it, stop too. Hand it to anything that takes a signal explicitly, like a bare `fetch`.
