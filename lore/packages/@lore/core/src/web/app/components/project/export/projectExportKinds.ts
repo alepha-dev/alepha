@@ -1,8 +1,8 @@
 /**
  * What the Settings export offers (#E198, #Q4889): each kind with the
- * capability that must be on, the permission the reader's rank must hold
- * to read it (quests and epics are Plan's, folios Remember's), and the
- * format it is written in, its only one.
+ * capability that must be on and the permission the reader's rank must hold
+ * to read it (quests and epics are Plan's, folios Remember's). A kind has
+ * one format, which its label does not say (#Q6128).
  */
 export const PROJECT_EXPORT_KINDS = [
   {

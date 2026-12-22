@@ -160,7 +160,7 @@ describe("ProjectExportCard", () => {
     expect(kindsTrigger().tagName).toBe("BUTTON");
     // Every kind offered starts picked.
     await openKinds();
-    for (const name of ["Quests (CSV)", "Epics (CSV)", "Folios (Markdown)"]) {
+    for (const name of ["Quests", "Epics", "Folios"]) {
       expect(kindOption(name).getAttribute("aria-selected")).toBe("true");
     }
   });
@@ -170,7 +170,7 @@ describe("ProjectExportCard", () => {
     await openDialog();
     await openKinds();
 
-    expect(kindNames()).toEqual(["Folios (Markdown)"]);
+    expect(kindNames()).toEqual(["Folios"]);
   });
 
   it("offers only the kinds the reader's rank may read", async ({ expect }) => {
@@ -182,8 +182,8 @@ describe("ProjectExportCard", () => {
     await openDialog();
     await openKinds();
 
-    expect(kindNames()).toContain("Quests (CSV)");
-    expect(kindNames()).not.toContain("Folios (Markdown)");
+    expect(kindNames()).toContain("Quests");
+    expect(kindNames()).not.toContain("Folios");
   });
 
   it("exports the picked kinds each in its own format, then downloads the file, closes and offers it again", async ({
@@ -193,11 +193,9 @@ describe("ProjectExportCard", () => {
     await openDialog();
 
     await openKinds();
-    fireEvent.click(kindOption("Epics (CSV)"));
+    fireEvent.click(kindOption("Epics"));
     await waitFor(() =>
-      expect(kindOption("Epics (CSV)").getAttribute("aria-selected")).toBe(
-        "false",
-      ),
+      expect(kindOption("Epics").getAttribute("aria-selected")).toBe("false"),
     );
     fireEvent.keyDown(document.activeElement ?? document.body, {
       key: "Escape",
@@ -228,7 +226,7 @@ describe("ProjectExportCard", () => {
     await openDialog();
 
     await openKinds();
-    fireEvent.click(kindOption("Folios (Markdown)"));
+    fireEvent.click(kindOption("Folios"));
     await waitFor(() =>
       expect(
         (screen.getByTestId("project-export-start") as HTMLButtonElement)

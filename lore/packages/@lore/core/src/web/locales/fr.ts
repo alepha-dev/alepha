@@ -564,13 +564,13 @@ export default {
   "project.settings.data.export.subtitle":
     "Téléchargez les données du projet, chaque type dans son format.",
   "project.settings.data.export.dialog.description":
-    "Chaque type arrive dans son format, indiqué à côté. Plusieurs types arrivent dans un seul zip.",
+    "Chaque type arrive dans son format. Plusieurs types arrivent dans un seul zip.",
   "project.settings.data.export.button": "Exporter",
   "project.settings.data.export.running": "Export en cours…",
   "project.settings.data.export.kinds": "Quoi exporter",
-  "project.settings.data.export.kind.quests": "Quêtes (CSV)",
-  "project.settings.data.export.kind.epics": "Épopées (CSV)",
-  "project.settings.data.export.kind.folios": "Folios (Markdown)",
+  "project.settings.data.export.kind.quests": "Quêtes",
+  "project.settings.data.export.kind.epics": "Épopées",
+  "project.settings.data.export.kind.folios": "Folios",
   "project.settings.data.export.since": "Modifié depuis",
   "project.mode.switch": "Mode de la barre latérale",
   "project.mode.project": "Projet",

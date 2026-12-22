@@ -68,10 +68,8 @@ test.describe("Quest CSV export", () => {
     // start with: open it and deselect the others the project has.
     const kinds = dialog.locator("button[role=combobox]");
     await kinds.click();
-    await expect(
-      page.getByRole("option", { name: "Quests (CSV)" }),
-    ).toBeVisible();
-    for (const name of ["Epics (CSV)", "Folios (Markdown)"]) {
+    await expect(page.getByRole("option", { name: "Quests" })).toBeVisible();
+    for (const name of ["Epics", "Folios"]) {
       const other = page.getByRole("option", { name });
       if ((await other.count()) > 0) await other.click();
     }
@@ -99,12 +97,8 @@ test.describe("Quest CSV export", () => {
     await expect(openBtn).toBeVisible({ timeout: 10_000 });
     await openBtn.click();
     await kinds.click();
-    await expect(
-      page.getByRole("option", { name: "Folios (Markdown)" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("option", { name: "Quests (CSV)" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Folios" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Quests" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto(`/${projectSlug}/settings/work`);
