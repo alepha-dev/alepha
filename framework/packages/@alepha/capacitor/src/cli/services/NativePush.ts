@@ -1,4 +1,4 @@
-import { $inject } from "alepha";
+import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
@@ -6,6 +6,7 @@ import type {
   CapacitorOptions,
   CapacitorPlatform,
 } from "../atoms/capacitorOptions.ts";
+import { NativeXcodeProject } from "./NativeXcodeProject.ts";
 
 /**
  * Wires Firebase push notification configuration into the Android and iOS
@@ -18,11 +19,14 @@ import type {
  *   ensures `UIBackgroundModes` includes `remote-notification` in `Info.plist`,
  *   ensures `ios/App/App/App.entitlements` declares `aps-environment`, and
  *   ensures `AppDelegate.swift` forwards APNs token callbacks to Capacitor's
- *   notification center (used by `@capacitor-firebase/messaging`).
+ *   notification center (used by `@capacitor-firebase/messaging`). Both files
+ *   are then named in the Xcode project ({@link NativeXcodeProject}), without
+ *   which Xcode ignores them.
  */
 export class NativePush {
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly log = $logger();
+  protected readonly xcode = $inject(NativeXcodeProject);
 
   public async sync(
     root: string,
@@ -141,6 +145,56 @@ export class NativePush {
           await this.fs.writeFile(appDelegatePath, updated);
         }
       }
+    }
+
+    await this.syncXcodeProject(root, appDir);
+  }
+
+  /**
+   * Names `App.entitlements` and `GoogleService-Info.plist` in the Xcode
+   * project. The plist only while it is on disk: it is usually kept out of
+   * Git, and a project naming a missing resource does not build.
+   */
+  protected async syncXcodeProject(
+    root: string,
+    appDir: string,
+  ): Promise<void> {
+    const path = this.fs.join(
+      root,
+      "ios",
+      "App",
+      "App.xcodeproj",
+      "project.pbxproj",
+    );
+    if (!(await this.fs.exists(path))) return;
+
+    const plist = "GoogleService-Info.plist";
+    const entitlements = "App/App.entitlements";
+    const current = await this.fs.readTextFile(path);
+    let next: string;
+    try {
+      next = this.xcode.setEntitlements(current, entitlements);
+      next = (await this.fs.exists(this.fs.join(appDir, plist)))
+        ? this.xcode.addPlistResource(next, plist)
+        : this.xcode.removePlistResource(next, plist);
+    } catch (error) {
+      if (!(error instanceof AlephaError)) throw error;
+      this.log.warn(
+        `${error.message} In Xcode, add ${plist} to the App target and set its Code Signing Entitlements to ${entitlements}.`,
+      );
+      return;
+    }
+
+    const others = this.xcode
+      .entitlements(next)
+      .filter((it) => it !== entitlements);
+    if (others.length > 0) {
+      this.log.warn(
+        `The App target signs with ${others.join(", ")}, kept as it is: push needs the aps-environment entitlement in it.`,
+      );
+    }
+    if (next !== current) {
+      await this.fs.writeFile(path, next);
     }
   }
 }

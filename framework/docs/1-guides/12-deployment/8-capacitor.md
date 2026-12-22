@@ -349,11 +349,13 @@ sync` then:
 - adds `remote-notification` to `UIBackgroundModes` in `Info.plist`;
 - creates `ios/App/App/App.entitlements` with `aps-environment` set to `development`, when there is
   no such file;
-- adds the callbacks that forward the APNs token to `AppDelegate.swift`.
+- adds the callbacks that forward the APNs token to `AppDelegate.swift`;
+- names both files in the Xcode project: `App.entitlements` in the `App` target's **Code Signing
+  Entitlements**, and `GoogleService-Info.plist` in its resources. A target that already signs with
+  another entitlements file keeps it: put `aps-environment` in that one.
 
-⚠️ On iOS `sync` writes those two files and does not add them to the Xcode project. Once, in Xcode:
-add `GoogleService-Info.plist` to the `App` target, and set the target's **Code Signing
-Entitlements** to `App/App.entitlements`.
+`GoogleService-Info.plist` is named only while it is in `ios/App/App`, because Xcode does not build
+a target whose resource is missing: a `sync` without the file takes the entry out again.
 
 `PushNotificationsProvider` is the app's side of it:
 

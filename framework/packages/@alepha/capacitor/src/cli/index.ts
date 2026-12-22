@@ -22,6 +22,7 @@ import { NativeGuard } from "./services/NativeGuard.ts";
 import { NativeIdentity } from "./services/NativeIdentity.ts";
 import { NativePush } from "./services/NativePush.ts";
 import { NativeSchemes } from "./services/NativeSchemes.ts";
+import { NativeXcodeProject } from "./services/NativeXcodeProject.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -46,6 +47,7 @@ export * from "./services/NativeGuard.ts";
 export * from "./services/NativeIdentity.ts";
 export * from "./services/NativePush.ts";
 export * from "./services/NativeSchemes.ts";
+export * from "./services/NativeXcodeProject.ts";
 export * from "./services/OtaArchiveWriter.ts";
 export * from "./services/OtaEnvelope.ts";
 
@@ -147,6 +149,7 @@ export const AlephaCliCapacitorPlugin = $module({
     NativeSchemes,
     NativeAssets,
     NativeIdentity,
+    NativeXcodeProject,
     NativePush,
     CapacitorLock,
     NativeGuard,
