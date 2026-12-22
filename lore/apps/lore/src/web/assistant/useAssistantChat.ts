@@ -117,6 +117,13 @@ export const useAssistantChat = (
   const observedLiveAnswers = useRef(new Set<string>());
   // The other sessions' answers whose end already refreshed the list.
   const listedAnswers = useRef(new Set<string>());
+  // The answers the feed moved while a send is in flight, by id. The reply
+  // reads its answer as it starts, and a quick turn's end, or its wait on a
+  // confirmation, may come by the feed first: the reply must not put it back
+  // to running, since no later frame would move it again (#Q6121). A first
+  // message's frames name a room not open yet, so they are kept here only.
+  const sendingRef = useRef(false);
+  const sendingAnswers = useRef(new Map<string, ChatMessageResource>());
   const optimisticCounter = useRef(0);
   const openSeqRef = useRef(0);
   const openingRoomIdRef = useRef<string | undefined>(undefined);
@@ -226,6 +233,9 @@ export const useAssistantChat = (
         return;
       }
       const incoming = frame.message;
+      if (sendingRef.current && incoming.agentRun) {
+        sendingAnswers.current.set(incoming.id, incoming);
+      }
       if (!roomIdRef.current || frame.roomId !== roomIdRef.current) {
         // A session left while it answered: its first answer names it, so the
         // list is read again (#Q5987).
@@ -317,6 +327,8 @@ export const useAssistantChat = (
 
         setRequestError(undefined);
         setSending(true);
+        sendingAnswers.current.clear();
+        sendingRef.current = true;
         const idempotencyKey = crypto.randomUUID();
         setOptimisticUser({
           id: optimisticId,
@@ -367,18 +379,20 @@ export const useAssistantChat = (
           roomIdRef.current = res.roomId;
           setConversationId(res.roomId);
           setOptimisticUser(undefined);
+          const live = res.answer && sendingAnswers.current.get(res.answer.id);
+          const answer =
+            live && live.agentRun?.status !== "running" ? live : res.answer;
+          if (answer) {
+            observedLiveAnswers.current.add(answer.id);
+          }
           setMessages((current) => {
-            let next = upsertMessage(current, res.message);
-            if (res.answer) {
-              observedLiveAnswers.current.add(res.answer.id);
-              next = upsertMessage(next, res.answer);
-            }
-            return next;
+            const next = upsertMessage(current, res.message);
+            return answer ? upsertMessage(next, answer) : next;
           });
 
-          if (res.answer?.agentRun?.status === "done") {
-            notifyToolsDone(res.answer);
-          } else if (res.answer || !requestRoomId) {
+          if (answer?.agentRun?.status === "done") {
+            notifyToolsDone(answer);
+          } else if (answer || !requestRoomId) {
             feed.refresh(["assistant-conversations", projectId]);
             feed.refresh(["assistant-session", projectId, res.roomId]);
           }
@@ -391,6 +405,7 @@ export const useAssistantChat = (
           }
           throw error;
         } finally {
+          sendingRef.current = false;
           setSending(false);
         }
       },

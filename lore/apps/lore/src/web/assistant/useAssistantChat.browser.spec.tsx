@@ -31,7 +31,10 @@ describe("useAssistantChat", () => {
     alepha = undefined;
   });
 
-  const setup = async () => {
+  const setup = async (
+    answer?: object,
+    onToolsRan?: (names: string[]) => void,
+  ) => {
     const answers: Array<() => void> = [];
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
@@ -49,6 +52,7 @@ describe("useAssistantChat", () => {
                     body: "Hello",
                     attachments: [],
                   },
+                  ...(answer ? { answer } : {}),
                 }),
               );
             }),
@@ -67,13 +71,16 @@ describe("useAssistantChat", () => {
     alepha.inject(I18n);
     alepha.inject(AppI18n);
     await alepha.start();
-    const hook = renderHook(() => useAssistantChat({ projectId: 1 }), {
-      wrapper: (props: { children: ReactNode }) => (
-        <AlephaContext.Provider value={alepha!}>
-          {props.children}
-        </AlephaContext.Provider>
-      ),
-    });
+    const hook = renderHook(
+      () => useAssistantChat({ projectId: 1, onToolsRan }),
+      {
+        wrapper: (props: { children: ReactNode }) => (
+          <AlephaContext.Provider value={alepha!}>
+            {props.children}
+          </AlephaContext.Provider>
+        ),
+      },
+    );
     return { answers, hook };
   };
 
@@ -124,6 +131,67 @@ describe("useAssistantChat", () => {
     queries.set(key, { items: [] });
     end("done");
     expect(queries.get(key)).toBeDefined();
+  });
+
+  /**
+   * The send's reply reads the answer as it starts: what the feed said of it
+   * meanwhile is newer (#Q6121).
+   */
+  describe("an answer the feed moved before the send's reply came back", () => {
+    const answer = (status: string, body = "") => ({
+      id: "m2",
+      roomId: ROOM,
+      agent: "job",
+      body,
+      attachments: [],
+      agentRun: { status, tools: [{ name: "quest_create", state: "done" }] },
+    });
+    const publish = (message: object) =>
+      act(() =>
+        alepha!.inject(ChatFeedHub).publish({
+          type: "message.updated",
+          projectId: 1,
+          roomId: ROOM,
+          message,
+        } as never),
+      );
+    const statusOf = (hook: Awaited<ReturnType<typeof setup>>["hook"]) =>
+      hook.result.current.messages.find((it) => it.id === "m2")?.agentRun
+        ?.status;
+
+    for (const status of ["done", "failed", "paused"]) {
+      it(`stays ${status} in an open session, and in the one a first message opens`, async ({
+        expect,
+      }) => {
+        const { answers, hook } = await setup(answer("running"));
+
+        for (const [index, text] of ["Hello", "Again"].entries()) {
+          act(() => void hook.result.current.send(text));
+          await waitFor(() => expect(answers).toHaveLength(index + 1));
+          publish(answer(status, "Finished"));
+          await act(async () => answers[index]!());
+          await waitFor(() =>
+            expect(hook.result.current.conversationId).toBe(ROOM),
+          );
+          expect(statusOf(hook)).toBe(status);
+          // The next message's answer starts over.
+          publish(answer("running"));
+          expect(statusOf(hook)).toBe("running");
+        }
+      });
+    }
+
+    it("refreshes what the turn wrote", async ({ expect }) => {
+      const onToolsRan: string[][] = [];
+      const { answers, hook } = await setup(answer("running"), (names) =>
+        onToolsRan.push(names),
+      );
+      act(() => void hook.result.current.send("Hello"));
+      await waitFor(() => expect(answers).toHaveLength(1));
+      publish(answer("done", "Finished"));
+      await act(async () => answers[0]!());
+      await waitFor(() => expect(onToolsRan).toEqual([["quest_create"]]));
+    });
   });
 
   it("stops opening when a new session replaces one that has not answered yet", async ({
