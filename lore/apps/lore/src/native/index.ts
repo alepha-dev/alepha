@@ -4,6 +4,7 @@ import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
 import { ReactBootHealth } from "alepha/react/router";
 
+import { NativeBars } from "./NativeBars.ts";
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
 import NativeOffline from "./NativeOffline.tsx";
@@ -32,6 +33,7 @@ export const LoreNative = $module({
     alepha.with({ provide: PublicUrl, use: NativePublicUrl });
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);
+    alepha.inject(NativeBars);
     alepha.inject(NativeKeyboard);
     alepha.inject(NativeShell);
     alepha.inject(NativePush);
