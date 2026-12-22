@@ -352,7 +352,10 @@ sync` then:
 - adds `remote-notification` to `UIBackgroundModes` in `Info.plist`;
 - creates `ios/App/App/App.entitlements` with `aps-environment` set to `development`, when there is
   no such file;
-- adds the callbacks that forward the APNs token to `AppDelegate.swift`;
+- adds the callbacks that forward the APNs token to `AppDelegate.swift`, and `LaunchTap`, which keeps
+  the tapped notification that starts the app until Capacitor can take it: without it, that tap opens
+  the app's first page. An `AppDelegate.swift` that already names `UNUserNotificationCenter` is left
+  alone;
 - names both files in the Xcode project: `App.entitlements` in the `App` target's **Code Signing
   Entitlements**, and `GoogleService-Info.plist` in its resources. A target that already signs with
   another entitlements file keeps it: put `aps-environment` in that one.

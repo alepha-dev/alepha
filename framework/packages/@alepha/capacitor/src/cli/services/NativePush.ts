@@ -19,8 +19,9 @@ import { NativeXcodeProject } from "./NativeXcodeProject.ts";
  *   ensures `UIBackgroundModes` includes `remote-notification` in `Info.plist`,
  *   ensures `ios/App/App/App.entitlements` declares `aps-environment`, and
  *   ensures `AppDelegate.swift` forwards APNs token callbacks to Capacitor's
- *   notification center (used by `@capacitor-firebase/messaging`). Both files
- *   are then named in the Xcode project ({@link NativeXcodeProject}), without
+ *   notification center (used by `@capacitor-firebase/messaging`), and keeps
+ *   the tap that starts the app until Capacitor can take it. Both files are
+ *   then named in the Xcode project ({@link NativeXcodeProject}), without
  *   which Xcode ignores them.
  */
 export class NativePush {
@@ -113,14 +114,29 @@ export class NativePush {
       );
     }
 
-    // Ensure AppDelegate.swift forwards APNs device token callbacks
-    const appDelegatePath = this.fs.join(appDir, "AppDelegate.swift");
-    if (await this.fs.exists(appDelegatePath)) {
-      const swift = await this.fs.readTextFile(appDelegatePath);
-      if (!swift.includes("didRegisterForRemoteNotificationsWithDeviceToken")) {
-        const idx = swift.lastIndexOf("}");
-        if (idx !== -1) {
-          const callbacks = `
+    await this.syncAppDelegate(this.fs.join(appDir, "AppDelegate.swift"));
+    await this.syncXcodeProject(root, appDir);
+  }
+
+  /**
+   * Adds to `AppDelegate.swift` what push needs and Capacitor's template does
+   * not have, each once: the callbacks forwarding the APNs token, and
+   * `LaunchTap`.
+   *
+   * iOS gives the tap that started the app to the notification delegate there
+   * is when the launch finishes. Capacitor sets its own with the web view,
+   * later, so without `LaunchTap` that tap is lost and the app opens on its
+   * first page.
+   */
+  protected async syncAppDelegate(path: string): Promise<void> {
+    if (!(await this.fs.exists(path))) return;
+    const current = await this.fs.readTextFile(path);
+    let swift = current;
+
+    if (!swift.includes("didRegisterForRemoteNotificationsWithDeviceToken")) {
+      swift = this.addToAppDelegate(
+        swift,
+        `
     func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
@@ -140,14 +156,104 @@ export class NativePush {
             object: error
         )
     }
-`;
-          const updated = `${swift.slice(0, idx)}${callbacks}${swift.slice(idx)}`;
-          await this.fs.writeFile(appDelegatePath, updated);
+`,
+      );
+    }
+    // An app with its own notification delegate keeps its taps itself.
+    if (
+      !swift.includes("UNUserNotificationCenter") &&
+      swift.includes("willFinishLaunchingWithOptions")
+    ) {
+      this.log.warn(
+        "AppDelegate.swift has its own willFinishLaunchingWithOptions: set UNUserNotificationCenter.current().delegate in it, or a tapped notification that starts the app opens its first page.",
+      );
+    } else if (!swift.includes("UNUserNotificationCenter")) {
+      swift = this.addToAppDelegate(
+        swift,
+        `
+    private let launchTap = LaunchTap()
+
+    func application(
+        _ application: UIApplication,
+        willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = launchTap
+        return true
+    }
+`,
+        `
+/// Keeps the tapped notification that started the app until Capacitor, which sets its own
+/// notification delegate with the web view, can take it. iOS gives that tap to the delegate
+/// there is when the launch finishes, and to nobody when there is none.
+private final class LaunchTap: NSObject, UNUserNotificationCenterDelegate {
+    private var response: UNNotificationResponse?
+    private var observer: NSObjectProtocol?
+
+    override init() {
+        super.init()
+        observer = NotificationCenter.default.addObserver(
+            forName: .capacitorViewDidAppear,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handOver()
         }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        self.response = response
+        completionHandler()
+    }
+
+    private func handOver() {
+        let center = UNUserNotificationCenter.current()
+        guard let response = response, let delegate = center.delegate, delegate !== self else {
+            return
+        }
+        self.response = nil
+        delegate.userNotificationCenter?(center, didReceive: response, withCompletionHandler: {})
+    }
+}
+`,
+      );
+      if (
+        swift.includes("LaunchTap") &&
+        !/^import UserNotifications$/m.test(swift)
+      ) {
+        swift = swift.replace(
+          /^(?:import .*\n?)+/m,
+          (imports) => `${imports.trimEnd()}\nimport UserNotifications\n`,
+        );
       }
     }
 
-    await this.syncXcodeProject(root, appDir);
+    if (swift !== current) {
+      await this.fs.writeFile(path, swift);
+    }
+  }
+
+  /**
+   * Adds `members` at the end of the `AppDelegate` class, and `after` at the
+   * end of the file.
+   */
+  protected addToAppDelegate(
+    swift: string,
+    members: string,
+    after = "",
+  ): string {
+    const start = swift.search(/\bclass AppDelegate\b/);
+    const end = start === -1 ? -1 : swift.indexOf("\n}", start);
+    if (end === -1) {
+      this.log.warn(
+        "No AppDelegate class found in AppDelegate.swift; push is not wired there.",
+      );
+      return swift;
+    }
+    return `${swift.slice(0, end + 1)}${members}${swift.slice(end + 1).trimEnd()}\n${after}`;
   }
 
   /**
