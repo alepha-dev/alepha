@@ -7,7 +7,12 @@ import type { LucideIcon } from "lucide-react";
  */
 export interface HomeOpenLink {
   kind: string;
-  route: "projectQuests" | "projectEpics" | "projectErrors" | "projectFeedback";
+  route:
+    | "projectQuests"
+    | "projectSettingsPromptJobs"
+    | "projectEpics"
+    | "projectErrors"
+    | "projectFeedback";
   icon: LucideIcon;
   count: number;
   /**

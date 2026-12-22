@@ -240,6 +240,7 @@ import { ReportStatistics } from "./services/ReportStatistics.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
 import { RetiredHostTable } from "./services/RetiredHostTable.ts";
 import { RunKeyService } from "./services/RunKeyService.ts";
+import { RunningJobCounts } from "./services/RunningJobCounts.ts";
 import { SubscriptionService } from "./services/SubscriptionService.ts";
 import { UserDockService } from "./services/UserDockService.ts";
 import { UserPreferenceService } from "./services/UserPreferenceService.ts";
@@ -426,6 +427,8 @@ export const LoreCoreApi = $module({
     LiveQuestRegistry,
     // The port host jobs start through (#Q3984).
     HostJobs,
+    // What runs in each project, for the rail and Home (#Q6105).
+    RunningJobCounts,
     // The Go Bay's emptied tables, declared and never read; nothing
     // injects it.
     RetiredHostTable,

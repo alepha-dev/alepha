@@ -7,16 +7,14 @@ import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 import { ServerCookiesProvider } from "alepha/server/cookies";
 
-import { hostJobs } from "../entities/hostJobs.ts";
 import { type UserDock, userDocks } from "../entities/userDocks.ts";
 import { DockFullError } from "../errors/DockFullError.ts";
 import { coreRelations } from "../relations/coreRelations.ts";
 import type { DockStatusItem } from "../schemas/dockStatusResponseSchema.ts";
 import { USER_DOCK_CAP } from "../schemas/userDockCap.ts";
-import { HostJobs } from "./HostJobs.ts";
-import { HostJobService } from "./HostJobService.ts";
 import { ProjectCountRegistry } from "./ProjectCountRegistry.ts";
 import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
+import { RunningJobCounts } from "./RunningJobCounts.ts";
 
 /**
  * Per-project unread chat counts for a member, supplied by `@lore/chat` at
@@ -65,8 +63,7 @@ export class UserDockService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly cookies = $inject(ServerCookiesProvider);
   protected readonly docks = $repository(userDocks);
-  protected readonly jobs = $repository(hostJobs);
-  protected readonly jobsPort = $inject(HostJobs);
+  protected readonly runningJobs = $inject(RunningJobCounts);
   protected readonly members = $repository(organizationMembers);
   protected readonly usersWith = $repository(coreRelations, "users");
   protected readonly counts = $inject(ProjectCountRegistry);
@@ -84,7 +81,7 @@ export class UserDockService {
    * Batched live status counts for the caller's docked projects (#Q5394):
    * narrows requested IDs to the caller's live, unarchived memberships, gates
    * each signal by the caller's per-project read permissions
-   * (`ProjectReaderPermissions`) and job visibility (`HostJobs.canReadJob`), and queries running/stalled
+   * (`ProjectReaderPermissions`) and job visibility (`RunningJobCounts`), and queries running/stalled
    * agent jobs, errors, down monitors, open feedback, and unread chat in
    * parallel batches.
    */
@@ -109,64 +106,16 @@ export class UserDockService {
     const jobProjectIds = allowedIds.filter((id) => reads(id, "machine:read"));
     const chatProjectIds = allowedIds.filter((id) => reads(id, "chat:read"));
 
-    const [projectCounts, runningRows, unreadChat] = await Promise.all([
+    const [projectCounts, running, unreadChat] = await Promise.all([
       this.counts.countMany(
         ["openErrors", "downMonitors", "pendingFeedback"],
         allowedIds,
       ),
-      jobProjectIds.length > 0
-        ? this.jobs.findMany({
-            where: {
-              projectId: { inArray: jobProjectIds },
-              kind: { eq: "agent" },
-              status: { eq: "running" },
-              or: [
-                { subjectType: { isNull: true } },
-                { subjectType: { ne: "chat_session" } },
-              ],
-            },
-            columns: [
-              "id",
-              "projectId",
-              "kind",
-              "input",
-              "startedBy",
-              "subjectType",
-              "subjectId",
-              "lastEventAt",
-              "startedAt",
-              "queuedAt",
-            ],
-            limit: 500,
-          })
-        : Promise.resolve([]),
+      this.runningJobs.read(jobProjectIds, user.id),
       this.chatUnread && chatProjectIds.length > 0
         ? this.chatUnread(chatProjectIds, user.id)
         : Promise.resolve(new Map<number, number>()),
     ]);
-
-    const now = this.dateTime.nowMillis();
-    const runningByProject = new Map<number, number>();
-    const stalledByProject = new Map<number, number>();
-    const candidates = runningRows.filter(
-      (row) => row.subjectType !== "chat_session",
-    );
-    const readableIds = await this.jobsPort.canReadJobs(candidates, user.id);
-    for (const row of candidates) {
-      if (!readableIds.has(row.id)) continue;
-      const last = Date.parse(row.lastEventAt ?? row.startedAt ?? row.queuedAt);
-      if (now - last >= HostJobService.SILENT_MS) {
-        stalledByProject.set(
-          row.projectId,
-          (stalledByProject.get(row.projectId) ?? 0) + 1,
-        );
-      } else {
-        runningByProject.set(
-          row.projectId,
-          (runningByProject.get(row.projectId) ?? 0) + 1,
-        );
-      }
-    }
 
     const openErrors = projectCounts.get("openErrors");
     const downMonitors = projectCounts.get("downMonitors");
@@ -174,12 +123,8 @@ export class UserDockService {
 
     return allowedIds.map((projectId) => ({
       projectId,
-      runningJobs: reads(projectId, "machine:read")
-        ? (runningByProject.get(projectId) ?? 0)
-        : 0,
-      stalledJobs: reads(projectId, "machine:read")
-        ? (stalledByProject.get(projectId) ?? 0)
-        : 0,
+      runningJobs: running.get(projectId)?.active ?? 0,
+      stalledJobs: running.get(projectId)?.stalled ?? 0,
       openErrors: reads(projectId, "error:read")
         ? (openErrors?.get(projectId) ?? 0)
         : 0,

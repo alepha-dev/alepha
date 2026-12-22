@@ -17,6 +17,7 @@ import { ProjectCountRegistry } from "../services/ProjectCountRegistry.ts";
 import { ProjectMomentumService } from "../services/ProjectMomentumService.ts";
 import { ProjectReaderPermissions } from "../services/ProjectReaderPermissions.ts";
 import { ProjectRecencyService } from "../services/ProjectRecencyService.ts";
+import { RunningJobCounts } from "../services/RunningJobCounts.ts";
 
 /**
  * Home's own data: the momentum bars beside each project, when each project
@@ -61,6 +62,7 @@ export class HomeController {
   protected readonly sqlx = $inject(SqlExpressionProvider);
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly recency = $inject(ProjectRecencyService);
+  protected readonly runningJobs = $inject(RunningJobCounts);
 
   /**
    * Everything Home draws that `getHomeOverview` does not already carry.
@@ -157,7 +159,9 @@ export class HomeController {
    *
    * A count is zero for a reader whose rank does not read what it counts
    * (#Q3794): Home is behind membership alone, and a viewer of an open
-   * project reads neither its errors nor its feedback.
+   * project reads neither its errors nor its feedback. The running jobs
+   * (#Q6105) are read after the ranks for that reason: which of them a reader
+   * may read is a question about each job.
    */
   protected async openCounts(
     projects: Array<{ id: number; organizationId?: string | null }>,
@@ -165,6 +169,7 @@ export class HomeController {
   ): Promise<
     Array<{
       projectId: number;
+      runningJobs: number;
       epics: number;
       projectErrors: number;
       feedback: number;
@@ -180,11 +185,19 @@ export class HomeController {
     ]);
     const reads = (projectId: number, permission: string) =>
       this.readers.grants(held.get(projectId) ?? [], permission);
+    const running = await this.runningJobs.read(
+      projectIds.filter((id) => reads(id, "machine:read")),
+      user.id,
+    );
     const epics = counts.get("draftEpics") ?? new Map<number, number>();
     const projectErrors = counts.get("openErrors") ?? new Map<number, number>();
     const feedback = counts.get("pendingFeedback") ?? new Map<number, number>();
     return projectIds.map((projectId) => ({
       projectId,
+      // A job that went silent is still running.
+      runningJobs:
+        (running.get(projectId)?.active ?? 0) +
+        (running.get(projectId)?.stalled ?? 0),
       epics: reads(projectId, "epic:read") ? (epics.get(projectId) ?? 0) : 0,
       projectErrors: reads(projectId, "error:read")
         ? (projectErrors.get(projectId) ?? 0)

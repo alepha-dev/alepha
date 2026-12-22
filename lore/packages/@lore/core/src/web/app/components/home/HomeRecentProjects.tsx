@@ -26,7 +26,12 @@ export interface HomeRecentProjectsProps {
   lastActivity: Map<number, string>;
   openCounts: Map<
     number,
-    { epics: number; projectErrors: number; feedback: number }
+    {
+      runningJobs: number;
+      epics: number;
+      projectErrors: number;
+      feedback: number;
+    }
   >;
 }
 

@@ -8,7 +8,6 @@ import { $client } from "alepha/server/links";
 import { createElement } from "react";
 
 import type { HomeController } from "../../api/controllers/HomeController.ts";
-import type { HostJobController } from "../../api/controllers/HostJobController.ts";
 import type { InvitationController } from "../../api/controllers/InvitationController.ts";
 import type { LegalController } from "../../api/controllers/LegalController.ts";
 import type { ProjectController } from "../../api/controllers/ProjectController.ts";
@@ -50,7 +49,6 @@ export class CoreRouter {
   realmApi = $client<RealmController>();
   githubApi = $client<ProjectGitHubController>();
   homeApi = $client<HomeController>();
-  jobApi = $client<HostJobController>();
   legalApi = $client<LegalController>();
   dateTime = $inject(DateTimeProvider);
 
@@ -327,14 +325,7 @@ export class CoreRouter {
         } else {
           // On the server there is no batch to share, and the footer has to
           // be in the HTML the hydration data describes.
-          // So does what runs now (#Q6097), or the projects would jump down
-          // under the reader's finger. The browser reads it from the page, for
-          // the batch's reason above.
-          const [jobs] = await Promise.all([
-            this.jobApi.listMyRunningJobs().catch(() => undefined),
-            this.loadLegalPages(),
-          ]);
-          return { board, jobs: jobs?.items };
+          await this.loadLegalPages();
         }
         return { board };
       }

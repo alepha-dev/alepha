@@ -2,19 +2,16 @@ import { useStore } from "alepha/react";
 import { Suspense } from "react";
 
 import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.ts";
-import type { HostJobResource } from "../../../../api/schemas/hostJobResourceSchema.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import LegalFooter from "../legal/LegalFooter.tsx";
 import LoreLogoAnimated from "../shared/LoreLogoAnimated.tsx";
 import { HomeBoardProjects } from "./HomeBoardProjects.tsx";
 import HomeHeader from "./HomeHeader.tsx";
-import { HomeJobs } from "./HomeJobs.tsx";
 import { HomeRecentProjects } from "./HomeRecentProjects.tsx";
 import { HomeSearch } from "./HomeSearch.tsx";
 
 export interface HomeBoardProps {
   board: Promise<HomeBoardResource | undefined>;
-  jobs?: HostJobResource[];
 }
 
 /**
@@ -66,7 +63,7 @@ const HomeBoard = (props: HomeBoardProps) => {
       <HomeHeader />
       {/*
         One centred column between the rails: the companion, the search box with
-        its dropdown, the running jobs, and the recent projects. The search box's rule runs rail to rail, which
+        its dropdown, and the recent projects. The search box's rule runs rail to rail, which
         is why main is flush to `mx-4` and the column carries its own width.
 
         No Recent activity panel: it read 15,989 audit rows per load to draw
@@ -84,8 +81,7 @@ const HomeBoard = (props: HomeBoardProps) => {
             className="mx-auto -mb-5 size-24 shrink-0 sm:-mb-8 sm:size-36"
           />
           <HomeSearch projects={projects} />
-          <div className="mx-auto w-full max-w-5xl px-1 sm:px-8">
-            <HomeJobs projects={projects} initial={props.jobs} />
+          <div className="mx-auto w-full max-w-5xl px-4 sm:px-8">
             <Suspense
               fallback={
                 <HomeRecentProjects

@@ -129,12 +129,14 @@ describe("Home's open counts", () => {
     const counts = await ctx.openCounts();
     expect(counts.get(busy.id)).toEqual({
       projectId: busy.id,
+      runningJobs: 0,
       epics: 2,
       projectErrors: 1,
       feedback: 1,
     });
     expect(counts.get(other.id)).toEqual({
       projectId: other.id,
+      runningJobs: 0,
       epics: 1,
       projectErrors: 0,
       feedback: 0,
@@ -156,6 +158,7 @@ describe("Home's open counts", () => {
     const counts = await ctx.openCounts();
     expect(counts.get(project.id)).toEqual({
       projectId: project.id,
+      runningJobs: 0,
       epics: 0,
       projectErrors: 0,
       feedback: 0,

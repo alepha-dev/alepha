@@ -8,9 +8,8 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { HostJobController } from "../src/api/controllers/HostJobController.ts";
+import { HomeController } from "../src/api/controllers/HomeController.ts";
 import { hostJobs } from "../src/api/entities/hostJobs.ts";
-import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import {
   CoreTestEntities,
@@ -20,10 +19,9 @@ import {
 class Rows {
   jobs = $repository(hostJobs);
   members = $repository(organizationMembers);
-  projects = $repository(projects);
 }
 
-describe("HostJobController.listMyRunningJobs", () => {
+describe("Home running jobs (#Q6105)", () => {
   let alepha: Alepha;
   let rows: Rows;
 
@@ -67,62 +65,44 @@ describe("HostJobController.listMyRunningJobs", () => {
     });
   };
 
-  const listed = async (userId: string) =>
-    (
-      await alepha
-        .inject(HostJobController)
-        .listMyRunningJobs.fetch({}, { user: { id: userId, roles: ["user"] } })
-    ).data.items;
+  const running = async (userId: string) =>
+    Object.fromEntries(
+      (
+        await alepha
+          .inject(HomeController)
+          .getHomeBoard.fetch({}, { user: { id: userId, roles: ["user"] } })
+      ).data.openCounts.map((it) => [it.projectId, it.runningJobs]),
+    );
 
-  it("lists what runs in the caller's projects, the newest first", async () => {
+  it("counts what runs in each project, a silent job included, and no chat session", async () => {
     const alpha = await createTestProject(alepha, { title: "Alpha" });
     const me = alpha.createdBy!;
     const beta = await createTestProject(alepha, {
       title: "Beta",
       createdBy: me,
     });
-    const archived = await createTestProject(alepha, {
-      title: "Archived",
-      createdBy: me,
-    });
-    await rows.projects.updateById(archived.id, {
-      archivedAt: new Date().toISOString(),
-    });
-    const outsider = await alepha
-      .inject(UserService)
-      .createUser({ username: "outsider" });
-    const secret = await createTestProject(alepha, {
-      title: "Secret",
-      createdBy: outsider.id,
-    });
 
-    await job(alpha.id, "older", 30);
-    await job(beta.id, "newer", 5);
+    await job(alpha.id, "work", 1);
+    await job(alpha.id, "silent", 600);
     await job(alpha.id, "ended", 1, { status: "succeeded" });
     await job(alpha.id, "queued", 1, { status: "queued" });
     await job(alpha.id, "chat", 1, { subjectType: "chat_session" });
-    await job(archived.id, "archived", 1);
-    await job(secret.id, "secret", 1);
 
-    const items = await listed(me);
-    expect(items.map((it) => it.prompt)).toEqual(["newer", "older"]);
-    // A list never carries the prompt's text.
-    expect(items[0]!.input.prompt).toBeUndefined();
+    expect(await running(me)).toEqual({ [alpha.id]: 2, [beta.id]: 0 });
   });
 
-  it("is empty for a reader with no project, and hides a project whose machines they cannot read", async () => {
+  it("is zero for a reader whose rank does not read the project's jobs", async () => {
     const alpha = await createTestProject(alepha, { title: "Alpha" });
     await job(alpha.id, "work", 1);
     const viewer = await alepha
       .inject(UserService)
       .createUser({ username: "viewer" });
-    expect(await listed(viewer.id)).toEqual([]);
-
     await rows.members.create({
       organizationId: alpha.organizationId!,
       userId: viewer.id,
       rank: "viewer",
     });
-    expect(await listed(viewer.id)).toEqual([]);
+
+    expect(await running(viewer.id)).toEqual({ [alpha.id]: 0 });
   });
 });

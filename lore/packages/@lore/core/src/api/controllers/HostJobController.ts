@@ -2,17 +2,12 @@ import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
-import {
-  $secure,
-  OwnedResourceProvider,
-  type UserAccountToken,
-} from "alepha/security";
+import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import { $action, ForbiddenError, NotFoundError } from "alepha/server";
 
 import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
-import { coreRelations } from "../relations/coreRelations.ts";
 import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import {
   type HostJobLogResource,
@@ -43,7 +38,6 @@ import { JobKeyService } from "../services/JobKeyService.ts";
 import { JobSessions } from "../services/JobSessions.ts";
 import { Lander } from "../services/Lander.ts";
 import { MachineReadAccess } from "../services/MachineReadAccess.ts";
-import { ProjectReaderPermissions } from "../services/ProjectReaderPermissions.ts";
 
 export type { HostJobLogResource, HostJobResource, HostMachineJob };
 
@@ -69,13 +63,6 @@ export class HostJobController {
   protected readonly lander = $inject(Lander);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly jobKeys = $inject(JobKeyService);
-  protected readonly readers = $inject(ProjectReaderPermissions);
-  protected readonly usersWith = $repository(coreRelations, "users");
-
-  /**
-   * How many running jobs Home lists.
-   */
-  protected static readonly RUNNING_LIMIT = 20;
 
   protected ownsJob = (requires: string) =>
     $ownsProject({
@@ -158,68 +145,15 @@ export class HostJobController {
       const visible = rows.filter((row) => readableIds.has(row.id));
       const items = await this.present(visible);
       if (!query.brief) return { items, ...frozen };
-      return { items: this.brief(items), ...frozen };
+      return {
+        items: items.map(({ result: _result, input, ...job }) => {
+          const { prompt: _prompt, ...rest } = input;
+          return { ...job, input: rest };
+        }),
+        ...frozen,
+      };
     },
   });
-
-  /**
-   * The agent jobs running now in every project the caller belongs to, the
-   * newest first (#Q6097): Home's list. A project whose machines their rank
-   * does not read is left out, and so is an archived one; a chat's own
-   * session is not a job a reader follows.
-   */
-  listMyRunningJobs = $action({
-    use: [$secure()],
-    method: "GET",
-    path: "/users/me/jobs/running",
-    description: "The agent jobs running in the caller's projects",
-    schema: {
-      response: z.object({ items: z.array(hostJobResourceSchema) }),
-    },
-    handler: async ({ user }) => {
-      const me = await this.usersWith.findById(user.id, {
-        include: { projects: true },
-      });
-      const live = (me?.projects ?? []).filter((it) => !it.archivedAt);
-      const held = await this.readers.of(user, live);
-      const projectIds = live
-        .map((it) => it.id)
-        .filter((id) =>
-          this.readers.grants(held.get(id) ?? [], "machine:read"),
-        );
-      // `inArray: []` throws.
-      if (projectIds.length === 0) return { items: [] };
-
-      const rows = await this.rows.findMany({
-        where: {
-          projectId: { inArray: projectIds },
-          kind: { eq: "agent" },
-          status: { eq: "running" },
-          or: [
-            { subjectType: { isNull: true } },
-            { subjectType: { ne: "chat_session" } },
-          ],
-        },
-        orderBy: { column: "queuedAt", direction: "desc" },
-        limit: 100,
-      });
-      const readable = await this.jobsPort.canReadJobs(rows, user.id);
-      const shown = rows
-        .filter((row) => readable.has(row.id) && row.input.lane !== "chat")
-        .slice(0, HostJobController.RUNNING_LIMIT);
-      return { items: this.brief(await this.present(shown)) };
-    },
-  });
-
-  /**
-   * Without the result and the prompt text, which a list never shows.
-   */
-  protected brief(items: HostJobResource[]): HostJobResource[] {
-    return items.map(({ result: _result, input, ...job }) => {
-      const { prompt: _prompt, ...rest } = input;
-      return { ...job, input: rest };
-    });
-  }
 
   /**
    * Freezes the project's jobs, or unfreezes them (#Q4917): freezing

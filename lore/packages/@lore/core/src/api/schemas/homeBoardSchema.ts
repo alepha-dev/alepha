@@ -53,13 +53,19 @@ export const homeBoardSchema = z.object({
   ),
   /**
    * What is open in each project beyond its quests, for the table's
-   * Open column: draft epics, open errors, pending feedback. The
+   * Open column: running jobs, draft epics, open errors, pending feedback. The
    * quest count is already on the overview (`openQuestCount`). One
    * entry per project, zeros included.
    */
   openCounts: z.array(
     z.object({
       projectId: z.integer(),
+      /**
+       * The agent jobs running now that the reader may read. Defaulted: the
+       * answer is cached by the browser, so one from before the field may
+       * still be read.
+       */
+      runningJobs: z.integer().default(0),
       epics: z.integer(),
       projectErrors: z.integer(),
       feedback: z.integer(),

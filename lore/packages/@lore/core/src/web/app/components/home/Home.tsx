@@ -5,7 +5,6 @@ import { useRouter } from "alepha/react/router";
 import { useEffect } from "react";
 
 import type { HomeBoardResource } from "../../../../api/schemas/homeBoardSchema.ts";
-import type { HostJobResource } from "../../../../api/schemas/hostJobResourceSchema.ts";
 import { realmSettingsAtom } from "../../atoms/realmSettingsAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { SignedOutScreenSlot } from "../../registries/SignedOutScreenSlot.ts";
@@ -19,10 +18,6 @@ export interface HomeProps {
    * failure, so it never reaches `errorHandler`.
    */
   board?: Promise<HomeBoardResource | undefined>;
-  /**
-   * The running jobs a server render already read.
-   */
-  jobs?: HostJobResource[];
 }
 
 const Home = (props: HomeProps) => {
@@ -92,7 +87,7 @@ const Home = (props: HomeProps) => {
   // worse first run than a welcome, and the hero is also the only place that
   // explains what this app is.
   if (hasProjects && props.board) {
-    return <HomeBoard board={props.board} jobs={props.jobs} />;
+    return <HomeBoard board={props.board} />;
   }
 
   if (Screen && !auth.user) {
