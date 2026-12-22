@@ -2,6 +2,7 @@ import type { CardAnswer } from "./cardAnswerSchema.ts";
 import { type CardBlock, cardBlockSchema } from "./cardBlockSchema.ts";
 import type { CardField } from "./cardFieldSchema.ts";
 import { type Card, cardSchema } from "./cardSchema.ts";
+import type { SentCard } from "./cardSentSchema.ts";
 import type { StoredCard } from "./storedCardSchema.ts";
 
 /**
@@ -60,6 +61,46 @@ export class CardFormat {
   public static readonly MAX_ANSWER_BYTES = 48 * 1024;
 
   /**
+   * What a card's `design` pages may weigh, together (#Q5989): apart from
+   * {@link MAX_CARD_BYTES}, since they are files, not part of the message.
+   */
+  public static readonly MAX_DESIGN_BYTES = 200 * 1024;
+
+  /**
+   * The theme a mockup is drawn with (#Q5989): Lore's own CSS variables,
+   * without their `--`, set in the mockup's document to their values in the
+   * reader's theme, light or dark. `card_show` names them to the bot.
+   */
+  public static readonly DESIGN_TOKENS: readonly string[] = [
+    "background",
+    "foreground",
+    "card",
+    "card-foreground",
+    "primary",
+    "primary-foreground",
+    "secondary",
+    "secondary-foreground",
+    "muted",
+    "muted-foreground",
+    "accent",
+    "accent-foreground",
+    "success",
+    "success-foreground",
+    "warning",
+    "warning-foreground",
+    "danger",
+    "danger-foreground",
+    "border",
+    "input",
+    "ring",
+    "link",
+    "radius",
+    "font-sans",
+    "font-heading",
+    "font-mono",
+  ];
+
+  /**
    * The blocks that take the member's input: a card holding one ends the
    * bot's turn and waits for the answer.
    */
@@ -107,7 +148,7 @@ export class CardFormat {
    * model can fix its call. The schema has checked the shape already.
    */
   public static refusalOf(
-    card: Card,
+    card: { blocks: CardBlock[] },
     existing: ReadonlyArray<{ blocks: Array<{ type?: unknown }> }> = [],
   ): string | undefined {
     if (existing.length >= CardFormat.MAX_CARDS) {
@@ -136,6 +177,57 @@ export class CardFormat {
       return `The answer's cards would be ${total} bytes serialized, over the ${CardFormat.MAX_ANSWER_BYTES} an answer may hold.`;
     }
     return undefined;
+  }
+
+  /**
+   * Why the pages of a sent card's `design` blocks are refused (#Q5989), or
+   * undefined when they fit.
+   */
+  public static designRefusal(card: SentCard): string | undefined {
+    const encoder = new TextEncoder();
+    const bytes = card.blocks.reduce(
+      (sum, block) =>
+        block.type === "design" ? sum + encoder.encode(block.html).length : sum,
+      0,
+    );
+    return bytes > CardFormat.MAX_DESIGN_BYTES
+      ? `blocks: the html of a card's design blocks is ${CardFormat.MAX_DESIGN_BYTES} bytes at most, all together, and this is ${bytes}: simplify the mockup or shrink its images.`
+      : undefined;
+  }
+
+  /**
+   * A sent card with each `design` page replaced by the file `files` names
+   * for it (#Q5989), in the order of the blocks: the card a message keeps.
+   */
+  public static withFiles(
+    card: SentCard,
+    files: readonly string[],
+  ): { v: 1; title?: string; blocks: CardBlock[] } {
+    let next = 0;
+    return {
+      ...card,
+      blocks: card.blocks.map((block) => {
+        if (block.type !== "design") return block;
+        const { html: _html, ...rest } = block;
+        return { ...rest, file: files[next++]! };
+      }),
+    };
+  }
+
+  /**
+   * The files the `design` blocks of stored cards keep their pages in
+   * (#Q5989).
+   */
+  public static designFiles(
+    cards: ReadonlyArray<StoredCard> | undefined,
+  ): string[] {
+    return (cards ?? []).flatMap((card) =>
+      card.blocks.flatMap((block) =>
+        block.type === "design" && typeof block.file === "string"
+          ? [block.file]
+          : [],
+      ),
+    );
   }
 
   /**
@@ -234,7 +326,11 @@ export class CardFormat {
   /**
    * A sent card as stored: the same JSON, its blocks loose records.
    */
-  public static toStored(card: Card): StoredCard {
+  public static toStored(card: {
+    v: number;
+    title?: string;
+    blocks: CardBlock[];
+  }): StoredCard {
     return {
       v: card.v,
       ...(card.title ? { title: card.title } : {}),

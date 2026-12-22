@@ -264,7 +264,8 @@ whose folio is deleted or encrypted later says it has no folio.
 A **Bot card** holds a [card a bot wrote](/lore/docs/agents-assistant#cards):
 text, figures, a table, a chart, a progress bar, a diff, live references. It is
 for what no other card shows, such as the state of a system outside Lore. Its
-header reads the card's own title, or **Bot card** when it has none.
+header reads the card's own title, or **Bot card** when it has none. A card
+with a [mockup](/lore/docs/agents-assistant#mockups) stays in chat.
 
 It is not in the **Add card** panel, since you do not write one by hand. It gets
 on a dashboard in two ways, and both need the permission to edit it.

@@ -1,11 +1,13 @@
 import { ProjectRoster, ProjectSecurityService } from "@lore/core/api";
 import {
-  type Card,
   type CardAnswerInput,
+  type CardBlock,
   CardFormat,
+  type SentCard,
   type StoredCard,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
+import { FileService } from "alepha/api/files";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository, DbConflictError } from "alepha/orm";
@@ -16,6 +18,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "alepha/server";
+import { FileSystemProvider } from "alepha/system";
 
 import { bots } from "../entities/bots.ts";
 import { chatCardAnswers } from "../entities/chatCardAnswers.ts";
@@ -24,6 +27,7 @@ import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import { ChatAudience } from "./ChatAudience.ts";
+import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatPersonalRoomService } from "./ChatPersonalRoomService.ts";
@@ -50,12 +54,19 @@ export class ChatCardService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly files = $inject(FileService);
+  protected readonly fs = $inject(FileSystemProvider);
 
   /**
    * How many of a bot's latest answers a typed reply looks through for an
    * open input card.
    */
   protected static readonly OPEN_CARD_LOOKBACK = 20;
+
+  /**
+   * The file a `design` block names while its card is only checked.
+   */
+  protected static readonly NO_FILE = "00000000-0000-0000-0000-000000000000";
 
   /**
    * The longest message a member may send (`chatMessageBodySchema`): an
@@ -67,11 +78,12 @@ export class ChatCardService {
    * Append `card` to the running answer of the chat session `sessionId`
    * (a job key's `chatSessionId`), and publish `message.updated`. Refused,
    * with the rule broken, when no answer is running or the card breaks a
-   * bound of {@link CardFormat}.
+   * bound of {@link CardFormat}. The page of a `design` block (#Q5989)
+   * becomes a file of the answer, and the card keeps its reference.
    */
   public async show(
     sessionId: string,
-    card: Card,
+    card: SentCard,
   ): Promise<{ index: number; input: boolean; answer: ChatMessage }> {
     const session = await this.sessions.findOne({
       where: { sessionId: { eq: sessionId } },
@@ -91,7 +103,13 @@ export class ChatCardService {
       );
     }
     const existing = answer.cards ?? [];
-    const refusal = CardFormat.refusalOf(card, existing);
+    // Checked before any page is stored, so with ids that name no file.
+    const draft = CardFormat.withFiles(
+      card,
+      card.blocks.map(() => ChatCardService.NO_FILE),
+    );
+    const refusal =
+      CardFormat.designRefusal(card) ?? CardFormat.refusalOf(draft, existing);
     if (refusal) {
       throw new BadRequestError(refusal);
     }
@@ -110,29 +128,89 @@ export class ChatCardService {
         );
       }
     }
-    // Re-read just before the write, so an answer recorded or a card shown
-    // meanwhile is kept, and the bounds hold against what is stored.
-    const fresh =
-      (await this.messages.findOne({ where: { id: { eq: answer.id } } }))
-        ?.cards ?? existing;
-    const late = CardFormat.refusalOf(card, fresh);
-    if (late) {
-      throw new BadRequestError(late);
+    const pages = await this.storePages(card);
+    try {
+      // Re-read just before the write, so an answer recorded or a card shown
+      // meanwhile is kept, and the bounds hold against what is stored.
+      const fresh = await this.messages.findOne({
+        where: { id: { eq: answer.id } },
+      });
+      const cards = fresh?.cards ?? existing;
+      const late = CardFormat.refusalOf(draft, cards);
+      if (late) {
+        throw new BadRequestError(late);
+      }
+      const stored = await this.messages.updateById(answer.id, {
+        cards: [
+          ...cards,
+          CardFormat.toStored(
+            this.withoutMentions(
+              CardFormat.withFiles(card, pages),
+              await this.handleOf(answer),
+            ),
+          ),
+        ],
+        // The answer's own files: whoever reads it reads them, and they go
+        // when it goes (`ChatFileAccess`, `ChatMessageService.remove`).
+        ...(pages.length
+          ? { attachments: [...(fresh?.attachments ?? []), ...pages] }
+          : {}),
+      });
+      await this.publish(stored);
+      return {
+        index: cards.length,
+        input: CardFormat.hasInput(card),
+        answer: stored,
+      };
+    } catch (error) {
+      await this.dropPages(answer.id, pages);
+      throw error;
     }
-    const stored = await this.messages.updateById(answer.id, {
-      cards: [
-        ...fresh,
-        CardFormat.toStored(
-          this.withoutMentions(card, await this.handleOf(answer)),
-        ),
-      ],
+  }
+
+  /**
+   * Stores the page of each `design` block of `card` (#Q5989) and answers
+   * the files' ids, in the order of the blocks. They have no creator, so no
+   * member can attach one to a message of their own.
+   */
+  protected async storePages(card: SentCard): Promise<string[]> {
+    const ids: string[] = [];
+    try {
+      for (const block of card.blocks) {
+        if (block.type !== "design") continue;
+        const file = await this.files.uploadFile(
+          this.fs.createFile({
+            text: block.html,
+            name: "mockup.html",
+            type: "text/html",
+          }),
+          { bucket: ChatBuckets.ATTACHMENT_BUCKET },
+        );
+        ids.push(file.id);
+      }
+    } catch (error) {
+      await this.files.deleteFiles(ids, {
+        bucket: ChatBuckets.ATTACHMENT_BUCKET,
+      });
+      throw error;
+    }
+    return ids;
+  }
+
+  /**
+   * Deletes the pages of a card that was not kept: none when the answer
+   * lists them, as when only the publication failed.
+   */
+  protected async dropPages(messageId: string, pages: string[]): Promise<void> {
+    if (pages.length === 0) return;
+    const message = await this.messages.findOne({
+      where: { id: { eq: messageId } },
     });
-    await this.publish(stored);
-    return {
-      index: fresh.length,
-      input: CardFormat.hasInput(card),
-      answer: stored,
-    };
+    const kept = new Set(message?.attachments ?? []);
+    await this.files.deleteFiles(
+      pages.filter((id) => !kept.has(id)),
+      { bucket: ChatBuckets.ATTACHMENT_BUCKET },
+    );
   }
 
   /**
@@ -284,7 +362,10 @@ export class ChatCardService {
    * (#Q5908): the member's message names the bot anyway, and the card's
    * note reads what the button says.
    */
-  protected withoutMentions(card: Card, handle: string | undefined): Card {
+  protected withoutMentions<T extends { blocks: CardBlock[] }>(
+    card: T,
+    handle: string | undefined,
+  ): T {
     if (!handle) return card;
     return {
       ...card,

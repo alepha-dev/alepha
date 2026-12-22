@@ -1,4 +1,5 @@
 import { ProjectSecurityService, ResourceRegistry } from "@lore/core/api";
+import { CardFormat } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { FileService } from "alepha/api/files";
 import { $repository } from "alepha/orm";
@@ -91,6 +92,7 @@ export class ChatRoomInspectorService {
           "agentId",
           "createdAt",
           "attachments",
+          "cards",
         ],
       });
       if (rows.length === 0) break;
@@ -99,7 +101,10 @@ export class ChatRoomInspectorService {
       const candidates: FileCandidate[] = [];
       for (const row of rows) {
         const list = row.attachments ?? [];
+        // A mockup's page is drawn by its card, not a file a member shared.
+        const pages = new Set(CardFormat.designFiles(row.cards));
         for (const fileId of list) {
+          if (pages.has(fileId)) continue;
           candidates.push({
             fileId,
             messageId: row.id,

@@ -92,7 +92,7 @@ A card's value is not read here: `project_report` reads the Reports figures.
 | `dashboard_card_reorder`   | Put a dashboard's cards in a new order, given every card id.                                                                                             |
 
 The metric `card` is a [Bot card](/lore/docs/project-dashboard#bot-cards): its
-content is `filters.card`, in the format of `card_show`, display blocks only.
+content is `filters.card`, in the format of `card_show`, display blocks only and no mockup.
 
 A card narrowed to apps names them by their sigil ids, which `sigil_list`
 answers: `{ "kind": "apps", "sigilIds": ["..."] }`. Every tool takes
@@ -256,16 +256,16 @@ A project's bots: `@lore` and the personas the project made. Reading them is
 every member's; writing them needs `bot:manage`. See
 [Bots](/lore/docs/project-bots).
 
-| Tool            | What it does                                                                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bot_list`      | The bots: the built-ins (`Lore`, `Runner`...) with their `mode` and whether the project changed them, then the project's own, whether a chat-ready host resolves, and the tools a bot may declare.                                          |
-| `bot_get`       | One bot by its name, in any case, its pre-prompt, host, `agent_account`, model and source included.                                                                                                                                         |
-| `bot_create`    | Create a bot: name (what a message mentions, in any case), pre-prompt, host, `agent_account`, model, source (`read` or `none`), the tools it uses and its `sprite` (a gallery name; omitted, one is picked from the name).                  |
-| `bot_update`    | Edit a bot by its name: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `new_name`, `sprite`). On a built-in bot, its settings for the project; its name stays.                            |
-| `bot_delete`    | Delete a bot: its past answers stay, its name is freed. A built-in bot is never deleted.                                                                                                                                                    |
-| `bot_reset`     | Reset a built-in bot to its defaults: the project's settings for its host, account, model, playbook and tools are deleted.                                                                                                                  |
-| `memory_update` | Only under a bot's own session key (hidden from member tokens and `@lore`): rewrites the bot's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.                                                                |
-| `card_show`     | Only under a chat session's key, whatever the bot's tools: shows a card of typed blocks under the bot's answer (a choice, a form, a stat, table or chart with its source, live references). See [Cards](/lore/docs/agents-assistant#cards). |
+| Tool            | What it does                                                                                                                                                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bot_list`      | The bots: the built-ins (`Lore`, `Runner`...) with their `mode` and whether the project changed them, then the project's own, whether a chat-ready host resolves, and the tools a bot may declare.                                                    |
+| `bot_get`       | One bot by its name, in any case, its pre-prompt, host, `agent_account`, model and source included.                                                                                                                                                   |
+| `bot_create`    | Create a bot: name (what a message mentions, in any case), pre-prompt, host, `agent_account`, model, source (`read` or `none`), the tools it uses and its `sprite` (a gallery name; omitted, one is picked from the name).                            |
+| `bot_update`    | Edit a bot by its name: only the fields given change (`host`, `agent_account`, `model`, `source`, `tools`, `pre_prompt`, `new_name`, `sprite`). On a built-in bot, its settings for the project; its name stays.                                      |
+| `bot_delete`    | Delete a bot: its past answers stay, its name is freed. A built-in bot is never deleted.                                                                                                                                                              |
+| `bot_reset`     | Reset a built-in bot to its defaults: the project's settings for its host, account, model, playbook and tools are deleted.                                                                                                                            |
+| `memory_update` | Only under a bot's own session key (hidden from member tokens and `@lore`): rewrites the bot's memory folio (`<= 8,000` chars). Members edit it directly via `folio_update`.                                                                          |
+| `card_show`     | Only under a chat session's key, whatever the bot's tools: shows a card of typed blocks under the bot's answer (a choice, a form, a stat, table or chart with its source, live references, a mockup). See [Cards](/lore/docs/agents-assistant#cards). |
 
 Lore can wake an Agents session later: it then starts a turn in the session
 on your behalf. A session holds at most one pending wake, and each wake is a

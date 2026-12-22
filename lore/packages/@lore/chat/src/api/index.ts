@@ -1,5 +1,7 @@
 import { LoreCoreApi } from "@lore/core/api";
+import { CardFormat } from "@lore/core/schemas";
 import { $module } from "alepha";
+import { bodyParserOptions } from "alepha/server";
 
 import { BotController } from "./controllers/BotController.ts";
 import { ChatAssistantController } from "./controllers/ChatAssistantController.ts";
@@ -100,6 +102,15 @@ export const LoreChatApi = $module({
     // Session-backed prompt & agent-run jobs (#E236, #Q5597).
     JobSessionService,
   ],
+  register: (alepha) => {
+    // A mockup's page travels in a `card_show` call (#Q5989), quotes and line
+    // breaks escaped, over the 100 KB a request body has by default.
+    const body = alepha.store.get(bodyParserOptions);
+    alepha.store.set(bodyParserOptions, {
+      ...body,
+      limit: Math.max(body.limit, CardFormat.MAX_DESIGN_BYTES * 2 + 100_000),
+    });
+  },
 });
 
 export { BotController } from "./controllers/BotController.ts";

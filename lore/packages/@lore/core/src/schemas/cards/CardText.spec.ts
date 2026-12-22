@@ -154,4 +154,16 @@ describe("CardText (#E249, #Q5876)", () => {
     expect(CardText.answer({ text: "maybe later" })).toBe("maybe later");
     expect(CardText.all(undefined)).toBe("");
   });
+
+  it("reads a mockup as its title and where its page is, never its markup (#Q5989)", ({
+    expect,
+  }) => {
+    const file = crypto.randomUUID();
+    expect(
+      CardText.of({
+        v: 1,
+        blocks: [{ type: "design", title: "Cart", height: 320, file }],
+      }),
+    ).toBe(`Mockup "Cart": /api/files/${file}`);
+  });
 });

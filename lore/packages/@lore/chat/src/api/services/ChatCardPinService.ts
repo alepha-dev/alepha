@@ -50,6 +50,13 @@ export class ChatCardPinService {
         "This card asks for an answer, and a dashboard takes none: only a card of display blocks can be pinned",
       );
     }
+    // A mockup's page is a file of its message (#Q5989), gone with it, and a
+    // tile outlives both.
+    if (stored.blocks.some((block) => block.type === "design")) {
+      throw new BadRequestError(
+        "This card holds a mockup, which stays with its message: a card with a mockup cannot be pinned",
+      );
+    }
     // Stored loosely, so a card of another version may be here.
     const card = cardSchema.safeParse(stored);
     if (!card.success) {

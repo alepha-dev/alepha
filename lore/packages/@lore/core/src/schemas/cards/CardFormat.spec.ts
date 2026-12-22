@@ -2,6 +2,7 @@ import { describe, it } from "vitest";
 
 import { CardFormat } from "./CardFormat.ts";
 import { type Card, cardSchema } from "./cardSchema.ts";
+import { cardSentSchema } from "./cardSentSchema.ts";
 
 const card = (blocks: Card["blocks"], title?: string): Card => ({
   v: 1,
@@ -331,5 +332,60 @@ describe("the card format (#E249)", () => {
         "0.41",
       ),
     ).toEqual({ choice: ["0.41"] });
+  });
+
+  it("takes a mockup from card_show only, and keeps a reference to its page (#Q5989)", ({
+    expect,
+  }) => {
+    const sent = {
+      v: 1,
+      blocks: [
+        { type: "design", title: "Cart", html: "<p>cart</p>", height: 320 },
+        { type: "text", text: "Or this one:" },
+        { type: "design", title: "Cart, wide", html: "<p>b</p>", height: 200 },
+      ],
+    };
+    expect(cardSchema.safeParse(sent).success).toBe(false);
+    const parsed = cardSentSchema.parse(sent);
+    expect(CardFormat.designRefusal(parsed)).toBeUndefined();
+
+    const first = crypto.randomUUID();
+    const second = crypto.randomUUID();
+    const stored = CardFormat.toStored(
+      CardFormat.withFiles(parsed, [first, second]),
+    );
+    expect(stored.blocks).toEqual([
+      { type: "design", title: "Cart", height: 320, file: first },
+      { type: "text", text: "Or this one:" },
+      { type: "design", title: "Cart, wide", height: 200, file: second },
+    ]);
+    expect(CardFormat.designFiles([stored])).toEqual([first, second]);
+    expect(CardFormat.narrow(stored).blocks.map((it) => it.type)).toEqual([
+      "design",
+      "text",
+      "design",
+    ]);
+  });
+
+  it("refuses mockups over their own cap, naming it, whatever the card's other blocks weigh (#Q5989)", ({
+    expect,
+  }) => {
+    const half = "é".repeat(CardFormat.MAX_DESIGN_BYTES / 4);
+    const design = (html: string) => ({
+      type: "design" as const,
+      title: "Cart",
+      html,
+      height: 320,
+    });
+    const at = cardSentSchema.parse({
+      v: 1,
+      blocks: [design(half), design(half)],
+    });
+    expect(CardFormat.designRefusal(at)).toBeUndefined();
+    const over = cardSentSchema.parse({
+      v: 1,
+      blocks: [design(half), design(`${half}x`)],
+    });
+    expect(CardFormat.designRefusal(over)).toContain("204800 bytes at most");
   });
 });

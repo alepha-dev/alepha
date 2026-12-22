@@ -1,5 +1,5 @@
 import { JobKeyService } from "@lore/core/api";
-import { CardFormat, cardSchema } from "@lore/core/schemas";
+import { CardFormat, cardSentSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
 import { ForbiddenError } from "alepha/server";
@@ -25,11 +25,12 @@ export class ChatCardTools {
       "Consecutive ref blocks draw as one list, each item with its title, status and progress read live: do not write those yourself. Do not show a card for a single item your answer already names: its reference is a link there.",
       `At most ${CardFormat.MAX_CARDS} cards an answer and ${CardFormat.MAX_BLOCKS} blocks a card; at most one block taking input a card, and one card with input an answer.`,
       "A button posts its `posts` text as the member's next message to you, with no need to mention yourself in it: you then act on it with your own tools. A card with input ends your turn: stop writing once it is shown, and the member's answer arrives as your next message.",
+      `A design block draws a mockup you wrote in HTML and inline CSS, ${CardFormat.MAX_DESIGN_BYTES / 1024} KB at most: use it to show a screen or a component before anyone builds it. It is a still picture: no script runs, no link opens, nothing remote loads (images are data: URLs). Draw it with Lore's theme, so it reads in light and dark, through these CSS variables: ${CardFormat.DESIGN_TOKENS.map((it) => `--${it}`).join(", ")}. The page already has --background, --foreground and --font-sans on its body. It is drawn about 550 px wide in the conversation, and at phone and desktop width at full size, so lay it out to fit any width. To ask about it, add an actions block in the same card.`,
       "A stat, table or chart names its `source`: `{ tool }` a Lore MCP tool you called in this turn, or `{ unverified }` a short label for data from outside Lore.",
     ].join(" "),
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
-      params: cardSchema,
+      params: cardSentSchema,
       result: z.object({
         shown: z.boolean(),
         index: z.integer(),

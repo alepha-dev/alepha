@@ -29,7 +29,8 @@ export interface CardPinProps {
  * Pin to dashboard (#Q5930), on a card a bot showed: pick one of the
  * project's dashboards, and the server copies the stored card there. Nothing
  * for a member who cannot change the project, nor on a card the server would
- * refuse: one that asks for an answer, or holds a block unknown here.
+ * refuse: one that asks for an answer, holds a mockup, whose page stays with
+ * its message, or a block unknown here.
  */
 const CardPin = (props: CardPinProps) => {
   const { tr } = useI18n();
@@ -45,7 +46,9 @@ const CardPin = (props: CardPinProps) => {
     canInProject(project, "project:update") &&
     CardFormat.narrow(props.card).blocks.every(
       (block) =>
-        block.type !== "unknown" && !CardFormat.INPUT_TYPES.has(block.type),
+        block.type !== "unknown" &&
+        block.type !== "design" &&
+        !CardFormat.INPUT_TYPES.has(block.type),
     );
 
   const boards = useQuery(

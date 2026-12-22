@@ -206,8 +206,8 @@ what text does badly. Cards appear in rooms, in the floating assistant and in
 Bots mode, and every card also reads as plain text in `lore chat` and over
 MCP.
 
-A card is a short list of blocks from a fixed set. It never carries HTML or
-script, and it gives the bot no right it did not have.
+A card is a short list of blocks from a fixed set. It never runs a script, and
+it gives the bot no right it did not have.
 
 **Blocks that show.** One short example each, as a bot sends them:
 
@@ -219,6 +219,7 @@ script, and it gives the bot no right it did not have.
 - `ref`, a Lore item shown live: `{ "type": "ref", "kind": "quest", "id": "12" }` (`quest`, `epic`, `folio` or `job`), as a row with its title, its status and what is done of it. Several in a row make one list
 - `diff`, a unified diff: `{ "type": "diff", "path": "src/cart.ts", "patch": "@@ -1 +1 @@\n-a\n+b" }`
 - `code`: `{ "type": "code", "language": "ts", "code": "const a = 1;" }`
+- `design`, a [mockup](#mockups) of a screen or a component: `{ "type": "design", "title": "Cart", "height": 320, "html": "<h1>Your cart</h1>" }`
 
 **Where figures come from.** A `stat`, `table` or `chart` always names its
 `source`: `{ "tool": "quest_list" }` is a Lore tool the bot called in the same
@@ -244,10 +245,34 @@ number or text, or in your own words. This is how `lore chat` answers a card.
 
 A bot shows at most four cards in one answer, one of them asking.
 
-**Keeping a card.** A card that asks nothing has a pin at its top right, for
+**Keeping a card.** A card that asks nothing and holds no mockup has a pin at its top right, for
 members who may edit the dashboard: it puts a copy on one of the project's
 dashboards, where a bot can also keep one up to date. See
 [Bot cards](/lore/docs/project-dashboard#bot-cards).
+
+### Mockups
+
+Ask a bot what a screen could look like and it can draw it: a `design` block
+holds a page of HTML and inline CSS, shown in the conversation under a line
+that says **Mockup** and its title. The button at the right of that line opens
+it at full size, laid out for a phone or for a desktop.
+
+- **It is a still picture.** No script runs in it, no link or button does
+  anything, and it loads nothing from the web. Its images are written inside
+  it.
+- **It follows your theme.** The bot draws with Lore's own colours, fonts and
+  corners, so a mockup reads in light and in dark. In a pre-prompt, name them
+  as CSS variables: `--background`, `--foreground`, `--card`, `--primary`,
+  `--muted-foreground`, `--border`, `--radius`, `--font-sans` and so on.
+- **To choose between mockups**, a bot puts an `actions` block in the same
+  card: a button for each, or one that asks for a change.
+- **It stays with its message.** Whoever reads the message sees the mockup, and
+  deleting the message deletes it. A card holding one cannot be pinned to a
+  dashboard.
+- **In the terminal and over MCP** it reads as its title and the address of its
+  page, which `lore chat attachment get <id>` prints.
+
+The mockups of one card hold 200 KB together.
 
 **In a bot's playbook.** `@lore` already knows when a card helps. For a bot
 you write in [Bots](/lore/docs/project-bots), say it in its pre-prompt, for

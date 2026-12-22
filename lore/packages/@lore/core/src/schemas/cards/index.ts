@@ -17,6 +17,14 @@ export {
   cardCodeBlockSchema,
 } from "./cardCodeBlockSchema.ts";
 export {
+  type CardDesignBlock,
+  cardDesignBlockSchema,
+} from "./cardDesignBlockSchema.ts";
+export {
+  type CardDesignSentBlock,
+  cardDesignSentBlockSchema,
+} from "./cardDesignSentBlockSchema.ts";
+export {
   type CardDiffBlock,
   cardDiffBlockSchema,
 } from "./cardDiffBlockSchema.ts";
@@ -37,11 +45,16 @@ export {
   type UnknownCardBlock,
 } from "./CardFormat.ts";
 export {
+  type CardPlainBlock,
+  cardPlainBlockSchema,
+} from "./cardPlainBlockSchema.ts";
+export {
   type CardProgressBlock,
   cardProgressBlockSchema,
 } from "./cardProgressBlockSchema.ts";
 export { type CardRefBlock, cardRefBlockSchema } from "./cardRefBlockSchema.ts";
 export { type Card, cardSchema } from "./cardSchema.ts";
+export { cardSentSchema, type SentCard } from "./cardSentSchema.ts";
 export { type CardSource, cardSourceSchema } from "./cardSourceSchema.ts";
 export {
   type CardStatBlock,

@@ -1,38 +1,16 @@
 import { type Infer, z } from "alepha";
 
-import { cardActionsBlockSchema } from "./cardActionsBlockSchema.ts";
-import { cardChartBlockSchema } from "./cardChartBlockSchema.ts";
-import { cardChoiceBlockSchema } from "./cardChoiceBlockSchema.ts";
-import { cardCodeBlockSchema } from "./cardCodeBlockSchema.ts";
-import { cardDiffBlockSchema } from "./cardDiffBlockSchema.ts";
-import { cardFieldBlockSchema } from "./cardFieldBlockSchema.ts";
-import { cardFormBlockSchema } from "./cardFormBlockSchema.ts";
-import { cardProgressBlockSchema } from "./cardProgressBlockSchema.ts";
-import { cardRefBlockSchema } from "./cardRefBlockSchema.ts";
-import { cardStatBlockSchema } from "./cardStatBlockSchema.ts";
-import { cardTableBlockSchema } from "./cardTableBlockSchema.ts";
-import { cardTextBlockSchema } from "./cardTextBlockSchema.ts";
+import { cardDesignBlockSchema } from "./cardDesignBlockSchema.ts";
+import { cardPlainBlockSchema } from "./cardPlainBlockSchema.ts";
 
 /**
- * Every block a card may hold (#E249): the closed catalog, discriminated on
- * `type` (a union of objects, each with its literal `type`: Alepha's `z` has
- * no discriminated union). Display blocks `text`, `stat`, `table`, `chart`, `progress`,
- * `ref`, `diff`, `code`; input blocks `actions`, `choice`, `field`, `form`.
- * A block of any other type is refused by `card_show`.
+ * Every block a stored card may hold (#E249): the closed catalog. The plain
+ * blocks, and `design` (#Q5989), which only a message's card has, as a
+ * reference to the file its page is in.
  */
 export const cardBlockSchema = z.union([
-  cardTextBlockSchema,
-  cardStatBlockSchema,
-  cardTableBlockSchema,
-  cardChartBlockSchema,
-  cardProgressBlockSchema,
-  cardRefBlockSchema,
-  cardDiffBlockSchema,
-  cardCodeBlockSchema,
-  cardActionsBlockSchema,
-  cardChoiceBlockSchema,
-  cardFieldBlockSchema,
-  cardFormBlockSchema,
+  ...cardPlainBlockSchema.options,
+  cardDesignBlockSchema,
 ]);
 
 export type CardBlock = Infer<typeof cardBlockSchema>;

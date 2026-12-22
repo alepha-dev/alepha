@@ -5,7 +5,7 @@ import {
   ProjectRoster,
   ProjectSecurityService,
 } from "@lore/core/api";
-import { BotSprites, CardText } from "@lore/core/schemas";
+import { BotSprites, CardFormat, CardText } from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
 import { BackgroundTaskProvider } from "alepha/background";
@@ -839,6 +839,8 @@ export class ChatMessageService {
     const fileById = new Map(files.map((file) => [file.id, file]));
     const agentById = new Map(agents.map((agent) => [agent.id, agent]));
     return page.map((message) => {
+      // The pages of its mockups are its files too, drawn by its cards.
+      const pages = new Set(CardFormat.designFiles(message.cards));
       const emoji = new Map<string, string[]>();
       for (const reaction of reactions) {
         if (reaction.messageId !== message.id) continue;
@@ -861,7 +863,7 @@ export class ChatMessageService {
           userIds,
         })),
         attachments: (message.attachments ?? []).flatMap((id) => {
-          const file = fileById.get(id);
+          const file = pages.has(id) ? undefined : fileById.get(id);
           return file
             ? [
                 {

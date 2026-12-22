@@ -352,4 +352,23 @@ describe("pin a chat card to a dashboard (#Q5930)", () => {
       verified: true,
     });
   });
+
+  it("refuses a card holding a mockup, saying why (#Q5989)", async ({
+    expect,
+  }) => {
+    const message = await answerWith([
+      {
+        v: 1,
+        blocks: [
+          {
+            type: "design",
+            title: "Cart",
+            height: 320,
+            file: crypto.randomUUID(),
+          },
+        ],
+      },
+    ]);
+    await expect(pin(message.id)).rejects.toThrow("cannot be pinned");
+  });
 });

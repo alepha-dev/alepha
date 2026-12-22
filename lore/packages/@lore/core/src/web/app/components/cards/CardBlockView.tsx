@@ -10,6 +10,7 @@ import {
 } from "../../../../schemas/cards/CardFormat.ts";
 import { CardText } from "../../../../schemas/cards/CardText.ts";
 import { CardBlockViewRegistry } from "../../registries/CardBlockViewRegistry.ts";
+import CardDesignBlock from "./CardDesignBlock.tsx";
 import CardProgressBlock from "./CardProgressBlock.tsx";
 import CardStatBlock from "./CardStatBlock.tsx";
 import CardTableBlock from "./CardTableBlock.tsx";
@@ -92,6 +93,8 @@ const CardBlockView = (props: CardBlockViewProps) => {
           )}
         </div>
       );
+    case "design":
+      return <CardDesignBlock block={block} />;
     case "diff":
     case "code":
       return (

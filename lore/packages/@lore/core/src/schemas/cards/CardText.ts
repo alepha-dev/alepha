@@ -161,6 +161,9 @@ export class CardText {
         );
       case "code":
         return CardText.fenced(block.language ?? "", block.code);
+      case "design":
+        // Never the markup (#Q5989): its title, and where the page is.
+        return `Mockup "${block.title}": /api/files/${block.file}`;
       case "actions":
         return block.buttons
           .map((it, index) => `${index + 1}. ${it.posts}`)
