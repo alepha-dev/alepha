@@ -299,7 +299,7 @@ The member is you unless you pick another.
 
 A run with nothing to tell ends its reply with the line `NOTHING_TO_REPORT`:
 then neither its **member** nor its **room** hears of it, and the reply stays
-on the job's page. A scheduled prompt that says so in its words writes only
+in the job's session. A scheduled prompt that says so in its words writes only
 on the nights something happened:
 
 ```md
@@ -632,7 +632,7 @@ that names the capability.
 ## Next
 
 - [Agent jobs](/lore/docs/agents-jobs): the machines a prompt runs on, and a
-  job's page.
+  job's session.
 - [Connecting an agent](/lore/docs/agents-connecting): what an agent needs
   before a pasted prompt can do anything.
 - [Epics](/lore/docs/plan-epics): drafts, reviews and marking an epic ready.

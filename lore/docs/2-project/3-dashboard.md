@@ -271,7 +271,7 @@ It is not in the **Add card** panel, since you do not write one by hand. It gets
 on a dashboard in two ways, and both need the permission to edit it.
 
 **Pin an answer.** When a bot answers with a card worth keeping, click the pin
-at the card's top right, in a room, in the floating assistant or in Agents mode,
+at the card's top right, in a room, in the floating assistant or in Bots mode,
 and pick the dashboard. Lore copies the card: the tile stays when the message,
 the room or the bot is gone.
 
