@@ -11,12 +11,12 @@ Alepha uses a hook-based event system for lifecycle management and cross-service
 
 When `alepha.start()` is called, the framework emits `configure`, `start` and `ready`, in that order; `alepha.stop()` emits `stop`. Each one waits for every hook of the previous one to finish. [The Alepha Instance](/docs/guides-core-alepha-instance#lifecycle) draws the whole sequence, failure path included.
 
-| Hook        | When                                        | Typical use                               |
-| ----------- | ------------------------------------------- | ----------------------------------------- |
-| `configure` | Before start, once every service is created | Register providers, resolve configuration |
-| `start`     | After configure                             | Connect to databases, start listeners     |
-| `ready`     | After start                                 | Application is fully operational          |
-| `stop`      | On shutdown (SIGINT/SIGTERM or manual)      | Close connections, flush buffers          |
+| Hook        | When                                           | Typical use                               |
+| ----------- | ---------------------------------------------- | ----------------------------------------- |
+| `configure` | Before start, once every service is registered | Register providers, resolve configuration |
+| `start`     | After configure                                | Connect to databases, start listeners     |
+| `ready`     | After start                                    | Application is fully operational          |
+| `stop`      | On shutdown (SIGINT/SIGTERM or manual)         | Close connections, flush buffers          |
 
 All four receive the `Alepha` instance as payload.
 

@@ -32,7 +32,7 @@ export const serverRulesOptions = $atom({
           .integer()
           .min(1)
           .describe(
-            "Cloudflare Workers per-unit subrequest cap (50 on free tier, 1000 on paid tier).",
+            "Cloudflare Workers per-unit subrequest cap (50 on free tier, 10,000 by default on paid tier).",
           ),
       })
       .describe(

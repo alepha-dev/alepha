@@ -234,7 +234,7 @@ z.object({ total: z.coerce.number() });
 
 The test for whether something belongs here is simple: **does it need a `dialect ===` check?** If yes, it is a candidate. If no, write the SQL. These need none:
 
-- `LIKE` / JSON containment scans
+- `LIKE` scans
 - window functions, `CASE` ladders, recursive CTEs
 
 They are portable already, or portable enough that a helper would add indirection without removing a branch. Upserts and counter increments are no longer on this list: `upsert` / `upsertMany` take a typed `set`, and `repository.excluded(key)` reads the incoming value of a column (see [upsertMany](/docs/guides-persistence-repository#upsertmany)).

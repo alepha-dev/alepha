@@ -105,7 +105,9 @@ reason than a replica having taken it lets the tick run anyway.
 
 The job also takes a lock while it runs, which keeps a manual `trigger()` from
 overlapping a scheduled run. That lock is per process without `REDIS_URL`, and
-across every instance with it.
+across every instance with it. With `retry`, it covers only the tick writing its
+row: the handler runs afterwards, outside the lock, so a `trigger()` can overlap
+it.
 
 Both come with the `lock` option, `true` by default. It has no effect on queue or
 direct jobs, which rely on claiming a row instead. See

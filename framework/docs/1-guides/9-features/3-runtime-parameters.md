@@ -207,7 +207,7 @@ work once.
 A change is announced on the app's [topic provider](/docs/guides-realtime-topics#providers),
 which is in-memory by default and Redis when `REDIS_URL` is set. On a single
 long-lived process, or on several that share a Redis, that is instant and this
-section does not apply. On a serverless runtime there is no Redis client: many
+section does not apply. On Cloudflare Workers there is no Redis client: many
 isolates serve the same app, and a `set()` handled by one of them never reaches
 the others.
 

@@ -113,8 +113,8 @@ PostgreSQL also reads `POSTGRES_SCHEMA` (default `public`), `POOL_MAX`, and `POO
 
 Unset, SQLite uses an in-memory database under test and on serverless, and otherwise writes to `sqlite.db` on Node and `bun-sqlite.db` on Bun, in
 `DATA_DIR`, which defaults to `node_modules/.alepha`. It is a development scratch
-file that needs no configuration and is removed along with the rest of
-`node_modules`.
+file that needs no configuration and, at its default place, is removed along
+with the rest of `node_modules`.
 
 **`DATABASE_URL` is required in production**, and the app refuses to start
 without it. That scratch path is not a place data can live: `npm ci` deletes it,

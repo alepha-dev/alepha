@@ -116,15 +116,16 @@ Routes declared `silent: true` (health checks, beacons) are judged by no rule.
 `cf.subrequest-budget` takes one more setting, `cap`: how many subrequests your
 Cloudflare plan allows one request. Its `limit` is a percentage of that cap, not
 a count: the defaults, `limit: 70` and `cap: 50`, report a unit that made more
-than 35 subrequests. 50 is the free plan's cap and a paid plan allows 1000, so
-an app on a paid plan sets it:
+than 35 subrequests. 50 is the free plan's cap. A paid plan allows far more
+(10,000 by default, see [Cloudflare's limits](https://developers.cloudflare.com/workers/platform/limits/#subrequests)),
+so an app on a paid plan sets it:
 
 ```typescript
 import { serverRulesOptions } from "alepha/server";
 
 alepha.store.mut(serverRulesOptions, (rules) => ({
   ...rules,
-  "cf.subrequest-budget": { ...rules["cf.subrequest-budget"], cap: 1000 },
+  "cf.subrequest-budget": { ...rules["cf.subrequest-budget"], cap: 10_000 },
 }));
 ```
 

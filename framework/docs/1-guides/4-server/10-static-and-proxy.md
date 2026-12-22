@@ -80,16 +80,16 @@ every genuine 404 into a page.
 
 ### A prerendered site wants `site`
 
-A static build (`runtime: ["static"]`) writes one HTML file per page, so a
-reload on `/about` has a file to find. With `site: true`:
+A static build (`runtime: ["static"]`) writes one HTML file per page it
+prerenders, and `200.html` for the others. With `site: true`:
 
 - `/about` answers from `about.html`, then from `about/index.html`;
 - a miss without an extension answers `200.html` with a `200` when the build
   wrote one, and the client-side router takes over;
 - any other miss answers `404.html` with a `404`.
 
-It replaces `historyApiFallback` there: that option answers every miss with
-`index.html`, which is the prerendered home page once `/` is prerendered.
+It replaces `historyApiFallback` there: that option answers every
+extensionless miss with `index.html`, which is the prerendered home page once `/` is prerendered.
 
 ### `ignoreDotEnvFiles` defaults to on, and should stay on
 

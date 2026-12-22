@@ -205,9 +205,9 @@ first byte past the limit rather than after the whole body is in.
 | Anything unparseable                                   | `400`  | `Malformed multipart/form-data`                                         |
 | Not `multipart/form-data` on a route with a file field | `415`  | `Invalid content-type: <type> - only "multipart/form-data" is accepted` |
 
-The `413` messages are written for the person who sent the upload: they name the
-file and give the limit in KB or MB, so an app can show them as they are. A part
-with no file name reads `This file is too large. The limit is 5 MB.`
+The `413` messages are written for the person who sent the upload, so an app can
+show them as they are. A size limit is given in KB or MB, and a file that is too
+large is named. A part with no file name reads `This file is too large. The limit is 5 MB.`
 
 A limit blown while a `z.stream()` field is being drained still reads as a
 `413`, even though the handler is long past the parser's own error handling.
