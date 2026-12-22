@@ -1,4 +1,3 @@
-import { HapticsProvider, MemoryHapticsProvider } from "@alepha/capacitor";
 import { SidebarProvider, useSidebar } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
 import {
@@ -21,9 +20,10 @@ import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { MessageCircle, Plus, Target } from "lucide-react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import NativeTabBar from "./NativeTabBar.tsx";
+import PhoneTabBar from "./PhoneTabBar.tsx";
+import { PhoneTouch } from "./PhoneTouch.ts";
 
 /**
  * Reads what Menu opens.
@@ -43,20 +43,45 @@ class RecordedRouter extends ReactRouter<any> {
   }
 }
 
-describe("NativeTabBar", () => {
+class RecordedTouch extends PhoneTouch {
+  public readonly calls: string[] = [];
+
+  public override selection(): void {
+    this.calls.push("selection");
+  }
+
+  public override open(): void {
+    this.calls.push("open");
+  }
+}
+
+describe("PhoneTabBar", () => {
   beforeAll(() => setupJsdomMocks());
+
+  // The window's width, as `useIsMobile` reads it.
+  let phone = true;
+  const matchMedia = window.matchMedia;
+  beforeEach(() => {
+    phone = true;
+    window.matchMedia = ((query: string) => ({
+      matches: phone && query.includes("max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
 
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
     cleanup();
+    window.matchMedia = matchMedia;
     await alepha?.stop();
     alepha = undefined;
   });
 
   const start = async () => {
     const app = Alepha.create({ env: { LOG_LEVEL: "silent" } })
-      .with({ provide: HapticsProvider, use: MemoryHapticsProvider })
+      .with({ provide: PhoneTouch, use: RecordedTouch })
       .with({ provide: ReactRouter, use: RecordedRouter })
       .with(AlephaReact)
       .with(AlephaReactI18n)
@@ -83,7 +108,6 @@ describe("NativeTabBar", () => {
       icon: Plus,
       enabled: () => true,
     });
-    app.inject(HapticsProvider);
     await app.start();
     app.store.set(currentProjectAtom, projectFixture({ slug: "acme" }) as any);
     render(
@@ -91,7 +115,7 @@ describe("NativeTabBar", () => {
         <SidebarProvider>
           <input aria-label="field" />
           <SidebarProbe />
-          <NativeTabBar />
+          <PhoneTabBar />
         </SidebarProvider>
       </AlephaContext.Provider>,
     );
@@ -99,10 +123,11 @@ describe("NativeTabBar", () => {
   };
 
   const tabs = () => document.querySelector(".lore-tabs");
+  const room = () => document.querySelector(".lore-tabs-room");
 
   it("goes to the quests and the chat, with its count", async () => {
     const { app } = await start();
-    expect(document.documentElement.hasAttribute("data-tabs")).toBe(true);
+    expect(room()?.hasAttribute("data-typing")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /Quests/ }));
     fireEvent.click(screen.getByRole("button", { name: /Chat\s*4/ }));
     const params = { params: { projectSlug: "acme" } };
@@ -110,10 +135,7 @@ describe("NativeTabBar", () => {
       ["projectQuests", params],
       ["projectChat", params],
     ]);
-    expect(app.inject(MemoryHapticsProvider).calls).toEqual([
-      "selection",
-      "selection",
-    ]);
+    expect(app.inject(RecordedTouch).calls).toEqual(["selection", "selection"]);
   });
 
   it("opens the create menu, the jobs and the sidebar", async () => {
@@ -130,15 +152,36 @@ describe("NativeTabBar", () => {
     expect(screen.getByTestId("sidebar").textContent).toBe("true");
   });
 
+  it("keeps its place and draws nothing where the sidebar shows", async () => {
+    phone = false;
+    await start();
+    expect(room()).not.toBeNull();
+    expect(tabs()).toBeNull();
+  });
+
   it("leaves while a field is typed in, and comes back a moment after", async () => {
     await start();
     const field = screen.getByLabelText("field");
     act(() => field.focus());
     expect(tabs()).toBeNull();
-    expect(document.documentElement.hasAttribute("data-tabs")).toBe(false);
+    expect(room()?.hasAttribute("data-typing")).toBe(true);
 
     act(() => field.blur());
     expect(tabs()).toBeNull();
     await waitFor(() => expect(tabs()).not.toBeNull());
+  });
+
+  it("stays away while the button beside the field is tapped", async () => {
+    await start();
+    act(() => screen.getByLabelText("field").focus());
+
+    // The press moves the focus to the button, before the click.
+    const send = document.createElement("button");
+    document.body.append(send);
+    act(() => send.focus());
+    expect(tabs()).toBeNull();
+
+    await waitFor(() => expect(tabs()).not.toBeNull());
+    send.remove();
   });
 });

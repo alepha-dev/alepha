@@ -275,4 +275,6 @@ export default {
   "assistant.card.ask.skipped": "Passée : le job décide seul",
   "assistant.card.ask.answeredBy": "Répondu par $1",
   "assistant.card.ask.skippedBy": "Passée par $1",
+  "phone.tabs.label": "Principal",
+  "phone.tabs.menu": "Menu",
 };

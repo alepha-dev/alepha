@@ -82,9 +82,9 @@ test.describe("Mobile topbar and sidebar", () => {
       await page.waitForLoadState("networkidle");
 
       const { overflow, controls } = await headerControls(page, width);
-      // From 768px the project shell has no collapse button: its sidebar
-      // folds by its edge (#Q5882), which leaves the bar one control less.
-      expect(controls.length).toBeGreaterThan(width < 768 ? 4 : 3);
+      // Below 768px Create and the sidebar are in the bar at the bottom
+      // (#Q6094), which leaves this one two controls less.
+      expect(controls.length).toBeGreaterThan(width < 768 ? 2 : 3);
       expect(
         controls.filter((c) => c.offscreen).map((c) => c.label),
         `controls pushed out of a ${width}px viewport`,
@@ -119,9 +119,9 @@ test.describe("Mobile topbar and sidebar", () => {
       });
     };
 
-    // Dropped outright below `sm` rather than left as an unreadable sliver.
-    // They are the one thing on the bar repeated in the page below.
-    expect(await breadcrumbWidth(375)).toBe(0);
+    // Below `md` the bar at the bottom took two controls (#Q6094): the room
+    // is the page's name.
+    expect(await breadcrumbWidth(375)).toBeGreaterThan(0);
     // Present but truncated where there is still something to read: at 768 the
     // docked sidebar leaves the bar 513px, which is not enough for all of it.
     const at768 = await breadcrumbWidth(768);
@@ -130,7 +130,7 @@ test.describe("Mobile topbar and sidebar", () => {
     expect(at1280).toBeGreaterThan(at768!);
   });
 
-  test("the trigger opens the sheet at 375px, and it can be closed", async ({
+  test("Menu opens the sheet at 375px, and it can be closed", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -140,7 +140,7 @@ test.describe("Mobile topbar and sidebar", () => {
     await page.goto(`/${slug}`);
     await page.waitForLoadState("networkidle");
 
-    const trigger = page.getByRole("button", { name: /Expand sidebar/ });
+    const trigger = page.getByRole("button", { name: "Menu", exact: true });
     await expect(sheet(page)).toHaveCount(0);
     await trigger.click();
     await expect(sheet(page)).toBeVisible();
@@ -176,20 +176,55 @@ test.describe("Mobile topbar and sidebar", () => {
     const slug = await openProject(page, "nav");
 
     await page.setViewportSize({ width: 491, height: 929 });
-    await page.goto(`/${slug}/feedback`);
+    await page.goto(`/${slug}/reports`);
     await page.waitForLoadState("networkidle");
 
     const openSheet = page.locator(
       '[data-slot="sidebar"][data-mobile="true"]:not([data-closed])',
     );
 
-    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     await expect(openSheet).toBeVisible();
 
     await openSheet.locator(`a[href="/${slug}/releases"]`).click();
 
     await page.waitForURL(`**/${slug}/releases`, { timeout: 15_000 });
     await expect(openSheet).toHaveCount(0);
+  });
+
+  test("the bar at the bottom opens the create menu, and its room leaves with it", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const slug = await openProject(page, "bar");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${slug}/feedback`);
+    await page.waitForLoadState("networkidle");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await expect(bar).toBeVisible();
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(844);
+
+    await bar.getByRole("button", { name: "Create" }).click();
+    const item = page.getByRole("menuitem", { name: "New quest" });
+    await expect(item).toBeVisible();
+    // Once it has slid in, the menu is whole on the screen.
+    await expect
+      .poll(async () => {
+        const menu = (await page.getByRole("menu").boundingBox())!;
+        return menu.y >= 0 && Math.round(menu.y + menu.height) <= 844;
+      })
+      .toBe(true);
+    await page.keyboard.press("Escape");
+
+    await bar.getByRole("button", { name: "Quests" }).click();
+    await page.waitForURL(`**/${slug}/quests`);
+
+    // A desktop window has the sidebar instead.
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByTestId("project-create-menu")).toBeVisible();
   });
 
   /**

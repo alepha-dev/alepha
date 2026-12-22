@@ -1,0 +1,153 @@
+/* A project below `md` (#Q6094), on the website and in the mobile app: the
+   bar at the bottom, and a header that leaves it what it does.
+
+   `.lore-tabs-room` is what `PhoneTabBar` renders on the server too, so the
+   bar's place is kept before the bar is there. */
+@media (max-width: 767px) {
+  html:has(.lore-tabs-room) {
+    --phone-bottom: var(
+      --safe-area-inset-bottom,
+      env(safe-area-inset-bottom, 0px)
+    );
+  }
+  html:has(.lore-tabs-room:not([data-typing])) {
+    --phone-tabs: calc(56px + var(--phone-bottom));
+  }
+  html:has(.lore-tabs-room) #root .h-svh {
+    height: calc(
+      var(--native-height, 100svh) - var(--native-top, 0px) -
+        var(--phone-tabs, 0px)
+    );
+  }
+  html:has(.lore-tabs-room) #root .min-h-svh {
+    min-height: calc(
+      var(--native-height, 100svh) - var(--native-top, 0px) -
+        var(--phone-tabs, 0px)
+    );
+  }
+  /* A thumb, not a cursor. */
+  #root header :is(button, a) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  html:has(.lore-tabs-room)
+    #root
+    header
+    :is([data-testid="project-create-menu"], [data-slot="sidebar-trigger"]) {
+    display: none;
+  }
+  /* The page's name, where the bar has room now: the trail's last step. */
+  html:has(.lore-tabs-room) #root header [data-slot="breadcrumb"] {
+    display: block;
+    padding-left: 8px;
+  }
+  html:has(.lore-tabs-room)
+    #root
+    header
+    [data-slot="breadcrumb"]
+    li:not(:last-child),
+  html:has(.lore-tabs-room) #root header [data-slot="separator"] {
+    display: none;
+  }
+  html:has(.lore-tabs-room) #root header [data-slot="breadcrumb"] li {
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  html:has(.lore-tabs-room) #root header [data-slot="breadcrumb-page"] {
+    font-weight: 600;
+  }
+  /* The Jobs tab opens the strip's list, which hangs from its button: the
+     strip stays mounted, out of sight. */
+  html:has(.lore-tabs-room) .lore-project-status-bar {
+    position: fixed;
+    bottom: var(--phone-tabs, 0px);
+    height: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Above the bar, not on its Menu tab. */
+  html:has(.lore-tabs-room:not([data-typing]))
+    button.alepha-sigil-fb:is([data-shape="circle"], [data-shape="pill"]) {
+    bottom: calc(16px + var(--phone-tabs));
+  }
+}
+.lore-tabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  height: calc(56px + var(--phone-bottom));
+  padding-bottom: var(--phone-bottom);
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 86%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+.lore-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  transition: color 160ms;
+}
+/* A finger leaves no focus box behind, a keyboard still shows where it is. */
+@media (pointer: coarse) {
+  .lore-tab:focus-visible {
+    outline: none;
+  }
+}
+.lore-tab svg {
+  width: 23px;
+  height: 23px;
+  transition: transform 260ms cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+.lore-tab:active svg {
+  transform: scale(0.84);
+}
+.lore-tab[aria-current] {
+  color: var(--foreground);
+}
+.lore-tab[aria-current] svg {
+  transform: translateY(-1px) scale(1.06);
+}
+.lore-tab-create span {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 23px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transition: transform 260ms cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+.lore-tab-create:active span {
+  transform: scale(0.88) rotate(45deg);
+}
+.lore-tab-count {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 7px);
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 10.5px;
+  line-height: 17px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lore-tab svg,
+  .lore-tab-create span {
+    transition: none !important;
+  }
+}

@@ -48,6 +48,7 @@ import { ScopeGrantsProvider } from "alepha/server/links";
 import { loreAdminOptions } from "@/web/admin/adminChrome.tsx";
 import { LoreWebAdmin } from "@/web/admin/index.ts";
 import { LoreAssistantWeb } from "@/web/assistant/index.ts";
+import { LorePhoneWeb } from "@/web/phone/index.ts";
 
 import { LoreMobileApi } from "./native/LoreMobileApi.ts";
 import { loreMobileClient } from "./native/loreMobileClient.ts";
@@ -229,6 +230,8 @@ alepha.with(LoreChatWeb);
 alepha.with(LorePromptsWeb);
 // The assistant's header toggle and dock (#E120), on core's shell registry.
 alepha.with(LoreAssistantWeb);
+// The bar at the bottom of a phone (#Q6094).
+alepha.with(LorePhoneWeb);
 alepha.with(AlephaSigil);
 alepha.with(LoreWebAdmin);
 

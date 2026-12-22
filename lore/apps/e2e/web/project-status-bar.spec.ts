@@ -12,7 +12,7 @@ import {
  * left part on a phone (#Q5842).
  */
 test.describe("Project status bar", () => {
-  test("auto-hides when empty, shows signals and popovers on desktop, and keeps its left part on mobile", async ({
+  test("auto-hides when empty, shows signals and popovers on desktop, and steps aside for the bottom bar on mobile", async ({
     page,
     baseURL,
   }) => {
@@ -105,11 +105,11 @@ test.describe("Project status bar", () => {
       "120/120",
     );
 
-    // Mobile viewport: the bar stays, with its left part only (#Q5842).
+    // Mobile viewport: the bar at the bottom has its place (#Q6094).
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(bar).toBeVisible();
-    await expect(machinesBtn).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await expect(bar).not.toBeVisible();
     await expect(releaseBtn).not.toBeVisible();
     await expect(covBtn).not.toBeVisible();
   });

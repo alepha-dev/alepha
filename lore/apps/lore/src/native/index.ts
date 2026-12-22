@@ -4,6 +4,7 @@ import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
 import { ReactBootHealth } from "alepha/react/router";
 
+import { PhoneTouch } from "../web/phone/PhoneTouch.ts";
 import { NativeBars } from "./NativeBars.ts";
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
@@ -12,6 +13,7 @@ import { NativePublicUrl } from "./NativePublicUrl.ts";
 import { NativePush } from "./NativePush.ts";
 import { NativeShell } from "./NativeShell.ts";
 import { NativeStage } from "./NativeStage.ts";
+import { NativeTouch } from "./NativeTouch.ts";
 
 /**
  * Lore as an iOS and an Android app (#E253): the framework's native shell,
@@ -31,6 +33,7 @@ export const LoreNative = $module({
     alepha.inject(NativeStage).launch();
     alepha.inject(ReactBootHealth).offlineScreen = NativeOffline;
     alepha.with({ provide: PublicUrl, use: NativePublicUrl });
+    alepha.with({ provide: PhoneTouch, use: NativeTouch });
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);
     alepha.inject(NativeBars);

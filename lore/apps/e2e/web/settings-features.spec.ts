@@ -250,7 +250,7 @@ test.describe("Project settings — capabilities", () => {
 
     // Phone viewport: cog sits beside project dropdown inside project-block and switches sheet to Settings.
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     const sheet = page.locator('[data-slot="sidebar"][data-mobile="true"]');
     await expect(sheet).toBeVisible();
     const mobileCog = sheet.getByTestId("project-settings-button");
@@ -282,7 +282,7 @@ test.describe("Project settings — capabilities", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(`/${slug}/quests`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Expand sidebar/ }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     const sheet = page.locator('[data-slot="sidebar"][data-mobile="true"]');
     await expect(sheet).toBeVisible();
 

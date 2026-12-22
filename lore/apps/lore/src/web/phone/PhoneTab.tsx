@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-export interface NativeTabProps {
+export interface PhoneTabProps {
   icon: ComponentType<{ className?: string }>;
   label: string;
   active?: boolean;
@@ -9,9 +9,9 @@ export interface NativeTabProps {
 }
 
 /**
- * One tab of the app's bar: an icon, its name and a count.
+ * One tab of the phone's bar: an icon, its name and a count.
  */
-const NativeTab = (props: NativeTabProps) => {
+const PhoneTab = (props: PhoneTabProps) => {
   return (
     <button
       type="button"
@@ -28,4 +28,4 @@ const NativeTab = (props: NativeTabProps) => {
   );
 };
 
-export default NativeTab;
+export default PhoneTab;

@@ -1,22 +1,20 @@
 import { BackButtonProvider, HapticsProvider } from "@alepha/capacitor";
 import { SigilRoot } from "@alepha/lore/sigil";
-import { ShellExtensionRegistry, SignedOutScreenSlot } from "@lore/core/web";
+import { SignedOutScreenSlot } from "@lore/core/web";
 import { $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { RootComponentsProvider } from "alepha/react/router";
 import { isValidElement } from "react";
 
 import NativeSignedOut from "./NativeSignedOut.tsx";
-import NativeTabBar from "./NativeTabBar.tsx";
 
 /**
  * What the app adds to and takes from the website's chrome (#Q5948): its
- * first page, its tab bar, the back button, the vibration when something
- * fails, and no floating feedback button, which covers what a thumb reaches.
+ * first page, the back button, the vibration when something fails, and no
+ * floating feedback button, which covers what a thumb reaches.
  */
 export class NativeShell {
   protected readonly log = $logger();
-  protected readonly shell = $inject(ShellExtensionRegistry);
   protected readonly signedOut = $inject(SignedOutScreenSlot);
   protected readonly roots = $inject(RootComponentsProvider);
   protected readonly haptics = $inject(HapticsProvider);
@@ -26,10 +24,6 @@ export class NativeShell {
     on: "configure",
     handler: () => {
       this.signedOut.fill(NativeSignedOut);
-      this.shell.registerProjectOverlay({
-        key: "native-tabs",
-        component: NativeTabBar,
-      });
       this.roots.rootComponents = this.roots.rootComponents.filter(
         (node) => !(isValidElement(node) && node.type === SigilRoot),
       );

@@ -268,4 +268,6 @@ export default {
   "assistant.card.ask.skipped": "Skipped: the job decides alone",
   "assistant.card.ask.answeredBy": "Answered by $1",
   "assistant.card.ask.skippedBy": "Skipped by $1",
+  "phone.tabs.label": "Main",
+  "phone.tabs.menu": "Menu",
 } as const;

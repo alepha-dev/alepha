@@ -7,11 +7,7 @@ import {
   MemoryHapticsProvider,
 } from "@alepha/capacitor";
 import { SigilRoot } from "@alepha/lore/sigil";
-import {
-  PublicUrl,
-  ShellExtensionRegistry,
-  SignedOutScreenSlot,
-} from "@lore/core/web";
+import { PublicUrl, SignedOutScreenSlot } from "@lore/core/web";
 import { Alepha } from "alepha";
 import { RootComponentsProvider } from "alepha/react/router";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,15 +35,9 @@ describe("NativeShell", () => {
     return alepha;
   };
 
-  it("adds the first page and the tab bar, and takes the feedback button away", async () => {
+  it("adds the first page, and takes the feedback button away", async () => {
     const app = await start();
     expect(app.inject(SignedOutScreenSlot).Screen).toBeTruthy();
-    expect(
-      app
-        .inject(ShellExtensionRegistry)
-        .projectOverlays()
-        .map((it) => it.key),
-    ).toEqual(["native-tabs"]);
     expect(
       app
         .inject(RootComponentsProvider)

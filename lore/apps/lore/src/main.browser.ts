@@ -15,6 +15,7 @@ import { ScopeGrantsProvider } from "alepha/server/links";
 import { loreAdminOptions } from "@/web/admin/adminChrome.tsx";
 import { LoreWebAdmin } from "@/web/admin/index.ts";
 import { LoreAssistantWeb } from "@/web/assistant/index.ts";
+import { LorePhoneWeb } from "@/web/phone/index.ts";
 
 const start = (native?: Service<object>) => {
   const alepha = Alepha.create();
@@ -53,6 +54,8 @@ const start = (native?: Service<object>) => {
   alepha.with(LorePromptsWeb);
   // The assistant's header toggle and dock (#E120), on core's shell registry.
   alepha.with(LoreAssistantWeb);
+  // The bar at the bottom of a phone (#Q6094).
+  alepha.with(LorePhoneWeb);
   alepha.with(AlephaSigil);
   alepha.with(LoreWebAdmin);
 
