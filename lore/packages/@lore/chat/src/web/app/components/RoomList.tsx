@@ -1,5 +1,4 @@
 import {
-  Button,
   cn,
   SidebarGroup,
   SidebarGroupContent,
@@ -9,12 +8,12 @@ import {
 import { DndContext, useSortableList } from "@alepha/ui/sortable";
 import type { ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-import { Plus } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import { type ChatRoomUnread, orderRooms } from "../helpers/roomOrder.ts";
 import DirectMessageRow from "./DirectMessageRow.tsx";
+import RoomListHeading from "./RoomListHeading.tsx";
 import RoomListRow, { type RoomListRowAction } from "./RoomListRow.tsx";
 
 export interface RoomListProps {
@@ -23,9 +22,8 @@ export interface RoomListProps {
   selectedId?: string;
   onOpen: (room: ChatRoomResource) => void;
   /**
-   * `"sidebar"` (default) renders transparently inside `AppShell`'s sidebar
-   * with a compact 28 px group header; `"page"` renders as the phone's
-   * full-screen room picker.
+   * `"sidebar"` (default) renders transparently inside `AppShell`'s sidebar;
+   * `"page"` is the phone's full-screen room picker, which scrolls by itself.
    */
   variant?: "sidebar" | "page";
   /**
@@ -136,7 +134,7 @@ const RoomList = (props: RoomListProps) => {
           SKELETON_WIDTHS.map((width) => (
             <li
               key={width}
-              className="flex h-8 items-center gap-2 px-2"
+              className="flex h-8 items-center gap-2 px-2 max-md:h-11"
               aria-hidden="true"
               data-testid="chat-room-skeleton"
             >
@@ -190,100 +188,31 @@ const RoomList = (props: RoomListProps) => {
           </span>
         </>
       )}
-      {variant === "page" ? (
-        <>
-          <div className="border-border flex h-11 shrink-0 items-center gap-1.5 border-b px-3">
-            <h2 className="flex-1 text-sm font-semibold">
-              {tr("chat.rooms.label")}
-            </h2>
-            {props.onCreate && (
-              <Button
-                variant="minimal"
-                size="icon-sm"
-                aria-label={tr("chat.room.new.title")}
-                data-testid="chat-new-room"
-                onClick={props.onCreate}
-              >
-                <Plus className="size-3.5" />
-              </Button>
-            )}
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {items}
-            {showDirectGroup && (
-              <div
-                className="mt-4 flex flex-col gap-1"
-                data-testid="chat-direct-group"
-              >
-                <div className="flex h-7 items-center justify-between px-2">
-                  <span className="text-muted-foreground text-xs font-medium">
-                    {tr("chat.direct.label")}
-                  </span>
-                  {props.onNewDirect && (
-                    <Button
-                      variant="minimal"
-                      size="icon-sm"
-                      aria-label={tr("chat.direct.new.title")}
-                      data-testid="chat-new-direct"
-                      onClick={props.onNewDirect}
-                    >
-                      <Plus className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-                {directItems}
-              </div>
-            )}
-            {props.children}
-          </div>
-        </>
-      ) : (
-        <>
-          {/* A gap under each header, so its + never touches the first row's
-              fill (#Q5911). */}
-          <SidebarGroup>
-            <div className="mb-1 flex h-7 items-center justify-between px-2">
-              <span className="text-muted-foreground text-xs font-medium">
-                {tr("chat.rooms.label")}
-              </span>
-              {props.onCreate && (
-                <Button
-                  variant="minimal"
-                  size="icon-sm"
-                  aria-label={tr("chat.room.new.title")}
-                  data-testid="chat-new-room"
-                  onClick={props.onCreate}
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              )}
-            </div>
-            <SidebarGroupContent>{items}</SidebarGroupContent>
+      <div
+        className={cn(variant === "page" && "min-h-0 flex-1 overflow-y-auto")}
+      >
+        <SidebarGroup>
+          <RoomListHeading
+            label={tr("chat.rooms.label")}
+            createLabel={tr("chat.room.new.title")}
+            onCreate={props.onCreate}
+            testId="chat-new-room"
+          />
+          <SidebarGroupContent>{items}</SidebarGroupContent>
+        </SidebarGroup>
+        {showDirectGroup && (
+          <SidebarGroup data-testid="chat-direct-group">
+            <RoomListHeading
+              label={tr("chat.direct.label")}
+              createLabel={tr("chat.direct.new.title")}
+              onCreate={props.onNewDirect}
+              testId="chat-new-direct"
+            />
+            <SidebarGroupContent>{directItems}</SidebarGroupContent>
           </SidebarGroup>
-          {showDirectGroup && (
-            <SidebarGroup data-testid="chat-direct-group">
-              <div className="mb-1 flex h-7 items-center justify-between px-2">
-                <span className="text-muted-foreground text-xs font-medium">
-                  {tr("chat.direct.label")}
-                </span>
-                {props.onNewDirect && (
-                  <Button
-                    variant="minimal"
-                    size="icon-sm"
-                    aria-label={tr("chat.direct.new.title")}
-                    data-testid="chat-new-direct"
-                    onClick={props.onNewDirect}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                )}
-              </div>
-              <SidebarGroupContent>{directItems}</SidebarGroupContent>
-            </SidebarGroup>
-          )}
-          {props.children}
-        </>
-      )}
+        )}
+        {props.children}
+      </div>
     </nav>
   );
 };

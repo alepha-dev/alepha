@@ -40,21 +40,21 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
         aria-current={props.selected ? "page" : undefined}
         onClick={() => props.onOpen(room)}
         className={cn(
-          "h-8 w-full gap-2 px-2 text-left",
+          "h-8 w-full gap-2 px-2 text-left max-md:h-11 max-md:gap-3",
           !props.selected && "hover:bg-hover-weak",
         )}
       >
-        <span className="flex w-3.5 shrink-0 items-center justify-center">
+        <span className="flex w-3.5 shrink-0 items-center justify-center max-md:w-4.5">
           <UserAvatar
             public
             user={props.user}
             alt=""
-            className="size-[18px] shrink-0"
+            className="size-[18px] shrink-0 max-md:size-6"
           />
         </span>
         <span
           className={cn(
-            "min-w-0 truncate text-sm",
+            "min-w-0 truncate text-sm max-md:text-base",
             unread > 0 && "font-semibold",
             room.archivedAt && "text-muted-foreground",
           )}

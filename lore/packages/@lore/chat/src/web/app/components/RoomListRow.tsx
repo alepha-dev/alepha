@@ -105,7 +105,7 @@ const RoomListRow = (props: RoomListRowProps) => {
         onClick={() => props.onOpen(room)}
         onKeyDown={sortable ? props.onReorderKey : undefined}
         className={cn(
-          "h-8 w-full gap-2 px-2 text-left",
+          "h-8 w-full gap-2 px-2 text-left max-md:h-11 max-md:gap-3",
           // Room for the "..." at the end, so the name never runs under it.
           actions.length > 0 && "pe-8",
           !props.selected && "hover:bg-hover-weak",
@@ -113,10 +113,10 @@ const RoomListRow = (props: RoomListRowProps) => {
       >
         {/* Every room is a `#`; a private one adds a small lock after its
             name, explained on hover. */}
-        <Hash className="text-muted-foreground size-3.5 shrink-0" />
+        <Hash className="text-muted-foreground size-3.5 shrink-0 max-md:size-4.5" />
         <span
           className={cn(
-            "min-w-0 truncate text-sm",
+            "min-w-0 truncate text-sm max-md:text-base",
             unread > 0 && "font-semibold",
             room.archivedAt && "text-muted-foreground",
           )}

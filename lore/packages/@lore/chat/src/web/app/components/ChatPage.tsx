@@ -239,7 +239,8 @@ const ChatPage = () => {
         )
       : `#${room.name}`
     : undefined;
-  usePageCrumb(state.name ?? "", roomCrumb);
+  // The room's own bar names it (#Q6115).
+  usePageCrumb(state.name ?? "", roomCrumb, { onPage: true });
 
   const { data: memberPage } = useQuery(
     {
