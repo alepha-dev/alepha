@@ -1,6 +1,6 @@
 # Portable SQL
 
-Analytics work - grouping by day, measuring elapsed time, bounding a rolling window - needs date expressions, and written by hand those are not portable. `SqlExpressionProvider` writes them once for every dialect. Its expressions go straight into [`repository.aggregate()`](/docs/guides-persistence-repository#aggregate) as `{ expr }`, or into raw SQL when the query leaves the repository's model.
+Some expressions are spelled differently on Postgres and on SQLite: the date expressions of analytics work (grouping by day, measuring elapsed time, bounding a rolling window), the larger of two values, a change inside a JSON column. `SqlExpressionProvider` writes them once for every dialect. Its expressions go straight into [`repository.aggregate()`](/docs/guides-persistence-repository#aggregate) as `{ expr }`, or into raw SQL when the query leaves the repository's model.
 
 ```typescript check
 import { $inject, z } from "alepha";
@@ -14,7 +14,7 @@ import {
 
 ## Why dates diverge
 
-There is one root cause: **Postgres stores timestamps as native timestamps, SQLite stores them as epoch-millisecond integers.** Cloudflare D1 is SQLite, so any app that develops on Postgres and deploys on D1 hits this on its first chart.
+For dates there is one root cause: **Postgres stores timestamps as native timestamps, SQLite stores them as epoch-millisecond integers.** Cloudflare D1 is SQLite, so any app that develops on Postgres and deploys on D1 hits this on its first chart.
 
 The result is code like this, doubled for every expression:
 
@@ -32,13 +32,17 @@ Two branches, two chances to get it wrong, and no test catches a divergence unti
 
 Inject it and write the expression once. Each helper returns a typed `SQL` fragment that renders the right form for the dialect the app runs on:
 
-| Helper                       | Returns                    | Postgres form                       | SQLite / D1 form                   |
-| ---------------------------- | -------------------------- | ----------------------------------- | ---------------------------------- |
-| `dateDay(column)`            | `'YYYY-MM-DD'` text        | `TO_CHAR(col, 'YYYY-MM-DD')`        | `STRFTIME('%Y-%m-%d', ...)`        |
-| `dateHour(column)`           | `'YYYY-MM-DDTHH'` text     | `TO_CHAR(col, 'YYYY-MM-DD"T"HH24')` | `STRFTIME('%Y-%m-%dT%H', ...)`     |
-| `dateWeek(column)`           | `'YYYY-Www'` ISO week text | `TO_CHAR(col, 'IYYY-"W"IW')`        | Thursday rule over `STRFTIME`      |
-| `dateDiff(end, start, unit)` | number, `NULL` propagates  | `EXTRACT(EPOCH ...)` as double      | epoch-millisecond arithmetic       |
-| `ago(amount, unit)`          | a timestamp bound          | `NOW() - interval`                  | `STRFTIME('%s', 'now')` arithmetic |
+| Helper                           | Returns                          | Postgres form                       | SQLite / D1 form                   |
+| -------------------------------- | -------------------------------- | ----------------------------------- | ---------------------------------- |
+| `dateDay(column)`                | `'YYYY-MM-DD'` text              | `TO_CHAR(col, 'YYYY-MM-DD')`        | `STRFTIME('%Y-%m-%d', ...)`        |
+| `dateHour(column)`               | `'YYYY-MM-DDTHH'` text           | `TO_CHAR(col, 'YYYY-MM-DD"T"HH24')` | `STRFTIME('%Y-%m-%dT%H', ...)`     |
+| `dateWeek(column)`               | `'YYYY-Www'` ISO week text       | `TO_CHAR(col, 'IYYY-"W"IW')`        | Thursday rule over `STRFTIME`      |
+| `dateDiff(end, start, unit)`     | number, `NULL` propagates        | `EXTRACT(EPOCH ...)` as double      | epoch-millisecond arithmetic       |
+| `ago(amount, unit)`              | a timestamp bound                | `NOW() - interval`                  | `STRFTIME('%s', 'now')` arithmetic |
+| `greatest(a, b, ...)`            | the largest value                | `GREATEST(a, b)`                    | scalar `MAX(a, b)`                 |
+| `least(a, b, ...)`               | the smallest value               | `LEAST(a, b)`                       | scalar `MIN(a, b)`                 |
+| `jsonSet(target, path, value)`   | the JSON with one path set       | `jsonb_set(...)`                    | `json_set(...)`                    |
+| `jsonArrayAppend(column, value)` | the JSON array with `value` last | `col \|\| jsonb_build_array(...)`   | `json_insert(col, '$[#]', ...)`    |
 
 `dateDay`, `dateHour` and `dateWeek` bucket a timestamp in UTC on every dialect: on Postgres a `timestamptz` is read `AT TIME ZONE 'UTC'`, whatever the session's time zone. A Postgres `date` or `timestamp` without time zone has no zone and is formatted as it is.
 
@@ -178,6 +182,44 @@ const recent = await this.database.run(
 
 Instant-aligned on both dialects, not midnight-aligned. If you want calendar-day boundaries, bucket with `dateDay` instead of reaching for `ago` - mixing the two is how a "last 7 days" window comes to mean different things on different databases.
 
+### `greatest(...values)` and `least(...values)`
+
+The largest, or the smallest, of two or more values in one row. A typical use is an upsert that never lowers the stored value:
+
+```typescript
+await repo.upsert(row, {
+  target: ["name"],
+  set: { value: sqlx.greatest(repo.table.value, repo.excluded("value")) },
+});
+```
+
+⚠️ `NULL` differs: SQLite answers `NULL` when any argument is `NULL`, Postgres ignores `NULL` arguments. Wrap a nullable operand in `COALESCE` when the two must agree.
+
+### `jsonSet(target, path, value)`
+
+A JSON value with one path set. `path` is the list of keys from the root, each made of letters, digits, `_` or `-`; anything else throws.
+
+`value` is either a plain value, stored as its JSON, or an SQL expression, stored as the JSON scalar it evaluates to. A `NULL` expression stores JSON `null` on both.
+
+```typescript
+// A payload whose `fields.total` is counted by the same statement.
+const payload = sqlx.jsonSet(
+  sql`${JSON.stringify({ fields: {} })}`,
+  ["fields", "total"],
+  quests.subquery({ projectId: { eq: 1 } }, undefined, { count: true }),
+);
+```
+
+### `jsonArrayAppend(column, value)`
+
+A JSON array column with `value` added at the end, in one statement, so two concurrent writers both keep their entry. `value` is stored as its JSON, so an object stays an object.
+
+```typescript
+await quests.updateById(id, {
+  history: sqlx.jsonArrayAppend(quests.table.history, { action: "pinged" }),
+});
+```
+
 ## `COUNT` and `AVG` still need coercion
 
 `aggregate()` coerces `count`, `sum` and `avg` itself. In raw SQL, the helpers cover their own output, not yours. Postgres returns `COUNT(*)` (bigint) and bare `AVG(numeric)` as strings; SQLite returns numbers. For aggregates you write yourself, decode with `z.coerce.number()`:
@@ -190,12 +232,12 @@ z.object({ total: z.coerce.number() });
 
 ## When to keep writing raw SQL
 
-These helpers are date-shaped on purpose. Reach for raw `sql` when the expression is not:
+The test for whether something belongs here is simple: **does it need a `dialect ===` check?** If yes, it is a candidate. If no, write the SQL. These need none:
 
 - `LIKE` / JSON containment scans
 - window functions, `CASE` ladders, recursive CTEs
 
-Those are portable already, or portable enough that a helper would add indirection without removing a branch. Upserts and counter increments are no longer on this list: `upsert` / `upsertMany` take a typed `set`, and `repository.excluded(key)` reads the incoming value of a column (see [upsertMany](/docs/guides-persistence-repository#upsertmany)). The test for whether something belongs here is simple: **does it need a `dialect ===` check?** If yes, it is a candidate. If no, write the SQL.
+They are portable already, or portable enough that a helper would add indirection without removing a branch. Upserts and counter increments are no longer on this list: `upsert` / `upsertMany` take a typed `set`, and `repository.excluded(key)` reads the incoming value of a column (see [upsertMany](/docs/guides-persistence-repository#upsertmany)).
 
 ## Testing
 
