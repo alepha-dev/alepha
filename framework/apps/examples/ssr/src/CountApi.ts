@@ -24,13 +24,17 @@ export class CountApi {
     method: "POST",
     path: "/inc",
     schema: {
+      body: z.object({
+        // Whose count: each name on the page has its own.
+        name: z.text(),
+      }),
       response: z.object({
         count: z.integer(),
       }),
     },
-    handler: async () => {
+    handler: async ({ body }) => {
       return await this.views.upsert(
-        { name: "home", count: 1 },
+        { name: body.name, count: 1 },
         {
           target: ["name"],
           set: {

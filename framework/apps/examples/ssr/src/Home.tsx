@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { CountApi } from "./CountApi.ts";
 
 export interface HomeProps {
+  name: string;
   greeting: string;
   count: number;
 }
@@ -14,11 +15,11 @@ const Home = (props: HomeProps) => {
   const inc = useAction(
     {
       handler: async () => {
-        const result = await countApi.inc();
+        const result = await countApi.inc({ body: { name: props.name } });
         setCount(result.count);
       },
     },
-    [count],
+    [props.name],
   );
 
   return (

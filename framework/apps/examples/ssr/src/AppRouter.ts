@@ -33,8 +33,11 @@ export class AppRouter {
     },
     loader: async ({ query }) => {
       return {
+        name: query.name,
         greeting: `Hello, ${query.name} SSR!`,
-        count: await this.countApi.inc().then((result) => result.count),
+        count: await this.countApi
+          .inc({ body: { name: query.name } })
+          .then((result) => result.count),
       };
     },
     lazy: () => import("./Home.tsx"),

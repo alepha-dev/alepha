@@ -61,6 +61,15 @@ test.describe("Page Rendering", () => {
 
 test.describe("Counter Functionality", () => {
   /**
+   * The home page under a name nobody else uses. The count lives on the
+   * server, one per name, and tests run in parallel against one server: on a
+   * shared name a test counts another's clicks and page views (#Q6050).
+   */
+  function ownCounter() {
+    return `/?name=${crypto.randomUUID()}`;
+  }
+
+  /**
    * Helper to get the current count from the button.
    */
   async function getCount(page: Page) {
@@ -69,13 +78,10 @@ test.describe("Counter Functionality", () => {
   }
 
   /**
-   * Wait for hydration by ensuring JS chunks are loaded and executed.
+   * Wait until React has taken over the page: a click before that is lost.
    */
   async function waitForHydration(page: Page) {
-    // Wait for network to be idle (all resources including JS loaded)
-    await page.waitForLoadState("networkidle");
-    // Give some time for the hydration process to complete after network idle
-    await page.waitForTimeout(1000);
+    await page.waitForSelector("html[data-alepha-hydrated='true']");
   }
 
   /**
@@ -90,7 +96,7 @@ test.describe("Counter Functionality", () => {
   }
 
   test("clicking button increments counter by 1", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(ownCounter());
 
     const button = page.locator("button");
     await expect(button).toBeVisible();
@@ -104,7 +110,7 @@ test.describe("Counter Functionality", () => {
   });
 
   test("multiple clicks increment counter by 1, 2, 3", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(ownCounter());
 
     const button = page.locator("button");
     await expect(button).toBeVisible();
