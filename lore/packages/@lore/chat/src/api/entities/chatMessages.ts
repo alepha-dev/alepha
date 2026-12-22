@@ -100,6 +100,20 @@ export const chatMessages = $entity({
          */
         resumedAt: z.integer().min(0).optional(),
         /**
+         * How far into its job's log the body goes, while the turn runs
+         * (#Q5996). The session's `logOffset` is what was read, ahead of the
+         * body between two flushes: a replica with nothing in memory reads
+         * again from here. `blank` is the space the text ended with, which
+         * the body does not keep.
+         */
+        logged: z
+          .object({
+            jobId: z.uuid(),
+            offset: z.integer().min(0),
+            blank: z.text({ trim: false }).optional(),
+          })
+          .optional(),
+        /**
          * What the answer waits on a person for (#E245, #Q5764): a job's
          * question through the `ask` tool, kept once answered.
          */

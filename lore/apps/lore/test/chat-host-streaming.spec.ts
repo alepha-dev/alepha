@@ -542,6 +542,134 @@ describe("host-backed chat streaming (#Q4894)", () => {
     }
   });
 
+  it("keeps every word of a turn whose replica restarts between two flushes, before and after a step (#Q5996)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    // Paused: no 400 ms goes by, so only a turn's first text and its steps
+    // are stored as they come.
+    w.alepha.inject(DateTimeProvider).pause();
+    const sent = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: { body: "plan it" } },
+        { user: w.owner },
+      );
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    const lines = (...events: object[]) =>
+      `${events.map((it) => JSON.stringify(it)).join("\n")}\n`;
+    const delta = (text: string) => ({
+      type: "stream_event",
+      event: {
+        type: "content_block_delta",
+        delta: { type: "text_delta", text },
+      },
+    });
+    const whole = (block: object) => ({
+      type: "assistant",
+      message: { role: "assistant", content: [block] },
+    });
+    const restart = () =>
+      (
+        w.alepha.inject(ChatHostSessions) as unknown as {
+          turns: Map<string, unknown>;
+        }
+      ).turns.clear();
+    let offset = 0;
+    const push = async (...events: object[]) => {
+      offset = await pushRaw(session!.jobId!, lines(...events), offset);
+      return w.repos.chatMessages.getById(sent.answer!.id);
+    };
+
+    await push({ type: "system", subtype: "init", model: "claude-sonnet-5-5" });
+    // The space it ends with is no part of the stored body.
+    expect((await push(delta("Looking "))).body).toBe("Looking");
+    // Read, and not stored: the throttle holds it.
+    expect((await push(delta("into the"))).body).toBe("Looking");
+    restart();
+    await push(delta(" quests."));
+    const first = "Looking into the quests.";
+    const called = await push(
+      whole({ type: "text", text: first }),
+      whole({
+        type: "tool_use",
+        id: "t1",
+        name: "mcp__lore__quest_list",
+        input: {},
+      }),
+    );
+    expect(called.body).toBe(first);
+    expect(called.agentRun?.tools).toMatchObject([{ at: first.length }]);
+
+    await push(delta("Two are"));
+    await push(delta(" open,"));
+    restart();
+    await push(delta(" one"));
+    await push(delta(" is late."));
+    restart();
+    await push(
+      whole({ type: "text", text: "Two are open, one is late." }),
+      whole({
+        type: "tool_use",
+        id: "t2",
+        name: "mcp__lore__quest_get",
+        input: {},
+      }),
+    );
+    const done = await push(delta("Done."), {
+      type: "result",
+      subtype: "success",
+      result: "Done.",
+    });
+
+    const second = `${first}\n\nTwo are open, one is late.`;
+    expect(done.body).toBe(`${second}\n\nDone.`);
+    expect(done.agentRun?.tools?.map((it) => it.at)).toEqual([
+      first.length,
+      second.length,
+    ]);
+    expect(done.agentRun?.status).toBe("done");
+    expect(done.agentRun?.logged).toBeUndefined();
+  });
+
+  it("reads again what another replica stored, not what it held before (#Q5996)", async ({
+    expect,
+  }) => {
+    await addAccount("claude-main", "subscription");
+    const sent = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.run(
+        { params: { projectId: w.projectId }, body: { body: "plan it" } },
+        { user: w.owner },
+      );
+    const [session] = await w.repos.chatSessions.findMany({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    const sessions = w.alepha.inject(ChatHostSessions) as unknown as {
+      turns: Map<string, unknown>;
+    };
+    const line = (text: string) =>
+      `${JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } })}\n`;
+
+    let offset = await pushRaw(session!.jobId!, line("One"), 0);
+    const held = structuredClone(sessions.turns.get(sent.answer!.id)) as object;
+    sessions.turns.clear();
+    offset = await pushRaw(session!.jobId!, line(" two"), offset);
+    // Back on the first replica, which never saw " two".
+    sessions.turns.set(sent.answer!.id, held);
+    offset = await pushRaw(session!.jobId!, line(" three"), offset);
+    const answer = await w.repos.chatMessages.getById(sent.answer!.id);
+    expect(answer.body).toBe("One two three");
+
+    // Nor what a decision prepared here, before another replica read on.
+    sessions.turns.set(sent.answer!.id, { ...held, logged: undefined });
+    await pushRaw(session!.jobId!, line(" four"), offset);
+    const last = await w.repos.chatMessages.getById(sent.answer!.id);
+    expect(last.body).toBe("One two three four");
+  });
+
   it("hides a credential the deltas cut without repeating the reply or moving a step (#Q5914)", async ({
     expect,
   }) => {

@@ -86,6 +86,10 @@ export interface TurnStreamState {
    */
   title?: string;
   lastTextFlushedAt: number;
+  /**
+   * How far in its job's log the turn was read (#Q5996).
+   */
+  logged?: { jobId: string; offset: number };
   startedAt?: string;
   finishedAt?: string;
   model?: string;

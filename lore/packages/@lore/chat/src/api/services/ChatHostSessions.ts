@@ -107,6 +107,12 @@ export class ChatHostSessions {
   public static readonly FLUSH_MS = 400;
 
   /**
+   * The most blank space kept of a text cut in the middle of a turn: what
+   * `agentRun.logged.blank` holds.
+   */
+  protected static readonly BLANK_CHARS = 255;
+
+  /**
    * Sentinel stored in `pendingCommandId` when a member clicks Approve/Deny
    * while the card's originating turn has not emitted its `result` line yet
    * (#Q4896). Once Turn 1 emits `result`, `consumeLogUnlocked` immediately
@@ -813,6 +819,11 @@ export class ChatHostSessions {
       // Turn 1's `result` lands so Turn 1's `result` never closes the approved
       // turn early.
       if (session.activeAnswerId === answer.id) {
+        // As stored now, with how far its text goes in the log (#Q5996).
+        const stored = await this.messages.findOne({
+          where: { id: { eq: answer.id } },
+        });
+        const logged = stored?.agentRun?.logged;
         const runningRun: NonNullable<ChatMessage["agentRun"]> = {
           status: "running",
           mentionerId: user.id,
@@ -820,6 +831,7 @@ export class ChatHostSessions {
           ...(answer.agentRun?.tools?.length
             ? { tools: answer.agentRun.tools }
             : {}),
+          ...(logged ? { logged } : {}),
         };
         const resumedAnswer = await this.messages.updateById(answer.id, {
           agentRun: runningRun,
@@ -1277,9 +1289,8 @@ export class ChatHostSessions {
     });
     if (!session || session.jobId !== jobId || !session.activeAnswerId) return;
 
-    const { stdout } = await this.hostJobs.readLog(jobId, {
-      stdout: session.logOffset,
-    });
+    const from = await this.readFrom(session, jobId, session.activeAnswerId);
+    const { stdout } = await this.hostJobs.readLog(jobId, { stdout: from });
     if (!stdout) return;
     const lastNewline = stdout.lastIndexOf("\n");
     if (lastNewline < 0) return;
@@ -1290,8 +1301,7 @@ export class ChatHostSessions {
       line,
       bytes: Buffer.byteLength(`${line}\n`, "utf8"),
     }));
-    const fullNextOffset =
-      session.logOffset + Buffer.byteLength(complete, "utf8");
+    const fullNextOffset = from + Buffer.byteLength(complete, "utf8");
 
     const answer = await this.messages.findOne({
       where: { id: { eq: session.activeAnswerId } },
@@ -1322,9 +1332,10 @@ export class ChatHostSessions {
       state,
     );
     this.hideCredentials(state, mask);
+    const nextOffset = from + parsed.consumedBytes;
+    state.logged = { jobId, offset: nextOffset };
     this.streamParser.takeTitle(state);
     await this.keepTitle(room, state, parsed.finished && !parsed.failed);
-    const nextOffset = session.logOffset + parsed.consumedBytes;
     const { body, tools: storedTools } = this.storedTurnOf(
       room,
       state,
@@ -1392,6 +1403,7 @@ export class ChatHostSessions {
           body,
           agentRun: {
             ...latestAnswer.agentRun,
+            logged: undefined,
             jobId,
             ...(startedAt ? { startedAt } : {}),
             ...(storedTools.length ? { tools: storedTools } : {}),
@@ -1422,6 +1434,7 @@ export class ChatHostSessions {
               mentionerId: session.userId,
             }),
             status: "done",
+            logged: undefined,
             jobId,
             ...(startedAt ? { startedAt } : {}),
             finishedAt,
@@ -1452,14 +1465,9 @@ export class ChatHostSessions {
       return;
     }
 
-    // Turn still in flight: advance logOffset, then persist and broadcast
-    // throttled live updates over `ChatLive` (#Q4894).
-    await this.sessions.updateById(session.id, {
-      logOffset: nextOffset,
-      ...(parsed.telemetry?.model && parsed.telemetry.model !== session.model
-        ? { model: parsed.telemetry.model }
-        : {}),
-    });
+    // Turn still in flight: persist and broadcast throttled live updates over
+    // `ChatLive` (#Q4894). The answer goes first, with how far it goes in the
+    // log, so no word is behind the session's logOffset without it (#Q5996).
     const nowMs = this.dateTime.nowMillis();
     const shouldFlush =
       parsed.toolChanged ||
@@ -1473,7 +1481,10 @@ export class ChatHostSessions {
         answer;
       const isPaused = latestAnswer.agentRun?.status === "paused";
       const startedAt = latestAnswer.agentRun?.startedAt ?? state.startedAt;
-      const live = this.storedTurnOf(room, state, this.cutTextOf(state));
+      const text = this.cutTextOf(state);
+      const live = this.storedTurnOf(room, state, text);
+      const end = text.trimEnd().length;
+      const blank = text.slice(end, end + ChatHostSessions.BLANK_CHARS);
       const stored = await this.messages.updateById(answer.id, {
         body: live.body,
         agentRun: {
@@ -1484,12 +1495,45 @@ export class ChatHostSessions {
           status: isPaused ? "paused" : "running",
           mentionerId: session.userId,
           jobId,
+          logged: { jobId, offset: nextOffset, ...(blank ? { blank } : {}) },
           ...(startedAt ? { startedAt } : {}),
           ...(live.tools.length ? { tools: live.tools } : {}),
         },
       });
       await this.publish(room, stored, "message.updated");
     }
+    await this.sessions.updateById(session.id, {
+      logOffset: nextOffset,
+      ...(parsed.telemetry?.model && parsed.telemetry.model !== session.model
+        ? { model: parsed.telemetry.model }
+        : {}),
+    });
+  }
+
+  /**
+   * Where in its job's log a turn is read from (#Q5996): what follows the
+   * session's `logOffset` while this replica holds what it read before, else
+   * what follows the answer's stored text, which may be behind it. A turn
+   * another replica read since is no longer the one held here.
+   */
+  protected async readFrom(
+    session: ChatSession,
+    jobId: string,
+    answerId: string,
+  ): Promise<number> {
+    const held = this.turns.get(answerId)?.logged;
+    if (held?.jobId === jobId && held.offset === session.logOffset) {
+      return session.logOffset;
+    }
+    const answer = await this.messages.findOne({
+      where: { id: { eq: answerId } },
+    });
+    const logged = answer?.agentRun?.logged;
+    const stored = logged?.jobId === jobId;
+    // A turn a decision has just prepared read nothing of this job: it stays
+    // until some replica stores what the job says next.
+    if (stored || held?.jobId === jobId) this.turns.delete(answerId);
+    return stored ? logged.offset : session.logOffset;
   }
 
   /**
@@ -1597,7 +1641,8 @@ export class ChatHostSessions {
   protected turnStateOf(answer: ChatMessage, room: ChatRoom): TurnStreamState {
     let state = this.turns.get(answer.id);
     if (!state) {
-      const text = answer.body ?? "";
+      const body = answer.body ?? "";
+      const text = body + (body ? (answer.agentRun?.logged?.blank ?? "") : "");
       const stored = answer.agentRun?.tools ?? [];
       // Read back in the middle of a turn whose narration is kept (another
       // replica, a restart): its text came as deltas, so the whole message
@@ -2146,6 +2191,7 @@ export class ChatHostSessions {
       agentRun: {
         ...(answer.agentRun ?? { status: "failed", mentionerId }),
         status: "failed",
+        logged: undefined,
         mentionerId,
         ...(jobId ? { jobId } : {}),
         ...((answer.agentRun?.startedAt ?? state?.startedAt)
