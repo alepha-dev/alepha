@@ -12,7 +12,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Alepha, AlephaError } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact, QueryCache } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -1778,20 +1778,15 @@ describe("AgentsSidebar (#Q5590)", () => {
   it("shows each unselected row's compact age at its end, sharing one slot with the ... menu (#Q5759)", async ({
     expect,
   }) => {
-    const now = new Date();
-    // Inside today's group whatever the hour, which keeps the row shown.
-    // The row is a minute older than `ageMs`, so the minute label counts it.
-    const [ageMs, ageLabel] =
-      now.getHours() >= 2
-        ? [2 * 60 * 60 * 1000, "2h"]
-        : [30 * 60 * 1000, "31m"];
+    // Midday, so that both rows are in today's group whenever the spec runs.
+    const now = new Date(2026, 11, 18, 12, 0, 0);
     const items: AgentSessionListItem[] = [
       makeItem("00000000-0000-4000-8000-000000000031", now, {
         title: "Just now",
       }),
       makeItem(
         "00000000-0000-4000-8000-000000000032",
-        new Date(now.getTime() - ageMs - 60_000),
+        new Date(now.getTime() - 2 * 60 * 60 * 1000),
         { title: "Earlier", status: "running" },
       ),
     ];
@@ -1814,6 +1809,8 @@ describe("AgentsSidebar (#Q5590)", () => {
       .with(AlephaReact)
       .with(AlephaReactI18n)
       .with(AlephaReactRouter);
+    const dateTime = alepha.inject(DateTimeProvider);
+    await dateTime.travel(now.getTime() - dateTime.pause().valueOf());
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
@@ -1838,7 +1835,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     const fresh = within(rowOf("Just now")).getByTestId("assistant-rail-age");
     expect(fresh.textContent).toBe("now");
     const earlier = within(rowOf("Earlier")).getByTestId("assistant-rail-age");
-    expect(earlier.textContent).toBe(ageLabel);
+    expect(earlier.textContent).toBe("2h");
     // The full date rides along as the title.
     expect(earlier.querySelector("[title]")?.getAttribute("title")).toMatch(
       /\d{4}/,

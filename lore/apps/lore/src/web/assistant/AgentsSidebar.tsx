@@ -631,10 +631,11 @@ const AgentsSidebar = () => {
     () =>
       groupAgentSessions(allItems, {
         locale: lang,
+        now: dateTime.now().toDate(),
         hasMore: effectiveHasMore,
         includeEmptyPinned: Boolean(activeDragging && !activeDragging.pinned),
       }),
-    [allItems, lang, effectiveHasMore, activeDragging],
+    [allItems, lang, effectiveHasMore, activeDragging, dateTime],
   );
 
   const pinnedGroup = groups.find((group) => group.kind === "pinned");
