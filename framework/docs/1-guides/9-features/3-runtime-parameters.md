@@ -204,9 +204,10 @@ work once.
 
 ### How long a change takes to land everywhere
 
-The topic rides the queue provider, which is in-memory by default. On a single
-long-lived Node process that is instant and this section does not apply. On a
-serverless runtime it does not apply either, for the opposite reason: many
+A change is announced on the app's [topic provider](/docs/guides-realtime-topics#providers),
+which is in-memory by default and Redis when `REDIS_URL` is set. On a single
+long-lived process, or on several that share a Redis, that is instant and this
+section does not apply. On a serverless runtime there is no Redis client: many
 isolates serve the same app, and a `set()` handled by one of them never reaches
 the others.
 
@@ -215,6 +216,10 @@ older than `PARAMETERS_CACHE_TTL_MS`, which defaults to **30 seconds on
 serverless** and to `0` (never revalidate) elsewhere. A flip therefore reaches
 every isolate within about half a minute, and an operator who reloads the page
 one second after saving may still see the old behaviour.
+
+⚠️ Several Node or Bun instances without `REDIS_URL` have neither: no message
+reaches them and `0` never re-reads the row, so the others keep the old value
+until they restart. Set `REDIS_URL`, or `PARAMETERS_CACHE_TTL_MS` above `0`.
 
 Say so wherever an admin flips something that a human will immediately go and
 test. A switch that appears not to have worked gets flipped again.
