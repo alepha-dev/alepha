@@ -123,20 +123,21 @@ feedback item.
 
 ## Statuses
 
-A quest is always in one of seven statuses:
+A quest is always in one of eight statuses:
 
 | Status          | Meaning                                                                      |
 | --------------- | ---------------------------------------------------------------------------- |
 | **Draft**       | Specified, not ready to be taken. Nobody can accept it yet.                  |
 | **To do**       | In the backlog, nobody on it.                                                |
 | **In progress** | Accepted: someone (a person or an agent) is working on it.                   |
+| **Review**      | Its work is ready, and waits for a member to approve it.                     |
 | **On hold**     | Blocked on something outside itself: an answer, a credential, a decision.    |
 | **Shelved**     | Set aside as out of scope for now. Kept, but hidden from lists and progress. |
 | **Landing**     | Done, its branch not landed yet. Completed once it lands.                    |
 | **Completed**   | Done.                                                                        |
 
 Agents and the command line name them `draft`, `todo`, `in_progress`,
-`on_hold`, `shelved`, `landing` and `completed`.
+`review`, `on_hold`, `shelved`, `landing` and `completed`.
 
 ```mermaid
 flowchart LR
@@ -148,6 +149,11 @@ flowchart LR
   in_progress -->|complete| completed
   in_progress -->|complete, branch not landed| landing
   landing -->|landed, or marked landed| completed
+  in_progress -->|request review| review
+  in_progress -->|complete, review policy| review
+  review -->|request changes| in_progress
+  review -->|approve| completed
+  review -->|approve, branch not landed| landing
   in_progress -->|unassign| todo
   todo -->|shelve| shelved
   in_progress -->|shelve| shelved
@@ -222,6 +228,34 @@ quest as ready?** first, and **Mark as ready and accept** does both. A draft
 can be edited, commented on, shelved and deleted; a shelved draft is still a
 draft when it is unshelved. A quest that depends on a draft says **Blocked by
 draft**, because nothing moves until someone marks it ready.
+
+### Reviews
+
+A quest in **Review** is done as far as whoever worked it is concerned, and
+waits for a member to say so. It gets there in one of two ways:
+
+- **Request review**, in the **Status** menu of the side rail, on a quest in
+  progress. It is there whatever the project's policy;
+- completing it, when the project's **Review policy** asks for a review.
+
+Its page then offers two buttons:
+
+- **Approve** completes the quest: it is **Landing** while its branch has not
+  landed, **Completed** otherwise. An agent job cannot approve.
+- **Request changes** asks what to change, posts it to the Discussion and sends
+  the quest back to **In progress**, still with the same assignee.
+
+On the board, a quest in review stays among the cards in progress.
+
+The **Review policy** is in **Settings ▸ General ▸ Repository**, once the
+project is connected to a repository on GitHub or in Lore. It applies to a
+quest completed while its branch holds work that has not landed, never to one
+with nothing to land:
+
+- **None (AI Fast Lane)**, the default: completing goes straight to Landing;
+- **Always require review**: every such quest goes to Review first;
+- **Risk-gated review**: only a quest tagged `migration`, `security`, `auth`,
+  `billing`, `breaking`, `compliance` or `risk` does.
 
 ### A quest an agent job is working
 
@@ -415,6 +449,9 @@ lore quest create --title "Add a dark mode toggle" --area web --priority medium 
 lore quest create --title "Retry the webhook on 502" --area api --priority low --draft
 lore quest ready 14
 lore quest usage add 12
+lore quest review 12 --message "Ready to read"
+lore quest approve 12
+lore quest request changes 12 --reason "The redirect loses the query string"
 lore quest complete 12 --message "Redirect fixed" --commit 3f9c2a1
 ```
 
@@ -455,6 +492,10 @@ money, the security model, another repository. A draft is
 only what a person marks as one; `quest_ready` and `quest_draft` are the
 page's two buttons, and an agent
 refused because a quest is a draft is told which one applies.
+
+`quest_review` asks for a [review](#reviews), and `quest_request_changes` sends
+the quest back with a reason. `quest_approve` is refused to an agent job: a
+member approves its work.
 
 The full list is in [MCP tools](/lore/docs/reference-mcp-tools). To hand a
 quest to an agent from the browser, see [Prompts](/lore/docs/agents-prompts).

@@ -378,7 +378,7 @@ export class QuestTools {
    */
   quest_list = $tool({
     description:
-      "List quests for the project. Can filter by status (draft, todo, in_progress, on_hold, landing, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
+      "List quests for the project. Can filter by status (draft, todo, in_progress, review, on_hold, landing, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
       "Each row carries its `assignee` handle. A `todo` quest with an assignee is assigned, not started: theirs to start, and `assignedAt` says since when. Take a quest that is unassigned or assigned to you; leave one assigned to somebody else to them. " +
       'With no status this list is the set of quests that can be worked: drafts (specified, not ready to be taken: a loose quest marked draft, or a quest of a `draft` epic) and shelved quests (set aside as out of scope) are left out, and `status: "draft"` or `status: "shelved"` lists them. `epic:` (an epic\'s global id) reads one epic\'s quests, its drafts included, whatever its status; `epics:` takes several, and `loose: true` keeps only the quests under no epic. ' +
       "Rows carry `updatedAt`, `commentCount` and `lastCommentAt`, and the default order is newest-updated first: keep the timestamp of your last call, and any row whose `lastCommentAt` is later than it means someone spoke since. Read that quest with `quest_get` before writing back to it, or you will answer a conversation you have not seen. " +

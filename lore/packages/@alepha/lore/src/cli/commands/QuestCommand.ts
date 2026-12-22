@@ -142,7 +142,7 @@ export class QuestCommand {
       status: z
         .array(z.enum(QuestCommand.STATUSES))
         .describe(
-          "Only quests in this status: draft, todo, in_progress, on_hold, landing, completed or shelved. Without it, every status but draft and shelved; with --epic, that epic's drafts too.",
+          "Only quests in this status: draft, todo, in_progress, review, on_hold, landing, completed or shelved. Without it, every status but draft and shelved; with --epic, that epic's drafts too.",
         )
         .optional(),
       tag: z
