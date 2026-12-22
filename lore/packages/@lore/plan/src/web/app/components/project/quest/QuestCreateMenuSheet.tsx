@@ -5,7 +5,7 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouterState } from "alepha/react/router";
 
 import { kanbanReloadAtom } from "../../../atoms/kanbanReloadAtom.ts";
-import { questsViewAtom } from "../../../atoms/questsViewAtom.ts";
+import { useQuestsView } from "../../../hooks/useQuestsView.ts";
 import QuestCreate from "./QuestCreate.tsx";
 
 /**
@@ -18,8 +18,8 @@ const QuestCreateMenuSheet = (props: QuestCreateMenuSheetProps) => {
   const { tr } = useI18n();
   const [reloadKey, setReloadKey] = useStore(kanbanReloadAtom);
   const routerState = useRouterState();
-  // The board is a view of `/quests`, chosen by `questsViewAtom`.
-  const [{ view }] = useStore(questsViewAtom);
+  // The board is a view of `/quests`.
+  const view = useQuestsView();
   const onKanban = routerState.name === "projectQuests" && view === "board";
 
   return (

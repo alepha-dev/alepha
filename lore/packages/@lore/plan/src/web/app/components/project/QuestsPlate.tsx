@@ -20,6 +20,10 @@ import { questsViewAtom } from "../../atoms/questsViewAtom.ts";
  * The layout page of `projectQuestsLayout`: the plate stays mounted and only
  * the body below it swaps, so a tab switch never blanks the page. No plate
  * band: the breadcrumb already says "Quests", so only the tabs.
+ *
+ * On a phone there is one view, the List (`useQuestsView`), so no tabs. They
+ * are hidden in CSS rather than left out: the server cannot tell a phone, and
+ * would draw them for a frame.
  */
 const QuestsPlate = () => {
   const { tr } = useI18n();
@@ -37,6 +41,7 @@ const QuestsPlate = () => {
       // Both views own their scrolling: the table its rows, the board its
       // columns.
       scroll={false}
+      className="max-md:[&>[data-slot=plate-band]]:hidden"
     >
       <NestedView />
     </PlateLayout>

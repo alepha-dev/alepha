@@ -413,13 +413,16 @@ test.describe("Kanban", () => {
    * `Overdue` and `No lanes` entirely off-screen and no scrollbar to reach
    * them. 768px was broken too, because the sidebar returns at `md`.
    *
+   * Driven at 768px, the narrowest width with a board: a phone shows the list
+   * only since #Q6086.
+   *
    * The bar wraps rather than scrolls, because `kanbanFiltersAtom` PERSISTS
-   * these filters: a phone can inherit a filtered board from a desktop
+   * these filters: a tablet can inherit a filtered board from a desktop
    * session, so a filter that is set and merely out of sight is a board that
    * looks broken with no visible cause. This asserts what that buys - every
    * control inside the viewport - rather than the class that delivers it.
    */
-  test("the filter bar keeps every control on screen at phone width", async ({
+  test("the filter bar keeps every control on screen at the board's narrowest width", async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -434,7 +437,7 @@ test.describe("Kanban", () => {
       {},
     );
 
-    await page.setViewportSize({ width: 411, height: 845 });
+    await page.setViewportSize({ width: 768, height: 1024 });
     await openBoard(page, projectSlug);
 
     // The bar itself no longer overflows, so nothing is behind its edge.
@@ -458,7 +461,7 @@ test.describe("Kanban", () => {
       expect(box, `${id} has no box`).not.toBeNull();
       expect(box!.x, `${id} starts off-screen`).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width, `${id} ends off-screen`).toBeLessThanOrEqual(
-        411,
+        768,
       );
     }
 
@@ -489,7 +492,7 @@ test.describe("Kanban", () => {
       {},
     );
 
-    await page.setViewportSize({ width: 411, height: 845 });
+    await page.setViewportSize({ width: 768, height: 1024 });
     await openBoard(page, projectSlug);
 
     // The collapse button is on every column; the menu only on a configured,
