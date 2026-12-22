@@ -32,10 +32,10 @@ Four tabs name things that have a permission of their own, and need it beside
 **Read the reports**: Feedback (`feedback:read`), Agents (`machine:read`),
 Delivery (`error:read`) and Folios (`folio:read`).
 
-**Overview** has one tile per capability that is on, each opening the tab that
-explains it. **Needs a look** lists what waits for somebody: the quest that
-blocks the most others, open errors, failed agent jobs and the oldest quests in
-progress.
+**Overview** has a tile for each main figure of what is on, up to eight, each
+opening the tab that explains it. **Needs a look** lists what waits for
+somebody: the quest that blocks the most others, open errors, failed agent jobs
+and the oldest quests in progress.
 
 ## The period and the filters
 
