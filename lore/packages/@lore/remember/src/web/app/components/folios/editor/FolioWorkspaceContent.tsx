@@ -1,3 +1,4 @@
+import { Sheet, SheetContent, SheetTitle, useIsMobile } from "@alepha/ui";
 import type { EditorView } from "@codemirror/view";
 import {
   currentProjectAtom,
@@ -9,6 +10,7 @@ import {
 } from "@lore/core/web";
 import { QueryCache, useAlepha, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useRouter } from "alepha/react/router";
 import { type ReactElement, useRef, useState } from "react";
 
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
@@ -22,11 +24,19 @@ import FolioFindBar from "./document/FolioFindBar.tsx";
 import { useFolioFind } from "./document/useFolioFind.ts";
 import FolioSaveStatus from "./FolioSaveStatus.tsx";
 import FolioHeader from "./header/FolioHeader.tsx";
+import FolioMoreMenu from "./header/FolioMoreMenu.tsx";
 import { directoryTrail } from "./header/folioPath.ts";
 import FolioPathButton from "./header/FolioPathButton.tsx";
+import FolioSaveButton from "./header/FolioSaveButton.tsx";
 import FolioInspector, {
   type FolioInspectorTab,
 } from "./inspector/FolioInspector.tsx";
+import FolioPhoneBack from "./phone/FolioPhoneBack.tsx";
+import FolioPhoneBar from "./phone/FolioPhoneBar.tsx";
+import FolioPhoneFormatBar from "./phone/FolioPhoneFormatBar.tsx";
+import FolioPhoneTabs from "./phone/FolioPhoneTabs.tsx";
+import { useKeyboardInset } from "./phone/useKeyboardInset.ts";
+import { useTextFocused } from "./phone/useTextFocused.ts";
 import { useFolioActions } from "./useFolioActions.ts";
 import { useFolioAutoSave } from "./useFolioAutoSave.ts";
 import { useFolioChangeTint } from "./useFolioChangeTint.ts";
@@ -107,6 +117,7 @@ const FolioWorkspaceContent = (
   const [project] = useStore(currentProjectAtom);
   const [directories] = useStore(projectDirectoriesAtom);
   const alepha = useAlepha();
+  const router = useRouter();
 
   const draft = useFolioDraft(props.folio);
 
@@ -127,7 +138,20 @@ const FolioWorkspaceContent = (
   // `inspectorTab` come from `FolioWorkspaceShell` (see
   // `FolioWorkspaceContentProps`'s doc), so this just composes the two
   // setters already threaded down; it owns no state of its own.
+  //
+  // On a phone the inspector is a sheet of its own, closed on every folio:
+  // the pane's stored preference would open it over the text.
+  const phone = useIsMobile();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const openSheet = (tab: FolioInspectorTab): void => {
+    props.onInspectorTabChange(tab);
+    setSheetOpen(true);
+  };
   const openHistory = (): void => {
+    if (phone) {
+      openSheet("history");
+      return;
+    }
     if (!props.inspectorOpen) props.onToggleInspector();
     props.onInspectorTabChange("history");
   };
@@ -236,6 +260,7 @@ const FolioWorkspaceContent = (
       editing: mode !== "view" && canWrite,
       toggle: () => setSource({ on: !source.on }),
     },
+    phone,
     table: tableCommands,
     format: {
       run: (id) => {
@@ -279,8 +304,72 @@ const FolioWorkspaceContent = (
   const directoryId = actions.directoryId ?? props.directoryId;
   const trail = directoryTrail(directories, directoryId);
 
+  const textFocused = useTextFocused(contentElement);
+  const formatting = phone && textFocused && mode !== "view" && canWrite;
+  const keyboardInset = useKeyboardInset(phone);
+
+  const pathButton = (
+    <FolioPathButton
+      projectSlug={project?.slug ?? ""}
+      directories={
+        trail.length > 0 || !directoryId
+          ? trail
+          : (activeFolio?.metadata?.path ?? [])
+      }
+      title={
+        draft.values.title.trim() || tr("folios.editor.tree.untitled-folio")
+      }
+      shortId={props.folio?.shortId}
+    />
+  );
+  const saveStatus = activeFolio && (
+    <FolioSaveStatus
+      dirty={draft.dirty}
+      saving={actions.saving}
+      lastWrite={activeFolio.metadata?.lastWrite}
+      savedHere={
+        draft.savedAt !== undefined && draft.savedAt > activeFolio.updatedAt
+      }
+      onOpenHistory={openHistory}
+    />
+  );
+  const foliosPath = router.path("projectFolios", {
+    params: { projectSlug: project?.slug ?? "" },
+  });
+  const parent = trail.at(-1);
+
+  const inspector = (
+    <FolioInspector
+      folio={activeFolio}
+      content={draft.values.content}
+      tab={props.inspectorTab}
+      onTabChange={props.onInspectorTabChange}
+      sheet={phone}
+      onCollapse={phone ? () => setSheetOpen(false) : props.onToggleInspector}
+      onReverted={actions.applyReverted}
+      onAttachmentRenamed={(from, to) =>
+        draft.form.input.content.set(
+          rewriteFolioAssetReferences(draft.getLiveValues().content, from, to),
+        )
+      }
+      contentElement={contentElement}
+      scrollToLine={(line) => {
+        // The sheet covers what it is asked to show.
+        setSheetOpen(false);
+        return scrollToLine(line);
+      }}
+      protectedFolio={actions.actionState.isProtected}
+      revisionsAt={draft.revisionsAt}
+    />
+  );
+
   return (
-    <div className="bg-background flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    // The keyboard's height is taken off the bottom, so the format bar and
+    // the line being written both stay above it.
+    <div
+      className="bg-background flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      style={keyboardInset ? { paddingBottom: keyboardInset } : undefined}
+    >
       {/* `relative` is the containing block for the inspector's drawer
           form below — without it the drawer would position itself against
           the viewport instead of the pane row. */}
@@ -291,45 +380,49 @@ const FolioWorkspaceContent = (
             of it: an `absolute` element inside a scrolling box scrolls away
             with the text it is searching. */}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <FolioHeader
-            handlers={actions.handlers}
-            state={actions.actionState}
-            mode={mode}
-            saving={actions.saving}
-            dirty={draft.dirty}
-            treeOpen={props.treeOpen}
-            onToggleTree={props.onToggleTree}
-            inspectorOpen={props.inspectorOpen}
-            onToggleInspector={props.onToggleInspector}
-            actions={
-              activeFolio && (
-                <FolioSaveStatus
-                  dirty={draft.dirty}
-                  saving={actions.saving}
-                  lastWrite={activeFolio.metadata?.lastWrite}
-                  savedHere={
-                    draft.savedAt !== undefined &&
-                    draft.savedAt > activeFolio.updatedAt
+          {phone ? (
+            <FolioPhoneBar
+              leading={
+                <FolioPhoneBack
+                  href={
+                    parent ? `${foliosPath}?dir=${parent.shortId}` : foliosPath
                   }
-                  onOpenHistory={openHistory}
                 />
-              )
-            }
-          >
-            <FolioPathButton
-              projectSlug={project?.slug ?? ""}
-              directories={
-                trail.length > 0 || !directoryId
-                  ? trail
-                  : (activeFolio?.metadata?.path ?? [])
               }
-              title={
-                draft.values.title.trim() ||
-                tr("folios.editor.tree.untitled-folio")
+              actions={
+                <>
+                  <FolioSaveButton
+                    handlers={actions.handlers}
+                    state={actions.actionState}
+                    saving={actions.saving}
+                    dirty={draft.dirty}
+                  />
+                  <FolioMoreMenu
+                    handlers={actions.handlers}
+                    state={actions.actionState}
+                    mode={mode}
+                  />
+                </>
               }
-              shortId={props.folio?.shortId}
-            />
-          </FolioHeader>
+            >
+              {pathButton}
+            </FolioPhoneBar>
+          ) : (
+            <FolioHeader
+              handlers={actions.handlers}
+              state={actions.actionState}
+              mode={mode}
+              saving={actions.saving}
+              dirty={draft.dirty}
+              treeOpen={props.treeOpen}
+              onToggleTree={props.onToggleTree}
+              inspectorOpen={props.inspectorOpen}
+              onToggleInspector={props.onToggleInspector}
+              actions={saveStatus}
+            >
+              {pathButton}
+            </FolioHeader>
+          )}
           {/* A table scrolls inside its own grid (#Q3716), so the pane
               hands it its full height instead of scrolling it. */}
           <div
@@ -359,6 +452,7 @@ const FolioWorkspaceContent = (
                 element={element}
                 rendered={wikiLinks.rendered}
                 imageUpload={!actions.actionState.isProtected}
+                status={phone ? saveStatus : undefined}
                 onEditorViewReady={(view, controls) => {
                   editorViewRef.current = view;
                   editorControlsRef.current = controls;
@@ -371,41 +465,56 @@ const FolioWorkspaceContent = (
           </div>
 
           <FolioFindBar find={find} />
-        </div>
-        {props.inspectorOpen && (
-          // Below 1280px the inspector floats over the document instead of
-          // taking a third column — at that width three columns leave the
-          // text ~460px, too narrow to write in. `bg-background` matches the
-          // document pane it covers; without it the drawer is transparent.
-          <div
-            className={
-              props.inspectorDrawer
-                ? "bg-background absolute top-0 right-0 bottom-0 z-20 flex shadow-lg"
-                : "contents"
-            }
-          >
-            <FolioInspector
-              folio={activeFolio}
-              content={draft.values.content}
-              tab={props.inspectorTab}
-              onTabChange={props.onInspectorTabChange}
-              onCollapse={props.onToggleInspector}
-              onReverted={actions.applyReverted}
-              onAttachmentRenamed={(from, to) =>
-                draft.form.input.content.set(
-                  rewriteFolioAssetReferences(
-                    draft.getLiveValues().content,
-                    from,
-                    to,
-                  ),
-                )
+
+          {formatting ? (
+            <FolioPhoneFormatBar
+              onFormat={(id) => void actions.handlers[id]()}
+              onLink={() =>
+                editorControlsRef.current?.insertAndComplete("[[#F")
               }
-              contentElement={contentElement}
-              scrollToLine={scrollToLine}
-              protectedFolio={actions.actionState.isProtected}
-              revisionsAt={draft.revisionsAt}
+              onFile={
+                props.folio && !actions.actionState.isProtected
+                  ? async (file) => editorControlsRef.current?.addFile(file)
+                  : undefined
+              }
+              onDone={() => editorViewRef.current?.contentDOM.blur()}
             />
-          </div>
+          ) : (
+            phone && (
+              <FolioPhoneTabs type={props.folio?.type} onOpen={openSheet} />
+            )
+          )}
+        </div>
+        {phone ? (
+          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+            <SheetContent
+              side="bottom"
+              showCloseButton={false}
+              className="gap-0 overflow-hidden rounded-t-2xl data-[side=bottom]:h-[64svh]"
+            >
+              <SheetTitle className="sr-only">
+                {tr("folios.editor.action.toggle-inspector")}
+              </SheetTitle>
+              {inspector}
+            </SheetContent>
+          </Sheet>
+        ) : (
+          props.inspectorOpen && (
+            // Below 1280px the inspector floats over the document instead of
+            // taking a third column: at that width three columns leave the
+            // text ~460px, too narrow to write in. `bg-background` matches
+            // the document pane it covers; without it the drawer is
+            // transparent.
+            <div
+              className={
+                props.inspectorDrawer
+                  ? "bg-background absolute top-0 right-0 bottom-0 z-20 flex shadow-lg"
+                  : "contents"
+              }
+            >
+              {inspector}
+            </div>
+          )
         )}
       </div>
     </div>

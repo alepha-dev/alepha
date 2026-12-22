@@ -10,7 +10,14 @@ import {
 } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { lazy, type ReactElement, Suspense, useCallback, useMemo } from "react";
+import {
+  lazy,
+  type ReactElement,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useMemo,
+} from "react";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 import { isRowsFolio } from "../../../../../../api/schemas/folioTypeSchema.ts";
@@ -90,6 +97,11 @@ export interface FolioDocumentProps {
    */
   imageUpload?: boolean;
   /**
+   * What stands under the title: on a phone, whose bar has no room for it,
+   * who changed the folio last.
+   */
+  status?: ReactNode;
+  /**
    * Receives the live CodeMirror view so the workspace can dispatch
    * formatting commands into it. `null` on unmount.
    */
@@ -147,6 +159,20 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
     },
     [folios, project],
   );
+  const title = (
+    <>
+      <FolioTitle
+        value={values.title}
+        onChange={
+          readOnly || props.actions.locked
+            ? undefined
+            : (next) => props.draft.form.input.title.set(next)
+        }
+      />
+      {props.status && <div className="-mt-4 mb-4 -ml-2">{props.status}</div>}
+    </>
+  );
+
   // The hover card resolves a attachment preview from a precomputed list rather
   // than a fetch, so it needs the same rows the resolver got.
   const hoverAttachments = useMemo(
@@ -198,6 +224,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
             calendar={props.folio.type === "calendar"}
             readOnly={props.actions.actionState.readOnly === true}
             onCommands={props.onTableCommands}
+            title={title}
           />
         </Suspense>
       ) : props.folio?.type === "file" ? (
@@ -207,15 +234,8 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
           </div>
         )
       ) : (
-        <div className="mx-auto w-full max-w-[812px] px-8 py-10">
-          <FolioTitle
-            value={values.title}
-            onChange={
-              readOnly || props.actions.locked
-                ? undefined
-                : (title) => props.draft.form.input.title.set(title)
-            }
-          />
+        <div className="mx-auto w-full max-w-[812px] px-5 py-6 md:px-8 md:py-10">
+          {title}
           {props.actions.locked ? (
             <FolioLockedPanel
               onUnlock={props.actions.unlock}
@@ -242,6 +262,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
                 onChange={(v) => props.draft.form.input.content.set(v)}
                 placeholder={tr("folios.content-placeholder")}
                 imageUpload={props.imageUpload}
+                uploadAnyFile
                 // CONTROLLED: ⌘E owns the mode here, so the editor must not
                 // render its own toggle or hold its own state.
                 mode={props.mode}

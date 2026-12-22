@@ -1,5 +1,8 @@
+import { startCompletion } from "@codemirror/autocomplete";
 import { openSearchPanel } from "@codemirror/search";
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
+
+import { scrollToLine } from "./scrollToLine.ts";
 
 /**
  * What a page does to a mounted editor beyond formatting. Handed over with
@@ -15,21 +18,34 @@ export interface MarkdownEditorControls {
    * find only sees the lines drawn.
    */
   search: () => void;
+  /**
+   * Uploads a file and inserts what stands for it at the cursor, as a drop
+   * would. Does nothing without an upload handler.
+   */
+  addFile: (file: File) => Promise<void>;
+  /**
+   * Types a text at the cursor and opens the completions on it, for a button
+   * that starts a reference the author has yet to pick.
+   */
+  insertAndComplete: (text: string) => void;
 }
 
 export const createEditorControls = (
   view: EditorView,
+  addFile: MarkdownEditorControls["addFile"],
 ): MarkdownEditorControls => ({
-  scrollToLine: (line) => {
-    const { doc } = view.state;
-    view.dispatch({
-      effects: EditorView.scrollIntoView(
-        doc.line(Math.max(1, Math.min(line, doc.lines))).from,
-        { y: "start", yMargin: 24 },
-      ),
-    });
-  },
+  scrollToLine: (line) => scrollToLine(view, line),
   search: () => {
     openSearchPanel(view);
+  },
+  addFile,
+  insertAndComplete: (text) => {
+    view.dispatch({
+      ...view.state.replaceSelection(text),
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+    view.focus();
+    startCompletion(view);
   },
 });

@@ -97,7 +97,9 @@ const FolioMoreMenu = (props: FolioMoreMenuProps): ReactElement => {
       );
     }
     const reason = folioActionDisabledReason(entry.id, state);
-    const glyph = folioShortcutGlyph(entry, props.mode);
+    const glyph = state.phone
+      ? undefined
+      : folioShortcutGlyph(entry, props.mode);
     return (
       <DropdownMenuItem
         key={entry.id}

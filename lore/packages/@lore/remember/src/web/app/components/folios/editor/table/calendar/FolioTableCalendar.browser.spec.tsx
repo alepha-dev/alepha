@@ -119,6 +119,17 @@ describe("FolioTableCalendar", () => {
     expect(calls.move).toEqual([[1, "2026-11-24"]]);
   });
 
+  it("adds a row from the agenda, which has no empty day to click", async () => {
+    const calls = await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
+    expect(calls.add).toEqual(["2026-11-15"]);
+  });
+
+  it("offers no row to a reader", async () => {
+    await mount({ readOnly: true });
+    expect(screen.queryByRole("button", { name: "Add row" })).toBeNull();
+  });
+
   it("opens the day's list from +N more, and navigates months", async () => {
     const calls = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));

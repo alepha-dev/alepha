@@ -1547,3 +1547,16 @@ body::before {
   border-inline-start: 1px solid
     color-mix(in oklch, var(--border) 65%, transparent);
 }
+
+/*
+ * Folios on a phone has one bar of its own (#Q5966), with the way back in it:
+ * the app's top bar steps aside, and the status bar with it where the folio's
+ * own bottom bar is drawn.
+ */
+@media (max-width: 767px) {
+  body:has([data-slot="folio-phone-bar"]) [data-slot="app-shell-topbar"],
+  body:has([data-slot="folio-phone-tabs"]) .lore-project-status-bar,
+  body:has([data-slot="folio-phone-format"]) .lore-project-status-bar {
+    display: none;
+  }
+}

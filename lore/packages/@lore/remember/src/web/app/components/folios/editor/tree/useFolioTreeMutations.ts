@@ -235,27 +235,30 @@ export const useFolioTreeMutations = (input: UseFolioTreeMutationsInput) => {
     await uploadFilesAction.run(files, directoryId);
   };
 
-  const createDirectoryAction = useAction<[string | undefined], void>(
+  const createDirectoryAction = useAction<[string | undefined, string?], void>(
     {
-      handler: async (_ctx, parentId?: string) => {
+      handler: async (_ctx, parentId?: string, name?: string) => {
         const created = await directoryApi.createDirectory({
           params: { projectId },
           body: {
-            name: tr("folios.editor.tree.untitled-directory"),
+            name: name ?? tr("folios.editor.tree.untitled-directory"),
             parentId,
           },
         });
         setDirectories([...directories, created]);
         expandOne(parentId);
-        beginRename(created.id);
+        if (name === undefined) beginRename(created.id);
       },
       invalidates: [["folioTree", projectId]],
     },
     [directories, setDirectories, directoryApi, projectId, tr],
   );
 
-  const createDirectory = async (parentId?: string): Promise<void> => {
-    await createDirectoryAction.run(parentId);
+  const createDirectory = async (
+    parentId?: string,
+    name?: string,
+  ): Promise<void> => {
+    await createDirectoryAction.run(parentId, name);
   };
 
   const deleteFolioAction = useAction<[string], void>(

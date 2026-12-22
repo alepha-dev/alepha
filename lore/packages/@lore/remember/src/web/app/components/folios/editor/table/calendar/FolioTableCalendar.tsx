@@ -332,6 +332,25 @@ const FolioTableCalendar = (props: FolioTableCalendarProps): ReactElement => {
               {(byDay.get(day) ?? []).map((row) => entry(row, false))}
             </section>
           ))}
+        {/* The agenda has no empty day to click: a row starts on the day in
+            focus, and its own sheet moves it. */}
+        {!props.readOnly && (
+          <Button
+            variant="outlined"
+            className="self-start"
+            disabled={props.writing}
+            onClick={() =>
+              props.onAddOnDay(
+                focusDay.startsWith(props.month)
+                  ? focusDay
+                  : `${props.month}-01`,
+              )
+            }
+          >
+            <Plus className="size-4" />
+            {tr("folios.table.row.add")}
+          </Button>
+        )}
       </div>
 
       {undated.length > 0 && (

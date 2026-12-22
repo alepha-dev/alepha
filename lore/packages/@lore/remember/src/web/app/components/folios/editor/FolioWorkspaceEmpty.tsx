@@ -1,3 +1,4 @@
+import { useIsMobile } from "@alepha/ui";
 import { currentProjectAtom } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import { useClient, useStore } from "alepha/react";
@@ -24,6 +25,9 @@ import {
 } from "./header/folioMenuModel.ts";
 import { useFolioShortcuts } from "./header/useFolioShortcuts.ts";
 import FolioHome from "./home/FolioHome.tsx";
+import FolioPhoneBrowse from "./phone/FolioPhoneBrowse.tsx";
+import FolioPhoneDirectory from "./phone/FolioPhoneDirectory.tsx";
+import FolioPhoneGraph from "./phone/FolioPhoneGraph.tsx";
 import type { FolioActionHandlers } from "./useFolioActions.ts";
 
 /**
@@ -67,6 +71,7 @@ const FolioWorkspaceEmpty = (): ReactElement => {
     );
   }
   const [project] = useStore(currentProjectAtom);
+  const phone = useIsMobile();
   const folioApi = useClient<FolioController>();
   const router = useRouter();
   const [directories] = useStore(projectDirectoriesAtom);
@@ -142,6 +147,29 @@ const FolioWorkspaceEmpty = (): ReactElement => {
     </FolioHeader>
   );
 
+  const writable = folioApi.create.can() ? treeActions : undefined;
+  if (phone && project) {
+    return (
+      <div className="bg-background flex min-w-0 flex-1 flex-col">
+        {directoryShortId !== undefined ? (
+          <FolioPhoneDirectory
+            projectSlug={project.slug}
+            directoryShortId={directoryShortId}
+            actions={writable}
+          />
+        ) : router.query.view === "graph" ? (
+          <FolioPhoneGraph projectSlug={project.slug} />
+        ) : (
+          <FolioPhoneBrowse
+            projectId={project.id}
+            projectSlug={project.slug}
+            actions={writable}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="bg-background flex min-w-0 flex-1 flex-col">
       {recentlyDeletedOpen && (
@@ -162,7 +190,7 @@ const FolioWorkspaceEmpty = (): ReactElement => {
             state={state}
             treeOpen={panes.treeOpen}
             onToggleTree={panes.toggleTree}
-            actions={folioApi.create.can() ? treeActions : undefined}
+            actions={writable}
           />
         )
       ) : (
@@ -172,8 +200,8 @@ const FolioWorkspaceEmpty = (): ReactElement => {
           header={header}
           onCreateFolio={folioApi.create.can() ? openCreatePage : undefined}
           onCreateDirectory={
-            folioApi.create.can() && treeActions
-              ? (directoryId) => treeActions.createDirectory(directoryId)
+            writable
+              ? (directoryId) => writable.createDirectory(directoryId)
               : undefined
           }
         />

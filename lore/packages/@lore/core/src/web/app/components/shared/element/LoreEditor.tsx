@@ -69,6 +69,11 @@ export interface LoreEditorProps {
    */
   imageUpload?: boolean;
   /**
+   * Takes a pasted or dropped file of any kind, not only images: for a
+   * surface whose upload keeps it as a folio of its own.
+   */
+  uploadAnyFile?: boolean;
+  /**
    * Renders without the input frame — the folio body's full-bleed look.
    */
   bare?: boolean;
@@ -215,6 +220,7 @@ const LoreEditor = (props: LoreEditorProps) => {
         // comment.
         mentionSuggestions={props.mentionSuggestions}
         imageUploadHandler={imageUploadHandler}
+        uploadAnyFile={props.uploadAnyFile}
         // EXPLORATION (2026-08-28): off everywhere.
         //
         // `variant === "document"` used to turn the gutter on for folio

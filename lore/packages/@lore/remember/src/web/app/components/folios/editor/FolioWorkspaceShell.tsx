@@ -1,4 +1,4 @@
-import { PaneResizer } from "@alepha/ui";
+import { PaneResizer, useIsMobile } from "@alepha/ui";
 import { currentProjectAtom, preloadMarkdownEditor } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useRouter, useRouterState } from "alepha/react/router";
@@ -73,6 +73,7 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   const [project] = useStore(currentProjectAtom);
   const router = useRouter();
   const panes = useFolioPanes();
+  const phone = useIsMobile();
   const [inspectorTab, setInspectorTab] =
     useState<FolioInspectorTab>("outline");
   // Published by `FolioTree` once its model exists. `undefined` for the one
@@ -108,12 +109,15 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   // shared `PaneResizer` sits on its edge and draws its border), or an
   // overlay drawer floating over the document on a viewport too narrow for a
   // third column. The tree stays MOUNTED through all three.
-  const treeClassName = !panes.treeOpen
-    ? "hidden"
-    : panes.treeDrawer
-      ? "bg-background absolute top-0 bottom-0 left-0 z-20 flex shadow-lg"
-      : // `relative`, for the resize handle positioned on its edge.
-        "relative flex min-h-0 flex-none";
+  // On a phone it is never drawn: the browse screens take its place, and
+  // create through the actions it publishes (#Q5966).
+  const treeClassName =
+    phone || !panes.treeOpen
+      ? "hidden"
+      : panes.treeDrawer
+        ? "bg-background absolute top-0 bottom-0 left-0 z-20 flex shadow-lg"
+        : // `relative`, for the resize handle positioned on its edge.
+          "relative flex min-h-0 flex-none";
 
   return (
     <FolioWorkspaceShellContext value={shell}>

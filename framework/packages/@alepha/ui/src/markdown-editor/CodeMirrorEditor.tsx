@@ -68,6 +68,11 @@ export interface CodeMirrorEditorProps {
    */
   imageUploadHandler?: (file: File) => Promise<ImageUploadResult>;
   /**
+   * Hands every pasted or dropped file to `imageUploadHandler`, not only
+   * images.
+   */
+  uploadAnyFile?: boolean;
+  /**
    * Called with the live `EditorView` on mount and `null` on unmount.
    */
   onViewReady?: (
@@ -92,6 +97,8 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
   onViewReadyRef.current = props.onViewReady;
   const imageUploadRef = useRef(props.imageUploadHandler);
   imageUploadRef.current = props.imageUploadHandler;
+  const uploadAnyRef = useRef(props.uploadAnyFile);
+  uploadAnyRef.current = props.uploadAnyFile;
   const toaster = useToast();
   const failedRef = useRef<(error: unknown) => void>(() => {});
   failedRef.current = (error) => {
@@ -113,7 +120,32 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
     const host = hostRef.current;
     if (!host) return;
 
-    const view = new EditorView({
+    const addFile = async (file: File): Promise<void> => {
+      const upload = imageUploadRef.current;
+      if (!upload) return;
+      try {
+        insertAtCursor(view, uploadMarkdown(file.name, await upload(file)));
+      } catch (error) {
+        failedRef.current(error);
+      }
+    };
+    // Whether the event carried a file to upload, and is then handled here.
+    const upload = (event: Event, dropped: Array<File | null>): boolean => {
+      if (!imageUploadRef.current) return false;
+      const files = dropped.filter(
+        (file): file is File =>
+          !!file &&
+          (uploadAnyRef.current === true || file.type.startsWith("image/")),
+      );
+      if (files.length === 0) return false;
+      event.preventDefault();
+      void (async () => {
+        for (const file of files) await addFile(file);
+      })();
+      return true;
+    };
+
+    const view: EditorView = new EditorView({
       parent: host,
       state: EditorState.create({
         doc: props.value,
@@ -143,47 +175,15 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
             onChangeRef.current(update.state.doc.toString());
           }),
           EditorView.domEventHandlers({
-            paste: (event, editorView) => {
-              const upload = imageUploadRef.current;
-              if (!upload) return false;
-              const file = Array.from(event.clipboardData?.items ?? [])
-                .find(
-                  (item) =>
-                    item.kind === "file" && item.type.startsWith("image/"),
-                )
-                ?.getAsFile();
-              if (!file) return false;
-              event.preventDefault();
-              void upload(file).then(
-                (reference) => {
-                  insertAtCursor(
-                    editorView,
-                    uploadMarkdown(file.name, reference),
-                  );
-                },
-                (error) => failedRef.current(error),
-              );
-              return true;
-            },
-            drop: (event, editorView) => {
-              const upload = imageUploadRef.current;
-              if (!upload) return false;
-              const file = Array.from(event.dataTransfer?.files ?? []).find(
-                (candidate) => candidate.type.startsWith("image/"),
-              );
-              if (!file) return false;
-              event.preventDefault();
-              void upload(file).then(
-                (reference) => {
-                  insertAtCursor(
-                    editorView,
-                    uploadMarkdown(file.name, reference),
-                  );
-                },
-                (error) => failedRef.current(error),
-              );
-              return true;
-            },
+            paste: (event) =>
+              upload(
+                event,
+                Array.from(event.clipboardData?.items ?? [])
+                  .filter((item) => item.kind === "file")
+                  .map((item) => item.getAsFile()),
+              ),
+            drop: (event) =>
+              upload(event, Array.from(event.dataTransfer?.files ?? [])),
           }),
         ],
       }),
@@ -191,7 +191,7 @@ export const CodeMirrorEditor = (props: CodeMirrorEditorProps) => {
 
     viewRef.current = view;
     setView(view);
-    onViewReadyRef.current?.(view, createEditorControls(view));
+    onViewReadyRef.current?.(view, createEditorControls(view, addFile));
 
     return () => {
       onViewReadyRef.current?.(null);

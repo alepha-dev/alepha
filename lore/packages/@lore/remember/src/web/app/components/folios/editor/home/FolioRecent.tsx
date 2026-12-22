@@ -1,16 +1,12 @@
 import { cn, TimeAgo } from "@alepha/ui";
-import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactElement } from "react";
 
-import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
-import { userFoliosAtom } from "../../../../atoms/userFoliosAtom.ts";
 import FolioIcon from "../../FolioIcon.tsx";
 import { folioIconKind } from "../../folioIconKind.ts";
-import { useCoalescedRead } from "../../useCoalescedRead.ts";
-import { useFolioChanged } from "../../useFolioChanged.ts";
 import { useFolioWriter } from "../../useFolioWriter.ts";
 import FolioHomeRow from "./FolioHomeRow.tsx";
+import { useFolioRecent } from "./useFolioRecent.ts";
 
 export interface FolioRecentProps {
   projectId: number;
@@ -22,23 +18,8 @@ export interface FolioRecentProps {
  */
 const FolioRecent = (props: FolioRecentProps): ReactElement => {
   const { tr } = useI18n();
-  const api = useClient<FolioController>();
   const writer = useFolioWriter();
-  const [folios] = useStore(userFoliosAtom);
-
-  const { data, refetch } = useQuery(
-    {
-      key: ["folio-recent", props.projectId],
-      handler: () =>
-        api.listRecentFolios({
-          params: { projectId: props.projectId },
-          query: {},
-        }),
-    },
-    [api, props.projectId],
-  );
-  const readAgain = useCoalescedRead(() => void refetch());
-  useFolioChanged(props.projectId, readAgain);
+  const recent = useFolioRecent(props.projectId);
 
   return (
     <section data-testid="folio-recent" className="min-w-0">
@@ -46,12 +27,10 @@ const FolioRecent = (props: FolioRecentProps): ReactElement => {
         {tr("folios.home.recent")}
       </h2>
       <ul>
-        {data?.map(({ folioId, write }) => {
-          const folio = folios.find((f) => f.id === folioId);
-          if (!folio) return null;
+        {recent.map(({ folio, write }) => {
           return (
             <FolioHomeRow
-              key={folioId}
+              key={folio.id}
               projectSlug={props.projectSlug}
               folio={folio}
               icon={<FolioIcon kind={folioIconKind(folio)} />}

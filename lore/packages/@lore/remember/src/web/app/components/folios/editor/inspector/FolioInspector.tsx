@@ -1,11 +1,12 @@
-import { Button, PaneTabs, PaneTabsPanel } from "@alepha/ui";
+import { Button, cn, PaneTabs, PaneTabsPanel } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { PanelRightClose } from "lucide-react";
+import { ChevronDown, PanelRightClose } from "lucide-react";
 import type { ReactElement } from "react";
 
 import type { FolioResource as Folio } from "../../../../../../api/schemas/folioResourceSchema.ts";
 import FolioHistoryTab from "./FolioHistoryTab.tsx";
 import FolioInfoTab from "./FolioInfoTab.tsx";
+import { folioInspectorTabs } from "./folioInspectorTabs.ts";
 import FolioLinksTab from "./FolioLinksTab.tsx";
 import FolioOutlineTab from "./FolioOutlineTab.tsx";
 import FolioPinnedBudget from "./FolioPinnedBudget.tsx";
@@ -70,17 +71,11 @@ export interface FolioInspectorProps {
    * then neither renamed nor deleted: the text naming them is ciphertext.
    */
   protectedFolio?: boolean;
+  /**
+   * Drawn in the phone's bottom sheet, whose width it takes.
+   */
+  sheet?: boolean;
 }
-
-// Labels only, no icons: the design's tab row is three words and nothing
-// else. Icons at this size read as noise next to a 320px pane whose whole
-// job is dense text.
-const TABS: { id: FolioInspectorTab; labelKey: string }[] = [
-  { id: "outline", labelKey: "folios.editor.inspector.outline" },
-  { id: "info", labelKey: "folios.editor.inspector.info" },
-  { id: "history", labelKey: "folios.editor.inspector.history" },
-  { id: "links", labelKey: "folios.editor.inspector.links" },
-];
 
 /**
  * The right-hand inspector: a 320px pane with three tabs (Outline for a
@@ -95,23 +90,17 @@ const TABS: { id: FolioInspectorTab; labelKey: string }[] = [
  */
 const FolioInspector = (props: FolioInspectorProps): ReactElement => {
   const { tr } = useI18n();
-  // The first tab says what the folio is made of: a text's headings, a
-  // file's facts. A table has neither (#E144) and opens on History.
-  const type = props.folio?.type ?? "text";
-  const first: FolioInspectorTab | undefined =
-    type === "text" ? "outline" : type === "file" ? "info" : undefined;
-  const tabs = TABS.filter(
-    (t) => t.id === first || t.id === "history" || t.id === "links",
-  );
-  const tab: FolioInspectorTab =
-    props.tab === "outline" || props.tab === "info"
-      ? (first ?? "history")
-      : props.tab;
+  const tabs = folioInspectorTabs(props.folio?.type);
+  // The tab is kept from one folio to the next, whose first one may differ.
+  const tab = tabs.some((t) => t.id === props.tab) ? props.tab : tabs[0].id;
 
   return (
     <div
       data-slot="folio-inspector"
-      className="border-border flex h-full min-h-0 w-[320px] flex-none flex-col overflow-hidden border-l"
+      className={cn(
+        "flex h-full min-h-0 flex-none flex-col overflow-hidden",
+        props.sheet ? "w-full" : "border-border w-[320px] border-l",
+      )}
     >
       <PaneTabs
         aria-label={tr("folios.editor.action.toggle-inspector")}
@@ -127,7 +116,11 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
             aria-label={tr("folios.editor.inspector.collapse")}
             title={tr("folios.editor.inspector.collapse")}
           >
-            <PanelRightClose className="size-3.5" />
+            {props.sheet ? (
+              <ChevronDown className="size-4" />
+            ) : (
+              <PanelRightClose className="size-3.5" />
+            )}
           </Button>
         }
       />
@@ -157,7 +150,7 @@ const FolioInspector = (props: FolioInspectorProps): ReactElement => {
             scrollToLine={props.scrollToLine}
           />
         </div>
-        {props.folio && first === "info" && (
+        {props.folio?.type === "file" && (
           <div className={tab === "info" ? undefined : "hidden"}>
             <FolioInfoTab folio={props.folio} />
           </div>

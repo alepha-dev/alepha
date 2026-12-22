@@ -42,6 +42,11 @@ export interface MarkdownEditorInnerProps {
    */
   imageUploadHandler?: (file: File) => Promise<ImageUploadResult>;
   /**
+   * Hands every pasted or dropped file to `imageUploadHandler`, not only
+   * images.
+   */
+  uploadAnyFile?: boolean;
+  /**
    * CodeMirror completion sources plugged into autocompletion when non-empty.
    */
   completionSources?: CompletionSource[];
@@ -118,6 +123,7 @@ const MarkdownEditorInner = (props: MarkdownEditorInnerProps) => {
           minHeight={props.minHeight}
           lineNumbers={props.lineNumbers}
           imageUploadHandler={props.imageUploadHandler}
+          uploadAnyFile={props.uploadAnyFile}
           completionSources={props.completionSources}
           extensions={props.extensions}
           live={

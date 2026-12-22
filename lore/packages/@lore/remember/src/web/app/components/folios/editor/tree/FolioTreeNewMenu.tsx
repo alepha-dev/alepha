@@ -18,12 +18,18 @@ import {
 } from "lucide-react";
 import type { ReactElement } from "react";
 
-import type { FolioTreeCommands } from "./useFolioTreeModel.ts";
-
 export interface FolioTreeNewMenuProps {
-  commands: FolioTreeCommands;
+  commands: {
+    createFolio: () => unknown;
+    createTable: () => unknown;
+    createCalendar: () => unknown;
+    createDirectory: () => unknown;
+  };
   onUpload: () => void;
-  onImportCsv: () => void;
+  /**
+   * Absent on a phone, where the import's column table has no room.
+   */
+  onImportCsv?: () => void;
 }
 
 /**
@@ -66,10 +72,12 @@ const FolioTreeNewMenu = (props: FolioTreeNewMenuProps): ReactElement => {
           <Upload className="size-4" />
           {tr("folios.editor.tree.upload")}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={props.onImportCsv}>
-          <FileUp className="size-4" />
-          {tr("folios.editor.tree.import-csv")}
-        </DropdownMenuItem>
+        {props.onImportCsv && (
+          <DropdownMenuItem onClick={props.onImportCsv}>
+            <FileUp className="size-4" />
+            {tr("folios.editor.tree.import-csv")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void commands.createDirectory()}>
           <FolderPlus className="size-4" />

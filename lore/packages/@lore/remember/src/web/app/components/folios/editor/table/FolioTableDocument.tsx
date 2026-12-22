@@ -1,6 +1,7 @@
 import {
   Button,
   useDialog,
+  useIsMobile,
   useToast,
   cn,
   textLinkUnderlineClassName,
@@ -24,12 +25,14 @@ import { Plus } from "lucide-react";
 import {
   lazy,
   type ReactElement,
+  type ReactNode,
   Suspense,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type { FolioCellValue } from "../../../../../../api/schemas/folioCellValueSchema.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
@@ -49,6 +52,7 @@ const FolioTableCalendar = lazy(
  */
 const FolioCsvImportDialog = lazy(() => import("./FolioCsvImportDialog.tsx"));
 import FolioTableGrid from "./FolioTableGrid.tsx";
+import FolioTableList from "./FolioTableList.tsx";
 import { folioVisibleRows } from "./folioTableModel.ts";
 import { useFolioTable } from "./useFolioTable.ts";
 
@@ -67,6 +71,10 @@ export interface FolioTableDocumentProps {
    * its date column instead of a grid. A table is always its grid.
    */
   calendar?: boolean;
+  /**
+   * The folio's title, above the rows on a phone.
+   */
+  title?: ReactNode;
   /**
    * Receives the commands the menu's Insert ▸ Row, Insert ▸ Column and
    * Edit ▸ Find in folio run, `null` on unmount.
@@ -105,6 +113,9 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   // lookups the Markdown editor makes, so both offer the same items.
   const links = useElementLinks(element, "", "title", true);
   const [importing, setImporting] = useState(false);
+  // A phone shows the find bar once it is asked for (#Q5966).
+  const phone = useIsMobile();
+  const [finding, setFinding] = useState(false);
   const [openRowNumber, setOpenRowNumber] = useState<number | undefined>(
     undefined,
   );
@@ -152,15 +163,23 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     }
   };
 
-  const addRow = async (after?: number) => {
-    await table.addRows([{ cells: {}, ...(after ? { after } : {}) }]);
+  const addRow = async (
+    after?: number,
+    cells: Record<string, unknown> = {},
+  ) => {
+    const added = await table.addRows([{ cells, ...(after ? { after } : {}) }]);
+    // Its cells are in the row's sheet on a phone, not in a grid.
+    if (phone) setOpenRowNumber(added[0]?.number);
   };
 
   const commands: FolioTableCommands = {
     insertRow: () => void addRow(),
     insertColumn: () => void addColumn(),
-    find: () =>
-      findRef.current?.querySelector<HTMLInputElement>("input")?.focus(),
+    find: () => {
+      // Shown first: a hidden field takes no focus.
+      flushSync(() => setFinding(true));
+      findRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    },
     importRows: () => setImporting(true),
   };
   const commandsRef = useRef(commands);
@@ -242,6 +261,14 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     ? tr("folios.calendar.find")
     : tr("folios.table.find");
 
+  const renderReference = (code: string) => (
+    <LoreViewer
+      element={element}
+      content={`[[${code}]]`}
+      className="truncate [&_p]:m-0"
+    />
+  );
+
   const emptyHint = (
     <p className="text-muted-foreground px-3 py-4 text-sm">
       {props.readOnly
@@ -267,7 +294,10 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     >
       <div
         data-slot="folio-table-bar"
-        className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3"
+        className={cn(
+          "border-border flex h-11 shrink-0 items-center gap-2 border-b px-3",
+          phone && !finding && !view.find && "hidden",
+        )}
       >
         <div ref={findRef} className="w-56 max-w-full">
           <Control
@@ -286,7 +316,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
         </span>
         <div className="flex-1" />
         {/* A calendar adds an entry on its day, never a row with no date. */}
-        {!props.readOnly && !showCalendar && (
+        {!props.readOnly && !showCalendar && !phone && (
           <>
             <Button
               variant="outlined"
@@ -324,9 +354,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
                 onMonth={(next) => setView({ ...view, month: next } as never)}
                 onOpenRow={(row) => setOpenRowNumber(row.number)}
                 onAddOnDay={(day) =>
-                  void table.addRows([
-                    { cells: { [table.view.dateColumnId!]: day } },
-                  ])
+                  void addRow(undefined, { [table.view.dateColumnId!]: day })
                 }
                 onMoveToDay={(row, day) => {
                   const before = row.cells[table.view.dateColumnId!];
@@ -342,6 +370,24 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
           <p className="text-muted-foreground px-3 py-4 text-sm">
             {tr("folios.table.no-columns")}
           </p>
+        ) : phone ? (
+          <WikiLinkHoverProvider
+            projectId={project?.id ?? 0}
+            projectSlug={project?.slug ?? ""}
+            attachments={[]}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            <div className="px-4 pt-6">{props.title}</div>
+            {table.rows.length === 0 && emptyHint}
+            <FolioTableList
+              columns={table.columns}
+              rows={rows}
+              writing={table.writing}
+              onOpenRow={(row) => setOpenRowNumber(row.number)}
+              onAddRow={props.readOnly ? undefined : () => void addRow()}
+              renderReference={renderReference}
+            />
+          </WikiLinkHoverProvider>
         ) : (
           // The hover card a reference cell's link opens, as in a text folio.
           <WikiLinkHoverProvider
@@ -399,13 +445,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
               onDeleteRows={(chosen) => void deleteRows(chosen)}
               onMoveRow={(row, to) => void table.moveRow(row.number, to)}
               referenceSuggestions={links.suggestions}
-              renderReference={(code) => (
-                <LoreViewer
-                  element={element}
-                  content={`[[${code}]]`}
-                  className="truncate [&_p]:m-0"
-                />
-              )}
+              renderReference={renderReference}
             />
           </WikiLinkHoverProvider>
         )}
@@ -420,6 +460,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
         onWriteCell={(row, columnId, text) =>
           void writeCell(row, columnId, text)
         }
+        onDelete={phone ? (row) => void deleteRows([row]) : undefined}
       />
 
       {importing && (

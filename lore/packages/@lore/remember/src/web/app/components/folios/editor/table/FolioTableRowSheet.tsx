@@ -1,11 +1,14 @@
 import {
+  Button,
   Checkbox,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
+  useIsMobile,
 } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
+import { Trash2 } from "lucide-react";
 import type { ReactElement } from "react";
 
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
@@ -26,6 +29,10 @@ export interface FolioTableRowSheetProps {
   readOnly: boolean;
   onClose: () => void;
   onWriteCell: (row: FolioRowResource, columnId: string, text: string) => void;
+  /**
+   * Where the sheet is the only place a row is edited from: a phone.
+   */
+  onDelete?: (row: FolioRowResource) => void;
 }
 
 /**
@@ -35,7 +42,8 @@ export interface FolioTableRowSheetProps {
  */
 const FolioTableRowSheet = (props: FolioTableRowSheetProps): ReactElement => {
   const { tr } = useI18n();
-  const row = props.row;
+  const phone = useIsMobile();
+  const { onDelete, row } = props;
 
   return (
     <Sheet
@@ -44,7 +52,14 @@ const FolioTableRowSheet = (props: FolioTableRowSheetProps): ReactElement => {
         if (!open) props.onClose();
       }}
     >
-      <SheetContent side="right" className="w-[min(92vw,28rem)]">
+      <SheetContent
+        side={phone ? "bottom" : "right"}
+        className={
+          phone
+            ? "rounded-t-2xl data-[side=bottom]:max-h-[85svh]"
+            : "w-[min(92vw,28rem)]"
+        }
+      >
         <SheetHeader>
           <SheetTitle>
             {row
@@ -103,6 +118,17 @@ const FolioTableRowSheet = (props: FolioTableRowSheetProps): ReactElement => {
                 </div>
               );
             })}
+            {onDelete && !props.readOnly && (
+              <Button
+                type="button"
+                variant="outlined"
+                className="text-danger-text self-start"
+                onClick={() => onDelete(row)}
+              >
+                <Trash2 className="size-4" />
+                {tr("folios.table.row.delete")}
+              </Button>
+            )}
           </div>
         )}
       </SheetContent>

@@ -42,7 +42,7 @@ export interface FolioTreeVerbs {
   createCalendar: (parentId?: string) => Promise<void>;
   importTextFiles: (files: File[], parentId?: string) => Promise<void>;
   uploadFiles: (files: File[], parentId?: string) => Promise<void>;
-  createDirectory: (parentId?: string) => Promise<void>;
+  createDirectory: (parentId?: string, name?: string) => Promise<void>;
   remove: (node: FolioTreeNode) => Promise<void>;
   duplicate: (node: FolioTreeNode) => Promise<void>;
   togglePin: (node: FolioTreeNode) => Promise<void>;
@@ -420,7 +420,8 @@ export const useFolioTreeModel = (
         implRef.current.importTextFiles(files, parentId),
       uploadFiles: (files, parentId) =>
         implRef.current.uploadFiles(files, parentId),
-      createDirectory: (parentId) => implRef.current.createDirectory(parentId),
+      createDirectory: (parentId, name) =>
+        implRef.current.createDirectory(parentId, name),
       remove: (node) => implRef.current.remove(node),
       duplicate: (node) => implRef.current.duplicate(node),
       togglePin: (node) => implRef.current.togglePin(node),

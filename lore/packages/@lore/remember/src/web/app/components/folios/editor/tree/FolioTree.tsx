@@ -83,7 +83,10 @@ export interface FolioTreeActions {
   createFolio: (parentId?: string, title?: string) => void;
   createTable: (parentId?: string) => void;
   createCalendar: (parentId?: string) => void;
-  createDirectory: (parentId?: string) => void;
+  /**
+   * Named already with `name`: the tree does not ask for one.
+   */
+  createDirectory: (parentId?: string, name?: string) => void;
   /**
    * Opens the file picker and files what is chosen, as a drop there would.
    */
@@ -189,7 +192,8 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
         void commands.createFolio(parentId, title),
       createTable: (parentId) => void commands.createTable(parentId),
       createCalendar: (parentId) => void commands.createCalendar(parentId),
-      createDirectory: (parentId) => void commands.createDirectory(parentId),
+      createDirectory: (parentId, name) =>
+        void commands.createDirectory(parentId, name),
       upload: (parentId) => filesRef.current.upload(parentId),
       addFiles: (files, parentId) => filesRef.current.addFiles(files, parentId),
     });

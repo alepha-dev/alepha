@@ -613,6 +613,11 @@ export interface FolioActionState {
    * The folio is a file (#Q5962): see {@link NOT_FOR_FILE}.
    */
   isFile?: boolean;
+  /**
+   * Shown on a phone, which has no pane to hide and no keyboard to name a
+   * shortcut for.
+   */
+  phone?: boolean;
 }
 
 export const isFolioActionEnabled = (
@@ -653,6 +658,7 @@ export const isFolioActionListed = (
   state: FolioActionState,
 ): boolean => {
   if (item.button) return false;
+  if (state.phone && item.id === "view.focus") return false;
   if (state.readOnly && NEEDS_WRITE.has(item.id)) return false;
   if (state.noFolio) return item.availableWithoutFolio === true;
   if (ONLY_FOR_TABLE.has(item.id)) {

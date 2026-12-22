@@ -1,5 +1,12 @@
 export default {
   "folios.title-placeholder": "Untitled",
+  "folios.phone.back": "Back",
+  "folios.phone.directory-name": "Name",
+  "folios.phone.add-file": "Add a file",
+  "folios.phone.format": "Format",
+  "folios.phone.done": "Done",
+  "folios.table.yes": "Yes",
+  "folios.table.no": "No",
   "folios.title-label": "Title",
   "folios.embed.more": "$1 more rows",
   "folios.slash.heading": "Heading",

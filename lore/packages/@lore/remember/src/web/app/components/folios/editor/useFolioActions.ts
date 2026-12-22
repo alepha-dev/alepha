@@ -53,6 +53,10 @@ export interface UseFolioActionsInput {
     editing: boolean;
     toggle: () => void;
   };
+  /**
+   * Shown on a phone: see {@link FolioActionState.phone}.
+   */
+  phone?: boolean;
   format: { run: (id: FolioActionId) => void };
   table?: {
     current: {
@@ -543,6 +547,7 @@ export const useFolioActions = (
     isProtected,
     isPinned,
     editing: input.mode.editing,
+    phone: input.phone,
     readOnly: !folioApi.update.can(),
   };
 

@@ -5,11 +5,9 @@ import { Download, PanelLeftOpen, PanelRightOpen, Pin } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { FolioActionHandlers } from "../useFolioActions.ts";
-import {
-  type FolioActionState,
-  isFolioActionEnabled,
-} from "./folioMenuModel.ts";
+import type { FolioActionState } from "./folioMenuModel.ts";
 import FolioMoreMenu from "./FolioMoreMenu.tsx";
+import FolioSaveButton from "./FolioSaveButton.tsx";
 
 export interface FolioHeaderProps {
   handlers: FolioActionHandlers;
@@ -75,19 +73,12 @@ const FolioHeader = (props: FolioHeaderProps): ReactElement => {
       {props.children}
       <div className="min-w-0 flex-1" />
       {props.actions}
-      {/* Editing a folio saves itself. A new one is created on demand, not
-          on the first keystroke, so it keeps its button. */}
-      {state.isNew && (
-        <Button
-          type="button"
-          size="sm"
-          disabled={!isFolioActionEnabled("folio.save", state) || !props.dirty}
-          loading={props.saving}
-          onClick={() => void handlers["folio.save"]()}
-        >
-          {tr("folios.editor.action.save")}
-        </Button>
-      )}
+      <FolioSaveButton
+        handlers={handlers}
+        state={state}
+        saving={props.saving}
+        dirty={props.dirty}
+      />
       {hasPin && (
         <Button
           type="button"
