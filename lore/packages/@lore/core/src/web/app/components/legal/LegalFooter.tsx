@@ -2,8 +2,8 @@ import { cn } from "@alepha/ui";
 import { useStore } from "alepha/react";
 
 import { legalPagesAtom } from "../../atoms/legalPagesAtom.ts";
-import { publishedLegalLinks } from "./legalLinks.ts";
 import LegalLinks from "./LegalLinks.tsx";
+import { publishedLegalLinks } from "./publishedLegalLinks.ts";
 
 export interface LegalFooterProps {
   /**

@@ -6,7 +6,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { DirectoryController } from "../../../../../../api/controllers/DirectoryController.ts";
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import type { FolioTreeEntry } from "../../../../../../api/schemas/folioTreeEntrySchema.ts";
-import { findFolioNode, type FolioTreeNode } from "./folioTree.ts";
+import { findFolioNode, type FolioTreeNode } from "./folioTreeNodes.ts";
 
 export interface FolioTreeDirectoryItem {
   id: string;

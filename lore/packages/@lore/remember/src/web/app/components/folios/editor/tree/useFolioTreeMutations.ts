@@ -8,7 +8,7 @@ import type { FolioController } from "../../../../../../api/controllers/FolioCon
 import type { FolioTreeEntry } from "../../../../../../api/schemas/folioTreeEntrySchema.ts";
 import { useFolioUpload } from "../../useFolioUpload.ts";
 import { folioTitleFromFileName } from "./folioDropFiles.ts";
-import type { FolioTreeNode } from "./folioTree.ts";
+import type { FolioTreeNode } from "./folioTreeNodes.ts";
 import type { FolioTreeDirectoryItem } from "./useFolioTreeMove.ts";
 
 export interface UseFolioTreeMutationsInput {

@@ -28,6 +28,10 @@ import { parseAst } from "rolldown/parseAst";
 import { HookNamePolicy } from "../packages/alepha/src/core/helpers/HookNamePolicy.ts";
 import { checkCiConcurrency, checkCiSetup } from "./conventions/check-ci.ts";
 import {
+  checkFileNames,
+  FILE_NAMES_REASON,
+} from "./conventions/check-file-names.ts";
+import {
   checkBusyButtons,
   checkReactComponentShape,
   checkSurfaceTokens,
@@ -58,6 +62,15 @@ const SRC_ROOTS = [
  * loses it aborts the whole bump.
  */
 const workspaces = loadWorktreeWorkspaces();
+
+const fileNameViolations = checkFileNames([".", "../docs"]);
+if (fileNameViolations.length > 0) {
+  console.error(
+    `\n${fileNameViolations.length} file name violation(s):\n\n` +
+      `${fileNameViolations.join("\n")}\n\n${FILE_NAMES_REASON}`,
+  );
+  process.exit(1);
+}
 
 const versionViolations: string[] = [];
 

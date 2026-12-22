@@ -31,7 +31,7 @@ import type { ReactElement } from "react";
 import type { FolioController } from "../../../../../../api/controllers/FolioController.ts";
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { directoryTrail, folioPath } from "../header/folioPath.ts";
-import type { FolioTreeNode } from "./folioTree.ts";
+import type { FolioTreeNode } from "./folioTreeNodes.ts";
 import FolioTreeRefreshMenuItem from "./FolioTreeRefreshMenuItem.tsx";
 import type { FolioTreeCommands } from "./useFolioTreeModel.ts";
 export interface FolioTreeContextMenuProps {

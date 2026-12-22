@@ -9,7 +9,7 @@ import {
   ensureProtectedKeysAutoLock,
   rememberProtectedKey,
 } from "../../protectedFolioKeys.ts";
-import type { FolioTreeNode } from "./folioTree.ts";
+import type { FolioTreeNode } from "./folioTreeNodes.ts";
 
 export interface UseFolioTreeEncryptInput {
   projectId: number;

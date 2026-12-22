@@ -4,7 +4,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 
 import { legalPagesAtom } from "../../atoms/legalPagesAtom.ts";
-import { publishedLegalLinks } from "./legalLinks.ts";
+import { publishedLegalLinks } from "./publishedLegalLinks.ts";
 
 export interface LegalLinksProps {
   className?: string;

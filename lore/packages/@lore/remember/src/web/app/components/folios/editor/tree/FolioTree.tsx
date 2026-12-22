@@ -15,11 +15,11 @@ import FolioIcon from "../../FolioIcon.tsx";
 import FolioPassphraseDialog from "../../FolioPassphraseDialog.tsx";
 import { pickFiles } from "../../pickFiles.ts";
 import { classifyDroppedFolioFiles } from "./folioDropFiles.ts";
-import { asFolioNode, type FolioTreeData } from "./folioTree.ts";
 import FolioTreeContextMenu from "./FolioTreeContextMenu.tsx";
 import FolioTreeDirectoryIcon from "./FolioTreeDirectoryIcon.tsx";
 import FolioTreeGraphRow from "./FolioTreeGraphRow.tsx";
 import FolioTreeNewMenu from "./FolioTreeNewMenu.tsx";
+import { asFolioNode, type FolioTreeData } from "./folioTreeNodes.ts";
 import FolioTreeRootContextMenu from "./FolioTreeRootContextMenu.tsx";
 
 /**

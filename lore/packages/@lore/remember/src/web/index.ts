@@ -69,7 +69,7 @@ export {
 export {
   buildFolioTree,
   findFolioNode,
-} from "./app/components/folios/editor/tree/folioTree.ts";
+} from "./app/components/folios/editor/tree/folioTreeNodes.ts";
 export { default as EpicFoliosList } from "./app/components/folios/epic/EpicFoliosList.tsx";
 export {
   folioAssetEmbed,

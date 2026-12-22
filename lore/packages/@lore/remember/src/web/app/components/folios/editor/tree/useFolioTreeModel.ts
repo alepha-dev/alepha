@@ -22,7 +22,7 @@ import {
   type FolioTreeRow,
   filterFolioTree,
   flattenFolioTree,
-} from "./folioTree.ts";
+} from "./folioTreeNodes.ts";
 import { useFolioTreeEncrypt } from "./useFolioTreeEncrypt.ts";
 import { useFolioTreeMove } from "./useFolioTreeMove.ts";
 import { useFolioTreeMutations } from "./useFolioTreeMutations.ts";

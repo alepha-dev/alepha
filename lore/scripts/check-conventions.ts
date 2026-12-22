@@ -21,6 +21,10 @@ import {
   checkCiSetup,
 } from "../../framework/scripts/conventions/check-ci.ts";
 import {
+  checkFileNames,
+  FILE_NAMES_REASON,
+} from "../../framework/scripts/conventions/check-file-names.ts";
+import {
   checkBusyButtons,
   checkReactComponentShape,
   checkSurfaceTokens,
@@ -36,6 +40,15 @@ import { RetiredPillarsRule } from "./conventions/retired-pillars-rule.ts";
 import { RetiredWordsRule } from "./conventions/retired-words-rule.ts";
 
 const workspaces = loadWorktreeWorkspaces();
+
+const fileNameViolations = checkFileNames(["."]);
+if (fileNameViolations.length > 0) {
+  console.error(
+    `\n${fileNameViolations.length} file name violation(s):\n\n` +
+      `${fileNameViolations.join("\n")}\n\n${FILE_NAMES_REASON}`,
+  );
+  process.exit(1);
+}
 
 const subpathViolations = checkSubpathExports(workspaces);
 if (subpathViolations.length > 0) {
