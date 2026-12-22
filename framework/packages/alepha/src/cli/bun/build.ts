@@ -29,7 +29,7 @@ const tailwind: BunPlugin = {
     b.onLoad({ filter: /\.css$/ }, async ({ path }) => {
       const css = await Bun.file(path).text();
       if (
-        !/@import\s+["']tailwindcss|@tailwind|@apply|@theme|@source|@utility|@custom-variant|@plugin/.test(
+        !/@(import|tailwind|apply|theme|source|utility|plugin|custom-variant|reference)\b/.test(
           css,
         )
       )

@@ -2,33 +2,45 @@ import { dirname } from "node:path";
 
 import { compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
+
+/**
+ * Prototype: Tailwind CSS in Bun.build, scanning what `@tailwindcss/vite` scans.
+ */
 export default {
-  name: "alepha-dev",
+  name: "alepha-tailwind",
   setup(b: any) {
     b.onLoad({ filter: /\.css$/ }, async ({ path }: any) => {
       const css = await Bun.file(path).text();
+      // An import counts: the file it names may be the one importing Tailwind.
       if (
-        !/@import\s+["']tailwindcss|@tailwind|@apply|@theme|@source|@utility|@custom-variant|@plugin/.test(
+        !/@(import|tailwind|apply|theme|source|utility|plugin|custom-variant|reference)\b/.test(
           css,
         )
-      )
+      ) {
         return undefined;
-      const c: any = await compile(css, {
+      }
+      const compiler: any = await compile(css, {
         base: dirname(path),
         from: path,
         onDependency() {},
         shouldRewriteUrls: true,
       } as any);
+      const { root } = compiler;
       const sources = [
-        ...(c.root === "none"
+        ...(root === "none"
           ? []
-          : c.root === null
-            ? [{ base: process.cwd(), pattern: "src/**/*", negated: false }]
-            : [{ ...c.root, negated: false }]),
-        ...c.sources,
+          : [
+              root
+                ? { ...root, negated: false }
+                : { base: process.cwd(), pattern: "**/*", negated: false },
+            ]),
+        ...compiler.sources,
       ];
+      const candidates = compiler.features
+        ? new Scanner({ sources }).scan()
+        : [];
       return {
-        contents: optimize(c.build(new Scanner({ sources }).scan()), {
+        contents: optimize(compiler.build(candidates), {
           file: path,
           minify: false,
         }).code,
