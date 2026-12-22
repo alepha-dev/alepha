@@ -74,8 +74,12 @@ two panes beside the project sidebar:
 - **A session's row**: a job's session is titled by its prompt and what it ran
   on, or by how many items it was given ("Triage feedback and errors · 2
   feedback, 1 error"), until somebody renames it. The bot names your own session
-  after its first answer; a name you give it always wins. Each row shows a live
-  status indicator (`running`, `paused`, `warm`) and a **`...`** menu to
+  after its first answer; a name you give it always wins. On a job's session the
+  bot carries a small bolt, whose look says how the job is doing: outlined when
+  queued, pulsing while it runs, amber when it waits on a person, gray once done,
+  red and split when it failed; a cancelled job's bot is faded. Hover the bot to
+  read it. Your own session shows a live status dot instead (`running`,
+  `paused`, `warm`). Each row has a **`...`** menu to
   **Rename**, **Pin** or **Unpin** it, which on a job's session takes
   `machine:update`. A collapsed group carries a dot whenever a session inside it
   is running or waiting on confirmation.

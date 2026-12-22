@@ -674,7 +674,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       screen
         .getAllByTestId("assistant-rail-bot")
         .map((it) => it.getAttribute("aria-label")),
-    ).toEqual(["Lore, Only you", "Triager, Only you", "Lander, Project"]);
+    ).toEqual(["Lore, Only you", "Triager, Only you", "Lander, Project, Done"]);
 
     // `machine:update` is missing: the job's row alone cannot be changed.
     const rows = screen.getAllByTestId("assistant-rail-conversation");
@@ -692,6 +692,80 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(
       screen.getByTestId("assistant-harness-new-session").textContent,
     ).toBe("New session");
+  });
+
+  it("says a job's state on its bot's bolt and keeps the dot for a chat (#Q6118)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const job = (
+      id: number,
+      over: Partial<AgentSessionListItem>,
+    ): AgentSessionListItem =>
+      makeItem(`00000000-0000-4000-8000-0000000000${id}`, now, {
+        agent: "lander",
+        hostJobId: `00000000-0000-4000-8000-0000000001${id}`,
+        ...over,
+      });
+    await mount({
+      items: [
+        job(81, { title: "Queued", jobStatus: "queued", status: "running" }),
+        job(82, {
+          title: "Running",
+          jobStatus: "running",
+          status: "running",
+          warm: true,
+        }),
+        job(83, {
+          title: "Waiting",
+          jobStatus: "running",
+          status: "paused",
+          warm: true,
+        }),
+        job(84, { title: "Done", jobStatus: "succeeded" }),
+        job(85, { title: "Failed", jobStatus: "failed" }),
+        job(86, { title: "Timed out", jobStatus: "timed_out" }),
+        job(87, { title: "Cancelled", jobStatus: "cancelled" }),
+        makeItem("00000000-0000-4000-8000-000000000088", now, {
+          title: "Chat",
+          status: "running",
+        }),
+      ],
+    });
+    await screen.findByText("Chat");
+    const said = (title: string) => {
+      const row = within(screen.getByText(title).closest("li")!);
+      return [
+        row.queryByTestId("assistant-rail-bolt")?.getAttribute("data-state"),
+        row.getByTestId("assistant-rail-bot").getAttribute("aria-label"),
+        row.queryByTestId("assistant-rail-dot") !== null,
+      ];
+    };
+    expect(said("Queued")).toEqual([
+      "queued",
+      "Lander, Project, Queued",
+      false,
+    ]);
+    expect(said("Running")).toEqual([
+      "running",
+      "Lander, Project, Running",
+      false,
+    ]);
+    expect(said("Waiting")).toEqual([
+      "waiting",
+      "Lander, Project, Waiting on a person",
+      false,
+    ]);
+    expect(said("Done")).toEqual(["done", "Lander, Project, Done", false]);
+    for (const title of ["Failed", "Timed out"]) {
+      expect(said(title)).toEqual(["failed", "Lander, Project, Failed", false]);
+    }
+    expect(said("Cancelled")).toEqual([
+      "cancelled",
+      "Lander, Project, Cancelled",
+      false,
+    ]);
+    expect(said("Chat")).toEqual([undefined, "Lore, Only you", true]);
   });
 
   it("keeps + Run prompt and + New session clickable while the open session is running (#Q5895)", async ({

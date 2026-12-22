@@ -51,11 +51,8 @@ import {
   readSessionGroupOpenState,
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
-import {
-  DEFAULT_RUNNER_AGENT,
-  isJobAgentId,
-  RUNNER_AGENT_ID,
-} from "./useAssistantAgents.ts";
+import { jobSessionState } from "./jobSessionState.ts";
+import { DEFAULT_RUNNER_AGENT, isJobAgentId } from "./useAssistantAgents.ts";
 
 interface AssistantConversationsPage {
   items: AgentSessionListItem[];
@@ -811,14 +808,15 @@ const AgentsSidebar = () => {
     const selected = conversation.id === activeConversationId;
     const editable = canEdit(conversation);
     const isEditing = editingId === conversation.id;
-    const isJobFailed =
-      conversation.jobStatus === "failed" ||
-      conversation.jobStatus === "timed_out";
+    // A job says its state on its bot (#Q6118), a chat with the dot.
+    const job = isJobSession(conversation)
+      ? jobSessionState(conversation)
+      : undefined;
     const hasDot =
-      conversation.status === "running" ||
-      conversation.status === "paused" ||
-      conversation.warm ||
-      isJobFailed;
+      !job &&
+      (conversation.status === "running" ||
+        conversation.status === "paused" ||
+        conversation.warm);
     return (
       <SidebarMenuItem
         key={conversation.id}
@@ -891,10 +889,7 @@ const AgentsSidebar = () => {
                 !selected && "hover:bg-hover-weak",
               )}
             >
-              <AgentsSessionBot
-                {...botOf(conversation)}
-                shared={isJobSession(conversation)}
-              />
+              <AgentsSessionBot {...botOf(conversation)} job={job} />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {conversation.title ||
                   tr("ai.chat.untitled", {
@@ -984,13 +979,8 @@ const AgentsSidebar = () => {
                     conversation.status === "running"
                       ? "Running"
                       : conversation.status === "paused"
-                        ? conversation.jobStatus ||
-                          conversation.agent === RUNNER_AGENT_ID
-                          ? "Waiting on a person"
-                          : "Waiting for confirmation"
-                        : isJobFailed
-                          ? "Failed"
-                          : "Warm session"
+                        ? "Waiting for confirmation"
+                        : "Warm session"
                   }
                   data-testid="assistant-rail-dot"
                   className={cn(
@@ -999,9 +989,7 @@ const AgentsSidebar = () => {
                       ? "bg-primary animate-pulse"
                       : conversation.status === "paused"
                         ? "bg-warning-text"
-                        : isJobFailed
-                          ? "bg-danger-text"
-                          : "bg-success-text",
+                        : "bg-success-text",
                   )}
                 />
               )}
