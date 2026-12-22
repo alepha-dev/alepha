@@ -81,6 +81,13 @@ export class OtaDeviceController {
     method: "POST",
     path: "/ota/updates",
     use: [this.updatesLimit.middleware()],
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "A device has no account: its check-in is bounded by the body schema and throttled per address",
+      },
+    },
     schema: {
       body: otaDeviceSchema,
       response: otaUpdateResponseSchema,
@@ -99,6 +106,13 @@ export class OtaDeviceController {
     method: "POST",
     path: "/ota/stats",
     use: [this.statsLimit.middleware()],
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "A device has no account: its telemetry is bounded by the body schema and throttled per address",
+      },
+    },
     schema: {
       body: otaStatsRequestSchema,
       response: z.object({ status: z.text() }),

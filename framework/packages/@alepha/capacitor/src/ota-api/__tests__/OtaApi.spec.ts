@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { AlephaError } from "alepha";
+import { AlephaError, RuntimeViolationRecorder } from "alepha";
 import { ActorProvider, type ActorRequest } from "alepha/actor";
 import { FileService } from "alepha/api/files";
 import { describe, it } from "vitest";
@@ -605,6 +605,35 @@ describe.each(["sqlite", "postgres"] as const)("ota-api on %s", (dialect) => {
       expect(await list.json()).toEqual([
         { id: 1, name: "production", public: true, allow_self_set: false },
       ]);
+    });
+
+    it("lets a device check in and report without a security.open-write violation (#Q6087)", async ({
+      expect,
+    }) => {
+      const ctx = await createOtaTestApp(dialect, (alepha) => {
+        alepha.inject(RuntimeViolationRecorder);
+      });
+      const app = await ctx.app();
+      const bundle = await ctx.publish(ctx.release(app.appId));
+      const device = ctx.device(app.appId);
+      const post = (path: string, body: unknown) =>
+        fetch(`${ctx.hostname}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const recorder = ctx.alepha.inject(RuntimeViolationRecorder);
+      recorder.clear();
+
+      const update = await post("/ota/updates", device);
+      expect(await update.json()).toMatchObject({ version: bundle.version });
+      const stats = await post("/ota/stats", {
+        ...otaWireFixtures.statsSingle.body,
+        ...device,
+      });
+      expect(await stats.json()).toEqual({ status: "ok" });
+
+      recorder.expectNone("security.open-write");
     });
   });
 
