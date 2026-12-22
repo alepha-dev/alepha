@@ -58,6 +58,7 @@ import ChatComposer, {
   type ChatReplyDraft,
 } from "./ChatComposer.tsx";
 import ChatMessageRow from "./ChatMessageRow.tsx";
+import ChatTypingLine from "./ChatTypingLine.tsx";
 import type { RoomListRowAction } from "./RoomListRow.tsx";
 
 export interface ConversationProps {
@@ -677,7 +678,7 @@ const Conversation = (props: ConversationProps) => {
       <div
         ref={scroller}
         data-testid="chat-scroller"
-        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-3 pb-6"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-3 pb-1"
         onScroll={(event) => {
           const element = event.currentTarget;
           pinned.current =
@@ -714,9 +715,14 @@ const Conversation = (props: ConversationProps) => {
           <ul>{rows}</ul>
         </div>
       </div>
+      {/* Above the bar, as on Discord: who is typing. */}
+      <ChatTypingLine
+        names={props.typing.map((id) => displayName(userById.get(id)))}
+      />
       {/* No band: the composer's box floats over the messages, raised on
-          `bg-muted`, as on Discord. */}
-      <div className="shrink-0 pt-1" data-testid="chat-composer-band">
+          `bg-muted`, as on Discord. The space under the box equals the space
+          beside it. */}
+      <div className="shrink-0 pb-3.5" data-testid="chat-composer-band">
         {room.archivedAt ? (
           <p className="text-muted-foreground bg-muted mx-3.5 rounded-lg border p-3 text-center text-sm">
             {room.direct
@@ -763,22 +769,6 @@ const Conversation = (props: ConversationProps) => {
             {tr("chat.room.readOnly")}
           </p>
         )}
-        {/* Under the bar, as on Discord: who is typing. 14px tall, the box's
-            side margin, so the space under the box equals the space beside
-            it; the line sits in that space. */}
-        <div className="text-muted-foreground flex h-3.5 items-center px-[18px] text-[11px] leading-[14px]">
-          <span aria-live="polite" data-testid="chat-typing">
-            {props.typing.length === 1
-              ? tr("chat.room.typing.one", {
-                  args: [displayName(userById.get(props.typing[0]!))],
-                })
-              : props.typing.length > 1
-                ? tr("chat.room.typing.many", {
-                    args: [String(props.typing.length)],
-                  })
-                : ""}
-          </span>
-        </div>
       </div>
     </section>
   );

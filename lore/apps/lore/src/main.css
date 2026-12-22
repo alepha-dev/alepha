@@ -55,6 +55,20 @@
   }
 }
 
+/* One of the three dots of a chat's "is typing" line, each a beat later. */
+@keyframes loreTypingDot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes hammerSwing {
   0%,
   100% {

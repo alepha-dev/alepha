@@ -83,7 +83,11 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     alepha = undefined;
   });
 
-  const mount = async (messages: ChatMessageResource[]) => {
+  const mount = async (
+    messages: ChatMessageResource[],
+    typing: string[] = [],
+    lang = "en",
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -96,7 +100,7 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
     alepha.inject(ToolTrace);
     alepha.inject(BotUiRegistry);
     await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
+    await alepha.inject(I18nProvider).setLang(lang);
 
     return render(
       <AlephaContext.Provider value={alepha}>
@@ -121,7 +125,7 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
               onDecide={() => {}}
               agentLabels={{}}
               onUpload={async () => undefined}
-              typing={[]}
+              typing={typing}
               onSend={async () => true}
               onTyping={() => {}}
               onLoadOlder={() => {}}
@@ -131,6 +135,48 @@ describe("Conversation Discord-style polish (#Q5620)", () => {
       </AlephaContext.Provider>,
     );
   };
+
+  it("says who is typing between the messages and the box (#Q6125)", async ({
+    expect,
+  }) => {
+    const text = () => screen.getByTestId("chat-typing").textContent;
+    const line = () => screen.getByTestId("chat-typing-line");
+
+    // Nobody: the line is there, empty, so it has no height to gain.
+    await mount([]);
+    expect(text()).toBe("");
+    expect(screen.queryAllByTestId("chat-typing-dot")).toHaveLength(0);
+    expect(line().previousElementSibling).toBe(
+      screen.getByTestId("chat-scroller"),
+    );
+    expect(line().nextElementSibling).toBe(
+      screen.getByTestId("chat-composer-band"),
+    );
+    const { className } = line();
+    cleanup();
+    await alepha?.stop();
+
+    await mount([], [BOB_ID]);
+    expect(text()).toBe("Bob Builder is typing…");
+    expect(screen.getByText("Bob Builder").tagName).toBe("STRONG");
+    const dots = screen.getAllByTestId("chat-typing-dot");
+    expect(dots).toHaveLength(3);
+    expect(new Set(dots.map((dot) => dot.style.animationDelay)).size).toBe(3);
+    expect(dots[0]!.closest("[aria-hidden=true]")).toBeTruthy();
+    expect(line().className).toBe(className);
+    cleanup();
+    await alepha?.stop();
+
+    await mount([], [BOB_ID, ALICE_ID]);
+    expect(text()).toBe("2 people are typing…");
+    expect(screen.getAllByTestId("chat-typing-dot")).toHaveLength(3);
+    cleanup();
+    await alepha?.stop();
+
+    await mount([], [BOB_ID], "fr");
+    expect(text()).toBe("Bob Builder est en train d'écrire…");
+    expect(screen.getByText("Bob Builder").tagName).toBe("STRONG");
+  });
 
   it("inserts day dividers, groups same-author messages across >5min within a day, and breaks grouping across days and authors", async ({
     expect,
