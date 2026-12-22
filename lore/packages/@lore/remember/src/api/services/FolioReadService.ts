@@ -1,14 +1,18 @@
 import {
+  BotSignatures,
   MAX_REF_NUMBERS,
   parseRefNumbers,
   ResourceLinkService,
+  type SignedBotLookup,
 } from "@lore/core/api";
 import { displayName } from "@lore/core/schemas";
 import { $inject, type Infer } from "alepha";
 import { $repository } from "alepha/orm";
+import type { UserAccountToken } from "alepha/security";
 import { NotFoundError } from "alepha/server";
 
 import { folioDirectories } from "../entities/folioDirectories.ts";
+import type { FolioRevision } from "../entities/folioRevisions.ts";
 import { type Folio, folios } from "../entities/folios.ts";
 import { knowledgeRelations } from "../relations/knowledgeRelations.ts";
 import type { FolioLastWrite } from "../schemas/folioLastWriteSchema.ts";
@@ -76,6 +80,7 @@ export class FolioReadService {
   protected readonly searchTerms = $inject(FolioSearchTerms);
   protected readonly tables = $inject(FolioTableService);
   protected readonly linkResolver = $inject(FolioLinkResolver);
+  protected readonly signatures = $inject(BotSignatures);
 
   public async list(query: Infer<typeof folioListQuerySchema>) {
     const where: Record<string, unknown> = {
@@ -243,6 +248,7 @@ export class FolioReadService {
       withEpic?: boolean;
       withLastWrite?: boolean;
     },
+    reader?: UserAccountToken,
   ) {
     const found = await this.folios.findOne({
       where: {
@@ -251,7 +257,7 @@ export class FolioReadService {
       },
     });
     if (!found) throw new NotFoundError("Folio not found");
-    return this.detailOf(found, query);
+    return this.detailOf(found, query, reader);
   }
 
   /**
@@ -267,6 +273,7 @@ export class FolioReadService {
       withEpic?: boolean;
       withLastWrite?: boolean;
     },
+    reader?: UserAccountToken,
   ) {
     const loadDirectories = this.directoryMapLoader(found.projectId);
     const isFile = found.type === "file";
@@ -298,7 +305,7 @@ export class FolioReadService {
       query.withAttachments || isFile
         ? this.attachmentService.listHydratedByFolio(found.id)
         : undefined,
-      query.withLastWrite ? this.lastWrite(found.id) : undefined,
+      query.withLastWrite ? this.lastWrite(found, reader) : undefined,
     ]);
     if (
       !query.withLinks &&
@@ -335,14 +342,17 @@ export class FolioReadService {
    * Read from the revisions rather than from `updatedAt`, which a pin or a
    * move bumps too: the writer shown would then not be who did it. The window
    * is wide enough for the folios asked for even when each fills its history.
+   *
+   * The bots are resolved for `reader` in one go, once the folios are known.
    */
   public async recent(
     projectId: number,
     limit: number,
+    reader?: UserAccountToken,
   ): Promise<FolioRecentEntry[]> {
     const revisions = await this.revisions.findMany({
       where: { folio: { projectId: { eq: projectId } } },
-      columns: ["id", "folioId", "at", "byUserId", "source"],
+      columns: ["id", "folioId", "at", "byUserId", "source", "bot"],
       orderBy: [
         { column: "at", direction: "desc" },
         { column: "id", direction: "desc" },
@@ -354,30 +364,33 @@ export class FolioReadService {
         },
       },
     });
-    const recent = new Map<string, FolioRecentEntry>();
+    const latest = new Map<string, (typeof revisions)[number]>();
     for (const revision of revisions) {
-      if (recent.size === limit) break;
-      if (recent.has(revision.folioId)) continue;
-      recent.set(revision.folioId, {
-        folioId: revision.folioId,
-        write: {
-          at: revision.at,
-          userId: revision.byUserId ?? undefined,
-          name: revision.author ? displayName(revision.author) : undefined,
-          source: revision.source ?? undefined,
-        },
-      });
+      if (latest.size === limit) break;
+      if (!latest.has(revision.folioId)) latest.set(revision.folioId, revision);
     }
-    return [...recent.values()];
+    const heads = [...latest.values()];
+    const botOf = await this.signatures.resolve(
+      projectId,
+      reader,
+      heads.map((it) => it.bot),
+    );
+    return heads.map((it) => ({
+      folioId: it.folioId,
+      write: this.writeOf(it, botOf),
+    }));
   }
 
   /**
    * Who changed the folio last, for the page to say so without reading the
    * history.
    */
-  public async lastWrite(folioId: string): Promise<FolioLastWrite | undefined> {
+  public async lastWrite(
+    folio: Pick<Folio, "id" | "projectId">,
+    reader?: UserAccountToken,
+  ): Promise<FolioLastWrite | undefined> {
     const [revision] = await this.revisions.findMany({
-      where: { folioId: { eq: folioId } },
+      where: { folioId: { eq: folio.id } },
       orderBy: [
         { column: "at", direction: "desc" },
         { column: "id", direction: "desc" },
@@ -390,11 +403,27 @@ export class FolioReadService {
       },
     });
     if (!revision) return undefined;
+    return this.writeOf(
+      revision,
+      await this.signatures.resolve(folio.projectId, reader, [revision.bot]),
+    );
+  }
+
+  /**
+   * A revision as a write: the account, the bot or the agent behind it.
+   */
+  protected writeOf(
+    revision: Pick<FolioRevision, "at" | "byUserId" | "source" | "bot"> & {
+      author?: Parameters<typeof displayName>[0] | null;
+    },
+    botOf: SignedBotLookup,
+  ): FolioLastWrite {
     return {
       at: revision.at,
       userId: revision.byUserId ?? undefined,
       name: revision.author ? displayName(revision.author) : undefined,
       source: revision.source ?? undefined,
+      bot: botOf(revision.bot),
     };
   }
 

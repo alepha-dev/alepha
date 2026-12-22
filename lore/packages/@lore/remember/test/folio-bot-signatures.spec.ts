@@ -1,3 +1,4 @@
+import { ReadCounter } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
@@ -15,6 +16,7 @@ import {
   FolioTableController,
   LoreRememberApi,
 } from "../src/api/index.ts";
+import { FolioReadService } from "../src/api/services/FolioReadService.ts";
 import { FolioTools, LoreRememberMcp } from "../src/mcp/index.ts";
 import {
   createTestBot,
@@ -53,6 +55,7 @@ describe("a folio written by a bot", () => {
     alepha.with(LoreRememberApi);
     alepha.with(AlephaMcp);
     alepha.with(LoreRememberMcp);
+    alepha.with(ReadCounter);
     alepha.inject(KnowledgeTestEntities);
     stored = alepha.inject(Rows);
     await alepha.start();
@@ -177,5 +180,105 @@ describe("a folio written by a bot", () => {
       where: { folioId: { eq: folio.id } },
     });
     expect(row!.updatedByBot ?? undefined).toBeUndefined();
+  });
+
+  const lastWriteOf = async (id: string, reader = owner) =>
+    (
+      await folios.getDetail.run(
+        { params: { id }, query: { withLastWrite: true } },
+        { user: reader },
+      )
+    ).metadata?.lastWrite;
+
+  const recentOf = (reader = owner) =>
+    folios.listRecentFolios.run(
+      { params: { projectId }, query: {} },
+      { user: reader },
+    );
+
+  it("names the bot on the folio's last write and in the recent folios (#Q6053)", async ({
+    expect,
+  }) => {
+    const folio = await create("text");
+    expect((await lastWriteOf(folio.id))?.bot).toBeUndefined();
+
+    await writer.run(() => edit("Two")(folio.id));
+    const written = {
+      userId: owner.id,
+      bot: { handle: "worker", name: "worker", jobId: writer.jobId },
+    };
+    expect(await lastWriteOf(folio.id)).toMatchObject(written);
+    expect(await recentOf()).toMatchObject([
+      { folioId: folio.id, write: written },
+    ]);
+
+    // The member's own write takes the folio back.
+    await folios.update.run(
+      { params: { id: folio.id }, body: { content: "Three" } },
+      { user: owner },
+    );
+    expect((await lastWriteOf(folio.id))?.bot).toBeUndefined();
+    expect((await recentOf())[0]!.write.bot).toBeUndefined();
+  });
+
+  it("still names a member's own agent by its client (#Q6053)", async ({
+    expect,
+  }) => {
+    const folio = await create("text");
+    await alepha.context.run(async () => {
+      await alepha.events.emit("mcp:tool:call:begin", {
+        name: "folio_update",
+        args: {},
+        context: { clientInfo: { name: "claude-code", version: "1" } },
+      });
+      await folios.update.run(
+        { params: { id: folio.id }, body: { content: "Two" } },
+        { user: owner },
+      );
+    });
+    const source = { kind: "mcp", client: "claude-code" };
+    const last = await lastWriteOf(folio.id);
+    expect(last?.source).toEqual(source);
+    expect(last?.bot).toBeUndefined();
+    const [recent] = await recentOf();
+    expect(recent!.write.source).toEqual(source);
+    expect(recent!.write.bot).toBeUndefined();
+  });
+
+  it("does not link the bot's job for a reader who may not open it, and reads no more for more folios (#Q6053)", async ({
+    expect,
+  }) => {
+    const reads = alepha.inject(ReadCounter);
+    const countedRecent = async () => {
+      reads.reset();
+      const rows = await recentOf();
+      return {
+        bots: rows.map((it) => it.write.bot?.handle),
+        reads: Object.fromEntries(reads.byTable),
+      };
+    };
+    const first = await create("text");
+    await writer.run(() => edit("Two")(first.id));
+    await countedRecent();
+    const one = await countedRecent();
+    expect(one.bots).toEqual(["worker"]);
+
+    for (let i = 0; i < 3; i++) {
+      const folio = await create("text");
+      const run = await bot();
+      await run.run(() => edit("Two")(folio.id));
+    }
+    const four = await countedRecent();
+    expect(four.bots).toEqual(["worker", "worker", "worker", "worker"]);
+    expect(four.reads).toEqual(one.reads);
+
+    const signed = await alepha
+      .inject(FolioReadService)
+      .recent(projectId, 5, undefined);
+    expect(signed.map((it) => it.write.bot)).toEqual(
+      signed.map(() =>
+        expect.not.objectContaining({ jobId: expect.anything() }),
+      ),
+    );
   });
 });

@@ -144,8 +144,8 @@ export class FolioController {
       query: z.object({ limit: z.integer().min(1).max(50).optional() }),
       response: z.array(folioRecentEntrySchema),
     },
-    handler: async ({ params, query }) =>
-      this.readService.recent(params.projectId, query.limit ?? 5),
+    handler: async ({ params, query, user }) =>
+      this.readService.recent(params.projectId, query.limit ?? 5, user),
   });
 
   index = $action({
@@ -182,8 +182,13 @@ export class FolioController {
       query: this.detailQuerySchema,
       response: folioResourceSchema,
     },
-    handler: async ({ params, query }) =>
-      this.readService.getByShortId(params.projectId, params.shortId, query),
+    handler: async ({ params, query, user }) =>
+      this.readService.getByShortId(
+        params.projectId,
+        params.shortId,
+        query,
+        user,
+      ),
   });
 
   getDetail = $action({
@@ -196,8 +201,8 @@ export class FolioController {
       query: this.detailQuerySchema,
       response: folioResourceSchema,
     },
-    handler: async ({ query }) =>
-      this.readService.detailOf(this.owned.get<Folio>(), query),
+    handler: async ({ query, user }) =>
+      this.readService.detailOf(this.owned.get<Folio>(), query, user),
   });
 
   public async idOfShortId(

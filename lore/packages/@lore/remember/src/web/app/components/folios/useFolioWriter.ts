@@ -4,11 +4,9 @@ import { useI18n } from "alepha/react/i18n";
 import type { FolioLastWrite } from "../../../../api/schemas/folioLastWriteSchema.ts";
 
 /**
- * One write, and the bot that made it when one did (#E251).
+ * One write, whenever it was made.
  */
-export type FolioWrite = Omit<FolioLastWrite, "at"> & {
-  bot?: { name: string };
-};
+export type FolioWrite = Omit<FolioLastWrite, "at">;
 
 /**
  * How a folio's writer is called: the bot or the agent when one wrote it,

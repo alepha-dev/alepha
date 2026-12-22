@@ -1,4 +1,4 @@
-import { commentSourceSchema } from "@lore/core/schemas";
+import { commentSourceSchema, signedBotSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 /**
@@ -12,6 +12,10 @@ export const folioLastWriteSchema = z.object({
    * Set when an agent or the CLI wrote it, for the member named here.
    */
   source: commentSourceSchema.optional(),
+  /**
+   * The bot that wrote it for the member named here, as the reader may see it.
+   */
+  bot: signedBotSchema.optional(),
 });
 
 export type FolioLastWrite = Infer<typeof folioLastWriteSchema>;
