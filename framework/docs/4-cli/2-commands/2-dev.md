@@ -120,6 +120,16 @@ export default defineConfig({
 >
 > On a fresh clone there is no `.env`, since it is gitignored. When the project has a `.env.example`, `dev` first copies it to `.env` (readable by its owner only) and says so. It never overwrites an existing `.env`, and leaves `.env.local` and `.env.<mode>` alone.
 
+### The generated APP_SECRET
+
+The first `dev` of a checkout also generates an `APP_SECRET`, the key that signs sessions, writes it to `node_modules/.alepha/.env` (readable by its owner only) and says so. You have nothing to set to sign in during development, and the secret is never the framework's public default.
+
+That file is loaded last: an `APP_SECRET` from the shell or from the project's `.env` files wins, and an empty one (`APP_SECRET=`) counts as unset.
+
+Deleting the file gives the next `dev` a new secret, which ends every session signed with the old one. It lives in `node_modules`, so deleting that folder to reinstall signs you out of the app in development. The default SQLite database is in the same folder and goes with it: to keep both, set `APP_SECRET` and `DATABASE_URL` in `.env`.
+
+### Your own variables
+
 Environment variables from `.env` are available immediately:
 
 ```bash filename=.env
