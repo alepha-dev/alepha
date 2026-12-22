@@ -1,4 +1,4 @@
-import { useDialog } from "@alepha/ui";
+import { useDialog, useIsMobile } from "@alepha/ui";
 import {
   currentProjectAtom,
   DiscussionAttachments,
@@ -54,6 +54,7 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
   const questApi = useClient<QuestAttachmentController>();
   const dateTime = useInject(DateTimeProvider);
   const [body, setBody] = useState("");
+  const isMobile = useIsMobile();
   const [pending, setPending] = useState<DiscussionAttachment[]>([]);
   const [uploading, setUploading] = useState(0);
   // Files waiting to go count as a draft too: a refresh must not drop them.
@@ -204,7 +205,11 @@ const QuestDiscussionComposer = (props: QuestDiscussionComposerProps) => {
           />
         )
       }
-      placeholder={tr("quest.discussion.composer.placeholder")}
+      placeholder={
+        isMobile
+          ? tr("quest.discussion.composer.placeholder.phone")
+          : tr("quest.discussion.composer.placeholder")
+      }
       submitLabel={tr("quest.discussion.composer.submit")}
       testIds={{ fileInput: "quest-comment-file" }}
     />

@@ -54,7 +54,8 @@ export interface DiscussionCommentProps {
 /**
  * One comment in a discussion feed, shared by a quest's, a feedback item's
  * and an error's (in core since #E185, so Ship can draw one): a glyph in the gutter, the header line ("X commented", the agent
- * badge, the time), then the body in a box underneath.
+ * badge, the time), then the body in a box underneath, which on a phone also
+ * takes the gutter's width.
  *
  * The body is the caller's, because the two differ in what they may render:
  * a quest comment is Markdown, and a feedback reporter's words stay plain
@@ -64,7 +65,10 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
   const { tr } = useI18n();
 
   return (
-    <li className="flex gap-3 py-3" data-testid={props.testId}>
+    <li
+      className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 py-3"
+      data-testid={props.testId}
+    >
       {/* The same bordered circle every event uses, carrying a chat glyph.
           A comment is an entry in the feed like any other, so the gutter
           keeps one shape: an avatar there made comments the only rows with
@@ -86,59 +90,54 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
           )}
         </span>
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {/* `min-h-7` matches the circle so the header line is centred on it
+      {/* `min-h-7` matches the circle so the header line is centred on it
             rather than sitting on its text baseline. */}
-        <div className="flex min-h-7 items-center gap-2 text-sm">
-          <span className="min-w-0 truncate">
-            <ProjectAuthor
-              name={props.author}
-              user={props.user}
-              bot={props.bot}
-              className={
-                props.user || props.bot
-                  ? "font-medium hover:underline"
-                  : "font-medium"
-              }
-            />{" "}
-            <span className="text-muted-foreground">
-              {tr("quest.discussion.commented")}
-            </span>
+      <div className="flex min-h-7 items-center gap-2 text-sm">
+        <span className="min-w-0 truncate">
+          <ProjectAuthor
+            name={props.author}
+            user={props.user}
+            bot={props.bot}
+            className={
+              props.user || props.bot
+                ? "font-medium hover:underline"
+                : "font-medium"
+            }
+          />{" "}
+          <span className="text-muted-foreground">
+            {tr("quest.discussion.commented")}
           </span>
-          {/* Next to the name, not in place of it: the account really did
+        </span>
+        {/* Next to the name, not in place of it: the account really did
               post this, and saying otherwise would hide who to ask about
               it. The badge answers the different question of whether a
               person chose those words. A bot has its own name on the line,
               and its card names the account. */}
-          {props.bot && (
-            <Badge
-              variant="secondary"
-              className="text-muted-foreground shrink-0"
-            >
-              {tr("bot.author.tag")}
-            </Badge>
+        {props.bot && (
+          <Badge variant="secondary" className="text-muted-foreground shrink-0">
+            {tr("bot.author.tag")}
+          </Badge>
+        )}
+        {props.agent && !props.bot && (
+          <Badge
+            variant="secondary"
+            className="text-muted-foreground shrink-0"
+            title={props.agent.title ?? tr("quest.discussion.agent.hint")}
+          >
+            {tr("quest.discussion.agent")}
+          </Badge>
+        )}
+        <span className="text-muted-foreground ml-auto shrink-0 text-xs">
+          {props.edited && (
+            <span className="mr-1 italic">{tr("quest.discussion.edited")}</span>
           )}
-          {props.agent && !props.bot && (
-            <Badge
-              variant="secondary"
-              className="text-muted-foreground shrink-0"
-              title={props.agent.title ?? tr("quest.discussion.agent.hint")}
-            >
-              {tr("quest.discussion.agent")}
-            </Badge>
-          )}
-          <span className="text-muted-foreground ml-auto shrink-0 text-xs">
-            {props.edited && (
-              <span className="mr-1 italic">
-                {tr("quest.discussion.edited")}
-              </span>
-            )}
-            <TimeAgo value={props.at} />
-          </span>
-          {props.actions}
-        </div>
+          <TimeAgo value={props.at} />
+        </span>
+        {props.actions}
+      </div>
+      <div className="col-span-2 flex min-w-0 flex-col gap-2 empty:hidden md:col-span-1 md:col-start-2">
         {props.children && (
-          <div className="border-border bg-muted/40 rounded-md border px-4 py-3">
+          <div className="border-border bg-muted/40 rounded-md border px-3 py-2.5 wrap-anywhere md:px-4 md:py-3">
             {props.children}
           </div>
         )}

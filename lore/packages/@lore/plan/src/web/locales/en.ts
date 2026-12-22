@@ -183,6 +183,7 @@ export default {
   "quest.discussion.title": "Discussion",
   "quest.discussion.composer.placeholder":
     "Leave a comment. Mention a member with @, link a folio with [[…]], or point at another quest with #Q1204.",
+  "quest.discussion.composer.placeholder.phone": "Leave a comment",
   "quest.discussion.composer.submit": "Comment",
   "quest.discussion.answered.title": "Remove the needs-answer tag?",
   "quest.discussion.answered.description":

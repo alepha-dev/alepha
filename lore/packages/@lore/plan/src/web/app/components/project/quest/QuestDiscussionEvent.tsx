@@ -69,49 +69,48 @@ const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
   const Icon = ICONS[entry.action] ?? Pencil;
 
   return (
-    <li className="flex gap-3 py-3">
+    <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 gap-y-2 py-3">
       <span className="border-border text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full border">
         <Icon className="size-3.5" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {/* `min-h-7` matches the circle and `items-center` centres against
+      {/* `min-h-7` matches the circle and `items-center` centres against
             it, so the actor line sits on the circle's midline rather than on
             its text baseline. A baseline sits the text high, which reads as
-            misaligned the moment the glyph beside it is round. */}
-        <div className="flex min-h-7 items-center gap-2 text-sm">
-          <span className="min-w-0 truncate">
-            <ProjectAuthor
-              name={String(actor)}
-              bot={entry.bot}
-              className={
-                entry.bot ? "font-medium hover:underline" : "font-medium"
-              }
-            />{" "}
-            <span className="text-muted-foreground">
-              {entry.action === "assigned_to"
-                ? tr("quest.event.assignedTo", {
-                    args: [
-                      String(
-                        displayName(
-                          props.users.find((u) => u.id === entry.target),
-                          entry.target ?? "",
-                        ),
+            misaligned the moment the glyph beside it is round. A phone has
+            no room for the whole line, so it wraps there instead of being
+            cut. */}
+      <div className="flex min-h-7 items-start gap-2 text-sm md:items-center">
+        <span className="min-w-0 max-md:py-1 max-md:wrap-anywhere md:truncate">
+          <ProjectAuthor
+            name={String(actor)}
+            bot={entry.bot}
+            className={
+              entry.bot ? "font-medium hover:underline" : "font-medium"
+            }
+          />{" "}
+          <span className="text-muted-foreground">
+            {entry.action === "assigned_to"
+              ? tr("quest.event.assignedTo", {
+                  args: [
+                    String(
+                      displayName(
+                        props.users.find((u) => u.id === entry.target),
+                        entry.target ?? "",
                       ),
-                    ],
-                  })
-                : predicate(tr, entry, reference)}
-            </span>
+                    ),
+                  ],
+                })
+              : predicate(tr, entry, reference)}
           </span>
-          <span className="text-muted-foreground ml-auto shrink-0 text-xs">
-            {entry.bodyEdited && (
-              <span className="mr-1 italic">
-                {tr("quest.discussion.edited")}
-              </span>
-            )}
-            <TimeAgo value={entry.at} />
-          </span>
-        </div>
-
+        </span>
+        <span className="text-muted-foreground ml-auto shrink-0 text-xs max-md:leading-7">
+          {entry.bodyEdited && (
+            <span className="mr-1 italic">{tr("quest.discussion.edited")}</span>
+          )}
+          <TimeAgo value={entry.at} />
+        </span>
+      </div>
+      <div className="col-span-2 flex min-w-0 flex-col gap-2 empty:hidden md:col-span-1 md:col-start-2">
         {/* The changes past the first, which the header line already carries.
             One row per save rather than per field: they share an actor and an
             instant, so separate feed entries would repeat both. */}
@@ -156,7 +155,7 @@ const QuestDiscussionEvent = (props: QuestDiscussionEventProps) => {
             the quest. Same bubble as a comment so the feed has one shape for
             "somebody wrote this". */}
         {entry.body && (
-          <div className="border-border bg-muted/40 rounded-md border px-4 py-3">
+          <div className="border-border bg-muted/40 rounded-md border px-3 py-2.5 wrap-anywhere md:px-4 md:py-3">
             <LoreViewer
               // The box's padding alone sets its edges (#Q3660): the first and
               // last prose blocks carry their own `my-3`, which doubled it on top

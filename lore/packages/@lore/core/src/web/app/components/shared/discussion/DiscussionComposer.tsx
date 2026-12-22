@@ -63,8 +63,8 @@ export interface DiscussionComposerProps {
 /**
  * The composer at the foot of a discussion, shared by quests, feedback items,
  * and errors (#E185, #Q5719): the viewer's avatar in the feed's gutter beside
- * Lore's official `ChatInput` with `@` mentions, `#` references, `+` / drop /
- * paste attachments and voice dictation.
+ * Lore's official `ChatInput` (the box alone on a phone) with `@` mentions,
+ * `#` references, `+` / drop / paste attachments and voice dictation.
  *
  * It holds no state of its own: the draft, the post, and any pending
  * attachments belong to the caller, since each surface posts to its own
@@ -127,12 +127,12 @@ const DiscussionComposer = (props: DiscussionComposerProps) => {
   return (
     <div
       data-slot="discussion-composer"
-      className="flex items-start gap-3 px-1 pt-3"
+      className="flex items-start gap-3 pt-3 md:px-1"
     >
       <UserAvatar
         public
         user={auth.user}
-        className="mt-2 size-7 shrink-0"
+        className="mt-2 size-7 shrink-0 max-md:hidden"
         alt=""
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">

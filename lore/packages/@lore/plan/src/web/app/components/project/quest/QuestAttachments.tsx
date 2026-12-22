@@ -274,7 +274,7 @@ const QuestAttachments = (props: QuestAttachmentsProps) => {
       </div>
 
       {!props.disabled && (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-xs max-md:hidden">
           {tr("quest.view.attachHint")}
         </p>
       )}

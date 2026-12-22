@@ -533,7 +533,7 @@ const ChatInput = (props: ChatInputProps) => {
             ? ids.mentions
             : ids.references
       }
-      className="bg-popover text-popover-foreground absolute bottom-full left-3 z-10 mb-1 w-72 overflow-hidden rounded-md border p-1 shadow-md"
+      className="bg-popover text-popover-foreground absolute bottom-full left-3 z-10 mb-1 w-72 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-md border p-1 shadow-md"
     >
       {popup === "commands"
         ? commandOptions.map((command, index) => (
@@ -641,7 +641,7 @@ const ChatInput = (props: ChatInputProps) => {
   );
 
   const textareaClass =
-    "relative max-h-60 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-base leading-[22px] shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent";
+    "relative max-h-60 resize-none rounded-none border-0 bg-transparent px-3.5 pt-3 pb-2 text-base leading-[22px] shadow-none focus-visible:ring-0 md:text-sm dark:bg-transparent max-md:placeholder:truncate";
 
   return (
     <div

@@ -190,6 +190,7 @@ export default {
   "quest.discussion.title": "Discussion",
   "quest.discussion.composer.placeholder":
     "Laissez un commentaire. Mentionnez un membre avec @, liez un folio avec [[…]], ou pointez une autre quête avec #Q1204.",
+  "quest.discussion.composer.placeholder.phone": "Laissez un commentaire",
   "quest.discussion.composer.submit": "Commenter",
   "quest.discussion.answered.title": "Retirer l'étiquette needs-answer ?",
   "quest.discussion.answered.description":
