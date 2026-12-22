@@ -3,12 +3,20 @@
 Lore tells you about what happens in a project only because a subscription
 asks it to: yours, which you choose, or one a manager chose for you, on
 **Settings ▸ Notifications**. Nothing reaches you outside a subscription, and
-nothing is emailed to you or sent to your phone unless a subscription says so. The only exceptions
-are the messages your account itself needs (sign-in codes, password resets,
-address checks), project invitations, a [quest reminder](#quest-reminders)
-you set yourself, and a prompt's reply, mailed to the member its run names
-in its member argument. This page covers the subscriptions, the channels they travel on,
-and the messages you can turn off.
+nothing is emailed to you or sent to your phone unless a subscription says so.
+The only exceptions are the messages your account itself needs (sign-in codes,
+password resets, address checks), project invitations, a
+[quest reminder](#quest-reminders) you set yourself, and a prompt's reply,
+mailed to the member its run names in its member argument.
+
+Lore creates two subscriptions for you: to [your mentions](#mentions), in the
+app only, when you join a project, and to **Your agent account ran out of
+credit**, in the app and by email, the first time an
+[agent account](/lore/docs/project-accounts) you added, or one a job you
+started runs on, runs out.
+
+This page covers the subscriptions, the channels they travel on, and the
+messages you can turn off.
 
 ## The bell and the inbox
 
@@ -73,8 +81,11 @@ its message read.
 Everything a project tells you about is a **project event**: something that
 happened, recorded once, with what it is about. You are told about an event
 only if you, or a manager, chose to be; no event is subscribed to by default,
-your mentions aside. Events you are not subscribed
-to are still recorded, and an agent can read the recent ones (see
+your mentions and **Your agent account ran out of credit** aside. Lore
+subscribes you to that one, in the app and by email, the first time it concerns
+you. **Pause** it and it stays paused; **Stop** it and Lore subscribes you again
+the next time an account runs out. Events you are not subscribed to are still
+recorded, and an agent can read the recent ones (see
 [From an agent](#from-an-agent)).
 
 | Resource  | Events                                                                                                                                                                                                                 | Needs                                                    |
@@ -110,13 +121,16 @@ language, with a link to what it is about. It cannot be edited.
 ### The bell on a page
 
 The quickest way to subscribe is the bell on the page concerned: a monitor,
-the Apps list, the Releases list, the Feedback inbox. One click
-subscribes you, in the app, to every event the bell covers, and the bell then
+the Apps list, the Releases list, the Feedback inbox. Except on the Feedback
+inbox, one click subscribes you, in the app, to every event the bell covers, and the bell then
 reads **You are notified**. Clicked again, it opens a dialog that chooses how
 (in the app, on your phone, by email, or several) and, for a bell over several events, which
 ones; it then reads **You are notified of part of it** when you kept only some.
 The same dialog stops it: clear every channel (or untick every event) and
 confirm with **Turn off**.
+
+The Feedback bell opens its dialog on the first click, since it also asks whose
+feedback to tell you about: nothing is subscribed until you confirm.
 
 ![A monitor's bell, clicked again: how, and of what](/screenshots/lore/notifications-bell-light.png)
 
