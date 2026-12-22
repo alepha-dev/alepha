@@ -8,8 +8,8 @@ import { type Infer, z } from "alepha";
  * - `session_key` is Capgo v2's `<iv>:<encrypted AES key>`, both base64,
  *   the key encrypted with the publisher's private key;
  * - `checksum` is the plugin's encrypted checksum: the SHA-256 of the plain
- *   ZIP, encrypted with the publisher's private key, hex. It is not the
- *   ciphertext digest the server stores and verifies on its own.
+ *   ZIP followed by the SHA-256 of the encrypted file, encrypted with the
+ *   publisher's private key, hex.
  *
  * The same answer serves a newer bundle, a rollback to an older one and a
  * channel's fallback: the device runs what it is told, whatever the version

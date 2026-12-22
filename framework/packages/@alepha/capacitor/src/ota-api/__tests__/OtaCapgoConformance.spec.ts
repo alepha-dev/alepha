@@ -18,10 +18,15 @@ import { OtaBundleInspector } from "../services/OtaBundleInspector.ts";
  * proven on simulators and devices (#Q2524's evidence folio).
  *
  * The SDK reads `capacitor.config.json` and `package.json` from its working
- * directory (the updater version picks the checksum format), so it runs in a
- * child process inside a scratch project.
+ * directory, so it runs in a child process inside a scratch project. The
+ * updater version there picks the checksum format: it is the range this
+ * package declares, never a literal, or an upgrade that changes the format
+ * passes here and fails on every device.
  */
 const sdk = import.meta.resolve("@capgo/cli/sdk");
+const updaterRange: string = JSON.parse(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf-8"),
+).devDependencies["@capgo/capacitor-updater"];
 const project = mkdtempSync(join(tmpdir(), "alepha-ota-capgo-"));
 const envelope = new OtaEnvelope();
 const inspector = new OtaBundleInspector();
@@ -42,7 +47,7 @@ writeFileSync(
   JSON.stringify({
     name: "conformance",
     private: true,
-    dependencies: { "@capgo/capacitor-updater": "8.52.1" },
+    dependencies: { "@capgo/capacitor-updater": updaterRange },
   }),
 );
 

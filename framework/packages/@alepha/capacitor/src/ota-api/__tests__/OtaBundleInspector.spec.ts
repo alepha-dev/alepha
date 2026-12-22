@@ -1,3 +1,5 @@
+import { constants, privateEncrypt } from "node:crypto";
+
 import { describe, it } from "vitest";
 
 import { OtaArchiveWriter } from "../../cli/services/OtaArchiveWriter.ts";
@@ -58,6 +60,19 @@ describe("OtaBundleInspector", () => {
       await expect(
         inspector.open({ ...sealed, ciphertext, publicKey: keys.publicKey }),
       ).rejects.toThrow(/does not (match its checksum|decrypt)/);
+    });
+
+    it("refuses a checksum that signs the plain ZIP only (updater 8)", async ({
+      expect,
+    }) => {
+      const sealed = envelope.seal(zip, keys.privateKey);
+      const checksum = privateEncrypt(
+        { key: keys.privateKey, padding: constants.RSA_PKCS1_PADDING },
+        Buffer.from(sealed.archiveSha256, "hex"),
+      ).toString("hex");
+      await expect(
+        inspector.open({ ...sealed, checksum, publicKey: keys.publicKey }),
+      ).rejects.toThrow("does not sign the encrypted file");
     });
 
     it("refuses a checksum sealed for other bytes", async ({ expect }) => {

@@ -12,18 +12,18 @@ import {
 import { AlephaError } from "alepha";
 
 /**
- * Capgo v2 bundle encryption, byte for byte what the pinned `@capgo/cli`
- * 8.107.0 writes for `@capgo/capacitor-updater` 8.54.2, on the publisher's
- * machine only.
+ * Capgo v2 bundle encryption, byte for byte what `@capgo/cli` writes for
+ * `@capgo/capacitor-updater` 9, on the publisher's machine only.
  *
  * - a fresh 16-byte AES key and IV per bundle; the ZIP is encrypted with
  *   AES-128-CBC (PKCS#7 padding);
  * - the session key is `<iv>:<key>`, both base64, the key encrypted with the
  *   publisher's RSA private key (PKCS#1 v1.5, the `privateEncrypt` the plugin
  *   undoes with `publicKey`);
- * - the checksum is the plain ZIP's SHA-256, encrypted with the same private
- *   key, hex (the format the CLI picks for an updater from 5.30, 6.30 and
- *   7.30 on, so every 8.x).
+ * - the checksum is the plain ZIP's SHA-256 followed by the encrypted file's,
+ *   64 bytes encrypted with the same private key, hex. Updater 9 checks the
+ *   encrypted bytes against it before it decrypts anything, and refuses the
+ *   plain digest alone, which is what an updater 8 read.
  *
  * The private key never leaves this process: it is read from the
  * publisher's environment, never from an argument, and nothing here logs it.
@@ -50,9 +50,10 @@ export class OtaEnvelope {
     const cipher = createCipheriv("aes-128-cbc", sessionKey, iv);
     const ciphertext = Buffer.concat([cipher.update(zip), cipher.final()]);
     const archiveSha256 = this.sha256(zip);
+    const ciphertextSha256 = this.sha256(ciphertext);
     const checksum = privateEncrypt(
       { key, padding: constants.RSA_PKCS1_PADDING },
-      Buffer.from(archiveSha256, "hex"),
+      Buffer.from(archiveSha256 + ciphertextSha256, "hex"),
     ).toString("hex");
 
     return {
@@ -60,7 +61,7 @@ export class OtaEnvelope {
       sessionKey: `${iv.toString("base64")}:${encryptedKey.toString("base64")}`,
       checksum,
       archiveSha256,
-      ciphertextSha256: this.sha256(ciphertext),
+      ciphertextSha256,
     };
   }
 
@@ -131,7 +132,8 @@ export interface OtaSealedBundle {
   sessionKey: string;
 
   /**
-   * The plugin checksum: the plain ZIP's SHA-256, encrypted, hex.
+   * The plugin checksum: the plain ZIP's SHA-256 followed by the encrypted
+   * file's, encrypted, hex.
    */
   checksum: string;
 

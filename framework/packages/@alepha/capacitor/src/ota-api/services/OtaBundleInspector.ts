@@ -13,8 +13,10 @@ import { OtaBundleError } from "../errors/OtaBundleError.ts";
  *
  * 1. the session key and the checksum decrypt under the app's public key
  *    (a bundle sealed with another key is refused here);
- * 2. the ciphertext decrypts, and the plain ZIP's SHA-256 equals the
- *    decrypted checksum (a modified file or checksum is refused here);
+ * 2. the checksum holds two SHA-256, as updater 9 requires: the encrypted
+ *    file's, checked before anything is decrypted, then the plain ZIP's (a
+ *    modified file or checksum is refused here, and so is a checksum in the
+ *    updater 8 format, which every device would refuse);
  * 3. the ZIP itself: `index.html` at its root, no absolute or `..` path, no
  *    local header naming a file otherwise than the central directory, no
  *    symlink, no encrypted or unknown entry, no ZIP64, within the file count
@@ -68,9 +70,19 @@ export class OtaBundleInspector {
     if (!/^[0-9a-f]+$/i.test(input.checksum)) {
       throw new OtaBundleError("The checksum is not hex.");
     }
-    const expected = this.toHex(
+    const signed = this.toHex(
       this.rsaPublicDecrypt(input.publicKey, this.fromHex(input.checksum)),
     );
+    if (signed.length !== 128) {
+      throw new OtaBundleError(
+        "The checksum does not sign the encrypted file, which the updater requires since version 9: publish with a current @alepha/capacitor.",
+      );
+    }
+    if ((await this.sha256(input.ciphertext)) !== signed.slice(64)) {
+      throw new OtaBundleError(
+        "The encrypted file does not match its checksum: it, or the checksum, was modified.",
+      );
+    }
 
     let archive: Uint8Array;
     try {
@@ -93,7 +105,7 @@ export class OtaBundleInspector {
     }
 
     const archiveSha256 = await this.sha256(archive);
-    if (archiveSha256 !== expected) {
+    if (archiveSha256 !== signed.slice(0, 64)) {
       throw new OtaBundleError(
         "The bundle does not match its checksum: it, or the checksum, was modified.",
       );

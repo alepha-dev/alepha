@@ -609,7 +609,9 @@ the roles that need them.
 | `ota-public.pem`       | everyone: it ships in the native config                             | (public)                 |
 
 Bundles use Capgo's v2 encryption: the archive is encrypted with a fresh AES key, and that key and
-the archive's checksum are encrypted with the publisher's private key. A device opens them with the
+its checksum are encrypted with the publisher's private key. The checksum holds two SHA-256, the
+plain archive's and the encrypted file's, which updater 9 requires: a bundle published by an older
+`@alepha/capacitor` signs the first alone, and every device refuses it. A device opens them with the
 public key in its native config and refuses a bundle sealed with another key, altered, or carrying
 another bundle's checksum. The server opens each upload with the same public key before accepting
 it, so a bundle the devices would refuse never reaches them.
