@@ -195,7 +195,7 @@ describe("math", () => {
 
 ### `no-module-code`
 
-A function or a constant beside the class, in a `services/`, `providers/`, `controllers/`, `jobs/`, `commands/` or `tasks/` directory, cannot be substituted through the container: a test cannot replace it and a subclass cannot override it. On the class, as a `protected` member, it can. Barrel files (`index.ts`, `index.browser.ts`, ...) and non-service subdirectories (`schemas/`, `entities/`, `atoms/`, `errors/`, `primitives/`, `types/`, `interfaces/`, `constants/`, `helpers/`, `components/`, `hooks/`, `templates/`) are skipped even when nested inside a service-shaped directory; a second class, an `enum`, a `type` or an `interface` is not reported.
+A function or a constant beside the class, in a `services/`, `providers/`, `controllers/`, `jobs/`, `commands/` or `tasks/` directory, cannot be substituted through the container: a test cannot replace it and a subclass cannot override it. On the class, as a `protected` member, it can. Barrel files (`index.ts`, `index.browser.ts`, ...) and non-service subdirectories (`schemas/`, `entities/`, `atoms/`, `errors/`, `primitives/`, `types/`, `interfaces/`, `constants/`, `helpers/`, `components/`, `hooks/`, `templates/`) are skipped even when nested inside a service-shaped directory. Anything under `components/`, `hooks/` or `templates/` is skipped whatever its subfolder is called, so `components/tasks/TaskRow.tsx` is a component, not a background task. A second class, an `enum`, a `type` or an `interface` is not reported.
 
 ```typescript check
 const TTL_MS = 60_000;

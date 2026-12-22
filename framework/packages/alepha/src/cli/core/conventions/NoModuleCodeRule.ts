@@ -19,8 +19,10 @@ import {
  * `interfaces/`, `constants/`, `helpers/`, `components/`, `hooks/` and
  * `templates/` are skipped even when nested inside a service-shaped parent
  * directory (for example `api/jobs/entities/jobExecutions.ts`), and barrel
- * files (`index.ts`, `index.browser.ts`, ...) are skipped too. A project that
- * keeps services in other directories registers a subclass that extends the
+ * files (`index.ts`, `index.browser.ts`, ...) are skipped too. Under
+ * `components/`, `hooks/` or `templates/`, a subfolder names a feature, not a
+ * kind of file: `web/components/tasks/TaskRow.tsx` is a component, and is
+ * skipped, while `web/services/` is read. A project that keeps services in other directories registers a subclass that extends the
  * list.
  *
  * Edge decisions:
@@ -70,6 +72,16 @@ export class NoModuleCodeRule extends ConventionRule {
     "templates",
   ];
 
+  /**
+   * Directories under which nothing is a service, whatever the subfolders are
+   * called: `components/tasks/` is the feature "tasks", not background tasks.
+   */
+  protected readonly excludedRootDirectories: string[] = [
+    "components",
+    "hooks",
+    "templates",
+  ];
+
   public appliesTo(relativePath: string): boolean {
     if (this.isTestPath(relativePath)) {
       return false;
@@ -78,6 +90,11 @@ export class NoModuleCodeRule extends ConventionRule {
       return false;
     }
     const segments = relativePath.split("/").slice(0, -1);
+    // From the last `src/` on: a workspace may itself be called `components`.
+    const source = segments.slice(segments.lastIndexOf("src") + 1);
+    if (source.some((it) => this.excludedRootDirectories.includes(it))) {
+      return false;
+    }
     let lastMatch = -1;
     for (let i = 0; i < segments.length; i++) {
       if (this.directories.includes(segments[i])) {
