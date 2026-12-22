@@ -128,6 +128,56 @@ describe("DataTableFilterBar", () => {
     expect(slot("owner")).toBeNull();
   });
 
+  /**
+   * A middle click as the browser sends it: the press, the release, then
+   * `auxclick`. Answers whether the press was left to the browser.
+   */
+  const middleClick = (target: Element) => {
+    const init = { bubbles: true, cancelable: true, button: 1 };
+    const left = fireEvent(target, new MouseEvent("mousedown", init));
+    fireEvent(target, new MouseEvent("mouseup", init));
+    fireEvent(target, new MouseEvent("auxclick", init));
+    return left;
+  };
+
+  it("clears a set filter on a middle click, then removes it on the next (#Q5935)", async () => {
+    const { last } = await mount({ status: "closed" });
+    await waitFor(() => expect(slot("status")).toBeTruthy());
+    const trigger = () =>
+      slot("status")!.querySelector('[data-slot="combobox-trigger"]')!;
+
+    // Cancelled, so no autoscroll, and no list opened.
+    expect(middleClick(trigger())).toBe(false);
+    await waitFor(() => expect(last()?.status).toBeUndefined());
+    expect(slot("status")).toBeTruthy();
+    expect(trigger().getAttribute("aria-expanded")).not.toBe("true");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    middleClick(trigger());
+    await waitFor(() => expect(slot("status")).toBeNull());
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("clears a text filter on a middle click (#Q5935)", async () => {
+    const { last } = await mount({ owner: "ada" });
+    await waitFor(() => expect(slot("owner")).toBeTruthy());
+
+    expect(middleClick(slot("owner")!.querySelector("input")!)).toBe(false);
+
+    await waitFor(() => expect(last()?.owner).toBeUndefined());
+    expect(slot("owner")).toBeTruthy();
+  });
+
+  it("leaves the middle click to the browser on a filter that may not leave (#Q5935)", async () => {
+    const { last } = await mount({ search: "alpha" });
+    const search = screen.getByPlaceholderText("Search");
+
+    expect(middleClick(search)).toBe(true);
+
+    expect((search as HTMLInputElement).value).toBe("alpha");
+    expect(last()?.search).toBe("alpha");
+  });
+
   it("takes back the room the trigger keeps for the clear cross it hides", async () => {
     await mount({ status: "closed" });
 

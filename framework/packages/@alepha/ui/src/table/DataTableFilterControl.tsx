@@ -1,6 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 import { FunnelX, X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import { cn } from "../core/utils.ts";
@@ -106,6 +106,12 @@ export interface DataTableFilterControlProps {
  * value" against "Remove filter") and the accessible name, and afterwards
  * from the icon changing.
  *
+ * **A middle click anywhere on the box is a click on that button**: it clears,
+ * then removes. It opens no popup and starts no autoscroll. A text filter is no
+ * exception, so on Linux a middle click there clears instead of pasting the
+ * selection. A filter with no button keeps the browser's middle click, paste
+ * included.
+ *
  * ⚠️ The tooltip needs a `TooltipProvider` above it, like every other tooltip
  * in this package; `apps/ui` and Lore both mount one in their layout.
  *
@@ -133,8 +139,27 @@ export const DataTableFilterControl = (props: DataTableFilterControlProps) => {
   );
   const actionLabel = `${label}: ${props.label}`;
 
+  // A popup the control opens is its React child and not the box's: a middle
+  // click in it is not one on the filter.
+  const isMiddleClick = (event: MouseEvent<HTMLElement>) =>
+    event.button === 1 && event.currentTarget.contains(event.target as Node);
+  // Captured, so the control under the pointer never sees the press: a list's
+  // trigger opens on any button.
+  const swallow = (event: MouseEvent<HTMLElement>) => {
+    if (!action || !isMiddleClick(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
     <div
+      onMouseDownCapture={swallow}
+      onMouseUpCapture={swallow}
+      onAuxClick={(event) => {
+        if (!action || !isMiddleClick(event)) return;
+        event.preventDefault();
+        action();
+      }}
       className={cn(
         "bg-background border-border flex items-stretch overflow-hidden rounded-md border",
         // The field's own two states, moved out to the container: it is the
