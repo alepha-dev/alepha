@@ -84,6 +84,11 @@ export class GitCli {
     return `mirror:${project}`;
   }
 
+  /** A CI job moves a `node_modules` out of this cache or into it (#Q5938). */
+  public static ciCacheKey(cacheDir: string): string {
+    return `ci-cache:${cacheDir}`;
+  }
+
   public static treeKey(project: string, sha: string): string {
     return `tree:${project}/${sha}`;
   }

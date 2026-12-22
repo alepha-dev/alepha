@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync, type Stats } from "node:fs";
 import { createConnection } from "node:net";
 import { availableParallelism } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import type { MachineJobCiStep } from "@lore/core/machine";
 import { AlephaError, $inject } from "alepha";
@@ -18,15 +18,25 @@ import { GitCredentials } from "./GitCredentials.ts";
 import { type JobCgroup, JobCgroups } from "./JobCgroups.ts";
 import type { JobLog } from "./JobLog.ts";
 import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { WorkspaceLocks } from "./WorkspaceLocks.ts";
 import { Workspaces } from "./Workspaces.ts";
+
+/** A `node_modules` a job holds for itself, and the cache it came from. */
+interface MovedCache {
+  relPath: string;
+  target: string;
+  cacheDir: string;
+}
 
 /**
  * Executes `kind: "ci"` jobs on Bay's `write` lane (#Q5505):
  *
  * 1. Prepares a writable ephemeral detached worktree via `Workspaces.prepareCi`
  *    and immediately drops the checkout `GitCredentials` before step 1 runs.
- * 2. Symlinks declared `cachePaths` into `<base>/<project>/.ci-cache/<repo>/<hash>`.
- * 3. Starts optional per-job Docker `services` on loopback ephemeral ports.
+ * 2. Starts optional per-job Docker `services` on loopback ephemeral ports.
+ * 3. Gives the worktree its declared `cachePaths` from
+ *    `<base>/<project>/.ci-cache/<repo>/<hash>`: a symlink, except a
+ *    `node_modules`, which is moved in and, once the job passed, moved back.
  * 4. Runs steps sequentially inside `JobCgroups` using `bash -eo pipefail`
  *    (falling back to `/bin/sh -e`), merging child `stdout` and `stderr`
  *    chronologically into `JobLog`'s `stdout` stream bracketed by
@@ -53,6 +63,7 @@ export class CiDispatcher {
 
   protected readonly runner = $inject(ProcessRunner);
   protected readonly workspaces = $inject(Workspaces);
+  protected readonly locks = $inject(WorkspaceLocks);
   protected readonly gitCli = $inject(GitCli);
   protected readonly cgroups = $inject(JobCgroups);
   protected readonly docker = $inject(DockerClient);
@@ -109,12 +120,6 @@ export class CiDispatcher {
 
       if (job.signal.aborted) return out;
 
-      if (spec.cachePaths?.length) {
-        await this.attachCaches(user, spec, prepared.dir, log);
-      }
-
-      if (job.signal.aborted) return out;
-
       let serviceEnv: Record<string, string> = {};
       if (spec.services?.length) {
         serviceEnv = await this.startServices(
@@ -127,11 +132,25 @@ export class CiDispatcher {
 
       if (job.signal.aborted) return out;
 
+      // After the services: a `node_modules` leaves the cache for the job,
+      // and one that never ran a step would lose it for nothing.
+      const moved = spec.cachePaths?.length
+        ? await this.attachCaches(user, spec, prepared.dir, log)
+        : [];
+
+      if (job.signal.aborted) return out;
+
       await this.executeSteps(job, spec, out, {
         user,
         checkoutDir: prepared.dir,
         serviceEnv,
       });
+
+      // A failed or stopped job may leave a half-installed folder: it is not
+      // kept, and the next run installs again.
+      if (out.exitCode === 0 && !job.signal.aborted) {
+        await this.keepModules(user, moved, log);
+      }
 
       return out;
     } finally {
@@ -155,7 +174,8 @@ export class CiDispatcher {
     spec: CiJobSpec,
     checkoutDir: string,
     log: JobLog,
-  ): Promise<void> {
+  ): Promise<MovedCache[]> {
+    const moved: MovedCache[] = [];
     const repoSlug = spec.repoSlug ?? "default";
     const cacheRoot = this.gitCli.ciCacheDir(user, spec.project, repoSlug);
     const realCheckout = realpathSync(checkoutDir);
@@ -201,6 +221,7 @@ export class CiDispatcher {
         .digest("hex")
         .slice(0, 16);
       const cacheDir = join(cacheRoot, hash);
+      const isModules = basename(target) === "node_modules";
       await this.runner.asJobsUser(
         user,
         "mkdir",
@@ -208,11 +229,13 @@ export class CiDispatcher {
         "-m",
         "700",
         "--",
-        cacheDir,
+        isModules ? cacheRoot : cacheDir,
       );
-      await this.runner
-        .asJobsUser(user, "touch", "--", cacheDir)
-        .catch(() => {});
+      if (!isModules) {
+        await this.runner
+          .asJobsUser(user, "touch", "--", cacheDir)
+          .catch(() => {});
+      }
 
       await this.runner.asJobsUser(user, "mkdir", "-p", "--", parent);
       const realParent = realpathSync(parent);
@@ -227,8 +250,66 @@ export class CiDispatcher {
       if (GitCli.pathExists(target)) {
         await this.runner.asJobsUser(user, "rm", "-rf", "--", target);
       }
+      if (isModules) {
+        moved.push({ relPath, target, cacheDir });
+        const warm = await this.takeModules(user, cacheDir, target);
+        log.step(warm ? `cache attached ${relPath}` : `cache empty ${relPath}`);
+        continue;
+      }
       await this.runner.asJobsUser(user, "ln", "-sfn", "--", cacheDir, target);
       log.step(`cache attached ${relPath}`);
+    }
+    return moved;
+  }
+
+  /**
+   * Moves a cached `node_modules` into the checkout (#Q5938). It cannot be a
+   * symlink: Node resolves a module to its real path and looks for its
+   * dependencies from there, and a package manager writes relative links to
+   * the workspaces. A rename costs nothing where a copy takes as long as an
+   * install, and gives the folder to one job alone: another one running at
+   * the same time finds no cache and installs.
+   */
+  protected async takeModules(
+    user: JobsUser,
+    cacheDir: string,
+    target: string,
+  ): Promise<boolean> {
+    const unlock = await this.locks.mutex(GitCli.ciCacheKey(cacheDir));
+    try {
+      if (!GitCli.isDir(cacheDir)) return false;
+      await this.runner.asJobsUser(user, "mv", "--", cacheDir, target);
+      return true;
+    } finally {
+      unlock();
+    }
+  }
+
+  /** Moves each `node_modules` a passed job leaves back into the cache. */
+  protected async keepModules(
+    user: JobsUser,
+    moved: MovedCache[],
+    log: JobLog,
+  ): Promise<void> {
+    // The deepest first: a cached folder may hold another one.
+    for (const { relPath, target, cacheDir } of moved.toSorted(
+      (a, b) => b.target.length - a.target.length,
+    )) {
+      const unlock = await this.locks.mutex(GitCli.ciCacheKey(cacheDir));
+      try {
+        const stat = lstatSync(target, { throwIfNoEntry: false });
+        // Another job kept its own meanwhile: one is enough.
+        if (!stat?.isDirectory() || GitCli.pathExists(cacheDir)) continue;
+        // Its date is what the cleanup of unused caches reads. Set before
+        // the move, so the folder is never seen there with an old one.
+        await this.runner.asJobsUser(user, "touch", "--", target);
+        await this.runner.asJobsUser(user, "mv", "--", target, cacheDir);
+        log.step(`cache kept ${relPath}`);
+      } catch (error) {
+        log.note(`cache ${relPath} not kept: ${(error as Error).message}`);
+      } finally {
+        unlock();
+      }
     }
   }
 

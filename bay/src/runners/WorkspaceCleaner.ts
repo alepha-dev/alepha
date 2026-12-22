@@ -438,10 +438,17 @@ export class WorkspaceCleaner {
         for (const hash of GitCli.listDir(repoDir)) {
           const entryDir = join(repoDir, hash);
           if (!GitCli.isDir(entryDir)) continue;
-          if (now - GitCli.mtimeMillis(entryDir) < ttlMs) continue;
-          await this.runner
-            .asJobsUser(ctx.user, "rm", "-rf", "--", entryDir)
-            .catch(() => {});
+          // A CI job is taking or keeping it: it is in use.
+          const unlock = this.locks.tryMutex(GitCli.ciCacheKey(entryDir));
+          if (!unlock) continue;
+          try {
+            if (now - GitCli.mtimeMillis(entryDir) < ttlMs) continue;
+            await this.runner
+              .asJobsUser(ctx.user, "rm", "-rf", "--", entryDir)
+              .catch(() => {});
+          } finally {
+            unlock();
+          }
           if (!GitCli.pathExists(entryDir)) {
             removedWorkspaces.push(
               `${project}/${GitCli.CI_CACHE}/${repoSlug}/${hash}`,

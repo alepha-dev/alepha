@@ -392,6 +392,86 @@ describe("CiDispatcher execution, caches, redaction, and services (#Q5505)", () 
     }
   });
 
+  it("gives a job its cached node_modules as a real folder, kept only when it passed (#Q5938)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-nm-")));
+    try {
+      const { origin, sha } = await createLocalGitRepo(base);
+      const { alepha, runner } = await bootBay(base);
+      try {
+        const ci = alepha.inject(CiDispatcher);
+        let count = 0;
+        const run = async (script: string) => {
+          const id = `job-nm-${++count}`;
+          const log = new JobLog(id, join(base, id));
+          const outcome = await ci.run({
+            id,
+            spec: parseJobSpec(
+              ciSpec({
+                source: { mode: "read", repository: origin, ref: sha },
+                cachePaths: ["node_modules"],
+                steps: [{ name: "Run", run: script }],
+              }),
+              LORE,
+              { allowLocalRepositories: true },
+            ) as CiJobSpec,
+            log,
+            input: new JobInput(),
+            signal: new AbortController().signal,
+            dataDir: join(base, "data"),
+          });
+          return {
+            code: outcome.exitCode,
+            out: await readFile(log.path("stdout"), "utf8"),
+          };
+        };
+        // What an install with workspaces writes: a hoisted dependency, and
+        // a relative link to the workspace. The workspace is the checkout's.
+        const workspace = `mkdir -p packages/lib
+echo '{"name":"lib","main":"index.js"}' > packages/lib/package.json
+echo 'module.exports = "lib"' > packages/lib/index.js
+`;
+        const install = `${workspace}
+mkdir -p node_modules/a node_modules/b
+echo 'module.exports = "a+" + require("b")' > node_modules/a/index.js
+echo 'module.exports = "b"' > node_modules/b/index.js
+ln -s ../packages/lib node_modules/lib
+`;
+        const use = `node -e 'console.log("got", require("a"), require("lib"))'`;
+
+        const cold = await run(`test ! -e node_modules\n${install}${use}`);
+        expect(cold.out).toContain("got a+b lib");
+        expect(cold.code).toBe(0);
+
+        // From the cache: a folder of the checkout, not a link out of it.
+        const warm = await run(
+          `test -d node_modules && test ! -L node_modules\n${workspace}${use}`,
+        );
+        expect(warm.out).toContain("got a+b lib");
+        expect(warm.code).toBe(0);
+
+        // Two at once: one holds it, the other installs for itself.
+        const attach = `${workspace}if [ -e node_modules ]; then echo warm; else echo cold; ${install.replaceAll("\n", "\n ")} fi\nsleep 1\n${use}`;
+        const both = await Promise.all([run(attach), run(attach)]);
+        expect(both.map((it) => it.code)).toEqual([0, 0]);
+        expect(
+          new Set(both.map((it) => /^(warm|cold)$/m.exec(it.out)?.[1])),
+        ).toEqual(new Set(["cold", "warm"]));
+
+        // What a failed job leaves may be half an install: not kept.
+        expect((await run("rm -rf node_modules/b; exit 3")).code).toBe(3);
+        expect((await run("test ! -e node_modules")).code).toBe(0);
+        const cacheRoot = alepha
+          .inject(GitCli)
+          .ciCacheDir(await runner.jobsUser(), "acme", "web");
+        expect(GitCli.listDir(cacheRoot)).toEqual([]);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("stops on failing step, marks remaining skipped, and tears down Docker services on failure", async () => {
     const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-svc-")));
     try {

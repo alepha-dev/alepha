@@ -200,10 +200,16 @@ that needs Lore's API uses an encrypted CI secret. A `LORE_API_KEY` or
 
 ## Caches and Docker services
 
-- **Caches**: relative workspace paths listed in `cache` (such as
-  `node_modules` or `.cache`) are symlinked into each ephemeral CI worktree from
-  a repository-scoped cache directory on the Bay host (`.ci-cache/<repo>/<hash>`)
-  so package installations and build caches are reused across runs.
+- **Caches**: relative workspace paths listed in `cache` are kept on the Bay
+  host, per repository (`.ci-cache/<repo>/<hash>`), so package installations and
+  build caches are reused across runs. A folder such as `.yarn/cache` or `.cache`
+  is symlinked into each ephemeral CI worktree, and shared by the jobs that run
+  at the same time. A `node_modules` is a real folder of the worktree, moved in
+  from the cache and moved back once the job passed: one job holds it at a time,
+  so a job that starts meanwhile, or after a failed one, installs from scratch.
+  Keep the install step, which completes whatever the cache lacks. In a project
+  with workspaces, `node_modules` names the root's folder only; list a
+  workspace's own (`packages/web/node_modules`) to keep it too.
 - **Services**: Docker sidecar containers declared under `services` (for example
   Postgres or Redis) are started on loopback with ephemeral host ports before
   steps begin, exposed to steps via `SERVICES_<NAME>_HOST` and

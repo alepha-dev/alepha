@@ -413,7 +413,10 @@ each CI job on the `write` lane through `CiDispatcher`:
   automatically if the parent exits or is cancelled.
 - **Host caches**: Relative paths listed in `cachePaths` are symlinked into the
   ephemeral worktree from `.ci-cache/<repoSlug>/<hash>` before steps start so
-  dependencies and build artifacts persist across runs. Unused caches and
+  dependencies and build artifacts persist across runs. A `node_modules` is moved
+  into the worktree instead, because neither Node nor a package manager works
+  through a link there, and moved back once the job passed: a job that runs at
+  the same time, or after a failed one, installs from scratch. Unused caches and
   orphaned CI worktrees are swept automatically during workspace cleanup.
 - **Docker services**: Sidecar containers declared in `services` are started on
   `127.0.0.1` with ephemeral host ports, labelled for orphan cleanup on restart,
