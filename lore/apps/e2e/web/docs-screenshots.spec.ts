@@ -1535,7 +1535,7 @@ test.describe("docs screenshots", () => {
     // The release calendar on the dashboard, as what comes next.
     if (wantShot("dashboard-folio")) {
       await page.goto(`/${slug}/folios/${calendar}`);
-      await page.getByRole("menuitem", { name: "Folio", exact: true }).click();
+      await page.getByTestId("folio-more").click();
       await page.getByRole("menuitem", { name: "Add to dashboard…" }).click();
       await page
         .getByRole("dialog")
@@ -1562,10 +1562,7 @@ test.describe("docs screenshots", () => {
         "Zone,Carrier,Price,Days\nFrance,Colissimo,4.90,2\nFrance,Chronopost,9.90,1\nEurope,DHL,12.50,3\nWorld,DHL Express,29.00,5\n",
       );
       await page.goto(`/${slug}/folios`);
-      await page
-        .locator("[data-slot=folio-tree]")
-        .getByRole("button", { name: "New folio" })
-        .click();
+      await page.getByTestId("folio-tree-new").click();
       await page.getByRole("menuitem", { name: "Import CSV…" }).click();
       await page
         .locator('[role="dialog"] input[type="file"]')

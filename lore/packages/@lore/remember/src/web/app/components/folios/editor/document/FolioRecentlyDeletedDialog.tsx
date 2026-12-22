@@ -35,7 +35,7 @@ export interface FolioRecentlyDeletedDialogProps {
 }
 
 /**
- * Folio ▸ Recently deleted… (#Q3698): the project's deleted folios, each
+ * `…` ▸ Recently deleted… (#Q3698): the project's deleted folios, each
  * with when it was deleted and the days left before the purge takes it,
  * Restore and Delete permanently. Where the Trash directory used to be.
  */

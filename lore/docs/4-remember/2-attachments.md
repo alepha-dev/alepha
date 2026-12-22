@@ -5,6 +5,9 @@ an HTML mockup someone will open. In the browser you paste or drop the file.
 From a terminal, and for an agent, one command does it:
 `lore attachments push`.
 
+A file worth finding on its own, or used by more than one text, is better filed
+as [a folio](/lore/docs/remember-folios#files), with its own number and path.
+
 ## On a quest
 
 Open the quest. Its **Attachments** section takes files three ways:
@@ -20,21 +23,14 @@ quest.
 
 ## On a folio
 
-A folio's files are managed on the **Files** tab of the inspector, on the
-right of the [folio workspace](/lore/docs/remember-folios). The folio has to
-be saved once before it can take a file.
+In the browser, a file pasted or dropped in a folio's text becomes
+[a folio of its own](/lore/docs/remember-folios#files) beside it. A folio can
+also carry files that belong to that text only: the ones pushed to it from the
+command line, by you or an agent. They are listed under **Files**, on the
+**Links** tab of the inspector, where each can be renamed or deleted.
 
-- **Add files** picks one or several files. Dropping files on the tab does the
-  same.
-- Pasting or dropping an image into the body while editing uploads it and
-  inserts it where the cursor is.
-
-An image wider than 1600 pixels is scaled down to that width before it is
-sent.
-
-**Uploading a file to a folio places it. It does not put it in the text.** A
-file added from the **Files** tab has to be referenced from the body, as an
-image or as a link:
+**Pushing a file to a folio places it. It does not put it in the text.** It has
+to be referenced from the body, as an image or as a link:
 
 ```markdown
 ![Latency after the fix](assets/chart.png)

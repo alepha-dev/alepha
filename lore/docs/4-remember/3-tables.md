@@ -16,7 +16,7 @@ hand, it wants to be a table.
 
 ## Creating a table
 
-1. At the top of the tree, open **New folio** and choose **New table**, or
+1. At the top of the tree, open **New** (`+`) and choose **Table**, or
    right-click a directory and choose **New table**.
 2. The table opens with one text column, **Name**. Rename it, add the columns
    you need, and start adding rows.
@@ -24,7 +24,7 @@ hand, it wants to be a table.
 A table is always its grid. For dated entries, create a calendar instead: see
 [Calendars](#calendars).
 
-To start from a spreadsheet instead, choose **New folio ▸ Import CSV…**, or
+To start from a spreadsheet instead, choose **New ▸ Import CSV…**, or
 drop a `.csv` file on the tree or on a directory. See
 [Import and export](#import-and-export).
 
@@ -79,15 +79,24 @@ for you to write again.
 
 ## Find and sort
 
-**Find in this table** above the grid (or **Edit ▸ Find in folio**) keeps the
+**Find in this table** above the grid (or `⌘F`) keeps the
 rows that hold your text in any cell. A column's header menu sorts by it.
 Both are yours alone: they live in the page's address, so a link carries them,
 and nobody else's view changes.
 
+## In a text, and on a phone
+
+Embed a table in a text with `![[#F12]]`: its first rows show there, and its
+name opens it.
+
+On a phone a table is a list. Each row is named by its first text column, with
+its other cells under it, and tapping a row opens it to edit its cells. **Add
+row** adds one and opens it.
+
 ## Calendars
 
-A calendar is a folio of rows shown as a month. Open **New folio** and choose
-**New calendar**, or right-click a directory and choose **New calendar**. It
+A calendar is a folio of rows shown as a month. Open **New** (`+`) and choose
+**Calendar**, or right-click a directory and choose **New calendar**. It
 opens on the current month, with two columns: **Title**, a text column that
 names each entry, and **Date**, the date it sits on.
 
@@ -109,7 +118,7 @@ rows and columns like a table, so the command line and agents read and write
 it the same way.
 
 The arrows move between days and `Enter` opens one. On a phone the month reads
-as a list of days.
+as a list of days, and **Add row** starts an entry.
 
 ## Import and export
 
@@ -119,7 +128,7 @@ you can change before importing. The first line names the columns unless you
 say otherwise. Comma, semicolon and tab separated files are all read, in UTF-8
 with or without a byte order mark.
 
-**Folio ▸ Import rows…** adds a file's rows to the open table. Its header must
+**Import rows…**, in the `…` menu, adds a file's rows to the open table. Its header must
 name the table's columns, without regard to case; a column the table has no
 name for is listed and skipped.
 
@@ -128,7 +137,7 @@ says which line of the file it reached; the rows imported before it stay.
 
 ![Importing a CSV file, with its preview](/screenshots/lore/folio-table-import-light.png)
 
-**Folio ▸ Export as .csv** writes the whole table, every row in order, whatever
+**Export as .csv**, in the same menu, writes the whole table, every row in order, whatever
 you are filtering: a select by its label, a reference by its code, a date as
 `YYYY-MM-DD`, a checkbox as `true` or `false`. The file opens with accents
 intact in a spreadsheet. A table with files exports as a `.zip`.

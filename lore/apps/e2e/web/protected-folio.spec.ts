@@ -8,7 +8,7 @@ import {
 /**
  * Protected folios (Lore quest #50) — end-to-end encrypted folios. As of
  * the encryption-UX rework, encryption is no longer chosen at create time;
- * a clear folio is encrypted from the workspace's Folio▸Encrypt action,
+ * a clear folio is encrypted from the header's `…` menu,
  * and a locked folio is opened through the locked panel's own Unlock
  * button — both inside the one always-editable workspace that replaced the
  * read-only view and its Clear ⇄ Encrypted toggle. The core contracts
@@ -70,21 +70,14 @@ test.describe("Protected folio", () => {
       });
       // `/folios` opens the workspace with nothing selected — the directory
       // table and its Create dropdown are gone, so a new folio starts from
-      // the tree pane's own New folio button.
-      await page
-        .getByRole("main")
-        .getByRole("button", { name: /^new folio$/i })
-        .first()
-        .click();
-      // The button asks which kind of folio: Text is the Markdown one.
-      await page
-        .getByRole("menuitem", { name: "New doc", exact: true })
-        .click();
+      // the tree pane's own New menu.
+      await page.getByTestId("folio-tree-new").click();
+      await page.getByRole("menuitem", { name: "Text", exact: true }).click();
       // The create surface IS the workspace, and the document heading is
       // gone with it — so the BODY placeholder is what says the editor is
       // ready. The title field's placeholder used to serve this and no
       // longer exists.
-      await expect(page.getByText(/start writing markdown/i)).toBeVisible({
+      await expect(page.getByText("Write, or / to insert")).toBeVisible({
         timeout: 15_000,
       });
 
@@ -108,12 +101,7 @@ test.describe("Protected folio", () => {
     });
 
     await test.step("encrypt the folio from its view", async () => {
-      // Encrypt lives in the workspace menubar's Folio menu now — the
-      // header "…" (More actions) dropdown went away with `FolioView`.
-      await page
-        .locator('[data-slot="menubar-trigger"]', { hasText: /^Folio$/ })
-        .first()
-        .click();
+      await page.getByTestId("folio-more").click();
       await page
         .getByRole("menuitem", { name: /^encrypt/i })
         .first()

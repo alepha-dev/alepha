@@ -27,7 +27,7 @@ export interface FolioSummaryDialogProps {
 }
 
 /**
- * Folio ▸ Edit summary… (#Q3704): the folio's one or two sentences for
+ * `…` ▸ Edit summary… (#Q3704): the folio's one or two sentences for
  * agents, read and edited in a dialog in every project, where an option
  * used to reveal a field above the body. Saving writes the draft's summary,
  * which the folio's auto-save persists: the same field MCP writes.

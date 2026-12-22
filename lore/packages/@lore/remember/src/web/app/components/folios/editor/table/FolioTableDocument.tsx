@@ -48,7 +48,7 @@ const FolioTableCalendar = lazy(
 );
 
 /**
- * Folio ▸ Import rows… (#Q3517), loaded when it opens.
+ * `…` ▸ Import rows… (#Q3517), loaded when it opens.
  */
 const FolioCsvImportDialog = lazy(() => import("./FolioCsvImportDialog.tsx"));
 import FolioTableGrid from "./FolioTableGrid.tsx";

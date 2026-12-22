@@ -45,9 +45,9 @@ them.
 - **Lists are paged** on the tools that say so. `feedback_list` answers at most
   50 rows and `hasMore`, and `quest_list` leaves drafts and shelved quests out
   unless `status` names them.
-- **Attachments move no bytes.** `quest_attachment_add`,
+- **Files move no bytes.** `quest_attachment_add`, `folio_file_add`,
   `folio_attachment_add` and `usecase_run_attachment_add` check the target and
-  answer a `lore attachments push` command to run in a shell.
+  answer the `lore` command to run in a shell.
 - **Diagrams.** Most tools that write Markdown answer `diagramWarnings` when a
   ` ```mermaid ` fence will not draw as meant.
 - **Untrusted text.** What an error or a feedback item carries comes from
@@ -166,30 +166,31 @@ See [Releases](/lore/docs/plan-releases).
 See [Folios](/lore/docs/remember-folios) and
 [Attachments](/lore/docs/remember-attachments).
 
-| Tool                      | What it does                                                      |
-| ------------------------- | ----------------------------------------------------------------- |
-| `folio_list`              | The index, each with its `type`: pinned first, then newest.       |
-| `folio_search`            | Search title, summary, content and a table's rows.                |
-| `folio_get`               | One folio with its links; a table's columns and first 50 rows.    |
-| `folio_create`            | Create a folio, or a table with `type` and `columns`.             |
-| `folio_update`            | Change a folio. Omitted fields stay. Not a table's rows.          |
-| `folio_delete`            | Delete a folio: restorable for 30 days from Recently deleted.     |
-| `folio_history`           | Its revisions, newest first.                                      |
-| `folio_revert`            | Write a new revision from an old one.                             |
-| `folio_row_list`          | A table's rows, filtered, sorted and paged.                       |
-| `folio_row_add`           | Add 1 to 100 rows to a table, cells by column name.               |
-| `folio_row_update`        | Change some cells of one row, against its version if given.       |
-| `folio_row_delete`        | Delete rows of a table by number.                                 |
-| `folio_column_set`        | Change a table's columns with an ordered list of operations.      |
-| `folio_attachment_add`    | How to attach a file: answers the CLI command.                    |
-| `folio_attachment_list`   | One folio's attachments.                                          |
-| `folio_attachment_rename` | Rename one, with a suffix on collision.                           |
-| `folio_attachment_delete` | Delete one and reclaim its storage.                               |
-| `directory_list`          | One directory's folios and child directories.                     |
-| `directory_create`        | Create a directory, with a suffix on collision.                   |
-| `directory_rename`        | Rename one.                                                       |
-| `directory_move`          | Move one under a new parent. Refuses a cycle.                     |
-| `directory_delete`        | Delete one. Refused if it holds anything, unless `cascade: true`. |
+| Tool                      | What it does                                                       |
+| ------------------------- | ------------------------------------------------------------------ |
+| `folio_list`              | The index, each with its `type`: pinned first, then newest.        |
+| `folio_search`            | Search title, summary, content and a table's rows.                 |
+| `folio_get`               | One folio with its links; a table's columns and first 50 rows.     |
+| `folio_create`            | Create a folio, or a table with `type` and `columns`.              |
+| `folio_update`            | Change a folio. Omitted fields stay. Not a table's rows.           |
+| `folio_delete`            | Delete a folio: restorable for 30 days from Recently deleted.      |
+| `folio_history`           | Its revisions, newest first.                                       |
+| `folio_revert`            | Write a new revision from an old one.                              |
+| `folio_row_list`          | A table's rows, filtered, sorted and paged.                        |
+| `folio_row_add`           | Add 1 to 100 rows to a table, cells by column name.                |
+| `folio_row_update`        | Change some cells of one row, against its version if given.        |
+| `folio_row_delete`        | Delete rows of a table by number.                                  |
+| `folio_column_set`        | Change a table's columns with an ordered list of operations.       |
+| `folio_file_add`          | How to file a file as a folio of its own: answers the CLI command. |
+| `folio_attachment_add`    | How to attach a file: answers the CLI command.                     |
+| `folio_attachment_list`   | One folio's attachments.                                           |
+| `folio_attachment_rename` | Rename one, with a suffix on collision.                            |
+| `folio_attachment_delete` | Delete one and reclaim its storage.                                |
+| `directory_list`          | One directory's folios and child directories.                      |
+| `directory_create`        | Create a directory, with a suffix on collision.                    |
+| `directory_rename`        | Rename one.                                                        |
+| `directory_move`          | Move one under a new parent. Refuses a cycle.                      |
+| `directory_delete`        | Delete one. Refused if it holds anything, unless `cascade: true`.  |
 
 ## Feedback
 

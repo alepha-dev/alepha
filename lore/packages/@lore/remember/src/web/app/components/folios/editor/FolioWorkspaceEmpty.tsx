@@ -31,7 +31,7 @@ import FolioPhoneGraph from "./phone/FolioPhoneGraph.tsx";
 import type { FolioActionHandlers } from "./useFolioActions.ts";
 
 /**
- * Folio ▸ Recently deleted… (#Q3698), loaded when it opens: on the empty
+ * `…` ▸ Recently deleted… (#Q3698), loaded when it opens: on the empty
  * state too, which is where a reader lands right after deleting a folio.
  */
 const FolioRecentlyDeletedDialog = lazy(

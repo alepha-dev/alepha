@@ -1,6 +1,6 @@
 # AGENTS.md: @lore/remember
 
-**Remember**, Lore as Obsidian (#E75, folio #F1356; the pillar since #E143): folios, their directories, attachments, revisions and names. It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
+**Remember**, Lore as Obsidian (#E75, folio #F1356; the pillar since #E143; the pages as they stand since #E254): folios, their directories, attachments, revisions and names. A **folio** is anything at a path in a project: a text, a table, a calendar or a file, each with its `#F` number, its history and its links. It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`), and reaches the other modules only through a core registry or a core link. Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`: the barrels, the registries this package fills, and the conventions every package shares.
 
 ## Layout
 
@@ -17,13 +17,13 @@ Notable:
 
 ## Routes
 
-Defined in `src/web/app/KnowledgeRouter.ts. A module's project pages join `CoreRouter`'s `project`layout through`$pageProject` (`parent:`). Route names (the `$page`keys) are what`router.path(...)`/`router.push(...)` consume.
+Defined in `src/web/app/KnowledgeRouter.ts`. A module's project pages join `CoreRouter`'s `project` layout through `$pageProject` (`parent:`). Route names (the `$page` keys) are what `router.path(...)` / `router.push(...)` consume.
 
-| Path                            | Route name           | Page (lazy)                        | Notes                                                                                                                                                                                                                                                                                                |
-| ------------------------------- | -------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/:projectSlug/folios`          | `projectFolios`      | `folios/FoliosLayout.tsx`          | The workspace with nothing open — tree + "no folio open" pane. The directory table (`FolioBrowser`) and its Recent Activity panel were deleted here: the tree is the only navigation now. Blob/activity ENDPOINTS are untouched, so blob support can return to the workspace without a server change |
-| `/:projectSlug/folios/new`      | `projectFoliosNew`   | `folios/FolioCreatePage.tsx`       | New folio                                                                                                                                                                                                                                                                                            |
-| `/:projectSlug/folios/:shortId` | `projectFoliosFolio` | `folios/editor/FolioWorkspace.tsx` | Folio workspace — always-editable, summary/body, auto-saved. The old read-only `FolioView` + separate `/edit` route (`projectFoliosFolioEdit`) were merged into this one surface and the `/edit` route was deleted, not redirected                                                                   |
+| Path                            | Route name           | Page (lazy)                        | Notes                                                                                                                                                                                                                 |
+| ------------------------------- | -------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/:projectSlug/folios`          | `projectFolios`      | `folios/FoliosLayout.tsx`          | The home: the graph, the field that opens or creates, the pinned and the recent folios. `?dir=<shortId>` opens that directory in the tree; on a phone it is the directory's own screen, and `?view=graph` the graph's |
+| `/:projectSlug/folios/new`      | `projectFoliosNew`   | `folios/FolioCreatePage.tsx`       | A text not saved yet: the one page with a Save button                                                                                                                                                                 |
+| `/:projectSlug/folios/:shortId` | `projectFoliosFolio` | `folios/editor/FolioWorkspace.tsx` | One folio, edited where it is read and saved by itself                                                                                                                                                                |
 
 ## State atoms
 
@@ -39,11 +39,18 @@ Live in `src/web/app/atoms/`, filled by this module's `ProjectLoaderRegistry` en
 - `projectDirectoriesAtom` — folio directory tree
 - `folioTreeSeedAtom` — which project the two lists above currently hold, and when. Written by `KnowledgeRouter.seedFolioTree` and read by nothing else: without it, entering `/folios/:shortId` from outside ran the layout loader and the route loader back to back, in separate ticks, so the duplicate could not even be folded into the client's batch window
 
+**Preferences and state of the page**
+
+- `folioTextSizeAtom`: the reading size, in a cookie, so the first paint has it
+- `folioSourceAtom`: whether a text shows its Markdown source (⌘E)
+- `folioTreeCollapsedAtom`: the directories folded in the tree
+- `folioTreeRefreshingAtom`: whether the tree's Refresh is in flight, for the menu item inside its memoised rows
+
 > `folioTagsAtom` and `currentFolioContentsAtom` are **gone** — the first with the tag feature (feedback #62), the second with the directory table the workspace replaced.
 
 ## Folios are this project's memory for agents
 
-Folios are markdown notes scoped to a **project** and shared across all its members (they were per-user before quest #65) — they mirror a per-repo agent memory file (`MEMORY.md`) but at the project level: persistent across sessions, exportable, readable over MCP and the `lore` CLI. Treat them as the canonical place where any agent working on a Lore project should look for context and write down what it learns.
+Folios are notes, tables and files scoped to a **project** and shared across all its members (they were per-user before quest #65): they mirror a per-repo agent memory file (`MEMORY.md`) but at the project level: persistent across sessions, exportable, readable over MCP and the `lore` CLI. Treat them as the canonical place where any agent working on a Lore project should look for context and write down what it learns.
 
 Since the 2026-08 great rename, Folios also absorbed the standalone **Archive** module — the directory tree + binary blobs that used to have their own URL path, entities (`archiveDirectories`/`archiveBlobs`/`archiveNames`) and MCP tool class (`ArchiveTools`). Folios live in a directory tree rather than nesting under each other. `folioDirectories` is the tree (depth-capped at 8), `folioAttachments` holds binary attachments, and `folioNames` backs name-uniqueness. `folios.directoryId` is `undefined` for the project root and **cascades on directory delete** — removing a directory removes everything in it, folios included. Surfaced at `/:projectSlug/folios` and over MCP via `FolioTools` (`directory_*`, `folio_attachment_*` tools live in this same file now).
 
@@ -74,14 +81,31 @@ The MCP tool descriptions in `src/mcp/tools/ProjectTools.ts` and `src/mcp/tools/
 - Directory / attachment controllers: `src/api/controllers/DirectoryController.ts`, `src/api/controllers/FolioAttachmentController.ts`
 - History: `src/api/services/FolioHistoryService.ts` (append, retention sweep, protection-domain purge)
 - MCP tools: `src/mcp/tools/FolioTools.ts` (folio, directory and attachment tools) + `ProjectTools.ts` (`project_context`)
-- UI: `src/web/app/components/folios/editor/FolioWorkspaceShell.tsx` (the tree, the pane state and the menubar slot, mounted by `FoliosLayout` so they survive a folio switch, which remounts the page below since #Q2349) around `FolioWorkspace.tsx` (the document side; the workspace has three panes: folio tree (`editor/tree/`), document (`editor/document/`), inspector (`editor/inspector/` — Outline / History / Links tabs, the History and Links tabs absorbed the old `FolioHistoryPanel.tsx` / `FolioBacklinksPanel.tsx`, both deleted)), `FolioBrowser.tsx` and `FolioProtectedView.tsx` are both deleted — the browser with the directory view, the protected view as a long-standing orphan the workspace's own locked-folio gate had already replaced. Pane visibility, the 1280/1024px drawer breakpoints and focus mode (⌘.) live in `editor/useFolioPanes.ts`; find-in-folio (⌘F) in `editor/document/useFolioFind.ts`, which paints through the CSS Custom Highlight API (`::highlight(folio-find)` in `src/main.css`) rather than injecting `<mark>` elements — View mode's DOM is derived from the markdown on every render, so an injected node is discarded (and under the old Lexical body it would have been saved into the folio). ⚠️ **⌘F has two implementations**: `useFolioFind` serves VIEW mode only; in Edit mode `useFolioShortcuts` stands aside so `@codemirror/search` handles it, because CodeMirror virtualizes its viewport and a text-node walk silently misses every match scrolled out of sight. It is also keyed on the _rewritten_ content (`useFolioWikiLinks().rendered`), not the raw draft — the rewrite changes when the async quest fetch lands, replacing the pane's text nodes under any range the hook is holding
-- E2E: `apps/e2e/web/folio-workspace.spec.ts` is the whole folio surface now (summary round-trip, inspector tabs, tree drag-move, find, focus mode, pane persistence, the empty `/folios`, creating from the tree). `apps/e2e/web/folios.spec.ts` was deleted with the directory table it drove. A tree drag is a fire-and-forget `update` — arm `waitForResponse` BEFORE the drop, or navigating cancels it in flight and the drop looks like it did nothing
+- UI, all under `src/web/app/components/folios/editor/`:
+  - `FolioWorkspaceShell.tsx`: the tree and the pane state, mounted by `FoliosLayout` so they survive a folio switch, which remounts the page below (#Q2349). Pane visibility, the drawer breakpoints and focus mode (⌘.) are `useFolioPanes.ts`.
+  - `header/`: the one header of every kind of folio: its path to copy (`folioPath.ts`), the save status, and one menu, declared in `folioMenuModel.ts` (what a table, a file or a locked folio refuses is there) and drawn by `FolioMoreMenu.tsx`. `useFolioShortcuts.ts` reads its bindings from the same model.
+  - `document/`: a text is `@alepha/ui`'s editor in live preview (`markdown-editor/live/`): the marks show on the caret's line only, and ⌘E shows the source. ⚠️ **⌘F is CodeMirror's own search** there, from anywhere in the page: the editor virtualizes its viewport, so a walk of the DOM misses every match scrolled out of sight. `useFolioFind.ts` serves a reader without `folio:write`, whose text is rendered, and paints through the CSS Custom Highlight API.
+  - `home/`, `graph/`, `inspector/` (Outline, or Info for a file; History; Links), `table/`, `tree/`.
+  - `phone/`: under 768 px the tree and the inspector are not drawn: Browse, a directory and the graph are screens of their own, the inspector is a sheet behind `FolioPhoneTabs`, and `FolioPhoneFormatBar` sits over the keyboard. `useIsMobile()` is `false` on the server, so a phone's first paint is the wide one.
+- E2E: `apps/e2e/web/folio-workspace.spec.ts`: the home, one folio, a file of any kind, the phone, and the live refresh through a second client. Tables are `folio-table.spec.ts`. A tree drag is a fire-and-forget `update`: arm `waitForResponse` BEFORE the drop, or navigating cancels it in flight and the drop looks like it did nothing
 
 **Bucket literals kept un-renamed** — `FOLIO_ATTACHMENT_BUCKET = "archive-blobs"` (`FolioAttachmentService.ts`, `LoreFileAccessProvider.ts`, `FolioAttachmentController.ts`, `uploadFolioFile.ts`). Same reasoning as the `petition-attachments` bucket in the Feedback section: it's a value already persisted on every existing `files` row, and renaming it would orphan every folio image/blob ever uploaded.
 
+### Live refresh (#Q5959)
+
+Every write of a folio, a row, a directory or a file calls `FolioLive.changed`, after the commit, which sends a `folioChangedFrame` over `MemberFeed` to the members who hold `folio:read`. The frame says what changed and carries no content: the page reads again, through the same permission as any read.
+
+- **A new writer has to call `FolioLive`.** Nothing derives it from the entity; a service that skips it leaves the open pages stale.
+- Pages listen with `useFolioChanged`. `useFolioLiveRefresh` reads a text again once nothing is left to save: a member mid-sentence keeps their text, their save is the last one, and **the last save wins**. There is no co-editing and no conflict dialog, on purpose.
+- `FolioWriteSource` tells a tool call or the CLI from a person typing. It is the revision's `source` in History, and it keeps an agent's edits from folding into its owner's revision.
+
+### File folios (#Q5961)
+
+`folios.type: "file"`: any file, kept as the folio's one row in `folioAttachments`. Its `content` stays `""`: it cannot be written, encrypted or pinned. It is served as a download only, whatever its type: `FolioPdfPreview` fetches it and frames a blob, and `FolioPreviewPolicy` adds `blob:` to `frame-src` for the day Lore sends a CSP (it sends none today). MCP moves no bytes: `folio_file_add` answers the `lore` command to run.
+
 ### Table folios (#E144)
 
-`folios.type` is `text` (Markdown in `content`) or `table`: typed columns in `folio_columns` and rows in `folio_rows`, with `content` kept `""` so every reader expecting Markdown sees an empty folio. `FolioTableService` owns both tables; `FolioCellCodec` decides what a cell means. Rules that are not obvious from the code:
+`folios.type` is `text` (Markdown in `content`), `file`, or `table` and `calendar`, one model with two faces: typed columns in `folio_columns` and rows in `folio_rows`, with `content` kept `""` so every reader expecting Markdown sees an empty folio. `FolioTableService` owns both tables; `FolioCellCodec` decides what a cell means. Rules that are not obvious from the code:
 
 - **Writes strict, reads lenient, one function.** `FolioCellCodec.coerce` is what a write stores (and refuses with a 400 naming the row, the column and the type); `read` is the same coercion answering `null` instead. A retype therefore converts nothing: every stored value that still fits reads, the rest reads as empty, and the row never fails to decode.
 - **A removed column leaves its key in `cells`.** Reads ignore it, and the row's next write drops it. There is no sweep job; `searchText` alone is rebuilt in one batch after a retype, an option change or a removal (`version` and `updatedAt` untouched).
@@ -114,6 +138,6 @@ What this package holds, with the notes that are not obvious from the code. Move
 
 **Entities (8)** - `folioAttachments`, `folioColumns`, `folioDirectories`, `folioNames`, `folioRevisions`, `folioRows`, `folios`, `folioViews`.
 
-**Services (21)** - `FolioAttachmentService`, `FolioBundleWriter`, `FolioCellCodec`, `FolioDeletion`, `FolioDirectoryService`, `FolioHistoryService`, `FolioLinkResolver`, `FolioNameService`, `FolioReadService`, `FolioRecentlyDeleted`, `FolioRevisionService`, `FolioRevisionStatsService`, `FolioSearchTerms`, `FolioTableCellService`, `FolioTableColumnService`, `FolioTableQueryService`, `FolioTableRowService`, `FolioTableService`, `FolioTableSnapshotService`, `FolioWriteService`, `PinnedFolioFolder`.
+**Services (24)** - `FolioAttachmentService`, `FolioBundleWriter`, `FolioCellCodec`, `FolioDeletion`, `FolioDirectoryService`, `FolioHistoryService`, `FolioLinkResolver`, `FolioLive`, `FolioNameService`, `FolioPreviewPolicy`, `FolioReadService`, `FolioRecentlyDeleted`, `FolioRevisionService`, `FolioRevisionStatsService`, `FolioSearchTerms`, `FolioTableCellService`, `FolioTableColumnService`, `FolioTableQueryService`, `FolioTableRowService`, `FolioTableService`, `FolioTableSnapshotService`, `FolioWriteService`, `FolioWriteSource`, `PinnedFolioFolder`.
 
 **MCP tools (2)** - `FolioTools` (absorbed the old `ArchiveTools`: `directory_*` / `folio_attachment_*` live here now), `FolioTableTools`.

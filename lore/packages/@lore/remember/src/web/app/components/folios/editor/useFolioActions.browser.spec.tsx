@@ -269,7 +269,7 @@ describe("useFolioActions — applyReverted syncs the draft after a history reve
     expect(getByTestId("savedAt").textContent).toBe("2026-01-02T00:00:00.000Z");
   });
 
-  it("routes Folio ▸ New directory to the tree, instead of nowhere", async ({
+  it("routes `…` ▸ New directory to the tree, instead of nowhere", async ({
     expect,
   }) => {
     const folio = baseFolio({ title: "Anything" });

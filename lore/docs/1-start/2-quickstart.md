@@ -91,8 +91,8 @@ allows.
 
 ## 5. Write down what you know
 
-Open **Folios** and choose **New folio**. A folio is a page of the project's
-memory: how the system is built, why a decision was taken, what to do when
+Open **Folios**, type a name in **Open or create a folio** and press `Enter`. A
+folio is a page of the project's memory: how the system is built, why a decision was taken, what to do when
 something breaks. Link folios to each other and to quests with `[[#F3]]` and
 `[[#Q12]]`.
 

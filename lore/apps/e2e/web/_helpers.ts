@@ -708,10 +708,9 @@ export const newUserContext = async (
  * Two things changed when MDXEditor became a View/Edit toggle, and both
  * matter here:
  *
- * 1. **The editor is not mounted until Edit mode.** Folios open rendered
- *    (they are read far more than written), so this switches first — via
- *    the `data-testid` toggle the quest surfaces carry, falling back to ⌘E,
- *    which is what the folio workspace binds in its View menu.
+ * 1. **The editor is not mounted until Edit mode** on the quest surfaces, so
+ *    this switches first, by the `data-testid` toggle they carry. A folio's
+ *    is always mounted.
  * 2. **`.fill()` still does not work.** CodeMirror's surface is a
  *    contenteditable like Lexical's was, so the text has to be typed. The
  *    select-all + Delete replaces `fill()`'s clearing behaviour.
@@ -729,8 +728,7 @@ export async function fillMarkdownEditor(
       await toggle.click();
     }
   } else {
-    // The folio workspace drives the mode from its menubar, not an inline
-    // button. ⌘E is the same action.
+    // A folio is edited where it is read, so its editor is there already.
     const alreadyEditing = await page.locator(".lore-md-edit").count();
     if (!alreadyEditing) await page.keyboard.press("ControlOrMeta+e");
   }

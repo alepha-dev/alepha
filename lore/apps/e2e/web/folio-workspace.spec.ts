@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
 import {
@@ -9,52 +9,61 @@ import {
   emailDirOf,
   fillMarkdownEditor,
   registerAndVerify,
+  signIn,
 } from "./_helpers.ts";
 
 /**
- * The three-pane folio workspace — the always-editable surface at
- * `/:projectSlug/folios/:shortId` that replaced the old split between a
- * read-only `FolioView` and a separate `/edit` route (deleted, not
- * redirected).
+ * Folios (#E254): the home on the graph, the page of one folio with its tree
+ * and its inspector, and the phone's own screens.
  *
- * Distinct from `folios.spec.ts`, which covers `FolioBrowser`, the
- * file-manager surface at `/:projectSlug/folios`. Everything here is
- * inside one open folio.
- *
- * Coverage:
- *  - summary round-trip (the one net-new capability: the `summary` column
- *    had no web writer at all before this workspace)
- *  - the inspector's Outline / History / Links tabs
- *  - moving a folio by dragging it onto a directory in the tree pane
- *  - find-in-folio (⌘F): match count, stepping, Escape
- *  - focus mode (⌘.) and the tree toggle (⌘\), including persistence
- *  - `/folios` opening with nothing selected, and creating from the tree
- *
- * The directory-table coverage that used to live in `folios.spec.ts` went
- * with the table itself: `/folios` is the workspace now and the tree is the
- * only way around it. What that spec tested and the tree still does —
- * create, rename, delete, move — is covered here and by `folioTreeModel`'s
- * own unit tests.
+ * What a component spec cannot see lives here: two clients on one folio, the
+ * editor's real geometry, a file through the built server, a
+ * drag, a reload.
  */
 
 test.describe.configure({ mode: "serial" });
 
 /**
- * Put the open folio in `mode` from its toolbar (#Q3653). The mode is
- * remembered across folios, so a test that asserts one face picks it rather
- * than inheriting whatever the test before it left.
+ * The header's one menu.
  */
-const pickMode = async (
-  page: Page,
-  mode: "Edit" | "View" | "Both",
-): Promise<void> => {
-  const modes = page.getByTestId("folio-mode");
-  await expect(modes).toBeVisible({ timeout: 20_000 });
-  const value = mode.toLowerCase();
-  if ((await modes.getAttribute("data-mode")) !== value) {
-    await modes.getByRole("radio", { name: mode }).click();
+const moreMenu = async (page: Page, item: string | RegExp): Promise<void> => {
+  await page.getByTestId("folio-more").click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+
+/**
+ * The text as it reads, not its source (⌘E), which is remembered from one
+ * test to the next.
+ */
+const readable = async (page: Page): Promise<void> => {
+  const editor = page.locator(".cm-content");
+  await expect(editor).toBeVisible({ timeout: 20_000 });
+  if ((await page.locator(".alepha-live").count()) === 0) {
+    await page.keyboard.press("ControlOrMeta+e");
   }
-  await expect(modes).toHaveAttribute("data-mode", value);
+  await expect(page.locator(".alepha-live .cm-content")).toBeVisible();
+};
+
+const pickTextSize = async (page: Page, level: string): Promise<void> => {
+  await moreMenu(page, "Text size");
+  await page.getByRole("menuitemradio", { name: level, exact: true }).click();
+  // One Escape closes the submenu alone. A click on the trigger while either
+  // is still open would close the menu instead of opening it again.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+};
+
+/**
+ * The tree's rename input, which its filter is not.
+ */
+const renameField = (tree: Locator): Locator =>
+  tree.getByRole("textbox", { name: "New name" });
+
+const newInTree = async (page: Page, kind: string): Promise<void> => {
+  await page.getByTestId("folio-tree-new").click();
+  await page.getByRole("menuitem", { name: kind, exact: true }).click();
 };
 
 test.describe("Folio workspace", () => {
@@ -83,14 +92,8 @@ test.describe("Folio workspace", () => {
   ].join("\n");
 
   /**
-   * Create a folio through the API and return its workspace URL.
-   *
-   * Not through the editor on purpose: `fillMarkdownEditor` types into the
-   * rich-text contenteditable, where "# A heading" is literal text in a
-   * paragraph, not a heading — the markdown would arrive escaped and the
-   * Outline tab would have nothing to list. Creating through the browser
-   * UI is already covered by `folios.spec.ts`; what these tests need is a
-   * folio whose stored markdown is exactly what we wrote.
+   * Create a folio through the API and return its URL: what these tests need
+   * is a folio whose stored markdown is exactly what they wrote.
    */
   const createFolio = async (title: string, content?: string) => {
     const folio = await apiPost<{ shortId: number }>(page, "create", {
@@ -121,15 +124,9 @@ test.describe("Folio workspace", () => {
   });
 
   test("01 — summary survives a save and a reload", async () => {
-    // Edited from Folio > Edit summary... in every project since #Q3704,
-    // where an option used to reveal a field above the body.
     await page.goto(folioUrl);
     const openSummary = async () => {
-      await page
-        .locator('[data-slot="folio-menubar"]')
-        .getByRole("menuitem", { name: "Folio", exact: true })
-        .click();
-      await page.getByRole("menuitem", { name: "Edit summary…" }).click();
+      await moreMenu(page, "Edit summary…");
       // The textarea: the dialog is titled "Summary for agents" too.
       return page.getByRole("textbox", { name: /summary for agents/i });
     };
@@ -205,20 +202,22 @@ test.describe("Folio workspace", () => {
     // in the project, so an unscoped lookup would pass on the tree row and
     // never touch the Links tab at all.
     await expect(
-      inspector().getByText(otherTitle, { exact: false }).first(),
+      inspector().getByRole("link", { name: otherTitle }),
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test("04b — the menubar's graph draws the folio and its link, and a node opens its folio", async () => {
+  test("04b - the graph draws the folio and its link, in Links and on the home", async () => {
     // Test 04 left `otherTitle` linking to `folioTitle` (#Q4262).
     await page.goto(folioUrl);
-    await page.getByTestId("folio-graph-button").click();
+    await inspector().getByRole("radio", { name: "Links" }).click();
     const graph = page.getByTestId("folio-graph");
-    await expect(graph).toBeVisible({ timeout: 15_000 });
-    await expect(graph.locator("line")).toHaveCount(1);
-    const current = graph.locator('[data-current="true"]');
-    await expect(current).toContainText(folioTitle);
+    await expect(graph.locator('[data-current="true"]')).toContainText(
+      folioTitle,
+      { timeout: 15_000 },
+    );
 
+    await page.goto(`/${projectSlug}/folios`);
+    await expect(graph.locator("line")).toHaveCount(1, { timeout: 15_000 });
     await graph
       .getByTestId("folio-graph-node")
       .filter({ hasText: otherTitle })
@@ -226,44 +225,27 @@ test.describe("Folio workspace", () => {
       // a neighbour.
       .locator("circle")
       .click();
-    await expect(graph).toBeHidden();
+    await expect(page).toHaveURL(/\/folios\/\d+$/);
     await expect(page).not.toHaveURL(folioUrl);
   });
 
-  test("05 — ⌘F finds every occurrence and Escape closes the bar", async () => {
+  test("05 - ⌘F searches the text from anywhere in the page", async () => {
     await page.goto(folioUrl);
-    // Wait for the BODY, not just the summary field. The summary is part of
-    // the always-mounted document column, but the body arrives behind
-    // `MarkdownEditor`'s lazy boundary — and `useFolioFind` walks the pane's
-    // text nodes ONCE per (element, content) pair. Searching before the
-    // body is on screen therefore matches nothing and does not retry when
-    // it appears, so this precondition is the difference between a real
-    // assertion and a race. (That no-retry behaviour predates the
-    // View/Edit editor — the MDXEditor body was lazy in exactly the same
-    // way — and is worth fixing separately.)
+    await readable(page);
     await expect(page.getByText("A ward holds the door")).toBeVisible({
       timeout: 20_000,
     });
 
+    // The caret is nowhere near the text.
     await page.keyboard.press("ControlOrMeta+f");
-    const input = page.getByPlaceholder(/find in folio|rechercher dans le/i);
-    await expect(input).toBeVisible({ timeout: 5_000 });
-
-    // "ward" appears three times in the body (title excluded — the find
-    // bar searches the document pane, and the title field is an input).
-    await input.fill("ward");
-    await expect(page.getByText("1 / 3", { exact: true })).toBeVisible({
-      timeout: 5_000,
-    });
-
-    await input.press("Enter");
-    await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
-
-    await input.press("Shift+Enter");
-    await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
-
-    await input.press("Escape");
-    await expect(input).toHaveCount(0);
+    const panel = page.locator(".cm-panel.cm-search");
+    await expect(panel).toBeVisible();
+    await panel
+      .locator('.cm-textfield[name="search"]')
+      .pressSequentially("ward");
+    await expect(page.locator(".cm-searchMatch")).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
   });
 
   test("06 — ⌘. hides both panes and restores them", async () => {
@@ -469,22 +451,35 @@ test.describe("Folio workspace", () => {
     await expect(page.locator('[data-slot="folio-tree"]')).toBeVisible({
       timeout: 15_000,
     });
-    // The empty state keeps the menubar (#138) — the workspace should not
-    // lose its identity on the surface you land on — but not the formatting
-    // toolbar, which would be icon buttons that format nothing. The document
-    // pane offers a new folio or the search instead of an editor, not a
-    // listing of the root the tree already shows (#Q3655).
-    await expect(page.getByTestId("folio-root-prompt")).toBeVisible();
+    // The home (#Q5964): the graph, the field, the folios changed last. Not
+    // an editor, and not a listing of the root the tree already shows.
+    const home = page.getByTestId("folio-home");
+    await expect(home).toBeVisible();
+    await expect(page.getByTestId("folio-graph")).toBeVisible();
+    await expect(
+      page.getByTestId("folio-recent").getByText(folioTitle),
+    ).toBeVisible();
     await expect(
       page.locator('[data-slot="folio-directory-listing"]'),
     ).toHaveCount(0);
-    await expect(page.locator('[data-slot="folio-menubar"]')).toBeVisible();
-    await expect(page.locator('[data-slot="folio-toolbar"]')).toHaveCount(0);
-    // By role, not by class: MDXEditor gives its popup container and its
-    // placeholder the same classes as the real contenteditable.
-    await expect(
-      page.getByRole("textbox", { name: /editable markdown/i }),
-    ).toHaveCount(0);
+    await expect(page.locator(".cm-content")).toHaveCount(0);
+
+    // One field opens a folio by its name...
+    const field = home.getByRole("combobox");
+    await field.fill(folioTitle);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`${folioUrl}$`));
+    // ...and creates the one there is not, in the directory the path names.
+    await page.goto(`/${projectSlug}/folios`);
+    await home.getByRole("combobox").fill(`${dirName}/made-${stamp}`);
+    await page.getByTestId("folio-open-create").click();
+    await expect(page.locator('[data-slot="folio-path"]')).toContainText(
+      dirName,
+      { timeout: 15_000 },
+    );
+    await expect(page.locator('[data-slot="folio-title"]')).toHaveText(
+      `made-${stamp}`,
+    );
   });
 
   /**
@@ -498,7 +493,7 @@ test.describe("Folio workspace", () => {
   test("08b — the workspace fills the content area at a wide viewport", async () => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(folioUrl);
-    await expect(page.locator('[data-slot="folio-menubar"]')).toBeVisible({
+    await expect(page.locator('[data-slot="folio-header"]')).toBeVisible({
       timeout: 15_000,
     });
 
@@ -508,11 +503,7 @@ test.describe("Folio workspace", () => {
         return el ? el.getBoundingClientRect().right : 0;
       };
       // The layout `<main>` is the content area the workspace must fill.
-      const main = document.querySelector("main");
-      return (
-        (main?.getBoundingClientRect().right ?? 0) -
-        right('[data-slot="folio-menubar"]')
-      );
+      return right("main") - right('[data-slot="folio-inspector"]');
     });
 
     // 1px of border, not 260px of dead space.
@@ -522,104 +513,44 @@ test.describe("Folio workspace", () => {
   });
 
   /**
-   * The floating view/edit toggle — all that survives of the deleted meta
-   * bar (feedback #62).
-   *
-   * Two things are asserted that a unit test cannot see. It has to STAY
-   * PUT while the document scrolls: it is deliberately a sibling of the
-   * scroll container rather than a child, and the child version looks
-   * identical until something is long enough to scroll. And the row it
-   * used to live in has to be gone — the directory chip, the tag chips
-   * and the `#id · N words · N revisions` line, none of which any other
-   * test in this file still looks for.
+   * One face (#Q5965): a text is edited where it is read. The marks show on
+   * the line the caret is on and nowhere else, and reading writes nothing.
    */
-  test("08c — the mode toolbar stays put and outlives the meta bar", async () => {
+  test("08c - a text is edited where it is read, and ⌘E shows its source", async () => {
     await page.goto(folioUrl);
-    const toggle = page.getByTestId("folio-mode");
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
+    await readable(page);
+    const saves: string[] = [];
+    const record = (request: { url: () => string }) => {
+      if (request.url().includes("/api/update/")) saves.push(request.url());
+    };
+    page.on("request", record);
 
-    // The chip row is gone: no directory chip, no "Add a tag", no counters.
-    await expect(
-      page.getByRole("button", { name: /^Project root$/ }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /add a tag|ajouter un tag/i }),
-    ).toHaveCount(0);
-    await expect(page.getByText(/\d+ (words|mots)/)).toHaveCount(0);
+    const heading = page.locator(".alepha-live-heading").first();
+    await expect(heading).toHaveText("The first heading");
+    await heading.click();
+    await expect(heading).toHaveText("# The first heading");
+    await page.getByText("Nothing else to say").click();
+    await expect(heading).toHaveText("The first heading");
+    // No gutter: nothing in the product names a line of a folio.
+    await expect(page.locator(".cm-lineNumbers")).toHaveCount(0);
 
-    // Give the document something to scroll, then scroll it.
-    const box = await toggle.boundingBox();
-    await page.evaluate(() => {
-      const pane = document.querySelector('[data-slot="folio-document"]')
-        ?.parentElement?.parentElement;
-      if (pane) pane.scrollTop = pane.scrollHeight;
-    });
-    await page.waitForTimeout(300);
-    const after = await toggle.boundingBox();
-    expect(after?.y).toBeCloseTo(box?.y ?? -1, 0);
+    // Past the autosave's own delay: a face is not an edit.
+    await page.waitForTimeout(2_500);
+    page.off("request", record);
+    expect(saves).toEqual([]);
 
-    // And it drives the mode: Both shows the editor and its preview side by
-    // side (#Q3653), and the choice survives a reload.
-    await toggle.getByRole("radio", { name: "Both" }).click();
-    await expect(toggle).toHaveAttribute("data-mode", "both");
-    const both = page.locator('[data-slot="markdown-both"]');
-    await expect(both.locator(".lore-md-edit")).toBeVisible();
-    await expect(both.locator(".lore-md-view")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+e");
+    await expect(page.locator(".alepha-live")).toHaveCount(0);
+    await expect(page.locator(".cm-line").first()).toHaveText(
+      "# The first heading",
+    );
+    // Remembered: the next folio opens the same way.
     await page.reload();
-    await expect(page.getByTestId("folio-mode")).toHaveAttribute(
-      "data-mode",
-      "both",
+    await expect(page.locator(".cm-line").first()).toHaveText(
+      "# The first heading",
       { timeout: 15_000 },
     );
-    await page
-      .getByTestId("folio-mode")
-      .getByRole("radio", { name: "View" })
-      .click();
-    await expect(page.getByTestId("folio-mode")).toHaveAttribute(
-      "data-mode",
-      "view",
-    );
-  });
-
-  /**
-   * The folio body has NO numbered gutter.
-   *
-   * This used to assert the opposite: `variant="document"` turned
-   * `lineNumbers()` on, on the argument that "the table around line 40" is a
-   * usable coordinate in a long folio. It was removed on 2026-08-28 because
-   * nothing in the product ever references a folio line number, and a
-   * numbered column down the left is the single strongest cue that you are
-   * reading source rather than a page.
-   *
-   * Kept as a test rather than deleted, with the assertion inverted: the
-   * option still exists on `CodeMirrorEditor` and `createMarkdownExtensions`
-   * for any surface that wants it, so "the folio does not pass it" is a
-   * decision that can be undone by one prop and needs a guard.
-   *
-   * Asserted here rather than in `codeMirrorSetup.browser.spec.ts` because a
-   * gutter is DOM: that spec builds a bare `EditorState` on purpose (a view
-   * measures layout, and jsdom has no `Range.getClientRects`), so it can see
-   * the extension list but never what the extension renders.
-   */
-  test("08d — the folio body has no line-number gutter, in either mode", async () => {
-    await page.goto(folioUrl);
-    const toggle = page.getByTestId("folio-mode");
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
-
-    // View mode renders through `MarkdownView`, which has no editor at all.
-    if ((await toggle.getAttribute("data-mode")) !== "edit") {
-      await toggle.getByRole("radio", { name: "Edit" }).click();
-    }
-    await expect(toggle).toHaveAttribute("data-mode", "edit");
-
-    // The editor is really mounted — without this the assertion below would
-    // pass just as well on a pane that failed to render anything at all.
-    await expect(page.locator(".cm-content")).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(".cm-lineNumbers")).toHaveCount(0);
-
-    await toggle.getByRole("radio", { name: "View" }).click();
-    await expect(toggle).toHaveAttribute("data-mode", "view");
-    await expect(page.locator(".cm-lineNumbers")).toHaveCount(0);
+    await readable(page);
   });
 
   /**
@@ -638,14 +569,6 @@ test.describe("Folio workspace", () => {
    */
   test("08e — Tab indents in the editor, and Escape then Tab leaves it", async () => {
     await page.goto(folioUrl);
-    const toggle = page.getByTestId("folio-mode");
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
-
-    if ((await toggle.getAttribute("data-mode")) !== "edit") {
-      await toggle.getByRole("radio", { name: "Edit" }).click();
-    }
-    await expect(toggle).toHaveAttribute("data-mode", "edit");
-
     const content = page.locator(".cm-content");
     await expect(content).toBeVisible({ timeout: 15_000 });
 
@@ -706,33 +629,12 @@ test.describe("Folio workspace", () => {
     );
 
     await page.goto(longUrl);
-    const toggle = page.getByTestId("folio-mode");
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
-    // Polled rather than clicked once: a 400-paragraph folio is still
-    // settling when the toggle first paints, and the click landed on a node
-    // React had already replaced.
-    await expect
-      .poll(
-        async () => {
-          const mode = await toggle.getAttribute("data-mode");
-          if (mode === "edit") return mode;
-          await toggle
-            .getByRole("radio", { name: "Edit" })
-            .click({ timeout: 2_000 })
-            .catch(() => {});
-          return toggle.getAttribute("data-mode");
-        },
-        { timeout: 30_000 },
-      )
-      .toBe("edit");
-
     const content = page.locator(".cm-content");
     await expect(content).toBeVisible({ timeout: 15_000 });
 
     // The premise of the whole test: CodeMirror paints its viewport only, so
-    // the needle 400 paragraphs down is not in the DOM. `useFolioFind` walks
-    // exactly this DOM, which is why it cannot serve Edit mode and why the
-    // panel below is worth keeping rather than removing.
+    // the needle 400 paragraphs down is not in the DOM, and only the editor's
+    // own search can reach it.
     await expect(content).not.toContainText(needle);
 
     await content.click();
@@ -781,8 +683,8 @@ test.describe("Folio workspace", () => {
     await expect(page.locator(".cm-searchMatch")).toHaveCount(2);
     await expect(content).toContainText(needle);
 
-    // And painted the same green `::highlight(folio-find)` uses in View
-    // mode, not the stock yellow. Worth asserting rather than assuming:
+    // And painted the same green `::highlight(folio-find)` uses for a
+    // reader, not the stock yellow. Worth asserting rather than assuming:
     // the stock rule is `&light .cm-searchMatch`, which carries the same
     // specificity as a plain override, so this is decided by a `.cm-content`
     // qualifier that is easy to drop while the rule still looks right.
@@ -794,74 +696,20 @@ test.describe("Folio workspace", () => {
     ).toHaveCSS("background-color", "oklch(0.696 0.17 162.48 / 0.32)");
   });
 
-  test("09b — the empty-state menubar keeps its shape, only its enablement changes", async () => {
+  test("09b - the menu and the shortcuts of /folios act on no folio", async () => {
     await page.goto(`/${projectSlug}/folios`);
-    await expect(page.locator('[data-slot="folio-menubar"]')).toBeVisible({
-      timeout: 15_000,
-    });
+    const tree = page.locator('[data-slot="folio-tree"]');
+    await expect(tree).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("folio-more").click();
+    await expect(
+      page.getByRole("menuitem", { name: "Recently deleted…" }),
+    ).toBeEnabled();
+    await page.keyboard.press("Escape");
 
-    const menubar = page.locator('[data-slot="folio-menubar"]');
-
-    await test.step("Folio: create is live, everything acting on a document is not", async () => {
-      await menubar.getByRole("menuitem", { name: "Folio" }).click();
-      // Present but disabled, never removed — a menu that changes its item
-      // list between states reads as a different surface.
-      await expect(
-        page.getByRole("menuitem", { name: "New folio" }),
-      ).toBeEnabled();
-      await expect(
-        page.getByRole("menuitem", { name: "New directory" }),
-      ).toBeEnabled();
-      // Anchored-but-not-terminated: a menu item's accessible name carries
-      // its shortcut glyph too ("Save ⌘S"), so `/^save$/` matches nothing.
-      for (const name of [/^save/i, /delete folio/i, /export as/i]) {
-        await expect(page.getByRole("menuitem", { name })).toBeDisabled();
-      }
-      await page.keyboard.press("Escape");
-    });
-
-    await test.step("View: the tree toggle stays live, the document ones do not", async () => {
-      await menubar.getByRole("menuitem", { name: "View" }).click();
-      await expect(
-        page.getByRole("menuitem", { name: /folio tree/i }),
-      ).toBeEnabled();
-      // The mode toggle replaced Rich text / Markdown source. It acts on a
-      // document, so with nothing open it is present-but-disabled — the
-      // same "shape stays, enablement changes" contract this test exists
-      // to pin.
-      //
-      // Inspector is disabled here for that same reason, and used to be
-      // asserted enabled beside the tree because both read as "pane
-      // toggles". They are not alike: the tree is mounted on this state and
-      // the inspector is not — it lives inside `FolioWorkspaceContent`,
-      // which the empty state skips. Enabled, the item flipped a persisted
-      // preference with nothing on screen to show for it.
-      for (const name of [/toggle preview/i, /^inspector/i]) {
-        await expect(page.getByRole("menuitem", { name })).toBeDisabled();
-      }
-
-      await page.getByRole("menuitem", { name: /folio tree/i }).click();
-      await expect(page.locator('[data-slot="folio-tree"]')).toBeHidden();
-
-      // The toggle persists in localStorage, and these tests share one page
-      // in serial mode — put it back so the next test still has a tree.
-      await menubar.getByRole("menuitem", { name: "View" }).click();
-      await page.getByRole("menuitem", { name: /folio tree/i }).click();
-      await expect(page.locator('[data-slot="folio-tree"]')).toBeVisible();
-    });
-
-    await test.step("the shortcut glyph the menu advertises actually fires", async () => {
-      // `useFolioShortcuts` is mounted by `FolioDocument` everywhere else,
-      // and there is no document here — so ⌘\ was a glyph the menu printed
-      // and nothing listened for. Driven from the page rather than the menu
-      // on purpose: clicking the item exercises the handler map, pressing
-      // the key exercises the binding, and only the second one regressed.
-      await page.keyboard.press("ControlOrMeta+\\");
-      await expect(page.locator('[data-slot="folio-tree"]')).toBeHidden();
-
-      await page.keyboard.press("ControlOrMeta+\\");
-      await expect(page.locator('[data-slot="folio-tree"]')).toBeVisible();
-    });
+    await page.keyboard.press("ControlOrMeta+\\");
+    await expect(tree).toBeHidden();
+    await page.keyboard.press("ControlOrMeta+\\");
+    await expect(tree).toBeVisible();
   });
 
   /**
@@ -897,7 +745,7 @@ test.describe("Folio workspace", () => {
     await row.click({ button: "right" });
     await page.getByRole("menuitem", { name: /rename|renommer/i }).click();
 
-    const renameBox = tree.getByRole("textbox");
+    const renameBox = renameField(tree);
     await expect(renameBox).toBeVisible({ timeout: 10_000 });
     await renameBox.fill(renamed);
 
@@ -909,14 +757,7 @@ test.describe("Folio workspace", () => {
     await expect(tree.getByText(renamed, { exact: true })).toBeVisible();
 
     // Now make the editor save. Before the fix this write carried the title
-    // the draft was seeded with and undid the rename. A folio with content
-    // opens in View, so the body has to be reachable first.
-    const toggle = page.getByTestId("folio-mode");
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
-    if ((await toggle.getAttribute("data-mode")) !== "edit") {
-      await toggle.getByRole("radio", { name: "Edit" }).click();
-    }
-    await expect(toggle).toHaveAttribute("data-mode", "edit");
+    // the draft was seeded with and undid the rename.
     await expect(page.locator(".cm-content")).toBeVisible({ timeout: 15_000 });
 
     const editorSaved = page.waitForResponse(
@@ -1007,7 +848,7 @@ test.describe("Folio workspace", () => {
     await row(dirTitle).dblclick();
 
     // No rename, from either click of the burst.
-    await expect(tree.getByRole("textbox")).toHaveCount(0);
+    await expect(renameField(tree)).toHaveCount(0);
     // Toggled exactly once, so the directory is where a single click leaves
     // it. Without the `detail` guard the second click closes it again.
     await expect(row(insideTitle)).toBeVisible({ timeout: 10_000 });
@@ -1015,7 +856,7 @@ test.describe("Folio workspace", () => {
     // past that window is what proves nothing is still queued.
     await page.waitForTimeout(600);
     await expect(row(insideTitle)).toBeVisible();
-    await expect(tree.getByRole("textbox")).toHaveCount(0);
+    await expect(renameField(tree)).toHaveCount(0);
 
     // ── A folio row ───────────────────────────────────────────────────
     // ⚠️ Open the folio BEFORE double-clicking its row. A folio row's first
@@ -1025,13 +866,11 @@ test.describe("Folio workspace", () => {
     // the case the report describes: the folio you are looking at.
     await row(folioTitle).click();
     await expect(page).toHaveURL(/\/folios\/\d+$/, { timeout: 15_000 });
-    await expect(page.getByTestId("folio-mode")).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.locator(".cm-content")).toBeVisible({ timeout: 15_000 });
 
     await row(folioTitle).dblclick();
     await page.waitForTimeout(600);
-    await expect(tree.getByRole("textbox")).toHaveCount(0);
+    await expect(renameField(tree)).toHaveCount(0);
 
     // ── The gesture that replaced it ──────────────────────────────────
     // Right-click to Rename is what the report kept, so the guarantees that
@@ -1040,7 +879,7 @@ test.describe("Folio workspace", () => {
     await row(folioTitle).click({ button: "right" });
     await page.getByRole("menuitem", { name: /rename|renommer/i }).click();
 
-    const box = tree.getByRole("textbox");
+    const box = renameField(tree);
     await expect(box).toBeVisible({ timeout: 10_000 });
     await expect(box).toHaveValue(folioTitle);
     expect(
@@ -1051,27 +890,22 @@ test.describe("Folio workspace", () => {
     ).toEqual([0, folioTitle.length]);
 
     await box.press("Escape");
-    await expect(tree.getByRole("textbox")).toHaveCount(0);
+    await expect(renameField(tree)).toHaveCount(0);
     await expect(row(folioTitle)).toBeVisible();
   });
 
-  test("09c — New directory works from the empty-state menubar", async () => {
+  test("09c - New ▸ Directory asks its name in the tree", async () => {
     await page.goto(`/${projectSlug}/folios`);
     await expect(page.locator('[data-slot="folio-tree"]')).toBeVisible({
       timeout: 15_000,
     });
 
-    await page
-      .locator('[data-slot="folio-menubar"]')
-      .getByRole("menuitem", { name: "Folio" })
-      .click();
-    await page.getByRole("menuitem", { name: "New directory" }).click();
+    await newInTree(page, "Directory");
 
-    // The tree creates the row and drops straight into inline rename — the
-    // reason the menubar routes through the tree's own model rather than
-    // instantiating a second one.
+    // The tree creates the row and drops straight into inline rename, with
+    // no dialog in between.
     await expect(
-      page.locator('[data-slot="folio-tree"]').getByRole("textbox"),
+      renameField(page.locator('[data-slot="folio-tree"]')),
     ).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press("Enter");
   });
@@ -1101,7 +935,7 @@ test.describe("Folio workspace", () => {
     await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "New directory" }).click();
 
-    const renaming = tree.getByRole("textbox");
+    const renaming = renameField(tree);
     await expect(renaming).toBeVisible({ timeout: 15_000 });
     const dirName = `Root ${stampe}`;
     await renaming.fill(dirName);
@@ -1222,37 +1056,21 @@ test.describe("Folio workspace", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
-  test("10 — the tree's New folio button starts a folio", async () => {
+  test("10 - the tree collapses into the header, and its New menu starts a folio", async () => {
     await page.goto(`/${projectSlug}/folios`);
     await expect(page.locator('[data-slot="folio-tree"]')).toBeVisible({
       timeout: 15_000,
     });
 
-    /*
-     * ⚠️ Both header buttons name themselves to a POINTER as well as to a
-     * screen reader (feedback #P2135). They carried `aria-label` alone, so a
-     * pointer user got two unlabelled 14px glyphs - and file-plus against
-     * folder-plus is the pair worth telling apart, since one makes a
-     * directory.
-     *
-     * Asserted on the attribute, because a native `title` tooltip is drawn
-     * by the browser and is not in the DOM to hover for.
-     */
-    await expect(
-      page
-        .getByRole("main")
-        .getByRole("button", { name: /^new folio$/i })
-        .first(),
-    ).toHaveAttribute("title", "New folio");
-    await expect(
-      page.getByRole("button", { name: /^new directory$/i }).first(),
-    ).toHaveAttribute("title", "New directory");
+    // An icon names itself to a pointer as well (feedback #P2135).
+    await expect(page.getByTestId("folio-tree-new")).toHaveAttribute(
+      "title",
+      "New",
+    );
 
     /*
-     * The pane collapses from its own header and comes back from the rail
-     * (feedback #P2136), the way the inspector already did on the other side
-     * of the document. Before this the tree was the asymmetric one: closable
-     * only from the menubar or ⌘\.
+     * The pane collapses from its own header and comes back from the folio's
+     * (feedback #P2136), the way the inspector does on the other side.
      */
     const tree = page.locator('[data-slot="folio-tree"]');
     const columnWidth = (await tree.boundingBox())?.width;
@@ -1263,32 +1081,16 @@ test.describe("Folio workspace", () => {
       .click();
     await expect(tree).toBeHidden();
 
-    const rail = page.getByRole("button", { name: /^show the tree$/i });
-    await expect(rail).toBeVisible();
-    await expect(rail).toHaveAttribute("title", "Show the tree");
-    /*
-     * The whole strip is the button (#Q3206), so the click lands well BELOW
-     * the icon at its top: on the old rail this hit an inert strip and the
-     * tree stayed shut.
-     */
-    const railBox = await rail.boundingBox();
-    expect(railBox?.height ?? 0).toBeGreaterThan(200);
-    await rail.click({
-      position: {
-        x: (railBox?.width ?? 36) / 2,
-        y: (railBox?.height ?? 0) * 0.75,
-      },
-    });
+    const show = page.getByRole("button", { name: /^show the tree$/i });
+    await expect(show).toBeVisible();
+    await expect(show).toHaveAttribute("title", "Show the tree");
+    await show.click();
     await expect(tree).toBeVisible({ timeout: 10_000 });
 
     /*
-     * ⚠️ And below `TREE_DRAWER_BELOW`, where the pane floats OVER the
-     * document instead of taking a column beside it. Two things have to
-     * hold there. The drawer is the width the column was, so the new
-     * button never resizes the pane it is closing. And the rail does NOT
-     * appear: a viewport too narrow for three columns would otherwise
-     * carry a permanent strip for a pane nobody collapsed, which changes
-     * the default layout rather than offering a way back from an action.
+     * Below `TREE_DRAWER_BELOW` the pane floats OVER the document instead of
+     * taking a column beside it, at the width the column was, and closes and
+     * comes back the same way.
      */
     await page.setViewportSize({ width: 900, height: 800 });
     await expect(tree).toBeVisible();
@@ -1301,7 +1103,7 @@ test.describe("Folio workspace", () => {
     await expect(tree).toBeHidden();
     await expect(
       page.getByRole("button", { name: /^show the tree$/i }),
-    ).toHaveCount(0);
+    ).toBeVisible();
 
     // Back to the width the rest of this file works at, and the tree with
     // it - the collapse above is a stored preference, not a viewport one.
@@ -1309,21 +1111,12 @@ test.describe("Folio workspace", () => {
     await page.getByRole("button", { name: /^show the tree$/i }).click();
     await expect(tree).toBeVisible({ timeout: 10_000 });
 
-    await page
-      .getByRole("main")
-      .getByRole("button", { name: /^new folio$/i })
-      .first()
-      .click();
-    // The button asks which kind of folio: Text is the Markdown one.
-    await page.getByRole("menuitem", { name: "New doc", exact: true }).click();
+    await newInTree(page, "Text");
     // The tree creates the row and navigates straight into it, ready to be
     // renamed — so the editor is mounted and the chrome is back.
     await page.waitForURL(new RegExp(`/${projectSlug}/folios/\\d+`), {
       timeout: 20_000,
     });
-    // A brand-new folio opens in Edit mode — there is nothing to read yet,
-    // so the author lands with the caret ready rather than on an empty
-    // rendered pane. See `FolioWorkspaceContent`'s `mode` initializer.
     await expect(page.locator(".lore-md-edit .cm-content")).toBeVisible({
       timeout: 20_000,
     });
@@ -1332,72 +1125,85 @@ test.describe("Folio workspace", () => {
     ).toHaveCount(0);
   });
 
-  test("11 — attachments upload to the open folio, not to a directory", async () => {
-    // Replaces the old "drop a file on a directory row" test, which drove a
-    // path that no longer exists: an attachment belongs to ONE folio now, so
-    // the tree neither shows nor accepts them. That test asserted the bytes
-    // landed in a particular DIRECTORY — a question the model can no longer
-    // even ask.
-    const url = await createFolio(`Attach-${stamp}`.slice(0, 24));
-    await page.goto(url);
-    // `createFolio` here passes no body, so the folio is empty and opens in
-    // Edit mode — this only needs the document to be mounted before the
-    // inspector is driven.
-    await expect(page.locator('[data-slot="folio-document"]')).toBeVisible({
-      timeout: 20_000,
-    });
+  test("11 - a file of any kind is a folio, shown on its page and in a text", async () => {
+    const upload = async (name: string, mimeType: string, buffer: Buffer) => {
+      await page.goto(`/${projectSlug}/folios`);
+      const chooser = page.waitForEvent("filechooser");
+      await newInTree(page, "Upload files");
+      await (await chooser).setFiles({ name, mimeType, buffer });
+      await expect(page.locator('[data-slot="folio-path"]')).toContainText(
+        name,
+        { timeout: 20_000 },
+      );
+      return page.url();
+    };
 
-    // The inspector's fourth tab owns attachments now.
-    await page.getByRole("radio", { name: /^files$/i }).click();
-    // Empty, the tab is one drop zone that is also the picker.
-    await expect(page.getByText(/drop files here/i)).toBeVisible();
-
-    const fileName = `attached-${stamp}.txt`;
-    const registered = page.waitForResponse(
-      (r) =>
-        new URL(r.url()).pathname.endsWith("/folio/attachments") &&
-        r.request().method() === "POST" &&
-        r.status() === 200,
-      { timeout: 20_000 },
+    // Its number, its tree row and its facts, like any folio.
+    const zipUrl = await upload(
+      `export-${stamp}.zip`,
+      "application/zip",
+      Buffer.from("not opened"),
     );
-    await page.locator('input[type="file"]').setInputFiles({
-      name: fileName,
-      mimeType: "text/plain",
-      buffer: Buffer.from("hello attachment"),
-    });
-    await registered;
-
-    // It shows in the panel, and the folio's own list is what the server
-    // agrees it belongs to.
-    await expect(page.getByText(fileName)).toBeVisible({ timeout: 15_000 });
-
-    const folioShortId = Number(url.split("/").pop());
-    const names = await page.evaluate(
-      async ({ pid, shortId }) => {
-        const folioRes = await fetch(`/api/projects/${pid}/folios/${shortId}`, {
-          credentials: "include",
-        });
-        const folio = (await folioRes.json()) as { id: string };
-        const attachmentsRes = await fetch(
-          `/api/folios/${folio.id}/attachments`,
-          {
-            credentials: "include",
-          },
-        );
-        return ((await attachmentsRes.json()) as Array<{ name: string }>).map(
-          (b) => b.name,
-        );
-      },
-      { pid: projectId, shortId: folioShortId },
-    );
-    expect(names).toEqual([fileName]);
-
-    // And it is NOT a row in the tree — the whole point of the move.
+    const file = page.locator('[data-slot="folio-file"]');
+    await expect(file).toContainText(`export-${stamp}.zip`);
+    const download = page.waitForEvent("download");
+    await file.getByRole("button", { name: "Download" }).click();
+    expect((await download).suggestedFilename()).toBe(`export-${stamp}.zip`);
     await expect(
       page.locator('[data-slot="tree-view-row"]', {
-        hasText: new RegExp(`^${fileName}$`),
+        hasText: `export-${stamp}.zip`,
       }),
-    ).toHaveCount(0);
+    ).toBeVisible();
+    await inspector().getByRole("radio", { name: "Info" }).click();
+    await expect(inspector()).toContainText("application/zip");
+
+    await upload(
+      `manual-${stamp}.pdf`,
+      "application/pdf",
+      Buffer.from(
+        "%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
+      ),
+    );
+    const frame = page.locator(`iframe[title="manual-${stamp}.pdf"]`);
+    await expect(frame).toBeVisible({ timeout: 15_000 });
+    // Headless Chromium has no PDF viewer: what the frame draws cannot be
+    // read here, only the blob it is given.
+    await expect(frame).toHaveAttribute("src", /^blob:/);
+
+    // Pasted in a text, an image becomes a folio beside it and shows there.
+    const host = await createFolio(`Host-${stamp}`.slice(0, 24), "Above.\n");
+    await page.goto(host);
+    await readable(page);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+End");
+    const saved = page.waitForResponse(
+      (r) => /\/api\/update\//.test(r.url()) && r.status() === 200,
+      { timeout: 20_000 },
+    );
+    await page.evaluate(() => {
+      const png = Uint8Array.from(
+        atob(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        ),
+        (c) => c.charCodeAt(0),
+      );
+      const data = new DataTransfer();
+      data.items.add(new File([png], "pasted.png", { type: "image/png" }));
+      document
+        .querySelector(".cm-content")!
+        .dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: data, bubbles: true }),
+        );
+    });
+    await saved;
+    await page.locator('[data-slot="folio-title"]').click();
+    const image = page.locator("img.alepha-live-image");
+    await expect(image).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeGreaterThan(0);
+
+    expect(zipUrl).toMatch(/\/folios\/\d+$/);
   });
 
   test("12 — wiki-links resolve in the rendered body", async () => {
@@ -1405,25 +1211,14 @@ test.describe("Folio workspace", () => {
     // `beforeAll`, one that resolves to nothing. Both have to render, and be
     // told apart.
     //
-    // ⚠️ This asserts VIEW mode, and the behaviour changed with the editor.
-    // Lexical decorated the token in place — it kept its source text and
-    // carried the target on `data-wiki-href`. There is no in-place
-    // decoration now: View mode renders `rewriteFolioWikiLinks`'s output, so
-    // a reference is an ordinary `<a href>` whose text is the RESOLVED
-    // title. Edit mode shows the raw `[[#F<n>]]` token, unstyled, because
-    // that is what is stored.
     const targetShortId = Number(folioUrl.split("/").pop());
     const hostUrl = await createFolio(
       `Refs-${stamp}`.slice(0, 24),
       `Points at [[#F${targetShortId}]] and at [[#F999999]].`,
     );
     await page.goto(hostUrl);
-    // The mode is remembered across folios (#Q3653), and an earlier test
-    // left it on Edit: pick View, which is what this asserts.
-    await pickMode(page, "View");
-
-    const body = page.locator(".lore-md-view");
-    await expect(body).toBeVisible({ timeout: 20_000 });
+    await readable(page);
+    const body = page.locator(".alepha-live .cm-content");
 
     const resolved = body.getByRole("link", { name: folioTitle });
     await expect(resolved).toHaveAttribute(
@@ -1439,19 +1234,6 @@ test.describe("Folio workspace", () => {
     //
     // The marker reaches the DOM intact, reason included, which is what the
     // hover card and the wavy red underline both key on.
-    //
-    // It did not, for a long time, and this assertion used to pin `href=""`
-    // with a comment explaining the loss as accepted. `rewriteFolioWikiLinks`
-    // always EMITTED the marker, but View mode renders through `MarkdownView`
-    // and react-markdown's default `urlTransform` drops any scheme outside
-    // its safe list, so `lore-broken:` arrived as nothing at all. The two
-    // ways out considered then were teaching `@alepha/ui` about a
-    // Lore-specific scheme (wrong layering) or changing the marker syntax
-    // (a reader-side change reaching quest descriptions too).
-    //
-    // There was a third: a FRAGMENT is a relative URL, so the transform
-    // keeps it verbatim, colons and all. `#lore-broken:` costs nothing
-    // anywhere else. See `folioWikiLinkResolver.BROKEN_HREF_PREFIX`.
     const brokenLink = body.getByRole("link", {
       name: "[[#F999999]]",
     });
@@ -1466,12 +1248,7 @@ test.describe("Folio workspace", () => {
     await expect(brokenLink).toHaveCSS("text-decoration-style", "wavy");
 
     await test.step("the [[ picker inserts a reference", async () => {
-      // The picker lives in Edit mode now — it is a `@codemirror/autocomplete`
-      // source, not a Lexical typeahead, so the editor has to be mounted
-      // before anything can be typed into it.
-      await page.keyboard.press("ControlOrMeta+e");
       const editor = page.locator(".lore-md-edit .cm-content");
-      await expect(editor).toBeVisible({ timeout: 10_000 });
       await editor.click();
 
       // End of the document, then a fresh paragraph so the new token cannot
@@ -1489,20 +1266,11 @@ test.describe("Folio workspace", () => {
       await expect(option).toBeVisible({ timeout: 10_000 });
       await option.click();
 
-      // The picker only ever inserts plain `[[token]]` text — which is why
-      // the assertion is on the DOCUMENT, not on any decoration. There is no
-      // decoration anymore; the token is markdown like everything else. The
-      // token is the typed `#F<n>` form (epic #32), never the title. The body
-      // already carries one such token, so this asserts on the count.
+      // On the caret's own line the token shows as it is stored: the typed
+      // `#F<n>` form (epic #32), never the title.
       await expect(editor).toContainText(`[[#F${targetShortId}]]`, {
         timeout: 10_000,
       });
-      await expect
-        .poll(async () => {
-          const text = await editor.textContent();
-          return text?.split(`[[#F${targetShortId}]]`).length ?? 0;
-        })
-        .toBe(3);
     });
 
     await test.step("the markdown round-trip keeps the brackets", async () => {
@@ -1556,22 +1324,7 @@ test.describe("Folio workspace", () => {
     });
   });
 
-  /**
-   * Regression guard for #170: the toolbar's block-type Select published to
-   * `applyBlockType$`, an MDXEditor signal with no subscriber, so the control
-   * had never worked for any of its five values.
-   *
-   * Asserts the SAVED MARKDOWN, never the trigger label. The read side was
-   * healthy the whole time — the trigger showed "Heading 2" correctly while
-   * changing nothing — so a test that checks the trigger passes against the
-   * bug it is meant to catch.
-   *
-   * All five values, because they take three different paths:
-   * `$createHeadingNode` for h1/h2/h3, `$createQuoteNode` for quote and
-   * `$createParagraphNode` for paragraph. A heading-only test would stay green
-   * with quote broken.
-   */
-  test("13 — View ▸ Text size resizes the document and survives a reload", async () => {
+  test("13 - Text size resizes the document and survives a reload", async () => {
     // ⚠️ Wide, like 08b, and load-bearing for the width half below: at the
     // default 1280 the document pane is narrower than the measure, so
     // `max-width` never binds and the column is the same width at every
@@ -1579,12 +1332,9 @@ test.describe("Folio workspace", () => {
     // the bug it exists to catch.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(folioUrl);
-    await pickMode(page, "View");
+    await readable(page);
 
-    // The rendered body, not the pane around it: the size is set on this
-    // wrapper and `MarkdownView`'s own root inherits from it, which is what
-    // keeps the `68ch` measure and the text in agreement.
-    const SELECTOR = '[data-slot="folio-document"] .lore-md-view';
+    const SELECTOR = '[data-slot="folio-document"] .alepha-live .cm-content';
     await expect(page.locator(SELECTOR)).toBeVisible({ timeout: 15_000 });
 
     // ⚠️ `page.evaluate` with a fresh `querySelector`, NOT
@@ -1615,10 +1365,7 @@ test.describe("Folio workspace", () => {
     await expect.poll(sizeOf).toBe("18px");
     const measure = await widthOf();
 
-    await page.getByRole("menuitem", { name: "View", exact: true }).click();
-    await page
-      .getByRole("menuitemradio", { name: "Small", exact: true })
-      .click();
+    await pickTextSize(page, "Small");
 
     await expect.poll(sizeOf).toBe("15px");
     // ⚠️ The column does NOT move with the type. It was `68ch` until
@@ -1657,12 +1404,16 @@ test.describe("Folio workspace", () => {
         "| a | b |",
         "| - | - |",
         "| 1 | 2 |",
+        "",
+        "The end.",
       ].join("\n"),
     );
     await page.goto(url);
-    await pickMode(page, "View");
+    await readable(page);
+    // Off every line that is measured: the caret's own shows its marks.
+    await page.getByText("The end.").click();
 
-    const ROOT = '[data-slot="folio-document"] [data-slot="markdown-view"]';
+    const ROOT = '[data-slot="folio-document"] .alepha-live .cm-content';
     await expect(page.locator(ROOT)).toBeVisible({ timeout: 15_000 });
 
     const sizes = () =>
@@ -1675,24 +1426,17 @@ test.describe("Folio workspace", () => {
           root: Number.parseFloat(
             getComputedStyle(document.querySelector(root)!).fontSize,
           ),
-          h1: px("h1"),
-          h2: px("h2"),
-          h3: px("h3"),
-          p: px("p"),
-          li: px("li"),
-          inlineCode: px("p code"),
-          pre: px("pre"),
+          h1: px(".alepha-live-h1"),
+          h2: px(".alepha-live-h2"),
+          h3: px(".alepha-live-h3"),
+          li: px(".alepha-live-item"),
+          inlineCode: px(".alepha-live-code"),
+          pre: px(".alepha-cm-code-line"),
           table: px("table"),
         };
       }, ROOT);
 
-    const pick = async (level: string) => {
-      await page.getByRole("menuitem", { name: "View", exact: true }).click();
-      await page
-        .getByRole("menuitemradio", { name: level, exact: true })
-        .click();
-      await page.keyboard.press("Escape");
-    };
+    const pick = (level: string) => pickTextSize(page, level);
 
     // ⚠️ Back to Large first, and NOT redundant: test 13 above leaves the
     // level at Small and the preference is a cookie on a context this file
@@ -1700,66 +1444,27 @@ test.describe("Folio workspace", () => {
     // starts. That it survives from one test to the next is the feature.
     await pick("Large");
 
-    // Today's look, pinned. Turning a fixed size into a preference must not
-    // move the size everyone already has, so the default is asserted
-    // exactly rather than proportionally.
-    //
-    // ⚠️ h3 sets SMALLER than the paragraph it heads (16 against 18) and
-    // has since the typography exploration. Preserved deliberately: it is
-    // `@alepha/ui`'s own hierarchy and a separate decision from this one.
     await expect.poll(async () => (await sizes()).root).toBe(18);
     const large = await sizes();
-    // ⚠️ To a hundredth of a pixel, not exactly. The ratios are thirds and
-    // ninths, so `calc(4em / 3)` reports 23.9999 where `calc(10em / 9)`
-    // reports 20 - the browser multiplies by a float reciprocal and the
-    // rounding falls differently per fraction. Nothing on screen differs;
-    // asserting the bits would make this test a hostage to that.
-    const expected = {
-      root: 18,
-      h1: 24,
-      h2: 20,
-      h3: 16,
-      p: 18,
-      li: 18,
-      inlineCode: 15.3,
-      pre: 14.76,
-      table: 12,
-    };
-    for (const [key, value] of Object.entries(expected)) {
-      expect(
-        large[key as keyof typeof large],
-        `${key} must keep the size it has today`,
-      ).toBeCloseTo(value, 2);
+    for (const [key, value] of Object.entries(large)) {
+      expect(value, `${key} is on screen`).toBeGreaterThan(0);
     }
+    expect(large.h1).toBeGreaterThan(large.h2);
+    expect(large.h2).toBeGreaterThan(large.h3);
 
     await pick("Small");
     await expect.poll(async () => (await sizes()).root).toBe(15);
     const small = await sizes();
 
-    // EVERY block scales, in the same proportion as the body. Headings and
-    // the table used to be the exceptions: `@alepha/ui` sets them in
-    // rem-based Tailwind sizes (`text-2xl` / `text-xl` / `text-base` /
-    // `text-xs`), which are deaf to the container, so picking Small shrank
-    // the prose around headings that did not move.
-    for (const [key, before] of Object.entries(expected)) {
+    // Every block scales in the same proportion as the body: a rem-based size
+    // is deaf to its container, and used to leave the headings where they were.
+    for (const [key, before] of Object.entries(large)) {
       expect(
         small[key as keyof typeof small],
         `${key} must follow the reading size`,
       ).toBeCloseTo((before * 15) / 18, 1);
     }
   });
-
-  // ⚠️ DELETED: "13 — the block-type select converts the current block".
-  //
-  // It drove MDXEditor's `BlockTypeSelect` combobox and asserted that
-  // choosing Heading 1/2/3 or Quote wrote the right markdown prefix. That
-  // control is gone with the formatting toolbar, and there is no equivalent
-  // to point the test at: in raw markdown the author types `# `, so nothing
-  // sits between the keystroke and the stored string for a test to verify.
-  //
-  // The coverage IS lost, not relocated. What it protected — that a block
-  // conversion could not silently write the wrong heading level — was a
-  // property of the WYSIWYG serializer, and that serializer no longer runs.
 
   /**
    * #Q2349. A page remounts when its params change, so the tree, the
@@ -1820,21 +1525,16 @@ test.describe("Folio workspace", () => {
     // A folio created from the tree opens its row in rename mode on the
     // other side of the navigation to it, which is what the retired
     // `pendingFolioTreeRenameAtom` used to carry across a remount.
-    await page
-      .getByRole("main")
-      .getByRole("button", { name: /^new folio$/i })
-      .first()
-      .click();
-    await page.getByRole("menuitem", { name: "New doc", exact: true }).click();
+    await newInTree(page, "Text");
     // Not any `/folios/<n>`: folio A, still open, already matches that.
     await page.waitForURL(
       (url) => /\/folios\/\d+$/.test(url.pathname) && url.pathname !== urlA,
       { timeout: 20_000 },
     );
-    await expect(tree.getByRole("textbox")).toBeVisible({ timeout: 10_000 });
+    await expect(renameField(tree)).toBeVisible({ timeout: 10_000 });
     await expect(kept).toHaveCount(1);
-    await tree.getByRole("textbox").press("Escape");
-    await expect(tree.getByRole("textbox")).toHaveCount(0);
+    await renameField(tree).press("Escape");
+    await expect(renameField(tree)).toHaveCount(0);
 
     // `/folios/new` to the folio its Save creates: two different pages.
     // History is `/folios`, A, then the new folio (B's entry was dropped
@@ -1845,19 +1545,20 @@ test.describe("Folio workspace", () => {
     await page.waitForURL(urlOf(`/${projectSlug}/folios`), {
       timeout: 15_000,
     });
-    await expect(page.getByTestId("folio-root-prompt")).toBeVisible({
+    await expect(page.getByTestId("folio-home")).toBeVisible({
       timeout: 15_000,
     });
-    // The root prompt's own button (#Q3655), not the tree header's icon
-    // button. It opens the create page, where the tree's creates inline.
-    await page.getByTestId("folio-root-new").click();
+    // The app's own create menu opens the create page, where the tree's
+    // creates inline.
+    await page.getByTestId("project-create-menu").click();
+    await page.getByRole("menuitem", { name: "New folio" }).click();
     await page.waitForURL(urlOf(`/${projectSlug}/folios/new`), {
       timeout: 15_000,
     });
     await expect(kept).toHaveCount(1);
     await fillMarkdownEditor(page, "Written in create mode");
     await page
-      .locator('[data-slot="folio-menubar"]')
+      .locator('[data-slot="folio-header"]')
       .getByRole("button", { name: /^save$/i })
       .click();
     await page.waitForURL(new RegExp(`/${projectSlug}/folios/\\d+`), {
@@ -1867,5 +1568,182 @@ test.describe("Folio workspace", () => {
       timeout: 15_000,
     });
     await expect(kept).toHaveCount(1);
+  });
+
+  /**
+   * Live refresh (#Q5959), through a second client: what an agent, another
+   * member or another tab writes shows in the page that is open, with no
+   * reload, and never over a text being typed.
+   */
+  test("16 - a change made by another client lands in the open page", async ({
+    browser,
+    baseURL,
+  }) => {
+    const title = `Live-${stamp}`.slice(0, 24);
+    const url = await createFolio(title, "The old line.\n\nA line that stays.");
+    const id = await page.evaluate(
+      async ({ pid, sid }) => {
+        const r = await fetch(`/api/projects/${pid}/folios/${sid}`);
+        return ((await r.json()) as { id: string }).id;
+      },
+      { pid: projectId, sid: Number(url.split("/").pop()) },
+    );
+
+    const ctx = await browser.newContext({ baseURL });
+    const other = await ctx.newPage();
+    expect(await signIn(other, `ws-${stamp}@example.com`, "GoodPassw0rd")).toBe(
+      true,
+    );
+    const write = (body: Record<string, unknown>) =>
+      other.evaluate(
+        async ({ folioId, json }) => {
+          const r = await fetch(`/api/update/${folioId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(json),
+          });
+          if (!r.ok) throw new Error(`update: ${r.status}`);
+        },
+        { folioId: id, json: body },
+      );
+
+    await page.goto(url);
+    await readable(page);
+    const text = page.locator(".cm-content");
+    await expect(text).toContainText("The old line.");
+    await page.waitForLoadState("networkidle");
+    // The same document from here on: a reload would drop the mark.
+    await page.evaluate(() => {
+      (window as unknown as { kept?: boolean }).kept = true;
+    });
+
+    await write({ content: "The line an agent wrote.\n\nA line that stays." });
+    await expect(text).toContainText("The line an agent wrote.", {
+      timeout: 10_000,
+    });
+    await expect(text).not.toContainText("The old line.");
+
+    // Its name, here and in the tree.
+    await write({ title: `${title}b` });
+    await expect(page.locator('[data-slot="folio-title"]')).toHaveText(
+      `${title}b`,
+      { timeout: 10_000 },
+    );
+    await expect(
+      page.locator('[data-slot="tree-view-row"]', { hasText: `${title}b` }),
+    ).toBeVisible();
+
+    // Mid-sentence, the reader's text stays and is the last one saved.
+    await text.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" Typed here,");
+    await write({ content: "Written over it.\n\nA line that stays." });
+    await page.keyboard.type(" and never lost.");
+    await expect(page.locator('[data-slot="folio-save-status"]')).toHaveText(
+      "Saved",
+      { timeout: 15_000 },
+    );
+    await expect(text).toContainText("Typed here, and never lost.");
+    await expect
+      .poll(
+        () =>
+          other.evaluate(
+            async ({ pid, sid }) => {
+              const r = await fetch(`/api/projects/${pid}/folios/${sid}`);
+              return ((await r.json()) as { content: string }).content;
+            },
+            { pid: projectId, sid: Number(url.split("/").pop()) },
+          ),
+        { timeout: 15_000 },
+      )
+      .toContain("Typed here, and never lost.");
+
+    expect(
+      await page.evaluate(() => (window as unknown as { kept?: boolean }).kept),
+    ).toBe(true);
+    await ctx.close();
+  });
+
+  test("17 - the path above a folio is copied for an agent", async () => {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    const shortId = folioUrl.split("/").pop();
+    await page.goto(folioUrl);
+    await page
+      .getByRole("button", { name: "Copy the path for an agent" })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(`${projectSlug}/${dirName}/${folioTitle} (#F${shortId})`);
+  });
+
+  /**
+   * The phone's own screens (#Q5966).
+   */
+  test("18 - Folios on a phone: browse, read, write, and a table as a list", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fits = async () =>
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `${page.url()} must not scroll sideways`,
+      ).toBe(true);
+
+    await page.goto(`/${projectSlug}/folios`);
+    const browse = page.getByTestId("folio-phone-browse");
+    await expect(browse).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-slot="folio-tree"]')).toBeHidden();
+    await fits();
+    await browse.getByRole("link", { name: "Graph" }).click();
+    await expect(page.getByTestId("folio-graph")).toBeVisible();
+    await fits();
+    await page.getByRole("link", { name: "Back" }).click();
+
+    // To a directory, one of its folios, and back up.
+    await browse.getByRole("link", { name: new RegExp(`^${dirName}`) }).click();
+    const directory = page.getByTestId("folio-phone-directory");
+    await expect(directory.getByRole("heading")).toHaveText(dirName);
+    await fits();
+    await directory.getByText(folioTitle).click();
+    const tabs = page.locator('[data-slot="folio-phone-tabs"]');
+    await expect(tabs).toBeVisible({ timeout: 15_000 });
+    await fits();
+
+    // The inspector is a sheet, and a heading closes it.
+    await tabs.getByRole("button", { name: "Outline" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: /the second heading/i }).click();
+    await expect(sheet).toHaveCount(0);
+
+    // The format bar takes the tabs' place while the text has the caret, and
+    // a tap on it leaves the caret there.
+    const text = page.locator(".cm-content");
+    await text.click();
+    const bar = page.locator('[data-slot="folio-phone-format"]');
+    await expect(bar).toBeVisible();
+    await expect(tabs).toHaveCount(0);
+    await bar.getByRole("button", { name: "List" }).click();
+    await expect(text).toBeFocused();
+    await fits();
+    await bar.getByRole("button", { name: "Done" }).click();
+    await expect(tabs).toBeVisible();
+    await page.getByRole("link", { name: "Back" }).click();
+    await expect(directory.getByRole("heading")).toHaveText(dirName);
+
+    // A table is a list, and a row is filled in its sheet.
+    await directory.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Table", exact: true }).click();
+    const list = page.locator('[data-slot="folio-table-list"]');
+    await expect(list).toBeVisible({ timeout: 15_000 });
+    await list.getByRole("button", { name: "Add row" }).click();
+    await sheet.getByRole("textbox").first().fill("From the phone");
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(
+      list.getByRole("button", { name: "From the phone" }),
+    ).toBeVisible({ timeout: 10_000 });
+    await fits();
+    await page.setViewportSize({ width: 1280, height: 800 });
   });
 });

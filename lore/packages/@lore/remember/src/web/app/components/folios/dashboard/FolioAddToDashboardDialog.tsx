@@ -20,7 +20,7 @@ export interface FolioAddToDashboardDialogProps {
 }
 
 /**
- * Folio ▸ Add to dashboard… (#E144, #Q3520): pick one of the project's
+ * `…` ▸ Add to dashboard… (#E144, #Q3520): pick one of the project's
  * dashboards and the folio lands there as a Folio card, showing what fits
  * it. The computed default board has no cards of its own to add to, so it
  * is customized first, as the dashboard itself does, and the toast says so.

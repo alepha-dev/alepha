@@ -71,13 +71,8 @@ test.describe("table folios", () => {
     const project = await createProjectViaWizard(page, "Acme");
     await page.goto(`/${project.slug}/folios`);
 
-    await page
-      .locator("[data-slot=folio-tree]")
-      .getByRole("button", { name: "New folio" })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "New table", exact: true })
-      .click();
+    await page.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Table", exact: true }).click();
     await expect(grid(page)).toBeVisible();
 
     await page.getByRole("button", { name: "Add column" }).click();
@@ -168,10 +163,7 @@ test.describe("table folios", () => {
 
     const file = testInfo.outputPath("event-budget.csv");
     fs.writeFileSync(file, FIXTURE);
-    await page
-      .locator("[data-slot=folio-tree]")
-      .getByRole("button", { name: "New folio" })
-      .click();
+    await page.getByTestId("folio-tree-new").click();
     await page.getByRole("menuitem", { name: "Import CSV…" }).click();
     const importer = modal(page);
     await importer.locator('input[type="file"]').setInputFiles(file);
@@ -179,14 +171,14 @@ test.describe("table folios", () => {
     await expect(cell(page, 1, "Name")).toHaveText("Venue, hall A");
     await expect(cell(page, 4, "Name")).toHaveText("Badges");
 
-    await page.getByRole("menuitem", { name: "Folio" }).click();
+    await page.getByTestId("folio-more").click();
     const download = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "Export as .csv" }).click();
     const exported = fs.readFileSync((await (await download).path())!);
     expect(exported.equals(Buffer.from(FIXTURE, "utf8"))).toBe(true);
 
     await page.keyboard.press("Escape");
-    await page.getByRole("menuitem", { name: "Folio", exact: true }).click();
+    await page.getByTestId("folio-more").click();
     await page.getByRole("menuitem", { name: "Add to dashboard…" }).click();
     await modal(page).getByRole("button", { name: "Dashboard" }).click();
     await expect(
@@ -199,11 +191,8 @@ test.describe("table folios", () => {
     // on its month, a click on a day adds an entry there, and an entry is
     // dragged to another day.
     await page.goto(`/${project.slug}/folios`);
-    await page
-      .locator("[data-slot=folio-tree]")
-      .getByRole("button", { name: "New folio" })
-      .click();
-    await page.getByRole("menuitem", { name: "New calendar" }).click();
+    await page.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Calendar" }).click();
     const calendar = page.locator("[data-slot=folio-calendar]");
     await expect(calendar).toBeVisible();
     await expect(page.getByRole("tab", { name: "Grid" })).toHaveCount(0);
@@ -235,13 +224,8 @@ test.describe("table folios", () => {
     await registerAndVerify(page, "chloe@acme.example", "Acme-Password-1");
     const project = await createProjectViaWizard(page, "Acme Ops");
     await page.goto(`/${project.slug}/folios`);
-    await page
-      .locator("[data-slot=folio-tree]")
-      .getByRole("button", { name: "New folio" })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "New table", exact: true })
-      .click();
+    await page.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Table", exact: true }).click();
     const addRow = page.getByRole("button", { name: "Add row" });
     for (const count of [2, 3]) {
       await expect(addRow).toBeEnabled();

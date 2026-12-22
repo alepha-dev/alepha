@@ -243,7 +243,7 @@ from the project's (search by title or directory), then what to **Show**:
 - **What fits** chooses for you: the text for a text folio, what comes next
   for a table read as a calendar, the first rows for any other table.
 
-You can also start from the folio: **Folio ▸ Add to dashboard…** asks which of
+You can also start from the folio: **Add to dashboard…**, in its `…` menu, asks which of
 the project's dashboards, and adds the card there. On the default dashboard,
 which has no cards of its own, it customizes the dashboard first.
 

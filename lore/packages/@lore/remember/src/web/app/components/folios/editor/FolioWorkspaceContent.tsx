@@ -81,7 +81,7 @@ export interface FolioWorkspaceContentProps {
   treeOpen: boolean;
   onToggleTree: () => void;
   /**
-   * Folio ▸ New directory. From `FolioWorkspaceShell` for the same reason
+   * New ▸ Directory. From `FolioWorkspaceShell` for the same reason
    * as `treeOpen`: the tree pane, and the model that opens a freshly created
    * directory into inline rename, mount in the `/folios` layout, above the
    * page that remounts this component per folio.

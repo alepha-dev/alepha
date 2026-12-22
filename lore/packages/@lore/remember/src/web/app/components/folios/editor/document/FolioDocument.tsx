@@ -44,14 +44,14 @@ const FolioTableDocument = lazy(
 );
 
 /**
- * Folio ▸ Add to dashboard… (#Q3520), loaded when it opens.
+ * `…` ▸ Add to dashboard… (#Q3520), loaded when it opens.
  */
 const FolioAddToDashboardDialog = lazy(
   () => import("../../dashboard/FolioAddToDashboardDialog.tsx"),
 );
 
 /**
- * Folio ▸ Recently deleted… (#Q3698), loaded when it opens.
+ * `…` ▸ Recently deleted… (#Q3698), loaded when it opens.
  */
 const FolioRecentlyDeletedDialog = lazy(
   () => import("./FolioRecentlyDeletedDialog.tsx"),
@@ -276,7 +276,7 @@ const FolioDocument = (props: FolioDocumentProps): ReactElement => {
         </div>
       )}
 
-      {/* Folio ▸ Edit summary… (#Q3704): the draft's summary, saved by
+      {/* `…` ▸ Edit summary… (#Q3704): the draft's summary, saved by
           auto-save like every other field of the folio. */}
       {props.actions.summaryOpen && (
         <FolioSummaryDialog
