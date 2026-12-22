@@ -7,6 +7,7 @@ import { ForbiddenError } from "alepha/server";
 
 import { CiPipelineController } from "../../api/controllers/CiPipelineController.ts";
 import { CiRunController } from "../../api/controllers/CiRunController.ts";
+import type { CiRunStatus } from "../../api/schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "../../api/services/CiOrchestratorService.ts";
 import {
   ciCancelParamsSchema,
@@ -27,6 +28,10 @@ import {
 export class CiTools {
   public static readonly MAX_LOG_BYTES = 64 * 1024;
   public static readonly MAX_WAIT_SECONDS = 30;
+  /**
+   * The longest `ci_run` goes without reading the run it waits for.
+   */
+  public static readonly MAX_TICK_SECONDS = 5;
 
   protected readonly pipelines = $inject(CiPipelineController);
   protected readonly runs = $inject(CiRunController);
@@ -46,6 +51,13 @@ export class CiTools {
       params.project_name,
     );
     return { projectId };
+  }
+
+  /**
+   * Whether a run still has something to wait for.
+   */
+  protected isLive(status: CiRunStatus): boolean {
+    return status === "queued" || status === "running";
   }
 
   protected filterLogOutput(
@@ -216,21 +228,23 @@ export class CiTools {
         Math.max(0, params.waitSeconds ?? 0),
         CiTools.MAX_WAIT_SECONDS,
       );
-      if (
-        waitSec > 0 &&
-        (detail.status === "queued" || detail.status === "running")
-      ) {
+      if (waitSec > 0 && this.isLive(detail.status)) {
         const deadline = this.dt.nowMillis() + waitSec * 1000;
-        while (
-          this.dt.nowMillis() < deadline &&
-          (detail.status === "queued" || detail.status === "running")
-        ) {
-          await this.dt.wait([1, "second"]);
-          detail = await this.orchestrator.getRun(target.projectId, detail.id);
+        let status: CiRunStatus | undefined = detail.status;
+        // Longer between two reads the longer the run lasts: 8 reads in the
+        // longest wait, under the 10 of `db.repeated-query` (#Q6061).
+        for (let tick = 1; status && this.isLive(status); tick++) {
+          const left = deadline - this.dt.nowMillis();
+          if (left <= 0) break;
+          await this.dt.wait(
+            Math.min(left, Math.min(tick, CiTools.MAX_TICK_SECONDS) * 1000),
+          );
+          status = await this.orchestrator.getRunStatus(detail.id);
         }
+        detail = await this.orchestrator.getRun(target.projectId, detail.id);
       }
 
-      const done = detail.status !== "queued" && detail.status !== "running";
+      const done = !this.isLive(detail.status);
       return { run: detail, done };
     },
   });

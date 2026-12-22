@@ -234,6 +234,20 @@ export class CiOrchestratorService {
     return this.toDetail(row);
   }
 
+  /**
+   * A run's status alone, for a caller waiting on it (#Q6061): one narrow
+   * statement, where {@link getRun} makes four. `undefined` once the run is
+   * gone.
+   */
+  public async getRunStatus(runId: string): Promise<CiRunStatus | undefined> {
+    const [row] = await this.runs.findMany({
+      where: { id: { eq: runId } },
+      columns: ["status"],
+      limit: 1,
+    });
+    return row?.status;
+  }
+
   public async getJobLogs(
     projectId: number,
     jobId: string,
