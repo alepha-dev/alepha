@@ -159,7 +159,9 @@ export class ServerRequestParser {
     if (nodeReq) {
       return nodeReq.socket?.remoteAddress;
     }
-    return undefined;
+    // A Web request does not carry it: the server that accepted it (Bun)
+    // hands it over beside the request.
+    return request.raw.web?.ip;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────

@@ -344,6 +344,12 @@ export interface NodeRequestEvent {
 export interface WebRequestEvent {
   req: Request;
   res?: Response;
+  /**
+   * The address of the connection's other end, as the server read it off the
+   * socket. A Web `Request` does not carry it, so a runtime that knows it
+   * (Bun) sets it here.
+   */
+  ip?: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

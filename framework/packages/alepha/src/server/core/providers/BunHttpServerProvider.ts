@@ -157,6 +157,8 @@ export class BunHttpServerProvider extends ServerProvider {
       const webRequestEvent = {
         req: request,
         res: undefined as Response | undefined,
+        // Read now: Bun forgets it once the request is answered.
+        ip: server.requestIP?.(request)?.address,
       };
 
       try {

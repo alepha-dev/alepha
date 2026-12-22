@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { $hook, Alepha, z } from "alepha";
+import { $rateLimit } from "alepha/rate-limit";
 
 import { $action, $route, AlephaServer, ServerProvider } from "../index.ts";
 import { BunHttpServerProvider } from "../providers/BunHttpServerProvider.ts";
@@ -242,6 +245,68 @@ describe("BunHttpServerProvider", () => {
         expect(await response.text()).toBe("hello");
       });
     }
+  });
+
+  describe("request.ip without a proxy header", () => {
+    class App {
+      ip = $action({
+        method: "GET",
+        path: "/ip",
+        schema: { response: z.object({ ip: z.text().optional() }) },
+        handler: ({ ip }) => ({ ip }),
+      });
+    }
+
+    const ipOver = async (client: string, host: string) => {
+      alepha = Alepha.create({ env: { NODE_ENV: "test", SERVER_HOST: host } });
+      await alepha.with(App).start();
+      const port = alepha.inject(ServerProvider).hostname.split(":").pop();
+      const response = await fetch(`http://${client}:${port}/api/ip`);
+      return ((await response.json()) as { ip?: string }).ip;
+    };
+
+    it("answers the socket address", async () => {
+      expect(await ipOver("127.0.0.1", "127.0.0.1")).toBe("127.0.0.1");
+    });
+
+    it("answers an IPv4 client of a dual-stack listener as Node does", async () => {
+      const node = createServer((req, res) =>
+        res.end(req.socket.remoteAddress),
+      );
+      await new Promise<void>((resolve) => node.listen(0, "::", resolve));
+      const { port } = node.address() as AddressInfo;
+      const onNode = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      node.close();
+
+      expect(await ipOver("127.0.0.1", "::")).toBe(onNode);
+    });
+
+    it("keys $rateLimit on the client, not on one bucket for everybody", async () => {
+      class Limited {
+        limiter = $rateLimit({ name: "bun:ip", limit: 1, window: 60_000 });
+        hit = $action({
+          method: "GET",
+          path: "/hit",
+          use: [this.limiter.middleware()],
+          handler: () => "ok",
+        });
+      }
+
+      alepha = Alepha.create({
+        env: { NODE_ENV: "test", SERVER_HOST: "0.0.0.0" },
+      });
+      await alepha.with(Limited).start();
+      const { port } = new URL(alepha.inject(ServerProvider).hostname);
+      const hit = async () =>
+        (await fetch(`http://127.0.0.1:${port}/api/hit`)).status;
+      const limiter = alepha.inject(Limited).limiter;
+
+      expect((await limiter.consume("ip:unknown")).allowed).toBe(true);
+      expect(await hit()).toBe(200);
+      expect(await hit()).toBe(429);
+      expect((await limiter.consume("ip:127.0.0.1")).allowed).toBe(false);
+      expect((await limiter.consume("ip:127.0.0.2")).allowed).toBe(true);
+    });
   });
 
   it("serves HTTPS with the certificate its tls() hook gives", async () => {
