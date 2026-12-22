@@ -643,6 +643,27 @@ describe("dashboard shared reads", () => {
           { header: { typ: jwt.accessTokenTyp } },
         );
 
+        // Each stream is judged on its total, which does not move, and not on
+        // `sse.queries-per-event`: tiles resolve at once, so how many
+        // statements fall between two events depends on which tile the
+        // database answers first (#Q6068). Over twenty runs on Postgres the
+        // largest event ran 14 to 23 of them, and Nightly saw 31 and 33; the
+        // totals were the same every time.
+        const expectNoOtherViolation = () =>
+          expect(
+            violations.violations.filter(
+              (it) => it.rule !== "sse.queries-per-event",
+            ),
+          ).toEqual([]);
+        let streamDbQueries = 0;
+        const unhook = fullAlepha.events.on("server:response:end", (event) => {
+          if (
+            event.route.path === "/api/projects/:projectId/dashboard/values"
+          ) {
+            streamDbQueries = event.metrics.db?.count ?? 0;
+          }
+        });
+
         // First stream the computed multi-wave board (before adding stored cards)
         // to verify cross-wave DashboardReadShare reuse.
         counting.calls.clear();
@@ -657,8 +678,12 @@ describe("dashboard shared reads", () => {
         for await (const event of computedResponse) {
           if (event.slots) computedSlots.push(...event.slots);
         }
-        violations.expectNone();
+        expectNoOtherViolation();
         expect(computedSlots.length).toBeGreaterThan(0);
+        // What the board costs today: a shared read asked twice goes over it.
+        // Raise it only for a tile that reads something new.
+        expect(streamDbQueries).toBeGreaterThan(0);
+        expect(streamDbQueries).toBeLessThanOrEqual(54);
         expect(counting.calls.get("createdByDay") ?? 0).toBeLessThanOrEqual(1);
         expect(counting.calls.get("completedByDay") ?? 0).toBeLessThanOrEqual(
           1,
@@ -684,16 +709,8 @@ describe("dashboard shared reads", () => {
 
         counting.calls.clear();
         violations.clear();
+        streamDbQueries = 0;
 
-        // Measure total DB statements across the SSE stream via server:response:end.
-        let streamDbQueries = 0;
-        const unhook = fullAlepha.events.on("server:response:end", (event) => {
-          if (
-            event.route.path === "/api/projects/:projectId/dashboard/values"
-          ) {
-            streamDbQueries = event.metrics.db?.count ?? 0;
-          }
-        });
         try {
           const response = await dashApi.streamProjectDashboardValues.fetch({
             params: { projectId: pid },
@@ -705,9 +722,9 @@ describe("dashboard shared reads", () => {
             if (event.values) values.push(...event.values);
           }
 
-          violations.expectNone();
+          expectNoOtherViolation();
           expect(streamDbQueries).toBeGreaterThan(0);
-          expect(streamDbQueries).toBeLessThanOrEqual(60);
+          expect(streamDbQueries).toBeLessThanOrEqual(51);
           expect(counting.calls.get("createdByDay")).toBe(1);
           expect(counting.calls.get("completedByDay")).toBe(1);
           expect(values.every((v) => v.ok)).toBe(true);
