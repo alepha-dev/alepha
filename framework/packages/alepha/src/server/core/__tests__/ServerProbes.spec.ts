@@ -6,6 +6,7 @@ import {
 import {
   $action,
   AlephaServer,
+  NodeHttpServerProvider,
   ServerLoggerProvider,
   ServerNotReadyError,
   ServerNotReadyProvider,
@@ -26,18 +27,19 @@ const gate = () => {
 };
 
 /**
- * Fetch until the listener answers at all, since the spec starts the app
- * without awaiting it.
+ * Fetch `path` once the app's own listener is bound, since the spec starts
+ * the app without awaiting it. Before that, `hostname` names the default port
+ * 3000, where any other app of the machine may answer in its place (#Q5939).
  */
-const firstAnswer = async (url: () => string): Promise<Response> => {
+const firstAnswer = async (alepha: Alepha, path: string): Promise<Response> => {
+  const server = alepha.inject(NodeHttpServerProvider);
   for (let i = 0; i < 200; i++) {
-    try {
-      return await fetch(url());
-    } catch {
-      await new Promise((r) => setTimeout(r, 10));
+    if (server.server?.listening) {
+      return await fetch(`${server.hostname}${path}`);
     }
+    await new Promise((r) => setTimeout(r, 10));
   }
-  throw new AlephaError(`${url()} never answered`);
+  throw new AlephaError(`The server never listened, to answer ${path}`);
 };
 
 /**
@@ -69,7 +71,7 @@ describe("liveness and readiness probes", () => {
     const started = alepha.start();
 
     try {
-      const live = await firstAnswer(() => `${server.hostname}/livez`);
+      const live = await firstAnswer(alepha, "/livez");
       expect(live.status).toBe(200);
       expect((await live.json()).ready).toBe(false);
 
@@ -210,7 +212,7 @@ describe("the lifecycle's 503 is not a crash", () => {
     const started = alepha.start();
 
     try {
-      await firstAnswer(() => `${server.hostname}/livez`);
+      await firstAnswer(alepha, "/livez");
       expect((await fetch(`${server.hostname}/health`)).status).toBe(503);
       expect((await fetch(`${server.hostname}/readyz`)).status).toBe(503);
       const ping = await fetch(`${server.hostname}/api/ping`);
