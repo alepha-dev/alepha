@@ -38,9 +38,9 @@ A Cloudflare account may serve both of its capabilities, or one: a token for
 A **GitHub** account is one installation of the instance's GitHub App, and
 holds no token: Lore mints a short-lived one for each job, for the
 connected repository alone. It is never added by hand, since naming an
-installation proves nothing: installing the App from the project's GitHub
-settings, or connecting a repository there, creates it once GitHub confirms
-you reach the installation. Its installation never changes.
+installation proves nothing: installing the App from **Settings ▸ Accounts ▸
+Add an account** creates it once GitHub confirms you reach the installation.
+Its installation never changes.
 
 A **GitLab** account is an access token of one GitLab: gitlab.com, or your
 own at its `https://` address (a path such as `https://git.example.com/gitlab`
