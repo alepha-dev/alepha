@@ -88,9 +88,16 @@ only administrators (`code:admin`) can create, edit, enable, disable, or delete
 them. An autonomous coding job cannot alter the
 verification steps or exfiltrate secrets by editing a workflow file.
 
-Pipelines are for custom steps; the project's check is Verify, above. Click
-**New pipeline** to create a pipeline from scratch or start from a built-in
-preset. Each pipeline defines:
+Pipelines are for custom steps; the project's check is Verify, above. The list
+searches by name, slug or job, filters by trigger and by state, and sorts. Each
+row's menu runs, edits, enables, disables or deletes the pipeline; select several
+to enable, disable or delete them together.
+
+**New pipeline** opens a page to create one from scratch or from a built-in
+preset (`/<project>/settings/pipelines/new`), and a pipeline's name opens the same
+page to edit it (`/<project>/settings/pipelines/edit/<slug>`). A pipeline's slug is
+set when it is created. Leaving the page with unsaved changes asks first. Each
+pipeline defines:
 
 - **Triggers**:
   - **Pull request**: lets a job run this pipeline on its own pushed branch with
@@ -106,7 +113,9 @@ preset. Each pipeline defines:
 - **Jobs (DAG)**: one or more named jobs with optional `needs` dependencies,
   `timeoutMinutes`, workspace `cache` paths, Docker `services`, `env` variables,
   referenced `secrets`, and ordered shell `steps` (`name`, `run`, optional
-  `workingDirectory`).
+  `workingDirectory`, `timeoutMinutes` and `env`). Variables are written one
+  `NAME=value` per line; a value with a line break is written between double
+  quotes, with `\n` for the break.
 
 ## Multi-machine pools and the write lane
 
@@ -140,6 +149,11 @@ page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
   `workflow_run.failed` event so notifications and incident automations fire.
 
 ## Live step logs, cancel, and rerun
+
+**Settings ▸ Pipelines ▸ Runs** (`/<project>/settings/pipelines/runs`) lists every
+run, newest first, page by page. Search by run number, branch or tag, commit, or
+pipeline name, and filter by pipeline, exact ref, event or status. A filter can be
+set from the address (`?status=failed&ref=main`), to bookmark or share a view.
 
 Open any run (`/<project>/settings/pipelines/runs/<runId>`) to inspect its DAG jobs,
 the runner machine each job ran on, and its live step logs:

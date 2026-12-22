@@ -116,6 +116,8 @@ export const ROUTES_SETTINGS = new Set([
   "projectSettingsQuality",
   "projectSettingsCi",
   "projectSettingsPipelines",
+  "projectSettingsPipelineCreate",
+  "projectSettingsPipelineEdit",
   "projectSettingsPipelineRuns",
   "projectSettingsPipelineRun",
   "projectSettingsPipelineOptions",

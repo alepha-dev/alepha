@@ -11,6 +11,7 @@ import { isHttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { createElement } from "react";
 
+import type { CiPipelineController } from "../../api/controllers/CiPipelineController.ts";
 import type { CodeBrowserController } from "../../api/controllers/CodeBrowserController.ts";
 import { currentCodeRepoAtom } from "./atoms/currentCodeRepoAtom.ts";
 import {
@@ -27,6 +28,7 @@ export class BuildRouter {
   alepha = $inject(Alepha);
   router = $inject(ReactRouter);
   codeApi = $client<CodeBrowserController>();
+  pipelineApi = $client<CiPipelineController>();
 
   /**
    * The project, or a 404 (#Q4133, #E219): every code page needs the `build`
@@ -41,6 +43,18 @@ export class BuildRouter {
       !canInProject(project, "code:read")
     ) {
       throw new NotFoundError("Code is not enabled for this project");
+    }
+    return project;
+  }
+
+  /**
+   * The project, or a 404 for who may not define its pipelines: the pages that
+   * write one ask for `code:admin`, as their API does.
+   */
+  protected requireCodeAdmin() {
+    const project = this.requireCode();
+    if (!canInProject(project, "code:admin")) {
+      throw new NotFoundError("Pipelines are managed by administrators");
     }
     return project;
   }
@@ -347,6 +361,45 @@ export class BuildRouter {
     loader: async () => {
       const project = this.requireCode();
       return { projectId: project.id };
+    },
+  });
+
+  /**
+   * Settings > Pipelines > New (#Q6129). A pipeline has no page of its own at
+   * `/pipelines/<slug>`: its slug could be `new`, `runs` or `options`.
+   */
+  projectSettingsPipelineCreate = $pageProjectSettings({
+    name: "projectSettingsPipelineCreate",
+    path: "/pipelines/new",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › New pipeline`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsPipelineEditorPage.tsx"),
+    loader: async () => {
+      const project = this.requireCodeAdmin();
+      return { projectId: project.id };
+    },
+  });
+
+  /**
+   * Settings > Pipelines > Edit (#Q6129).
+   */
+  projectSettingsPipelineEdit = $pageProjectSettings({
+    name: "projectSettingsPipelineEdit",
+    path: "/pipelines/edit/:pipelineSlug",
+    schema: { params: z.object({ pipelineSlug: z.text() }) },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Edit pipeline`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsPipelineEditorPage.tsx"),
+    loader: async ({ params }) => {
+      const project = this.requireCodeAdmin();
+      const pipeline = await this.pipelineApi.getCiPipeline({
+        params: { projectId: project.id, pipelineSlug: params.pipelineSlug },
+      });
+      return { projectId: project.id, pipeline };
     },
   });
 

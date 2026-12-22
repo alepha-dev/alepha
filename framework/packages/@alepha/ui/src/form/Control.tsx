@@ -203,6 +203,21 @@ export interface ControlProps {
     defaultExpanded?: boolean;
   };
   /**
+   * Props forwarded to the nested `<ControlArray>` of a list of objects: how
+   * its items are laid out and named, and `controlProps` for the fields of
+   * each item, keyed by field name.
+   */
+  arrayProps?: Pick<
+    ControlArrayProps,
+    | "addLabel"
+    | "columns"
+    | "confirmDelete"
+    | "controlProps"
+    | "defaultExpanded"
+    | "forceTabs"
+    | "renderTabName"
+  >;
+  /**
    * Custom render component receiving `{value, onChange}`.
    */
   custom?: ComponentType<{ value: unknown; onChange: (v: unknown) => void }>;
@@ -479,8 +494,6 @@ export const Control = (props: ControlProps) => {
     );
   }
   if (merged.array || meta.isArrayOfObjects) {
-    const arrayProps = (merged as { arrayProps?: Record<string, unknown> })
-      .arrayProps;
     return wrapWithSlots(
       merged,
       <ControlArray
@@ -489,13 +502,13 @@ export const Control = (props: ControlProps) => {
         label={merged.label ?? props.label}
         description={merged.description ?? props.description}
         disabled={merged.disabled}
-        confirmDelete={
-          arrayProps?.confirmDelete as ControlArrayProps["confirmDelete"]
-        }
-        renderTabName={
-          arrayProps?.renderTabName as ControlArrayProps["renderTabName"]
-        }
-        forceTabs={arrayProps?.forceTabs as boolean | undefined}
+        addLabel={merged.arrayProps?.addLabel}
+        columns={merged.arrayProps?.columns}
+        confirmDelete={merged.arrayProps?.confirmDelete}
+        controlProps={merged.arrayProps?.controlProps}
+        defaultExpanded={merged.arrayProps?.defaultExpanded}
+        forceTabs={merged.arrayProps?.forceTabs}
+        renderTabName={merged.arrayProps?.renderTabName}
       />,
     );
   }

@@ -24,6 +24,7 @@ import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchem
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { BuildI18n } from "../../../../services/BuildI18n.ts";
 import { CiDefaultMachineCard } from "../../settings/CiDefaultMachineCard.tsx";
+import ProjectSettingsPipelineEditorPage from "../../settings/ProjectSettingsPipelineEditorPage.tsx";
 import ProjectSettingsPipelineRunsPage from "../../settings/ProjectSettingsPipelineRunsPage.tsx";
 import ProjectSettingsPipelinesPage from "../../settings/ProjectSettingsPipelinesPage.tsx";
 import CodeRepoCiRunPage from "./CodeRepoCiRunPage.tsx";
@@ -54,6 +55,16 @@ const samplePipeline: CiPipeline = {
   },
   createdAt: "2026-12-18T12:00:00.000Z",
   updatedAt: "2026-12-18T12:00:00.000Z",
+};
+
+const samplePreset = {
+  id: "node",
+  label: "Node",
+  description: "Install and test",
+  slug: "node",
+  name: "Node",
+  triggers: { pull_request: {} },
+  jobs: { test: { name: "Test", steps: [{ name: "Test", run: "npm ci" }] } },
 };
 
 const sampleRun: CiRunDetail = {
@@ -128,8 +139,24 @@ class FakeLinkProvider extends LinkProvider {
         indexing: false,
       }),
       listCiPipelines: async () => ({ pipelines: [samplePipeline] }),
-      listCiPipelinePresets: async () => ({ presets: [] }),
-      listCiRuns: async () => ({ runs: [activeRunOverride ?? sampleRun] }),
+      listCiPipelinePresets: async () => ({ presets: [samplePreset] }),
+      listCiSecrets: async () => ({ secrets: [] }),
+      createCiPipeline: async (input: unknown) => {
+        calls.push(["createCiPipeline", input]);
+        return samplePipeline;
+      },
+      updateCiPipeline: async (input: unknown) => {
+        calls.push(["updateCiPipeline", input]);
+        return samplePipeline;
+      },
+      deleteCiPipeline: async (input: unknown) => {
+        calls.push(["deleteCiPipeline", input]);
+        return { ok: true };
+      },
+      listCiRuns: async (input: unknown) => {
+        calls.push(["listCiRuns", input]);
+        return { runs: [activeRunOverride ?? sampleRun], total: 1 };
+      },
       getCiRun: async () => activeRunOverride ?? sampleRun,
       getCiJobLogs: async () => ({
         job: sampleRun.jobs[1]!,
@@ -171,6 +198,14 @@ class StubRouter {
     path: "/:projectSlug/settings/pipelines",
     component: () => null,
   });
+  projectSettingsPipelineCreate = $page({
+    path: "/:projectSlug/settings/pipelines/new",
+    component: () => null,
+  });
+  projectSettingsPipelineEdit = $page({
+    path: "/:projectSlug/settings/pipelines/edit/:pipelineSlug",
+    component: () => null,
+  });
   projectSettingsPipelineRuns = $page({
     path: "/:projectSlug/settings/pipelines/runs",
     component: () => null,
@@ -181,7 +216,7 @@ class StubRouter {
   });
 }
 
-async function bootHarness() {
+async function bootHarness(permissions: string[] = ["*"]) {
   calls = [];
   activeRunOverride = undefined;
   const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
@@ -200,7 +235,7 @@ async function bootHarness() {
   await alepha.inject(I18nProvider).setLang("en");
   alepha.store.set(
     currentProjectAtom,
-    projectFixture({ id: 7, slug: "acme", permissions: ["*"] }),
+    projectFixture({ id: 7, slug: "acme", permissions }),
   );
   alepha.store.set(currentCodeRepoAtom, {
     repository: {
@@ -248,7 +283,7 @@ describe("Lore CI web UI (#Q5508)", () => {
       await waitFor(() => {
         expect(screen.getByText("Verify")).toBeTruthy();
       });
-      expect(screen.getByText("New pipeline")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "New pipeline" })).toBeTruthy();
 
       cleanup();
 
@@ -264,6 +299,204 @@ describe("Lore CI web UI (#Q5508)", () => {
         expect(screen.getByText("#12 Verify")).toBeTruthy();
       });
       expect(screen.getByText("feat/ci-ui")).toBeTruthy();
+      expect(screen.getByText("PR #4")).toBeTruthy();
+      expect(calls.find(([name]) => name === "listCiRuns")?.[1]).toMatchObject({
+        query: { page: 0 },
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("offers no way to change a pipeline without code:admin (#Q6129)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness(["code:read"]);
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelinesPage />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      await waitFor(() => {
+        expect(screen.getByText("Verify")).toBeTruthy();
+      });
+      expect(screen.queryByRole("button", { name: "New pipeline" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Verify" })).toBeNull();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("creates a pipeline from its own page (#Q6129)", async ({ expect }) => {
+    const alepha = await bootHarness();
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineEditorPage projectId={7} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      fireEvent.change(screen.getAllByLabelText(/^Name/)[0]!, {
+        target: { value: "Nightly" },
+      });
+      fireEvent.change(screen.getByLabelText(/^Command/), {
+        target: { value: "yarn nightly" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create pipeline" }));
+      await waitFor(() => {
+        expect(
+          calls.find(([name]) => name === "createCiPipeline")?.[1],
+        ).toEqual({
+          params: { projectId: 7 },
+          body: {
+            slug: "verify",
+            name: "Nightly",
+            enabled: true,
+            triggers: { pull_request: {}, dispatch: {} },
+            jobs: {
+              verify: {
+                name: "Verify",
+                steps: [{ name: "Test", run: "yarn nightly" }],
+              },
+            },
+          },
+        });
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("keeps the other jobs of a pipeline it edits, and never sends its slug (#Q6129)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineEditorPage
+              projectId={7}
+              pipeline={samplePipeline}
+            />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Test" }));
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText<HTMLTextAreaElement>(/^Command/).value,
+        ).toBe("yarn test");
+      });
+      fireEvent.change(screen.getByLabelText(/^Command/), {
+        target: { value: "yarn test --run" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => {
+        expect(
+          calls.find(([name]) => name === "updateCiPipeline")?.[1],
+        ).toEqual({
+          params: { projectId: 7, pipelineSlug: "verify" },
+          body: {
+            name: "Verify",
+            enabled: true,
+            triggers: samplePipeline.triggers,
+            jobs: {
+              build: samplePipeline.jobs.build,
+              test: {
+                ...samplePipeline.jobs.test,
+                steps: [{ name: "Test", run: "yarn test --run" }],
+              },
+            },
+          },
+        });
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("shows and saves a preset applied a second time over edits (#Q6129)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    const command = () =>
+      screen.getByLabelText<HTMLTextAreaElement>(/^Command/).value;
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineEditorPage projectId={7} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Node" }));
+      await waitFor(() => expect(command()).toBe("npm ci"));
+      fireEvent.change(screen.getByLabelText(/^Command/), {
+        target: { value: "EDITED" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Node" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Discard changes" }),
+      );
+      await waitFor(() => expect(command()).toBe("npm ci"));
+      fireEvent.click(screen.getByRole("button", { name: "Create pipeline" }));
+      await waitFor(() =>
+        expect(
+          calls.find(([name]) => name === "createCiPipeline")?.[1],
+        ).toMatchObject({ body: { slug: "node", jobs: samplePreset.jobs } }),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("keeps the edits when two navigations meet the unsaved question (#Q6129)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineEditorPage projectId={7} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      fireEvent.change(screen.getAllByLabelText(/^Name/)[0]!, {
+        target: { value: "Nightly" },
+      });
+      const leave = (pathname: string) => {
+        const navigation = { passed: false, done: Promise.resolve() };
+        navigation.done = (async () => {
+          await alepha.events.emit("react:transition:begin", {
+            previous: {
+              url: new URL("http://localhost/acme/settings/pipelines/new"),
+            },
+            state: { url: new URL(`http://localhost${pathname}`) },
+          } as any);
+          navigation.passed = true;
+        })();
+        return navigation;
+      };
+      const first = leave("/acme/settings/pipelines/runs");
+      await screen.findByText("Discard your changes?");
+      const second = leave("/acme/settings/pipelines");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect([first.passed, second.passed]).toEqual([false, false]);
+      expect(screen.getAllByText("Discard your changes?")).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      await Promise.all([first.done, second.done]);
+      expect(
+        screen.getAllByLabelText<HTMLInputElement>(/^Name/)[0]!.value,
+      ).toBe("Nightly");
     } finally {
       await alepha.stop();
     }

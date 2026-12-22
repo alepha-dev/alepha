@@ -40,6 +40,10 @@ export class BuildShell {
           route: "projectSettingsPipelines",
           labelKey: "project.settings.tab.pipelines",
           fullWidth: true,
+          alsoOn: [
+            "projectSettingsPipelineCreate",
+            "projectSettingsPipelineEdit",
+          ],
         },
         {
           route: "projectSettingsPipelineRuns",

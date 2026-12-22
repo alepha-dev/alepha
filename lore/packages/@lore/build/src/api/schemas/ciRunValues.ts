@@ -21,6 +21,19 @@ export const CI_RUN_STATUSES = [
 
 export type CiRunStatus = (typeof CI_RUN_STATUSES)[number];
 
+/**
+ * What a page of runs may be ordered by, `-` for descending. The run number
+ * grows with time, so it is also the order they were created in.
+ */
+export const CI_RUN_SORTS = [
+  "runNumber",
+  "-runNumber",
+  "pipelineName",
+  "-pipelineName",
+] as const;
+
+export type CiRunSort = (typeof CI_RUN_SORTS)[number];
+
 export const CI_RUN_TERMINAL: readonly CiRunStatus[] = [
   "succeeded",
   "failed",

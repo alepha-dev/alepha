@@ -144,6 +144,8 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // The pipeline editor's labels and hints, by field (#Q6129).
+        "code.ci.editor.field.",
         // Project sidebar mode labels registered by feature modules (#Q5577).
         "project.mode.",
         // The Machines list's presets, by status (#Q5275).

@@ -15,7 +15,7 @@ import {
 
 /**
  * End-to-end Lore CI web workflow (#Q5510, #Q5634, #E231):
- * - Create & edit a DB-defined CI pipeline from Settings > Pipelines
+ * - Create & edit a DB-defined CI pipeline from its own page under Settings > Pipelines (#Q6129)
  * - Trigger a manual dispatch and inspect the run detail page & rerun action
  * - Follow an in-app PR commit status check link directly to the CI run/job view
  * - Manage encrypted CI secrets and default CI machine in Settings > Pipelines > Options (and legacy /settings/ci redirect)
@@ -96,18 +96,31 @@ test.describe("Lore CI web UI (#Q5510)", () => {
 
     // 1. Open Settings > Pipelines and create a pipeline.
     await page.goto(`/${project.slug}/settings/pipelines`);
-    await expect(
-      page.getByRole("heading", { name: "Pipelines" }),
-    ).toBeVisible();
     await page.getByRole("button", { name: "New pipeline" }).click();
-    await expect(page.getByText("New CI pipeline")).toBeVisible();
-    await page.getByRole("button", { name: "Create pipeline" }).click();
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/new`);
     await expect(
-      page.getByText("Verify", { exact: true }).first(),
+      page.getByRole("heading", { name: "New CI pipeline" }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Create pipeline" }).click();
+    await page.waitForURL(`**/${project.slug}/settings/pipelines`);
+    const pipeline = page.getByRole("link", { name: "Verify", exact: true });
+    await expect(pipeline).toBeVisible();
+
+    // Edit it: leaving with the change unsaved asks first, and staying keeps
+    // it.
+    await pipeline.click();
+    await page.waitForURL(`**/${project.slug}/settings/pipelines/edit/verify`);
+    const command = page.getByLabel(/^Command/);
+    await command.fill("yarn test --run");
+    await page.getByRole("link", { name: "Back to pipelines" }).click();
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(command).toHaveValue("yarn test --run");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.waitForURL(`**/${project.slug}/settings/pipelines`);
+    await expect(pipeline).toBeVisible();
 
     // 2. Dispatch the pipeline manually -> lands on run detail page.
-    await page.getByRole("button", { name: "Run" }).click();
+    await page.getByRole("button", { name: "Run", exact: true }).click();
     await page.getByRole("button", { name: "Start run" }).click();
     await page.waitForURL(`**/${project.slug}/settings/pipelines/runs/**`);
     await expect(page.getByText("#1 Verify")).toBeVisible();
@@ -115,6 +128,15 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     // 3. Trigger Rerun -> creates run #2.
     await page.getByRole("button", { name: "Rerun", exact: true }).click();
     await expect(page.getByText("#2 Verify")).toBeVisible();
+
+    // Both are in the runs list, and a filter in the URL narrows it.
+    await page.goto(`/${project.slug}/settings/pipelines/runs`);
+    await expect(page.getByRole("link", { name: "#1 Verify" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "#2 Verify" })).toBeVisible();
+    await page.goto(`/${project.slug}/settings/pipelines/runs?event=tag`);
+    await expect(
+      page.getByText("No CI run matches the current filters."),
+    ).toBeVisible();
 
     // 4. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
     await page.goto(`/${project.slug}/settings/ci`);

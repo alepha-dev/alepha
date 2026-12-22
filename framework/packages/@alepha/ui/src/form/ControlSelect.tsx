@@ -240,6 +240,30 @@ export interface ControlSelectProps {
   onPopupOpenChange?: (open: boolean) => void;
 }
 
+/**
+ * The error of one entry of a list, for the list's own field: an entry has no
+ * control to show it (`/tags/2`), and without this the form refused to save
+ * and said nothing. Names the entry, since the message does not.
+ */
+const entryError = (
+  input: ControlSelectProps["input"],
+  isArray: boolean | undefined,
+  value: unknown,
+): string | undefined => {
+  if (!isArray || !input?.form) return undefined;
+  const prefix = `${input.path}/`;
+  for (const [path, message] of Object.entries(input.form.errors)) {
+    if (!path.startsWith(prefix)) continue;
+    const entry = Array.isArray(value)
+      ? value[Number(path.slice(prefix.length))]
+      : undefined;
+    return typeof entry === "string" || typeof entry === "number"
+      ? `${entry}: ${message}`
+      : message;
+  }
+  return undefined;
+};
+
 export const ControlSelect = (props: ControlSelectProps) => {
   const { tr } = useI18n();
   const form = useFormState(props.input, ["error"]);
@@ -251,7 +275,9 @@ export const ControlSelect = (props: ControlSelectProps) => {
     description: props.description,
     error: form.error,
   });
-  meta.error = errorText(meta.error);
+  meta.error = errorText(
+    meta.error ?? entryError(props.input, meta.isArray, value),
+  );
 
   const isArray = meta.isArray;
   const isNumeric = meta.type === "number" || meta.type === "integer";

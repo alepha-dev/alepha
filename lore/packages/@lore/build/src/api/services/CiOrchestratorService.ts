@@ -16,7 +16,12 @@ import { hostJobs, machines, projects } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, $sequence, DatabaseProvider } from "alepha/orm";
+import {
+  $repository,
+  $sequence,
+  DatabaseProvider,
+  type PgQueryWhereOrSQL,
+} from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
 
@@ -40,6 +45,7 @@ import {
   CI_JOB_TERMINAL,
   type CiJobStatus,
   type CiRunEvent,
+  type CiRunSort,
   type CiRunStatus,
 } from "../schemas/ciRunValues.ts";
 import { BuildAudits } from "./BuildAudits.ts";
@@ -50,6 +56,18 @@ import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 import { type LoreProjectConfig, LoreJsonService } from "./LoreJsonService.ts";
+
+/**
+ * What a run listing may be narrowed by. `ref` is exact; `search` looks in the
+ * ref and the pipeline's name, and reads a number or the start of a commit.
+ */
+export interface CiRunFilters {
+  pipelineSlug?: string;
+  ref?: string;
+  event?: CiRunEvent;
+  status?: CiRunStatus;
+  search?: string;
+}
 
 /**
  * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
@@ -188,29 +206,86 @@ export class CiOrchestratorService {
 
   public async listRuns(
     projectId: number,
-    filters: {
-      pipelineSlug?: string;
-      ref?: string;
-      event?: CiRunEvent;
-      status?: CiRunStatus;
-      limit?: number;
-    } = {},
+    filters: CiRunFilters & { limit?: number } = {},
   ): Promise<CiRunSummary[]> {
     const repo = await this.requireRepo(projectId);
     const rows = await this.runs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        repositoryId: { eq: repo.id },
-        ...(filters.pipelineSlug
-          ? { pipelineSlug: { eq: filters.pipelineSlug } }
-          : {}),
-        ...(filters.ref ? { ref: { eq: filters.ref } } : {}),
-        ...(filters.event ? { event: { eq: filters.event } } : {}),
-        ...(filters.status ? { status: { eq: filters.status } } : {}),
-      },
+      where: this.runsWhere(projectId, repo.id, filters),
       orderBy: [{ column: "runNumber", direction: "desc" }],
       limit: Math.min(filters.limit ?? 50, 100),
     });
+    return this.toSummaries(projectId, rows);
+  }
+
+  /**
+   * One page of a project's runs and how many the filters match (#Q6129), for
+   * a table that reaches the oldest one. `page` counts from 0.
+   */
+  public async pageRuns(
+    projectId: number,
+    filters: CiRunFilters & {
+      page: number;
+      limit?: number;
+      sort?: CiRunSort;
+    },
+  ): Promise<{ runs: CiRunSummary[]; total: number }> {
+    const repo = await this.requireRepo(projectId);
+    const where = this.runsWhere(projectId, repo.id, filters);
+    const limit = Math.min(filters.limit ?? 50, 100);
+    const sort = filters.sort ?? "-runNumber";
+    const direction = sort.startsWith("-") ? "desc" : "asc";
+    const column = sort.replace(/^-/, "") as "runNumber" | "pipelineName";
+    const [rows, total] = await Promise.all([
+      this.runs.findMany({
+        where,
+        orderBy: [
+          { column, direction },
+          // Runs of one pipeline share its name: newest first among them.
+          ...(column === "runNumber"
+            ? []
+            : [{ column: "runNumber" as const, direction: "desc" as const }]),
+        ],
+        limit,
+        offset: filters.page * limit,
+      }),
+      this.runs.count(where),
+    ]);
+    return { runs: await this.toSummaries(projectId, rows), total };
+  }
+
+  protected runsWhere(
+    projectId: number,
+    repositoryId: number,
+    filters: CiRunFilters,
+  ): PgQueryWhereOrSQL<typeof codeCiRuns.schema> {
+    const search = filters.search?.trim();
+    const number = search && /^#?(\d{1,9})$/.exec(search)?.[1];
+    return {
+      projectId: { eq: projectId },
+      repositoryId: { eq: repositoryId },
+      ...(filters.pipelineSlug
+        ? { pipelineSlug: { eq: filters.pipelineSlug } }
+        : {}),
+      ...(filters.ref ? { ref: { eq: filters.ref } } : {}),
+      ...(filters.event ? { event: { eq: filters.event } } : {}),
+      ...(filters.status ? { status: { eq: filters.status } } : {}),
+      ...(search
+        ? {
+            or: [
+              { ref: { contains: search } },
+              { pipelineName: { contains: search } },
+              { sha: { startsWith: search.toLowerCase() } },
+              ...(number ? [{ runNumber: { eq: Number(number) } }] : []),
+            ],
+          }
+        : {}),
+    };
+  }
+
+  protected async toSummaries(
+    projectId: number,
+    rows: CodeCiRunRow[],
+  ): Promise<CiRunSummary[]> {
     const hasStandaloneQueued = rows.some(
       (row) => row.status === "queued" && !row.parentJobId,
     );

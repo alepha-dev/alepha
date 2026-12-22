@@ -30,9 +30,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../core/Dialog.tsx";
+import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
+import { widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
 interface ArrayItem {
@@ -72,7 +74,9 @@ export interface ControlArrayProps {
    */
   addLabel?: string;
   /**
-   * Number of grid columns for each item's inner fields.
+   * Number of grid columns for each item's inner fields. One on a phone,
+   * whatever this says. A field that needs the room (a nested object or list,
+   * a text area, one whose `width` is 100) takes the whole row.
    */
   columns?: 1 | 2 | 3 | 4;
   /**
@@ -116,9 +120,24 @@ export interface ControlArrayProps {
 
 const colsClass: Record<number, string> = {
   1: "grid-cols-1",
-  2: "grid-cols-2",
-  3: "grid-cols-3",
-  4: "grid-cols-4",
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-3",
+  4: "grid-cols-1 sm:grid-cols-4",
+};
+
+/**
+ * The first item holding an error, from the form's errors by JSON pointer.
+ */
+const firstItemInError = (
+  path: string | undefined,
+  errors: Readonly<Record<string, string>> | undefined,
+): number | undefined => {
+  if (!path || !errors) return undefined;
+  const indexes = Object.keys(errors)
+    .filter((key) => key.startsWith(`${path}/`))
+    .map((key) => Number(key.slice(path.length + 1).split("/")[0]))
+    .filter((index) => Number.isInteger(index));
+  return indexes.length > 0 ? Math.min(...indexes) : undefined;
 };
 
 /**
@@ -354,8 +373,36 @@ export const ControlArray = (props: ControlArrayProps) => {
   const { tr } = useI18n();
   const { items, setItems, nextKey } = useArrayItems(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
-  const [activeTab, setActiveTab] = useState(0);
+  // A list mounted by its parent opening on an error starts on its own.
+  const [chosenTab, setActiveTab] = useState(
+    () => firstItemInError(props.input?.path, props.input?.form?.errors) ?? 0,
+  );
+  // Whoever shortened the list (a reset, new initial values), a tab is open.
+  const activeTab = Math.max(0, Math.min(chosenTab, items.length - 1));
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
+  const alepha = useAlepha();
+
+  // An error in a collapsed list or behind another tab must be reachable, as
+  // in `ControlObject`: open the list on the first item that holds one, unless
+  // the item on screen already does.
+  const formId = props.input?.form?.id;
+  const path = props.input?.path;
+  useEffect(() => {
+    if (!formId || !path) return;
+    return alepha.events.on("form:errors:changed", (event) => {
+      if (event.id !== formId) return;
+      const first = firstItemInError(path, event.errors);
+      if (first === undefined) return;
+      setExpanded(true);
+      setActiveTab((current) =>
+        Object.keys(event.errors).some((key) =>
+          key.startsWith(`${path}/${current}/`),
+        )
+          ? current
+          : first,
+      );
+    });
+  }, [alepha, formId, path]);
 
   if (!props.input?.props) return null;
 
@@ -366,7 +413,9 @@ export const ControlArray = (props: ControlArrayProps) => {
   });
   meta.error = errorText(meta.error);
 
-  const schema = props.input.schema;
+  // Unwrapped, as `ControlObject` does: a list inside an item comes with its
+  // `.optional()` or `.default()` on, and rendered nothing at all.
+  const schema = z.schema.unwrap(props.input.schema);
   // `isArray`, not `"items" in schema`: that spelling tested for a prototype
   // alias rather than for an array schema, so it answered false once the alias
   // went away, and the whole control rendered nothing, Add button included.
@@ -533,12 +582,20 @@ export const ControlArray = (props: ControlArrayProps) => {
             (f, v) => updateField(index, f, v),
           );
           return (
-            <Control
+            <div
               key={name}
-              input={fieldInput}
-              disabled={props.disabled || isDiscriminant}
-              {...fieldProps}
-            />
+              className={cn(
+                "min-w-0",
+                widthFor(fieldInput, fieldProps.width) >= 100 &&
+                  "col-span-full",
+              )}
+            >
+              <Control
+                input={fieldInput}
+                disabled={props.disabled || isDiscriminant}
+                {...fieldProps}
+              />
+            </div>
           );
         })}
       </div>
@@ -623,7 +680,12 @@ export const ControlArray = (props: ControlArrayProps) => {
         ))}
       </div>
       {items[activeTab] && (
-        <div className="bg-muted/30 flex items-start gap-2 rounded-md border p-3">
+        // Keyed by its item: a list nested in it holds rows of its own, which
+        // must not stay on screen, and be written, under the next tab.
+        <div
+          key={items[activeTab].key}
+          className="bg-muted/30 flex items-start gap-2 rounded-md border p-3"
+        >
           <div className="min-w-0 flex-1">
             {renderItemBody(items[activeTab], activeTab)}
           </div>

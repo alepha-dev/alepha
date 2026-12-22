@@ -8,7 +8,11 @@ import { ciJobSchema } from "../schemas/ciJobSchema.ts";
 import { ciPipelineSlugSchema } from "../schemas/ciPipelineSlugSchema.ts";
 import { ciRunDetailSchema } from "../schemas/ciRunDetailSchema.ts";
 import { ciRunSummarySchema } from "../schemas/ciRunSummarySchema.ts";
-import { CI_RUN_EVENTS, CI_RUN_STATUSES } from "../schemas/ciRunValues.ts";
+import {
+  CI_RUN_EVENTS,
+  CI_RUN_SORTS,
+  CI_RUN_STATUSES,
+} from "../schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "../services/CiOrchestratorService.ts";
 
 /**
@@ -71,7 +75,8 @@ export class CiRunController {
     use: [this.readGate()],
     method: "GET",
     path: "/projects/:projectId/code/ci/runs",
-    description: "List Lore CI runs for the project's repository.",
+    description:
+      "List Lore CI runs for the project's repository, newest first. With `page`, one page of them and the `total` the filters match.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       query: z.object({
@@ -79,19 +84,38 @@ export class CiRunController {
         ref: z.string().max(255).optional(),
         event: z.enum(CI_RUN_EVENTS).optional(),
         status: z.enum(CI_RUN_STATUSES).optional(),
+        search: z.string().max(255).optional(),
         limit: z.integer().min(1).max(100).optional(),
+        page: z.integer().min(0).max(1_000_000).optional(),
+        sort: z.enum(CI_RUN_SORTS).optional(),
       }),
-      response: z.object({ runs: z.array(ciRunSummarySchema) }),
+      response: z.object({
+        runs: z.array(ciRunSummarySchema),
+        // Only with `page`: a caller that lists the latest runs, as the CLI
+        // and MCP do, keeps the answer it had.
+        total: z.integer().optional(),
+      }),
     },
-    handler: async ({ params, query }) => ({
-      runs: await this.orchestrator.listRuns(params.projectId, {
+    handler: async ({ params, query }) => {
+      const filters = {
         pipelineSlug: query.pipeline,
         ref: query.ref,
         event: query.event,
         status: query.status,
+        search: query.search,
         limit: query.limit,
-      }),
-    }),
+      };
+      if (query.page === undefined) {
+        return {
+          runs: await this.orchestrator.listRuns(params.projectId, filters),
+        };
+      }
+      return this.orchestrator.pageRuns(params.projectId, {
+        ...filters,
+        page: query.page,
+        sort: query.sort,
+      });
+    },
   });
 
   getCiRun = $action({

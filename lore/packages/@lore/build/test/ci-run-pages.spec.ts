@@ -1,0 +1,97 @@
+import { $repository } from "alepha/orm";
+import { afterEach, describe, it } from "vitest";
+
+import { CiRunController, codeCiRuns } from "../src/api/index.ts";
+import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
+
+class Probe {
+  public readonly runs = $repository(codeCiRuns);
+}
+
+/**
+ * The runs list is paged by the server (#Q6129), so a run past the hundred one
+ * answer may hold is still reached, and a caller that asks for no page (the
+ * CLI, MCP) gets the answer it always had.
+ */
+describe("paged CI runs (#Q6129)", () => {
+  let ctx: CodeRepoContext | undefined;
+
+  afterEach(async () => {
+    await ctx?.stop();
+    ctx = undefined;
+  });
+
+  const boot = async (count: number) => {
+    const world = await bootCodeRepo({ probes: [Probe] });
+    ctx = world;
+    await world.alepha.inject(Probe).runs.createMany(
+      Array.from({ length: count }, (_, i) => ({
+        projectId: world.projectId,
+        repositoryId: world.repository.id,
+        runNumber: i + 1,
+        pipelineSlug: i % 2 === 0 ? "verify" : "release",
+        pipelineName: i % 2 === 0 ? "Verify" : "Release",
+        event: "push" as const,
+        ref: i === 0 ? "feat/first" : "main",
+        sha: (i + 1).toString(16).padStart(8, "0").repeat(5),
+        snapshot: {},
+        status: "succeeded" as const,
+      })),
+    );
+    const controller = world.alepha.inject(CiRunController);
+    return (
+      query: NonNullable<
+        Parameters<typeof controller.listCiRuns.run>[0]
+      >["query"],
+    ) =>
+      controller.listCiRuns.run(
+        { params: { projectId: world.projectId }, query },
+        { user: world.owner },
+      );
+  };
+
+  it("reaches the runs past the first hundred, and counts them all", async ({
+    expect,
+  }) => {
+    const list = await boot(130);
+
+    const first = await list({ page: 0, limit: 100 });
+    expect(first.total).toBe(130);
+    expect(first.runs).toHaveLength(100);
+    expect(first.runs[0]!.runNumber).toBe(130);
+
+    const second = await list({ page: 1, limit: 100 });
+    expect(second.total).toBe(130);
+    expect(second.runs.map((run) => run.runNumber)).toEqual(
+      Array.from({ length: 30 }, (_, i) => 30 - i),
+    );
+
+    // No page: the latest runs alone, and no key the CLI and MCP never had.
+    const plain = await list({ limit: 100 });
+    expect(Object.keys(plain)).toEqual(["runs"]);
+    expect(plain.runs).toEqual(first.runs);
+    expect((await list({})).runs).toHaveLength(50);
+  });
+
+  it("filters, searches and sorts a page", async ({ expect }) => {
+    const list = await boot(12);
+    const numbers = async (query: Parameters<typeof list>[0]) =>
+      (await list({ page: 0, ...query })).runs.map((run) => run.runNumber);
+
+    expect(await numbers({ pipeline: "release", limit: 2 })).toEqual([12, 10]);
+    expect((await list({ page: 0, pipeline: "release" })).total).toBe(6);
+    expect(await numbers({ sort: "runNumber", limit: 3 })).toEqual([1, 2, 3]);
+    expect(await numbers({ sort: "pipelineName", limit: 7 })).toEqual([
+      12, 10, 8, 6, 4, 2, 11,
+    ]);
+
+    // The ref filter is exact, the search is not.
+    expect(await numbers({ ref: "feat" })).toEqual([]);
+    expect(await numbers({ ref: "feat/first" })).toEqual([1]);
+    expect(await numbers({ search: "first" })).toEqual([1]);
+    expect(await numbers({ search: "#7" })).toEqual([7]);
+    expect(await numbers({ search: "0000000C" })).toEqual([12]);
+    expect(await numbers({ search: "RELEASE", limit: 1 })).toEqual([12]);
+    expect(await numbers({ search: "100%" })).toEqual([]);
+  });
+});

@@ -1,31 +1,33 @@
-import {
-  Badge,
-  Button,
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  useDialog,
-  useToast,
-} from "@alepha/ui";
+import { Badge } from "@alepha/ui";
+import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
-import {
-  useAction,
-  useClient,
-  useQuery,
-  useQueryClient,
-  useStore,
-} from "alepha/react";
+import { z } from "alepha";
+import { useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useRouter } from "alepha/react/router";
-import { Pencil, Play, Plus, Power, Trash2, Workflow } from "lucide-react";
+import { Link, useRouter } from "alepha/react/router";
+import {
+  Pencil,
+  Play,
+  Plus,
+  Power,
+  PowerOff,
+  ToggleLeft,
+  Trash2,
+  Workflow,
+  Zap,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { CiPipelineController } from "../../../../../api/controllers/CiPipelineController.ts";
 import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import type { CiPipeline } from "../../../../../api/schemas/ciPipelineSchema.ts";
 import { CiDispatchDialog } from "../code/ci/CiDispatchDialog.tsx";
-import { CiPipelineEditorDialog } from "../code/ci/CiPipelineEditorDialog.tsx";
+import {
+  CI_PIPELINE_TRIGGERS,
+  CI_TRIGGER_LABEL_KEYS,
+  type CiPipelineTrigger,
+} from "../code/ci/ciTriggers.ts";
+import { useCiPipelineActions } from "../code/ci/useCiPipelineActions.ts";
 
 export interface ProjectSettingsPipelinesPageProps {
   projectId?: number;
@@ -33,23 +35,27 @@ export interface ProjectSettingsPipelinesPageProps {
 
 /**
  * Settings > Pipelines > Pipelines (`/<project>/settings/pipelines`, #E231,
- * #Q5634, #Q5694): DB-defined CI pipelines list with create/edit, enable
- * toggle, manual dispatch, and delete.
+ * #Q5634, #Q5694, #Q6129): the DB-defined CI pipelines, searched, filtered and
+ * sorted, each run, enabled or disabled, edited and deleted from its row.
+ * Creating and editing have a page of their own.
  */
 const ProjectSettingsPipelinesPage = (
   props: ProjectSettingsPipelinesPageProps,
 ) => {
   const { tr } = useI18n();
-  const dialog = useDialog();
-  const toast = useToast();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const codeApi = useClient<CodeBrowserController>();
   const pipelineApi = useClient<CiPipelineController>();
   const [project] = useStore(currentProjectAtom);
 
   const projectId = props.projectId ?? project?.id;
   const projectSlug = project?.slug ?? "";
+  const canAdmin = project ? canInProject(project, "code:admin") : false;
+  const canRun = project ? canInProject(project, "ci:run") : false;
+
+  const [dispatchPipeline, setDispatchPipeline] = useState<CiPipeline | null>(
+    null,
+  );
 
   const repoQuery = useQuery(
     {
@@ -63,26 +69,13 @@ const ProjectSettingsPipelinesPage = (
     },
     [projectId],
   );
-
   const defaultBranch = repoQuery.data?.repository.defaultBranch ?? "main";
-
-  const canAdmin = project ? canInProject(project, "code:admin") : false;
-  const canRun = project ? canInProject(project, "ci:run") : false;
-
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingPipeline, setEditingPipeline] = useState<CiPipeline | null>(
-    null,
-  );
-  const [dispatchPipeline, setDispatchPipeline] = useState<CiPipeline | null>(
-    null,
-  );
-
-  const pipelinesKey = ["ci-pipelines", projectId];
 
   const pipelinesQuery = useQuery(
     {
-      key: pipelinesKey,
+      key: ["ci-pipelines", projectId],
       enabled: Boolean(projectId),
+      refetchOnFocus: true,
       handler: () =>
         pipelineApi.listCiPipelines({
           params: { projectId: projectId! },
@@ -91,200 +84,266 @@ const ProjectSettingsPipelinesPage = (
     [projectId],
   );
 
-  const toggleAction = useAction<[pipeline: CiPipeline], void>(
-    {
-      handler: async (_ctx, pipeline) => {
-        if (!projectId) return;
-        await pipelineApi.updateCiPipeline({
-          params: { projectId, pipelineSlug: pipeline.slug },
-          body: { enabled: !pipeline.enabled },
-        });
-        queryClient.invalidate(pipelinesKey);
-      },
-    },
-    [projectId],
-  );
-
-  const deleteAction = useAction<[pipeline: CiPipeline], void>(
-    {
-      handler: async (_ctx, pipeline) => {
-        if (!projectId) return;
-        const ok = await dialog.confirm({
-          title: tr("code.ci.pipeline.deleteTitle"),
-          description: tr("code.ci.pipeline.deleteDescription", {
-            args: [pipeline.name],
-          }),
-          confirmLabel: tr("code.ci.pipeline.delete"),
-          destructive: true,
-        });
-        if (!ok) return;
-        await pipelineApi.deleteCiPipeline({
-          params: { projectId, pipelineSlug: pipeline.slug },
-        });
-        queryClient.invalidate(pipelinesKey);
-        toast.success(
-          tr("code.ci.pipeline.deleted", { args: [pipeline.name] }),
-        );
-      },
-    },
-    [projectId],
-  );
+  const actions = useCiPipelineActions(projectId);
+  // Its own, so that the bar still acts while a row's request runs: a call to
+  // an action already running is dropped. The bar disables itself meanwhile.
+  const bulk = useCiPipelineActions(projectId);
 
   if (!projectId) return null;
 
-  const pipelines = pipelinesQuery.data?.pipelines ?? [];
+  const editParams = (pipeline: CiPipeline) => ({
+    params: { projectSlug, pipelineSlug: pipeline.slug },
+  });
+
+  const runnable = (pipeline: CiPipeline) =>
+    canRun && pipeline.enabled && Boolean(pipeline.triggers.dispatch);
+
+  const filterFields = {
+    search: { preset: "search" },
+    trigger: {
+      schema: z.array(z.enum(CI_PIPELINE_TRIGGERS)),
+      label: tr("code.ci.pipelines.col.triggers"),
+      icon: Zap,
+      mode: "default",
+      column: "triggers",
+      optionLabel: (trigger: CiPipelineTrigger) =>
+        tr(CI_TRIGGER_LABEL_KEYS[trigger]),
+      control: { clearLabel: tr("code.ci.pipelines.allTriggers") },
+    },
+    state: {
+      schema: z.enum(["enabled", "disabled"]),
+      label: tr("code.ci.pipelines.col.state"),
+      icon: ToggleLeft,
+      mode: "default",
+      column: "enabled",
+      optionLabel: (state: "enabled" | "disabled") =>
+        tr(
+          state === "enabled"
+            ? "code.ci.pipeline.enabled"
+            : "code.ci.pipeline.disabled",
+        ),
+      control: { clearLabel: tr("code.ci.pipelines.allStates") },
+    },
+  } satisfies DataTableFilterFields;
 
   return (
-    <div className="flex flex-col gap-4" data-testid="settings-pipelines">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Workflow className="text-muted-foreground size-4" />
-          <h2 className="text-base font-semibold">
-            {tr("code.ci.pipelines.title")}
-          </h2>
-        </div>
-        {canAdmin && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingPipeline(null);
-              setEditorOpen(true);
-            }}
-          >
-            <Plus className="mr-1.5 size-3.5" />
-            {tr("code.ci.pipelines.new")}
-          </Button>
-        )}
-      </div>
-
-      {pipelines.length === 0 ? (
-        <div className="bg-card rounded-md border">
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Workflow />
-              </EmptyMedia>
-              <EmptyTitle>{tr("code.ci.pipelines.empty")}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        </div>
-      ) : (
-        <div className="bg-card divide-border divide-y rounded-md border">
-          {pipelines.map((pipeline) => {
-            const triggerLabels: string[] = [];
-            if (pipeline.triggers.pull_request) {
-              triggerLabels.push(tr("code.ci.trigger.pullRequest"));
-            }
-            if (pipeline.triggers.push) {
-              triggerLabels.push(tr("code.ci.trigger.push"));
-            }
-            if (pipeline.triggers.tag) {
-              triggerLabels.push(tr("code.ci.trigger.tag"));
-            }
-            if (pipeline.triggers.dispatch) {
-              triggerLabels.push(tr("code.ci.trigger.dispatch"));
-            }
-
-            return (
-              <div
-                key={pipeline.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="flex min-w-0 flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{pipeline.name}</span>
-                    <span className="text-muted-foreground font-mono text-xs">
-                      {pipeline.slug}
-                    </span>
-                    {!pipeline.enabled && (
-                      <Badge variant="outline">
-                        {tr("code.ci.pipeline.disabled")}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {triggerLabels.map((label) => (
-                      <Badge key={label} variant="secondary">
-                        {label}
-                      </Badge>
-                    ))}
-                    <span className="text-muted-foreground text-xs">
-                      {tr("code.ci.pipeline.jobCount", {
-                        args: [String(Object.keys(pipeline.jobs).length)],
-                      })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {canRun && pipeline.enabled && pipeline.triggers.dispatch && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outlined"
-                      onClick={() => setDispatchPipeline(pipeline)}
-                    >
-                      <Play className="mr-1 size-3.5" />
-                      {tr("code.ci.pipeline.run")}
-                    </Button>
-                  )}
-                  {canAdmin && (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="minimal"
-                        loading={toggleAction.loading}
-                        onClick={() => toggleAction.run(pipeline)}
-                        title={
-                          pipeline.enabled
-                            ? tr("code.ci.pipeline.disable")
-                            : tr("code.ci.pipeline.enable")
-                        }
-                      >
-                        <Power className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="minimal"
-                        onClick={() => {
-                          setEditingPipeline(pipeline);
-                          setEditorOpen(true);
-                        }}
-                        title={tr("code.ci.pipeline.edit")}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="minimal"
-                        loading={deleteAction.loading}
-                        onClick={() => deleteAction.run(pipeline)}
-                        title={tr("code.ci.pipeline.delete")}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <CiPipelineEditorDialog
-        key={editingPipeline?.id ?? (editorOpen ? "new-open" : "new-closed")}
-        open={editorOpen}
-        onOpenChange={setEditorOpen}
-        projectId={projectId}
-        pipeline={editingPipeline}
-        onSaved={() => {
-          queryClient.invalidate(pipelinesKey);
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      data-testid="settings-pipelines"
+    >
+      <DataTable<CiPipeline, typeof filterFields>
+        className="min-h-0 flex-1"
+        persistenceKey={`lor.ci-pipelines.${projectId}`}
+        data={pipelinesQuery.data?.pipelines ?? []}
+        query={pipelinesQuery}
+        defaultSort={{ field: "name", direction: "asc" }}
+        filters={{ fields: filterFields, fromQuery: true }}
+        filter={(pipeline, filters) => {
+          const needle = (filters.search ?? "").trim().toLowerCase();
+          if (
+            needle &&
+            !pipeline.name.toLowerCase().includes(needle) &&
+            !pipeline.slug.includes(needle) &&
+            !Object.entries(pipeline.jobs).some(
+              ([key, job]) =>
+                key.toLowerCase().includes(needle) ||
+                job.name?.toLowerCase().includes(needle),
+            )
+          ) {
+            return false;
+          }
+          if (
+            filters.trigger?.length &&
+            !filters.trigger.some((trigger) => pipeline.triggers[trigger])
+          ) {
+            return false;
+          }
+          return (
+            !filters.state || pipeline.enabled === (filters.state === "enabled")
+          );
         }}
+        emptyState={{
+          icon: Workflow,
+          title: tr("code.ci.pipelines.empty"),
+          description: tr("code.ci.pipelines.emptyDescription"),
+        }}
+        noMatchState={{ title: tr("code.ci.pipelines.noMatch") }}
+        actions={
+          canAdmin
+            ? [
+                {
+                  icon: Plus,
+                  label: tr("code.ci.pipelines.new"),
+                  primary: true,
+                  onClick: () =>
+                    void router.push("projectSettingsPipelineCreate", {
+                      params: { projectSlug },
+                    }),
+                },
+              ]
+            : undefined
+        }
+        onRowClick={
+          canAdmin
+            ? (pipeline) =>
+                void router.push(
+                  "projectSettingsPipelineEdit",
+                  editParams(pipeline),
+                )
+            : undefined
+        }
+        bulkActions={
+          canAdmin
+            ? [
+                {
+                  icon: Power,
+                  label: tr("code.ci.pipeline.enable"),
+                  visible: (selected) => selected.some((it) => !it.enabled),
+                  onClick: (selected, ctx) =>
+                    bulk.setEnabled(selected, true, ctx),
+                },
+                {
+                  icon: PowerOff,
+                  label: tr("code.ci.pipeline.disable"),
+                  visible: (selected) => selected.some((it) => it.enabled),
+                  onClick: (selected, ctx) =>
+                    bulk.setEnabled(selected, false, ctx),
+                },
+                {
+                  icon: Trash2,
+                  label: tr("code.ci.pipeline.delete"),
+                  destructive: true,
+                  onClick: (selected, ctx) => bulk.remove(selected, ctx),
+                },
+              ]
+            : undefined
+        }
+        columns={{
+          name: {
+            label: tr("code.ci.pipelines.col.name"),
+            sortable: true,
+            mobile: "title",
+            className: "w-full max-w-0 min-w-48",
+            cell: (pipeline) => (
+              <span className="flex min-w-0 flex-col">
+                {canAdmin ? (
+                  <Link
+                    href={router.path(
+                      "projectSettingsPipelineEdit",
+                      editParams(pipeline),
+                    )}
+                    onClick={(event) => event.stopPropagation()}
+                    className="truncate text-sm font-medium"
+                    title={pipeline.name}
+                  >
+                    {pipeline.name}
+                  </Link>
+                ) : (
+                  <span
+                    className="truncate text-sm font-medium"
+                    title={pipeline.name}
+                  >
+                    {pipeline.name}
+                  </span>
+                )}
+                <span className="text-muted-foreground truncate font-mono text-xs">
+                  {pipeline.slug}
+                </span>
+              </span>
+            ),
+          },
+          triggers: {
+            label: tr("code.ci.pipelines.col.triggers"),
+            mobile: "body",
+            cell: (pipeline) => (
+              <span className="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
+                {CI_PIPELINE_TRIGGERS.filter(
+                  (trigger) => pipeline.triggers[trigger],
+                ).map((trigger) => (
+                  <Badge key={trigger} variant="secondary">
+                    {tr(CI_TRIGGER_LABEL_KEYS[trigger])}
+                  </Badge>
+                ))}
+              </span>
+            ),
+          },
+          jobs: {
+            label: tr("code.ci.pipelines.col.jobs"),
+            sortable: true,
+            sortValue: (pipeline) => Object.keys(pipeline.jobs).length,
+            mobile: "detail",
+            align: "right",
+            cell: (pipeline) => (
+              <span
+                className="text-muted-foreground tabular-nums"
+                title={Object.entries(pipeline.jobs)
+                  .map(([key, job]) => job.name ?? key)
+                  .join(", ")}
+              >
+                {Object.keys(pipeline.jobs).length}
+              </span>
+            ),
+          },
+          enabled: {
+            label: tr("code.ci.pipelines.col.state"),
+            sortable: true,
+            mobile: "badge",
+            cell: (pipeline) => (
+              <Badge
+                variant="tint"
+                tone={pipeline.enabled ? "success" : "neutral"}
+              >
+                {tr(
+                  pipeline.enabled
+                    ? "code.ci.pipeline.enabled"
+                    : "code.ci.pipeline.disabled",
+                )}
+              </Badge>
+            ),
+          },
+        }}
+        rowActions={(pipeline) => [
+          ...(runnable(pipeline)
+            ? [
+                {
+                  icon: Play,
+                  label: tr("code.ci.pipeline.run"),
+                  primary: true,
+                  onClick: (row: CiPipeline) => setDispatchPipeline(row),
+                },
+              ]
+            : []),
+          ...(canAdmin
+            ? [
+                {
+                  icon: Pencil,
+                  label: tr("code.ci.pipeline.edit"),
+                  onClick: (row: CiPipeline) =>
+                    void router.push(
+                      "projectSettingsPipelineEdit",
+                      editParams(row),
+                    ),
+                },
+                {
+                  icon: pipeline.enabled ? PowerOff : Power,
+                  label: pipeline.enabled
+                    ? tr("code.ci.pipeline.disable")
+                    : tr("code.ci.pipeline.enable"),
+                  separatorAfter: true,
+                  disabled: () => actions.loading || bulk.loading,
+                  onClick: (row: CiPipeline) =>
+                    actions.setEnabled([row], !row.enabled),
+                },
+                {
+                  icon: Trash2,
+                  label: tr("code.ci.pipeline.delete"),
+                  destructive: true,
+                  disabled: () => actions.loading || bulk.loading,
+                  onClick: (row: CiPipeline) => actions.remove([row]),
+                },
+              ]
+            : []),
+        ]}
       />
 
       <CiDispatchDialog
