@@ -15,7 +15,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 describe("WebSocketClient reconnect", () => {
   it("keeps a single live socket after a second room subscription", async () => {
-    const server = new WebSocketServer({ port: 0 });
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await new Promise((resolve) => server.once("listening", resolve));
     const port = (server.address() as { port: number }).port;
     const live = new Set<unknown>();
@@ -80,7 +80,7 @@ describe("WebSocketClient reconnect", () => {
   it("comes back after more failed attempts than the default cap, and says so through onConnect", async () => {
     const listen = (port = 0) =>
       new Promise<WebSocketServer>((resolve) => {
-        const created = new WebSocketServer({ port });
+        const created = new WebSocketServer({ host: "127.0.0.1", port });
         created.once("listening", () => resolve(created));
       });
     let server = await listen();

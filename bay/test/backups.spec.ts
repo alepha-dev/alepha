@@ -1351,6 +1351,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
 describe("locked-delete tolerance (#Q5432)", () => {
   it("recognizes R2's ObjectLockedByBucketPolicy HTTP 409 error from Bun.S3Client", async () => {
     const srv = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       fetch() {
         return new Response(

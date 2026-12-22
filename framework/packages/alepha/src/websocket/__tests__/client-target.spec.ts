@@ -45,7 +45,7 @@ const boot = async () => {
   SlowConnection.failures = 0;
   const offered: string[] = [];
   const sockets: ServerSocket[] = [];
-  const server = new WebSocketServer({ port: 0 });
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await new Promise((resolve) => server.once("listening", resolve));
   server.on("connection", (ws, request) => {
     sockets.push(ws);

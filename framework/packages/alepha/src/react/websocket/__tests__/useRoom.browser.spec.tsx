@@ -41,7 +41,7 @@ describe("useRoom", () => {
 
   beforeEach(async () => {
     globalThis.WebSocket = ws.WebSocket;
-    server = new WebSocketServer({ port: 0 });
+    server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await new Promise((resolve) => server.once("listening", resolve));
     const port = (server.address() as { port: number }).port;
     url = `ws://127.0.0.1:${port}/ws/chat`;

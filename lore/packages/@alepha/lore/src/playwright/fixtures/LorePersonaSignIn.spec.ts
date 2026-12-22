@@ -115,10 +115,12 @@ describe("LorePersonaSignIn", () => {
       }
       json(404, { message: "Not found" });
     });
-    await new Promise<void>((resolve) => server.listen(0, resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     servers.push(server);
     const port = (server.address() as AddressInfo).port;
-    return { url: `http://localhost:${port}`, seen };
+    return { url: `http://127.0.0.1:${port}`, seen };
   };
 
   it("mints a URL for a persona by number, name or use case, and it signs the persona in", async () => {
