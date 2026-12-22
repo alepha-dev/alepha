@@ -8,6 +8,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   utimes,
   writeFile,
@@ -1183,6 +1184,99 @@ describe.skipIf(asRoot)("workspaces", () => {
         false,
       );
       expect(await second.release()).toBeUndefined();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("gives a read job with a setup a tree where it ran, whoever read the commit first (#Q6074)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const read = (workspace: string, setup?: string) =>
+        ctx.workspaces.prepare(
+          { user: ctx.user },
+          {
+            ...agent({ workspace }),
+            source: {
+              mode: "read",
+              repository: ctx.origin,
+              ...(setup ? { setup } : {}),
+            },
+          } as JobSpec,
+          ctx.log,
+        );
+      const installed = (dir: string) =>
+        Bun.file(join(dir, "src", "setup.log"));
+      const trees = () =>
+        ctx.workspaces.list(ctx.user).filter((w) => w.kind === "tree");
+
+      const chat = await read("chat-0193a9c2");
+      const chatTree = await realpath(join(chat.dir, "src"));
+      const job = await read("job-aaaa1111", "echo one >> setup.log");
+      const same = await read("job-bbbb2222", "echo one >> setup.log");
+      const other = await read("job-cccc3333", "echo two >> setup.log");
+
+      // Once per setup, shared by the jobs that ask for the same.
+      expect(await installed(job.dir).text()).toBe("one\n");
+      expect(await realpath(join(same.dir, "src"))).toBe(
+        await realpath(join(job.dir, "src")),
+      );
+      expect(await installed(other.dir).text()).toBe("two\n");
+      // The chat still reads its own tree, as it was.
+      expect(await realpath(join(chat.dir, "src"))).toBe(chatTree);
+      expect(await installed(chat.dir).exists()).toBe(false);
+      expect(job.commit).toBe(chat.commit!);
+
+      // Every tree is listed, and one held is not removed.
+      expect(trees()).toHaveLength(3);
+      expect(
+        await ctx.workspaces.cleanTrees({ user: ctx.user }, "acme"),
+      ).toEqual([]);
+      await job.release();
+      expect(trees()).toHaveLength(3);
+      await same.release();
+      await other.release();
+      expect(trees().map((w) => w.name)).toEqual([`.trees/${chat.commit}`]);
+      await chat.release();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("prepares again a tree whose setup never ended (#Q6074)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const read = (workspace: string) =>
+        ctx.workspaces.prepare(
+          { user: ctx.user },
+          {
+            ...agent({ workspace }),
+            source: {
+              mode: "read",
+              repository: ctx.origin,
+              setup: "echo installed >> setup.log",
+            },
+          } as JobSpec,
+          ctx.log,
+        );
+      // A named workspace keeps its tree once released.
+      const first = await read("reader");
+      const tree = await realpath(join(first.dir, "src"));
+      await first.release();
+      // As a Bay stopped during the setup leaves it.
+      execFileSync("chmod", ["-R", "u+w", tree]);
+      await rm(join(tree, "setup.log"));
+
+      const second = await read("reader");
+      expect(await realpath(join(second.dir, "src"))).toBe(tree);
+      expect(await Bun.file(join(tree, "setup.log")).text()).toBe(
+        "installed\n",
+      );
+      await second.release();
     } finally {
       delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
       await ctx.cleanup();

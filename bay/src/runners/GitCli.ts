@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -89,8 +90,23 @@ export class GitCli {
     return `ci-cache:${cacheDir}`;
   }
 
-  public static treeKey(project: string, sha: string): string {
-    return `tree:${project}/${sha}`;
+  public static treeKey(project: string, tree: string): string {
+    return `tree:${project}/${tree}`;
+  }
+
+  /**
+   * A read tree's folder under `.trees`: its commit, then a hash of the
+   * `setup` that ran in it. A tree nobody set up (a chat's) and one per
+   * setup never stand for each other, and none is changed under a reader.
+   */
+  public static treeName(sha: string, setup?: string): string {
+    if (!setup) return sha;
+    const hash = createHash("sha256").update(setup).digest("hex");
+    return `${sha}-${hash.slice(0, 12)}`;
+  }
+
+  public static isTreeName(name: string): boolean {
+    return /^[0-9a-f]{40}(-[0-9a-f]{12})?$/.test(name);
   }
 
   public static shortSha(sha: string): string {
@@ -129,6 +145,18 @@ export class GitCli {
   public static isDir(path: string): boolean {
     try {
       return lstatSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether nobody may write `path` itself, which is how a finished read
+   * tree is left.
+   */
+  public static isReadOnly(path: string): boolean {
+    try {
+      return (lstatSync(path).mode & 0o222) === 0;
     } catch {
       return false;
     }

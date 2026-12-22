@@ -76,17 +76,17 @@ export class WorkspaceCleaner {
     const unlock = this.locks.tryMutex(GitCli.mirrorKey(project));
     if (!unlock) return removed;
     try {
-      for (const sha of trees) {
-        if (!COMMIT_PATTERN.test(sha) || pointed.has(sha)) continue;
-        const release = this.locks.tryExclusive(GitCli.treeKey(project, sha));
+      for (const tree of trees) {
+        if (!GitCli.isTreeName(tree) || pointed.has(tree)) continue;
+        const release = this.locks.tryExclusive(GitCli.treeKey(project, tree));
         if (!release) continue;
         try {
           await this.removeTree(
             ctx,
             project,
-            join(this.gitCli.treesDir(ctx.user, project), sha),
+            join(this.gitCli.treesDir(ctx.user, project), tree),
           );
-          removed.push(`${project}/${GitCli.TREES}/${sha}`);
+          removed.push(`${project}/${GitCli.TREES}/${tree}`);
         } finally {
           release();
         }
@@ -120,13 +120,13 @@ export class WorkspaceCleaner {
       for (const name of GitCli.listDir(join(base, project))) {
         const path = join(base, project, name);
         if (name === GitCli.TREES) {
-          for (const sha of GitCli.listDir(path)) {
-            if (COMMIT_PATTERN.test(sha)) {
+          for (const tree of GitCli.listDir(path)) {
+            if (GitCli.isTreeName(tree)) {
               out.push({
                 project,
-                name: `${GitCli.TREES}/${sha}`,
+                name: `${GitCli.TREES}/${tree}`,
                 kind: "tree",
-                modified: GitCli.mtime(join(path, sha)),
+                modified: GitCli.mtime(join(path, tree)),
               });
             }
           }
@@ -194,7 +194,7 @@ export class WorkspaceCleaner {
           );
         releases.push(unlock);
         const held = GitCli.listDir(this.gitCli.treesDir(user, project)).find(
-          (sha) => this.locks.held(GitCli.treeKey(project, sha)),
+          (tree) => this.locks.held(GitCli.treeKey(project, tree)),
         );
         if (held)
           throw new BusyError(

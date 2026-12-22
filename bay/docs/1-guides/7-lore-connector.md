@@ -377,7 +377,9 @@ agent never clones:
 - **none**: an empty workspace;
 - **read**: the repository at a ref (a branch, a tag, a commit or
   `pull/<n>/head`), checked out once per commit, read-only, and linked as
-  `./src` in the workspace. Read jobs share it;
+  `./src` in the workspace. Read jobs share it. A job whose repository sets
+  a `setup` command reads a checkout where that command ran, shared by the
+  jobs with the same one;
 - **write**: a git worktree on the job's branch, held by that job alone.
 
 Everything lives under `runners:workDir`, `~/bay-jobs` of the jobs user by

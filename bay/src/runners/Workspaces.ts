@@ -40,7 +40,9 @@ export type {
  *     `runners:fetchTtlSeconds` unless a ref is unknown;
  *   - a read job: the commit's tree under `.trees/<sha>`, made once and
  *     read-only, shared by every reader, and `./src` in the workspace
- *     pointing at it (moved only while no run holds the workspace);
+ *     pointing at it (moved only while no run holds the workspace). A
+ *     source with a `setup` reads `.trees/<sha>-<hash of the setup>`,
+ *     shared by the readers with that same setup;
  *   - a write job: a `git worktree` at `<base>/<project>/<workspace>` on its
  *     branch, held alone, removed once every commit is pushed and the tree
  *     is clean, kept (and said so) otherwise. A workspace holding something
@@ -451,11 +453,14 @@ export class Workspaces {
       ctx.signal,
     );
     try {
-      const tree = join(this.gitCli.treesDir(ctx.user, project), sha);
+      const name = GitCli.treeName(sha, setup?.setup);
+      const tree = join(this.gitCli.treesDir(ctx.user, project), name);
       const head = await this.gitCli
         .git(ctx, tree, "rev-parse", "HEAD")
         .catch(() => "");
-      if (head !== sha) {
+      // Read-only comes last: a tree still writable is one whose setup a
+      // stopped Bay never saw end.
+      if (head !== sha || (setup && !GitCli.isReadOnly(tree))) {
         if (GitCli.pathExists(tree))
           await this.cleaner.removeTree(ctx, project, tree);
         await this.runner.asJobsUser(
@@ -477,8 +482,8 @@ export class Workspaces {
           tree,
           sha,
         );
-        // `lore.json`'s setup, once per commit tree, shared by every reader
-        // of the commit: before the tree is made read-only (#Q5851). A
+        // `lore.json`'s setup, once per tree, shared by every reader of the
+        // commit with that setup (#Q6074): before the tree is made read-only (#Q5851). A
         // failing setup leaves no half-made tree behind.
         if (setup) {
           try {
@@ -497,7 +502,7 @@ export class Workspaces {
           tree,
         );
       }
-      const release = await this.locks.tryShared(GitCli.treeKey(project, sha));
+      const release = await this.locks.tryShared(GitCli.treeKey(project, name));
       if (!release) throw new BusyError(`the tree of ${sha} is being removed`);
       return { tree, release };
     } finally {
