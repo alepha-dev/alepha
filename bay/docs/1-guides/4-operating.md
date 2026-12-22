@@ -98,9 +98,15 @@ bay apps env myapp/production                              # KEY=VALUE, then the
 bay apps env myapp/production --names                      # your keys' names only, as JSON
 bay apps env myapp/production --set LOG_LEVEL=debug --set FEATURE_X=1
 bay apps env myapp/production --unset FEATURE_X
+bay apps env myapp/production - < secrets.env              # KEY=VALUE lines, for secrets
 ```
 
-`--set` and `--unset` repeat, and merge into the instance's `.env`.
+`--set` and `--unset` repeat, and merge into the instance's `.env`. `-` reads
+`KEY=VALUE` lines on stdin, as a `.env` file writes them, and merges them the
+same way. A value is at most 1 MiB, and holds on one line: write the newlines of
+a PEM key as `\n` between double quotes (`KEY="-----BEGIN...\n...\n"`), and leave
+JSON unquoted. On Linux, a command line takes at most 128 KiB per argument, so a
+longer value goes through stdin too.
 
 - A change **restarts the app** when it runs, blue/green with no gap: an
   environment variable the process never sees has not been set. Setting a
@@ -112,7 +118,9 @@ bay apps env myapp/production --unset FEATURE_X
   to set it is below.
 - `bay apps env` prints your values in clear; `--names` prints names only.
 - A value given with `--set` is on the command line, where any user on the
-  machine can read it in `ps` while the command runs. Secrets the project
+  machine can read it in `ps` while the command runs. Give a secret on stdin
+  instead, from another machine as well:
+  `ssh HOST 'bay apps env myapp/production -' < secrets.env`. Secrets the project
   declares travel with `alepha deploy` instead, in a `0600` file, so the app
   never boots without them: see
   [Deploying](/bay/docs/guides-deploying#environment-and-secrets).

@@ -59,6 +59,7 @@ export class AppsBackupCommand {
         .optional(),
       policy: z
         .text({
+          size: "rich",
           description:
             "The operator policy, as JSON (- for stdin), or `clear` to remove it",
         })

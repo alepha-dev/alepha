@@ -9,7 +9,11 @@ import { ShellProvider } from "alepha/system";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
-import { parseAssignments } from "../helpers/appEnv.ts";
+import {
+  envAssignments,
+  envSetFlag,
+  envStdinArg,
+} from "../helpers/envFlags.ts";
 import { userFlag } from "../helpers/flags.ts";
 import type {
   ControlMethod,
@@ -26,18 +30,6 @@ export class StacksCommand {
     description: "<stack>/<env>",
   });
 
-  /**
-   * `KEY=VALUE` lines read on stdin, as a `.env` file writes them: quotes
-   * stripped (`A="1"` is `1`), comments and blanks skipped, a key twice
-   * refused.
-   */
-  public static stdinAssignments(text: string): Record<string, string> {
-    try {
-      return parseAssignments(text);
-    } catch (error) {
-      throw new UsageError((error as Error).message);
-    }
-  }
   protected readonly paths = $inject(BayPaths);
   protected readonly control = $inject(ControlClient);
   protected readonly out = $inject(BayOutput);
@@ -262,37 +254,17 @@ export class StacksCommand {
     name: "env",
     description:
       "A stack environment's variables: --set KEY=VALUE, - for KEY=VALUE lines on stdin (out of the process table), --unset KEY, or list their names",
-    args: z.tuple([
-      StacksCommand.keyArg,
-      z
-        .text({ title: "-", description: "read KEY=VALUE lines from stdin" })
-        .optional(),
-    ]),
+    args: z.tuple([StacksCommand.keyArg, envStdinArg()]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
-      set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
+      set: envSetFlag(),
       unset: z
         .array(z.text())
         .describe("A variable to remove (repeatable)")
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      const set: Record<string, string> = {};
-      if (args[1] !== undefined && args[1] !== "-")
-        throw new UsageError(
-          `${args[1]}: give variables with --set KEY=VALUE, or - to read them from stdin`,
-        );
-      if (args[1] === "-")
-        Object.assign(
-          set,
-          StacksCommand.stdinAssignments(await Bun.stdin.text()),
-        );
-      // A --set value is literal: the shell has already taken its quotes.
-      for (const pair of flags.set ?? []) {
-        const i = pair.indexOf("=");
-        if (i < 1) throw new UsageError(`${pair} is not KEY=VALUE`);
-        set[pair.slice(0, i)] = pair.slice(i + 1);
-      }
+      const set = await envAssignments(args[1], flags.set);
       const r = await this.call(flags.user, "POST", "/v1/stacks/env", {
         key: args[0],
         set,
@@ -362,6 +334,7 @@ export class StacksCommand {
         .optional(),
       policy: z
         .text({
+          size: "rich",
           description:
             "Set the operator policy as JSON (- for stdin), or `clear` to remove it (does not take a dump)",
         })

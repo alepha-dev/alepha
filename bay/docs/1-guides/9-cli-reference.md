@@ -66,7 +66,7 @@ Linux, with `apps:enabled`.
 | `bay apps remove <name/env>`                                                                | stop serving an app and forget it; its data, `.env` and releases stay                        |
 | `bay apps logs <name/env> [--lines 200] [--replica N\|all]`                                 | the tail of its output (1 to 5000 lines), every replica's prefixed `[#N]`                     |
 | `bay apps scale <name/env> <replicas>`                                                      | run 1 to 32 replicas, live                                                                    |
-| `bay apps env <name/env> [--set KEY=VALUE]... [--unset KEY]... [--names] [--json]`          | list its variables, or change them (a change restarts it)                                     |
+| `bay apps env <name/env> [-] [--set KEY=VALUE]... [--unset KEY]... [--names] [--json]`      | list its variables, or change them (`-` reads `KEY=VALUE` lines from stdin; a change restarts it) |
 | `bay apps secret replace <name/env> [--value-file F]`                                       | a new `APP_SECRET`, minted or read from a file: every session and signed link stops working  |
 | `bay apps harden <name/env> [--memory 768m\|default] [--pids N\|default] [--relax writable-rootfs\|capabilities]... [--enforce ...]...` | memory and pids ceilings, relax or enforce its hardening (restarts it) |
 | `bay apps backup <name/env> [--now [--tag T]] [--list] [--plan] [--verify] [--policy JSON\|-\|clear] [--json]` | its backups: state and policy; take one, list them, show what retention keeps, restore-test the newest, set the operator policy |

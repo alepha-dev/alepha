@@ -60,6 +60,14 @@ export const unquoteEnvValue = (value: string): string => {
   return out;
 };
 
+/** Quotes stripped, and nothing inside them read. */
+const stripQuotes = (value: string): string =>
+  value.length >= 2 &&
+  ((value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'")))
+    ? value.slice(1, -1)
+    : value;
+
 export const loadEnvFile = (path: string): Record<string, string> => {
   const env: Record<string, string> = {};
   if (!existsSync(path)) return env;
@@ -91,9 +99,16 @@ export const writeEnvFile = (
 
 /**
  * `KEY=VALUE` lines, as `bay apps env set` and a secret set take them:
- * comments and blanks skipped, a key twice refused, quotes stripped.
+ * comments and blanks skipped, a key twice refused, quotes stripped. A refusal
+ * names the line, never what it holds: it may be a piece of a secret.
+ *
+ * `unquote` reads a value's quotes: stripped as they are by default, or
+ * `unquoteEnvValue` for the escapes of a `.env` file too.
  */
-export const parseAssignments = (text: string): Record<string, string> => {
+export const parseAssignments = (
+  text: string,
+  unquote: (value: string) => string = stripQuotes,
+): Record<string, string> => {
   const values: Record<string, string> = {};
   let n = 0;
   for (const raw of text.split("\n")) {
@@ -103,25 +118,19 @@ export const parseAssignments = (text: string): Record<string, string> => {
     const eq = line.indexOf("=");
     if (eq < 0)
       throw new AlephaError(
-        `line ${n} is not an assignment: ${JSON.stringify(line)}, expected KEY=VALUE`,
+        `line ${n} is not an assignment, expected KEY=VALUE on one line`,
       );
     const key = line.slice(0, eq).trim();
     if (!ENV_KEY.test(key))
       throw new AlephaError(
-        `line ${n}: "${key}" is not a usable environment variable name`,
+        `line ${n}: what comes before its = is not a usable environment variable name`,
       );
     if (key in values)
       throw new AlephaError(`line ${n}: ${key} is assigned twice`);
-    let value = line.slice(eq + 1).trim();
+    const value = line.slice(eq + 1).trim();
     if (value.length > MAX_ENV_VALUE)
       throw new AlephaError(`line ${n}: ${key} is over 1 MiB`);
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    )
-      value = value.slice(1, -1);
-    values[key] = value;
+    values[key] = unquote(value);
   }
   return values;
 };

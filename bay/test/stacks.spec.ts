@@ -22,10 +22,10 @@ import { DockerClient } from "../src/apps/DockerClient.ts";
 import { Backups } from "../src/backups/Backups.ts";
 import { type BackupTarget, DirTarget } from "../src/backups/BackupTarget.ts";
 import { ServiceDumpRegistry } from "../src/backups/ServiceDumpRegistry.ts";
-import { StacksCommand } from "../src/commands/StacksCommand.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import { caddyCertFor } from "../src/helpers/caddy.ts";
+import { stdinAssignments } from "../src/helpers/envFlags.ts";
 import { parseXLore } from "../src/helpers/xlore.ts";
 import { LoadedStack } from "../src/stacks/compose.ts";
 import { StackBackups } from "../src/stacks/StackBackups.ts";
@@ -349,13 +349,11 @@ describe("a stack's app service", () => {
 describe("stack variables", () => {
   it("read from stdin as a .env file writes them, quotes stripped", () => {
     expect(
-      StacksCommand.stdinAssignments(
+      stdinAssignments(
         "# vars\nDATABASE_TIMEOUT=\"10000\"\nNAME='a b'\n\nPLAIN=x=y\n",
       ),
     ).toEqual({ DATABASE_TIMEOUT: "10000", NAME: "a b", PLAIN: "x=y" });
-    expect(() => StacksCommand.stdinAssignments("A=1\nA=2")).toThrow(
-      "assigned twice",
-    );
+    expect(() => stdinAssignments("A=1\nA=2")).toThrow("assigned twice");
   });
 
   it("refuse a stack environment whose Compose project another one owns", async () => {

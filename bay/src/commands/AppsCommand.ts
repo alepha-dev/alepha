@@ -15,6 +15,11 @@ import { $command, UsageError } from "alepha/command";
 import { ControlClient } from "../control/ControlClient.ts";
 import { BayOutput } from "../core/BayOutput.ts";
 import { BayPaths } from "../core/BayPaths.ts";
+import {
+  envAssignments,
+  envSetFlag,
+  envStdinArg,
+} from "../helpers/envFlags.ts";
 import { appKeyArg, formatMib, userFlag } from "../helpers/flags.ts";
 import type {
   AppStatusRow,
@@ -184,6 +189,7 @@ export class AppsCommand {
         .optional(),
       backupPolicy: z
         .text({
+          size: "rich",
           description: "The backup policy the app declares, as JSON",
         })
         .optional(),
@@ -356,11 +362,11 @@ export class AppsCommand {
   public readonly env = $command({
     name: "env",
     description:
-      "An app's own variables: list them, or --set KEY=VALUE / --unset KEY (restarts it)",
-    args: appKeyArg(),
+      "An app's own variables: list them, or --set KEY=VALUE, - for KEY=VALUE lines on stdin (out of the process table), --unset KEY (restarts it)",
+    args: z.tuple([appKeyArg(), envStdinArg()]),
     flags: z.object({
       user: userFlag("The user-mode Bay, even as root"),
-      set: z.array(z.text()).describe("KEY=VALUE (repeatable)").optional(),
+      set: envSetFlag(),
       unset: z.array(z.text()).describe("KEY (repeatable)").optional(),
       json: z.boolean().optional(),
       names: z
@@ -369,33 +375,29 @@ export class AppsCommand {
         .optional(),
     }),
     handler: async ({ args, flags }) => {
-      if (flags.set?.length || flags.unset?.length) {
-        const set: Record<string, string> = {};
-        for (const pair of flags.set ?? []) {
-          const eq = pair.indexOf("=");
-          if (eq <= 0)
-            throw new UsageError(`--set ${pair}: expected KEY=VALUE`);
-          set[pair.slice(0, eq)] = pair.slice(eq + 1);
-        }
+      const [app, source] = args;
+      const set = await envAssignments(source, flags.set);
+      // `-` sets, even with nothing to read: it never lists the values.
+      if (source || flags.set?.length || flags.unset?.length) {
         const { changed } = await this.call(
           flags.user,
           "POST",
           "/v1/apps/env/set",
           {
-            key: args,
+            key: app,
             set,
             unset: flags.unset ?? [],
           },
         );
         this.out.line(
           changed.length
-            ? `changed ${changed.join(", ")}; ${args} restarted`
+            ? `changed ${changed.join(", ")}; ${app} restarted`
             : "nothing changed",
         );
         return;
       }
       const env = await this.call(flags.user, "POST", "/v1/apps/env", {
-        key: args,
+        key: app,
       });
       if (flags.names) {
         // Names only, never a value: what a deploy tool reports back.
