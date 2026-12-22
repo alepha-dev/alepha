@@ -165,7 +165,7 @@ Use the `server:request:error` hook below to ship the unsanitized error to your 
 
 ## Which Action Failed
 
-On the client, the error a failed `$client` call throws names the action it called, in `error.action`: its `name`, its `method` and its `path`, the route pattern a direct call requests (`/api/users/:id`, never the URL with its ids). It is set for a call sent on its own and for one sent in a batch, and absent on the server that raised the error.
+On the client, the error a failed `$client` call throws names the action it called, in `error.action`: its `name`, its `method` and its `path`, the route pattern a direct call requests (`/api/users/:id`, never the URL with its ids). It is set for a call sent on its own and for one sent in a batch, and absent on the server that raised the error. A call that gets no response (the network is down, the host unreachable) carries it too, on the browser's own `TypeError`.
 
 ```ts
 try {

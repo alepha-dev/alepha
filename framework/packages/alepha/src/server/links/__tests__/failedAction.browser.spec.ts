@@ -1,4 +1,5 @@
 import { Alepha, z } from "alepha";
+import { isNetworkError } from "alepha/react";
 import { $action, HttpClient, type HttpError } from "alepha/server";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -26,11 +27,15 @@ class Api {
  */
 class FailingHttpClient extends HttpClient {
   public static gatewayDown = false;
+  public static offline = false;
 
   protected override async transport(
     url: string,
     request: RequestInit,
   ): Promise<Response> {
+    if (FailingHttpClient.offline) {
+      throw new TypeError("Failed to fetch");
+    }
     if (url.startsWith("/api/_batch") && FailingHttpClient.gatewayDown) {
       return new Response("Bad Gateway", {
         status: 502,
@@ -84,6 +89,7 @@ const setup = async () => {
 describe("a failed $client call names its action", () => {
   afterEach(() => {
     FailingHttpClient.gatewayDown = false;
+    FailingHttpClient.offline = false;
   });
 
   it("names each action when the batch request itself fails", async () => {
@@ -134,5 +140,39 @@ describe("a failed $client call names its action", () => {
       path: "/api/prompts",
     });
     expect(error.data.requestId).toBe("req-direct");
+  });
+
+  it("names a call that got no response, still the browser's own network error", async () => {
+    FailingHttpClient.offline = true;
+    const { api } = await setup();
+
+    const error = await api.listPrompts().catch((e) => e);
+
+    expect(error.action).toEqual({
+      name: "listPrompts",
+      method: "GET",
+      path: "/api/prompts",
+    });
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe("Failed to fetch");
+    expect(isNetworkError(error)).toBe(true);
+  });
+
+  it("names each action of a batch that got no response", async () => {
+    FailingHttpClient.offline = true;
+    const { api } = await setup();
+
+    const reasons = (
+      await Promise.allSettled([api.getEpics(), api.listPrompts()])
+    ).map((it) => (it as PromiseRejectedResult).reason);
+
+    expect(reasons.map((it) => it.action?.name)).toEqual([
+      "getEpics",
+      "listPrompts",
+    ]);
+    for (const error of reasons) {
+      expect(error).toBeInstanceOf(TypeError);
+      expect(isNetworkError(error)).toBe(true);
+    }
   });
 });

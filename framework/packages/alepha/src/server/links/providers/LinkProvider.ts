@@ -876,11 +876,15 @@ export class LinkProvider {
   }
 
   /**
-   * Rethrow the error of a failed call, naming the action on it when it is
-   * an HTTP error (`HttpError.action`), so a crash report says which action
-   * failed rather than only its status. The path is the route
-   * pattern a direct call requests, prefix included: never the concrete
-   * URL, which carries ids.
+   * Rethrow the error of a failed call, naming the action on it
+   * (`HttpError.action`), so a crash report says which action failed rather
+   * than only its status. The path is the route pattern a direct call
+   * requests, prefix included: never the concrete URL, which carries ids.
+   *
+   * An HTTP error is named, and so is a call that got no response at all:
+   * `fetch` rejects with a `TypeError` then ("Failed to fetch"), which says
+   * nothing of the call. It keeps its type and its message, since
+   * `isNetworkError` (`alepha/react`) knows a network failure by both.
    *
    * One error object can reach several callers: the deduped callers of one
    * call share it, and so does every entry of a batch whose request itself
@@ -889,28 +893,30 @@ export class LinkProvider {
    */
   // #Q4404: a browser 5xx report said only "Internal Server Error".
   protected failedAction(link: HttpClientLink, error: unknown): never {
-    if (!isHttpError(error)) throw error;
+    const unanswered = error instanceof Error && error.name === "TypeError";
+    if (!isHttpError(error) && !unanswered) throw error;
+    const failed = error as Error & Pick<HttpError, "action">;
     const action = {
       name: link.name,
       method: (link.method ?? "GET").toUpperCase(),
       path: `${link.prefix ?? "/api"}${!link.host && link.service ? `/${link.service}` : ""}${link.path}`,
     };
-    const stamped = (error as HttpError).action;
-    if (!stamped) {
-      (error as HttpError).action = action;
-      throw error;
+    if (!failed.action) {
+      failed.action = action;
+      throw failed;
     }
-    if (stamped.name === action.name) throw error;
+    if (failed.action.name === action.name) throw failed;
     // Own properties copied (message, stack, data, cause), prototype kept,
     // so `instanceof` and `status` hold on the copy.
     const copy = Object.assign(
-      Object.create(Object.getPrototypeOf(error)),
-      error,
+      Object.create(Object.getPrototypeOf(failed)),
+      failed,
       {
-        message: error.message,
-        stack: error.stack,
+        message: failed.message,
+        stack: failed.stack,
+        cause: failed.cause,
       },
-    ) as HttpError;
+    ) as typeof failed;
     copy.action = action;
     throw copy;
   }

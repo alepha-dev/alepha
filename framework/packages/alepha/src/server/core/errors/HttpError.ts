@@ -65,6 +65,7 @@ export interface HttpErrorInstance<
    * The `$client` action whose call failed, set by the client on the error it
    * throws for a failed call (a single request or a batch entry). Absent on
    * the server that raised the error, and on an error no action call made.
+   * A call that got no response carries it on the `TypeError` `fetch` threw.
    *
    * What a crash report names: the response alone says only its status, and
    * a page that runs several actions at once fails each of them the same way.
