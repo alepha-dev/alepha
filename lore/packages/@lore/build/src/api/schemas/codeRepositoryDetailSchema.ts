@@ -21,4 +21,8 @@ export const codeRepositoryDetailSchema = z.object({
    * and blame are partial until the backfill catches up.
    */
   indexing: z.boolean(),
+  /**
+   * The default branch's files and commits; absent on an empty repository.
+   */
+  counts: z.object({ files: z.integer(), commits: z.integer() }).optional(),
 });

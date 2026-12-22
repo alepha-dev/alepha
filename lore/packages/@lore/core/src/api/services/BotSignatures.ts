@@ -169,6 +169,39 @@ export class BotSignatures {
   }
 
   /**
+   * The bot each of these jobs ran as, for `reader`: what a commit a job
+   * made is signed with, since git keeps an address and no signature. A job
+   * no built-in bot ran is left out.
+   */
+  public async ofJobs(
+    projectId: number,
+    reader: UserAccountToken | undefined,
+    jobIds: string[],
+  ): Promise<Map<string, SignedBot>> {
+    const signed = new Map<string, SignedBot>();
+    const unique = [...new Set(jobIds)];
+    if (unique.length === 0) return signed;
+    const rows = await this.jobs.findMany({
+      where: { id: { inArray: unique }, projectId: { eq: projectId } },
+      columns: ["id", "bot"],
+    });
+    const stored = rows.map((row) => ({
+      id: row.id,
+      bot: BotSignatures.ofKey(row.bot, row.id),
+    }));
+    const lookup = await this.resolve(
+      projectId,
+      reader,
+      stored.map((it) => it.bot),
+    );
+    for (const row of stored) {
+      const bot = lookup(row.bot);
+      if (bot) signed.set(row.id, bot);
+    }
+    return signed;
+  }
+
+  /**
    * The bots a member of the project may meet: the built-ins it can use, then
    * its own, each with the {@link keyOf} its writes carry.
    */

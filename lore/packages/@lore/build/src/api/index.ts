@@ -26,12 +26,14 @@ import { CiSecretService } from "./services/CiSecretService.ts";
 import { CodeAuthors } from "./services/CodeAuthors.ts";
 import { CodeBlameService } from "./services/CodeBlameService.ts";
 import { CodeBrowserService } from "./services/CodeBrowserService.ts";
+import { CodeCommitDecorator } from "./services/CodeCommitDecorator.ts";
 import { CodeCommitIndex } from "./services/CodeCommitIndex.ts";
 import { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 import { CodeCompareService } from "./services/CodeCompareService.ts";
 import { CodeDiffService } from "./services/CodeDiffService.ts";
 import { CodePushRecorder } from "./services/CodePushRecorder.ts";
 import { CodeReadAccess } from "./services/CodeReadAccess.ts";
+import { CodeWorkspaceService } from "./services/CodeWorkspaceService.ts";
 import { DefaultBranchVerifyGuard } from "./services/DefaultBranchVerifyGuard.ts";
 import { GitAccessService } from "./services/GitAccessService.ts";
 import { GitBrowserRedirect } from "./services/GitBrowserRedirect.ts";
@@ -75,7 +77,9 @@ export const LoreBuildApi = $module({
     DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,
+    CodeCommitDecorator,
     CodeBrowserService,
+    CodeWorkspaceService,
     CodeBrowserController,
     CodeCommitStatusController,
     CiPipelineValidator,
@@ -111,7 +115,9 @@ export {
   type GitBlobResult,
   type GitCommit,
   type GitCommitDetail,
+  type GitCommitStat,
   type GitCommitTreeInput,
+  type GitLineStat,
   type GitMergeTreeResult,
   type GitPerson,
   type GitReadOptions,
@@ -233,6 +239,29 @@ export {
 } from "./schemas/ciSecretSummarySchema.ts";
 export { codeAuthorSchema } from "./schemas/codeAuthorSchema.ts";
 export { codeBlameSchema } from "./schemas/codeBlameSchema.ts";
+export { type CodeBot, codeBotSchema } from "./schemas/codeBotSchema.ts";
+export {
+  type CodeCommitContext,
+  codeCommitContextSchema,
+} from "./schemas/codeCommitContextSchema.ts";
+export {
+  type CodeCommitStat,
+  codeCommitStatSchema,
+} from "./schemas/codeCommitStatSchema.ts";
+export {
+  type CodeDeployment,
+  codeDeploymentSchema,
+} from "./schemas/codeDeploymentSchema.ts";
+export {
+  type CodeDiffStat,
+  codeDiffStatSchema,
+} from "./schemas/codeDiffStatSchema.ts";
+export { type CodePaths, codePathsSchema } from "./schemas/codePathsSchema.ts";
+export {
+  type CodeSinceTag,
+  codeSinceTagSchema,
+} from "./schemas/codeSinceTagSchema.ts";
+export { codeVerifySchema } from "./schemas/codeVerifySchema.ts";
 export { codeBranchSchema } from "./schemas/codeBranchSchema.ts";
 export { codeCommitDetailSchema } from "./schemas/codeCommitDetailSchema.ts";
 export {

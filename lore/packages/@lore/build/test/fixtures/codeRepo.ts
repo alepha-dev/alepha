@@ -182,6 +182,11 @@ export class GitHistory {
     this.git("init", "--quiet", "-b", "main");
   }
 
+  /**
+   * Who writes the next commits, when not Ada.
+   */
+  public identity?: { name: string; email: string };
+
   public git(...args: string[]): string {
     return this.run(args);
   }
@@ -196,10 +201,10 @@ export class GitHistory {
         HOME: this.work,
         GIT_CONFIG_NOSYSTEM: "1",
         GIT_TERMINAL_PROMPT: "0",
-        GIT_AUTHOR_NAME: "Ada Lore",
-        GIT_AUTHOR_EMAIL: "ada@example.com",
-        GIT_COMMITTER_NAME: "Ada Lore",
-        GIT_COMMITTER_EMAIL: "ada@example.com",
+        GIT_AUTHOR_NAME: this.identity?.name ?? "Ada Lore",
+        GIT_AUTHOR_EMAIL: this.identity?.email ?? "ada@example.com",
+        GIT_COMMITTER_NAME: this.identity?.name ?? "Ada Lore",
+        GIT_COMMITTER_EMAIL: this.identity?.email ?? "ada@example.com",
         GIT_AUTHOR_DATE: `${this.clock} +0000`,
         GIT_COMMITTER_DATE: `${this.clock} +0000`,
       },
@@ -276,6 +281,16 @@ export class GitHistory {
   public merge(branch: string, message: string) {
     this.clock += 3600;
     this.git("merge", "--quiet", "--no-ff", "-m", message, branch);
+    return this.git("rev-parse", "HEAD");
+  }
+
+  /**
+   * Take a commit onto the current branch, as the landing job does: the same
+   * author, date and message under another sha.
+   */
+  public cherryPick(sha: string) {
+    this.clock += 3600;
+    this.git("cherry-pick", sha);
     return this.git("rev-parse", "HEAD");
   }
 

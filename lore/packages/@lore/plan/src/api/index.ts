@@ -52,6 +52,7 @@ import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
 import { ModelPriceService } from "./services/ModelPriceService.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
 import { PlanAudits } from "./services/PlanAudits.ts";
+import { PlanCodeContext } from "./services/PlanCodeContext.ts";
 import { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 import { PlanCommitReferences } from "./services/PlanCommitReferences.ts";
 import { PlanExportSources } from "./services/PlanExportSources.ts";
@@ -312,6 +313,7 @@ export const LorePlanApi = $module({
     PlanLiveQuestCommits,
     PlanLiveQuests,
     // A pushed commit naming #Q<n> lands on the quest (#Q3945).
+    PlanCodeContext,
     PlanCommitReferences,
     PlanGitPushGuard,
     // A job's waiting question tags its quest (#Q5764).

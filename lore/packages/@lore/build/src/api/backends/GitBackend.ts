@@ -150,6 +150,53 @@ export abstract class GitBackend {
   ): Promise<{ aheadBy: number; behindBy: number }>;
 
   /**
+   * Every file's path at a commit, in git's order, at most `limit`, and how
+   * many there are: a submodule counts as one. Undefined when the commit is not there.
+   */
+  public abstract paths(
+    ref: string,
+    sha: string,
+    limit: number,
+  ): Promise<{ paths: string[]; total: number } | undefined>;
+
+  /**
+   * How many commits are reachable from one, itself included.
+   */
+  public abstract countCommits(ref: string, sha: string): Promise<number>;
+
+  /**
+   * Lines added and deleted per file between two commits (`from` undefined
+   * is the empty tree), a rename read as a deletion and an addition.
+   */
+  public abstract lineStats(
+    ref: string,
+    from: string | undefined,
+    to: string,
+  ): Promise<GitLineStat[]>;
+
+  /**
+   * What each commit changed against its first parent, in files and lines.
+   */
+  public abstract commitStats(
+    ref: string,
+    shas: string[],
+  ): Promise<Map<string, GitCommitStat>>;
+
+  /**
+   * The tags whose history holds a commit, short-named.
+   */
+  public abstract tagsContaining(ref: string, sha: string): Promise<string[]>;
+
+  /**
+   * A commit's files as a zip, every path under `prefix`.
+   */
+  public abstract archive(
+    ref: string,
+    sha: string,
+    prefix: string,
+  ): Promise<ReadableStream<Uint8Array>>;
+
+  /**
    * Update a ref (`refs/heads/*` or `refs/pull/*`), optionally with a
    * compare-and-swap `oldSha` guard.
    */
@@ -368,6 +415,22 @@ export interface GitRefTip {
   sha: string;
   name: string;
   targetSha?: string;
+}
+
+export interface GitLineStat {
+  path: string;
+  additions: number;
+  deletions: number;
+  /**
+   * Not text: git counts no lines, and both numbers are 0.
+   */
+  binary: boolean;
+}
+
+export interface GitCommitStat {
+  files: number;
+  additions: number;
+  deletions: number;
 }
 
 export interface GitTreeEntry {

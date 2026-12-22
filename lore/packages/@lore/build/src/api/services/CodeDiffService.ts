@@ -4,7 +4,11 @@ import { GitBackend } from "../backends/GitBackend.ts";
 import type { codeDiffFileSchema } from "../schemas/codeDiffFileSchema.ts";
 import type { codeDiffLineSchema } from "../schemas/codeDiffLineSchema.ts";
 import type { codeDiffSchema } from "../schemas/codeDiffSchema.ts";
-import { type GitTreeChange, GitTreeDiff } from "./GitTreeDiff.ts";
+import {
+  type GitTreeChange,
+  GitTreeDiff,
+  type GitTreeDiffResult,
+} from "./GitTreeDiff.ts";
 import { LineDiff } from "./LineDiff.ts";
 
 type DiffFile = Infer<typeof codeDiffFileSchema>;
@@ -141,6 +145,21 @@ export class CodeDiffService {
     if (read.kind !== "ok" || read.binary) return undefined;
     const lines = CodeDiffService.split(new TextDecoder().decode(read.bytes));
     return lines.lines.slice(Math.max(start - 1, 0), Math.max(end, 0));
+  }
+
+  /**
+   * Every file two commits differ by, at most
+   * {@link CodeDiffService.MAX_FILES}: the list a diff is paged on.
+   */
+  public async changesOf(
+    ref: string,
+    from: string | undefined,
+    to: string,
+  ): Promise<GitTreeDiffResult> {
+    const [fromTree, toTree] = await this.treesOf(ref, from, to);
+    return this.treeDiff.diff(ref, fromTree, toTree, {
+      maxChanges: CodeDiffService.MAX_FILES,
+    });
   }
 
   protected async treesOf(

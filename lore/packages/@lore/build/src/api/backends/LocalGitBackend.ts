@@ -9,7 +9,9 @@ import {
   type GitBlobResult,
   type GitCommit,
   type GitCommitDetail,
+  type GitCommitStat,
   type GitCommitTreeInput,
+  type GitLineStat,
   type GitMergeTreeResult,
   type GitPerson,
   type GitReadOptions,
@@ -713,24 +715,48 @@ exit 1
   }
 
   public async bundle(ref: string): Promise<ReadableStream<Uint8Array>> {
+    return this.streamed(ref, "bundle", [
+      "bundle",
+      "create",
+      "--quiet",
+      "-",
+      "--all",
+    ]);
+  }
+
+  public async archive(
+    ref: string,
+    sha: string,
+    prefix: string,
+  ): Promise<ReadableStream<Uint8Array>> {
+    if (!GitBackend.isSha(sha)) {
+      throw new AlephaError(`Not a commit to archive: ${sha}`);
+    }
+    return this.streamed(ref, "archive", [
+      "archive",
+      "--format=zip",
+      `--prefix=${prefix}/`,
+      sha,
+    ]);
+  }
+
+  /**
+   * A git command's output, streamed: it errors the stream when the command
+   * fails, so a cut download never looks whole.
+   */
+  protected async streamed(
+    ref: string,
+    name: string,
+    args: string[],
+  ): Promise<ReadableStream<Uint8Array>> {
     if (!(await this.ensureOnDisk(ref))) {
       throw new AlephaError(`Repository ${ref} is not present on disk.`);
     }
     const { spawn } = await import("node:child_process");
     const { Readable } = await import("node:stream");
-    const child = spawn(
-      "git",
-      [
-        "--git-dir",
-        this.pathOf(ref),
-        "bundle",
-        "create",
-        "--quiet",
-        "-",
-        "--all",
-      ],
-      { stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const child = spawn("git", ["--git-dir", this.pathOf(ref), ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let stderr = "";
     child.stderr.on("data", (chunk) => (stderr += chunk));
     const exit = new Promise<{
@@ -754,32 +780,165 @@ exit 1
         flush: async (controller) => {
           const result = await exit;
           if (result.error) {
-            this.log.warn("git bundle failed to start", {
+            this.log.warn(`git ${name} failed to start`, {
               ref,
               error: result.error.message,
             });
             controller.error(
               new AlephaError(
-                `git bundle failed for ${ref}: ${result.error.message}`,
+                `git ${name} failed for ${ref}: ${result.error.message}`,
               ),
             );
             return;
           }
           if (result.code !== 0 || result.signal) {
             const detail = stderr.trim().slice(0, 2000);
-            this.log.warn(`git bundle exited ${result.code ?? result.signal}`, {
-              ref,
-              stderr: detail,
-            });
+            this.log.warn(
+              `git ${name} exited ${result.code ?? result.signal}`,
+              {
+                ref,
+                stderr: detail,
+              },
+            );
             controller.error(
               new AlephaError(
-                `git bundle failed for ${ref} (exit ${result.code ?? result.signal}): ${detail || "unknown error"}`,
+                `git ${name} failed for ${ref} (exit ${result.code ?? result.signal}): ${detail || "unknown error"}`,
               ),
             );
           }
         },
       }),
     );
+  }
+
+  /**
+   * git's own empty tree, known to every repository: a root commit's parent.
+   */
+  protected static readonly EMPTY_TREE =
+    "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+  public async paths(
+    ref: string,
+    sha: string,
+    limit: number,
+  ): Promise<{ paths: string[]; total: number } | undefined> {
+    if (!GitBackend.isSha(sha) || !(await this.ensureOnDisk(ref))) {
+      return undefined;
+    }
+    const names = await this.records(ref, [
+      "ls-tree",
+      "-r",
+      "-z",
+      "--name-only",
+      sha,
+    ]).catch(() => undefined);
+    return names
+      ? { paths: names.slice(0, limit), total: names.length }
+      : undefined;
+  }
+
+  public async countCommits(ref: string, sha: string): Promise<number> {
+    if (!GitBackend.isSha(sha) || !(await this.ensureOnDisk(ref))) return 0;
+    const { code, out } = await this.run([
+      "--git-dir",
+      this.pathOf(ref),
+      "rev-list",
+      "--count",
+      sha,
+    ]);
+    return code === 0 ? Number.parseInt(out.trim(), 10) || 0 : 0;
+  }
+
+  public async lineStats(
+    ref: string,
+    from: string | undefined,
+    to: string,
+  ): Promise<GitLineStat[]> {
+    if (
+      (from !== undefined && !GitBackend.isSha(from)) ||
+      !GitBackend.isSha(to) ||
+      !(await this.ensureOnDisk(ref))
+    ) {
+      return [];
+    }
+    const records = await this.records(ref, [
+      "diff-tree",
+      "-r",
+      "-z",
+      "--no-renames",
+      "--numstat",
+      from ?? LocalGitBackend.EMPTY_TREE,
+      to,
+    ]);
+    return records.flatMap((record) => {
+      const [added, deleted, ...rest] = record.split("\t");
+      const path = rest.join("\t");
+      if (!path) return [];
+      return [
+        {
+          path,
+          additions: Number(added) || 0,
+          deletions: Number(deleted) || 0,
+          binary: added === "-",
+        },
+      ];
+    });
+  }
+
+  public async commitStats(
+    ref: string,
+    shas: string[],
+  ): Promise<Map<string, GitCommitStat>> {
+    const wanted = shas.filter((sha) => GitBackend.isSha(sha));
+    const stats = new Map<string, GitCommitStat>();
+    if (wanted.length === 0 || !(await this.ensureOnDisk(ref))) return stats;
+    const { code, out } = await this.run([
+      "--git-dir",
+      this.pathOf(ref),
+      "log",
+      "--no-walk=unsorted",
+      "--ignore-missing",
+      "--diff-merges=first-parent",
+      "--no-renames",
+      "--shortstat",
+      "--format=%x00%H",
+      ...wanted,
+    ]);
+    if (code !== 0) return stats;
+    for (const record of out.split("\0")) {
+      const sha = record.slice(0, 40);
+      if (!GitBackend.isSha(sha)) continue;
+      const count = (what: string) =>
+        Number(new RegExp(`(\\d+) ${what}`).exec(record)?.[1] ?? 0);
+      stats.set(sha, {
+        files: count("files? changed"),
+        additions: count("insertion"),
+        deletions: count("deletion"),
+      });
+    }
+    return stats;
+  }
+
+  public async tagsContaining(ref: string, sha: string): Promise<string[]> {
+    if (!GitBackend.isSha(sha) || !(await this.ensureOnDisk(ref))) return [];
+    const { code, out } = await this.run([
+      "--git-dir",
+      this.pathOf(ref),
+      "for-each-ref",
+      `--contains=${sha}`,
+      "--format=%(refname:lstrip=2)",
+      "refs/tags",
+    ]);
+    return code === 0 ? out.split("\n").filter(Boolean) : [];
+  }
+
+  /**
+   * A command's NUL-separated output, decoded whole: a path cut between two
+   * chunks of a stream would lose its accents.
+   */
+  protected async records(ref: string, args: string[]): Promise<string[]> {
+    const bytes = await this.gitBytes(["--git-dir", this.pathOf(ref), ...args]);
+    return new TextDecoder().decode(bytes).split("\0").filter(Boolean);
   }
 
   /**

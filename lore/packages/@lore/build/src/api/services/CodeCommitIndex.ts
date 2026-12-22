@@ -11,7 +11,13 @@ import { codeCommitParents } from "../entities/codeCommitParents.ts";
 import { codeCommitPaths } from "../entities/codeCommitPaths.ts";
 import { type CodeCommitRow, codeCommits } from "../entities/codeCommits.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
+import { CodeBots } from "./CodeBots.ts";
 import { GitTreeDiff } from "./GitTreeDiff.ts";
+
+/**
+ * Whose commits a history keeps.
+ */
+export type CodeCommitBy = "people" | "bots";
 
 /**
  * Lore's commit index (#Q4132): what a repository's commits are, which
@@ -551,12 +557,20 @@ export class CodeCommitIndex {
   /**
    * The commits reachable from `tip`, newest first, `limit` from `offset`,
    * optionally only those that touched `path`: the file itself, anything
-   * under it when it is a folder, or a rename away from it.
+   * under it when it is a folder, or a rename away from it; `by` keeps the
+   * people's or the bots' (`CodeBots`), `type` one kind of change (`feat`,
+   * `fix`...), read from the subject.
    */
   public async log(
     repositoryId: number,
     tip: string,
-    options: { path?: string; offset?: number; limit?: number } = {},
+    options: {
+      path?: string;
+      offset?: number;
+      limit?: number;
+      by?: CodeCommitBy;
+      type?: string;
+    } = {},
   ): Promise<{ commits: CodeCommitRow[]; more: boolean }> {
     const limit = Math.min(
       Math.max(options.limit ?? 30, 1),
@@ -584,6 +598,27 @@ export class CodeCommitIndex {
           )
         )`
       : sql``;
+    const name = sql`lower(c.${col(c.authorName.name)})`;
+    const email = sql`lower(c.${col(c.authorEmail.name)})`;
+    const bot = sql`(${sql.join(
+      [
+        ...CodeBots.NAMES.map((it) => sql`${name} LIKE ${it}`),
+        ...CodeBots.EMAILS.map((it) => sql`${email} LIKE ${it}`),
+      ],
+      sql` OR `,
+    )})`;
+    const written =
+      options.by === "bots"
+        ? sql`AND ${bot}`
+        : options.by === "people"
+          ? sql`AND NOT ${bot}`
+          : sql``;
+    const subject = sql`lower(c.${col(c.subject.name)})`;
+    const type = options.type?.toLowerCase();
+    const typed =
+      type && /^[a-z]+$/.test(type)
+        ? sql`AND (${subject} LIKE ${`${type}:%`} OR ${subject} LIKE ${`${type}(%`} OR ${subject} LIKE ${`${type}!:%`})`
+        : sql``;
     const rows = await this.commits.query(
       sql`WITH RECURSIVE reach(sha) AS (
           SELECT ${tip}
@@ -596,6 +631,8 @@ export class CodeCommitIndex {
         JOIN reach ON c.${col(c.sha.name)} = reach.sha
         WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
         ${touched}
+        ${written}
+        ${typed}
         ORDER BY c.${col(c.committedAt.name)} DESC, c.${col(c.sha.name)}
         LIMIT ${limit + 1} OFFSET ${offset}`,
       CodeCommitIndex.LogRow,
@@ -639,6 +676,100 @@ export class CodeCommitIndex {
       CodeCommitIndex.FrontierRow,
     );
     return rows.map((row) => row.sha);
+  }
+
+  /**
+   * Of `commits`, those the history of `tip` holds under another sha: the
+   * same author, author date and subject, which a cherry-pick keeps. It is
+   * how a branch the landing job stacked is known to have landed, whose own
+   * commits never reach the default branch.
+   */
+  public async landedAs(
+    repositoryId: number,
+    tip: string,
+    commits: CodeCommitRow[],
+  ): Promise<Set<string>> {
+    const landed = new Set<string>();
+    const dates = [...new Set(commits.map((it) => it.authoredAt))];
+    if (dates.length === 0) return landed;
+    const p = this.parents.table;
+    const c = this.commits.table;
+    const col = (name: string) => sql.identifier(name);
+    const keyOf = (it: {
+      authorEmail: string;
+      authoredAt: number;
+      subject: string;
+    }) => `${it.authoredAt} ${it.authorEmail} ${it.subject}`;
+    const known = new Set<string>();
+    for (let i = 0; i < dates.length; i += 400) {
+      const rows = await this.commits.query(
+        sql`WITH RECURSIVE reach(sha) AS (
+            SELECT ${tip}
+            UNION
+            SELECT e.${col(p.parentSha.name)} FROM ${p} AS e
+            JOIN reach ON e.${col(p.sha.name)} = reach.sha
+            WHERE e.${col(p.repositoryId.name)} = ${repositoryId}
+          )
+          SELECT c.* FROM ${c} AS c
+          JOIN reach ON c.${col(c.sha.name)} = reach.sha
+          WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
+          AND c.${col(c.authoredAt.name)} IN (${sql.join(
+            dates.slice(i, i + 400).map((it) => sql`${it}`),
+            sql`, `,
+          )})`,
+        CodeCommitIndex.LogRow,
+      );
+      for (const row of rows) known.add(keyOf(row));
+    }
+    for (const commit of commits) {
+      if (known.has(keyOf(commit))) landed.add(commit.sha);
+    }
+    return landed;
+  }
+
+  /**
+   * The commits whose parent is `sha`: what came next.
+   */
+  public async childrenOf(
+    repositoryId: number,
+    sha: string,
+  ): Promise<string[]> {
+    const rows = await this.parents.findMany({
+      where: {
+        repositoryId: { eq: repositoryId },
+        parentSha: { eq: sha },
+      },
+      columns: ["sha"],
+      limit: 50,
+    });
+    return rows.map((it) => it.sha);
+  }
+
+  /**
+   * The paths the latest of `shas` (newest first) changed, deletions left
+   * out, each once, at most `limit`.
+   */
+  public async pathsOf(
+    repositoryId: number,
+    shas: string[],
+    limit: number,
+  ): Promise<string[]> {
+    const found = new Set<string>();
+    for (const sha of shas) {
+      if (found.size >= limit) break;
+      const rows = await this.paths.findMany({
+        where: {
+          repositoryId: { eq: repositoryId },
+          commitSha: { eq: sha },
+          kind: { ne: "deleted" },
+        },
+        columns: ["path"],
+        orderBy: { column: "path", direction: "asc" },
+        limit,
+      });
+      for (const row of rows) found.add(row.path);
+    }
+    return [...found].slice(0, limit);
   }
 
   /**

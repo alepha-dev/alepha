@@ -1,4 +1,6 @@
 import {
+  BranchJobs,
+  CodeContextRegistry,
   CommitReferenceRegistry,
   auditActor,
   auditScope,
@@ -13,13 +15,12 @@ import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CodeBlameJobs } from "../jobs/CodeBlameJobs.ts";
 import { CodeIndexJobs } from "../jobs/CodeIndexJobs.ts";
 import type { codeBlameSchema } from "../schemas/codeBlameSchema.ts";
-import type { codeBranchSchema } from "../schemas/codeBranchSchema.ts";
+import type { CodeBranch } from "../schemas/codeBranchSchema.ts";
 import type { codeCommitDetailSchema } from "../schemas/codeCommitDetailSchema.ts";
 import type { codeCommitSummarySchema } from "../schemas/codeCommitSummarySchema.ts";
 import type { codeCompareSchema } from "../schemas/codeCompareSchema.ts";
 import type { codeFileSchema } from "../schemas/codeFileSchema.ts";
 import type { codeLocationQuerySchema } from "../schemas/codeLocationQuerySchema.ts";
-import type { codeLogEntrySchema } from "../schemas/codeLogEntrySchema.ts";
 import type { codeLogSchema } from "../schemas/codeLogSchema.ts";
 import type { codeRefSchema } from "../schemas/codeRefSchema.ts";
 import type { codeRepositoryDetailSchema } from "../schemas/codeRepositoryDetailSchema.ts";
@@ -30,8 +31,11 @@ import type { codeTreeSchema } from "../schemas/codeTreeSchema.ts";
 import { BuildAudits } from "./BuildAudits.ts";
 import { CodeAuthors } from "./CodeAuthors.ts";
 import { CodeBlameService } from "./CodeBlameService.ts";
-import { CodeCommitIndex } from "./CodeCommitIndex.ts";
+import { CodeCommitDecorator } from "./CodeCommitDecorator.ts";
+import { type CodeCommitBy, CodeCommitIndex } from "./CodeCommitIndex.ts";
+import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { CodeCompareService } from "./CodeCompareService.ts";
+import { CodeShaCache } from "./CodeShaCache.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 type CommitSummary = Infer<typeof codeCommitSummarySchema>;
@@ -44,11 +48,25 @@ type Location = Infer<typeof codeLocationQuerySchema>;
  * the commit index, for the pages and the `code_*` tools alike.
  */
 export class CodeBrowserService {
+  /**
+   * The landing job's stack (`Lander.LANDING_BRANCH`): rebuilt by every
+   * landing, so never one that landed and can go.
+   */
+  public static readonly LANDING_BRANCH = "lore/land";
+
   protected readonly backend = $inject(GitBackend);
   protected readonly index = $inject(CodeCommitIndex);
   protected readonly indexJobs = $inject(CodeIndexJobs);
   protected readonly repositories = $inject(GitRepositoryService);
   protected readonly authors = $inject(CodeAuthors);
+  protected readonly decorator = $inject(CodeCommitDecorator);
+  protected readonly statuses = $inject(CodeCommitStatusService);
+  protected readonly context = $inject(CodeContextRegistry);
+  protected readonly branchJobs = $inject(BranchJobs);
+  protected readonly counts = new CodeShaCache<{
+    files: number;
+    commits: number;
+  }>(200);
   protected readonly references = $inject(CommitReferenceRegistry);
   protected readonly comparer = $inject(CodeCompareService);
   protected readonly audits = $inject(BuildAudits);
@@ -64,17 +82,7 @@ export class CodeBrowserService {
     sha: string,
   ): Promise<CommitSummary | undefined> {
     const row = await this.index.find(repository.id, sha);
-    if (row) {
-      return {
-        sha: row.sha,
-        subject: row.subject,
-        authorName: row.authorName,
-        authorEmail: row.authorEmail,
-        authoredAt: row.authoredAt,
-        committedAt: row.committedAt,
-        parents: row.parents,
-      };
-    }
+    if (row) return this.summaryOf(row);
     const commit = await this.backend.commit(repository.backendRef, sha);
     if (!commit) return undefined;
     return {
@@ -85,6 +93,18 @@ export class CodeBrowserService {
       authoredAt: commit.author.at,
       committedAt: commit.committer.at,
       parents: commit.parents,
+    };
+  }
+
+  protected summaryOf(row: CodeCommitRow): CommitSummary {
+    return {
+      sha: row.sha,
+      subject: row.subject,
+      authorName: row.authorName,
+      authorEmail: row.authorEmail,
+      authoredAt: row.authoredAt,
+      committedAt: row.committedAt,
+      parents: row.parents,
     };
   }
 
@@ -138,7 +158,22 @@ export class CodeBrowserService {
       tags,
       head: tip ? await this.summary(repository, tip.sha) : undefined,
       indexing: !indexed,
+      counts: tip ? await this.countsOf(repository, tip.sha) : undefined,
     };
+  }
+
+  protected async countsOf(
+    repository: CodeRepository,
+    sha: string,
+  ): Promise<{ files: number; commits: number }> {
+    const ref = repository.backendRef;
+    return this.counts.get(`${ref} ${sha}`, async () => {
+      const [files, commits] = await Promise.all([
+        this.backend.paths(ref, sha, 0),
+        this.backend.countCommits(ref, sha),
+      ]);
+      return { files: files?.total ?? 0, commits };
+    });
   }
 
   /**
@@ -396,6 +431,7 @@ export class CodeBrowserService {
     repository: CodeRepository,
     location: Location,
     names: string[],
+    user?: UserAccountToken,
   ): Promise<Infer<typeof codeTreeCommitsSchema>> {
     const { revision, path } = await this.locate(repository, location);
     if (!(await this.index.find(repository.id, revision.sha))) {
@@ -424,32 +460,20 @@ export class CodeBrowserService {
         if (wanted.has(name) && !found.has(name)) found.set(name, sha);
       }
     }
-    const rows = new Map(
-      (await this.index.many(repository.id, [...found.values()])).map((row) => [
-        row.sha,
-        row,
-      ]),
+    const commits = new Map(
+      (
+        await this.decorator.decorate(
+          repository,
+          await this.index.many(repository.id, [...found.values()]),
+          user,
+        )
+      ).map((it) => [it.sha, it]),
     );
     return {
       indexing: false,
       entries: [...found].flatMap(([name, sha]) => {
-        const row = rows.get(sha);
-        return row
-          ? [
-              {
-                name,
-                commit: {
-                  sha: row.sha,
-                  subject: row.subject,
-                  authorName: row.authorName,
-                  authorEmail: row.authorEmail,
-                  authoredAt: row.authoredAt,
-                  committedAt: row.committedAt,
-                  parents: row.parents,
-                },
-              },
-            ]
-          : [];
+        const commit = commits.get(sha);
+        return commit ? [{ name, commit }] : [];
       }),
     };
   }
@@ -468,16 +492,22 @@ export class CodeBrowserService {
   public async log(
     repository: CodeRepository,
     location: Location,
-    page = 0,
-    pageSize?: number,
+    options: {
+      page?: number;
+      limit?: number;
+      by?: CodeCommitBy;
+      type?: string;
+      user?: UserAccountToken;
+    } = {},
   ): Promise<Infer<typeof codeLogSchema>> {
+    const page = options.page ?? 0;
     const { revision, path } = await this.locate(repository, location);
     if (!(await this.index.find(repository.id, revision.sha))) {
       await this.indexJobs.start(repository.id);
       return { revision, path, commits: [], page, more: false, indexing: true };
     }
     const limit = Math.min(
-      Math.max(1, pageSize ?? CodeBrowserService.LOG_PAGE),
+      Math.max(1, options.limit ?? CodeBrowserService.LOG_PAGE),
       100,
     );
     const { commits, more } = await this.index.log(
@@ -487,6 +517,8 @@ export class CodeBrowserService {
         path: path || undefined,
         offset: page * limit,
         limit,
+        by: options.by,
+        type: options.type,
       },
     );
     return {
@@ -495,39 +527,8 @@ export class CodeBrowserService {
       page,
       more,
       indexing: false,
-      commits: await this.decorate(repository, commits),
+      commits: await this.decorator.decorate(repository, commits, options.user),
     };
-  }
-
-  /**
-   * Index rows as history entries: their quests, one lookup for all of
-   * them, and their authors' members, one more.
-   */
-  protected async decorate(
-    repository: CodeRepository,
-    commits: CodeCommitRow[],
-  ): Promise<Infer<typeof codeLogEntrySchema>[]> {
-    const [quests, members] = await Promise.all([
-      this.references.questsForCommits(
-        repository.projectId,
-        commits.map((it) => it.sha),
-      ),
-      this.authors.of(
-        repository.projectId,
-        commits.map((it) => it.authorEmail),
-      ),
-    ]);
-    return commits.map((row) => ({
-      sha: row.sha,
-      subject: row.subject,
-      authorName: row.authorName,
-      authorEmail: row.authorEmail,
-      authoredAt: row.authoredAt,
-      committedAt: row.committedAt,
-      parents: row.parents,
-      quests: quests.get(row.sha) ?? [],
-      member: members.get(row.authorEmail.toLowerCase()),
-    }));
   }
 
   /**
@@ -566,24 +567,27 @@ export class CodeBrowserService {
    */
   public async branches(
     repository: CodeRepository,
-  ): Promise<Infer<typeof codeBranchSchema>[]> {
+    user?: UserAccountToken,
+  ): Promise<CodeBranch[]> {
     const { branches } = this.refsOf(
       await this.backend.refs(repository.backendRef),
     );
     const main = branches.find((it) => it.name === repository.defaultBranch);
-    const known = await this.index.known(
-      repository.id,
-      branches.map((it) => it.sha),
-    );
-    const rows = new Map(
-      (
-        await this.index.many(
-          repository.id,
-          branches.map((it) => it.sha),
-        )
-      ).map((row) => [row.sha, row]),
-    );
-    const out = await Promise.all(
+    const shas = branches.map((it) => it.sha);
+    const [known, tips, owners, jobs, verify] = await Promise.all([
+      this.index.known(repository.id, shas),
+      this.index.many(repository.id, shas),
+      this.context.branches(
+        repository.projectId,
+        branches
+          .map((it) => it.name)
+          .filter((it) => it !== repository.defaultBranch),
+      ),
+      this.branchJobs.atWork(repository.projectId, user),
+      this.statuses.verifyOf(repository.id, shas),
+    ]);
+    const rows = new Map(tips.map((row) => [row.sha, row]));
+    const counted = await Promise.all(
       branches.map(async (branch) => {
         const isDefault = branch.name === repository.defaultBranch;
         const indexed =
@@ -591,29 +595,107 @@ export class CodeBrowserService {
         const counts =
           !isDefault && indexed && main
             ? await this.comparer.counts(repository, main.sha, branch.sha)
-            : { ahead: 0, behind: 0, aheadCapped: false, behindCapped: false };
+            : {
+                ahead: 0,
+                behind: 0,
+                aheadCapped: false,
+                behindCapped: false,
+                commits: [],
+              };
+        return { branch, isDefault, indexed, counts };
+      }),
+    );
+    const ahead = counted.flatMap((it) => it.counts.commits);
+    const [landed, quests] = await Promise.all([
+      main && known.has(main.sha)
+        ? this.index.landedAs(repository.id, main.sha, ahead)
+        : new Set<string>(),
+      this.references.questsForCommits(repository.projectId, [
+        ...new Set(ahead.map((it) => it.sha)),
+      ]),
+    ]);
+    const out = await Promise.all(
+      counted.map(async ({ branch, isDefault, indexed, counts }) => {
+        const { commits, ...distance } = counts;
         const row = rows.get(branch.sha);
+        const owner = owners.get(branch.name);
+        const job = jobs.get(branch.name);
+        const status = verify.get(branch.sha);
+        const named = new Map(
+          commits.flatMap((it) =>
+            (quests.get(it.sha) ?? []).map(
+              ({ number, title, status: state }) =>
+                [number, { number, title, status: state }] as const,
+            ),
+          ),
+        );
         return {
           name: branch.name,
           sha: branch.sha,
           isDefault,
           commit: row
-            ? {
-                sha: row.sha,
-                subject: row.subject,
-                authorName: row.authorName,
-                authorEmail: row.authorEmail,
-                authoredAt: row.authoredAt,
-                committedAt: row.committedAt,
-                parents: row.parents,
-              }
+            ? this.summaryOf(row)
             : await this.summary(repository, branch.sha),
-          ...counts,
+          ...distance,
           indexing: !isDefault && !indexed,
+          owner,
+          quests: [...named.values()].slice(0, 20),
+          job,
+          verify: status
+            ? { state: status.state, targetUrl: status.targetUrl }
+            : undefined,
+          landed:
+            !isDefault &&
+            branch.name !== CodeBrowserService.LANDING_BRANCH &&
+            indexed &&
+            !job &&
+            owner?.done !== false &&
+            !distance.aheadCapped &&
+            commits.every((it) => landed.has(it.sha)),
         };
       }),
     );
     return out.sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  }
+
+  /**
+   * Delete the branches named that landed (#E257), each looked at again
+   * here: what a page showed a moment ago may have been pushed to since. One
+   * that did not land, or moved, is kept and named with the reason.
+   */
+  public async deleteLandedBranches(
+    repository: CodeRepository,
+    names: string[],
+    user: UserAccountToken | undefined,
+  ): Promise<{
+    deleted: string[];
+    kept: Array<{ name: string; reason: string }>;
+  }> {
+    const branches = new Map(
+      (await this.branches(repository, user)).map((it) => [it.name, it]),
+    );
+    const deleted: string[] = [];
+    const kept: Array<{ name: string; reason: string }> = [];
+    for (const name of new Set(names)) {
+      const branch = branches.get(name);
+      if (!branch?.landed) {
+        kept.push({
+          name,
+          reason: branch ? "It has not landed." : "No branch of that name.",
+        });
+        continue;
+      }
+      try {
+        await this.deleteBranch(repository, name, user, branch.sha);
+        deleted.push(name);
+      } catch (error) {
+        kept.push({
+          name,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return { deleted, kept };
   }
 
   /**
@@ -633,23 +715,26 @@ export class CodeBrowserService {
         )
       ).map((row) => [row.sha, row]),
     );
+    const releases = new Map(
+      (tags.length
+        ? await this.context.releases(repository.projectId)
+        : []
+      ).map((it) => [it.tag, it]),
+    );
     return Promise.all(
       tags.map(async (tag) => {
         const row = rows.get(tag.sha);
+        const release =
+          releases.get(tag.name) ?? releases.get(tag.name.replace(/^v/i, ""));
         return {
           name: tag.name,
           sha: tag.sha,
           commit: row
-            ? {
-                sha: row.sha,
-                subject: row.subject,
-                authorName: row.authorName,
-                authorEmail: row.authorEmail,
-                authoredAt: row.authoredAt,
-                committedAt: row.committedAt,
-                parents: row.parents,
-              }
+            ? this.summaryOf(row)
             : await this.summary(repository, tag.sha),
+          release: release
+            ? { title: release.title, released: release.released }
+            : undefined,
         };
       }),
     );
@@ -662,6 +747,7 @@ export class CodeBrowserService {
     repository: CodeRepository,
     base: string,
     head: string,
+    user?: UserAccountToken,
   ): Promise<Infer<typeof codeCompareSchema>> {
     const [a, b] = await Promise.all([
       this.revisionOf(repository, base),
@@ -676,7 +762,7 @@ export class CodeBrowserService {
       head: b,
       mergeBase: result.mergeBase,
       mergeBaseCapped: result.mergeBaseCapped,
-      commits: await this.decorate(repository, result.commits),
+      commits: await this.decorator.decorate(repository, result.commits, user),
       ahead: result.ahead,
       behind: result.behind,
       aheadCapped: result.aheadCapped,
@@ -693,6 +779,7 @@ export class CodeBrowserService {
     repository: CodeRepository,
     name: string,
     user: UserAccountToken | undefined,
+    expected?: string,
   ): Promise<void> {
     if (name === repository.defaultBranch) {
       throw new BadRequestError(
@@ -704,6 +791,9 @@ export class CodeBrowserService {
       (it) => it.name === refName,
     );
     if (!tip) throw new NotFoundError(`No branch named ${name}.`);
+    if (expected && tip.sha !== expected) {
+      throw new BadRequestError(`${name} moved since it was read.`);
+    }
     await this.backend.deleteRef(repository.backendRef, refName, tip.sha);
     await this.audits.code.logSuccess("delete-branch", {
       ...(user ? auditActor(user) : {}),
@@ -722,6 +812,7 @@ export class CodeBrowserService {
   public async blame(
     repository: CodeRepository,
     location: Location,
+    user?: UserAccountToken,
   ): Promise<Infer<typeof codeBlameSchema>> {
     const { revision, path } = await this.locate(repository, location);
     const answer = await this.blames.blame(repository, revision.sha, path);
@@ -745,9 +836,10 @@ export class CodeBrowserService {
       status: row.status,
       text,
       ranges: row.ranges,
-      commits: await this.decorate(
+      commits: await this.decorator.decorate(
         repository,
         await this.index.many(repository.id, shas),
+        user,
       ),
       stoppedAtSha: row.stoppedAtSha,
     };

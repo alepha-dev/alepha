@@ -116,6 +116,10 @@ export interface CommitQuest {
   number: number;
   title: string;
   status: string;
+  /**
+   * The job that last worked the quest: which bot a bot's commit is.
+   */
+  jobId?: string;
 }
 
 export type CommitReferenceRecorder = (

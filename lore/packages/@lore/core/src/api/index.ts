@@ -117,12 +117,14 @@ import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { BotSignatures } from "./services/BotSignatures.ts";
+import { BranchJobs } from "./services/BranchJobs.ts";
 import { BuiltinBotRegistry } from "./services/BuiltinBotRegistry.ts";
 import { CardTileMetric } from "./services/CardTileMetric.ts";
 import { ChannelRoomRegistry } from "./services/ChannelRoomRegistry.ts";
 import { ChatRoomPosts } from "./services/ChatRoomPosts.ts";
 import { ChatSkillDirectory } from "./services/ChatSkillDirectory.ts";
 import { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
+import { CodeContextRegistry } from "./services/CodeContextRegistry.ts";
 import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
 import { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
 import { CommentService } from "./services/CommentService.ts";
@@ -597,6 +599,8 @@ export const LoreCoreApi = $module({
     PromptRegistry,
     // Commits a push names a quest in (#Q3945): Plan records, Build calls.
     ChannelRoomRegistry,
+    BranchJobs,
+    CodeContextRegistry,
     CommitReferenceRegistry,
     GitBranchRegistry,
     ForgeGitBranchChecker,
@@ -1205,6 +1209,19 @@ export { ProjectEventDelivery } from "./services/ProjectEventDelivery.ts";
 export { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
 export { PushUnreadCount } from "./notifications/PushUnreadCount.ts";
 export { ProjectRecipients } from "./services/ProjectRecipients.ts";
+export {
+  type BranchJob,
+  type BranchJobOutcome,
+  BranchJobs,
+} from "./services/BranchJobs.ts";
+export {
+  type CodeBranchOwner,
+  type CodeContextDeployment,
+  type CodeContextQuest,
+  CodeContextRegistry,
+  type CodeContextRelease,
+  type CodeContextSource,
+} from "./services/CodeContextRegistry.ts";
 export {
   type BuiltTag,
   BuiltTagRegistry,

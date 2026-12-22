@@ -67,7 +67,7 @@ export class CodeCompareService {
 
   /**
    * How far `head` is ahead of and behind `base`, from the index alone:
-   * a branch row's counts.
+   * a branch row's counts, with the commits it is ahead by.
    */
   public async counts(
     repository: CodeRepository,
@@ -78,6 +78,7 @@ export class CodeCompareService {
     behind: number;
     aheadCapped: boolean;
     behindCapped: boolean;
+    commits: CodeCommitRow[];
   }> {
     const [ahead, behind] = await Promise.all([
       this.index.between(repository.id, base, head, CodeCompareService.CAP + 1),
@@ -88,6 +89,7 @@ export class CodeCompareService {
       behind: Math.min(behind.length, CodeCompareService.CAP),
       aheadCapped: ahead.length > CodeCompareService.CAP,
       behindCapped: behind.length > CodeCompareService.CAP,
+      commits: ahead.slice(0, CodeCompareService.CAP),
     };
   }
 }

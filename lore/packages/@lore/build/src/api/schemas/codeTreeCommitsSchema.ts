@@ -1,6 +1,6 @@
 import { z } from "alepha";
 
-import { codeCommitSummarySchema } from "./codeCommitSummarySchema.ts";
+import { codeLogEntrySchema } from "./codeLogEntrySchema.ts";
 
 /**
  * The last commit that touched each entry of a directory (#Q4134), read
@@ -11,7 +11,7 @@ export const codeTreeCommitsSchema = z.object({
   entries: z.array(
     z.object({
       name: z.text({ maxLength: 1024 }),
-      commit: codeCommitSummarySchema,
+      commit: codeLogEntrySchema,
     }),
   ),
   /**

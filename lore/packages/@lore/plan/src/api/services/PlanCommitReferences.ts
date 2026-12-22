@@ -64,6 +64,7 @@ export class PlanCommitReferences {
         "shelvedAt",
         "heldAt",
         "draftAt",
+        "workedByJobId",
       ],
     });
     const wanted = shas.map((sha) => sha.toLowerCase());
@@ -78,6 +79,7 @@ export class PlanCommitReferences {
             number: quest.shortId,
             title: quest.title,
             status: this.mapper.questStatus(quest),
+            ...(quest.workedByJobId ? { jobId: quest.workedByJobId } : {}),
           });
         });
       }

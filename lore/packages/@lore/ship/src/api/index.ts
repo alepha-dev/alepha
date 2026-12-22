@@ -74,6 +74,7 @@ import { DeployService } from "./services/DeployService.ts";
 import { ErrorThreshold } from "./services/ErrorThreshold.ts";
 import { ErrorTrendMetric } from "./services/ErrorTrendMetric.ts";
 import { FrontDoorProber } from "./services/FrontDoorProber.ts";
+import { ShipCodeContext } from "./services/ShipCodeContext.ts";
 export { MachineIngressProber } from "./services/MachineIngressProber.ts";
 export { ShipAudits } from "./services/ShipAudits.ts";
 export { MachineIngressService } from "./services/MachineIngressService.ts";
@@ -140,6 +141,7 @@ export const LoreShipApi = $module({
     ErrorThreshold,
     // The tags Build's Quality report marks on its curve (#E162).
     DeployBuiltTags,
+    ShipCodeContext,
     // The errors a use case run opens and resolves (#E153), written by
     // Plan's Requirements.
     RunErrorService,

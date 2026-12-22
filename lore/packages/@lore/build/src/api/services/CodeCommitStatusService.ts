@@ -218,6 +218,25 @@ export class CodeCommitStatusService {
     );
   }
 
+  /**
+   * The built-in check's result on each of `shas` that has one, in one read.
+   */
+  public async verifyOf(
+    repositoryId: number,
+    shas: string[],
+  ): Promise<Map<string, CodeCommitStatus>> {
+    const unique = [...new Set(shas)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.statuses.findMany({
+      where: {
+        repositoryId: { eq: repositoryId },
+        sha: { inArray: unique },
+        context: { eq: CodeCommitStatusService.VERIFY_CONTEXT },
+      },
+    });
+    return new Map(rows.map((row) => [row.sha, this.statusResource(row)]));
+  }
+
   protected normalizeStatusInput(input: CodeCommitStatusSet): {
     context: string;
     state: CodeCommitStatusSet["state"];
