@@ -457,6 +457,18 @@ export const signIn = async (
 };
 
 /**
+ * Wait until React has taken over a server-rendered page.
+ *
+ * ⚠️ Before the first click on a form, always. A form submitted before that is
+ * posted by the browser itself (`method="post"`, which keeps a password out of
+ * the URL), to a page that answers a POST with a bare "Not Found": no retry
+ * finds a field on it again (#Q5998).
+ */
+export const waitForHydration = async (page: Page): Promise<void> => {
+  await page.waitForSelector("html[data-alepha-hydrated='true']");
+};
+
+/**
  * Fill and submit the sign-in form already on screen, and leave the waiting
  * to the caller: where a sign-in lands is the thing a redirect-carrying spec
  * is asserting, so it cannot be baked in here the way `signIn` bakes in "/".
@@ -466,7 +478,7 @@ export const submitSignInForm = async (
   email: string,
   password: string,
 ): Promise<void> => {
-  await page.waitForLoadState("domcontentloaded");
+  await waitForHydration(page);
 
   const identifier = page
     .getByRole("textbox", { name: /identifier|email/i })
@@ -475,14 +487,19 @@ export const submitSignInForm = async (
 
   // The page is email first (#E199): the address, Continue, then the step
   // the account has, the password for every account this suite makes. Under
-  // `toPass` because the page is server-rendered and React hydrates after
-  // first paint: a value typed into the pre-hydration DOM is discarded, and
-  // a click before hydration does nothing.
+  // `toPass` because a value typed as React takes over is discarded.
+  //
+  // ⚠️ Every action in there has a timeout of its own. A slow Continue may
+  // answer while the next try fills or clicks what it just replaced, and an
+  // action with no timeout then waits for it until `toPass` gives up, on a
+  // page that shows the password field all along (#Q5998).
   await expect(async () => {
     if (!(await secret.isVisible())) {
-      await identifier.fill(email);
-      await expect(identifier).toHaveValue(email);
-      await page.getByRole("button", { name: /^continue$/i }).click();
+      await identifier.fill(email, { timeout: 2_000 });
+      await expect(identifier).toHaveValue(email, { timeout: 2_000 });
+      await page
+        .getByRole("button", { name: /^continue$/i })
+        .click({ timeout: 2_000 });
     }
     // Continue waits for the captcha's token, which Turnstile may take a
     // few seconds to hand over on a loaded machine.
@@ -490,7 +507,7 @@ export const submitSignInForm = async (
   }).toPass({ timeout: 30_000 });
 
   await expect(async () => {
-    await secret.fill(password);
+    await secret.fill(password, { timeout: 2_000 });
     await expect(secret).toHaveValue(password);
   }).toPass({ timeout: 15_000 });
 

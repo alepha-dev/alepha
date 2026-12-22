@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
-import { registerAndVerify } from "./_helpers.ts";
+import { registerAndVerify, waitForHydration } from "./_helpers.ts";
 
 /**
  * Sign-in and register on a phone (#Q6085): every control is at least 44px
@@ -59,14 +59,19 @@ test.describe("Sign-in and register on a phone", () => {
       await openAuth(visitor, "/auth/login");
       expect(await tooShort(visitor)).toEqual([]);
 
-      // Under `toPass`: a value typed before hydration is discarded.
+      // Each action times out on its own: the password step may arrive while
+      // the next try waits for a field that is gone (#Q5998).
+      await waitForHydration(visitor);
       const password = visitor.locator("input[type=password]");
       await expect(async () => {
         if (!(await password.isVisible())) {
-          await visitor.locator("form input").first().fill(email);
+          await visitor
+            .locator("form input")
+            .first()
+            .fill(email, { timeout: 2_000 });
           await visitor
             .getByRole("button", { name: "Continue", exact: true })
-            .click();
+            .click({ timeout: 2_000 });
         }
         await expect(password).toBeVisible({ timeout: 5_000 });
       }).toPass({ timeout: 30_000 });

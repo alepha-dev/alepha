@@ -10,6 +10,7 @@ import {
   openAccount,
   registerAndVerify,
   signInAsAdmin,
+  waitForHydration,
 } from "./_helpers.ts";
 
 test.describe("Invitation flow (in-app inbox)", () => {
@@ -173,12 +174,16 @@ test.describe("Invitation flow (in-app inbox)", () => {
 
         // The register page is the email code (#E199): the invited address
         // asks for one, and its pending invitation lets the code make an
-        // account on a closed realm. Retried for hydration.
+        // account on a closed realm. The click times out on its own: the
+        // code may be sent while it waits for a button that is gone (#Q5998).
+        await waitForHydration(g);
         const otp = g.locator("input[data-input-otp]");
         const codeAfter = Date.now();
         await expect(async () => {
           if (!(await otp.isVisible())) {
-            await g.getByRole("button", { name: /send me a code/i }).click();
+            await g
+              .getByRole("button", { name: /send me a code/i })
+              .click({ timeout: 2_000 });
           }
           await expect(otp).toBeVisible({ timeout: 2_000 });
         }).toPass({ timeout: 30_000 });

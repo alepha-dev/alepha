@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
-import { extractCode, findLatestEmail } from "./_helpers.ts";
+import { extractCode, findLatestEmail, waitForHydration } from "./_helpers.ts";
 
 // No wipe of the dev-mail directory here: spec files run in parallel
 // workers, and deleting every `.eml.json` used to race another file's
@@ -19,12 +19,16 @@ const sendAndEnterCode = async (page: Page, email: string) => {
   const field = page.getByRole("textbox", { name: "Email", exact: true });
   const otp = page.locator("input[data-input-otp]");
   const sentAfter = Date.now();
-  // Retried for hydration: a click before React takes over does nothing.
+  // Each action times out on its own: the code may be sent while the next try
+  // waits for a button that is gone (#Q5998).
+  await waitForHydration(page);
   await expect(async () => {
     if (!(await otp.isVisible())) {
-      await field.fill(email);
-      await expect(field).toHaveValue(email);
-      await page.getByRole("button", { name: /^continue$/i }).click();
+      await field.fill(email, { timeout: 2_000 });
+      await expect(field).toHaveValue(email, { timeout: 2_000 });
+      await page
+        .getByRole("button", { name: /^continue$/i })
+        .click({ timeout: 2_000 });
     }
     await expect(otp).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
