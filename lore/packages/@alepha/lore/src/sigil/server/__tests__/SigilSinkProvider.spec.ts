@@ -254,6 +254,58 @@ describe("SigilSinkProvider", () => {
     expect(sent.errors[0].route).toBe("GET /api/original");
   });
 
+  it("sends the newest stack of a violation folded in a batch, even an empty one, and a crash's first (#Q6064)", async () => {
+    const alepha = withSink();
+    const sink = alepha.inject(SigilSinkProvider);
+    const http = alepha.inject(HttpClient) as RecordingHttpClient;
+    await alepha.start();
+
+    const slow = (measured: number, stack: string) => ({
+      name: "RuntimeViolation: db.slow-query",
+      message: `${measured} ms over the limit of 500 ms`,
+      stack,
+      sourceUrl: "https://app/",
+      action: "db.slow-query /api/items select items",
+      violation: {
+        rule: "db.slow-query",
+        measured,
+        limit: 500,
+        unit: "ms",
+        coldStart: false,
+      },
+    });
+    const flushed = async (
+      ...errors: Array<ReturnType<typeof slow> | ReturnType<typeof anError>>
+    ) => {
+      for (const error of errors) await sink.ingest({ errors: [error] });
+      await sink.flush();
+      const sent = JSON.parse(ingests(http).at(-1)!.body);
+      expect(sent.errors).toHaveLength(1);
+      expect(sent.errors[0].count).toBe(errors.length);
+      return sent.errors[0];
+    };
+
+    const moved = await flushed(
+      slow(600, "at listOld (a.js:1:1)"),
+      slow(700, "at listNew (b.js:2:2)"),
+    );
+    expect(moved.message).toBe("700 ms over the limit of 500 ms");
+    expect(moved.stack).toBe("at listNew (b.js:2:2)");
+
+    const emptied = await flushed(
+      slow(600, "at listOld (a.js:1:1)"),
+      slow(800, ""),
+    );
+    expect(emptied.stack ?? "").toBe("");
+
+    const at = (line: number) => ({
+      ...anError("crash"),
+      stack: `Error\n    at checkout (checkout.ts:${line}:5)`,
+    });
+    const crash = await flushed(at(42), at(43));
+    expect(crash.stack).toContain("checkout.ts:42:5");
+  });
+
   it("keeps distinct throw sites apart", async () => {
     const alepha = withSink();
     const sink = alepha.inject(SigilSinkProvider);

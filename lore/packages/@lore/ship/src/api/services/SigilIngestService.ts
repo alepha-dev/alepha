@@ -595,12 +595,17 @@ export class SigilIngestService {
           // The newest measure of a violation likewise: the latest crossing
           // of its rule, and a report carrying none keeps the stored one.
           violation: sql`COALESCE(${this.projectErrors.excluded("violation")}, ${this.projectErrors.table.violation})`,
-          // Update `message` and `route` alongside `violation` so inbox rows do
-          // not stay stuck on the first cold-start measurement (#Q5492) or
-          // stale multi-flight `loop.blocked` suspects (#Q5542); non-violation
-          // crash groups keep their original message and route stable.
+          // Update `message`, `route` and `stack` alongside `violation` so inbox
+          // rows do not stay stuck on the first cold-start measurement (#Q5492),
+          // stale multi-flight `loop.blocked` suspects (#Q5542) or a caller
+          // that is gone (#Q6064): a violation is grouped by its action, never
+          // its stack, so two callers share one row. The newest stack is taken
+          // even when empty, or a new measure would sit beside an old stack.
+          // Non-violation crash groups, whose stack is their identity, keep
+          // their original message, route and stack.
           message: sql`CASE WHEN ${this.projectErrors.excluded("violation")} IS NOT NULL THEN ${this.projectErrors.excluded("message")} ELSE ${this.projectErrors.table.message} END`,
           route: sql`CASE WHEN ${this.projectErrors.excluded("violation")} IS NOT NULL THEN ${this.projectErrors.excluded("route")} ELSE ${this.projectErrors.table.route} END`,
+          stack: sql`CASE WHEN ${this.projectErrors.excluded("violation")} IS NOT NULL THEN ${this.projectErrors.excluded("stack")} ELSE ${this.projectErrors.table.stack} END`,
           // A resolved error reported again goes back to open (#Q5198): the
           // fix did not hold, and the inbox's open view is where that must
           // show. Only `resolved` moves: a forwarded error keeps its quest.
@@ -685,11 +690,14 @@ export class SigilIngestService {
    * which is precisely what a fingerprint is hashed from, so this is ordinary
    * input rather than a corner case.
    *
-   * The fold reproduces what the serial upsert loop did row by row: the first
-   * occurrence supplies the descriptive fields and later ones contribute only
-   * their count. That is the same precedence a conflicting `set` gives an
-   * already-stored row, so a batch behaves identically whether its fingerprint
-   * was seen a moment ago in this envelope or an hour ago in another.
+   * The fold reproduces what the serial upsert loop did row by row: the
+   * first occurrence supplies the descriptive fields and later ones
+   * contribute only their count, but for what the newest report owns (the
+   * request, the context, and a violation's measure, message, route and
+   * stack). That is the same precedence a conflicting `set` gives an
+   * already-stored row, so a batch behaves identically whether its
+   * fingerprint was seen a moment ago in this envelope or an hour ago in
+   * another.
    */
   protected async foldByFingerprint(
     errors: NonNullable<SigilForwarded["errors"]>,
@@ -725,6 +733,7 @@ export class SigilIngestService {
           already.violation = violation;
           already.message = error.message;
           already.route = error.route;
+          already.stack = error.stack;
         }
         continue;
       }

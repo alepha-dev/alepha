@@ -493,9 +493,10 @@ export class SigilSinkProvider {
   /**
    * Merges one error into the batch under its fingerprint.
    *
-   * The first occurrence keeps its sample; later ones only add to the count.
-   * Replacing the sample would make the stored stack drift toward the most
-   * recent occurrence, which is never the informative one.
+   * The first occurrence of a crash keeps its sample; later ones only add to
+   * the count. Replacing the sample would make the stored stack drift toward
+   * the most recent occurrence, which is never the informative one. A runtime
+   * violation takes the newest: its stack is not what groups it.
    */
   protected aggregate(
     batch: PendingBatch,
@@ -516,12 +517,15 @@ export class SigilSinkProvider {
       if (error.requestId) existing.requestId = error.requestId;
       // The newest context too (#Q4748): it names the run that failed last.
       if (error.context) existing.context = error.context;
-      // And the newest measure + message + route: the latest crossing of the
-      // rule (#Q5492, #Q5542 — keeps multi-flight loop.blocked suspects fresh).
+      // And the newest measure + message + route + stack: the latest crossing
+      // of the rule (#Q5492, #Q5542 — keeps multi-flight loop.blocked suspects
+      // fresh). The stack too, even an empty one (#Q6064): a violation is
+      // grouped by its action, so the stored one may be another caller's.
       if (error.violation) {
         existing.violation = error.violation;
         existing.message = error.message;
         existing.route = error.route;
+        existing.stack = error.stack;
       }
       return;
     }

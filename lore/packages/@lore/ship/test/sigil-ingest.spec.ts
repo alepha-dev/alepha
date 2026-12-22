@@ -1586,6 +1586,76 @@ describe("sigil ingest: runtime rule violations", () => {
     expect(crash.route).toBe("GET /api/first-route");
   });
 
+  it("stores the newest stack of a violation with its measure, on a resolved error too, while a crash keeps its first (#Q6064)", async () => {
+    const { probe, post } = await setup();
+    const from = (measured: number, stack: string) => ({
+      ...aViolation(measured),
+      stack,
+    });
+    const stored = async () => {
+      const rows = await probe.projectErrors.findMany({});
+      return {
+        slow: rows.find((row) => row.action?.startsWith("db.slow-query"))!,
+        crash: rows.find((row) => row.name === "TypeError")!,
+      };
+    };
+
+    // Across envelopes, on an error resolved in between.
+    await post({
+      errors: [from(420, "Error\n    at listWithStats (a.ts:1:1)")],
+    });
+    const first = (await stored()).slow;
+    await probe.projectErrors.updateById(first.id, {
+      status: "resolved",
+      resolvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await post({ errors: [from(650, "Error\n    at contentsOf (b.ts:2:2)")] });
+    let { slow } = await stored();
+    expect(slow.id).toBe(first.id);
+    expect(slow.status).toBe("open");
+    expect(slow.message).toBe("650 ms over the limit of 100 ms");
+    expect(slow.stack).toBe("Error\n    at contentsOf (b.ts:2:2)");
+
+    // Within one envelope.
+    await post({
+      errors: [
+        from(700, "Error\n    at mid (c.ts:3:3)"),
+        from(800, "Error\n    at latest (d.ts:4:4)"),
+      ],
+    });
+    ({ slow } = await stored());
+    expect(slow.count).toBe(4);
+    expect(slow.stack).toBe("Error\n    at latest (d.ts:4:4)");
+
+    // A report with no stack leaves none beside its measure.
+    await post({ errors: [from(900, "")] });
+    ({ slow } = await stored());
+    expect(slow.message).toBe("900 ms over the limit of 100 ms");
+    expect(slow.stack ?? "").toBe("");
+
+    // A crash is grouped by its throw site: two stacks that differ by a line
+    // number share one row, which keeps the first, reopened or not.
+    const crashAt = (line: number) =>
+      anError({
+        name: "TypeError",
+        message: "boom",
+        stack: `Error\n    at checkout (checkout.ts:${line}:5)`,
+        origin: "server",
+      });
+    await post({ errors: [crashAt(42), crashAt(43)] });
+    const crash = (await stored()).crash;
+    await probe.projectErrors.updateById(crash.id, {
+      status: "resolved",
+      resolvedAt: "2026-01-01T00:00:00.000Z",
+    });
+    await post({ errors: [crashAt(44)] });
+    const reopened = (await stored()).crash;
+    expect(reopened.id).toBe(crash.id);
+    expect(reopened.count).toBe(3);
+    expect(reopened.status).toBe("open");
+    expect(reopened.stack).toContain("checkout.ts:42:5");
+  });
+
   it("drops a violation a browser report claims", async () => {
     const { probe, post } = await setup();
     await post({
