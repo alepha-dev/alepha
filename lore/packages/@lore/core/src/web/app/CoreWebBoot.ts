@@ -104,6 +104,24 @@ export class CoreWebBoot {
     },
   });
 
+  /**
+   * Search engines index the home page alone (#Q6188). Every other page needs
+   * an account, so a crawler gets an empty shell under the site's title, for
+   * an unknown URL as for a quest linked from a public commit.
+   *
+   * Named by what may be indexed: a page added later, an error, and a page a
+   * module mounts are kept out without anyone remembering to.
+   */
+  protected readonly indexing = $head({
+    afterPages: ({ layers }) => {
+      const page = layers[layers.length - 1];
+      if (page?.name === "home" && !layers.some((layer) => layer.error)) {
+        return undefined;
+      }
+      return { meta: [{ name: "robots", content: "noindex" }] };
+    },
+  });
+
   protected readonly head = $head(() => {
     const head: Head = {
       title: "Alepha Lore",
@@ -159,10 +177,11 @@ export class CoreWebBoot {
 
   /**
    * A self-hosted Lore has its own `PUBLIC_URL`, or none, and answers for its
-   * own host. `/auth` is worth no crawler's time: every unknown URL leads to
-   * the login page.
+   * own host. Nothing is disallowed on purpose: a crawler that may not fetch a
+   * page never reads its `noindex` (`indexing` above), and can still list its
+   * URL.
    */
-  protected readonly robots = $robots({ disallow: ["/auth"] });
+  protected readonly robots = $robots();
 
   protected readonly manifest = $manifest({
     name: "Lore",

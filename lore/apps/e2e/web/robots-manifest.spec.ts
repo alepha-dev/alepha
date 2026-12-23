@@ -1,5 +1,7 @@
 import { expect, test } from "./_fixtures.ts";
 
+const NOINDEX = /<meta(?=[^>]*name="robots")(?=[^>]*content="noindex")[^>]*>/;
+
 /**
  * `robots.txt` and the manifest are code now, and a file in `public/` would
  * answer ahead of the route, so this drives the built server rather than the
@@ -8,8 +10,8 @@ import { expect, test } from "./_fixtures.ts";
  * The other host is `$robots.spec.ts`'s: this server has no `PUBLIC_URL`, as a
  * self-hosted image has none.
  */
-test.describe("robots.txt and the manifest", () => {
-  test("robots.txt keeps crawlers out of what is not content", async ({
+test.describe("robots.txt, noindex and the manifest", () => {
+  test("robots.txt lets a crawler read every page, so it sees the noindex", async ({
     request,
   }) => {
     const response = await request.get("/robots.txt");
@@ -17,10 +19,34 @@ test.describe("robots.txt and the manifest", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("text/plain");
     const body = await response.text();
-    expect(body).toContain("Disallow: /auth");
-    // The account is a dialog since #E140: no route left to disallow.
-    expect(body).not.toContain("Disallow: /account");
+    expect(body).toContain("Allow: /");
+    expect(body).not.toContain("Disallow");
   });
+
+  // The HTML the server sends, never the hydrated page: that is what a
+  // crawler reads first.
+  test("the home page may be indexed", async ({ request }) => {
+    const response = await request.get("/");
+
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toMatch(NOINDEX);
+  });
+
+  for (const path of [
+    "/auth/login",
+    "/auth/register",
+    "/terms",
+    "/acme",
+    "/acme/quests/12",
+    "/acme/request",
+    "/acme/no/such/page",
+  ]) {
+    test(`${path} is kept out of search engines`, async ({ request }) => {
+      const response = await request.get(path);
+
+      expect(await response.text()).toMatch(NOINDEX);
+    });
+  }
 
   test("the manifest answers as one, and every page links it", async ({
     request,
