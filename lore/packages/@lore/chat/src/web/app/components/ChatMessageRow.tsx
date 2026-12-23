@@ -15,6 +15,7 @@ import {
   LoreViewer,
   type ProjectUser,
   ProjectUserCard,
+  ReportButton,
 } from "@lore/core/web";
 import { ClientOnly } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -57,6 +58,10 @@ export interface ChatMessageRowProps {
   handles: Array<{ name: string }>;
   canEdit: boolean;
   canDelete: boolean;
+  /**
+   * Somebody else wrote it, or a bot: the reader may report it to the admins.
+   */
+  canReport?: boolean;
   /**
    * Resolves `true` when the edit was saved, and the editor closes.
    */
@@ -202,11 +207,20 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
     if (confirmed) await props.onDelete();
   };
 
+  // A bot's answer still being written changes under the report's copy.
+  const canReport =
+    props.canReport &&
+    message.agentRun?.status !== "running" &&
+    message.agentRun?.status !== "paused";
   const actions =
     !props.pending &&
     !message.deletedAt &&
     draft === undefined &&
-    (props.canEdit || props.canDelete || !!props.onReact || !!props.onReply);
+    (props.canEdit ||
+      props.canDelete ||
+      canReport ||
+      !!props.onReact ||
+      !!props.onReply);
 
   return (
     <li
@@ -580,6 +594,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
               <Pencil className="size-4" />
             </Button>
           )}
+          {canReport && <ReportButton kind="chat-message" id={message.id} />}
           {props.canDelete && (
             <Button
               variant="minimal"

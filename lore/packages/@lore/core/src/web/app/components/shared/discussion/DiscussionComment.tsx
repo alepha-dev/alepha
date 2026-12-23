@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { SignedBot } from "../../../../../api/schemas/signedBotSchema.ts";
 import BotAvatar from "../BotAvatar.tsx";
 import { ProjectAuthor } from "../ProjectAuthor.tsx";
+import ReportButton from "../report/ReportButton.tsx";
 import type { ProjectUser } from "../useProjectUsers.ts";
 
 export interface DiscussionCommentProps {
@@ -35,6 +36,11 @@ export interface DiscussionCommentProps {
    * Controls at the end of the header line, after the time: a delete.
    */
   actions?: ReactNode;
+  /**
+   * The comment's id, when the reader may report it: somebody else's words,
+   * or a bot's.
+   */
+  reportId?: number;
   /**
    * The body, inside the bordered box. Absent for a comment that is only
    * attachments, which then shows no empty box.
@@ -133,6 +139,14 @@ const DiscussionComment = (props: DiscussionCommentProps) => {
           )}
           <TimeAgo value={props.at} />
         </span>
+        {props.reportId !== undefined && (
+          <ReportButton
+            kind="comment"
+            id={String(props.reportId)}
+            size="icon-xs"
+            className="text-muted-foreground hover:text-foreground shrink-0"
+          />
+        )}
         {props.actions}
       </div>
       <div className="col-span-2 flex min-w-0 flex-col gap-2 empty:hidden md:col-span-1 md:col-start-2">

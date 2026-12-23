@@ -210,6 +210,12 @@ empty chat offers a few questions that fit the page.
 The assistant is offered on project pages when a chat-ready Agent host
 resolves for the project, whether or not **Chat** is enabled. Home and your account have none.
 
+### Reporting an answer
+
+The flag under an answer reports it to the people who run this Lore, with a
+reason: they receive a copy of that answer, not the conversation. See
+[Reporting a message](/lore/docs/project-chat#reporting-a-message).
+
 ## In a chat room
 
 In any room of [Chat](/lore/docs/project-chat), write `@lore` (or `@<name>`

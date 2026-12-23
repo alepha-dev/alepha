@@ -30,6 +30,7 @@ import { ChatMessageService } from "./services/ChatMessageService.ts";
 import { ChatPendingCallService } from "./services/ChatPendingCallService.ts";
 import { ChatPersonalRoomService } from "./services/ChatPersonalRoomService.ts";
 import { ChatPromptBridge } from "./services/ChatPromptBridge.ts";
+import { ChatReports } from "./services/ChatReports.ts";
 import { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
@@ -64,6 +65,8 @@ export const LoreChatApi = $module({
     ChatLifecycle,
     ChatBuckets,
     ChatFileAccess,
+    // Its messages, as something to report (#Q6165): registers itself.
+    ChatReports,
     ChatRoomController,
     ChatAudience,
     ChatLive,

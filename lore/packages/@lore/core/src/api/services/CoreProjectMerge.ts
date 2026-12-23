@@ -6,6 +6,7 @@ import {
 import { $repository, type SQLLike } from "alepha/orm";
 
 import { comments } from "../entities/comments.ts";
+import { contentReports } from "../entities/contentReports.ts";
 import { eventSubscriptions } from "../entities/eventSubscriptions.ts";
 import { notificationChannels } from "../entities/notificationChannels.ts";
 import { projectCapabilities } from "../entities/projectCapabilities.ts";
@@ -81,6 +82,8 @@ export class CoreProjectMerge {
     },
     // Every thread of the project, in one statement (#E185).
     { kind: "comment", entity: comments },
+    // With the messages and comments they are about (#Q6165).
+    { kind: "content report", entity: contentReports },
   ];
 
   constructor() {

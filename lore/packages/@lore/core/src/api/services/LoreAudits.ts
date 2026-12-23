@@ -13,7 +13,8 @@ import { auditActor, auditResource, auditScope } from "../auditHelpers.ts";
  * `AuditService.getDistinctActions({ scope: "project" })`.
  *
  * Core keeps `project`, `member`, `machine`, `account`, `host` (legacy 730d
- * retention), and `github` (shared between `@lore/core` and `@lore/ship`).
+ * retention), `github` (shared between `@lore/core` and `@lore/ship`) and
+ * `report` (what an admin did about reported content).
  *
  * ## Retention
  *
@@ -145,6 +146,17 @@ export class LoreAudits {
       "rerun",
       "cancel",
     ],
+    retentionDays: 730,
+  });
+
+  /**
+   * What an admin did about reported content (#Q6165). An app-layer event,
+   * out of the project's own activity: moderation is the instance's.
+   */
+  readonly report = $audit({
+    type: "report",
+    description: "Reported content removed or dismissed",
+    actions: ["remove", "dismiss"],
     retentionDays: 730,
   });
 

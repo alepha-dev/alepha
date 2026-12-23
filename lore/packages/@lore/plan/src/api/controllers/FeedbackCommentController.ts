@@ -6,7 +6,7 @@ import {
   auditScope,
 } from "@lore/core/api";
 import {
-  commentSourceSchema,
+  claimedCommentSourceSchema,
   comments,
   displayName,
   formatReference,
@@ -274,7 +274,7 @@ export class FeedbackCommentController {
          * web client never sends it, so an absent `source` means a human
          * typed it.
          */
-        source: commentSourceSchema.optional(),
+        source: claimedCommentSourceSchema.optional(),
       }),
       response: feedbackCommentResourceSchema,
     },

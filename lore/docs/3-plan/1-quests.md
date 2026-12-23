@@ -108,7 +108,9 @@ what it unlocks.
 
 The Discussion mixes the quest's comments with its history (taken, put on hold,
 completed, ...). Mention a member with `@` and the comment lands in their inbox.
-A comment written by an AI agent carries an **agent** mark.
+A comment written by an AI agent carries an **agent** mark. The flag on someone
+else's comment [reports it](/lore/docs/project-chat#reporting-a-message) to the
+people who run this Lore.
 
 A quest tagged `needs-answer` waits on you: an agent stopped on a question and
 left it in the Discussion. When you send a comment there, Lore asks whether to

@@ -229,6 +229,12 @@ const FeedbackThread = (props: FeedbackThreadProps) => {
               bot={comment.bot}
               at={comment.createdAt}
               edited={!!comment.editedAt}
+              reportId={
+                props.currentUserId &&
+                (comment.authorId !== props.currentUserId || !!comment.source)
+                  ? comment.id
+                  : undefined
+              }
               actions={
                 (props.isOwner || comment.authorId === props.currentUserId) && (
                   <button

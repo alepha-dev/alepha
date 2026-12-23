@@ -3,6 +3,7 @@ import {
   MentionNotifier,
   type MentionSubject,
   ProjectMembershipService,
+  ProjectSecurityService,
 } from "@lore/core/api";
 import { type Comment, displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -30,6 +31,7 @@ export class RequirementsCommentService {
   protected readonly comments = $inject(CommentService);
   protected readonly mentions = $inject(MentionNotifier);
   protected readonly membership = $inject(ProjectMembershipService);
+  protected readonly security = $inject(ProjectSecurityService);
   protected readonly personas = $repository(personas);
   protected readonly useCases = $repository(useCases);
 
@@ -46,6 +48,8 @@ export class RequirementsCommentService {
         if (!row) throw new NotFoundError("Persona not found");
         return row;
       },
+      readable: (projectId, _id, reader) =>
+        this.security.holds(projectId, reader.id, "persona:read"),
     });
     this.comments.registerSubject({
       type: "usecase" satisfies CommentSubjectKind,
@@ -56,6 +60,8 @@ export class RequirementsCommentService {
         if (!row) throw new NotFoundError("Use case not found");
         return row;
       },
+      readable: (projectId, _id, reader) =>
+        this.security.holds(projectId, reader.id, "usecase:read"),
     });
   }
 

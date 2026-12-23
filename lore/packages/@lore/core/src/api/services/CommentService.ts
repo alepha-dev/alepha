@@ -11,6 +11,7 @@ import type { CommentSource } from "../schemas/commentSourceSchema.ts";
 import type { SignedBot } from "../schemas/signedBotSchema.ts";
 import type { StoredCommentSource } from "../schemas/storedCommentSourceSchema.ts";
 import { BotSignatures } from "./BotSignatures.ts";
+import { ContentFilter } from "./ContentFilter.ts";
 
 /**
  * The threads of core's `comments` table (#E185): one service for every
@@ -28,11 +29,14 @@ import { BotSignatures } from "./BotSignatures.ts";
  * - **A bot's comment is signed here** (#E251), for every subject at once,
  *   from the request's key and never from the caller's `source`. A row is
  *   answered through {@link withBots}, never with its `source` as stored.
+ * - **A blocked word is refused here** (#Q6165), in every thread: not in
+ *   what Lore writes itself.
  */
 export class CommentService {
   protected readonly comments = $repository(comments);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly signatures = $inject(BotSignatures);
+  protected readonly filter = $inject(ContentFilter);
   protected readonly subjects = new Map<string, CommentSubject>();
 
   public registerSubject(subject: CommentSubject): void {
@@ -57,6 +61,40 @@ export class CommentService {
     subjectId: number,
   ): Promise<unknown> {
     return await this.subject(type).load(projectId, subjectId);
+  }
+
+  /**
+   * One comment by its id alone, whatever its subject. The caller decides who
+   * may read it, with {@link readable}.
+   */
+  public async byId(id: number): Promise<Comment | undefined> {
+    return await this.comments.findOne({ where: { id: { eq: id } } });
+  }
+
+  /**
+   * Whether `reader` may read this comment's thread, as the package that owns
+   * the subject says. Nobody may while it says nothing.
+   */
+  public async readable(
+    comment: Pick<Comment, "projectId" | "subjectType" | "subjectId">,
+    reader: UserAccountToken,
+  ): Promise<boolean> {
+    const subject = this.subjects.get(comment.subjectType);
+    return (
+      (await subject?.readable?.(
+        comment.projectId,
+        comment.subjectId,
+        reader,
+      )) ?? false
+    );
+  }
+
+  /**
+   * Refuse a body holding a word the instance blocks. {@link add} and
+   * {@link edit} do it: call it first where a write comes before the comment.
+   */
+  public async assertAllowed(body: string): Promise<void> {
+    await this.filter.assertAllowed(body);
   }
 
   /**
@@ -115,6 +153,9 @@ export class CommentService {
     unsigned?: boolean;
   }): Promise<Comment> {
     await this.load(options.type, options.projectId, options.subjectId);
+    if (!options.unsigned && options.source?.kind !== "system") {
+      await this.assertAllowed(options.body);
+    }
     const source = this.sourceOf(
       options.source,
       options.unsigned ? undefined : await this.signatures.current(),
@@ -179,6 +220,7 @@ export class CommentService {
     id: number,
     changes: { body: string; attachments?: string[] },
   ): Promise<Comment> {
+    await this.assertAllowed(changes.body);
     const { source } = await this.comments.getById(id);
     const dropped =
       source?.bot &&
@@ -287,4 +329,14 @@ export interface CommentSubject {
    * cross-project guard: never answer a row of another project.
    */
   load(projectId: number, subjectId: number): Promise<unknown>;
+  /**
+   * Whether this person reads the thread: what the package's own routes
+   * check before they answer it. Without it, no comment of the subject can
+   * be reported.
+   */
+  readable?(
+    projectId: number,
+    subjectId: number,
+    reader: UserAccountToken,
+  ): Promise<boolean>;
 }

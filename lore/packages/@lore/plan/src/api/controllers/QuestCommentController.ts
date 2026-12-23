@@ -8,7 +8,7 @@ import {
 import {
   type Comment,
   comments,
-  commentSourceSchema,
+  claimedCommentSourceSchema,
   formatReference,
   type Project,
 } from "@lore/core/schemas";
@@ -220,7 +220,7 @@ export class QuestCommentController {
          * human typed. See `commentSourceSchema` for why this is not
          * derived from the credential the caller authenticated with.
          */
-        source: commentSourceSchema.optional(),
+        source: claimedCommentSourceSchema.optional(),
         /**
          * The comment answers the question the quest waits on: the
          * `needs-answer` tag goes with it, in the same call (#Q4348). The

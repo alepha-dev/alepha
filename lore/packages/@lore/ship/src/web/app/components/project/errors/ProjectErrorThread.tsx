@@ -266,6 +266,7 @@ const ProjectErrorThread = (props: ProjectErrorThreadProps) => {
               projectSlug={props.projectSlug}
               errorId={errorId}
               members={members}
+              me={viewerId}
               busy={busy}
               deleting={remove.loading && deletingId === entry.entry.id}
               forwarding={!!props.forwarding && forwardingId === entry.entry.id}

@@ -64,6 +64,9 @@ export const deriveView = (
 
   for (let index = 0; index < messages.length; index += 1) {
     const msg = messages[index];
+    // Removed by the admins (#Q6165): the live frame drops it from an open
+    // tab, and so does a reload.
+    if (msg.deletedAt) continue;
     if (msg.authorId || (!msg.agent && !msg.agentRun)) {
       items.push({
         id: msg.id,

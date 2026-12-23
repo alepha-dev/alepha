@@ -999,6 +999,12 @@ export default {
   "parameters.lore.artifact": "Artifacts",
   "parameters.lore.campaign": "Projects",
   "parameters.lore.deploy": "Deployments",
+  "parameters.lore.moderation": "Moderation",
+  "parameters.lore.moderation.desc":
+    "What messages and comments may not say on this instance.",
+  "parameters.lore.moderation.blockedWords": "Blocked words",
+  "parameters.lore.moderation.blockedWords.desc":
+    "A message or a comment holding one of these words or phrases is refused. Whole words, whatever their case and accents.",
   "parameters.lore.legal": "Legal pages",
   "parameters.lore.legal.desc":
     "This instance's legal notice, privacy policy and terms of use, in Markdown. A page left empty is not published, and no link points to it.",

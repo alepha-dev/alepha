@@ -368,6 +368,10 @@ export {
 export { default as CollapsibleBlock } from "./app/components/shared/CollapsibleBlock.tsx";
 export { default as CommitLink } from "./app/components/shared/CommitLink.tsx";
 export { default as StackTraceViewer } from "./app/components/shared/StackTraceViewer.tsx";
+export {
+  default as ReportButton,
+  type ReportButtonProps,
+} from "./app/components/shared/report/ReportButton.tsx";
 // The comment card and the composer every thread draws (#E185): a quest's,
 // a feedback item's, an error's.
 export {

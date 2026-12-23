@@ -1,4 +1,4 @@
-import { CommentService } from "@lore/core/api";
+import { CommentService, ProjectSecurityService } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
@@ -28,6 +28,7 @@ export class PlanCommentSubjects {
   public static readonly FEEDBACK = "feedback";
 
   protected readonly comments = $inject(CommentService);
+  protected readonly security = $inject(ProjectSecurityService);
   protected readonly quests = $repository(quests);
   protected readonly feedback = $repository(feedback);
 
@@ -43,6 +44,8 @@ export class PlanCommentSubjects {
         }
         return quest;
       },
+      readable: (projectId, _questId, reader) =>
+        this.security.holds(projectId, reader.id, "quest:read"),
     });
     // ⚠️ Not the membership gate: a feedback thread is open to the item's
     // reporter, who is often no member, and `FeedbackCommentController`
@@ -58,6 +61,18 @@ export class PlanCommentSubjects {
           throw new NotFoundError("Feedback not found");
         }
         return item;
+      },
+      // As `FeedbackCommentController` answers it: its reporter reads it, a
+      // member or not.
+      readable: async (projectId, feedbackId, reader) => {
+        const item = await this.feedback.findOne({
+          where: { id: { eq: feedbackId }, projectId: { eq: projectId } },
+        });
+        return (
+          !!item &&
+          (item.reporterUserId === reader.id ||
+            (await this.security.holds(projectId, reader.id, "feedback:read")))
+        );
       },
     });
   }

@@ -1,6 +1,6 @@
 import { DialogProvider } from "@alepha/ui";
 import { ElementReferenceRegistry, I18n } from "@lore/core/web";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -64,6 +64,7 @@ describe("ChatMessageRow, an agent's answer", () => {
     author: string,
     extraProps: {
       continued?: boolean;
+      canReport?: boolean;
       agent?: { mentioner: string };
       user?: {
         id: string;
@@ -103,6 +104,7 @@ describe("ChatMessageRow, an agent's answer", () => {
             handles={[{ name: "jarvis" }]}
             canEdit={false}
             canDelete={false}
+            canReport={extraProps.canReport}
             onEdit={async () => true}
             onDelete={async () => {}}
             nameOf={() => ""}
@@ -118,6 +120,29 @@ describe("ChatMessageRow, an agent's answer", () => {
       </AlephaContext.Provider>,
     );
   };
+
+  it("offers to report a finished answer, not one being written", async ({
+    expect,
+  }) => {
+    await mount(answer(), "Jarvis", { canReport: true });
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+    expect((await screen.findByTestId("report-dialog")).textContent).toContain(
+      "Report this message",
+    );
+    // A reason first.
+    expect(
+      (screen.getByTestId("report-submit") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    cleanup();
+    await alepha?.stop();
+
+    await mount(
+      answer({ agentRun: { status: "running", mentionerId: AGENT } }),
+      "Jarvis",
+      { canReport: true },
+    );
+    expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+  });
 
   it("shows the agent's name, its sprite and the robot mark", async ({
     expect,

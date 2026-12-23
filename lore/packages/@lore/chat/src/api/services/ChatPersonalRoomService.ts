@@ -991,6 +991,9 @@ export class ChatPersonalRoomService {
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
     }
+    if (!input.wake) {
+      await this.messageService.assertAllowed(body);
+    }
     if (input.sourceOverride === "read") {
       throw new BadRequestError(
         "Source override can only narrow read to none; it cannot widen source mode.",
@@ -1286,6 +1289,9 @@ export class ChatPersonalRoomService {
     const attachments = input.attachments ?? [];
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
+    }
+    if (!input.wake) {
+      await this.messageService.assertAllowed(body);
     }
     if (!room.hostJobId) {
       throw new BadRequestError("This Job session has no linked host job");

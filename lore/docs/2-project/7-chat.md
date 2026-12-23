@@ -44,7 +44,7 @@ one-to-one talk with any other member of the project:
   second one.
 - A direct message is a private room of two members, ordered newest-message-first
   in the **Direct messages** group. Nobody else in the project can see it, not
-  even admins.
+  even admins, unless one of you [reports a message](#reporting-a-message).
 - Because a direct conversation is fixed to its two members, it cannot be
   renamed, archived, left, or invited to.
 - Every message sent to you in a direct conversation notifies like a mention
@@ -110,10 +110,32 @@ the room as they are sent.
   says so. A deleted one disappears, except when a bot answered it: a line
   then says it was deleted. A rank with chat management deletes anyone's.
 
+- **Report** somebody else's message with the flag beside it (see
+  [Reporting a message](#reporting-a-message)).
+
 On a touch screen, tap a message to show these buttons, and tap elsewhere to
 hide them.
 
 While someone else types in the room you see it under the conversation.
+
+## Reporting a message
+
+The flag beside a message reports it to the people who run this Lore: in a
+room, in a direct message, and on a bot's answer, in a room or in its own
+conversation. Pick a reason, add details if you want, and send.
+
+- The admins of the instance receive a **copy** of the message and its files,
+  with who wrote it and who reported it. They see that copy only: reporting a
+  direct message or a private room does not let them in.
+- They remove the message, for everyone, or leave it.
+- The person who wrote it is not told.
+
+Comments are reported the same way, with the flag on the comment: on a quest,
+an error or a feedback item.
+
+The people who run this Lore can also block words: a message or a comment
+holding one is refused, and the refusal names the word so you can change it.
+See [Moderation](/lore/docs/start-self-hosting#moderation).
 
 ## Asking Lore
 

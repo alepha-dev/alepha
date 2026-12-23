@@ -6,7 +6,7 @@ import {
 } from "@lore/core/api";
 import {
   type Comment,
-  commentSourceSchema,
+  claimedCommentSourceSchema,
   type Project,
 } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
@@ -136,7 +136,7 @@ export class ProjectErrorThreadController {
          * Set by `error_comment_add` and by `lore error comment --as`, and
          * by nothing else: a comment with no `source` is one a person typed.
          */
-        source: commentSourceSchema.optional(),
+        source: claimedCommentSourceSchema.optional(),
       }),
       response: projectErrorThreadEntrySchema,
     },

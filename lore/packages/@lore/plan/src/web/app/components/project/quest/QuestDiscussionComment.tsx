@@ -16,6 +16,10 @@ import type { QuestDiscussionEntry } from "./questDiscussionEntries.ts";
 export interface QuestDiscussionCommentProps {
   entry: Extract<QuestDiscussionEntry, { kind: "comment" }>;
   users: ProjectUser[];
+  /**
+   * The reader, who reports every comment but their own.
+   */
+  me?: string;
 }
 
 /**
@@ -51,6 +55,12 @@ const QuestDiscussionComment = (props: QuestDiscussionCommentProps) => {
       }
       bot={entry.comment.bot}
       at={entry.at}
+      reportId={
+        entry.comment.source?.kind !== "system" &&
+        (entry.by !== props.me || !!entry.comment.source)
+          ? entry.comment.id
+          : undefined
+      }
       edited={!!entry.comment.editedAt}
       footer={
         <DiscussionAttachments items={entry.comment.attachmentUrls ?? []} />

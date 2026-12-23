@@ -23,6 +23,7 @@ import { AdminAccountController } from "./controllers/AdminAccountController.ts"
 import { AdminGitHubController } from "./controllers/AdminGitHubController.ts";
 import { AdminMcpController } from "./controllers/AdminMcpController.ts";
 import { AdminProjectController } from "./controllers/AdminProjectController.ts";
+import { AdminReportController } from "./controllers/AdminReportController.ts";
 import { AgentHostController } from "./controllers/AgentHostController.ts";
 import { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
 import { DashboardController } from "./controllers/DashboardController.ts";
@@ -54,6 +55,7 @@ import { ProjectStatusBarController } from "./controllers/ProjectStatusBarContro
 import { ProjectThresholdController } from "./controllers/ProjectThresholdController.ts";
 import { QualityController } from "./controllers/QualityController.ts";
 import { QualityReportsController } from "./controllers/QualityReportsController.ts";
+import { ReportController } from "./controllers/ReportController.ts";
 import { ReportsOverviewController } from "./controllers/ReportsOverviewController.ts";
 import { ResourceFilingController } from "./controllers/ResourceFilingController.ts";
 import { SearchController } from "./controllers/SearchController.ts";
@@ -82,6 +84,7 @@ import { LoreInboxNotifications } from "./notifications/LoreInboxNotifications.t
 import { NotificationHtmlEscaper } from "./notifications/NotificationHtmlEscaper.ts";
 import { ProjectEventNotifications } from "./notifications/ProjectEventNotifications.ts";
 import { PushUnreadCount } from "./notifications/PushUnreadCount.ts";
+import { ReportNotifications } from "./notifications/ReportNotifications.ts";
 import { AppSecurityProvider } from "./providers/AppSecurityProvider.ts";
 import { LoreEmailShellProvider } from "./providers/LoreEmailShellProvider.ts";
 import { LoreFileAccessProvider } from "./providers/LoreFileAccessProvider.ts";
@@ -127,8 +130,10 @@ import { CodeAccountUsage } from "./services/CodeAccountUsage.ts";
 import { CodeContextRegistry } from "./services/CodeContextRegistry.ts";
 import { CodeForgeRegistry } from "./services/CodeForgeRegistry.ts";
 import { CodeRepositoryService } from "./services/CodeRepositoryService.ts";
+import { CommentReports } from "./services/CommentReports.ts";
 import { CommentService } from "./services/CommentService.ts";
 import { CommitReferenceRegistry } from "./services/CommitReferenceRegistry.ts";
+import { ContentFilter } from "./services/ContentFilter.ts";
 import { CopilotQuotaProbe } from "./services/CopilotQuotaProbe.ts";
 import { CoreBuckets } from "./services/CoreBuckets.ts";
 import { CoreDashboard } from "./services/CoreDashboard.ts";
@@ -236,10 +241,12 @@ import { QualityService } from "./services/QualityService.ts";
 import { QualityTrendMetric } from "./services/QualityTrendMetric.ts";
 import { QuestStatusPort } from "./services/QuestStatusPort.ts";
 import { QuestTagRegistry } from "./services/QuestTagRegistry.ts";
+import { ReportService } from "./services/ReportService.ts";
 import { ReportsOverviewRegistry } from "./services/ReportsOverviewRegistry.ts";
 import { ReportsPages } from "./services/ReportsPages.ts";
 import { ReportsPeriods } from "./services/ReportsPeriods.ts";
 import { ReportStatistics } from "./services/ReportStatistics.ts";
+import { ReportSubjects } from "./services/ReportSubjects.ts";
 import { ResourceLinkService } from "./services/ResourceLinkService.ts";
 import { RetiredHostTable } from "./services/RetiredHostTable.ts";
 import { RunKeyService } from "./services/RunKeyService.ts";
@@ -361,6 +368,15 @@ export const LoreCoreApi = $module({
     // The shared `comments` table (#E185): listed so the table is there
     // whichever package registers the first subject.
     CommentService,
+    // Reports of messages and comments, and the blocked words (#Q6165).
+    // `CommentReports` registers itself; Chat registers its messages.
+    ContentFilter,
+    ReportSubjects,
+    CommentReports,
+    ReportNotifications,
+    ReportService,
+    ReportController,
+    AdminReportController,
     // `@name` in a comment of any thread (#E185).
     MentionNotifier,
     // Registers the personal `mention` event and writes a joining member's
@@ -1258,6 +1274,15 @@ export { projectEvents, type ProjectEvent } from "./entities/projectEvents.ts";
 // ---- hosts (#E166) ----
 export { AccountController } from "./controllers/AccountController.ts";
 export { AdminAccountController } from "./controllers/AdminAccountController.ts";
+export { AdminReportController } from "./controllers/AdminReportController.ts";
+export { ReportController } from "./controllers/ReportController.ts";
+export { ContentFilter } from "./services/ContentFilter.ts";
+export { ReportService } from "./services/ReportService.ts";
+export {
+  type ReportedContent,
+  type ReportSubject,
+  ReportSubjects,
+} from "./services/ReportSubjects.ts";
 export { AccountQuotaService } from "./services/AccountQuotaService.ts";
 export { AccountCreditService } from "./services/AccountCreditService.ts";
 export { AccountCreditEvents } from "./services/AccountCreditEvents.ts";

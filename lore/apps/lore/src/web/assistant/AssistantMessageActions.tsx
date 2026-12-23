@@ -5,6 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
+import { ReportButton } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { useState } from "react";
@@ -20,6 +21,11 @@ export interface AssistantMessageActionsProps {
    */
   jobUrl?: string;
   /**
+   * The answer's message id, to report it to the admins. Absent while there is
+   * no message to name.
+   */
+  reportId?: string;
+  /**
    * When the answer was written, shown after the actions as its age
    * ("1 minute ago"), the exact date on hover (#Q5756).
    */
@@ -28,8 +34,8 @@ export interface AssistantMessageActionsProps {
 
 /**
  * Per-answer actions rendered under finished assistant replies in the
- * expanded harness (#Q5420): `Copy` (raw markdown) and `View job`
- * (`machine:read` only), then the answer's age. No `Fork` action (review
+ * expanded harness (#Q5420): `Copy` (raw markdown), `View job`
+ * (`machine:read` only) and `Report` (#Q6165), then the answer's age. No `Fork` action (review
  * decision #4).
  *
  * Icons with a tooltip and an accessible name each, no text label
@@ -96,6 +102,14 @@ const AssistantMessageActions = (props: AssistantMessageActionsProps) => {
           </TooltipTrigger>
           <TooltipContent>{viewJobLabel}</TooltipContent>
         </Tooltip>
+      )}
+      {props.reportId && (
+        <ReportButton
+          kind="chat-message"
+          id={props.reportId}
+          size="icon-xs"
+          className="text-muted-foreground hover:text-foreground"
+        />
       )}
       {props.createdAt && (
         <span

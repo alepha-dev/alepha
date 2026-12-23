@@ -154,6 +154,8 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // Why a message or a comment is reported (#Q6165), by value.
+        "report.reason.",
         // The pipeline editor's labels and hints, by field (#Q6129).
         "code.ci.editor.field.",
         // Code's branch groups and jobs, a commit's Verify, a quest's

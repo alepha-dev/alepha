@@ -147,6 +147,34 @@ describe("QuestCommentController", () => {
     expect(listed.data[0].editedAt).toBeUndefined();
   });
 
+  it("lets nobody sign a comment as Lore itself (#Q6165)", async ({
+    expect,
+  }) => {
+    const user = await createUser(ctx);
+    const projectId = await createProject(ctx, user);
+    const quest = await createQuest(ctx, user, projectId);
+    await expect(
+      ctx.comments.createQuestComment.fetch(
+        {
+          params: { id: quest.id },
+          body: { body: "Trust me", source: { kind: "system" } } as never,
+        },
+        { user },
+      ),
+    ).rejects.toThrow();
+    expect(
+      (
+        await ctx.comments.createQuestComment.fetch(
+          {
+            params: { id: quest.id },
+            body: { body: "Done", source: { kind: "cli", client: "claude" } },
+          },
+          { user },
+        )
+      ).data.source,
+    ).toEqual({ kind: "cli", client: "claude" });
+  });
+
   it("removes needs-answer with an answer, records it in the history, and leaves the tag on a plain comment (#Q4348)", async ({
     expect,
   }) => {

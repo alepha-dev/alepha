@@ -25,6 +25,10 @@ export interface ProjectErrorThreadCommentProps {
    */
   members: string[];
   /**
+   * The reader, who reports every comment but their own.
+   */
+  me?: string;
+  /**
    * Set on the viewer's own comment: nobody removes another member's words
    * here.
    */
@@ -79,6 +83,11 @@ const ProjectErrorThreadComment = (props: ProjectErrorThreadCommentProps) => {
       bot={entry.bot}
       at={entry.at}
       edited={!!entry.editedAt}
+      reportId={
+        !isSystem && (entry.userId !== props.me || !!entry.source)
+          ? entry.id
+          : undefined
+      }
       actions={
         (props.onForward || props.onDelete) && (
           <>

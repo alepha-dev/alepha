@@ -288,6 +288,31 @@ export {
 } from "../api/schemas/githubAppRotateBodySchema.ts";
 export { comments, type Comment } from "../api/entities/comments.ts";
 export {
+  type ContentReport,
+  contentReports,
+} from "../api/entities/contentReports.ts";
+export {
+  type AdminReportResource,
+  adminReportResourceSchema,
+} from "../api/schemas/adminReportResourceSchema.ts";
+export {
+  type ContentReportBody,
+  contentReportBodySchema,
+} from "../api/schemas/contentReportBodySchema.ts";
+export {
+  type ContentReportKind,
+  contentReportKindSchema,
+} from "../api/schemas/contentReportKindSchema.ts";
+export {
+  type ContentReportReason,
+  contentReportReasonSchema,
+} from "../api/schemas/contentReportReasonSchema.ts";
+export {
+  type ContentReportStatus,
+  contentReportStatusSchema,
+} from "../api/schemas/contentReportStatusSchema.ts";
+export { claimedCommentSourceSchema } from "../api/schemas/claimedCommentSourceSchema.ts";
+export {
   type CommentSource,
   commentSourceSchema,
 } from "../api/schemas/commentSourceSchema.ts";

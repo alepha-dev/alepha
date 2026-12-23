@@ -1,5 +1,6 @@
 import {
   AgentJobs,
+  ContentFilter,
   JobKeyService,
   LorePermissions,
   ProjectRoster,
@@ -98,6 +99,7 @@ export class ChatMessageService {
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly jobKeys = $inject(JobKeyService);
+  protected readonly filter = $inject(ContentFilter);
 
   /**
    * A person's sends, counted per member: 30 a minute. A conversation never
@@ -143,6 +145,7 @@ export class ChatMessageService {
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
     }
+    await this.assertAllowed(body);
     const [replay] = await Promise.all([
       idempotencyKey
         ? this.sentWith(room.id, userId, idempotencyKey)
@@ -404,6 +407,13 @@ export class ChatMessageService {
   }
 
   /**
+   * Refuse a member's text holding a word the instance blocks (#Q6165).
+   */
+  public async assertAllowed(body: string): Promise<void> {
+    await this.filter.assertAllowed(body);
+  }
+
+  /**
    * Who a reply pings (#Q5991): the member who wrote the original, as an
    * `@mention` of them would, or its bot, matched by its row and not by its
    * name. Nobody for a reply to oneself, to a removed member or to somebody
@@ -612,6 +622,7 @@ export class ChatMessageService {
     if (message.deletedAt) {
       throw new ConflictError("A deleted message cannot be edited");
     }
+    await this.assertAllowed(body);
 
     const before = new Set(
       (
@@ -684,6 +695,14 @@ export class ChatMessageService {
         "Only its author, or a rank with chat:manage, deletes a message",
       );
     }
+    await this.erase(room, message);
+  }
+
+  /**
+   * Empty a message for good, whoever wrote it, and say so in its room. The
+   * caller checked who asks.
+   */
+  public async erase(room: ChatRoom, message: ChatMessage): Promise<void> {
     if (message.deletedAt) {
       return;
     }
@@ -691,6 +710,21 @@ export class ChatMessageService {
       body: "",
       references: [],
       attachments: [],
+      // A bot's answer says as much in its cards and its steps. A turn still
+      // going keeps its own state, which its end needs.
+      ...(message.cards?.length ? { cards: [] } : {}),
+      ...(message.agentRun?.status === "done" ||
+      message.agentRun?.status === "failed"
+        ? {
+            agentRun: {
+              ...message.agentRun,
+              input: undefined,
+              pending: undefined,
+              asked: undefined,
+              tools: undefined,
+            },
+          }
+        : {}),
       deletedAt: this.dateTime.nowISOString(),
     });
     await this.mentions.deleteMany({ messageId: { eq: message.id } });
@@ -703,7 +737,7 @@ export class ChatMessageService {
     }
     await this.live.send(await this.audience.of(room), {
       type: "message.deleted",
-      projectId,
+      projectId: room.projectId,
       roomId: room.id,
       messageId: message.id,
     });

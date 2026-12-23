@@ -824,6 +824,11 @@ export class QuestLifecycleService {
     this.questMapper.assertTransition(quest, "request review for", [
       "in_progress",
     ]);
+    // Before the quest moves: a refused message must not leave it in review.
+    const note = body?.message?.trim();
+    if (note) {
+      await this.comments.assertAllowed(note);
+    }
     const now = this.dt.nowISOString();
     quest.reviewAt = now;
     quest.agentJobId = undefined;
@@ -838,7 +843,6 @@ export class QuestLifecycleService {
       }),
     );
     await this.quests.save(quest);
-    const note = body?.message?.trim();
     if (note) {
       await this.comments.add({
         type: PlanCommentSubjects.QUEST,
@@ -933,6 +937,7 @@ export class QuestLifecycleService {
     if (!reason) {
       throw new BadRequestError("A reason is required to request changes.");
     }
+    await this.comments.assertAllowed(reason);
     const now = this.dt.nowISOString();
     quest.reviewAt = undefined;
     quest.history.push(

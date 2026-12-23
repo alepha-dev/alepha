@@ -1021,6 +1021,12 @@ export default {
   "parameters.lore.artifact": "Artefacts",
   "parameters.lore.campaign": "Projets",
   "parameters.lore.deploy": "Déploiements",
+  "parameters.lore.moderation": "Modération",
+  "parameters.lore.moderation.desc":
+    "Ce que les messages et les commentaires ne peuvent pas dire sur cette instance.",
+  "parameters.lore.moderation.blockedWords": "Mots bloqués",
+  "parameters.lore.moderation.blockedWords.desc":
+    "Un message ou un commentaire contenant un de ces mots ou expressions est refusé. Mots entiers, quels que soient la casse et les accents.",
   "parameters.lore.legal": "Pages légales",
   "parameters.lore.legal.desc":
     "Les mentions légales, la politique de confidentialité et les conditions d'utilisation de cette instance, en Markdown. Une page laissée vide n'est pas publiée, et aucun lien n'y mène.",

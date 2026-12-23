@@ -753,6 +753,7 @@ const AssistantPanel = () => {
       <AssistantMessageActions
         content={message?.body.trim() || item.content}
         createdAt={item.createdAt}
+        reportId={message?.agent && !message.deletedAt ? message.id : undefined}
       />
     );
   };
@@ -916,6 +917,7 @@ const AssistantPanel = () => {
       <AiChatPanel
         key={panelKey}
         {...panelProps}
+        renderMessageActions={renderMessageActions}
         headerProps={drag.headerProps}
       />
     </AiChatFloat>

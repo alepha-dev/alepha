@@ -358,6 +358,30 @@ on the instance.
 
 `ADMIN_EMAIL` grants the admin role to that address once it is verified.
 
+## Moderation
+
+Members report what should not be there: a chat message, a direct message, a
+bot's answer or a comment (see
+[Reporting a message](/lore/docs/project-chat#reporting-a-message)). Every
+admin is told, in the header bell and by email. Neither quotes the content.
+
+Open **Admin ▸ Reports** to answer them. A report shows a copy of what was
+written, its files, where it was, who wrote it, who reported it and why:
+
+- **Remove content** deletes the message or the comment from its conversation,
+  with its files, and closes every report of it. Notifications already sent keep
+  their extract.
+- **Dismiss** closes the report and leaves the content where it is.
+
+The copy is all an admin sees. A report from a private room or a direct message
+gives no access to the conversation.
+
+To refuse words outright, list them in **Admin ▸ Parameters**, under
+**Lore ▸ Moderation**. A message or a comment that holds one is not sent, and
+its author is told which word. Only whole words match, whatever their case and
+accents: `spam` refuses "SPAM!" and lets "antispam" through. An entry with
+symbols, such as `c++`, matches as it is written. The list starts empty.
+
 ## Legal pages
 
 Lore ships no legal text: whoever runs an instance publishes its own. An admin

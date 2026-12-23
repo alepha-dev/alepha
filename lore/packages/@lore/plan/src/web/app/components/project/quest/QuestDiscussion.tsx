@@ -4,6 +4,7 @@ import {
   mentionHandle,
 } from "@lore/core/web";
 import { useClient, useQuery, useQueryClient } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { MessageSquare } from "lucide-react";
 
@@ -52,6 +53,7 @@ const QuestDiscussion = (props: QuestDiscussionProps) => {
   const { tr } = useI18n();
   const commentApi = useClient<QuestCommentController>();
   const users = useProjectUsers();
+  const me = useAuth().user?.id;
   const queries = useQueryClient();
 
   // ⚠️ Keyed on `updatedAt`, not just the id. A quest write can ADD a comment
@@ -113,6 +115,7 @@ const QuestDiscussion = (props: QuestDiscussionProps) => {
                 key={entry.key}
                 entry={entry}
                 users={users}
+                me={me}
               />
             ) : (
               <QuestDiscussionEvent

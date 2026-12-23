@@ -5,12 +5,14 @@ import type {
   AdminMcpController,
   AdminProjectController,
   AdminMachineController,
+  AdminReportController,
 } from "@lore/core/api";
 import type { AdminModelPriceController } from "@lore/plan/api";
 import { z } from "alepha";
 import { $client } from "alepha/server/links";
 import {
   CircleDollarSign,
+  Flag,
   FolderKanban,
   GitPullRequest,
   Cpu,
@@ -37,6 +39,7 @@ export class LoreAdminRouter {
   protected readonly accountApi = $client<AdminAccountController>();
   protected readonly mcpApi = $client<AdminMcpController>();
   protected readonly githubApi = $client<AdminGitHubController>();
+  protected readonly reportApi = $client<AdminReportController>();
   protected readonly priceApi = $client<AdminModelPriceController>();
   /**
    * Gated on the action rather than on `admin:project:read` alone. The
@@ -158,5 +161,22 @@ export class LoreAdminRouter {
     },
     can: () => this.githubApi.getGitHubApp.can(),
     lazy: () => import("./AdminGitHub.tsx"),
+  });
+
+  /**
+   * What members reported (#Q6165): a copy of each, to remove the original or
+   * dismiss the report. Same gate shape as the others.
+   */
+  adminReports = $pageAdmin({
+    path: "/reports",
+    head: { title: "Reports" },
+    nav: {
+      label: "Reports",
+      icon: <Flag />,
+      group: "Lore",
+      order: 107,
+    },
+    can: () => this.reportApi.findReports.can(),
+    lazy: () => import("./AdminReports.tsx"),
   });
 }

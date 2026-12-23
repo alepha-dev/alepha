@@ -4,6 +4,7 @@ import {
   chunkList,
   CommentService,
   HostJobs,
+  ProjectSecurityService,
   ResourceRegistry,
   type SignedBotLookup,
   type WithSignedBot,
@@ -48,6 +49,7 @@ export class ProjectErrorThread {
   protected readonly signatures = $inject(BotSignatures);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly access = $inject(ProjectErrorAccess);
+  protected readonly security = $inject(ProjectSecurityService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly buckets = $inject(DeployBuckets);
@@ -61,6 +63,8 @@ export class ProjectErrorThread {
     this.comments.registerSubject({
       type: ProjectErrorThread.SUBJECT,
       load: (projectId, errorId) => this.access.load(projectId, errorId),
+      readable: (projectId, _errorId, reader) =>
+        this.security.holds(projectId, reader.id, "error:read"),
     });
   }
 

@@ -474,6 +474,7 @@ const Conversation = (props: ConversationProps) => {
         handles={handles}
         canEdit={own && props.canWrite && !room.archivedAt}
         canDelete={own || props.canManage}
+        canReport={!own && !message.wake}
         onEdit={(body) => props.onEdit(message, body)}
         onDelete={() => props.onDelete(message)}
         me={props.me}
