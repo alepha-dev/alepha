@@ -265,17 +265,21 @@ that needs Lore's API uses an encrypted CI secret. A `LORE_API_KEY` or
 Each job checks the commit out in a folder of its own, named after the
 project's repository: `acme` for the project `acme`. The name is the one the
 repository was created with, and renaming the project does not change it. A tool
-that reads the folder's name gets the same one at every run. `alepha build`
-does, for an app at the root of the repository: it is the app's name, which
-prefixes the session cookie, the cache keys and stored files when nothing else
-names the app (see
+that reads the folder's name gets the same one at every run.
+
+`alepha build` takes the app's name from `meta.name` in `alepha.config.ts`, else
+from `name` in `package.json`, and reads the folder's only when neither is set.
+That name prefixes the session cookie, the cache keys and stored files when no
+`APP_NAME` is set where the app runs (see
 [Deploying](/lore/docs/ship-deploying#three-you-do-not-have-to-set)).
 
-⚠️ A project moving its builds to Lore has to keep the name it had. An app
-built until now in a folder `web` becomes `acme` when the project is `acme`:
+⚠️ An app with neither has to keep the name it had when its builds move to Lore.
+Built until now in a folder `web`, it becomes `acme` when the project is `acme`:
 users are signed out, and the app looks for its files under another prefix. When
 the two differ and no `APP_NAME` is set where the app runs, set
-`meta: { name: "web" }` in `alepha.config.ts` before the first build.
+`meta: { name: "web" }` in `alepha.config.ts` before the first build. An app last
+built before 1.6.0 took its folder's name even with a `name` in `package.json`:
+see [the app's name](/docs/guides-core-alepha-instance) before you upgrade it.
 
 ## Caches and Docker services
 
