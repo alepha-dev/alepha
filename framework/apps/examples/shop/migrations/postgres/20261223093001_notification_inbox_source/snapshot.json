@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2cf2a0b5-3678-48e4-9aa3-eb3b4f0259fd",
+  "prevIds": ["1cf83341-368b-44d9-bb73-d0495e6dc327"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "notification_inbox", "source"],
+      "writes": [
+        "s|col|public.notification_inbox.source",
+        "n|col|public.notification_inbox.source",
+        "e|col|public.notification_inbox.source"
+      ],
+      "reads": ["n|tbl|public.notification_inbox", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "notification_inbox",
+        "notification_inbox_source_idx"
+      ],
+      "writes": [
+        "s|idx|public.notification_inbox_source_idx",
+        "n|idx|public.notification_inbox_source_idx",
+        "e|idx|public.notification_inbox_source_idx",
+        "n|rel|public.notification_inbox_source_idx"
+      ],
+      "reads": [
+        "n|tbl|public.notification_inbox",
+        "n|sch|public",
+        "n|col|public.notification_inbox.source"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification_inbox",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification_inbox",
+        "name": "notification_inbox_source_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

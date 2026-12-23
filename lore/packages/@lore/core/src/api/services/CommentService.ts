@@ -12,6 +12,7 @@ import type { SignedBot } from "../schemas/signedBotSchema.ts";
 import type { StoredCommentSource } from "../schemas/storedCommentSourceSchema.ts";
 import { BotSignatures } from "./BotSignatures.ts";
 import { ContentFilter } from "./ContentFilter.ts";
+import { MentionEvents } from "./MentionEvents.ts";
 
 /**
  * The threads of core's `comments` table (#E185): one service for every
@@ -31,12 +32,15 @@ import { ContentFilter } from "./ContentFilter.ts";
  *   answered through {@link withBots}, never with its `source` as stored.
  * - **A blocked word is refused here** (#Q6165), in every thread: not in
  *   what Lore writes itself.
+ * - **A removed comment takes its extract with it** (#Q6194): the mentions
+ *   it caused keep none, in the inboxes or in their events.
  */
 export class CommentService {
   protected readonly comments = $repository(comments);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly signatures = $inject(BotSignatures);
   protected readonly filter = $inject(ContentFilter);
+  protected readonly mentions = $inject(MentionEvents);
   protected readonly subjects = new Map<string, CommentSubject>();
 
   public registerSubject(subject: CommentSubject): void {
@@ -260,7 +264,13 @@ export class CommentService {
   }
 
   public async remove(id: number): Promise<void> {
+    // First, so a failure leaves a comment that can be removed again.
+    const sources = [MentionEvents.commentSource(id)];
+    await this.mentions.forget(sources);
     await this.comments.deleteById(id);
+    // Again, for a mention recorded between the two: `MentionNotifier` looks
+    // for the comment once it is done, and could still find it then.
+    await this.mentions.forget(sources);
   }
 
   /**
@@ -274,10 +284,13 @@ export class CommentService {
     this.subject(type);
     const unique = [...new Set(subjectIds)];
     if (unique.length === 0) return;
-    await this.comments.deleteMany({
+    const removed = await this.comments.deleteMany({
       subjectType: { eq: type },
       subjectId: { inArray: unique },
     });
+    await this.mentions.forget(
+      removed.map((id) => MentionEvents.commentSource(Number(id))),
+    );
   }
 
   /**

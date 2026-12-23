@@ -1,8 +1,10 @@
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
 
 import { outsideProtected } from "../../schemas/commentReferences.ts";
 import { matchMentions } from "../../schemas/mentions.ts";
+import { comments } from "../entities/comments.ts";
 import { BotSignatures } from "./BotSignatures.ts";
 import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectRoster, type ProjectRosterEntry } from "./ProjectRoster.ts";
@@ -84,6 +86,7 @@ export class MentionNotifier {
   protected readonly roster = $inject(ProjectRoster);
   protected readonly events = $inject(MentionEvents);
   protected readonly signatures = $inject(BotSignatures);
+  protected readonly comments = $repository(comments);
 
   /**
    * Ping everybody newly named in `body`, and nobody else.
@@ -97,6 +100,11 @@ export class MentionNotifier {
   public async notify(options: {
     subject: MentionSubject;
     authorId: string;
+    /**
+     * The comment `body` is of: its extract is cleared when that comment is
+     * deleted.
+     */
+    commentId: number;
     body: string;
     /**
      * The body before an edit. Absent on create, which is what makes every
@@ -153,8 +161,18 @@ export class MentionNotifier {
           options.authorId,
           writer,
           recipient,
+          options.commentId,
           options.body,
         );
+      }
+      // Deleted while this was recording: `forget` ran before the last of it.
+      const comment = await this.comments.findOne({
+        where: { id: { eq: options.commentId } },
+      });
+      if (!comment) {
+        await this.events.forget([
+          MentionEvents.commentSource(options.commentId),
+        ]);
       }
 
       return added.map((it) => it.userId);
@@ -200,6 +218,7 @@ export class MentionNotifier {
     authorId: string,
     writer: { agent: boolean; name: string },
     recipient: ProjectRosterEntry,
+    commentId: number,
     body: string,
   ): Promise<void> {
     await this.events.emit({
@@ -213,6 +232,7 @@ export class MentionNotifier {
       title: subject.title,
       href: subject.href,
       excerpt: this.excerpt(body),
+      source: MentionEvents.commentSource(commentId),
     });
   }
 

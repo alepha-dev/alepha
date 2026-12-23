@@ -73,6 +73,14 @@ export const notificationInboxEntity = $entity({
     scopeLabel: z.text({ maxLength: 100 }).nullable().optional(),
 
     /**
+     * What the message was written from (`comment:12`), or null when the
+     * pusher named nothing. Opaque like {@link scope}: it is how the app finds
+     * the message again once that thing is gone, to clear the text copied out
+     * of it (`NotificationInboxService.clearBySource`).
+     */
+    source: z.text({ maxLength: 128 }).nullable().optional(),
+
+    /**
      * The `$notification` template's name, so a preference page can talk
      * about kinds of message rather than about individual rows.
      */
@@ -111,6 +119,8 @@ export const notificationInboxEntity = $entity({
     { columns: ["userId", "readAt", "createdAt"] },
     // One scope's messages, which is the project-filtered view.
     { columns: ["userId", "scope", "createdAt"] },
+    // Every message written from one thing, whoever it was filed for.
+    { columns: ["source"] },
   ],
 });
 

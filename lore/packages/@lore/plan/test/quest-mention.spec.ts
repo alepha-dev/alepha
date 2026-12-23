@@ -1,8 +1,10 @@
 import {
   LoreInboxRecipientProvider,
   MentionEvents,
+  MentionNotifier,
   ProjectController,
   ProjectEventDelivery,
+  projectEvents,
 } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
@@ -45,6 +47,7 @@ import {
 class Probe {
   members = $repository(members);
   inbox = $repository(notificationInboxEntity);
+  events = $repository(projectEvents);
   executions = $repository(jobExecutionEntity);
 }
 
@@ -567,6 +570,143 @@ describe("a mention in a quest comment", () => {
     expect(created.data.body).toBe("plain prose, no one named");
     await settle(ctx);
     expect(await ctx.probe.inbox.findMany({})).toHaveLength(0);
+
+    await ctx.alepha.stop();
+  });
+
+  it("clears the extract from the inbox and the event once the comment is deleted (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, questId } = await seed(ctx);
+    const insult = await comment(ctx, questId, author, "@nfo you fool");
+    await comment(ctx, questId, author, "@nfo a kind word");
+    await settle(ctx);
+
+    await ctx.comments.deleteQuestComment.fetch(
+      { params: { id: insult.data.id } },
+      { user: author },
+    );
+
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows).toHaveLength(2);
+    expect(rows.map((it) => it.body ?? null)).toContain(null);
+    expect(rows.map((it) => it.body)).toContain("@nfo a kind word");
+    const events = await ctx.probe.events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(events).toHaveLength(2);
+    expect(new Set(events.map((it) => it.fields.excerpt))).toEqual(
+      new Set([null, "@nfo a kind word"]),
+    );
+
+    await ctx.alepha.stop();
+  });
+
+  it("clears a message whose delivery had already read the comment when it was deleted (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, questId } = await seed(ctx);
+    const insult = await comment(ctx, questId, author, "@nfo you fool");
+    await settle(ctx);
+    const [event] = await ctx.probe.events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    await ctx.comments.deleteQuestComment.fetch(
+      { params: { id: insult.data.id } },
+      { user: author },
+    );
+    await ctx.probe.inbox.deleteMany({});
+
+    // The event as a delivery under way holds it, its extract in hand.
+    expect(event!.fields.excerpt).toBe("@nfo you fool");
+    await ctx.alepha
+      .inject(ProjectEventDelivery)
+      .deliver(event!, async (_name, fn) => await fn());
+    await settle(ctx);
+
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.body ?? null).toBeNull();
+
+    await ctx.alepha.stop();
+  });
+
+  it("clears the extracts of a deleted quest's whole thread (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, questId } = await seed(ctx);
+    await comment(ctx, questId, author, "@nfo one");
+    await comment(ctx, questId, author, "@nfo two");
+    await settle(ctx);
+
+    await ctx.quests.deleteQuest.fetch(
+      { params: { id: questId } },
+      { user: author },
+    );
+
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows.map((it) => it.body ?? null)).toEqual([null, null]);
+
+    await ctx.alepha.stop();
+  });
+
+  it("clears the extract of a comment deleted while its mentions were being recorded (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, projectId } = await seed(ctx);
+
+    // The comment is already gone when its last mention is recorded.
+    await ctx.alepha.inject(MentionNotifier).notify({
+      subject: {
+        projectId,
+        projectTitle: "Mention probe",
+        reference: "#Q1",
+        title: "A quest",
+        href: "/mention-probe/quests/1",
+      },
+      authorId: author.id,
+      commentId: 999_999,
+      body: "@nfo you fool",
+    });
+    await settle(ctx);
+
+    const events = await ctx.probe.events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(events.map((it) => it.fields.excerpt)).toEqual([null]);
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows.map((it) => it.body ?? null)).toEqual([null]);
+
+    await ctx.alepha.stop();
+  });
+
+  it("keeps the body of a message that had files and no words (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, mentioned, projectId } = await seed(ctx);
+
+    await ctx.alepha.inject(MentionEvents).emit({
+      projectId,
+      projectTitle: "Mention probe",
+      memberId: mentioned.id,
+      authorId: author.id,
+      authorName: "Fabrice",
+      agent: false,
+      reference: "Fabrice",
+      title: "Fabrice",
+      href: "/mention-probe/chat/dm",
+      excerpt: "",
+      source: "chat-message:1",
+    });
+    await settle(ctx);
+
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows.map((it) => it.body ?? null)).toEqual(["Fabrice"]);
 
     await ctx.alepha.stop();
   });

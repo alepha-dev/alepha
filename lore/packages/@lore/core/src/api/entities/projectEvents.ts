@@ -52,11 +52,18 @@ export const projectEvents = $entity({
      * recorded with no job.
      */
     bot: botSignatureSchema.optional(),
+    /**
+     * What the event quotes, when its author can delete it: `comment:<id>`,
+     * `chat-message:<id>` (#Q6194). How a `mention` and the inbox messages it
+     * filed are found again to clear their extract.
+     */
+    source: z.string().max(64).optional(),
     occurredAt: z.datetime(),
   }),
   indexes: [
     { columns: ["projectId", "occurredAt"] },
     { columns: ["occurredAt"] },
+    { columns: ["source"] },
   ],
 });
 

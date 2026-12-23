@@ -30,6 +30,7 @@ export class ProjectEventNotifications {
       href: (it) => it.href,
       scope: (it) => it.scope,
       scopeLabel: (it) => it.projectTitle,
+      source: (it) => it.source ?? "",
     },
   });
 

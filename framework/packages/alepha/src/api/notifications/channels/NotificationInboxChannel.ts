@@ -37,6 +37,7 @@ export interface NotificationInboxRendered extends NotificationRendered {
   href: string;
   scope: string | null;
   scopeLabel: string | null;
+  source: string | null;
   template: string;
   category: string | null;
 }
@@ -119,6 +120,9 @@ export class NotificationInboxChannel extends NotificationChannel<
       scopeLabel: inbox.scopeLabel
         ? await this.value(inbox.scopeLabel, variables)
         : null,
+      source: inbox.source
+        ? (await this.value(inbox.source, variables)) || null
+        : null,
       template: payload.template,
       category: payload.category ?? null,
     };
@@ -129,6 +133,7 @@ export class NotificationInboxChannel extends NotificationChannel<
       userId: rendered.userId,
       scope: rendered.scope,
       scopeLabel: rendered.scopeLabel,
+      source: rendered.source,
       template: rendered.template,
       category: rendered.category,
       title: rendered.title,
@@ -144,6 +149,7 @@ export class NotificationInboxChannel extends NotificationChannel<
       count: 1,
       template: rendered.template,
       href: rendered.href,
+      source: rendered.source ?? undefined,
     });
 
     // The row's own id, so a receipt points at the message it produced.

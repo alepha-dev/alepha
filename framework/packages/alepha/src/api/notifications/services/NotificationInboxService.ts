@@ -130,6 +130,36 @@ export class NotificationInboxService {
   }
 
   /**
+   * Take the body out of every message written from one of `sources`, in
+   * whoever's inbox: what it quoted was deleted. The message itself stays,
+   * with its title and its read state. Returns how many it cleared.
+   *
+   * ⚠️ A message still on its way is filed after this and keeps its body: an
+   * app that must catch it listens to `notification:inbox:changed` with the
+   * action `created`, which names the `source`, and clears it again.
+   */
+  public async clearBySource(sources: readonly string[]): Promise<number> {
+    if (sources.length === 0) return 0;
+    const rows = await this.repo.findMany({
+      where: { source: { inArray: [...sources] }, body: { isNotNull: true } },
+      columns: ["id", "userId"],
+    });
+    if (rows.length === 0) return 0;
+    await this.repo.updateMany(
+      { source: { inArray: [...sources] }, body: { isNotNull: true } },
+      { body: null },
+    );
+    const counts = new Map<string, number>();
+    for (const { userId } of rows) {
+      counts.set(userId, (counts.get(userId) ?? 0) + 1);
+    }
+    for (const [userId, count] of counts) {
+      await this.emitChanged({ userId, action: "cleared", count });
+    }
+    return rows.length;
+  }
+
+  /**
    * Remove everything belonging to one account.
    *
    * ⚠️ **An app has to call this itself.** `userId` is a bare uuid with no
@@ -158,9 +188,10 @@ export interface NotificationInboxChangedEvent {
   /**
    * `created`: a message was filed. `read`: one was marked read.
    * `readAll`: "mark all read", optionally within `scope`. `readByHref`:
-   * `NotificationInboxService.markReadByHref`.
+   * `NotificationInboxService.markReadByHref`. `cleared`:
+   * `NotificationInboxService.clearBySource`.
    */
-  action: "created" | "read" | "readAll" | "readByHref";
+  action: "created" | "read" | "readAll" | "readByHref" | "cleared";
   scope?: string;
   /**
    * How many messages changed.
@@ -168,4 +199,8 @@ export interface NotificationInboxChangedEvent {
   count?: number;
   template?: string;
   href?: string;
+  /**
+   * What a `created` message was written from, when its template says.
+   */
+  source?: string;
 }

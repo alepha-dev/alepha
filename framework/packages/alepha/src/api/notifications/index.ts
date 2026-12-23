@@ -129,6 +129,13 @@ declare module "alepha/api/notifications" {
        * you.
        */
       scopeLabel?: string | ((variables: V) => string | Promise<string>);
+      /**
+       * What the message is written from, e.g. `comment:12`. Opaque, and an
+       * empty string is none. Name it when the body quotes something its
+       * author can delete: `NotificationInboxService.clearBySource` then takes
+       * the text back out of every inbox it was copied into.
+       */
+      source?: string | ((variables: V) => string | Promise<string>);
     };
 
     /**

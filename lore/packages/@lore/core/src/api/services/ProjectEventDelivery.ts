@@ -472,6 +472,7 @@ export class ProjectEventDelivery {
       href,
       url: `${baseUrl}${href}`,
       scope: `project:${project.id}`,
+      ...(event.source ? { source: event.source } : {}),
       ...(badge ? { badge } : {}),
       ...(baseUrl
         ? { manageUrl: `${baseUrl}/${slug}/settings/notifications?mine=1` }

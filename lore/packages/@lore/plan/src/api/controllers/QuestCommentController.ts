@@ -302,6 +302,7 @@ export class QuestCommentController {
       await this.mentions.notify({
         subject: this.mentionSubject(quest),
         authorId: user.id,
+        commentId: comment.id,
         body: body.body,
         agent:
           body.source?.kind === "mcp"
@@ -376,6 +377,7 @@ export class QuestCommentController {
           await this.mentions.notify({
             subject: this.mentionSubject(quest),
             authorId: user.id,
+            commentId: comment.id,
             body: body.body,
             previousBody: comment.body,
           });

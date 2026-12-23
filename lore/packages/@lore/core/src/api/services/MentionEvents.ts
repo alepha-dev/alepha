@@ -1,8 +1,11 @@
 import { $hook, $inject, Alepha } from "alepha";
+import { NotificationInboxService } from "alepha/api/notifications";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
+import { chunkList } from "../chunkList.ts";
 import { eventSubscriptions } from "../entities/eventSubscriptions.ts";
+import { projectEvents } from "../entities/projectEvents.ts";
 import { projects } from "../entities/projects.ts";
 import type { ProjectEventFields } from "../schemas/projectEventFieldsSchema.ts";
 import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.ts";
@@ -43,6 +46,12 @@ export interface MentionEventInput {
   href: string;
   excerpt: string;
   /**
+   * What `excerpt` is taken from, built with {@link MentionEvents.commentSource}
+   * or its chat counterpart: what {@link MentionEvents.forget} is given once
+   * that text is deleted.
+   */
+  source: string;
+  /**
    * Set by work deferred past its request (a chat mention after its grace):
    * the event names no host job.
    */
@@ -65,6 +74,9 @@ export interface MentionEventInput {
  *   A member with no phone signed in is sent no push. It is an ordinary
  *   row: the member deletes it, mutes it or changes its ways. A deleted row stays
  *   deleted while they stay a member: only joining writes one.
+ * - **Its extract goes with the text it quotes** (#Q6194): deleting the
+ *   comment or the message calls {@link forget}. What already left for a
+ *   mailbox or a phone cannot be taken back.
  */
 export class MentionEvents {
   public static readonly EVENT = "mention";
@@ -79,6 +91,13 @@ export class MentionEvents {
     "push",
   ];
 
+  /**
+   * The `source` of a comment's mentions.
+   */
+  public static commentSource(commentId: number): string {
+    return `comment:${commentId}`;
+  }
+
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
   protected readonly catalog = $inject(ProjectEventCatalog);
@@ -87,6 +106,8 @@ export class MentionEvents {
   protected readonly blocks = $inject(UserBlockService);
   protected readonly rows = $repository(eventSubscriptions);
   protected readonly projects = $repository(projects);
+  protected readonly recorded = $repository(projectEvents);
+  protected readonly inbox = $inject(NotificationInboxService);
 
   constructor() {
     this.catalog.register({
@@ -178,6 +199,7 @@ export class MentionEvents {
       subjectId: input.reference,
       ...(input.authorId ? { actorId: input.authorId } : {}),
       ...(input.deferred ? { jobId: null } : {}),
+      source: input.source,
       fields: {
         project: input.projectTitle,
         title: input.title,
@@ -191,6 +213,44 @@ export class MentionEvents {
       },
     });
   }
+
+  /**
+   * Clear the extract of every mention taken from `sources`, a deleted
+   * comment's or message's: in the events first, so a delivery that has not
+   * read its event yet sends none, then in the inboxes. A cleared extract is
+   * `null`: an empty one is a message that had files and no words.
+   */
+  public async forget(sources: readonly string[]): Promise<void> {
+    for (const batch of chunkList(sources, 500)) {
+      const events = await this.recorded.findMany({
+        where: { source: { inArray: batch } },
+      });
+      for (const event of events) {
+        if (event.fields.excerpt === null) continue;
+        await this.recorded.updateById(event.id, {
+          fields: { ...event.fields, excerpt: null },
+        });
+      }
+      await this.inbox.clearBySource(batch);
+    }
+  }
+
+  /**
+   * A delivery that read its event before {@link forget} files its message
+   * after it: the message is cleared as it lands.
+   */
+  protected readonly onInboxChanged = $hook({
+    on: "notification:inbox:changed",
+    handler: async ({ action, source }) => {
+      if (action !== "created" || !source) return;
+      const events = await this.recorded.findMany({
+        where: { source: { eq: source } },
+      });
+      if (events.some((event) => event.fields.excerpt === null)) {
+        await this.inbox.clearBySource([source]);
+      }
+    },
+  });
 
   /**
    * "Ada mentioned you in #Q402", the excerpt beneath (the subject's title

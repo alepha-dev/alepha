@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2c12fcf2-a9f4-49af-857a-3e80548c2757",
+  "prevIds": ["6481291d-926b-4fc5-8f49-f554ce93a35d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "notification_inbox", "source"],
+      "writes": [
+        "s|col|public.notification_inbox.source",
+        "n|col|public.notification_inbox.source",
+        "e|col|public.notification_inbox.source"
+      ],
+      "reads": ["n|tbl|public.notification_inbox", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "project_events", "source"],
+      "writes": [
+        "s|col|public.project_events.source",
+        "n|col|public.project_events.source",
+        "e|col|public.project_events.source"
+      ],
+      "reads": ["n|tbl|public.project_events", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "notification_inbox",
+        "notification_inbox_source_idx"
+      ],
+      "writes": [
+        "s|idx|public.notification_inbox_source_idx",
+        "n|idx|public.notification_inbox_source_idx",
+        "e|idx|public.notification_inbox_source_idx",
+        "n|rel|public.notification_inbox_source_idx"
+      ],
+      "reads": [
+        "n|tbl|public.notification_inbox",
+        "n|sch|public",
+        "n|col|public.notification_inbox.source"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "project_events",
+        "project_events_source_idx"
+      ],
+      "writes": [
+        "s|idx|public.project_events_source_idx",
+        "n|idx|public.project_events_source_idx",
+        "e|idx|public.project_events_source_idx",
+        "n|rel|public.project_events_source_idx"
+      ],
+      "reads": [
+        "n|tbl|public.project_events",
+        "n|sch|public",
+        "n|col|public.project_events.source"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification_inbox",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_events",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification_inbox",
+        "name": "notification_inbox_source_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project_events",
+        "name": "project_events_source_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

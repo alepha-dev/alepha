@@ -83,6 +83,7 @@ export class ProjectEvents {
         ...(input.actorId ? { actorId: input.actorId } : {}),
         ...(jobId ? { jobId } : {}),
         ...(bot ? { bot } : {}),
+        ...(input.source ? { source: input.source } : {}),
         occurredAt: now,
       });
       await this.delivery.enqueue(
@@ -126,6 +127,7 @@ export class ProjectEvents {
         ...(input.actorId ? { actorId: input.actorId } : {}),
         ...(jobId ? { jobId } : {}),
         ...(callerBot && jobId === callerBot.jobId ? { bot: callerBot } : {}),
+        ...(input.source ? { source: input.source } : {}),
         occurredAt: now,
       };
     });
@@ -257,4 +259,8 @@ export interface ProjectEventInput {
    * to its end (#Q4331).
    */
   jobId?: string | null;
+  /**
+   * What the event quotes, see `projectEvents.source`.
+   */
+  source?: string;
 }

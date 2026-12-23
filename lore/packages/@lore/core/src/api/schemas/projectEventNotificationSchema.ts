@@ -36,6 +36,11 @@ export const projectEventNotificationSchema = z.object({
    * itself when the inbox does not hold it yet (#Q6157).
    */
   inboxAt: z.string().optional(),
+  /**
+   * What the event quotes, so its inbox message can be found again once that
+   * is deleted (#Q6194).
+   */
+  source: z.string().max(64).optional(),
 });
 
 export type ProjectEventNotification = Infer<

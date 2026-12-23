@@ -104,6 +104,7 @@ export class RequirementsCommentService {
     await this.mentions.notify({
       subject: options.subject,
       authorId: options.user.id,
+      commentId: comment.id,
       body: options.body,
       agent: options.agent,
     });

@@ -110,6 +110,7 @@ describe("blocking a person", () => {
       title: "A quest",
       href: "/acme/quests/1",
       excerpt: "Hello",
+      source: "comment:1",
       deferred: true,
     });
 

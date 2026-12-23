@@ -7,7 +7,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 
-import type { ChatMessage } from "../entities/chatMessages.ts";
+import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
 
@@ -26,6 +26,8 @@ import { ChatRoomService } from "./ChatRoomService.ts";
  *   it read as it arrives), and is skipped.
  * - **Not from a muted room.**
  * - **Once per message.** An edit passes only the members it newly names.
+ * - **Not a deleted message.** Its extract goes with it (#Q6194): nothing is
+ *   sent of one deleted during the grace, and {@link forget} clears what was.
  */
 export class ChatMentionNotifier {
   /**
@@ -39,6 +41,7 @@ export class ChatMentionNotifier {
   protected readonly roster = $inject(ProjectRoster);
   protected readonly rooms = $inject(ChatRoomService);
   protected readonly projects = $repository(projects);
+  protected readonly messages = $repository(chatMessages);
   protected readonly background = $inject(BackgroundTaskProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly inbox = $inject(NotificationInboxService);
@@ -85,6 +88,7 @@ export class ChatMentionNotifier {
     authorId: string,
     recipients: string[],
   ): Promise<void> {
+    if (await this.isDeleted(message.id)) return;
     const project = await this.projects.findById(room.projectId);
     if (!project) return;
     const roster = await this.roster.of(room.projectId);
@@ -117,12 +121,32 @@ export class ChatMentionNotifier {
           title: isDirect ? authorName || "Direct message" : room.name,
           href,
           excerpt: this.excerpt(message.body),
+          source: this.sourceOf(message.id),
           deferred: true,
         });
       } catch (error) {
         this.log.warn("A chat mention was not notified", { userId, error });
       }
     }
+    // Deleted while this was sending: `forget` ran before the last of it.
+    if (await this.isDeleted(message.id)) await this.forget(message.id);
+  }
+
+  /**
+   * Clear the extract of a deleted message from the mentions it caused.
+   * Called before the message says it is deleted, and once it does.
+   */
+  public async forget(messageId: string): Promise<void> {
+    await this.events.forget([this.sourceOf(messageId)]);
+  }
+
+  protected sourceOf(messageId: string): string {
+    return `chat-message:${messageId}`;
+  }
+
+  protected async isDeleted(messageId: string): Promise<boolean> {
+    const message = await this.messages.findById(messageId);
+    return !message || Boolean(message.deletedAt);
   }
 
   /**

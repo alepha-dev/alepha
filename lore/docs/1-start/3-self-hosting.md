@@ -369,8 +369,9 @@ Open **Admin ▸ Reports** to answer them. A report shows a copy of what was
 written, its files, where it was, who wrote it, who reported it and why:
 
 - **Remove content** deletes the message or the comment from its conversation,
-  with its files, and closes every report of it. Notifications already sent keep
-  their extract.
+  with its files, and closes every report of it. The inbox messages it caused
+  stay, without its text. Emails and phone notifications already sent cannot be
+  taken back.
 - **Dismiss** closes the report and leaves the content where it is.
 
 The copy is all an admin sees. A report from a private room or a direct message

@@ -36,6 +36,17 @@ class Templates {
     },
   });
 
+  readonly commented = $notification({
+    name: "inbox-changed-commented",
+    schema: z.object({ comment: z.text(), text: z.text() }),
+    inbox: {
+      title: () => "A comment",
+      body: (v) => v.text,
+      href: () => "/quests/Q9",
+      source: (v) => (v.comment ? `comment:${v.comment}` : ""),
+    },
+  });
+
   readonly rows = $repository(notificationInboxEntity);
 }
 
@@ -168,6 +179,44 @@ describe("notification:inbox:changed", () => {
         count: 1,
         href: "/quests/Q5",
       },
+    ]);
+  });
+
+  it("clears the body of every message written from a source, and only those (#Q6194)", async ({
+    expect,
+  }) => {
+    const { listener, templates, service } = await boot();
+    const comment = (id: string, text: string) =>
+      templates.commented.push({
+        contact: CONTACT,
+        lang: "en",
+        variables: { comment: id, text },
+        inline: true,
+      });
+    await comment("1", "an insult");
+    await comment("2", "kept");
+    await comment("", "no source");
+    expect(listener.events.map((it) => it.source)).toEqual([
+      "comment:1",
+      "comment:2",
+      undefined,
+    ]);
+    listener.events = [];
+
+    expect(await service.clearBySource(["comment:1"])).toBe(1);
+    expect(await service.clearBySource(["comment:1"])).toBe(0);
+    expect(await service.clearBySource([])).toBe(0);
+
+    const rows = await templates.rows.findMany({
+      where: { userId: { eq: USER } },
+    });
+    expect(new Set(rows.map((it) => it.body ?? null))).toEqual(
+      new Set(["kept", "no source", null]),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.map((it) => it.title)).toEqual(Array(3).fill("A comment"));
+    expect(listener.events).toEqual([
+      { userId: USER, action: "cleared", count: 1 },
     ]);
   });
 

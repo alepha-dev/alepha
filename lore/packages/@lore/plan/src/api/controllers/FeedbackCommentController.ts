@@ -351,6 +351,7 @@ export class FeedbackCommentController {
         await this.mentions.notify({
           subject: await this.mentionSubject(row),
           authorId: user.id,
+          commentId: created.id,
           body: body.body,
           // `feedback_comment_add` stamps `source`; only an agent's text
           // may ping the key's owner (#Q2348, see `MentionNotifier`).

@@ -13,7 +13,7 @@ export const INBOX_CHANGED = "inbox.changed";
  */
 export const inboxFeedFrameSchema = z.object({
   unreadCount: z.integer(),
-  action: z.enum(["created", "read", "readAll", "readByHref"]),
+  action: z.enum(["created", "read", "readAll", "readByHref", "cleared"]),
   scope: z.text().optional(),
   template: z.text().optional(),
   href: z.text().optional(),

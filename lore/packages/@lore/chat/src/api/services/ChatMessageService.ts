@@ -753,6 +753,9 @@ export class ChatMessageService {
     if (message.deletedAt) {
       return;
     }
+    const notifier = this.alepha.inject(ChatMentionNotifier);
+    // First, so a failure leaves a message that can be deleted again.
+    await notifier.forget(message.id);
     await this.messages.updateById(message.id, {
       body: "",
       references: [],
@@ -776,6 +779,8 @@ export class ChatMessageService {
     });
     await this.mentions.deleteMany({ messageId: { eq: message.id } });
     await this.reactions.deleteMany({ messageId: { eq: message.id } });
+    // Again, for a mention recorded before the message said it is deleted.
+    await notifier.forget(message.id);
     // Its files go with its words: nobody can open them any more.
     if (message.attachments?.length) {
       await this.files.deleteFiles(message.attachments, {

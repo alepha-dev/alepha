@@ -284,9 +284,9 @@ export class QuestLifecycleService {
       }),
     );
 
-    await this.database.transactional(async () => {
+    const comment = await this.database.transactional(async () => {
       await this.questEvents.held(quest, project, user.id);
-      await this.comments.add({
+      return await this.comments.add({
         type: PlanCommentSubjects.QUEST,
         projectId: quest.projectId,
         subjectId: quest.id,
@@ -298,6 +298,7 @@ export class QuestLifecycleService {
     await this.mentions.notify({
       subject: this.questMentionSubject(quest, project),
       authorId: user.id,
+      commentId: comment.id,
       body: body.reason,
       agent: body.agent ? {} : undefined,
     });

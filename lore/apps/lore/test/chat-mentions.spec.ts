@@ -4,11 +4,13 @@ import {
   ChatRoomController,
 } from "@lore/chat/api";
 import {
+  AdminReportController,
   LoreInboxRecipientProvider,
   MentionEvents,
   ProjectEventReader,
   ProjectRoster,
   projectEvents,
+  ReportController,
 } from "@lore/core/api";
 import {
   createTestMemberByProjectId,
@@ -43,20 +45,39 @@ class PromptNotifier extends ChatMentionNotifier {
 }
 
 /**
+ * A notifier whose grace ends when the spec says so.
+ */
+class HeldNotifier extends ChatMentionNotifier {
+  protected readonly held: Array<() => Promise<void>> = [];
+
+  public override notify(
+    ...args: Parameters<ChatMentionNotifier["notify"]>
+  ): void {
+    this.held.push(() => this.send(...args));
+  }
+
+  public async release(): Promise<void> {
+    for (const send of this.held.splice(0)) await send();
+  }
+}
+
+/**
  * A chat mention reaches the mentioned member who is away (#E161, #Q3931):
  * a personal `mention` event (#Q4802), told through the member's own
  * subscription, to someone who can see the room, once per message, not
  * from a muted room.
  */
 describe("chat mention notifications", () => {
-  const boot = async () => {
+  const boot = async (
+    notifier: new () => ChatMentionNotifier = PromptNotifier,
+  ) => {
     const ctx = await bootChatApp({
       extra: (alepha) => {
         alepha.with({
           provide: NotificationInboxRecipientProvider,
           use: LoreInboxRecipientProvider,
         });
-        alepha.with({ provide: ChatMentionNotifier, use: PromptNotifier });
+        alepha.with({ provide: ChatMentionNotifier, use: notifier });
         alepha.inject(InboxRows);
       },
     });
@@ -252,5 +273,89 @@ describe("chat mention notifications", () => {
     // The room read is read in the inbox too; the other room is not.
     expect(read("general")).toBeTruthy();
     expect(read("other")).toBeFalsy();
+  });
+
+  it("clears the extract of a message its author deletes, or an admin removes (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const room = await ctx.createRoom("general", false);
+    const handle = await ctx.handleOf(ctx.member.id);
+    const own = await ctx.send(room.id, `@${handle} deleted`);
+    const reported = await ctx.send(room.id, `@${handle} removed`);
+    await ctx.send(room.id, `@${handle} kept`);
+    await ctx.settled();
+    await expect.poll(async () => (await ctx.inbox()).length).toBe(3);
+
+    await ctx.messages.deleteChatMessage.fetch(
+      {
+        params: {
+          projectId: ctx.project.id,
+          roomId: room.id,
+          messageId: own.id,
+        },
+      },
+      { user: ctx.owner.user as never },
+    );
+    const { data: report } = await ctx.alepha
+      .inject(ReportController)
+      .reportContent.fetch(
+        {
+          body: {
+            kind: "chat-message",
+            id: reported.id,
+            reason: "harassment",
+          },
+        },
+        { user: ctx.member.user as never },
+      );
+    expect(report).toBeTruthy();
+    const boss = { ...ctx.owner.user, roles: ["admin", "user"] };
+    const admin = ctx.alepha.inject(AdminReportController);
+    const [row] = (
+      await admin.findReports.fetch({ query: {} }, { user: boss as never })
+    ).data.content;
+    await admin.removeReportedContent.fetch(
+      { params: { id: row!.id } },
+      { user: boss as never },
+    );
+
+    const kept = `@${handle} kept`;
+    const bodies = (await ctx.inbox()).map((it) => it.body ?? null);
+    expect(bodies).toHaveLength(3);
+    expect(bodies.filter((it) => it !== null)).toEqual([kept]);
+    const events = await ctx.alepha.inject(InboxRows).events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(
+      events.map((it) => it.fields.excerpt).filter((it) => it !== null),
+    ).toEqual([kept]);
+  });
+
+  it("notifies nobody of a message deleted during the grace (#Q6194)", async ({
+    expect,
+  }) => {
+    const ctx = await boot(HeldNotifier);
+    const notifier = ctx.alepha.inject(ChatMentionNotifier) as HeldNotifier;
+    const room = await ctx.createRoom("general", false);
+    const handle = await ctx.handleOf(ctx.member.id);
+    const sent = await ctx.send(room.id, `@${handle} gone`);
+    await ctx.send(room.id, `@${handle} stays`);
+    await ctx.messages.deleteChatMessage.fetch(
+      {
+        params: {
+          projectId: ctx.project.id,
+          roomId: room.id,
+          messageId: sent.id,
+        },
+      },
+      { user: ctx.owner.user as never },
+    );
+    await notifier.release();
+
+    await expect.poll(async () => (await ctx.inbox()).length).toBe(1);
+    expect((await ctx.inbox())[0]!.body).toBe(`@${handle} stays`);
+    const events = await ctx.alepha.inject(InboxRows).events.findMany({});
+    expect(events).toHaveLength(1);
   });
 });

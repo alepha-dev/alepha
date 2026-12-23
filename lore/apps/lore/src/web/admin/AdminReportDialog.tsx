@@ -42,7 +42,7 @@ const AdminReportDialog = (props: AdminReportDialogProps) => {
         const confirmed = await dialog.confirm({
           title: "Remove this content?",
           description:
-            "The message or comment disappears from its conversation, with its files. A notification already sent keeps its extract. This cannot be undone.",
+            "The message or comment disappears from its conversation, with its files, and its text from the inboxes it reached. This cannot be undone.",
           confirmLabel: "Remove",
           destructive: true,
         });

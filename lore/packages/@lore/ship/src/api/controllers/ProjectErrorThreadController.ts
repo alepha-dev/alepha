@@ -165,6 +165,7 @@ export class ProjectErrorThreadController {
         await this.mentions.notify({
           subject: this.mentionSubject(error),
           authorId: user.id,
+          commentId: comment.id,
           body: body.body,
           agent:
             body.source?.kind === "mcp"
@@ -212,6 +213,7 @@ export class ProjectErrorThreadController {
             await this.access.load(params.projectId, params.errorId),
           ),
           authorId: user.id,
+          commentId: comment.id,
           body: body.body,
           previousBody: comment.body,
         });
