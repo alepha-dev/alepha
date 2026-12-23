@@ -39,7 +39,9 @@ export class GitLabAddressPolicy {
     description:
       "Whether GitLab accounts may name a loopback, private or link-local address: on for a self-hosted Lore whose GitLab is on its private network.",
     schema: z.object({
-      allowPrivateAddresses: z.boolean(),
+      allowPrivateAddresses: z
+        .boolean()
+        .meta({ title: "Allow private addresses" }),
     }),
     default: {
       allowPrivateAddresses: false,

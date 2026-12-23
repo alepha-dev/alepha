@@ -32,25 +32,29 @@ export class FileSettings {
         .optional()
         .describe(
           "Largest one uploaded file may be, in megabytes, in every storage. It only lowers: a storage declared smaller keeps its own limit. Unset leaves each storage at its own limit.",
-        ),
+        )
+        .meta({ title: "Largest file, in MB" }),
       storages: z
         .array(
           z.object({
             name: z
               .text({ maxLength: 200 })
-              .describe("The storage's name, as its `$storage` declares it."),
+              .describe("The storage's name, as its `$storage` declares it.")
+              .meta({ title: "Storage" }),
             maxSize: z
               .integer()
               .min(1)
               .describe(
                 "Largest one file may be in this storage, in megabytes. It only lowers: a value above the size the storage declares is held at that size.",
-              ),
+              )
+              .meta({ title: "Largest file, in MB" }),
           }),
         )
         .optional()
         .describe(
           "Per-storage limit on one file, tighter than what the code declares. A storage absent from this list keeps its declared limit.",
-        ),
+        )
+        .meta({ title: "Limit per storage" }),
     }),
     default: {},
   });

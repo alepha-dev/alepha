@@ -22,31 +22,39 @@ export class AiSettings {
         .optional()
         .describe(
           "The model a turn runs on, ahead of the assistant's own model option and of AI_MODEL; a turn the server names a model for (a persona's) keeps it. Unset keeps the assistant's or AI_MODEL. It overrides a default model, it does not replace one: the provider still needs AI_MODEL or a model option to start.",
-        ),
+        )
+        .meta({ title: "Model" }),
       budgetTokens: z
         .integer()
         .min(1)
         .optional()
         .describe(
           "Tokens (input plus output) one user may spend per window. Unset means no budget. Checked before each turn, so a turn can overshoot by its own size.",
-        ),
+        )
+        .meta({ title: "Tokens per user", $control: { group: "Budget" } }),
       budgetWindowHours: z
         .integer()
         .min(1)
         .describe(
           "The budget window, in hours, ending now: a sliding window rather than a calendar day.",
-        ),
+        )
+        .meta({
+          title: "Budget window, in hours",
+          $control: { group: "Budget" },
+        }),
       turnsPerMinute: z
         .integer()
         .min(1)
-        .describe("Turns (chat or resume) one user may start per minute."),
+        .describe("Turns (chat or resume) one user may start per minute.")
+        .meta({ title: "Turns per minute", $control: { group: "Budget" } }),
       retentionDays: z
         .integer()
         .min(1)
         .optional()
         .describe(
           "Days to keep a conversation after its last activity. Unset means keep. Page data and tool results live in the messages, so this is a privacy setting too. The daily purge reads it at every tick.",
-        ),
+        )
+        .meta({ title: "Keep conversations for, in days" }),
       prices: z
         .array(
           z.object({
@@ -54,33 +62,42 @@ export class AiSettings {
               .text({ maxLength: 200 })
               .describe(
                 "The model, exactly as a turn records it (the admin AI usage page lists them).",
-              ),
+              )
+              .meta({ title: "Model" }),
             input: z
               .number()
               .min(0)
-              .describe("Price of one million input tokens."),
+              .describe("Price of one million input tokens.")
+              .meta({ title: "Input" }),
             cachedInput: z
               .number()
               .min(0)
               .optional()
               .describe(
                 "Price of one million input tokens read from the prompt cache. Unset charges them at the input price.",
-              ),
+              )
+              .meta({ title: "Cached input" }),
             output: z
               .number()
               .min(0)
-              .describe("Price of one million output tokens."),
+              .describe("Price of one million output tokens.")
+              .meta({ title: "Output" }),
           }),
         )
         .optional()
         .describe(
           "Price per million tokens of each model, for the estimated spend on the admin AI usage page. A display estimate, not billing: a model absent from this list shows tokens only.",
-        ),
+        )
+        .meta({
+          title: "Price per million tokens",
+          $control: { group: "Estimated spend" },
+        }),
       currency: z
         .text({ maxLength: 3 })
         .regex(/^[A-Z]{3}$/)
         .optional()
-        .describe("ISO 4217 code the prices above are in. Unset reads USD."),
+        .describe("ISO 4217 code the prices above are in. Unset reads USD.")
+        .meta({ title: "Currency", $control: { group: "Estimated spend" } }),
     }),
     default: {
       budgetWindowHours: 24,

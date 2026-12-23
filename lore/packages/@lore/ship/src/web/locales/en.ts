@@ -999,6 +999,26 @@ export default {
   "parameters.lore.artifact": "Artifacts",
   "parameters.lore.campaign": "Projects",
   "parameters.lore.deploy": "Deployments",
+  "parameters.lore.campaign.limits.maxProjectsPerUser": "Projects per user",
+  "parameters.lore.campaign.limits.maxMembersPerProject": "Members per project",
+  "parameters.lore.campaign.limits.maxQuestsPerProject": "Quests per project",
+  "parameters.lore.campaign.limits.maxReleasesPerProject":
+    "Releases per project",
+  "parameters.lore.campaign.limits.maxQualityRunsPerProject":
+    "Quality runs kept per project",
+  "parameters.lore.campaign.limits.maxCommandsPerHost":
+    "Commands kept per machine",
+  "parameters.lore.campaign.limits.maxRepositorySizeMb":
+    "Repository size, in MB",
+  "parameters.lore.gitlab.network.allowPrivateAddresses":
+    "Allow private addresses",
+  "parameters.lore.deploy.limits.concurrency": "Deployments at once",
+  "parameters.lore.deploy.limits.timeoutMs": "Longest deployment",
+  "parameters.lore.artifact.limits.maxArtifactsPerProject":
+    "Artifacts per project",
+  "parameters.lore.artifact.limits.maxArtifactBytes": "Largest archive",
+  "parameters.lore.artifact.limits.maxBytesPerProject":
+    "All archives of a project",
   "parameters.lore.moderation": "Moderation",
   "parameters.lore.moderation.desc":
     "What messages and comments may not say on this instance.",

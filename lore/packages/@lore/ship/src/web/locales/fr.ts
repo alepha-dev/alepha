@@ -1021,6 +1021,27 @@ export default {
   "parameters.lore.artifact": "Artefacts",
   "parameters.lore.campaign": "Projets",
   "parameters.lore.deploy": "Déploiements",
+  "parameters.lore.campaign.limits.maxProjectsPerUser":
+    "Projets par utilisateur",
+  "parameters.lore.campaign.limits.maxMembersPerProject": "Membres par projet",
+  "parameters.lore.campaign.limits.maxQuestsPerProject": "Quêtes par projet",
+  "parameters.lore.campaign.limits.maxReleasesPerProject":
+    "Versions par projet",
+  "parameters.lore.campaign.limits.maxQualityRunsPerProject":
+    "Analyses qualité conservées par projet",
+  "parameters.lore.campaign.limits.maxCommandsPerHost":
+    "Commandes conservées par machine",
+  "parameters.lore.campaign.limits.maxRepositorySizeMb":
+    "Taille d'un dépôt, en Mo",
+  "parameters.lore.gitlab.network.allowPrivateAddresses":
+    "Autoriser les adresses privées",
+  "parameters.lore.deploy.limits.concurrency": "Déploiements simultanés",
+  "parameters.lore.deploy.limits.timeoutMs": "Durée maximale",
+  "parameters.lore.artifact.limits.maxArtifactsPerProject":
+    "Artefacts par projet",
+  "parameters.lore.artifact.limits.maxArtifactBytes": "Archive la plus lourde",
+  "parameters.lore.artifact.limits.maxBytesPerProject":
+    "Toutes les archives d'un projet",
   "parameters.lore.moderation": "Modération",
   "parameters.lore.moderation.desc":
     "Ce que les messages et les commentaires ne peuvent pas dire sur cette instance.",

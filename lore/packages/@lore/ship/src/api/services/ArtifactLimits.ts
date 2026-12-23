@@ -65,17 +65,27 @@ export class ArtifactLimits {
     description:
       "How many artifacts a project may keep, how large one archive may be, and how many bytes its archives may hold in all.",
     schema: z.object({
-      maxArtifactsPerProject: z.integer().min(1).max(100_000).optional(),
+      maxArtifactsPerProject: z
+        .integer()
+        .min(1)
+        .max(100_000)
+        .meta({ title: "Artifacts per project" })
+        .optional(),
       // Capped by the platform; see MAX_ARTIFACT_BYTES.
       maxArtifactBytes: z
         .integer()
         .min(1024)
         .max(ArtifactLimits.MAX_ARTIFACT_BYTES)
+        .meta({ title: "Largest archive", $control: { unit: "bytes" } })
         .optional(),
       maxBytesPerProject: z
         .integer()
         .min(1024)
         .max(1024 * 1024 * 1024 * 1024)
+        .meta({
+          title: "All archives of a project",
+          $control: { unit: "bytes" },
+        })
         .optional(),
     }),
     default: {

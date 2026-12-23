@@ -68,18 +68,30 @@ export const realmAuthSettingsAtom = $atom({
     displayName: z
       .string()
       .describe("Display name shown on auth pages (e.g., 'Customer Portal')")
+      .meta({ title: "Name", $control: { group: "Sign-in page" } })
       .optional(),
     description: z
       .string()
       .describe("Description shown on auth pages")
+      .meta({ title: "Description", $control: { group: "Sign-in page" } })
       .optional(),
-    logoUrl: z.string().describe("Logo URL for auth pages").optional(),
+    logoUrl: z
+      .string()
+      .describe("Logo URL for auth pages")
+      .meta({ title: "Logo address", $control: { group: "Sign-in page" } })
+      .optional(),
 
     // Auth settings
-    registrationAllowed: z.boolean().describe("Enable user self-registration"),
+    registrationAllowed: z
+      .boolean()
+      .describe("Enable user self-registration")
+      .meta({
+        title: "Open registration",
+        $control: { group: "Registration" },
+      }),
     email: fieldRequirement(
       "Email address field requirement for user accounts",
-    ),
+    ).meta({ title: "Email address", $control: { group: "Registration" } }),
     username: usernameFieldRequirement(
       "Username field requirement for user accounts",
     ),
@@ -87,7 +99,8 @@ export const realmAuthSettingsAtom = $atom({
       .string()
       .describe(
         "Regular expression that usernames must match (if username is enabled)",
-      ),
+      )
+      .meta({ title: "Username pattern", $control: { group: "Registration" } }),
     usernameBlocklist: z
       .array(z.text())
       // Open-ended: the admin types new entries (#Q3424).
@@ -97,14 +110,19 @@ export const realmAuthSettingsAtom = $atom({
           "Default empty so apps can register `admin`/`root`/`me`/etc. if " +
           "they want; populate it explicitly for handles you want to keep " +
           "off-limits.",
-        $control: { createNewEntry: true },
+        title: "Blocked usernames",
+        $control: { createNewEntry: true, group: "Registration" },
       }),
     phoneNumber: fieldRequirement(
       "Phone number field requirement for user accounts",
-    ),
+    ).meta({ title: "Phone number", $control: { group: "Registration" } }),
     verifyEmailRequired: z
       .boolean()
-      .describe("Require email verification for user accounts"),
+      .describe("Require email verification for user accounts")
+      .meta({
+        title: "Verify the email address",
+        $control: { group: "Registration" },
+      }),
     trustProviderEmail: z
       .boolean()
       .describe(
@@ -115,18 +133,27 @@ export const realmAuthSettingsAtom = $atom({
       ),
     verifyPhoneRequired: z
       .boolean()
-      .describe("Require phone verification for user accounts"),
+      .describe("Require phone verification for user accounts")
+      .meta({
+        title: "Verify the phone number",
+        $control: { group: "Registration" },
+      }),
     firstNameLastName: fieldRequirement(
       "First and last name field requirement for user accounts",
-    ),
+    ).meta({
+      title: "First and last name",
+      $control: { group: "Registration" },
+    }),
     resetPasswordAllowed: z
       .boolean()
-      .describe("Enable forgot password functionality"),
+      .describe("Enable forgot password functionality")
+      .meta({ title: "Password reset", $control: { group: "Sign-in" } }),
     captchaRequired: z
       .boolean()
       .describe(
         "Require captcha verification on registration and on the step that sends an email sign-in code, not on the password form, which `loginRateLimit` covers (needs a CaptchaProvider registered, e.g. TurnstileCaptchaProvider)",
-      ),
+      )
+      .meta({ title: "Captcha", $control: { group: "Sign-in" } }),
     adminEmails: z
       .array(z.email())
       // Open-ended: the admin types new entries (#Q3424).
@@ -157,64 +184,88 @@ export const realmAuthSettingsAtom = $atom({
       .describe(
         "Base URL for email verification links (used when verification method is 'link'). Token and email are appended as query params.",
       )
+      .meta({
+        title: "Verification link address",
+        $control: { group: "Registration" },
+      })
       .optional(),
-    passwordPolicy: z.object({
-      minLength: z
-        .integer()
-        .min(1)
-        .describe("Minimum password length")
-        .default(8),
-      requireUppercase: z
-        .boolean()
-        .describe("Require at least one uppercase letter"),
-      requireLowercase: z
-        .boolean()
-        .describe("Require at least one lowercase letter"),
-      requireNumbers: z.boolean().describe("Require at least one number"),
-      requireSpecialCharacters: z
-        .boolean()
-        .describe("Require at least one special character"),
-    }),
-    loginRateLimit: z.object({
-      ipMaxAttempts: z
-        .integer()
-        .min(1)
-        .describe("Max failed login attempts per IP before temporary lockout")
-        .default(15),
-      accountMaxAttempts: z
-        .integer()
-        .min(1)
-        .describe(
-          "Max failed login attempts per account before temporary lockout",
-        )
-        .default(5),
-      windowMs: z
-        .integer()
-        .min(1000)
-        .describe("Rate limit window duration in milliseconds")
-        .default(15 * 60 * 1000),
-    }),
+    passwordPolicy: z
+      .object({
+        minLength: z
+          .integer()
+          .min(1)
+          .describe("Minimum password length")
+          .meta({ title: "Minimum length" })
+          .default(8),
+        requireUppercase: z
+          .boolean()
+          .describe("Require at least one uppercase letter")
+          .meta({ title: "Uppercase letter" }),
+        requireLowercase: z
+          .boolean()
+          .describe("Require at least one lowercase letter")
+          .meta({ title: "Lowercase letter" }),
+        requireNumbers: z
+          .boolean()
+          .describe("Require at least one number")
+          .meta({ title: "Number" }),
+        requireSpecialCharacters: z
+          .boolean()
+          .describe("Require at least one special character")
+          .meta({ title: "Special character" }),
+      })
+      .meta({ title: "Password rules" }),
+    loginRateLimit: z
+      .object({
+        ipMaxAttempts: z
+          .integer()
+          .min(1)
+          .describe("Max failed login attempts per IP before temporary lockout")
+          .meta({ title: "Per IP address" })
+          .default(15),
+        accountMaxAttempts: z
+          .integer()
+          .min(1)
+          .describe(
+            "Max failed login attempts per account before temporary lockout",
+          )
+          .meta({ title: "Per account" })
+          .default(5),
+        windowMs: z
+          .integer()
+          .min(1000)
+          .describe("Rate limit window duration")
+          .meta({ title: "Counted over", $control: { unit: "ms" } })
+          .default(15 * 60 * 1000),
+      })
+      .meta({ title: "Failed sign-ins" }),
     registrationIpMaxAttempts: z
       .integer()
       .min(1)
       .describe(
         "Max registration attempts per IP before temporary lockout. Default 10 protects against signup abuse; raise it in dev/e2e environments where a single localhost IP spawns many test users.",
       )
+      .meta({
+        title: "Registrations per IP address",
+        $control: { group: "Registration" },
+      })
       .default(10),
-    mfa: z.object({
-      totp: secondFactorRequirement(
-        "Authenticator-app codes (TOTP, RFC 6238). 'optional' lets a user " +
-          "enroll from their account page; 'required' asks the app's UI to " +
-          "send an unenrolled user to enrollment, and is not enforced at " +
-          "login. A passkey is not an enrollment.",
-      ),
-      emailCode: secondFactorRequirement(
-        "One-time codes sent by email. Needs `features.notifications` and a " +
-          "verified email address on the account. Weaker than TOTP: when " +
-          "password reset also goes through email, a compromised mailbox is " +
-          "both factors at once.",
-      ),
-    }),
+    mfa: z
+      .object({
+        totp: secondFactorRequirement(
+          "Authenticator-app codes (TOTP, RFC 6238). 'optional' lets a user " +
+            "enroll from their account page; 'required' asks the app's UI to " +
+            "send an unenrolled user to enrollment, and is not enforced at " +
+            "login. A passkey is not an enrollment.",
+        ).meta({ title: "Authenticator app" }),
+        emailCode: secondFactorRequirement(
+          "One-time codes sent by email. Needs `features.notifications` and a " +
+            "verified email address on the account. Weaker than TOTP: when " +
+            "password reset also goes through email, a compromised mailbox is " +
+            "both factors at once.",
+        ).meta({ title: "Code by email" }),
+      })
+      .meta({ title: "Second factor" }),
     deviceTrust: z
       .boolean()
       .describe(
@@ -225,6 +276,7 @@ export const realmAuthSettingsAtom = $atom({
           "factor, nor of a passkey, code or OAuth sign-in. Needs " +
           "`features.notifications` and an email.",
       )
+      .meta({ title: "Confirm new devices", $control: { group: "Sign-in" } })
       .default(false),
     deviceTrustDays: z
       .integer()
@@ -233,6 +285,10 @@ export const realmAuthSettingsAtom = $atom({
       .describe(
         "How long a device confirmed by `deviceTrust` stays trusted, in days",
       )
+      .meta({
+        title: "Trust a device for, in days",
+        $control: { group: "Sign-in" },
+      })
       .default(90),
     signIn: z
       .array(signInMethodSchema)
@@ -253,6 +309,7 @@ export const realmAuthSettingsAtom = $atom({
           "nowhere. Without 'password', no password is asked, set, changed " +
           "or reset, and the password registration is closed.",
       )
+      .meta({ title: "Sign-in methods", $control: { group: "Sign-in" } })
       .default(["password"]),
     passkeyRelyingParty: z
       .object({
@@ -288,18 +345,21 @@ export const realmAuthSettingsAtom = $atom({
           "app served on one hostname.",
       )
       .optional(),
-    refreshToken: z.object({
-      expirationIdle: z
-        .integer()
-        .min(1000)
-        .describe(
-          "Maximum time in milliseconds a refresh token may stay unused before being invalidated. " +
-            "When set, sessions whose last refresh is older than this window are rejected and deleted, " +
-            "even if the absolute `expiresAt` has not been reached. Recommended for SaaS auth posture " +
-            "(SOC2/ISO27001). Leave undefined to disable idle invalidation (default).",
-        )
-        .optional(),
-    }),
+    refreshToken: z
+      .object({
+        expirationIdle: z
+          .integer()
+          .min(1000)
+          .describe(
+            "Maximum time a refresh token may stay unused before being invalidated. " +
+              "When set, sessions whose last refresh is older than this window are rejected and deleted, " +
+              "even if the absolute `expiresAt` has not been reached. Recommended for SaaS auth posture " +
+              "(SOC2/ISO27001). Leave undefined to disable idle invalidation (default).",
+          )
+          .meta({ title: "Sign out when unused for", $control: { unit: "ms" } })
+          .optional(),
+      })
+      .meta({ title: "Sessions" }),
   }),
   default: {
     // for a fresh hello world setup, we accept registration and email login

@@ -23,10 +23,26 @@ export class ProjectLimits {
     description:
       "Per-user / per-project hard caps. Bump for power users without a redeploy.",
     schema: z.object({
-      maxProjectsPerUser: z.integer().min(1).max(10_000),
-      maxMembersPerProject: z.integer().min(1).max(10_000),
-      maxQuestsPerProject: z.integer().min(1).max(100_000),
-      maxReleasesPerProject: z.integer().min(1).max(1_000),
+      maxProjectsPerUser: z
+        .integer()
+        .min(1)
+        .max(10_000)
+        .meta({ title: "Projects per user" }),
+      maxMembersPerProject: z
+        .integer()
+        .min(1)
+        .max(10_000)
+        .meta({ title: "Members per project" }),
+      maxQuestsPerProject: z
+        .integer()
+        .min(1)
+        .max(100_000)
+        .meta({ title: "Quests per project" }),
+      maxReleasesPerProject: z
+        .integer()
+        .min(1)
+        .max(1_000)
+        .meta({ title: "Releases per project" }),
       /**
        * ⚠️ Optional where the four above are required, and that is not
        * sloppiness.
@@ -42,19 +58,34 @@ export class ProjectLimits {
        * behind it in the helper, so an old override loses the new knob rather
        * than the whole sweep.
        */
-      maxQualityRunsPerProject: z.integer().min(1).max(100_000).optional(),
+      maxQualityRunsPerProject: z
+        .integer()
+        .min(1)
+        .max(100_000)
+        .meta({ title: "Quality runs kept per project" })
+        .optional(),
       /**
        * Commands kept per host, terminal ones, swept by
        * `HostCommandJobs`. Optional for the same reason as the key above:
        * an override saved before this key existed comes back without it.
        */
-      maxCommandsPerHost: z.integer().min(1).max(100_000).optional(),
+      maxCommandsPerHost: z
+        .integer()
+        .min(1)
+        .max(100_000)
+        .meta({ title: "Commands kept per machine" })
+        .optional(),
       /**
        * A repository's size cap, in MiB, checked before a push is accepted
        * where the backend can measure it (bare repositories on disk).
        * Artifacts holds its own cap of 1 GB per repository.
        */
-      maxRepositorySizeMb: z.integer().min(1).max(1_000_000).optional(),
+      maxRepositorySizeMb: z
+        .integer()
+        .min(1)
+        .max(1_000_000)
+        .meta({ title: "Repository size, in MB" })
+        .optional(),
     }),
     default: {
       // Raised from 10 on 2026-09-07 (feedback #P2133). The schema has

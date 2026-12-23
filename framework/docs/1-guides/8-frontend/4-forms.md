@@ -312,6 +312,26 @@ import { Control } from "@alepha/ui/form";
 </form>;
 ```
 
+A schema describes its own form. `title` is the label, `description` the help under it, and `$control` how the field is drawn, so a form nobody lays out by hand (a parameter in the admin panel) still reads as one:
+
+```ts
+const limits = z.object({
+  maxArchive: z
+    .integer()
+    .describe("An archive above it is refused.")
+    .meta({ title: "Largest archive", $control: { unit: "bytes" } }),
+  sessionIdle: z.integer().meta({
+    title: "Sign out when unused for",
+    $control: { unit: "ms", group: "Sessions" },
+  }),
+});
+```
+
+- `unit` says what a number is stored in: `"bytes"`, `"ms"` or `"s"`. The field is then an amount beside a unit (`64 MB`, `30 days`), its bounds are said the same way, and the stored number does not change.
+- `group` names the group the field goes to under `<AutoForm autoGroup>`. Groups come in the order they are first named, after "General", which holds the plain fields that name none. With `i18nPrefix`, a title is translated under `<prefix>.group.<title-in-kebab-case>`.
+
+For a settings form, `<AutoForm layout="row" defaultValues={defaults} showChanges />` marks each field that differs from its default, with a button that takes that field back, and counts the unsaved edits beside a Discard button.
+
 `Control` shows its field's error from `form.errors`, so several show at once, and a field mounted after the failure (an array row, a collapsed object opened later) shows its own. After a refused submit, `AutoForm` scrolls to the first invalid field and focuses it, opening a collapsed object to reach it, and its error popover lists every issue.
 
 A picker with local state is still a form: make it a one-field `useForm` (`initialValues` for what the server says, `submitOnChange: true` with `handler` for a control that saves on change with automatic rollback on failure, or `onChange` for local-only state) rather than a hand-built control.

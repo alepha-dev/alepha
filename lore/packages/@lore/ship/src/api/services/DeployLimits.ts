@@ -60,12 +60,18 @@ export class DeployLimits {
     description:
       "How many deploys may run at once per replica, and how long one may take.",
     schema: z.object({
-      concurrency: z.integer().min(1).max(20).optional(),
+      concurrency: z
+        .integer()
+        .min(1)
+        .max(20)
+        .meta({ title: "Deployments at once" })
+        .optional(),
       // Capped at MAX_TIMEOUT_MS; see DeployJobs.RUN_TIMEOUT_MS.
       timeoutMs: z
         .integer()
         .min(30_000)
         .max(DeployLimits.MAX_TIMEOUT_MS)
+        .meta({ title: "Longest deployment", $control: { unit: "ms" } })
         .optional(),
     }),
     default: {
