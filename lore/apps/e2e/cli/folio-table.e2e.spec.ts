@@ -154,6 +154,10 @@ describe("a table folio from the CLI and over MCP", () => {
         DATA_DIR: dataDir,
         APP_SECRET: "folio-table-e2e-secret",
         REGISTRATION_IP_MAX_ATTEMPTS: "1000",
+        // Blanked, not unset: bun reads `apps/lore/.env`, whose keys would turn
+        // the captcha on and refuse the account registered below (#Q6257).
+        TURNSTILE_SITE_KEY: "",
+        TURNSTILE_SECRET_KEY: "",
         LOG_LEVEL: "warn",
         LOG_FORMAT: "json",
       },

@@ -121,6 +121,10 @@ const bootLore = async (): Promise<Lore> => {
       DATA_DIR: dataDir,
       APP_SECRET: "ci-machine-e2e-secret-01234567890123456789",
       REGISTRATION_IP_MAX_ATTEMPTS: "1000",
+      // Blanked, not unset: bun reads `apps/lore/.env`, whose keys would turn
+      // the captcha on and refuse the account registered below (#Q6257).
+      TURNSTILE_SITE_KEY: "",
+      TURNSTILE_SECRET_KEY: "",
       LOG_FORMAT: "json",
     },
     stdio: ["ignore", "pipe", "pipe"],
