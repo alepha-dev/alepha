@@ -32,6 +32,10 @@ export interface AnalyticsPlotProps {
    */
   series: AnalyticsSeries[];
   /**
+   * Draws a count alone as a line too.
+   */
+  lines?: boolean;
+  /**
    * The period before, a grey line under the others.
    */
   previous?: AnalyticsSeries;
@@ -52,7 +56,7 @@ export const AnalyticsPlot = (props: AnalyticsPlotProps) => {
   const [hovered, setHovered] = useState<number | null>(null);
 
   const { buckets, metric, previous, series } = props;
-  const bars = series.length === 1 && !metric.rate;
+  const bars = series.length === 1 && !metric.rate && !props.lines;
   const axis = analyticsAxis(
     metric,
     [...series, ...(previous ? [previous] : [])].flatMap((it) => it.values),

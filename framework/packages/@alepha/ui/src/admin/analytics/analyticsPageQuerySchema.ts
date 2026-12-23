@@ -10,11 +10,19 @@ export const analyticsPageQuerySchema = z.object({
    */
   view: z.string().max(255).optional(),
   /**
-   * Today when it says so, the last 7 days when absent.
+   * The last 7 days when absent.
    */
   range: z.enum(["today", "7d", "30d", "90d"]).optional(),
   /**
-   * The metric drawn on a dataset's page, its first when absent.
+   * The metric drawn, the first of the dataset when absent.
    */
   metric: z.string().max(255).optional(),
+  /**
+   * What Explore reads, the first dataset when absent.
+   */
+  dataset: z.string().max(255).optional(),
+  /**
+   * The dimension Explore splits by, the first of the dataset when absent.
+   */
+  by: z.string().max(255).optional(),
 });

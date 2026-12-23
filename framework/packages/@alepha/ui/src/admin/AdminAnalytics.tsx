@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { Button } from "../core/Button.tsx";
 import { Segmented } from "../core/Segmented.tsx";
 import { Skeleton } from "../core/Skeleton.tsx";
-import { AnalyticsBuilder } from "./analytics/AnalyticsBuilder.tsx";
+import { AnalyticsExplore } from "./analytics/AnalyticsExplore.tsx";
 import { AnalyticsMessage } from "./analytics/AnalyticsMessage.tsx";
 import { AnalyticsOverview } from "./analytics/AnalyticsOverview.tsx";
 import { analyticsPageQuerySchema } from "./analytics/analyticsPageQuerySchema.ts";
@@ -75,9 +75,6 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
       listDatasets: () => client.listDatasets(),
       readView: (dataset, body, options) =>
         client.readView({ params: { name: dataset }, body }, options),
-      queryDataset: (dataset, body) =>
-        client.queryDataset({ params: { name: dataset }, body }),
-      path: (dataset) => `/api/admin/analytics/datasets/${dataset}/query`,
     }),
     [client],
   );
@@ -100,12 +97,19 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
   const view = topic?.name ?? (query.view === EXPLORE ? EXPLORE : OVERVIEW);
   const hrefOf = (id: string) => {
     const params = new URLSearchParams(router.query as Record<string, string>);
-    params.delete("metric");
+    for (const name of ["metric", "dataset", "by"]) params.delete(name);
     if (id === OVERVIEW) params.delete("view");
     else params.set("view", id);
+    // Explore starts from what is on screen.
+    if (id === EXPLORE && topic) {
+      params.set("dataset", topic.name);
+      if (query.metric) params.set("metric", query.metric);
+    }
     const search = params.toString();
     return search ? `${router.pathname}?${search}` : router.pathname;
   };
+  const keep = (dataset: string, next: AnalyticsFilters) =>
+    setFilters({ ...filters, [dataset]: next });
   const explore = tr("admin.analytics.explore", { default: "Explore" });
 
   // An app showing the page in a place of its own has a trail of its own.
@@ -164,24 +168,22 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
             })),
           ]}
         />
-        {view === EXPLORE ? null : (
-          <Segmented
-            size="sm"
-            aria-label={tr("admin.analytics.period", { default: "Period" })}
-            className="flex-none"
-            options={RANGES.map((it) => ({
-              value: it,
-              label: format.range(it),
-            }))}
-            value={range}
-            onChange={(value) =>
-              setQuery({
-                ...query,
-                range: value === "7d" ? undefined : (value as AnalyticsRange),
-              })
-            }
-          />
-        )}
+        <Segmented
+          size="sm"
+          aria-label={tr("admin.analytics.period", { default: "Period" })}
+          className="flex-none"
+          options={RANGES.map((it) => ({
+            value: it,
+            label: format.range(it),
+          }))}
+          value={range}
+          onChange={(value) =>
+            setQuery({
+              ...query,
+              range: value === "7d" ? undefined : (value as AnalyticsRange),
+            })
+          }
+        />
         <Button
           size="sm"
           variant="outlined"
@@ -193,44 +195,50 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
           {explore}
         </Button>
       </div>
-      {view === EXPLORE && datasets ? (
-        <AnalyticsBuilder datasets={datasets} transport={transport} />
-      ) : (
-        <div
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
-          tabIndex={0}
-          className="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto p-3 outline-none ring-inset focus-visible:ring-2 md:p-5"
-        >
-          {!datasets ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 xl:grid-cols-4">
-              {[0, 1, 2, 3].map((it) => (
-                <Skeleton key={it} className="h-[212px] rounded-xl" />
-              ))}
-            </div>
-          ) : topic ? (
-            <AnalyticsTopicView
-              // One dataset's answer never stands in for another's.
-              key={topic.name}
-              topic={topic}
-              range={range}
-              transport={transport}
-              metric={query.metric}
-              onMetric={(metric) => setQuery({ ...query, metric })}
-              filters={filters[topic.name] ?? EMPTY}
-              onFilters={(next) =>
-                setFilters({ ...filters, [topic.name]: next })
-              }
-            />
-          ) : (
-            <AnalyticsOverview
-              topics={topics}
-              range={range}
-              transport={transport}
-              hrefOf={hrefOf}
-            />
-          )}
-        </div>
-      )}
+      <div
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto p-3 outline-none ring-inset focus-visible:ring-2 md:p-5"
+      >
+        {!datasets ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((it) => (
+              <Skeleton key={it} className="h-[212px] rounded-xl" />
+            ))}
+          </div>
+        ) : topic ? (
+          <AnalyticsTopicView
+            // One dataset's answer never stands in for another's.
+            key={topic.name}
+            topic={topic}
+            range={range}
+            transport={transport}
+            metric={query.metric}
+            onMetric={(metric) => setQuery({ ...query, metric })}
+            filters={filters[topic.name] ?? EMPTY}
+            onFilters={(next) => keep(topic.name, next)}
+          />
+        ) : view === EXPLORE ? (
+          <AnalyticsExplore
+            topics={topics}
+            range={range}
+            transport={transport}
+            question={query}
+            onQuestion={(question) =>
+              setQuery({ view: query.view, range: query.range, ...question })
+            }
+            filters={filters}
+            onFilters={keep}
+          />
+        ) : (
+          <AnalyticsOverview
+            topics={topics}
+            range={range}
+            transport={transport}
+            hrefOf={hrefOf}
+          />
+        )}
+      </div>
     </div>
   );
 };

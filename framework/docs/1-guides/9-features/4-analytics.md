@@ -556,6 +556,15 @@ class Uptime {
 A view naming a measure, a fold or a dimension the dataset does not declare is refused at boot.
 An event log takes a `view` too: its measures are `events`, which counts the rows, and its columns.
 
+`POST /api/admin/analytics/datasets/:name/view` reads a view: its figures over today, 7, 30 or 90
+days with their change since the period before, one of them bucket by bucket, the ranked values of
+a dimension under their names, and the alert. This is what the page asks for, in one request. A
+change is given only when both periods were recorded in full, and leaves out the day still filling.
+
+An app names things in its own languages through its catalogue, without touching the view:
+`analytics.<dataset>.title`, `.unit`, `.metrics.<key>`, `.dimensions.<key>`,
+`.values.<dimension>.<value>`, `.alert` and `.alertOk`.
+
 ## The histogram pattern
 
 A percentile does not merge across buckets, but a histogram does - so a percentile is modelled
@@ -890,26 +899,28 @@ export class LoreAnalytics {
 }
 ```
 
-## Scoping the query builder to one tenant
+## Scoping the page to one tenant
 
 `AlephaApiAnalyticsAdmin` serves every dataset in the container to anyone holding
-`admin:analytics:read`. To offer the same query builder to a non-admin over their
-own slice of the data, keep the service and write your own controller around it:
-both of its methods take an optional scope.
+`admin:analytics:read`. To show the same page to a non-admin over their own slice
+of the data, keep the services and write your own controller around them: their
+methods take an optional scope.
 
 ```typescript
 import { $inject, z } from "alepha";
 import {
-  adminAnalyticsQuerySchema,
-  adminAnalyticsResultSchema,
   AdminAnalyticsService,
+  adminAnalyticsViewQuerySchema,
+  adminAnalyticsViewResultSchema,
   adminDatasetSchema,
+  AnalyticsViewService,
 } from "alepha/api/analytics";
 import { $secure } from "alepha/security";
 import { $action } from "alepha/server";
 
 export class TenantAnalyticsController {
   protected service = $inject(AdminAnalyticsService);
+  protected views = $inject(AnalyticsViewService);
 
   listTenantDatasets = $action({
     use: [$secure({ permissions: ["tenant:read"] })],
@@ -926,17 +937,17 @@ export class TenantAnalyticsController {
     },
   });
 
-  queryTenantDataset = $action({
+  readTenantView = $action({
     use: [$secure({ permissions: ["tenant:read"] })],
     method: "POST",
-    path: "/tenants/:tenantId/analytics/datasets/:name/query",
+    path: "/tenants/:tenantId/analytics/datasets/:name/view",
     schema: {
       params: z.object({ tenantId: z.uuid(), name: z.text() }),
-      body: adminAnalyticsQuerySchema,
-      response: adminAnalyticsResultSchema,
+      body: adminAnalyticsViewQuerySchema,
+      response: adminAnalyticsViewResultSchema,
     },
     handler: async ({ params, body }) => {
-      return this.service.queryDataset(params.name, body, {
+      return this.views.read(params.name, body, {
         pin: { tenantId: params.tenantId },
       });
     },
@@ -944,14 +955,17 @@ export class TenantAnalyticsController {
 }
 ```
 
+`AdminAnalyticsService.queryDataset` takes the same scope, for a surface that
+sends free queries.
+
 `pin` does three things, and the first is what makes a generic UI safe on a
 scoped surface:
 
 - **It removes the pinned dimensions from the published descriptors.** A scoped
-  caller is never told `tenantId` exists, so a query builder driven by those
-  descriptors cannot offer it as a group-by key, as a filter, or as a filter
-  value - without a single line of that UI knowing a scope is in play.
-- **It refuses a query that names a pinned key**, in `where` or in `groupBy`,
+  caller is never told `tenantId` exists, so a page driven by those descriptors
+  cannot offer it as a list or as a filter - without a single line of that UI
+  knowing a scope is in play.
+- **It refuses a query that names a pinned key**, as a filter or as a split,
   with a `BadRequestError`. The pin is a vocabulary restriction, not a default
   the caller may override. Silently overwriting would be worse than refusing:
   the caller believes it filtered, and it did not.
@@ -970,22 +984,22 @@ can never appear at all.
 > together in the handler above.
 
 On the client, `@alepha/ui`'s `AdminAnalytics` takes an optional `transport`
-so the same panel can point at this controller instead of the admin one:
+so the same page can point at this controller instead of the admin one:
 
 ```tsx
 <AdminAnalytics
   transport={{
+    id: `tenant:${tenantId}`,
     listDatasets: () => client.listTenantDatasets({ params }),
-    queryDataset: (dataset, body) =>
-      client.queryTenantDataset({ params: { ...params, name: dataset }, body }),
-    path: (dataset) =>
-      `/api/tenants/${tenantId}/analytics/datasets/${dataset}/query`,
+    readView: (dataset, body) =>
+      client.readTenantView({ params: { ...params, name: dataset }, body }),
   }}
 />
 ```
 
-Memoise that object: it is an effect dependency inside the panel, so a fresh one
-per render re-fires every query forever.
+Memoise that object: it is an effect dependency inside the page, so a fresh one
+per render re-fires every query forever. `id` keys the answers the page keeps, so
+it names the scope: two tenants sharing one would see each other's figures.
 
 ## Testing
 

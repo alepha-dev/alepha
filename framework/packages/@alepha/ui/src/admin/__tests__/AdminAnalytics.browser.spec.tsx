@@ -110,10 +110,6 @@ class Api implements AnalyticsTransport {
   }
 
   public listDatasets = async () => this.datasets;
-  public queryDataset = async () => {
-    throw new Error("not reached");
-  };
-  public path = (name: string) => name;
 
   public readView = async (
     name: string,
@@ -355,5 +351,66 @@ describe("AdminAnalytics", () => {
         limit: 100,
       },
     ]);
+  });
+
+  it("answers the sentence written in Explore, and starts from what is on screen", async () => {
+    const api = new Api([
+      dataset("orders", { title: "Orders" }),
+      dataset("visits", { title: "Visitors" }),
+    ]);
+    await show(api, "?view=visits&metric=refused");
+    const explore = await screen.findByRole("link", { name: "Explore" });
+    expect(explore.getAttribute("href")).toBe(
+      "/admin/analytics?view=explore&dataset=visits&metric=refused",
+    );
+    cleanup();
+
+    await show(api, "?view=explore&metric=refused&dataset=visits");
+    await screen.findByText("Refused by device", { selector: "h2" });
+    screen.getByRole("button", { name: "Dataset: Visitors" });
+    expect(api.asked.at(-1)).toEqual({
+      dataset: "visits",
+      body: {
+        range: "7d",
+        where: undefined,
+        lists: [
+          {
+            by: "device",
+            metric: "refused",
+            trend: true,
+            narrow: true,
+            limit: 25,
+          },
+        ],
+      },
+    });
+  });
+
+  it("reads an unknown question as the first there is", async () => {
+    const api = new Api([
+      dataset("empty", { dimensions: [] }),
+      dataset("visits", {}),
+    ]);
+    await show(api, "?view=explore&dataset=gone&metric=gone&by=gone");
+    await screen.findByText("Pages opened by device", { selector: "h2" });
+    expect(api.asked.at(-1)?.dataset).toBe("visits");
+  });
+
+  it("filters a question on a value searched by the name shown", async () => {
+    const api = new Api([dataset("visits", {})]);
+    await show(api, "?view=explore");
+    fireEvent.click(await screen.findByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Country" }));
+    const search = await screen.findByRole("searchbox", { name: "Search" });
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    fireEvent.change(search, { target: { value: "fran" } });
+    fireEvent.click(await screen.findByRole("button", { name: "France" }));
+
+    await screen.findByRole("button", {
+      name: "Remove the filter Country: France",
+    });
+    await waitFor(() =>
+      expect(api.asked.at(-1)?.body.where).toEqual({ country: ["FR"] }),
+    );
   });
 });
