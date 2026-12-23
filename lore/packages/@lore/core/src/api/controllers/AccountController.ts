@@ -95,6 +95,13 @@ export class AccountController {
     use: [$ownsProject({ requires: "account:manage", param: "projectId" })],
     method: "POST",
     path: "/projects/:projectId/accounts",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the new credential against its provider over outbound HTTPS calls before it is saved",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer() }),
       body: createAccountBodySchema,
@@ -122,6 +129,13 @@ export class AccountController {
     use: [$ownsProject({ requires: "account:manage", param: "projectId" })],
     method: "PATCH",
     path: "/projects/:projectId/accounts/:account",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the credential against its provider again over outbound HTTPS calls when the config or the capabilities change",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer(), account: z.string() }),
       body: updateAccountBodySchema,
@@ -135,6 +149,13 @@ export class AccountController {
     use: [$ownsProject({ requires: "account:manage", param: "projectId" })],
     method: "POST",
     path: "/projects/:projectId/accounts/:account/rotate",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the replacement credential against its provider over outbound HTTPS calls before it is saved",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer(), account: z.string() }),
       body: rotateAccountBodySchema,
@@ -152,6 +173,13 @@ export class AccountController {
     use: [$ownsProject({ requires: "account:manage", param: "projectId" })],
     method: "POST",
     path: "/projects/:projectId/accounts/:account/verify",
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the credential against its provider again over outbound HTTPS calls",
+      },
+    },
     schema: {
       params: z.object({ projectId: z.integer(), account: z.string() }),
       response: accountResourceSchema,

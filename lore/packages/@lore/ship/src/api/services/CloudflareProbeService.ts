@@ -57,9 +57,11 @@ export class CloudflareProbeService {
   public static readonly API_BASE = "https://api.cloudflare.com/client/v4";
 
   /**
-   * How long one probe may take. Seven of these run at save time behind a
-   * dialog somebody is watching, so a hung connection has to become an
-   * "inconclusive" quickly rather than hold the request open.
+   * How long one call may take. An account's verification makes them behind a
+   * dialog somebody is watching: the token's identity, then its permission
+   * probes together, then what is left (the subdomain, the zones) together.
+   * A hung connection has to become an "inconclusive" quickly rather than
+   * hold the request open.
    */
   public static readonly TIMEOUT_MS = 10_000;
 
@@ -108,8 +110,7 @@ export class CloudflareProbeService {
     } catch {
       // Deliberately swallowed and reduced to `status: 0`. The caller turns
       // that into "Cloudflare could not be reached", and a thrown error here
-      // would have to be caught by every one of the seven call sites to say
-      // the same thing.
+      // would have to be caught by every call site to say the same thing.
       return { ok: false, status: 0, errors: [] };
     }
   }

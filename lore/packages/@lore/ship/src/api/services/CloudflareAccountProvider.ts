@@ -27,8 +27,12 @@ import { HostCloudflareService } from "./HostCloudflareService.ts";
  * - `deploy` reads the account's workers.dev subdomain into the config,
  *   where error `10007` means the account never registered one, not a
  *   missing permission;
- * - the account's name is read into the config, so a list can show it;
+ * - the account's name, from the account probe's own answer, goes into the
+ *   config, so a list can show it;
  * - `expires_on` becomes the account's `expiresAt`.
+ *
+ * The subdomain and the zones are read together, once the token has passed
+ * (#Q6224); when several zones refuse, the first in the config is named.
  *
  * Registers itself with core's `AccountProviderRegistry`: nothing injects it.
  */
@@ -130,36 +134,34 @@ export class CloudflareAccountProvider {
     if (check.outcome === "failed") {
       return { status: "invalid", message: check.message };
     }
-    const config: Record<string, unknown> = {};
-    const account = await this.probes.get(`/accounts/${accountId}`, token);
-    if (account.ok && typeof account.result?.name === "string") {
-      config.accountName = account.result.name;
-    }
-    if (input.capabilities.includes("deploy")) {
-      const subdomain = await this.probes.get(
-        `/accounts/${accountId}/workers/subdomain`,
-        token,
-      );
-      if (subdomain.ok && typeof subdomain.result?.subdomain === "string") {
-        config.subdomain = subdomain.result.subdomain;
-      }
-      // 10007 is an account with no workers.dev subdomain, and any other
-      // refusal here was proved otherwise by the workers probe: neither
-      // refuses the token.
-    }
-    if (input.capabilities.includes("ingress")) {
-      const zones = Array.isArray(input.config.zones)
+    const zones =
+      input.capabilities.includes("ingress") &&
+      Array.isArray(input.config.zones)
         ? (input.config.zones as Array<{ id: string; name?: string }>)
         : [];
-      for (const zone of zones) {
-        if (!(await this.tunnels.canEditDns(token, zone.id))) {
-          return {
-            status: "invalid",
-            message: `This token cannot edit DNS in ${zone.name ?? zone.id}. Add "Zone: DNS: Edit" for it and try again.`,
-            ...(check.expiresAt ? { expiresAt: check.expiresAt } : {}),
-          };
-        }
-      }
+    const [subdomain, editable] = await Promise.all([
+      input.capabilities.includes("deploy")
+        ? this.probes.get(`/accounts/${accountId}/workers/subdomain`, token)
+        : undefined,
+      Promise.all(zones.map((it) => this.tunnels.canEditDns(token, it.id))),
+    ]);
+    const refused = zones.find((_, index) => !editable[index]);
+    if (refused) {
+      return {
+        status: "invalid",
+        message: `This token cannot edit DNS in ${refused.name ?? refused.id}. Add "Zone: DNS: Edit" for it and try again.`,
+        ...(check.expiresAt ? { expiresAt: check.expiresAt } : {}),
+      };
+    }
+    const config: Record<string, unknown> = {};
+    if (check.accountName !== undefined) {
+      config.accountName = check.accountName;
+    }
+    // 10007 is an account with no workers.dev subdomain, and any other
+    // refusal here was proved otherwise by the workers probe: neither
+    // refuses the token.
+    if (subdomain?.ok && typeof subdomain.result?.subdomain === "string") {
+      config.subdomain = subdomain.result.subdomain;
     }
     return {
       status: "active",

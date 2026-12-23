@@ -134,6 +134,21 @@ describe("accounts", () => {
     secret: TOKEN,
   });
 
+  it("declares reasoned request.slow-action overrides on the routes that verify a credential (#Q6224)", ({
+    expect,
+  }) => {
+    for (const action of [
+      api.createAccount,
+      api.updateAccount,
+      api.rotateAccount,
+      api.verifyAccount,
+    ]) {
+      const rule = action.options.rules?.["request.slow-action"];
+      expect(rule?.limit).toBe(5_000);
+      expect(rule?.reason).toBeTruthy();
+    }
+  });
+
   it("creates with and without a secret, sealed, a home row beside it, never answering the secret", async ({
     expect,
   }) => {

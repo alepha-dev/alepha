@@ -5,11 +5,11 @@ import { CloudflareProbeService } from "./CloudflareProbeService.ts";
 
 /**
  * What a token check answers: passed (with the token's expiry when it has
- * one), failed on a field, or inconclusive when Cloudflare could not be
- * reached.
+ * one, and the account's name when the account probe ran), failed on a field,
+ * or inconclusive when Cloudflare could not be reached.
  */
 export type CloudflareTokenCheck =
-  | { outcome: "passed"; expiresAt?: string }
+  | { outcome: "passed"; expiresAt?: string; accountName?: string }
   | { outcome: "failed"; message: string; field: "accountId" | "token" }
   | { outcome: "inconclusive"; message: string };
 
@@ -98,8 +98,11 @@ export class HostCloudflareService {
   public static readonly USER_TOKEN_MARKER = "cfut_";
 
   /**
-   * Six groups, seven `GET`s with the identity probe. Nothing is cached: a
-   * save is rare and the answer has to be current.
+   * One `GET` per group, after the identity probe. Nothing is cached: a save
+   * is rare and the answer has to be current.
+   *
+   * ⚠️ The order is what a person reads: the probes run together, and when
+   * several fail the first one here is the one {@link check} names.
    *
    * ⚠️ There is **no workers.dev subdomain probe**. It proved the same group
    * as `workers`, and `GET /accounts/{id}/workers/subdomain` answers error
@@ -228,8 +231,10 @@ export class HostCloudflareService {
   }
 
   /**
-   * Proves a token against the account it names: identity first, then one
-   * probe per permission group.
+   * Proves a token against the account it names: identity first and alone, so
+   * a refused token stops there, then one probe per permission group, all
+   * together (#Q6224). Their answers are judged in the table's order, never
+   * in the order they arrive.
    *
    * Called before an account's token is written, and when it is verified
    * again.
@@ -250,14 +255,27 @@ export class HostCloudflareService {
       return identity;
     }
 
-    for (const probe of HostCloudflareService.PERMISSION_PROBES.filter(
-      (it) => !keys || keys.includes(it.key),
-    )) {
-      const answer = await this.probes.get(
-        `/accounts/${input.accountId}${probe.path}`,
-        input.token,
-      );
+    const answers = await Promise.all(
+      HostCloudflareService.PERMISSION_PROBES.filter(
+        (it) => !keys || keys.includes(it.key),
+      ).map(async (probe) => ({
+        probe,
+        answer: await this.probes.get(
+          `/accounts/${input.accountId}${probe.path}`,
+          input.token,
+        ),
+      })),
+    );
+
+    let accountName: string | undefined;
+    for (const { probe, answer } of answers) {
       if (answer.ok) {
+        if (
+          probe.key === "account" &&
+          typeof answer.result?.name === "string"
+        ) {
+          accountName = answer.result.name;
+        }
         continue;
       }
       if (this.isTransportFailure(answer.status)) {
@@ -283,7 +301,7 @@ export class HostCloudflareService {
       };
     }
 
-    return { outcome: "passed", expiresAt: identity.expiresAt };
+    return { outcome: "passed", expiresAt: identity.expiresAt, accountName };
   }
 
   /**
