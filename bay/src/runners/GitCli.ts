@@ -14,7 +14,7 @@ import {
 } from "../helpers/jobSpec.ts";
 import type { GitCredentials } from "./GitCredentials.ts";
 import type { JobLog } from "./JobLog.ts";
-import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { type JobsUser, type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { WorkspaceLocks } from "./WorkspaceLocks.ts";
 
 /** What was prepared for a job: the commit and ref resolved, and its release. */
@@ -50,6 +50,8 @@ export interface GitContext {
   user: JobsUser;
   credentials?: GitCredentials;
   signal?: AbortSignal;
+  /** The job's temp folder, for the repository's own commands. */
+  temp?: JobTemp;
 }
 
 /**

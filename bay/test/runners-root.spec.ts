@@ -1,6 +1,15 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +21,7 @@ import { AlephaBay } from "../src/index.ts";
 import { AgentRunner } from "../src/runners/AgentRunner.ts";
 import { JobInput } from "../src/runners/JobInput.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
+import { JobTemps } from "../src/runners/JobTemps.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 
 /**
@@ -104,6 +114,43 @@ describe.skipIf(!asRoot)("runners as root", () => {
         ).message,
       ).toMatch(/need an unprivileged user/);
     } finally {
+      await rm(ctx.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("gives the job its temp folder as its own /tmp, and the host sees none of it (#Q6209)", async () => {
+    const ctx = await setup();
+    const left = `/tmp/bay-literal-${process.pid}`;
+    try {
+      const runner = ctx.alepha.inject(ProcessRunner);
+      // The agents' stand-in sits in the host's /tmp here: nothing needs it.
+      await ctx.alepha
+        .inject(ConfigStore)
+        .set(join(ctx.dir, "config.json"), "runners:path", "/usr/bin:/bin");
+      const user = await runner.jobsUser();
+      const temps = ctx.alepha.inject(JobTemps);
+      temps.setup(ctx.dir);
+      const temp = await temps.create(
+        user,
+        "0193a9c2-6c55-7000-8000-0000000000c3",
+      );
+      expect(temp.overTmp).toBe(true);
+      const out = await runner.run(
+        user,
+        "/bin/sh",
+        [
+          "-c",
+          `id -u; echo hello > ${left}; cat "$TMPDIR/$(basename ${left})"`,
+        ],
+        { cwd: user.home, env: runner.env(user), temp },
+      );
+      expect(out.stdout).toBe(`${user.uid}\nhello\n`);
+      expect(await Bun.file(left).exists()).toBe(false);
+      expect(await readdir(temp.dir)).toHaveLength(1);
+      await temps.remove(user, temp);
+      expect(existsSync(temp.dir)).toBe(false);
+    } finally {
+      await rm(left, { force: true });
       await rm(ctx.dir, { recursive: true, force: true });
     }
   });

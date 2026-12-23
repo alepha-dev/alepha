@@ -200,6 +200,7 @@ describe("the agent job", () => {
       "**A browser**, when `playwright-cli` is on this host (`command -v playwright-cli`)",
     );
     expect(job.input.prompt).toContain("no browser check was made");
+    expect(job.input.prompt).toContain("Temporary files go in `$TMPDIR`");
 
     const row = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     const spec = await w.hostRows.spec(row, "https://lore.test");

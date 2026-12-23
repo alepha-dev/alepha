@@ -32,6 +32,7 @@ import { CiDispatcher } from "../src/runners/CiDispatcher.ts";
 import { GitCli } from "../src/runners/GitCli.ts";
 import { JobInput } from "../src/runners/JobInput.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
+import { JobTemps } from "../src/runners/JobTemps.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 import { StreamRedactor } from "../src/runners/redact.ts";
 import { Runners } from "../src/runners/Runners.ts";
@@ -391,6 +392,60 @@ describe("CiDispatcher execution, caches, redaction, and services (#Q5505)", () 
         );
         expect(gc.workspaces.some((w) => w.includes(".ci-cache"))).toBe(true);
         expect(existsSync(orphanCi)).toBe(false);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("runs a job's steps with a temp folder of its own, removed when it ends or fails (#Q6209)", async () => {
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-temp-")));
+    try {
+      const { origin, sha } = await createLocalGitRepo(base);
+      const { alepha, paths } = await bootBay(base);
+      try {
+        const runners = alepha.inject(Runners);
+        (runners as any).dataDir = paths.dataDir;
+        (runners as any).env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+        const seen = join(base, "seen");
+        const run = async (id: string, last: string) => {
+          // Not awaited: it then waits on a link this test has not.
+          void (runners as any).jobRun(id, {
+            api: {
+              machineJob: async () =>
+                ciSpec({
+                  source: { mode: "read", repository: origin, ref: sha },
+                  steps: [
+                    {
+                      name: "One",
+                      run: `echo kept > "$TMPDIR/file"; echo "$TMPDIR $TMP $TEMP" > ${seen}`,
+                    },
+                    {
+                      name: "Two",
+                      run: `cat "$TMPDIR/file" >> ${seen}; ${last}`,
+                    },
+                  ],
+                }),
+              machineResult: async () => ({}),
+            } as any,
+            ack: () => {},
+          });
+          while (!(runners as any).outcome(id)) await Bun.sleep(20);
+          const [dirs, kept] = (await readFile(seen, "utf8"))
+            .trim()
+            .split("\n");
+          expect(kept).toBe("kept");
+          const [dir, ...same] = dirs!.split(" ");
+          expect(same).toEqual([dir!, dir!]);
+          expect(dir).toStartWith(join(base, "jobs", JobTemps.DIR));
+          await alepha.inject(JobTemps).settled();
+          expect(existsSync(dir!)).toBe(false);
+          return (runners as any).outcome(id).status;
+        };
+        expect(await run(PARENT_CMD, "true")).toBe("done");
+        expect(await run(CHILD_CMD, "exit 3")).toBe("failed");
       } finally {
         await alepha.stop();
       }

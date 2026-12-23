@@ -1,6 +1,6 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -31,6 +31,7 @@ import { AlephaBay } from "../src/index.ts";
 import { AgentRunner } from "../src/runners/AgentRunner.ts";
 import { JobCgroups } from "../src/runners/JobCgroups.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
+import { JobTemps } from "../src/runners/JobTemps.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
 import { Runners } from "../src/runners/Runners.ts";
 import { ToolProbes } from "../src/runners/ToolProbes.ts";
@@ -56,6 +57,8 @@ if [ "$1" = "auth" ]; then echo '{"loggedIn":true,"email":"bot@example.app"}'; e
 if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi
 echo '{"type":"system","subtype":"init"}'
 while IFS= read -r line; do
+  echo "temp: $TMPDIR $TMP $TEMP" >&2
+  mkdir -p "$TMPDIR/read-only" && touch "$TMPDIR/read-only/left" && chmod 500 "$TMPDIR/read-only"
   case "$line" in
     *sleep-forever*) sleep 600 & wait ;;
   esac
@@ -606,6 +609,149 @@ echo '{"type":"result","is_error":false,"num_turns":1,"result":""}'`,
       expect(ctx.runners.runningIds()).toEqual([JOB2]);
     } finally {
       await ctx.cleanup();
+    }
+  });
+
+  it("gives each job a temp folder of its own under the jobs base, removed however the job ends (#Q6209)", async () => {
+    const ctx = await setup({
+      [JOB]: agent(),
+      [JOB2]: agent({ workspace: "w2", prompt: "sleep-forever" }),
+      [JOB3]: agent({ workspace: "w3", prompt: "sleep-forever" }),
+    });
+    const root = join(ctx.dir, "jobs", JobTemps.DIR);
+    const tempOf = (id: string) =>
+      /^temp: (\S+) (\S+) (\S+)$/m.exec(ctx.logOf(id, "stderr"))?.slice(1);
+    try {
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      // Two at once: one is cancelled, the other runs past its deadline.
+      ctx.send(JOB2, "job-run");
+      ctx.send(JOB3, "job-run");
+      await ctx.until(() => tempOf(JOB2) && tempOf(JOB3));
+      const [cancelled] = tempOf(JOB2)!;
+      const [late] = tempOf(JOB3)!;
+      expect(tempOf(JOB2)).toEqual([cancelled, cancelled, cancelled]);
+      expect(cancelled).toStartWith(`${root}/`);
+      expect(late).toStartWith(`${root}/`);
+      expect(late).not.toBe(cancelled);
+      expect(existsSync(cancelled!)).toBe(true);
+      ctx.send(CANCEL, "job-cancel", { jobCommandId: JOB2 });
+      await ctx.until(() => ctx.ack(JOB2) && !existsSync(cancelled!));
+      expect(existsSync(late!)).toBe(true);
+      const running = (
+        ctx.runners as unknown as {
+          running: Map<string, { controller: AbortController }>;
+        }
+      ).running;
+      running.get(JOB3)!.controller.abort("timeout");
+      await ctx.until(() => ctx.ack(JOB3) && !existsSync(late!));
+      expect(ctx.results[JOB3].status).toBe("timed_out");
+
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.ack(JOB));
+      expect(ctx.ack(JOB)).toEqual(expect.objectContaining({ status: "done" }));
+      await ctx.until(() => !existsSync(tempOf(JOB)![0]!));
+      expect(readdirSync(root)).toEqual([]);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("removes at start the temp folders its last run left, and no other Bay's (#Q6209)", async () => {
+    const ctx = await setup({});
+    try {
+      const user = await ctx.alepha.inject(ProcessRunner).jobsUser();
+      const temps = ctx.alepha.inject(JobTemps);
+      temps.setup("/another/bay");
+      const other = await temps.create(user, JOB);
+      temps.setup(ctx.paths.dataDir);
+      const left = await temps.create(user, JOB);
+      await writeFile(join(left.dir, "file"), "left");
+      // A new process knows of no running job.
+      (temps as unknown as { live: Set<string> }).live.clear();
+      ctx.start();
+      await ctx.until(() => !existsSync(left.dir));
+      expect(existsSync(other.dir)).toBe(true);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("puts the temp folder over the job's /tmp before it drops root, and never runs the job on a mount that is not the jobs user's (#Q6209)", async () => {
+    const dir = realpathSync(await mkdtemp(join(tmpdir(), "bay-tmp-")));
+    try {
+      // Stand-ins for the tools only root may use: the real mount runs in
+      // runners-root.spec.ts.
+      const tool = async (name: string, body: string) => {
+        await writeFile(join(dir, name), `#!/bin/sh\n${body}\n`);
+        await chmod(join(dir, name), 0o755);
+      };
+      await tool(
+        "unshare",
+        'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
+      );
+      await tool("mount", `echo "$@" > ${dir}/mounted`);
+      await tool("stat", "echo 1234");
+      await tool(
+        "setpriv",
+        'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
+      );
+      class RootRunner extends ProcessRunner {
+        public override selfUid = 0;
+        protected override systemTool(name: string) {
+          return join(dir, name);
+        }
+        protected override setpriv() {
+          return join(dir, "setpriv");
+        }
+        public override pathDirs() {
+          return ["/usr/bin", "/bin"];
+        }
+      }
+      const alepha = Alepha.create()
+        .with({ provide: ProcessRunner, use: RootRunner })
+        .with(AlephaServerLinksClient)
+        .with(AlephaBay);
+      const runner = alepha.inject(ProcessRunner);
+      runner.jobsBase = "/srv/bay-jobs";
+      const user = {
+        name: "agent",
+        uid: 1234,
+        gid: 1234,
+        home: "/home/agent",
+        asSelf: false,
+      };
+      if (process.platform === "linux") {
+        expect(await runner.privateTmpRefusal(user, dir)).toBeUndefined();
+        expect(
+          await runner.privateTmpRefusal({ ...user, home: "/tmp/agent" }, dir),
+        ).toContain("/tmp/agent");
+      }
+      const run = (uid: number) =>
+        runner.run(
+          { ...user, uid },
+          "/bin/sh",
+          ["-c", 'echo "$TMPDIR|$1"', "sh", "a b"],
+          {
+            cwd: dir,
+            env: {},
+            temp: { dir: join(dir, "own"), overTmp: true },
+          },
+        );
+      expect(await run(1234)).toEqual(
+        expect.objectContaining({
+          code: 0,
+          stdout: `${join(dir, "own")}|a b\n`,
+        }),
+      );
+      expect(await readFile(join(dir, "mounted"), "utf8")).toBe(
+        `--bind ${join(dir, "own")} /tmp\n`,
+      );
+      const refused = await run(4321);
+      expect(refused.code).toBe(97);
+      expect(refused.stdout).toBe("");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

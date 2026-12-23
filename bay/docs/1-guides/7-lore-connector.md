@@ -347,6 +347,29 @@ own cap. With Bay running as a user, jobs run as that same user and own their
 cgroup: the cap then guards against a runaway, not against a job set on
 getting round it.
 
+### A job's temp files
+
+Each job, an agent's or a CI one, has a temp folder of its own under
+`<runners:workDir>/.tmp`, on the disk its workspaces are on. `TMPDIR`, `TMP`
+and `TEMP` name it, unless a CI pipeline sets them itself, and Bay removes it
+when the job ends, whatever its outcome. What a job left when Bay stopped is
+removed when Bay starts again. Keep nothing there that the next run needs: the
+workspace is the folder that stays.
+
+On Linux with Bay running as root, the folder is also the job's `/tmp`: what a
+tool writes to `/tmp/...` lands in it, and the host's own `/tmp` is not visible
+to the job. Two cases follow from it:
+
+- a container a job starts through the host's Docker does not see the job's
+  `/tmp`: mount a path under `$TMPDIR` or the workspace instead;
+- when the jobs user's home, `runners:workDir` or a directory of
+  `runners:path` is under `/tmp`, or the host refuses the mount, jobs share the
+  host's `/tmp`, and Bay's log says why.
+
+With Bay running as a user, and on macOS, a job shares the host's `/tmp`: only
+the variables point to its folder, and what it writes to `/tmp/...` stays until
+someone removes it.
+
 ### Who a job runs as
 
 - **Bay running as root**: as the jobs user, never root and never Bay's own

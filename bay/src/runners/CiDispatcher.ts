@@ -17,7 +17,7 @@ import { GitCli } from "./GitCli.ts";
 import { GitCredentials } from "./GitCredentials.ts";
 import { type JobCgroup, JobCgroups } from "./JobCgroups.ts";
 import type { JobLog } from "./JobLog.ts";
-import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { type JobsUser, type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { WorkspaceLocks } from "./WorkspaceLocks.ts";
 import { Workspaces } from "./Workspaces.ts";
 
@@ -101,7 +101,7 @@ export class CiDispatcher {
       }
 
       const prepared = await this.workspaces.prepareCi(
-        { user, credentials, signal: job.signal },
+        { user, credentials, signal: job.signal, temp: job.temp },
         job.id,
         spec,
         log,
@@ -522,6 +522,7 @@ export class CiDispatcher {
           job.signal,
           cgroup,
           log,
+          job.temp,
         );
 
         const endedMs = this.dateTime.nowMillis();
@@ -596,6 +597,7 @@ export class CiDispatcher {
     signal: AbortSignal,
     cgroup: JobCgroup | undefined,
     log: JobLog,
+    temp?: JobTemp,
   ): Promise<{ code: number | null; timedOut: boolean; tail: string }> {
     let child: ChildProcess | undefined;
     let timedOut = false;
@@ -612,6 +614,7 @@ export class CiDispatcher {
     child = this.runner.spawn(user, shell.bin, [...shell.args, script], {
       cwd,
       env,
+      temp,
       ...(cgroup ? { cgroup: cgroup.dir } : {}),
     });
 

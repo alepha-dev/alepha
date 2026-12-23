@@ -35,7 +35,7 @@ import {
   type JobInput,
 } from "./JobInput.ts";
 import type { JobLog } from "./JobLog.ts";
-import { ProcessRunner } from "./ProcessRunner.ts";
+import { type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -48,6 +48,8 @@ export interface RunJob {
   /** Aborted by a cancel or the deadline; `reason` says which. */
   signal: AbortSignal;
   dataDir: string;
+  /** Where its temp files go (#Q6209); the host's when there is none. */
+  temp?: JobTemp;
   renewGitHub?: () => Promise<JobGitHub>;
   /** Called once workspace preparation resolves a commit/ref (#Q5416). */
   onPrepared?: (prepared: { commit?: string; ref?: string }) => void;
@@ -187,7 +189,7 @@ export class AgentRunner {
       let dir = user.home;
       if (agentSpec.kind === "agent") {
         const prepared = await this.workspaces.prepare(
-          { user, credentials, signal: job.signal },
+          { user, credentials, signal: job.signal, temp: job.temp },
           agentSpec,
           log,
         );
@@ -412,6 +414,7 @@ export class AgentRunner {
     child = this.runner.spawn(ctx.user, ctx.bin, adapter.args(run), {
       cwd: ctx.dir,
       env,
+      temp: job.temp,
       ...(cgroup ? { cgroup: cgroup.dir } : {}),
     });
     // Started once the spawn returned: a spawn that throws leaves no timer.

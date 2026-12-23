@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { userInfo } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 import { AlephaError, $inject } from "alepha";
 
@@ -20,9 +20,17 @@ export interface JobsUser {
   asSelf: boolean;
 }
 
+/** A job's own temp folder (#Q6209), as `JobTemps` made it. */
+export interface JobTemp {
+  dir: string;
+  /** It is also mounted over the `/tmp` the job's processes see. */
+  overTmp?: boolean;
+}
+
 export interface RunOptions {
   cwd: string;
   env: Record<string, string>;
+  temp?: JobTemp;
   timeoutMs?: number;
   stdin?: string;
 }
@@ -55,12 +63,22 @@ export class ProcessRunner {
    */
   protected static readonly JOIN_CGROUP =
     'echo 0 2>/dev/null > "$1/cgroup.procs" || echo "bay: the job could not join its cgroup $1 and runs without its memory cap" >&2; shift; exec "$@"';
+  /**
+   * The shell that puts a job's temp folder over its `/tmp`, then becomes the
+   * job: `$1` is `mount`, `$2` `stat`, `$3` the folder, `$4` the jobs user's
+   * uid, the rest the command. Root runs it, so both tools are absolute paths
+   * of the system's, and what got mounted has to be the jobs user's: the
+   * folder sits where that user may have put a link instead.
+   */
+  protected static readonly MOUNT_TMP =
+    '"$1" --bind "$3" /tmp && [ "$("$2" -c %u /tmp)" = "$4" ] || { echo "bay: the job could not get a /tmp of its own" >&2; exit 97; }; shift 4; exec "$@"';
   protected static readonly USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}\$?$/i;
   protected static readonly SYSTEM_PATH = [
     "/usr/local/bin",
     "/usr/bin",
     "/bin",
   ];
+  protected static readonly TMP_TOOLS = ["unshare", "mount", "stat"] as const;
 
   protected readonly config = $inject(ConfigStore);
 
@@ -204,13 +222,19 @@ export class ProcessRunner {
    * `cgroup`, it joins that cgroup before it execs anything (#Q5210): a
    * shell writes its own pid there, then execs the command, so the pid and
    * the process group stay the ones Bay started. A cgroup it cannot join
-   * runs it outside, said on its stderr.
+   * runs it outside, said on its stderr. With `temp`, its temp files go to
+   * that folder (#Q6209), unless its own environment says otherwise.
    */
   public spawn(
     user: JobsUser,
     bin: string,
     args: string[],
-    options: { cwd: string; env: Record<string, string>; cgroup?: string },
+    options: {
+      cwd: string;
+      env: Record<string, string>;
+      cgroup?: string;
+      temp?: JobTemp;
+    },
   ): ChildProcess {
     let [file, argv] =
       this.switchUser && !user.asSelf
@@ -226,6 +250,10 @@ export class ProcessRunner {
             ],
           ]
         : [bin, args];
+    const { temp } = options;
+    if (temp?.overTmp) {
+      [file, argv] = this.withTmp(user, temp.dir, file, argv);
+    }
     if (options.cgroup) {
       argv = [
         "-c",
@@ -239,10 +267,90 @@ export class ProcessRunner {
     }
     return spawn(file, argv, {
       cwd: options.cwd,
-      env: options.env,
+      env: temp
+        ? { TMPDIR: temp.dir, TMP: temp.dir, TEMP: temp.dir, ...options.env }
+        : options.env,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
+  }
+
+  /**
+   * A command in a mount namespace of its own, `dir` over its `/tmp`: nothing
+   * of it shows on the host, and it goes with its last process. `slave`, so
+   * what the host mounts or unmounts meanwhile still reaches the job.
+   */
+  protected withTmp(
+    user: JobsUser,
+    dir: string,
+    file: string,
+    argv: string[],
+  ): [string, string[]] {
+    const [unshare, mount, stat] = ProcessRunner.TMP_TOOLS.map((name) => {
+      const path = this.systemTool(name);
+      if (!path) throw new AlephaError(`this host has no ${name}`);
+      return path;
+    }) as [string, string, string];
+    return [
+      unshare,
+      [
+        "--mount",
+        "--propagation",
+        "slave",
+        "--",
+        "/bin/sh",
+        "-c",
+        ProcessRunner.MOUNT_TMP,
+        "bay-job",
+        mount,
+        stat,
+        dir,
+        String(user.uid),
+        file,
+        ...argv,
+      ],
+    ];
+  }
+
+  /**
+   * Why a job may not get `dir` as its `/tmp`, or undefined when it may:
+   * tried once for real, since a container or an older kernel may refuse
+   * root the mount.
+   */
+  public async privateTmpRefusal(
+    user: JobsUser,
+    dir: string,
+  ): Promise<string | undefined> {
+    if (!this.switchUser || user.asSelf) {
+      return "only a Bay running as root may mount one";
+    }
+    if (process.platform !== "linux") return "it needs Linux";
+    const missing = ProcessRunner.TMP_TOOLS.find((n) => !this.systemTool(n));
+    if (missing) return `this host has no ${missing}`;
+    // Under the job's own /tmp, what the job needs there would be hidden.
+    const hidden = [
+      user.home,
+      this.base(user),
+      ...this.pathDirs(user.home),
+    ].find((path) => `${path}${sep}`.startsWith("/tmp/"));
+    if (hidden) return `jobs need ${hidden}, which is under it`;
+    const [file, argv] = this.withTmp(user, dir, "/bin/sh", ["-c", ":"]);
+    try {
+      const out = await this.capture(file, argv);
+      if (out.code === 0) return undefined;
+      return ProcessRunner.cut(
+        out.stderr.trim() || `unshare exited with status ${out.code}`,
+        300,
+      );
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  protected systemTool(name: string): string | undefined {
+    return ProcessRunner.SYSTEM_PATH.map((dir) => join(dir, name)).find((p) =>
+      ProcessRunner.isExecutable(p),
+    );
   }
 
   /**
@@ -334,9 +442,7 @@ export class ProcessRunner {
     name: string,
     ...args: string[]
   ): Promise<void> {
-    const bin = ProcessRunner.SYSTEM_PATH.map((dir) => join(dir, name)).find(
-      (p) => ProcessRunner.isExecutable(p),
-    );
+    const bin = this.systemTool(name);
     if (!bin) throw new AlephaError(`${name} is not installed on this host`);
     const out = await this.run(user, bin, args, {
       cwd: user.home,

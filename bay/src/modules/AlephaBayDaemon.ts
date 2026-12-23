@@ -32,6 +32,7 @@ import { MetricsReporter } from "../metrics/MetricsReporter.ts";
 import { AgentRunner } from "../runners/AgentRunner.ts";
 import { GitCli } from "../runners/GitCli.ts";
 import { JobCgroups } from "../runners/JobCgroups.ts";
+import { JobTemps } from "../runners/JobTemps.ts";
 import { Runners } from "../runners/Runners.ts";
 import { WorkspaceCleaner } from "../runners/WorkspaceCleaner.ts";
 import { WorkspaceLocks } from "../runners/WorkspaceLocks.ts";
@@ -69,6 +70,7 @@ export const AlephaBayDaemon = $module({
     WorkspaceCleaner,
     Workspaces,
     JobCgroups,
+    JobTemps,
     AgentRunner,
     Runners,
     AppStore,

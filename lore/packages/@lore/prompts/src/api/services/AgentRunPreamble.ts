@@ -46,6 +46,14 @@ export class AgentRunPreamble {
     "- **A browser**, when `playwright-cli` is on this host (`command -v playwright-cli`): use it whenever seeing the app tells you more than reading its code, to reproduce a report, to check a change a person sees, to play a scenario. Build and start the app as the repository's agent instructions say, on a port of its own that no other run uses, and stop it when you are done: running it delivers nothing, so a read-only run may too. The browser runs as this job's user, with no sandbox: open only the app you started, or the copy your instructions name. Without `playwright-cli`, or when the app cannot be started here, say that no browser check was made rather than pretend.";
 
   /**
+   * Where a job's temp files go (#Q6209): Bay gives it a folder of its own on
+   * disk and removes it. Where it runs as a user it cannot put that folder
+   * over the job's `/tmp`, so the line names the folder to use.
+   */
+  public static readonly TEMP =
+    "- **Temporary files go in `$TMPDIR`**, when it is set, never in a literal `/tmp/...` path: it is this job's own folder on disk, removed when the job ends. `/tmp` may be the host's memory, shared with every other job.";
+
+  /**
    * The autonomous one-shot rule (#Q4689, updated in #E236/#Q5598): members
    * may send live steering messages or attachments mid-run or reply afterward
    * to resume, but a run must never stall waiting for a person to answer.
@@ -153,6 +161,7 @@ export class AgentRunPreamble {
       "- **Lore is reached through its MCP tools**, already configured for this run (server `lore`): every Lore read and write goes through them. The `lore` CLI is not signed in for you: do not use it.",
       // #Q4822: a job runs as the member who started it.
       '- **You act as the member who started this job**: `assignee: "me"` on `quest_list` is them. A quest assigned to them, or to nobody, is yours to take; a quest assigned to anybody else is theirs, Lore refuses `quest_accept` on it, and you never `quest_assign` it to yourself to get past that.',
+      AgentRunPreamble.TEMP,
       AgentRunPreamble.BROWSER,
       mayAsk ? AgentRunPreamble.ONE_SHOT_ASK : AgentRunPreamble.ONE_SHOT,
       ...(memory ? ["", memory] : []),

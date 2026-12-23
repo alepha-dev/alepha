@@ -44,7 +44,8 @@ import { GitCli } from "./GitCli.ts";
 import { JobCgroups } from "./JobCgroups.ts";
 import { IdleError, JobInput } from "./JobInput.ts";
 import { JobLog } from "./JobLog.ts";
-import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { JobTemps } from "./JobTemps.ts";
+import { type JobsUser, type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { StreamRedactor } from "./redact.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -137,6 +138,7 @@ export class Runners {
   protected readonly docker = $inject(DockerClient);
   protected readonly probes = $inject(ToolProbes);
   protected readonly cgroups = $inject(JobCgroups);
+  protected readonly temps = $inject(JobTemps);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly env = $env(
     z.object({
@@ -158,6 +160,7 @@ export class Runners {
   protected tools?: { at: number; path?: string; list: unknown[] };
   protected gcTimer?: ReturnType<typeof setInterval>;
   protected gcInFlight?: Promise<void>;
+  protected tempSweep?: Promise<void>;
   /** How often Bay reaps stale job workspaces and read trees (#Q5425). */
   public gcIntervalMs = 60 * 60_000;
 
@@ -176,6 +179,8 @@ export class Runners {
         name: "runners",
         start: ({ paths }) => {
           this.dataDir = paths.dataDir;
+          this.temps.setup(paths.dataDir);
+          this.tempSweep = this.sweepTemps();
           this.lost = this.recordLostJobs();
           this.cgroups.setup(this.config.current.runners.enabled);
           void this.pruneOrphanCiContainers();
@@ -484,6 +489,8 @@ export class Runners {
 
     let outcome: RunOutcome = {};
     let runError: unknown;
+    let user: JobsUser | undefined;
+    let temp: JobTemp | undefined;
     try {
       const dispatcher = this.dispatchers.find((d) =>
         d.kinds.includes(spec.kind),
@@ -492,8 +499,11 @@ export class Runners {
         throw new AlephaError(
           `this bay runs no ${spec.kind} job; ${BayDocs.seeDocs("lore-connector#turning-jobs-on")}`,
         );
+      user = await this.runner.jobsUser();
+      temp = await this.temps.create(user, id);
       outcome = await dispatcher.run({
         id,
+        temp,
         spec,
         log,
         input,
@@ -522,6 +532,11 @@ export class Runners {
         }
       }
       ended();
+      // Not waited for: a folder of many files takes a while to go, and the
+      // job's outcome is known. A stopping Bay leaves it to the next one.
+      if (user && temp && controller.signal.reason !== Runners.STOPPING) {
+        void this.temps.remove(user, temp);
+      }
     }
 
     if (controller.signal.reason === Runners.STOPPING) {
@@ -827,6 +842,8 @@ export class Runners {
     await Promise.race([
       Promise.all([
         ...jobs.map((job) => job.stopped),
+        this.tempSweep,
+        this.temps.settled(),
         ...(this.gcInFlight ? [this.gcInFlight.catch(() => {})] : []),
       ]),
       new Promise<void>((resolve) => {
@@ -834,6 +851,20 @@ export class Runners {
       }),
     ]);
     clearTimeout(timer);
+  }
+
+  /** Remove the temp folders of jobs that are gone (#Q6209). */
+  protected async sweepTemps(): Promise<void> {
+    if (!this.config.current.runners.enabled) return;
+    try {
+      const removed = await this.temps.sweep(await this.runner.jobsUser());
+      if (removed)
+        this.log.info("Removed temp folders of ended jobs", { removed });
+    } catch (error) {
+      this.log.warn("The temp folders of ended jobs could not be removed", {
+        error: (error as Error).message,
+      });
+    }
   }
 
   /** Run one workspace garbage-collection pass; overlapping ticks skip. */
@@ -844,6 +875,7 @@ export class Runners {
     const pass = (async () => {
       try {
         const user = await this.runner.jobsUser();
+        await this.sweepTemps();
         const result = await this.workspaces.gc(user);
         if (result.workspaces.length || result.trees.length) {
           this.log.info("Pruned stale job workspaces", {

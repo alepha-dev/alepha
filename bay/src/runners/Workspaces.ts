@@ -650,6 +650,7 @@ export class Workspaces {
     const out = await this.runner.run(ctx.user, "/bin/sh", ["-c", setup], {
       cwd: dir,
       env: this.runner.env(ctx.user),
+      temp: ctx.temp,
       timeoutMs: Workspaces.SETUP_TIMEOUT_MS,
     });
     if (out.stdout) log.write("stdout", out.stdout);
