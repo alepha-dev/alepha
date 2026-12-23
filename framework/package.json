@@ -41,7 +41,7 @@
     "alepha": "^0.37.0",
     "depcheck": "^1.4.7",
     "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
     "rolldown": "~1.5.1",
     "tsdown": "^0.23.11",

@@ -18,7 +18,7 @@
     "@alepha/ui": "workspace:*",
     "@fontsource-variable/archivo": "^5.3.1",
     "alepha": "workspace:^",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -30,6 +30,6 @@
     "@testing-library/react": "^16.3.3",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.5",
-    "wrangler": "^4.176.1"
+    "wrangler": "^4.176.2"
   }
 }

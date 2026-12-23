@@ -58,7 +58,7 @@
     "build:check": "node ../../../scripts/build-package.ts --check"
   },
   "dependencies": {
-    "mqtt": "^5.18.0",
+    "mqtt": "^5.18.1",
     "mqtt-packet": "^10.0.0"
   },
   "devDependencies": {
