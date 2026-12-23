@@ -206,17 +206,29 @@ describe("Use cases page at 276 use cases (#Q3978)", () => {
     await waitFor(() =>
       expect(total.getAttribute("aria-pressed")).toBe("false"),
     );
+    // The rows follow the counter in a later render. Until they have, "Never
+    // run" is still on screen from before the filter (#Q6216).
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll("tbody tr[data-row-key]")].every(
+          (row) => !row.textContent?.includes("Never run"),
+        ),
+      ).toBe(true),
+    );
     fireEvent.click(total);
     await waitFor(() =>
       expect(total.getAttribute("aria-pressed")).toBe("true"),
     );
+    // The filtered page holds 50 rows too: only their status tells them apart.
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll("tbody tr[data-row-key]")].some((row) =>
+          row.textContent?.includes("Never run"),
+        ),
+      ).toBe(true),
+    );
     // Every use case again, paged: the pager counts 276.
     expect(document.body.textContent).toContain("276");
     expect(rowCount()).toBe(50);
-    expect(
-      [...document.querySelectorAll("tbody tr[data-row-key]")].some((row) =>
-        row.textContent?.includes("Never run"),
-      ),
-    ).toBe(true);
   });
 });
