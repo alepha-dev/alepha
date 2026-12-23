@@ -145,6 +145,9 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     await secret.getByLabel(/^Name/).fill("NPM_TOKEN");
     await secret.getByLabel(/^Value/).fill("sample-value");
     await secret.getByRole("button", { name: "Add secret" }).click();
-    await expect(page.getByText("NPM_TOKEN")).toBeVisible();
+    // The row, not the "Saved CI secret NPM_TOKEN" toast beside it (#Q6211).
+    await expect(
+      page.getByTestId("settings-body").getByText("NPM_TOKEN", { exact: true }),
+    ).toBeVisible();
   });
 });
