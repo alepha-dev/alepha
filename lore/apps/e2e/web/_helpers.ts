@@ -1101,3 +1101,23 @@ export const openAccount = async (
   await expect(dialog).toBeVisible({ timeout: 15_000 });
   return dialog;
 };
+
+/**
+ * The page fits its width, once the browser has laid it out there.
+ *
+ * Polled: right after `setViewportSize`, `innerWidth` is the new width while
+ * the document still has the old layout, until the next frame runs the
+ * resize. One read lands in between on a busy machine (#Q6260). A page that
+ * does overflow stays that way, and still fails.
+ */
+export const expectNoSidewaysScroll = async (page: Page): Promise<void> => {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      { message: `${page.url()} must not scroll sideways` },
+    )
+    .toBeLessThanOrEqual(1);
+};

@@ -66,7 +66,7 @@ export const CiScriptField = (props: CiScriptFieldProps) => {
             aria-describedby={error ? errorId : undefined}
             className={cn(
               type,
-              "min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3 py-3 whitespace-pre outline-none",
+              "min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3 py-3 whitespace-pre outline-none disabled:opacity-50",
             )}
             rows={lines}
             wrap="off"

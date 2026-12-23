@@ -7,6 +7,7 @@ import {
   apiPost,
   createProjectViaWizard,
   emailDirOf,
+  expectNoSidewaysScroll,
   fillMarkdownEditor,
   registerAndVerify,
   signIn,
@@ -1056,11 +1057,7 @@ test.describe("Folio workspace", () => {
     // phone, so 900px is where the assertion has something to look at.
     await page.setViewportSize({ width: 900, height: 800 });
     await expect(crumbs).toContainText(`#F${shortId}`);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1,
-      ),
-    ).toBe(false);
+    await expectNoSidewaysScroll(page);
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 

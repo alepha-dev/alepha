@@ -19,7 +19,7 @@ import { useForm, useFormState, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { ArrowLeft, Play, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { CiPipelineController } from "../../../../../../../api/controllers/CiPipelineController.ts";
 import type { CiSecretController } from "../../../../../../../api/controllers/CiSecretController.ts";
@@ -97,6 +97,24 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
   // again, since another item may now be at the same place.
   const [revision, setRevision] = useState(0);
   const [running, setRunning] = useState(false);
+  // From the request that creates the pipeline until the page that edits it
+  // takes this one's place, seconds later on a slow device: what was typed in
+  // between was in neither, and nothing said so (#Q6260).
+  const [creating, setCreating] = useState(false);
+  // A field disabled while it has the focus loses it: given back with the form
+  // when the creation is refused, unless the reader went elsewhere.
+  const focused = useRef<Element>(null);
+  useEffect(() => {
+    if (creating) return;
+    const field = focused.current;
+    focused.current = null;
+    if (
+      field instanceof HTMLElement &&
+      document.activeElement === document.body
+    ) {
+      field.focus();
+    }
+  }, [creating]);
 
   const form = useForm({
     schema: ciPipelineFormSchema,
@@ -124,6 +142,8 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
         // The new baseline. What was typed while it was saved stays.
         form.setInitialValues(values, { keepDirty: true });
       } else {
+        focused.current = document.activeElement;
+        setCreating(true);
         await pipelineApi.createCiPipeline({
           params: { projectId },
           body: { slug, ...definition },
@@ -150,6 +170,10 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   useEvents(
     {
+      // Refused: the form is the reader's again.
+      "form:submit:error": (event) => {
+        if (event.id === form.id) setCreating(false);
+      },
       "form:errors:changed": (event) => {
         if (event.id !== form.id) return;
         setErrors(event.errors);
@@ -324,142 +348,146 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
       className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6"
       data-testid="settings-pipeline-editor"
     >
-      <div className="bg-muted/40 flex shrink-0 flex-wrap items-center gap-2 border-b p-2">
-        <Button
-          size="icon"
-          variant="minimal"
-          aria-label={tr("code.ci.editor.back")}
-          title={tr("code.ci.editor.back")}
-          href={router.path("projectSettingsPipelines", {
-            params: { projectSlug },
-          })}
-        >
-          <ArrowLeft />
-        </Button>
-        <div className="min-w-0 flex-1 md:max-w-64">
-          <Control
-            input={form.input.name}
-            label=""
-            icon={null}
-            placeholder={tr("code.ci.editor.name")}
-            inputProps={{
-              "aria-label": tr("code.ci.editor.name"),
-              className: "font-medium",
-            }}
-          />
-        </div>
-        {saved ? (
-          <span className="text-muted-foreground hidden font-mono text-xs md:inline">
-            {saved.slug}
-          </span>
-        ) : (
-          <div className="w-36">
+      <fieldset disabled={creating} className="contents">
+        <div className="bg-muted/40 flex shrink-0 flex-wrap items-center gap-2 border-b p-2">
+          <Button
+            size="icon"
+            variant="minimal"
+            aria-label={tr("code.ci.editor.back")}
+            title={tr("code.ci.editor.back")}
+            href={router.path("projectSettingsPipelines", {
+              params: { projectSlug },
+            })}
+          >
+            <ArrowLeft />
+          </Button>
+          <div className="min-w-0 flex-1 md:max-w-64">
             <Control
-              input={form.input.slug}
+              input={form.input.name}
               label=""
               icon={null}
-              placeholder={tr("code.ci.editor.slug")}
+              placeholder={tr("code.ci.editor.name")}
               inputProps={{
-                "aria-label": tr("code.ci.editor.slug"),
-                className: "font-mono",
+                "aria-label": tr("code.ci.editor.name"),
+                className: "font-medium",
               }}
             />
           </div>
-        )}
-        <div className="flex items-center gap-2 md:ml-2">
-          <Control
-            input={form.input.enabled}
-            switch
-            label=""
-            inputProps={{
-              "aria-label": tr("code.ci.pipeline.enabled"),
-              title: tr("code.ci.pipeline.enabled"),
-            }}
-          />
-          <span aria-hidden className="hidden text-sm md:inline">
-            {tr("code.ci.pipeline.enabled")}
-          </span>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {unsaved && (
-            <span
-              role="status"
-              className="text-warning-text flex items-center gap-1.5 text-xs"
-            >
-              <span className="bg-warning size-2 rounded-full" />
-              <span className="max-md:sr-only">
-                {tr("code.ci.editor.unsaved")}
-              </span>
+          {saved ? (
+            <span className="text-muted-foreground hidden font-mono text-xs md:inline">
+              {saved.slug}
             </span>
-          )}
-          {presets.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button type="button" variant="outlined">
-                    <Sparkles />
-                    {tr("code.ci.editor.presets")}
-                  </Button>
-                }
+          ) : (
+            <div className="w-36">
+              <Control
+                input={form.input.slug}
+                label=""
+                icon={null}
+                placeholder={tr("code.ci.editor.slug")}
+                inputProps={{
+                  "aria-label": tr("code.ci.editor.slug"),
+                  className: "font-mono",
+                }}
               />
-              <DropdownMenuContent align="end">
-                {presets.map((preset) => (
-                  <DropdownMenuItem
-                    key={preset.id}
-                    title={preset.description}
-                    onClick={() => void applyPreset(preset)}
-                  >
-                    {preset.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            </div>
           )}
-          {saved && canRun && saved.enabled && saved.triggers.dispatch && (
+          <div className="flex items-center gap-2 md:ml-2">
+            <Control
+              input={form.input.enabled}
+              switch
+              disabled={creating}
+              label=""
+              inputProps={{
+                "aria-label": tr("code.ci.pipeline.enabled"),
+                title: tr("code.ci.pipeline.enabled"),
+              }}
+            />
+            <span aria-hidden className="hidden text-sm md:inline">
+              {tr("code.ci.pipeline.enabled")}
+            </span>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            {unsaved && (
+              <span
+                role="status"
+                className="text-warning-text flex items-center gap-1.5 text-xs"
+              >
+                <span className="bg-warning size-2 rounded-full" />
+                <span className="max-md:sr-only">
+                  {tr("code.ci.editor.unsaved")}
+                </span>
+              </span>
+            )}
+            {presets.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button type="button" variant="outlined">
+                      <Sparkles />
+                      {tr("code.ci.editor.presets")}
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end">
+                  {presets.map((preset) => (
+                    <DropdownMenuItem
+                      key={preset.id}
+                      title={preset.description}
+                      onClick={() => void applyPreset(preset)}
+                    >
+                      {preset.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {saved && canRun && saved.enabled && saved.triggers.dispatch && (
+              <Button
+                type="button"
+                variant="outlined"
+                disabled={unsaved || loading}
+                onClick={() => setRunning(true)}
+              >
+                <Play />
+                {tr("code.ci.pipeline.run")}
+              </Button>
+            )}
             <Button
-              type="button"
-              variant="outlined"
-              disabled={unsaved || loading}
-              onClick={() => setRunning(true)}
+              type="submit"
+              loading={loading}
+              disabled={Boolean(saved) && !unsaved}
             >
-              <Play />
-              {tr("code.ci.pipeline.run")}
+              {saved ? tr("code.ci.editor.save") : tr("code.ci.editor.create")}
             </Button>
-          )}
-          <Button
-            type="submit"
-            loading={loading}
-            disabled={Boolean(saved) && !unsaved}
-          >
-            {saved ? tr("code.ci.editor.save") : tr("code.ci.editor.create")}
-          </Button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex min-h-0 flex-1">
-        <CiPipelineOutline
-          className={itemOpen ? "max-md:hidden" : undefined}
-          values={values}
-          errors={errors}
-          selected={selected}
-          onSelect={open}
-          onAddStep={(job) => {
-            const steps = jobs[job]!.steps;
-            setSteps(job, [...steps, newStep()], steps.length);
-          }}
-          onAddJob={() =>
-            rearrange([...jobs, newJob(jobs)], {
-              kind: "job",
-              job: jobs.length,
-            })
-          }
-        />
-        <div
-          className={`flex min-w-0 flex-1 flex-col ${itemOpen ? "" : "max-md:hidden"}`}
-        >
-          {pane()}
+        {/* Inert too: the switches of a pane are no form controls. */}
+        <div className="flex min-h-0 flex-1" inert={creating}>
+          <CiPipelineOutline
+            className={itemOpen ? "max-md:hidden" : undefined}
+            values={values}
+            errors={errors}
+            selected={selected}
+            onSelect={open}
+            onAddStep={(job) => {
+              const steps = jobs[job]!.steps;
+              setSteps(job, [...steps, newStep()], steps.length);
+            }}
+            onAddJob={() =>
+              rearrange([...jobs, newJob(jobs)], {
+                kind: "job",
+                job: jobs.length,
+              })
+            }
+          />
+          <div
+            className={`flex min-w-0 flex-1 flex-col ${itemOpen ? "" : "max-md:hidden"}`}
+          >
+            {pane()}
+          </div>
         </div>
-      </div>
+      </fieldset>
 
       {running && saved && (
         <CiDispatchDialog

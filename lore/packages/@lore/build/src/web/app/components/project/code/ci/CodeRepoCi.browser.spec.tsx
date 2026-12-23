@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -124,6 +124,7 @@ const sampleRun: CiRunDetail = {
 let calls: Array<[string, unknown]> = [];
 let activeRunOverride: CiRunDetail | undefined;
 let logOverride: string | undefined;
+let createGate: Promise<void> | undefined;
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
@@ -162,6 +163,7 @@ class FakeLinkProvider extends LinkProvider {
       },
       createCiPipeline: async (input: unknown) => {
         calls.push(["createCiPipeline", input]);
+        await createGate;
         return samplePipeline;
       },
       updateCiPipeline: async (input: unknown) => {
@@ -244,6 +246,7 @@ async function bootHarness(permissions: string[] = ["*"]) {
   calls = [];
   activeRunOverride = undefined;
   logOverride = undefined;
+  createGate = undefined;
   const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
     .with({ provide: LinkProvider, use: FakeLinkProvider })
     .with(AlephaLogger)
@@ -411,6 +414,46 @@ describe("Lore CI web UI (#Q5508)", () => {
           },
         });
       });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("takes no edit while it creates a pipeline, and takes them again when that fails (#Q6260)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      const gate = Promise.withResolvers<void>();
+      createGate = gate.promise;
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <ProjectSettingsPipelineEditorPage projectId={7} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      const script = screen.getByRole("textbox", { name: "Script" });
+      const locked = () => script.matches(":disabled");
+      expect(locked()).toBe(false);
+      script.focus();
+
+      fireEvent.click(screen.getByRole("button", { name: "Create pipeline" }));
+      await waitFor(() => expect(locked()).toBe(true));
+      // jsdom keeps the focus in a disabled field; a browser drops it.
+      script.blur();
+
+      gate.reject(new AlephaError("This slug is taken"));
+      await waitFor(() => expect(locked()).toBe(false));
+      expect(document.activeElement).toBe(script);
+
+      // Created: locked until its own page replaces this one.
+      createGate = undefined;
+      const submits: string[] = [];
+      alepha.events.on("form:submit:end", ({ id }) => void submits.push(id));
+      fireEvent.click(screen.getByRole("button", { name: "Create pipeline" }));
+      await waitFor(() => expect(submits).toHaveLength(1));
+      expect(locked()).toBe(true);
     } finally {
       await alepha.stop();
     }

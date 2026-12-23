@@ -2,6 +2,7 @@ import { expect, test } from "./_fixtures.ts";
 import {
   apiPath,
   createProjectViaWizard,
+  expectNoSidewaysScroll,
   findLatestEmail,
   newUserContext,
   openAccount,
@@ -237,10 +238,7 @@ test.describe("Inbox", () => {
     // the risk there.
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(dialog.getByTestId("inbox-table")).toBeVisible();
-    const overflows = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1,
-    );
-    expect(overflows).toBe(false);
+    await expectNoSidewaysScroll(page);
   });
 });
 
