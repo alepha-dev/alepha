@@ -1,7 +1,9 @@
 import { Alepha } from "alepha";
+import { ForbiddenError } from "alepha/server";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, expect, it } from "vitest";
 
+import { LoreProjectLink } from "../services/LoreProjectLink.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
@@ -39,6 +41,7 @@ describe("LoreProjectResolver", () => {
 
     const fs = alepha.inject(MemoryFileSystemProvider);
     const resolver = alepha.inject(LoreProjectResolver);
+    const link = alepha.inject(LoreProjectLink);
     const lookups: string[] = [];
     const listed: number[] = [];
 
@@ -57,8 +60,40 @@ describe("LoreProjectResolver", () => {
       },
     });
 
-    return { resolver, fs, lookups, listed };
+    return { resolver, link, fs, lookups, listed };
   };
+
+  describe("a project guessed from package.json (#Q6177)", () => {
+    it("says where the name came from when Lore does not know it", async () => {
+      const { resolver, link } = create({}, null);
+      link.packaged = { project: "acme", path: "/repo/package.json" };
+
+      await expect(resolver.resolve("acme")).rejects.toThrow(
+        /No Lore project named "acme".*comes from \/repo\/package\.json.*lore project link/,
+      );
+      // One the user named is not a guess.
+      await expect(resolver.resolve("other")).rejects.toThrow(
+        /Check the slug in its URL/,
+      );
+    });
+
+    it("says the same when Lore refuses the name", async () => {
+      const { resolver, link } = create();
+      link.packaged = { project: "acme", path: "/repo/package.json" };
+      Object.assign(resolver as unknown as Record<string, unknown>, {
+        projects: {
+          getProjectBySlug: async () => {
+            throw new ForbiddenError("Not a member");
+          },
+        },
+      });
+
+      await expect(resolver.resolve("acme")).rejects.toThrow(
+        /comes from \/repo\/package\.json/,
+      );
+      await expect(resolver.resolve("other")).rejects.toThrow(/Not a member/);
+    });
+  });
 
   describe("which app", () => {
     it("takes --app first, then LORE_APP", async () => {

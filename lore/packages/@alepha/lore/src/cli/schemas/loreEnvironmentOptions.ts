@@ -8,8 +8,9 @@ import { type Infer, z } from "alepha";
  */
 export const loreEnvironmentOptionsSchema = z.object({
   /**
-   * The Lore project slug. `LORE_PROJECT` overrides, and `lore()` with no
-   * arguments is legal when it is set, which is the CI case.
+   * The Lore project slug, when it is not the `name` in `package.json`.
+   * `LORE_PROJECT` overrides; without either, the project in `lore.json`,
+   * else that `name`.
    */
   project: z.text().optional(),
   /**

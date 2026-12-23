@@ -396,19 +396,56 @@ export class LoreClientService {
    * warning annotation nobody read.
    */
   public resolveProject(flag?: string): string {
-    // Third, the directory's own link (#Q2698): a compose project with no
-    // package.json still knows which project it deploys to.
-    const named = flag || String(this.env.LORE_PROJECT || "");
-    if (!named && this.link.error) {
-      throw this.link.error;
-    }
-    const project = named || this.link.linked || "";
+    const project =
+      flag || this.projectFromEnv() || this.directoryProject()?.project;
     if (!project) {
       throw new AlephaError(
-        "No Lore project named. Pass --project <slug> (or -p), set LORE_PROJECT in the environment, or run `lore project link <slug>` here.",
+        "No Lore project named. Pass --project <slug> (or -p), set LORE_PROJECT in the environment, run `lore project link <slug>` here, or give package.json the project's name.",
       );
     }
     return project;
+  }
+
+  /**
+   * The project the directory names, and the file that does: the nearest
+   * `lore.json` (#Q2698), else the `name` in the repository's `package.json`
+   * (#Q6177). A `lore.json` that cannot be read is refused, never skipped for
+   * the guess.
+   */
+  public directoryProject(): LoreProjectSource | undefined {
+    if (this.link.error) {
+      throw this.link.error;
+    }
+    if (this.link.linked) {
+      return {
+        project: this.link.linked,
+        from: this.link.linkedFrom ?? "lore.json",
+      };
+    }
+    const packaged = this.link.packaged;
+    return packaged && { project: packaged.project, from: packaged.path };
+  }
+
+  /**
+   * The project a command run here with no `--project` is about, and what
+   * named it.
+   */
+  public projectSource(): LoreProjectSource | undefined {
+    const fromEnv = this.projectFromEnv();
+    return fromEnv
+      ? { project: fromEnv, from: "LORE_PROJECT" }
+      : this.directoryProject();
+  }
+
+  /**
+   * The `package.json` `project` was guessed from, when it was: Lore not
+   * knowing it then means the guess is wrong, not the user.
+   */
+  public guessedFrom(project: string): string | undefined {
+    const packaged = this.link.packaged;
+    return !this.projectFromEnv() && packaged?.project === project
+      ? packaged.path
+      : undefined;
   }
 
   /**
@@ -448,6 +485,14 @@ export class LoreClientService {
   public envFromEnv(flag?: string): string | undefined {
     return flag || String(this.env.LORE_ENV || "") || undefined;
   }
+}
+
+/**
+ * The project a directory names, and the file that names it.
+ */
+export interface LoreProjectSource {
+  project: string;
+  from: string;
 }
 
 /**

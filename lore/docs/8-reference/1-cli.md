@@ -27,7 +27,8 @@ without the global install.
 | A machine with a browser | `lore login <url>`, then approve the code it prints. `lore logout` forgets the login. |
 | CI, or anything headless | Set `LORE_URL` to the instance and `LORE_API_KEY` to an API key.                      |
 
-`lore whoami` prints the instance and the account a command would use.
+`lore whoami` prints the instance, the project and the account a command would
+use, and what named the first two.
 
 `LORE_API_KEY` is sent only to the instance `LORE_URL` names, or to the
 default one: with a key set
@@ -62,9 +63,18 @@ Every command that works inside a project looks for it in this order:
 1. `--project <slug>` (or `-p`);
 2. the `LORE_PROJECT` environment variable;
 3. the nearest `lore.json`, found by walking up from the current
-   directory.
+   directory;
+4. the `name` in the repository's `package.json`, slugified (`@acme/app` is
+   `acme-app`).
 
-`lore.json` is written by `lore project link <slug>` and
+So a repository whose package is named like its project needs no file and no
+flag. In a repository with several packages, the name is the root's. When Lore
+has no project of that name, the error says which `package.json` it came from.
+
+`alepha deploy` follows the same order, with `lore({ project })` in
+`alepha.config.ts` after `LORE_PROJECT`.
+
+`lore.json` is for a project with another name, or on another instance. It is written by `lore project link <slug>` and
 `lore project create <name>`. It names the project by its address, the URL
 its page has in your browser, which names the instance too:
 

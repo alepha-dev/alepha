@@ -3,6 +3,7 @@ import type { AppController } from "@lore/ship/api";
 import { $inject, Alepha, AlephaError } from "alepha";
 import { WorkspacePacker } from "alepha/cli";
 import { UsageError } from "alepha/command";
+import { isHttpError } from "alepha/server";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
@@ -34,7 +35,7 @@ import type { LoreRefusalContext } from "./LoreRefusals.ts";
  * | axis | order |
  * | --- | --- |
  * | url | `--url`, `LORE_URL` (in `LoreClientService`) |
- * | project | `--project` / `-p`, `LORE_PROJECT` |
+ * | project | `--project` / `-p`, `LORE_PROJECT`, `lore.json`, the repository's slugified package name |
  * | app | `--app`, `LORE_APP`, the directory's slugified package name |
  * | env | `--env`, `LORE_ENV`, the app's own rows |
  *
@@ -88,9 +89,25 @@ export class LoreProjectResolver {
       return Number(project);
     }
 
-    const found = await this.projects.getProjectBySlug({
-      params: { slug: project },
-    });
+    const guessedFrom = this.client.guessedFrom(project);
+    const found = await this.projects
+      .getProjectBySlug({ params: { slug: project } })
+      .catch((error: unknown) => {
+        // Refused or not found is the same answer to a guess: not this one.
+        if (
+          guessedFrom &&
+          isHttpError(error) &&
+          (error.status === 403 || error.status === 404)
+        ) {
+          return undefined;
+        }
+        throw error;
+      });
+    if (!found?.id && guessedFrom) {
+      throw new AlephaError(
+        `No Lore project named "${project}" that you can reach. The name comes from ${guessedFrom}, since nothing else names one: create it with \`lore project create\`, or name another with \`lore project link <slug>\`, --project <slug> or LORE_PROJECT.`,
+      );
+    }
     if (!found?.id) {
       throw new AlephaError(
         `No Lore project named "${project}". Check the slug in its URL, pass --project <slug>, or set LORE_PROJECT in the environment.`,

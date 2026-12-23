@@ -357,17 +357,21 @@ export class LoreAdapter extends InfraAdapter<LoreEnvironmentOptions> {
    * The project, and the origin applied, for this environment.
    *
    * `LORE_PROJECT` and `LORE_URL` win over the config, so CI needs no edit to a
-   * committed file. The instance is `LORE_URL`, `lore({ url })`, then
-   * `lore.json`; there is no default (#Q4777).
+   * committed file. Named by neither, the project is the one the directory
+   * names (#Q6177): `lore.json`'s, else the `name` in `package.json`. The
+   * instance is `LORE_URL`, `lore({ url })`, `lore.json`, then
+   * `https://lore.alepha.app`.
    */
   protected configure(ctx: InfraContext<LoreEnvironmentOptions>): string {
     // Never the last `lore login`: a deploy goes where the config, the
     // environment or the directory says, not where someone signed in last.
     this.client.forDeploy(ctx.options.url);
-    const project = this.client.projectFromEnv() ?? ctx.options.project;
+    const project =
+      this.client.projectFromEnv() ??
+      (ctx.options.project || this.client.directoryProject()?.project);
     if (!project) {
       throw new AlephaError(
-        `Environment "${ctx.env}" names no Lore project. Write lore({ project: "<slug>" }) in alepha.config.ts, or set LORE_PROJECT.`,
+        `Environment "${ctx.env}" names no Lore project. Give package.json the project's name, or name another with lore({ project: "<slug>" }) in alepha.config.ts, lore.json or LORE_PROJECT.`,
       );
     }
     return project;

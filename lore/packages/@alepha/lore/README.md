@@ -289,7 +289,7 @@ no `alepha.config.ts`, no plugin registration and no project of its own:
 npm i -g "@alepha/lore"
 
 lore login https://lore.example.com # sign in, and make it this machine's instance
-lore whoami                         # which instance, and as whom
+lore whoami                         # which instance and project, and as whom
 lore quality push -p my-project     # coverage and test totals
 lore artifacts push --tag 1.2.3     # the build itself
 ```
@@ -330,6 +330,16 @@ A command talks to the first of:
 `alepha deploy` reads `LORE_URL`, then `lore({ url })`, then
 `lore.json`, then the default, and never the last login, so a deploy cannot follow whatever someone signed into last.
 
+### Which project, in which order
+
+1. `--project <slug>` (or `-p`).
+2. `LORE_PROJECT`.
+3. The nearest `lore.json`.
+4. The `name` in the repository's `package.json`, slugified.
+
+`alepha deploy` reads `lore({ project })` after `LORE_PROJECT`, so a bare
+`lore()` is enough when the package is named like the project.
+
 ### Which credential, in which order
 
 `LORE_API_KEY` names no host, so the `lore` binary sends it only to the
@@ -360,8 +370,8 @@ should be the one that is used.
 it prints a code and a URL, you approve it in a browser, the token is cached
 under `~/.alepha/credentials.json`, and the instance becomes the one a bare
 command talks to. `login` alone signs in again to the current one, or to
-`https://lore.alepha.app` when there is none. `whoami` prints the instance,
-what named it, and the account.
+`https://lore.alepha.app` when there is none. `whoami` prints the instance
+and the project, what named each, and the account.
 
 A login renews itself. Lore's access tokens last fifteen minutes, and the
 refresh token cached beside one is traded for a fresh token whenever a command

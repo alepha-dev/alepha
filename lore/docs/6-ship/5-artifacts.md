@@ -19,15 +19,15 @@ a pushed build is the build of an app made with Alepha.
 
 ## Pushing a build
 
-| Flag        | Default                                                                      | What it is                                 |
-| ----------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
-| `--project` | `LORE_PROJECT`, else the project linked in `lore.json` (`lore project link`) | The project slug, the one in your Lore URL |
-| `--app`     | the slugified `name` from your `package.json`                                | The name the build is filed under          |
-| `--tag`     | `latest`                                                                     | The version this build is named by         |
-| `--force`   | off                                                                          | Move a pinned tag that already holds bytes |
+| Flag        | Default                                                                  | What it is                                 |
+| ----------- | ------------------------------------------------------------------------ | ------------------------------------------ |
+| `--project` | `LORE_PROJECT`, else `lore.json`, else the `name` in your `package.json` | The project slug, the one in your Lore URL |
+| `--app`     | the slugified `name` from your `package.json`                            | The name the build is filed under          |
+| `--tag`     | `latest`                                                                 | The version this build is named by         |
+| `--force`   | off                                                                      | Move a pinned tag that already holds bytes |
 
 `--project` and `--app` both have answers without you: the project from the
-environment or from the directory's link, the app from your `package.json`
+environment or from the directory, the app from your `package.json`
 (or from `LORE_APP`). Pass them
 when the defaults are wrong, which is most often a monorepo publishing several
 apps from one pipeline.

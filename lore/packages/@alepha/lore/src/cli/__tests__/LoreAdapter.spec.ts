@@ -13,6 +13,7 @@ import { LoreAdapter } from "../adapters/LoreAdapter.ts";
 import { lore } from "../index.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreDeployer } from "../services/LoreDeployer.ts";
+import { LoreProjectLink } from "../services/LoreProjectLink.ts";
 import { LoreSecretsService } from "../services/LoreSecretsService.ts";
 
 /**
@@ -332,6 +333,18 @@ describe("LoreAdapter", () => {
     const { up } = await create({ descriptor: lore() });
 
     await expect(up()).rejects.toThrow(/names no Lore project/);
+  });
+
+  it("takes the project the directory names when lore() is given none", async () => {
+    const { alepha, events, up } = await create({ descriptor: lore() });
+    alepha.inject(LoreProjectLink).packaged = {
+      project: "alepha",
+      path: "/project/package.json",
+    };
+
+    await up();
+
+    expect(events.at(-1)).toBe("start latest");
   });
 
   it("takes the project from LORE_PROJECT when lore() is given none", async () => {

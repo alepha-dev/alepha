@@ -82,17 +82,21 @@ export class LoginCommand {
   });
 
   /**
-   * Which instance a command run here talks to, what named it, and as whom
-   * (#Q4777).
+   * Which instance and project a command run here is about, what named them,
+   * and as whom (#Q4777).
    */
   public readonly whoami = $command({
     name: "whoami",
     description:
-      "Print the Lore instance a command run here talks to, and the account",
+      "Print the Lore instance and project a command run here is about, and the account",
     handler: async ({ print }) => {
       const found = this.client.instance();
       const url = this.client.hostname();
       print(`Instance: ${url} (from ${found.from})`);
+      const project = this.client.projectSource();
+      if (project) {
+        print(`Project:  ${project.project} (from ${project.from})`);
+      }
 
       let authorization: string;
       try {

@@ -1,4 +1,5 @@
 import { $hook, $inject, Alepha, AlephaError } from "alepha";
+import { WorkspacePacker } from "alepha/cli";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
@@ -43,9 +44,15 @@ import { FileSystemProvider } from "alepha/system";
  * the filesystem root, so a command run from a subdirectory finds it; the
  * nearest file wins. `--project` and `LORE_PROJECT` both come before it
  * (`LoreClientService.resolveProject`).
+ *
+ * It is an override (#Q6177): where no file names a project, the project is
+ * the slugified `name` in the repository's `package.json`
+ * ({@link LoreProjectLink.packaged}).
  */
 export class LoreProjectLink {
   protected readonly fs = $inject(FileSystemProvider);
+
+  protected readonly packer = $inject(WorkspacePacker);
 
   protected readonly alepha = $inject(Alepha);
   protected readonly log = $logger();
@@ -75,6 +82,12 @@ export class LoreProjectLink {
   public linkedFrom?: string;
 
   /**
+   * The project `package.json` names, loaded at start when no link names
+   * one. A guess: `LoreProjectResolver` says so when Lore does not know it.
+   */
+  public packaged?: PackagedProject;
+
+  /**
    * The instance the nearest link names, loaded at start; undefined when it
    * names none.
    */
@@ -88,6 +101,12 @@ export class LoreProjectLink {
    */
   public error?: AlephaError;
 
+  /**
+   * A link file met by {@link find} that is not JSON: its project is unknown,
+   * which is not the same as naming none.
+   */
+  protected unreadable?: string;
+
   protected readonly load = $hook({
     on: "start",
     handler: async () => {
@@ -96,6 +115,14 @@ export class LoreProjectLink {
         this.linked = found?.project || undefined;
         this.linkedFrom = found?.path;
         this.linkedUrl = found?.url;
+        if (!this.linked && this.unreadable) {
+          throw new AlephaError(
+            `${this.unreadable} is not valid JSON, so the project it names is unknown.`,
+          );
+        }
+        if (!this.linked) {
+          this.packaged = await this.findPackaged(process.cwd());
+        }
       } catch (error) {
         if (!(error instanceof AlephaError)) throw error;
         this.error = error;
@@ -209,6 +236,7 @@ export class LoreProjectLink {
         try {
           json = await this.fs.readJsonFile(path);
         } catch {
+          this.unreadable = path;
           break;
         }
         const raw = typeof json.project === "string" ? json.project.trim() : "";
@@ -255,6 +283,43 @@ export class LoreProjectLink {
       dir = parent;
     }
     return link ? { ...link, url } : undefined;
+  }
+
+  /**
+   * The project `package.json` names from `start`: the one at the root of
+   * the git repository, since a project is a repository's and not one app's,
+   * else the nearest that has a `name`.
+   */
+  public async findPackaged(
+    start: string,
+  ): Promise<PackagedProject | undefined> {
+    let dir = this.fs.resolve(start);
+    let nearest: PackagedProject | undefined;
+    for (let depth = 0; depth < 64; depth++) {
+      const own = await this.packagedIn(dir);
+      nearest ??= own;
+      if (await this.fs.exists(this.fs.join(dir, ".git"))) {
+        return own ?? nearest;
+      }
+      const parent = this.fs.resolve(dir, "..");
+      if (parent === dir) {
+        break;
+      }
+      dir = parent;
+    }
+    return nearest;
+  }
+
+  protected async packagedIn(
+    dir: string,
+  ): Promise<PackagedProject | undefined> {
+    const path = this.fs.join(dir, "package.json");
+    const name = await this.fs
+      .readJsonFile<{ name?: unknown }>(path)
+      .then((pkg) => pkg?.name)
+      .catch(() => undefined);
+    const project = typeof name === "string" ? this.packer.slugify(name) : "";
+    return project ? { project, path } : undefined;
   }
 
   /**
@@ -434,4 +499,12 @@ export interface LoreLink {
    * root. Empty when the file declares none.
    */
   apps: Record<string, string[]>;
+}
+
+/**
+ * A project taken from a `package.json`'s `name`.
+ */
+export interface PackagedProject {
+  project: string;
+  path: string;
 }

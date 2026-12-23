@@ -532,4 +532,92 @@ describe("lore.json", () => {
       project: "hello",
     });
   });
+
+  describe("with no lore.json naming a project (#Q6177)", () => {
+    const cwd = process.cwd();
+
+    it("takes the slugified name in package.json, after LORE_PROJECT and --project", async ({
+      expect,
+    }) => {
+      const { alepha, fs, client } = await create();
+      await fs.writeJsonFile(`${cwd}/package.json`, { name: "@acme/app" });
+      await alepha.start();
+
+      expect(client.resolveProject()).toBe("acme-app");
+      expect(client.projectSource()).toEqual({
+        project: "acme-app",
+        from: `${cwd}/package.json`,
+      });
+      expect(client.resolveProject("other")).toBe("other");
+
+      const named = await create({ LORE_PROJECT: "ci" });
+      await named.fs.writeJsonFile(`${cwd}/package.json`, { name: "app" });
+      await named.alepha.start();
+      expect(named.client.resolveProject()).toBe("ci");
+    });
+
+    it("lets a lore.json above win over the app's own package.json", async ({
+      expect,
+    }) => {
+      const { alepha, fs, client } = await create();
+      await fs.writeJsonFile(`${cwd}/package.json`, { name: "web" });
+      await fs.writeJsonFile("/lore.json", { project: "acme" });
+      await alepha.start();
+
+      expect(client.resolveProject()).toBe("acme");
+    });
+
+    it("still guesses when lore.json names only the instance", async ({
+      expect,
+    }) => {
+      const { alepha, fs, client } = await create();
+      await fs.writeJsonFile(`${cwd}/package.json`, { name: "acme" });
+      await fs.writeJsonFile(`${cwd}/lore.json`, {
+        url: "https://lore.example.com",
+      });
+      await alepha.start();
+
+      expect(client.resolveProject()).toBe("acme");
+      expect(client.hostname()).toBe("https://lore.example.com");
+    });
+
+    it("refuses a lore.json that is not JSON rather than guessing", async ({
+      expect,
+    }) => {
+      const { alepha, fs, client } = await create();
+      await fs.writeJsonFile(`${cwd}/package.json`, { name: "acme" });
+      await fs.writeFile(`${cwd}/lore.json`, "{ project:");
+      await alepha.start();
+
+      expect(() => client.resolveProject()).toThrow(
+        `${cwd}/lore.json is not valid JSON`,
+      );
+      expect(client.resolveProject("other")).toBe("other");
+    });
+
+    it("prefers the package.json at the root of the repository", async ({
+      expect,
+    }) => {
+      const { fs, link } = await create();
+      await fs.writeJsonFile("/package.json", { name: "outside" });
+      await fs.writeJsonFile("/repo/package.json", { name: "acme" });
+      await fs.writeJsonFile("/repo/apps/web/package.json", { name: "web" });
+
+      // No repository: the nearest.
+      expect((await link.findPackaged("/repo/apps/web"))?.project).toBe("web");
+
+      await fs.writeFile("/repo/.git", "gitdir: /elsewhere");
+      expect(await link.findPackaged("/repo/apps/web")).toEqual({
+        project: "acme",
+        path: "/repo/package.json",
+      });
+
+      // A root with no name leaves it to the nearest, never to a parent of
+      // the repository.
+      await fs.writeJsonFile("/repo/package.json", { private: true });
+      expect((await link.findPackaged("/repo/apps/web"))?.project).toBe("web");
+      await fs.writeJsonFile("/repo/apps/web/package.json", {});
+      expect(await link.findPackaged("/repo/apps/web")).toBeUndefined();
+    });
+  });
 });

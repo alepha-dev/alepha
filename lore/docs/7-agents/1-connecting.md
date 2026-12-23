@@ -83,7 +83,8 @@ logged in to, and `LORE_URL` overrides it for one shell or a CI job.
 lore login https://lore.example.com
 ```
 
-Then tie a working copy to its project, so you never have to name it:
+In a repository whose `package.json` has the project's name, commands already
+know the project. For any other, tie the working copy to it once:
 
 ```bash
 cd my-app
