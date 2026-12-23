@@ -41,6 +41,7 @@ import { ChatAudience } from "./ChatAudience.ts";
 import { ChatBuckets } from "./ChatBuckets.ts";
 import { ChatJobRooms } from "./ChatJobRooms.ts";
 import { ChatLive } from "./ChatLive.ts";
+import { ChatMentionNotifier } from "./ChatMentionNotifier.ts";
 
 /**
  * The room model of Chat (#E161, #Q3925), and its one privacy rule: a private
@@ -560,6 +561,11 @@ export class ChatRoomService {
    * (#Q5652). Refuses personal assistant rooms, direct message rooms, and the
    * default `#general` room. Resolves the audience before deleting memberships
    * so connected members receive `room.changed` and drop the room immediately.
+   *
+   * The extracts its mentions put in the inboxes and the events go with it
+   * (#Q6212): before the room, outside its transaction, so an open inbox told
+   * of it reads the cleared rows, then once more for a mention recorded while
+   * the room was being deleted.
    */
   public async delete(
     projectId: number,
@@ -577,11 +583,17 @@ export class ChatRoomService {
     await this.assertManages(room, userId);
 
     const audience = await this.alepha.inject(ChatAudience).of(room);
+    const notifier = this.alepha.inject(ChatMentionNotifier);
+    const written = await this.messages.findMany({
+      where: { roomId: { eq: room.id } },
+      columns: ["id"],
+    });
+    await notifier.forgetAll(written.map((it) => it.id));
 
-    await this.database.transactional(async () => {
+    const messageIds = await this.database.transactional(async () => {
       const carrying = await this.messages.findMany({
         where: { roomId: { eq: room.id } },
-        columns: ["attachments"],
+        columns: ["id", "attachments"],
       });
       const fileIds = carrying.flatMap((it) => it.attachments ?? []);
       if (fileIds.length > 0) {
@@ -602,7 +614,9 @@ export class ChatRoomService {
       await this.members.deleteMany({ roomId: { eq: room.id } });
       await this.messages.deleteMany({ roomId: { eq: room.id } });
       await this.rooms.deleteById(room.id);
+      return carrying.map((it) => it.id);
     });
+    await notifier.forgetAll(messageIds);
 
     await this.alepha.inject(ChatLive).send(audience, {
       type: "room.changed",

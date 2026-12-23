@@ -74,7 +74,7 @@ The built-ins are core's `BuiltinBotRegistry`'s, never a hardcoded list here: `B
 ## Notifications and lifecycle
 
 - **Mentions** notify through core's personal `mention` event (`ChatMentionNotifier`, `MentionEvents`), after a 5-second grace in which a member reading the room marks it read and is skipped: only the named member's own subscription delivers it, never a channel, a listener or `event_list`, so a private room's text stays in the room (#Q4802).
-- **`ChatLifecycle`**: project deletion removes files, reactions, mentions, members, messages and rooms, re-runnable; account deletion removes the member's memberships, mentions and reactions and keeps their messages without an author. `ChatRoomMerge` moves rooms on a merge (`general (2)` on a collision).
+- **`ChatLifecycle`**: project deletion removes files, reactions, mentions, members, messages and rooms, re-runnable; account deletion removes the member's memberships, mentions and reactions and keeps their messages without an author. `ChatRoomMerge` moves rooms on a merge (`general (2)` on a collision). Deleting one room (`ChatRoomService.delete`) also takes the extracts of its messages out of the inboxes and the `mention` events (`ChatMentionNotifier.forgetAll`, #Q6212).
 
 ## Cards (#E249)
 

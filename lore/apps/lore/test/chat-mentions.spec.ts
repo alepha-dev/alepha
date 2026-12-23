@@ -332,6 +332,37 @@ describe("chat mention notifications", () => {
     ).toEqual([kept]);
   });
 
+  it("clears the extracts of every message of a deleted room, and of no other (#Q6212)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const doomed = await ctx.createRoom("doomed", false);
+    const other = await ctx.createRoom("other", false);
+    const handle = await ctx.handleOf(ctx.member.id);
+    await ctx.send(doomed.id, `@${handle} one`);
+    await ctx.send(doomed.id, `@${handle} two`);
+    await ctx.send(other.id, `@${handle} kept`);
+    await ctx.settled();
+    await expect.poll(async () => (await ctx.inbox()).length).toBe(3);
+
+    await ctx.rooms.deleteChatRoom.fetch(
+      { params: { projectId: ctx.project.id, roomId: doomed.id } },
+      { user: ctx.owner.user as never },
+    );
+
+    const kept = `@${handle} kept`;
+    const bodies = (await ctx.inbox()).map((it) => it.body ?? null);
+    expect(bodies).toHaveLength(3);
+    expect(bodies.filter((it) => it !== null)).toEqual([kept]);
+    const events = await ctx.alepha.inject(InboxRows).events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(events).toHaveLength(3);
+    expect(
+      events.map((it) => it.fields.excerpt).filter((it) => it !== null),
+    ).toEqual([kept]);
+  });
+
   it("notifies nobody of a message deleted during the grace (#Q6194)", async ({
     expect,
   }) => {

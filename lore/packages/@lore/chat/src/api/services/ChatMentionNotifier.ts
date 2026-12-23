@@ -137,7 +137,14 @@ export class ChatMentionNotifier {
    * Called before the message says it is deleted, and once it does.
    */
   public async forget(messageId: string): Promise<void> {
-    await this.events.forget([this.sourceOf(messageId)]);
+    await this.forgetAll([messageId]);
+  }
+
+  /**
+   * {@link forget} for every message of a deleted room (#Q6212).
+   */
+  public async forgetAll(messageIds: readonly string[]): Promise<void> {
+    await this.events.forget(messageIds.map((id) => this.sourceOf(id)));
   }
 
   protected sourceOf(messageId: string): string {
