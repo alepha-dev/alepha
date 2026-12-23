@@ -38,8 +38,8 @@ const STATUS_LABELS = { open: "In progress", closed: "Finished" } as const;
 
 /**
  * One field of each mode, and the shapes a bar has to classify: a search
- * preset (locked), an enum with its labels from `optionLabel` (default), an
- * enum with `items` (optional), and a plain text field (optional).
+ * preset (locked), an enum with its labels from `optionLabel` (default, which
+ * behaves as optional), an enum with `items` (optional), and a plain text field (optional).
  */
 const filterFields = {
   search: { preset: "search" },
@@ -64,8 +64,8 @@ const filterFields = {
  * `render` (#E58, #Q2314).
  *
  * What is under test is state rather than markup, so a refactor can break it
- * with every type still green: which filters a reader starts with, what they
- * did to the bar, what is remembered of it, and what Reset takes it back to.
+ * with every type still green: which filters a reader starts with, what their
+ * menu offers, and what Reset takes the bar back to.
  */
 describe("DataTable (the filter bar drawn from fields)", () => {
   let alepha: Alepha | undefined;
@@ -116,8 +116,13 @@ describe("DataTable (the filter bar drawn from fields)", () => {
   const slot = (key: string) =>
     document.querySelector(`[data-filter="${key}"]`);
 
+  const keysOnBar = () =>
+    [...document.querySelectorAll("[data-filter]")].map((el) =>
+      el.getAttribute("data-filter"),
+    );
+
   const openAddMenu = async () => {
-    const trigger = screen.getByRole("button", { name: "Add filters" });
+    const trigger = screen.getByRole("button", { name: "Filter" });
     // Base UI opens a menu from its trigger on a key as well as a press; the
     // key path is the one jsdom drives reliably.
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
@@ -131,33 +136,13 @@ describe("DataTable (the filter bar drawn from fields)", () => {
     );
   };
 
-  /**
-   * Reset lives in the toolbar's `Funnel` menu, on every table: this one is
-   * not linkable, so the menu holds that item alone.
-   */
-  const openFilterMenu = async () => {
-    const trigger = screen.getByRole("button", { name: "Filters" });
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-    return screen.findByRole("menuitem", { name: "Reset filters" });
-  };
-
-  const closeFilterMenu = async () => {
-    fireEvent.keyDown(document.activeElement ?? document.body, {
-      key: "Escape",
-    });
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("menuitem", { name: "Reset filters" }),
-      ).toBeNull(),
-    );
-  };
-
   describe("modes", () => {
-    it("starts with the locked and default filters, and no optional one", async () => {
+    it("starts with the locked filters, and none that holds nothing", async () => {
       await mount();
 
       expect(slot("search")).toBeTruthy();
-      expect(slot("status")).toBeTruthy();
+      // `mode: "default"` no longer puts an empty filter on the bar (#Q6232).
+      expect(slot("status")).toBeNull();
       expect(slot("team")).toBeNull();
       expect(slot("owner")).toBeNull();
     });
@@ -167,7 +152,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
 
       expect(screen.getByPlaceholderText("Search")).toBeTruthy();
       expect(
-        screen.queryByRole("button", { name: /Remove filter: Search/ }),
+        screen.queryByRole("button", { name: /Clear value: Search/ }),
       ).toBeNull();
       const menu = await openAddMenu();
       expect(
@@ -211,57 +196,52 @@ describe("DataTable (the filter bar drawn from fields)", () => {
       expect(slot.style.minWidth).toContain("max(13.2rem");
     });
 
-    it("offers the optional filters in the add menu, each with its kind", async () => {
+    it("offers every filter off the bar in the menu, each with its kind, then Reset", async () => {
       await mount();
 
       const menu = await openAddMenu();
       const items = within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent);
-      // An array with items is a list, a plain string is text; the default
-      // filter is already on the bar and not offered twice.
-      expect(items).toEqual(["Teamlist", "Ownertext"]);
+      // An array with items is a list, a plain string is text.
+      expect(items).toEqual([
+        "Statuslist",
+        "Teamlist",
+        "Ownertext",
+        "Reset filters",
+      ]);
     });
 
-    it("puts an added optional filter on the bar, after the locked one", async () => {
+    it("puts an added filter on the bar, after the locked one", async () => {
       await mount();
 
       await addFilter("Owner");
 
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
-      const order = [...document.querySelectorAll("[data-filter]")].map((el) =>
-        el.getAttribute("data-filter"),
-      );
-      expect(order).toEqual(["search", "status", "owner"]);
+      await waitFor(() => expect(keysOnBar()).toEqual(["search", "owner"]));
     });
 
-    it("draws added filters in the order they were added, not declared", async () => {
-      await mount();
+    it("offers no filter that is already on the bar", async () => {
+      await mount({ seedValues: { owner: "ada" } });
 
-      // Declared team then owner; added owner then team.
-      await addFilter("Owner");
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
-      await addFilter("Team");
-      await waitFor(() => expect(slot("team")).toBeTruthy());
-
-      const order = [...document.querySelectorAll("[data-filter]")].map((el) =>
-        el.getAttribute("data-filter"),
-      );
-      expect(order).toEqual(["search", "status", "owner", "team"]);
-    });
-
-    it("removes a default filter with the staged cross, and offers it back", async () => {
-      await mount();
-
-      fireEvent.click(
-        screen.getByRole("button", { name: "Remove filter: Status" }),
-      );
-
-      await waitFor(() => expect(slot("status")).toBeNull());
       const menu = await openAddMenu();
       expect(
-        within(menu).getByRole("menuitem", { name: /^Status/ }),
+        within(menu).queryByRole("menuitem", { name: /^Owner/ }),
+      ).toBeNull();
+      expect(
+        within(menu).getByRole("menuitem", { name: /^Team/ }),
       ).toBeTruthy();
+    });
+
+    it("draws filters in the order they were set, not declared", async () => {
+      // Declared team then owner; owner set first, then team.
+      await mount({ seedValues: { owner: "ada" } });
+
+      await addFilter("Team");
+      fireEvent.click(await screen.findByRole("option", { name: "Design" }));
+
+      await waitFor(() =>
+        expect(keysOnBar()).toEqual(["search", "owner", "team"]),
+      );
     });
   });
 
@@ -269,9 +249,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
     it("takes the options of an enum from its schema, labelled by optionLabel", async () => {
       await mount();
 
-      fireEvent.keyDown(screen.getByRole("combobox", { name: "Status" }), {
-        key: "ArrowDown",
-      });
+      await addFilter("Status");
 
       expect(
         await screen.findByRole("option", { name: "In progress" }),
@@ -280,7 +258,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
     });
 
     it("names each control from its label", async () => {
-      await mount({ seedValues: { owner: "ada" } });
+      await mount({ seedValues: { status: "open", owner: "ada" } });
 
       expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
       expect(screen.getByRole("textbox", { name: "Owner" })).toBeTruthy();
@@ -318,185 +296,65 @@ describe("DataTable (the filter bar drawn from fields)", () => {
   });
 
   describe("remembered", () => {
-    it("keeps a removed default and an added optional filter across a remount", async () => {
-      const first = await mount({ persistenceKey: "probe" });
-      fireEvent.click(
-        screen.getByRole("button", { name: "Remove filter: Status" }),
+    it("brings back the filters that held a value, and no other", async () => {
+      // `filterVisibility` is what earlier releases stored: the filters the
+      // reader had put on the bar, empty or not. It counts for nothing now.
+      window.localStorage.setItem(
+        "probe.filterVisibility",
+        JSON.stringify({ added: ["team"], removed: [] }),
       );
-      await addFilter("Owner");
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
+      window.localStorage.setItem(
+        "probe.filters",
+        JSON.stringify({ owner: "ada" }),
+      );
 
-      expect(
-        JSON.parse(window.localStorage.getItem("probe.filterVisibility")!),
-      ).toEqual({ added: ["owner"], removed: ["status"] });
-
-      first.unmount();
       await mount({ persistenceKey: "probe" });
 
-      expect(slot("status")).toBeNull();
-      expect(slot("owner")).toBeTruthy();
-    });
-
-    it("shows a default filter declared after the reader's change was stored", async () => {
-      // Written by a release that had no `priority` filter yet. A stored list
-      // would hide it; a stored change cannot.
-      window.localStorage.setItem(
-        "probe.filterVisibility",
-        JSON.stringify({ added: ["owner"], removed: [] }),
-      );
-
-      await mount({
-        persistenceKey: "probe",
-        fields: {
-          ...filterFields,
-          priority: {
-            schema: z.enum(["low", "high"]),
-            label: "Priority",
-            mode: "default",
-          },
-        },
-      });
-
-      expect(slot("priority")).toBeTruthy();
-      expect(slot("owner")).toBeTruthy();
-      expect(slot("status")).toBeTruthy();
-    });
-
-    it("ignores a stored change that no longer matches the fields", async () => {
-      // `retired` is gone, the search box is locked, and `team` was removed
-      // while it was a default filter and is optional now: none of them can
-      // be moved by what was stored.
-      window.localStorage.setItem(
-        "probe.filterVisibility",
-        JSON.stringify({
-          added: ["retired", "status"],
-          removed: ["search", "team"],
-        }),
-      );
-
-      await mount({
-        persistenceKey: "probe",
-        fields: {
-          ...filterFields,
-          owner: { ...filterFields.owner, mode: "default" },
-        },
-      });
-
-      expect(slot("search")).toBeTruthy();
-      expect(slot("status")).toBeTruthy();
-      expect(slot("owner")).toBeTruthy();
-      expect(slot("team")).toBeNull();
-    });
-
-    it("stores nothing for a filter that joined the bar by holding a value", async () => {
-      await mount({
-        persistenceKey: "probe",
-        seedValues: { team: ["Design"] },
-      });
-
-      await waitFor(() => expect(slot("team")).toBeTruthy());
-      expect(window.localStorage.getItem("probe.filterVisibility")).toBeNull();
-    });
-
-    it("stores nothing with the filters facet off", async () => {
-      await mount({ persistenceKey: "probe", persist: { filters: false } });
-
-      await addFilter("Owner");
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
-
-      expect(window.localStorage.getItem("probe.filterVisibility")).toBeNull();
-    });
-
-    it("re-reads the shown filters when the scope changes under a mounted table", async () => {
-      window.localStorage.setItem(
-        "project-a.filterVisibility",
-        JSON.stringify({ added: ["owner"], removed: [] }),
-      );
-      window.localStorage.setItem(
-        "project-b.filterVisibility",
-        JSON.stringify({ added: ["team"], removed: ["status"] }),
-      );
-
-      const view = await mount({ persistenceKey: "project-a" });
-      expect(slot("owner")).toBeTruthy();
-
-      view.rerender(
-        <AlephaContext.Provider value={alepha!}>
-          <DataTable<Row, DataTableFilterFields>
-            data={rows}
-            columns={columns}
-            persistenceKey="project-b"
-            filters={{ fields: filterFields }}
-          />
-        </AlephaContext.Provider>,
-      );
-
-      await waitFor(() => expect(slot("team")).toBeTruthy());
-      expect(slot("owner")).toBeNull();
-      expect(slot("status")).toBeNull();
+      expect(keysOnBar()).toEqual(["search", "owner"]);
     });
   });
 
   describe("reset", () => {
-    it("is offered once the bar differs from its declaration, with no value set", async () => {
-      await mount({ persistenceKey: "probe" });
-      expect((await openFilterMenu()).hasAttribute("data-disabled")).toBe(true);
-      await closeFilterMenu();
+    const resetItem = async () =>
+      within(await openAddMenu()).getByRole("menuitem", {
+        name: "Reset filters",
+      });
 
-      fireEvent.click(
-        screen.getByRole("button", { name: "Remove filter: Status" }),
-      );
-      await waitFor(() => expect(slot("status")).toBeNull());
+    it("is offered in the Filter menu, and disabled while nothing is set", async () => {
+      await mount();
 
-      expect((await openFilterMenu()).hasAttribute("data-disabled")).toBe(
-        false,
-      );
+      expect((await resetItem()).hasAttribute("data-disabled")).toBe(true);
+      // One funnel: the toolbar's own menu would hold the same item.
+      expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
     });
 
-    it("empties the values, removes the optional filters and shows the default ones", async () => {
+    it("empties the values, and the bar with them", async () => {
+      await mount({ seedValues: { search: "al", owner: "ada" } });
+      await waitFor(() => expect(slot("owner")).toBeTruthy());
+
+      fireEvent.click(await resetItem());
+
+      await waitFor(() => expect(keysOnBar()).toEqual(["search"]));
+      expect(
+        (screen.getByPlaceholderText("Search") as HTMLInputElement).value,
+      ).toBe("");
+    });
+
+    it("keeps a menu of its own for a bar with nothing to add", async () => {
+      await mount({ fields: { search: { preset: "search" } } });
+
+      expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+    });
+
+    it("keeps the Filter menu when every filter is in use", async () => {
       await mount({
-        persistenceKey: "probe",
+        fields: { search: { preset: "search" }, owner: filterFields.owner },
         seedValues: { owner: "ada" },
       });
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
-      fireEvent.click(
-        screen.getByRole("button", { name: "Remove filter: Status" }),
-      );
-      await waitFor(() => expect(slot("status")).toBeNull());
-      expect(window.localStorage.getItem("probe.filterVisibility")).not.toBe(
-        null,
-      );
 
-      fireEvent.click(await openFilterMenu());
-
-      await waitFor(() => expect(slot("owner")).toBeNull());
-      expect(slot("status")).toBeTruthy();
-      expect(slot("search")).toBeTruthy();
-      expect(window.localStorage.getItem("probe.filterVisibility")).toBeNull();
-    });
-  });
-
-  describe("the add button", () => {
-    it("carries a visible label while no filter is on screen, then turns back into a bare +", async () => {
-      await mount({
-        fields: {
-          team: filterFields.team,
-          owner: filterFields.owner,
-        },
-      });
-
-      // Nothing locked and nothing default: the bar holds the button alone,
-      // so it says what it adds, and needs no tooltip to say it.
-      const labeled = screen.getByRole("button", { name: "Add filter" });
-      expect(labeled.textContent).toContain("Add filter");
-
-      fireEvent.keyDown(labeled, { key: "ArrowDown" });
-      fireEvent.click(await screen.findByRole("menuitem", { name: /Owner/ }));
-      await waitFor(() => expect(slot("owner")).toBeTruthy());
-
-      // A filter now sits beside it: back to the small "+".
-      const bare = screen.getByRole("button", { name: "Add filters" });
-      expect(bare.textContent).not.toContain("Add filter");
+      expect((await resetItem()).hasAttribute("data-disabled")).toBe(false);
+      expect(screen.getAllByRole("menuitem")).toHaveLength(1);
     });
   });
 
@@ -523,7 +381,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
 
       expect(rendered).toBe(true);
       expect(screen.getByText("custom filters")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Add filters" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
       expect(slot("status")).toBeNull();
     });
   });
@@ -574,10 +432,12 @@ describe("DataTable (the filter bar drawn from fields)", () => {
         expect(filter.parentElement?.parentElement?.parentElement).toBe(form);
       }
       expect(
-        within(dialog).queryByRole("button", { name: /Remove filter/ }),
+        within(dialog).queryByRole("button", {
+          name: /Clear value: (Status|Team|Owner)/,
+        }),
       ).toBeNull();
       expect(
-        within(dialog).queryByRole("button", { name: "Add filters" }),
+        within(dialog).queryByRole("button", { name: "Filter" }),
       ).toBeNull();
     });
   });

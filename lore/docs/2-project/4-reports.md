@@ -47,7 +47,8 @@ gives the page as you see it, and the period stays when you change tab.
   picked from the period's length.
 - **Compare**: the same span just before. Each figure shows its change and each
   chart draws the earlier line. It is on until you turn it off.
-- **Filters**: each tab has its own, and **Add filters** offers the rest of them.
+- **Filters**: each tab has its own, added from the **Filter** menu. A filter is on
+  the toolbar only while it narrows the page; its cross takes it off.
 
 | Tab          | Filters                                          |
 | ------------ | ------------------------------------------------ |

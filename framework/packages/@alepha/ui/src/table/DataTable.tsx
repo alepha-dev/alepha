@@ -32,7 +32,6 @@ import {
   persistedSort,
 } from "./dataTablePersistence.ts";
 import { DataTablePresetRail } from "./DataTablePresetRail.tsx";
-import { isEmptyFilterValue } from "./dataTablePresets.ts";
 import { DataTablePresetStrip } from "./DataTablePresetStrip.tsx";
 import { fitColumnsToWidth } from "./dataTablePriority.ts";
 import { DataTableSortMenuButton } from "./DataTableSortMenuButton.tsx";
@@ -53,7 +52,6 @@ import { cleanFilterValues } from "./queryFilters.ts";
 import { useDataTableColumns } from "./useDataTableColumns.ts";
 import { useDataTableData } from "./useDataTableData.ts";
 import { useDataTableFilterForm } from "./useDataTableFilterForm.ts";
-import { useDataTableFilterVisibility } from "./useDataTableFilterVisibility.ts";
 import { useDataTableKeyboard } from "./useDataTableKeyboard.ts";
 import { useDataTableRefresh } from "./useDataTableRefresh.ts";
 import { useDataTableSummary } from "./useDataTableSummary.ts";
@@ -169,12 +167,6 @@ export const DataTable = <
     });
   }, [alepha, form]);
 
-  const filterVisibility = useDataTableFilterVisibility({
-    definition: filterDefinition,
-    filtersKey,
-    persistenceStorage: props.persistenceStorage,
-  });
-
   // The filters that sit in a column's header, by column: the first field
   // naming a column wins it. Only for the bar the table draws itself - a
   // caller's `filters.render` owns where its filters go, and the bar's rule
@@ -218,14 +210,7 @@ export const DataTable = <
   const headerFilter = (columnKey: string) => {
     const field = headerFilters[columnKey];
     if (!field || !form) return undefined;
-    return (
-      <DataTableHeaderFilter
-        form={form}
-        field={field}
-        shown={filterVisibility.shown}
-        onShownChange={filterVisibility.setShown}
-      />
-    );
+    return <DataTableHeaderFilter form={form} field={field} />;
   };
 
   const {
@@ -278,7 +263,6 @@ export const DataTable = <
     props: untyped,
     form,
     filterKeys: filterDefinition?.keys ?? [],
-    resetShownFilters: filterVisibility.resetShown,
     filtersKey,
     alepha,
     toast,
@@ -473,10 +457,6 @@ export const DataTable = <
     // keyed on `persistenceKey` fire in one flush, so an order left behind
     // here would be written back under the INCOMING key.
     setColumnOrder(persistedOrder(columnsKey, props.columns, storage));
-    // Which filters are on the bar is the scope's too, and read here for the
-    // same reason: the project just opened must not show the bar of the one
-    // just left.
-    filterVisibility.rereadShown(filtersKey);
     // The panel's open state is the scope's like the size is, and its cards
     // are the scope's figures: they go now, and the bump below refetches.
     summary.resetScope(props.persistenceKey);
@@ -583,14 +563,6 @@ export const DataTable = <
         ? rowSearch.trim()
         : undefined,
   };
-  /**
-   * Whether Reset filters would change anything: a value set, or a bar that
-   * is not the one the table declares. Not the count alone, or a reader who
-   * removed a default filter would have no way to bring it back.
-   */
-  const canResetFilters =
-    hasActiveFilters || filterVisibility.differsFromDeclaration;
-
   // The empty state is showing, as opposed to the skeleton that also renders
   // on `data.length === 0`. Read by the `<Table>` height as well as the body,
   // so the two cannot disagree.
@@ -680,7 +652,6 @@ export const DataTable = <
       { set?: (value: unknown) => void } | undefined
     >;
     const kept = filterDefinition.kept;
-    const current = (form.currentValues ?? {}) as Record<string, unknown>;
     // Every key but the kept ones (`keepOnPreset`), so a preset is
     // the whole filter: what it does not name is cleared, the way
     // Reset filters clears it.
@@ -688,17 +659,6 @@ export const DataTable = <
       if (kept.includes(key)) continue;
       inputs[key]?.set?.(values[key]);
     }
-    // The bar then shows the preset's filters, and a kept one still
-    // holding a value, and nothing else.
-    filterVisibility.setShown(
-      [
-        ...Object.keys(values).filter(
-          (key) => !kept.includes(key) && !isEmptyFilterValue(values[key]),
-        ),
-        ...kept.filter((key) => !isEmptyFilterValue(current[key])),
-      ].filter((key) => filterDefinition.modes[key] !== "locked"),
-      true,
-    );
   };
   const rail =
     hasPresets && !isMobile ? (
@@ -737,14 +697,6 @@ export const DataTable = <
       return;
     }
     for (const key of keys) inputs[key]?.set?.(card.filter[key]);
-    // A key the tile clears (`undefined`) adds no chip to the bar.
-    const setting = keys.filter((key) => card.filter?.[key] !== undefined);
-    filterVisibility.setShown(
-      [...new Set([...filterVisibility.shown, ...setting])].filter(
-        (key) => filterDefinition.modes[key] !== "locked",
-      ),
-      true,
-    );
   };
 
   const table = (
@@ -811,10 +763,8 @@ export const DataTable = <
           filters={untyped.filters}
           form={form}
           filterDefinition={filterDefinition}
-          shownFilters={filterVisibility.shown}
           headerPopup={props.headerPopup}
-          onShownFiltersChange={filterVisibility.setShown}
-          canResetFilters={canResetFilters}
+          canResetFilters={hasActiveFilters}
           leading={props.leading}
           toolbar={props.toolbar}
           sortControl={

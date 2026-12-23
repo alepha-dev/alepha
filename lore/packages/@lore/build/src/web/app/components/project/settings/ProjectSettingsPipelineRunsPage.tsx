@@ -98,7 +98,6 @@ const ProjectSettingsPipelineRunsPage = (
       schema: z.string().max(63),
       label: tr("code.ci.runs.col.pipeline"),
       icon: Workflow,
-      mode: "default",
       items: (pipelinesQuery.data?.pipelines ?? []).map((pipeline) => ({
         value: pipeline.slug,
         label: pipeline.name,

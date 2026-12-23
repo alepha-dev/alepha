@@ -748,8 +748,8 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     const { view } = await mount();
 
     // The bar starts with the search box alone (#Q2310): Release is added
-    // from the "+" menu, and adding it opens its list.
-    fireEvent.keyDown(view.getByRole("button", { name: "Add filters" }), {
+    // from the Filter menu, and adding it opens its list.
+    fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
       key: "ArrowDown",
     });
     fireEvent.click(await view.findByRole("menuitem", { name: /Release/ }));
@@ -772,9 +772,10 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     it("offers Draft first in the Status filter, and sends it", async () => {
       const { view, links } = await mount();
 
-      fireEvent.keyDown(await view.findByRole("combobox", { name: "Status" }), {
+      fireEvent.keyDown(await view.findByRole("button", { name: "Filter" }), {
         key: "ArrowDown",
       });
+      fireEvent.click(await view.findByRole("menuitem", { name: /^Status/ }));
       const options = await waitFor(() => {
         const found = view.baseElement.querySelectorAll('[role="option"]');
         if (found.length === 0) throw new Error("not open yet");
@@ -942,7 +943,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
    */
   describe("the Epic filter", () => {
     const openAddMenu = (view: Awaited<ReturnType<typeof mount>>["view"]) =>
-      fireEvent.keyDown(view.getByRole("button", { name: "Add filters" }), {
+      fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
         key: "ArrowDown",
       });
 
@@ -1111,10 +1112,9 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
 
     it("filters on the quests an agent works, from the assignee filter", async () => {
       const { view, links } = await mount([building("claude")]);
-      fireEvent.keyDown(
-        await view.findByRole("button", { name: "Add filters" }),
-        { key: "ArrowDown" },
-      );
+      fireEvent.keyDown(await view.findByRole("button", { name: "Filter" }), {
+        key: "ArrowDown",
+      });
       expect(view.queryByRole("menuitem", { name: /^Job/ })).toBeNull();
       fireEvent.click(await view.findByRole("menuitem", { name: /Assignee/ }));
       fireEvent.click(await view.findByRole("option", { name: /An agent/ }));
@@ -1402,10 +1402,9 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
 
     it("offers each member after You, Nobody and An agent, and sends the member's id", async () => {
       const { view, links } = await mount();
-      fireEvent.keyDown(
-        await view.findByRole("button", { name: "Add filters" }),
-        { key: "ArrowDown" },
-      );
+      fireEvent.keyDown(await view.findByRole("button", { name: "Filter" }), {
+        key: "ArrowDown",
+      });
       fireEvent.click(await view.findByRole("menuitem", { name: /Assignee/ }));
       const options = (await view.findAllByRole("option")).map((option) =>
         option.textContent?.trim(),
@@ -1511,22 +1510,21 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     it("saves what the reader changes to the server, not to localStorage", async () => {
       const { view, links } = await mount();
 
-      fireEvent.keyDown(view.getByRole("button", { name: "Add filters" }), {
+      fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
         key: "ArrowDown",
       });
-      fireEvent.click(await view.findByRole("menuitem", { name: /Release/ }));
+      fireEvent.click(await view.findByRole("menuitem", { name: /Assignee/ }));
+      fireEvent.click(await view.findByRole("option", { name: /An agent/ }));
 
       await waitFor(
         () =>
           expect(links.savedPreferences.at(-1)).toEqual([
             "lor.board.1",
-            { filterVisibility: { added: ["release"], removed: [] } },
+            { filters: { assignee: "agent" } },
           ]),
         { timeout: 3000 },
       );
-      expect(window.localStorage.getItem("lor.board.1.filterVisibility")).toBe(
-        null,
-      );
+      expect(window.localStorage.getItem("lor.board.1.filters")).toBe(null);
     });
 
     it("carries the state this browser kept over to the server, once", async () => {

@@ -366,32 +366,45 @@ describe("ProjectSettingsPromptJobsPage", () => {
     );
   });
 
-  it("names what each empty filter clears, never a bare All (#Q4356)", async ({
+  /**
+   * Adds a filter from the Filter menu, which opens its list, and answers its
+   * trigger.
+   */
+  const addFilter = async (label: string) => {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: new RegExp(`^${label}`) }),
+    );
+    return await waitFor(() => {
+      const trigger = screen
+        .getAllByRole("combobox")
+        .find(
+          (el) =>
+            el.tagName === "BUTTON" && el.getAttribute("aria-label") === label,
+        );
+      if (!trigger) throw new Error(`${label} is not on the bar yet`);
+      return trigger;
+    });
+  };
+
+  it("names what an empty filter lists, never a bare All (#Q4356)", async ({
     expect,
   }) => {
     await show();
     await waitFor(() => expect(prompts()).toHaveLength(3));
-    const labels = screen
-      .getAllByRole("combobox")
-      .filter((el) => el.tagName === "BUTTON")
-      .map((el) => el.textContent?.trim());
-    expect(labels).toEqual(
-      expect.arrayContaining(["All prompts", "All statuses", "All hosts"]),
-    );
-    expect(labels).not.toContain("All");
+
+    const status = await addFilter("Status");
+
+    expect(status.textContent?.trim()).toBe("All statuses");
   });
 
-  it("narrows to a status picked on the bar", async ({ expect }) => {
+  it("narrows to a status picked from the Filter menu", async ({ expect }) => {
     await show();
     await waitFor(() => expect(prompts()).toHaveLength(3));
 
-    const status = screen
-      .getAllByRole("combobox")
-      .find(
-        (el) =>
-          el.tagName === "BUTTON" && el.getAttribute("aria-label") === "Status",
-      ) as HTMLElement;
-    fireEvent.keyDown(status, { key: "ArrowDown" });
+    await addFilter("Status");
     fireEvent.click(await screen.findByRole("option", { name: "failed" }));
 
     await waitFor(() => expect(prompts()).toEqual(["Triage errors"]));

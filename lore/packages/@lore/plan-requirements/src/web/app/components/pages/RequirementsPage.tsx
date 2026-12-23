@@ -193,7 +193,6 @@ const RequirementsPage = () => {
       schema: z.array(z.string()),
       label: tr("requirements.requirement.field.type"),
       icon: Shapes,
-      mode: "default",
       items: TYPES.map((value) => ({
         value,
         label: tr(REQUIREMENT_TYPE_LABEL_KEYS[value]),
@@ -204,7 +203,6 @@ const RequirementsPage = () => {
       schema: z.array(z.string()),
       label: tr("requirements.requirement.field.priority"),
       icon: ChevronsUp,
-      mode: "default",
       items: PRIORITIES.map((value) => ({
         value,
         label: tr(REQUIREMENT_PRIORITY_LABEL_KEYS[value]),
@@ -236,7 +234,6 @@ const RequirementsPage = () => {
       schema: z.string(),
       label: tr("requirements.requirement.release"),
       icon: Flag,
-      mode: "default",
       items: (releases.data ?? []).map((r) => ({
         value: String(r.id),
         label: r.tag ?? r.title ?? "",

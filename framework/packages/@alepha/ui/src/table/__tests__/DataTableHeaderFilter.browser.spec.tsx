@@ -150,7 +150,7 @@ describe("DataTableHeaderFilter", () => {
     await waitFor(() => expect(table.last()?.reviewer).toBe("u-2"));
   });
 
-  it("keeps a menu: false filter out of the add menu, its funnel still there", async () => {
+  it("keeps a menu: false filter out of the Filter menu, its funnel still there", async () => {
     await mount(
       Object.fromEntries(
         Object.entries(filterFields).map(([key, field]) => [
@@ -163,7 +163,7 @@ describe("DataTableHeaderFilter", () => {
     expect(funnel("status")).toBeTruthy();
     expect(funnel("owner")).toBeTruthy();
     // Every field is in a header or locked: nothing left to add.
-    expect(screen.queryByRole("button", { name: "Add filters" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
   });
 
   it("filters from the header, lights the funnel, and still shows the filter on the bar", async () => {

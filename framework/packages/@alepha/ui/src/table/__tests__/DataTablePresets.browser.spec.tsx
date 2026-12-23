@@ -43,7 +43,6 @@ const fields = {
   status: {
     schema: z.array(z.enum(["todo", "doing", "done"])),
     label: "Status",
-    mode: "default",
   },
   owner: {
     schema: z.enum(["me", "none"]),
@@ -52,7 +51,6 @@ const fields = {
   area: {
     schema: z.array(z.string()),
     label: "Area",
-    mode: "default",
   },
   // Scopes the list rather than picking a view of it: a preset keeps it.
   scope: {
@@ -156,9 +154,8 @@ describe("DataTable (presets)", () => {
 
   it("sets exactly the preset's values and shows only its filters", async () => {
     const seen: Array<Record<string, any> | undefined> = [];
-    await mount("/list", seen);
+    await mount("/list?area=web", seen);
     await waitFor(() => expect(rail()).toBeTruthy());
-    // Area is a default filter: on the bar before any preset.
     expect(slot("area")).toBeTruthy();
 
     fireEvent.click(preset("mine"));
@@ -177,7 +174,7 @@ describe("DataTable (presets)", () => {
     expect(slot("status")).toBeTruthy();
     expect(slot("area")).toBeNull();
     // Nothing reached the address bar.
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?area=web");
 
     // The next preset replaces the first rather than adding to it.
     fireEvent.click(preset("done"));

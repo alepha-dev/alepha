@@ -53,13 +53,6 @@ export class ReportsTabRegistry {
   }
 
   /**
-   * The filters on `route`'s bar from the start.
-   */
-  public shown(route: string): readonly ReportsFilterKey[] {
-    return this.entries.find((it) => it.route === route)?.shown ?? [];
-  }
-
-  /**
    * The filters `route` declares. A tab with none honours none, and the report
    * behind it is read with the empty query.
    */
@@ -121,11 +114,6 @@ export interface ReportsTab {
    * offers no other (#Q5973).
    */
   filters?: readonly ReportsFilterKey[];
-  /**
-   * Those of {@link filters} on the bar from the start; the others are behind
-   * its "+". The period and the comparison are always there.
-   */
-  shown?: readonly ReportsFilterKey[];
 }
 
 export interface ReportsFilter {

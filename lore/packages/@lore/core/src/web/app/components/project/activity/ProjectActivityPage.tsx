@@ -159,9 +159,6 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
         })),
       ],
       hidden: !showPeople,
-      // Who, what and when are on the bar from the start: the three
-      // questions this page answers, never behind the "+".
-      mode: "default",
       control: { clearLabel: tr("activity.filter.allPeople") },
     },
     /**
@@ -173,7 +170,6 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
       schema: z.array(z.string()),
       label: tr("activity.col.resource"),
       icon: Layers,
-      mode: "default",
       items: options.types.map((type) => {
         const Icon = activityResourceIcon(type);
         return {
@@ -192,7 +188,6 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
       schema: z.array(z.string()),
       label: tr("activity.col.what"),
       icon: Zap,
-      mode: "default",
       // The label is capitalized, the value is not: this filter sits beside
       // the resource one, whose entries are all labels, and `create` between
       // `Epic` and `Quest` reads as a leaked column value. `value` stays the
@@ -239,7 +234,6 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
       schema: z.dateRange(),
       label: tr("activity.col.when"),
       placeholder: tr("activity.filter.anyDate"),
-      mode: "default",
     },
   } satisfies DataTableFilterFields;
 

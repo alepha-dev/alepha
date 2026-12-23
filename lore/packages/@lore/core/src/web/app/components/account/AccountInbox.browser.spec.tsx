@@ -129,10 +129,12 @@ describe("AccountInbox - paging and the Project filter", () => {
    * select in the toolbar.
    */
   const pickProject = async (title: string) => {
-    const trigger = await waitFor(() =>
-      screen.getByRole("combobox", { name: "inbox.filter.project" }),
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Filter" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /^inbox\.filter\.project/ }),
     );
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
     const option = await waitFor(() =>
       screen.getByRole("option", { name: title }),
     );
@@ -201,7 +203,7 @@ describe("AccountInbox - paging and the Project filter", () => {
     // An active filter like any other: the table's Reset filters clears it,
     // and the read goes back to all projects, from the first page.
     fake.calls = [];
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     const reset = await screen.findByRole("menuitem", {
       name: "Reset filters",
     });

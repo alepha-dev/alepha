@@ -112,7 +112,6 @@ export const useQuestTableFilters = (input: UseQuestTableFiltersInput) => {
       schema: z.array(questStatusSchema),
       label: tr("board.filter.status"),
       icon: CircleDot,
-      mode: "default",
       operators: "is",
       optionLabel: (status: QuestStatus) => tr(QUEST_STATUS_LABEL_KEYS[status]),
       control: {
@@ -124,7 +123,6 @@ export const useQuestTableFilters = (input: UseQuestTableFiltersInput) => {
       label: tr("board.filter.area"),
       icon: MapPin,
       items: areaOptions,
-      mode: "default",
       hidden: areaOptions.length === 0,
       control: {
         clearLabel: tr("board.filter.allAreas"),

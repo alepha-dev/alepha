@@ -134,7 +134,6 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
       schema: z.array(z.string()),
       label: tr("notifications.channels.kind"),
       icon: Shapes,
-      mode: "default",
       column: "kind",
       items: kinds.map((value) => ({ value, label: kindLabel(value) })),
       control: { clearLabel: tr("notifications.channels.filter.anyKind") },

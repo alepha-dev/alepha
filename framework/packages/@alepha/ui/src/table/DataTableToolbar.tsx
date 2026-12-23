@@ -15,7 +15,10 @@ import { cn } from "../core/utils.ts";
 import { DataTableColumnPicker } from "./DataTableColumnPicker.tsx";
 import { DataTableFilterBar } from "./DataTableFilterBar.tsx";
 import { DataTableFilterDialog } from "./DataTableFilterDialog.tsx";
-import { dataTableFilterBarFields } from "./dataTableFilterFields.ts";
+import {
+  dataTableFilterBarFields,
+  isDataTableFilterAddable,
+} from "./dataTableFilterFields.ts";
 import { DataTableFilterMenu } from "./DataTableFilterMenu.tsx";
 import { DataTableHelpButton } from "./DataTableHelpButton.tsx";
 import type {
@@ -39,14 +42,7 @@ export interface DataTableToolbarProps<T> {
    */
   filterDefinition?: DataTableFilterDefinition;
   /**
-   * Which filters are on the bar. The table's state; see
-   * `useDataTableFilterVisibility`.
-   */
-  shownFilters: readonly string[];
-  onShownFiltersChange: (shown: string[], act: boolean) => void;
-  /**
-   * Whether Reset filters would change anything: a value set, or a bar that
-   * differs from its declaration.
+   * Whether Reset filters would change anything.
    */
   canResetFilters: boolean;
   /**
@@ -140,6 +136,26 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
   const { tr } = useI18n();
   const hasHelp = props.help !== undefined;
 
+  const barFields =
+    props.filters && !props.filters.render && props.filterDefinition
+      ? dataTableFilterBarFields(
+          props.filters.fields,
+          props.filterDefinition,
+          // Under `headerPopup` a column's filter lives in its header alone:
+          // not on the bar, not in its Filter menu, not in the phone dialog.
+        ).filter((field) => !(props.headerPopup && field.column))
+      : undefined;
+
+  // Share and Reset, at the end of the bar's Filter menu, or in a menu of
+  // their own when the bar draws none.
+  const filterActions = {
+    activeCount: activeFilterCount,
+    canReset: props.canResetFilters,
+    onShare: canShare ? shareFilters : undefined,
+    onReset: resetFilters,
+  };
+  const barHasMenu = Boolean(barFields?.some(isDataTableFilterAddable));
+
   /**
    * The filter controls, in either place. With `render`, the caller draws
    * them and the bar is not mounted; without it, the table draws the bar from
@@ -148,18 +164,12 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
   const filterControls = (variant: "bar" | "dialog") => {
     if (!props.filters || !form) return null;
     if (props.filters.render) return props.filters.render(form);
-    if (!props.filterDefinition) return null;
+    if (!barFields) return null;
     return (
       <DataTableFilterBar
         form={form}
-        fields={dataTableFilterBarFields(
-          props.filters.fields,
-          props.filterDefinition,
-          // Under `headerPopup` a column's filter lives in its header alone:
-          // not on the bar, not in « + », not in the phone dialog.
-        ).filter((field) => !(props.headerPopup && field.column))}
-        shown={props.shownFilters}
-        onShownChange={props.onShownFiltersChange}
+        fields={barFields}
+        actions={showActionsMenu ? filterActions : undefined}
         variant={variant}
       />
     );
@@ -233,11 +243,6 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
         <div className="self-center">{props.mobileSortControl}</div>
       )}
       {props.filters && form && !isMobile ? (
-        // `self-stretch`: the form spans the bar's full row, so the "+" (whose
-        // own `self-center` targets this form) sits on the row's midline. It
-        // used to shrink to its content and, under the bar's `items-end`, sat
-        // at the bottom: with no filter shown the form was just the 28px "+"
-        // against 36px actions, 4px under the midline.
         <form
           {...form.props}
           className="flex min-w-[13.2rem] flex-1 flex-wrap items-end gap-2 self-stretch"
@@ -406,18 +411,16 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
             here would spend a slot of the very row that dialog exists to
             shorten.
 
+            And only for a bar with no Filter menu, which ends with the same
+            two items.
+
             A table that cannot be linked gets the menu too, holding Reset
             alone: the bare icon button this replaced spends most of its
             life disabled, and a greyed icon carries no words saying what it
             would have done. See `DataTableFilterMenu`.
           */}
-          {showActionsMenu && props.filters && !isMobile && (
-            <DataTableFilterMenu
-              activeCount={activeFilterCount}
-              canReset={props.canResetFilters}
-              onShare={canShare ? shareFilters : undefined}
-              onReset={resetFilters}
-            />
+          {showActionsMenu && props.filters && !isMobile && !barHasMenu && (
+            <DataTableFilterMenu {...filterActions} />
           )}
           {showActionsMenu && (
             <Tooltip>

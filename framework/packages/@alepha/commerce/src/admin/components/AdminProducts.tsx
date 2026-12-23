@@ -91,14 +91,12 @@ export const AdminProducts = (props: AdminProductsProps) => {
   );
 
   /**
-   * The table's only filter, so it is on the bar from the start: a default
-   * filter, removable like any other. The kinds are this deployment's, read
-   * from the server rather than hard-coded, and labelled as they are named.
+   * The kinds are this deployment's, read from the server rather than
+   * hard-coded, and labelled as they are named.
    */
   const filterFields = {
     kind: {
       schema: z.string(),
-      mode: "default",
       label: tr("commerce.admin.colKind", { default: "Type" }),
       icon: Shapes,
       items: (kinds?.kinds ?? []).map((kind) => ({ value: kind, label: kind })),

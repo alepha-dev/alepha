@@ -45,7 +45,6 @@ export const AdminReturns = () => {
   const filterFields = {
     status: {
       schema: orderReturnStatusSchema,
-      mode: "default",
       label: tr("commerce.admin.colStatus", { default: "Status" }),
       icon: CircleDot,
       optionLabel: statusLabel,

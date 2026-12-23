@@ -154,3 +154,16 @@ export const dataTableFilterBarFields = (
       mode: definition.modes[key],
     }));
 };
+
+/**
+ * Whether the bar's Filter menu may offer a field: not locked, not `hidden`,
+ * and not kept out by `menu: false`. True whether or not it is on the bar
+ * now, so the button does not come and go as filters are set.
+ */
+export const isDataTableFilterAddable = (
+  field: DataTableFilterBarField,
+): boolean =>
+  !field.hidden &&
+  field.menu !== false &&
+  (field.mode ?? (field.preset === "search" ? "locked" : "optional")) !==
+    "locked";

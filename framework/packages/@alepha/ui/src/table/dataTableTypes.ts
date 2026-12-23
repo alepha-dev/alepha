@@ -481,9 +481,8 @@ export interface DataTableEmptyState {
  */
 export interface DataTablePersistedFacets {
   /**
-   * The filter form's values, and which filters are on the bar. Off means the
-   * table opens unfiltered, on the bar its fields declare, every time,
-   * whatever the reader last typed or added.
+   * The filter form's values. Off means the table opens unfiltered every
+   * time, whatever the reader last typed or picked.
    */
   filters?: boolean;
   /**
@@ -499,10 +498,11 @@ export interface DataTablePersistedFacets {
 /**
  * How a filter reaches the bar.
  *
- * - `"optional"`, the default: off the bar until the reader adds it, or until
- *   it holds a value.
- * - `"default"`: on the bar from the start, empty, and removable like any
- *   other. It carries no value; that is `initialValues`.
+ * - `"optional"`, the default: on the bar while it holds a value, and off it
+ *   otherwise. The reader adds one from the bar's Filter menu.
+ * - `"default"`: the same as `"optional"`. It used to put an empty filter on
+ *   the bar from the start; a bar no longer draws a filter that narrows
+ *   nothing. Deprecated, leave the mode out.
  * - `"locked"`: always on the bar and never removable. In the Alepha
  *   ecosystem only the search box is locked, through `preset: "search"`.
  *
@@ -523,7 +523,7 @@ export type DataTableFilterPreset = "search";
  */
 export interface DataTableFilterFieldOptions {
   /**
-   * What the filter is called: the add menu's item, the muted name on a set
+   * What the filter is called: the Filter menu's item, the muted name on a set
    * trigger, and the accessible name of its control. Read every render.
    */
   label?: string;
@@ -532,7 +532,8 @@ export interface DataTableFilterFieldOptions {
    */
   description?: string;
   /**
-   * Shown while the filter is empty. Read every render.
+   * Shown while the filter is empty. Without it, `control.clearLabel` ("All
+   * areas"), then the label. Read every render.
    */
   placeholder?: string;
   /**
@@ -591,7 +592,7 @@ export interface DataTableFilterFieldOptions {
    */
   keepOnPreset?: boolean;
   /**
-   * `false` keeps the filter out of the "Add filters" menu. Meant for a
+   * `false` keeps the filter out of the bar's Filter menu. Meant for a
    * filter naming its `column`: it then opens only from that column's
    * header, and still joins the bar while it holds a value. When no field is
    * left for the menu, the menu's button is not drawn. `true` when absent.
@@ -607,8 +608,8 @@ export interface DataTableFilterFieldOptions {
    *
    * The bar is unchanged: a filter set from its header still shows there,
    * so the list is never narrowed with nothing on screen saying why, even
-   * with the column scrolled off or hidden. Emptying an `optional` filter
-   * from its header takes it back off the bar.
+   * with the column scrolled off or hidden. Emptying it from its header takes
+   * it back off the bar.
    *
    * Named explicitly rather than matched on the key: a filter and its
    * column are often keyed apart (`roles` against `role`), and a search
@@ -794,17 +795,17 @@ export type DataTableFilterSchema<F> = string extends keyof F
  * />
  * ```
  *
- * **Where a filter starts is its `mode`.** `"optional"`, the default, is off
- * the bar until the reader adds it from the "+" menu. `"default"` is
- * on the bar from the start, empty, and removable. `"locked"` is always on the
- * bar and never removable; in the Alepha ecosystem only the search box is,
- * through `preset: "search"`. A filter holding a value is on the bar whatever
- * its mode, and so is a `hidden` one.
+ * **A filter on the bar is narrowing the list.** One holding a value is drawn,
+ * whatever gave it that value and even when it is `hidden`; one holding none
+ * is not, and is added from the bar's Filter menu, which opens its list. It
+ * leaves again if that list closes with nothing chosen. The cross clears a
+ * filter and takes it off the bar.
  *
- * **Which filters are on the bar is remembered** under `persistenceKey`,
- * behind the `filters` facet, as the optional filters the reader added and
- * the default ones they removed. Reset filters empties every value and returns
- * the bar to the modes.
+ * **`mode: "locked"`** is the exception: always on the bar, never removable.
+ * In the Alepha ecosystem only the search box is, through `preset: "search"`.
+ *
+ * The values are remembered under `persistenceKey`, behind the `filters`
+ * facet, and the bar follows from them. Reset filters empties every one.
  */
 export interface DataTableFilters<
   F extends DataTableFilterFields = DataTableNoFilterFields,

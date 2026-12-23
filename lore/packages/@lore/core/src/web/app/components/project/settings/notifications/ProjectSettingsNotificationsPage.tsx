@@ -349,7 +349,6 @@ const ProjectSettingsNotificationsPage = () => {
       schema: z.array(z.string()),
       label: tr("notifications.filter.resource"),
       icon: Shapes,
-      mode: "default",
       items: resources.map((value) => ({
         value,
         label: resourceLabel(value),
@@ -360,7 +359,6 @@ const ProjectSettingsNotificationsPage = () => {
       schema: z.string(),
       label: tr("notifications.filter.recipient"),
       icon: UsersRound,
-      mode: "default",
       column: "recipient",
       items: recipients,
       hidden: !manage,

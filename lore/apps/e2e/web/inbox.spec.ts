@@ -225,9 +225,11 @@ test.describe("Inbox", () => {
     const dialog = page.locator('[data-slot="settings-dialog"]');
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(dialog.getByTestId("inbox-table")).toBeVisible();
+    await dialog.getByRole("button", { name: "Filter", exact: true }).click();
     await expect(
-      dialog.getByRole("combobox", { name: "Project" }),
+      page.getByRole("menuitem", { name: /^Project/ }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     // Opened in place: the page under the dialog did not move.
     expect(new URL(page.url()).pathname).toBe(`/${slug}/quests`);
 

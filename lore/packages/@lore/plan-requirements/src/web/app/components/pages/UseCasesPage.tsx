@@ -127,7 +127,6 @@ const UseCasesPage = () => {
       schema: z.array(z.string()),
       label: tr("requirements.run.lastResult"),
       icon: ListChecks,
-      mode: "default",
       items: RUN_STATES.map((value) => ({
         value,
         label: tr(RUN_STATE_LABEL_KEYS[value]),
@@ -138,7 +137,6 @@ const UseCasesPage = () => {
       schema: z.array(z.string()),
       label: tr("requirements.usecase.filter.status"),
       icon: CircleDot,
-      mode: "default",
       items: STATUSES.map((value) => ({
         value,
         label: tr(USE_CASE_STATUS_LABEL_KEYS[value]),
@@ -149,7 +147,6 @@ const UseCasesPage = () => {
       schema: z.string(),
       label: tr("requirements.usecase.filter.persona"),
       icon: UsersRound,
-      mode: "default",
       items: personas.map((p) => ({
         value: String(p.number),
         label: `${formatReference("persona", p.number)} ${p.name}`,

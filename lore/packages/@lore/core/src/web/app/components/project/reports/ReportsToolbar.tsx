@@ -31,11 +31,6 @@ export interface ReportsToolbarProps {
    */
   url: ReportsUrl;
   /**
-   * The filters the reader has on this tab's bar.
-   */
-  shown: readonly string[];
-  onShownChange: (shown: string[]) => void;
-  /**
    * The query this bar is about to write, before the page has it.
    */
   onWrite: (query: Record<string, string>) => void;
@@ -162,8 +157,6 @@ const ReportsToolbar = (props: ReportsToolbarProps) => {
               options[index]!.length === 0 ||
               (!!filter.needs && !hasCapability(project, filter.needs)),
           }))}
-          shown={props.shown}
-          onShownChange={(shown) => props.onShownChange(shown)}
         />
       </div>
       <div className="ms-auto flex h-9 items-center gap-1">

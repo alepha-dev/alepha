@@ -14,8 +14,7 @@ export const USER_PREFERENCE_KEY_PATTERN = "^[A-Za-z0-9._:-]{1,120}$";
  * (#Q4417): one row per user and key, the value a JSON object.
  *
  * Generic on purpose. The first tenant is the Quests table's state (filters,
- * the filters on the bar, columns, sort, page size, under the table's
- * `persistenceKey`), so it follows the reader to another device; every other
+ * columns, sort, page size, under the table's `persistenceKey`), so it follows the reader to another device; every other
  * DataTable can move here by naming its key, with no migration.
  *
  * ## What the key is

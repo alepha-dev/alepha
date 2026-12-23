@@ -143,7 +143,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       schema: z.text({ maxLength: 64 }),
       label: tr("jobs.col.prompt"),
       icon: Sparkles,
-      mode: "default",
       items: options(
         distinct([
           ...jobs.map((it) => it.prompt),
@@ -161,7 +160,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       schema: z.text({ maxLength: 16 }),
       label: tr("jobs.col.status"),
       icon: CircleDot,
-      mode: "default",
       column: "status",
       items: options(distinct(jobs.map((it) => it.status))),
       control: { clearLabel: tr("jobs.filter.allStatuses") },
@@ -170,7 +168,6 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       schema: z.text({ maxLength: 64 }),
       label: tr("jobs.col.host"),
       icon: Server,
-      mode: "default",
       column: "machineSlug",
       items: options(distinct(jobs.map((it) => it.machineSlug))),
       control: { clearLabel: tr("jobs.filter.allHosts") },

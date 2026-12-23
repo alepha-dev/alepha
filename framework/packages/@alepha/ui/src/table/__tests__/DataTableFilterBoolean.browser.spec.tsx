@@ -54,7 +54,7 @@ class App {
 
 /**
  * A boolean filter (#Q4774). `Control` draws a boolean as a Yes / No select,
- * so the add menu offers it as a list, not as a text box it no longer is.
+ * so the Filter menu offers it as a list, not as a text box it no longer is.
  */
 describe("DataTable (a boolean on the filter bar)", () => {
   let alepha: Alepha | undefined;
@@ -95,14 +95,14 @@ describe("DataTable (a boolean on the filter bar)", () => {
   };
 
   const addStale = async () => {
-    fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
       key: "ArrowDown",
     });
     const menu = await screen.findByRole("menu");
     return within(menu).getByRole("menuitem", { name: /^Stale/ });
   };
 
-  it("is offered as a list in the add menu", async () => {
+  it("is offered as a list in the Filter menu", async () => {
     await mount();
     expect((await addStale()).textContent).toBe("Stalelist");
   });

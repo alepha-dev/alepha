@@ -74,10 +74,8 @@ export const AdminKeys = () => {
   };
 
   const filterFields = {
-    // The table's only filter: on the bar from the start, and removable.
     status: {
       schema: z.array(z.enum(API_KEY_STATUSES)),
-      mode: "default",
       label: tr("admin.keys.colStatus", { default: "Status" }),
       icon: CircleDot,
       optionLabel: statusLabel,

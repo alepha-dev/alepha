@@ -33,7 +33,6 @@ const MachineCommands = () => {
       schema: z.array(z.string()),
       label: tr("machine.commands.col.kind"),
       icon: Terminal,
-      mode: "default",
       items: HOST_COMMAND_KINDS.map((kind) => ({ label: kind, value: kind })),
       control: { clearLabel: tr("machine.commands.filter.allKinds") },
     },
@@ -41,7 +40,6 @@ const MachineCommands = () => {
       schema: z.array(z.string()),
       label: tr("machine.commands.col.status"),
       icon: CircleDot,
-      mode: "default",
       items: HOST_COMMAND_STATUSES.map((status) => ({
         label: status,
         value: status,
@@ -52,7 +50,6 @@ const MachineCommands = () => {
       schema: z.dateRange(),
       label: tr("machine.commands.col.when"),
       placeholder: tr("machine.commands.filter.anyDate"),
-      mode: "default",
     },
   } satisfies DataTableFilterFields;
 

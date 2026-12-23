@@ -42,16 +42,26 @@ const openAdvanced = async (page: Page) => {
 };
 
 /**
- * Picks `name` in the quests table's Status filter, which sits on the bar by
- * default, so its list opens from its own trigger (#Q5801).
+ * Adds a filter from the bar's Filter menu, which opens its list.
+ */
+const addFilter = async (page: Page, label: string) => {
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: new RegExp(`^${label}`) })
+    .click({ timeout: 5_000 });
+};
+
+/**
+ * Picks `name` in the quests table's Status filter: added from the Filter
+ * menu, which opens its list, since a filter holding nothing is off the bar
+ * (#Q6232).
  *
  * The open is retried until the option shows: under load the list has been
  * seen closed after a click on the trigger, on the real table (`aria-busy`
  * gone), and that never reproduced locally (10 loaded runs, then 4 at an 8x
  * CPU throttle with a mutation log of the bar: one placeholder swap, before
  * the click, and no remount after it). A blind second click would close a
- * list the first one opened, so the trigger is clicked only while the option
- * is not visible.
+ * list the first one opened, so nothing is clicked while the option shows.
  */
 const pickStatusFilter = async (page: Page, name: string) => {
   const trigger = page.locator(
@@ -59,7 +69,13 @@ const pickStatusFilter = async (page: Page, name: string) => {
   );
   const option = page.getByRole("option", { name });
   await expect(async () => {
-    if (!(await option.isVisible())) await trigger.click();
+    if (!(await option.isVisible())) {
+      if (await trigger.isVisible()) {
+        await trigger.click({ timeout: 2_000 });
+      } else {
+        await addFilter(page, "Status");
+      }
+    }
     await expect(option).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
   await option.click();
@@ -972,9 +988,6 @@ test.describe("Quest", () => {
     });
 
     await test.step("Shelved filter brings it back", async () => {
-      // Status is `mode: "default"`, so it is on the bar already and the
-      // list opens from its own trigger. It used to be added from the "+"
-      // menu, which opened the list as a side effect of mounting it.
       await pickStatusFilter(page, "Shelved");
       await expect(page.getByText(questTitle).first()).toBeVisible({
         timeout: 10_000,
@@ -995,10 +1008,8 @@ test.describe("Quest", () => {
       // from the previous step is still applied — clear it before asserting
       // the quest is back in the normal listing.
       //
-      // Reset moved behind the toolbar's Filters menu when this table became
-      // linkable (`fromQuery`): the bare icon button had nowhere to put the
-      // Share item that shipped with it.
-      await page.getByRole("button", { name: "Filters", exact: true }).click();
+      // Reset sits at the bottom of the Filter menu, beside Share.
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("menuitem", { name: "Reset filters" }).click();
       await expect(page.getByText(questTitle).first()).toBeVisible({
         timeout: 10_000,
@@ -1970,19 +1981,15 @@ test.describe("Quest", () => {
       page.locator("tbody tr").filter({ hasText: `Area probe 0 ${t}` }),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Two steps now, where the chips box was one: the trigger opens the
-    // popup, and the search field lives INSIDE it. The areas filter passes
-    // `searchable` explicitly so this field exists at any option count -
-    // without it there is no way to type a prefix and the row below never
-    // appears.
-    //
-    // Area is `mode: "default"`, so the bar already holds it and the popup
-    // opens from its own trigger - with the search field inside it.
+    // Adding the filter opens its popup, and the search field lives INSIDE
+    // it. The areas filter passes `searchable` explicitly so this field exists
+    // at any option count - without it there is no way to type a prefix and
+    // the row below never appears.
     const areaFilter = page.locator(
       '[data-filter="area"] [data-slot="combobox-trigger"]',
     );
+    await addFilter(page, "Area");
     await expect(areaFilter).toBeVisible({ timeout: 15_000 });
-    await areaFilter.click();
     await page.getByPlaceholder("Search…").fill("lore/");
 
     // One row, standing for the three matches. It only appears when it would

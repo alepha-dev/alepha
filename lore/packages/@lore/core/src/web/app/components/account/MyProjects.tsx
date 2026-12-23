@@ -93,8 +93,8 @@ const MyProjects = () => {
       schema: z.enum(["owner", "member"]),
       label: tr("account.projects.filter.role"),
       icon: UserRound,
-      // Off the bar until added, from "+" or the Role column's header
-      // (#Q3599): Archived: No is the only default filter.
+      // Set from the Filter menu or the Role column's header (#Q3599):
+      // Archived: No is the only filter set from the start.
       column: "owner",
       optionLabel: (role: "owner" | "member") =>
         role === "owner"
@@ -106,7 +106,6 @@ const MyProjects = () => {
       schema: z.enum(["active", "archived"]),
       label: tr("account.projects.filter.archived"),
       icon: Archive,
-      mode: "default",
       // Yes and No (#Q3562): the filter's label already says what it asks,
       // so the chip reads "Archived: No" rather than "Archived: Not
       // archived". The values stay `active` / `archived`, which a saved

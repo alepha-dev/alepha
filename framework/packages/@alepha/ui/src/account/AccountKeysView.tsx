@@ -84,7 +84,6 @@ export const AccountKeysView = (props: AccountKeysViewProps) => {
   const filterFields = {
     status: {
       schema: z.array(z.enum(API_KEY_STATUSES)),
-      mode: "default",
       label: tr("account.keys.colStatus", { default: "Status" }),
       icon: CircleDot,
       optionLabel: statusLabel,

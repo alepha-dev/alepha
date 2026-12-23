@@ -382,13 +382,11 @@ const ProjectSettingsPromptsPage = () => {
     ...new Set(prompts.flatMap((it) => it.args.map((arg) => arg.type))),
   ].sort((a, b) => a.localeCompare(b));
   // What narrows the list (#Q4357), each clear label naming what it clears.
-  // Kind, trigger and source on the bar; the rest one click away.
   const filterFields = {
     kind: {
       schema: z.enum(["builtin", "custom"]),
       label: tr("prompts.filter.kind"),
       icon: Package,
-      mode: "default",
       items: [
         { value: "builtin", label: tr("prompts.filter.kind.builtin") },
         { value: "custom", label: tr("prompts.filter.kind.custom") },
@@ -399,7 +397,6 @@ const ProjectSettingsPromptsPage = () => {
       schema: z.enum(["manual", "event", "schedule"]),
       label: tr("prompts.table.trigger"),
       icon: Clock,
-      mode: "default",
       items: [
         { value: "manual", label: tr("prompts.trigger.manual") },
         { value: "event", label: tr("prompts.filter.trigger.event") },
@@ -411,7 +408,6 @@ const ProjectSettingsPromptsPage = () => {
       schema: z.enum(["none", "read", "write"]),
       label: tr("prompts.source"),
       icon: FolderGit2,
-      mode: "default",
       items: (["none", "read", "write"] as const).map((value) => ({
         value,
         label: tr(`prompts.source.${value}`),

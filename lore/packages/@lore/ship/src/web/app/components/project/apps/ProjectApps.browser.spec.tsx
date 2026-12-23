@@ -393,11 +393,11 @@ describe("the Apps list", () => {
     ];
 
     /**
-     * The add menu, opened. Every filter here is optional, so it starts off
-     * the bar (#E58) and is reached through this menu.
+     * The Filter menu, opened. A filter holding nothing is off the bar
+     * (#Q6232), and is reached through this menu.
      */
     const openAddMenu = async () => {
-      fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
         key: "ArrowDown",
       });
       return screen.findByRole("menu");
@@ -504,7 +504,7 @@ describe("the Apps list", () => {
       ).toEqual(["acme", "api"]);
       fireEvent.keyDown(list, { key: "Escape" });
 
-      // The bar's own cross, which empties the filter and leaves it on the
+      // The bar's own cross, which empties the filter and takes it off the
       // bar; the select's in-field one is hidden inside the bar's box.
       fireEvent.click(screen.getByRole("button", { name: "Clear value: App" }));
 

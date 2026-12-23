@@ -108,7 +108,6 @@ export class PromptsShell {
         "startedBy",
         "result",
       ],
-      shown: ["prompt", "machine"],
     });
     const filter = (it: Omit<ReportsFilter, "needs">) =>
       this.reports.registerFilter({ ...it, needs: "prompts" });

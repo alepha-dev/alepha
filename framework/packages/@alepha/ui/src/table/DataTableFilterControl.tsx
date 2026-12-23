@@ -1,5 +1,5 @@
 import { useI18n } from "alepha/react/i18n";
-import { FunnelX, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
@@ -9,7 +9,7 @@ export interface DataTableFilterControlProps {
   /**
    * What this filter is called. Not drawn here - a set select names itself on
    * its trigger through `triggerPrefix` ("Status not Active"), and an empty
-   * one through its placeholder - but it names the button ("Remove filter:
+   * one through its placeholder - but it names the button ("Clear value:
    * Status"), which is the only accessible name that button will ever have.
    *
    * ⚠️ It was also a hover tooltip on the control, and that was removed on
@@ -26,46 +26,27 @@ export interface DataTableFilterControlProps {
   children: ReactNode;
 
   /**
-   * Take this filter out of the bar.
+   * Empty this filter. The bar draws a filter only while it holds a value, so
+   * this also takes it off the bar.
    *
-   * ⚠️ NOT "clear its value" - that is `onClear`, and the cross runs them in
-   * that order (see the docblock below). A filter with neither draws no cross
-   * at all, which is how the bar keeps a filter that may not leave.
-   *
-   * The caller is expected to clear the filter's value as it removes it.
-   * Removing a filter that is still narrowing the list leaves the reader with
-   * a shorter list and nothing on screen explaining why.
-   */
-  onRemove?: () => void;
-
-  /**
-   * Empty this filter without taking it out of the bar.
-   *
-   * Given alongside `onRemove`, it becomes the cross's FIRST act: a filter
-   * holding a value is cleared, and only a filter already empty is removed.
-   * Given alone - the search box, which may not leave - the cross appears
-   * only while there is something to clear and does nothing else.
+   * Absent for a filter that never leaves, the search box: no button is drawn
+   * and the control keeps the cross inside its own field.
    */
   onClear?: () => void;
 
   /**
-   * Whether this filter currently holds a value. Draws nothing: the value on
-   * the trigger already says it, and a darker border on top of that was
-   * tried and dropped on 2026-09-13.
-   *
-   * ⚠️ It decides which act the cross performs, so a caller that passes
-   * `onClear` and forgets this gets a cross that removes a filter the reader
-   * expected it to empty.
+   * Whether this filter currently holds a value. The cross is drawn only then:
+   * a filter just added, its list still open, has nothing to clear.
    */
   active?: boolean;
 }
 
 /**
  * One filter's slot in a `DataTable` filter bar: the control, and the
- * cross that removes it.
+ * cross that clears it.
  *
  * **One box, not a control with a button beside it.** The container draws the
- * border and the control inside is stripped of its own, so the remove action
+ * border and the control inside is stripped of its own, so the clear action
  * reads as part of the field rather than as a separate thing that happens to
  * be adjacent - which is what a detached button looked like, and why it was
  * never obvious which filter a cross belonged to in a row of four.
@@ -82,35 +63,19 @@ export interface DataTableFilterControlProps {
  * an always-present label row carrying the actions (cost a row of labels that
  * `label=""` exists to remove). This is what survived.
  *
- * ⚠️ The control's own `clearable` cross is HIDDEN here whenever this draws a
- * button. Two crosses a few pixels apart - one clearing the VALUE, one
- * removing the FILTER - is the ambiguity this design exists to remove, and at
- * this size they are the same glyph. It hides the affordance, not the
- * capability: the one button does both jobs in turn.
+ * ⚠️ The control's own `clearable` cross is HIDDEN here whenever `onClear` is
+ * given: two identical glyphs a few pixels apart, doing the same thing. Without
+ * it nothing is hidden, so the search box keeps the cross every search box has.
  *
- * Given neither `onClear` nor `onRemove`, it draws no button and hides
- * nothing, so the control keeps the cross inside its own field. That is the
- * search box: a filter that never leaves the bar has only one job for a cross,
- * and the field's own is the one every search box has.
+ * **One act, clear, and the filter leaves with its value.** The button was
+ * staged until #Q6232: a cross emptied the filter, then a struck-through
+ * funnel removed the empty box. A bar that draws no empty filter has nothing
+ * left for the second.
  *
- * **The button is staged: clear, then remove.** A filter holding a value is
- * emptied by the first click and removed by the second, and the two acts do
- * not share a glyph: a cross empties the field, a struck-through funnel takes
- * the filter out of the bar. The destructive half is therefore never the one
- * a reader reaches first, and never wears the icon of the other - which
- * matters because emptying a filter is what they usually mean, and a filter
- * they configured and then lost to a stray click has to be added and
- * configured again.
- *
- * The stage is legible before the click from the icon, the tooltip ("Clear
- * value" against "Remove filter") and the accessible name, and afterwards
- * from the icon changing.
- *
- * **A middle click anywhere on the box is a click on that button**: it clears,
- * then removes. It opens no popup and starts no autoscroll. A text filter is no
- * exception, so on Linux a middle click there clears instead of pasting the
- * selection. A filter with no button keeps the browser's middle click, paste
- * included.
+ * **A middle click anywhere on the box is a click on that button.** It opens no
+ * popup and starts no autoscroll. A text filter is no exception, so on Linux a
+ * middle click there clears instead of pasting the selection. A filter with no
+ * button keeps the browser's middle click, paste included.
  *
  * ⚠️ The tooltip needs a `TooltipProvider` above it, like every other tooltip
  * in this package; `apps/ui` and Lore both mount one in their layout.
@@ -121,22 +86,14 @@ export interface DataTableFilterControlProps {
  */
 export const DataTableFilterControl = (props: DataTableFilterControlProps) => {
   const { tr } = useI18n();
-  // The first act while the filter holds a value, the second once it is
-  // empty. `onClear` alone never escalates: the search box may not leave.
-  const clears = Boolean(props.onClear && props.active);
-  const action = clears ? props.onClear : props.onRemove;
-  const ActionIcon = clears ? X : FunnelX;
+  const action = props.active ? props.onClear : undefined;
   // ⚠️ Two labels, and they are not the same string. The TOOLTIP names the
   // act and nothing else - it is read beside the filter it belongs to, so
   // repeating that filter's name in it is noise on every hover. The
   // ACCESSIBLE name has to carry the filter, because a screen reader meets
-  // these buttons as a list and "Remove filter" four times over says which
-  // one it is about exactly never.
-  const label = String(
-    clears
-      ? tr("dataTable.clearValue", { default: "Clear value" })
-      : tr("dataTable.removeFilter", { default: "Remove filter" }),
-  );
+  // these buttons as a list and "Clear value" four times over says which one
+  // it is about exactly never.
+  const label = String(tr("dataTable.clearValue", { default: "Clear value" }));
   const actionLabel = `${label}: ${props.label}`;
 
   // A popup the control opens is its React child and not the box's: a middle
@@ -188,14 +145,12 @@ export const DataTableFilterControl = (props: DataTableFilterControlProps) => {
         "[&_[data-slot=segmented]]:rounded-none [&_[data-slot=segmented]]:border-0",
         "[&_[data-slot=segmented-item]]:basis-auto",
         // See the docblock: the control's own clear cross would be a second,
-        // identical glyph beside the remove one. Only then, though: a filter
-        // given neither `onClear` nor `onRemove` draws no button of its own,
-        // so its control keeps its classic in-field cross - the search box.
+        // identical glyph beside this one.
         //
         // ⚠️ The margin the trigger keeps for that cross goes with it. Hiding
         // only the button left 24px of blank between the value and the
         // chevron, widening every filter that holds a value.
-        (props.onClear || props.onRemove) &&
+        props.onClear &&
           '[&_[data-slot="combobox-clear"]]:hidden [&_[data-slot="control-clear"]]:hidden [&_[data-slot="trigger-label"]]:me-0',
       )}
     >
@@ -226,12 +181,7 @@ export const DataTableFilterControl = (props: DataTableFilterControlProps) => {
                 />
               }
             >
-              {/*
-                The funnel is the denser glyph of the two and reads smaller at
-                the same box, so it is drawn a step larger to sit at the same
-                visual weight as the cross it replaces.
-              */}
-              <ActionIcon className={clears ? "size-3" : "size-3.5"} />
+              <X className="size-3" />
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
           </Tooltip>

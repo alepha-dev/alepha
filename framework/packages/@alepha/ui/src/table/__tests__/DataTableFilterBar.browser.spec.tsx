@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha, z } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
@@ -39,14 +45,13 @@ const filterFields = {
 type Filters = DataTableFilterValues<typeof filterFields>;
 
 /**
- * The table's filter bar: the three behaviours that are state rather than
- * markup, and so the three a refactor can break without a type error.
+ * The table's filter bar: the behaviours that are state rather than markup,
+ * and so the ones a refactor can break without a type error.
  *
- * - A filter holding a value is on the bar however it got that value. Which
- *   filters are shown starts from the declaration on every mount, while the
- *   values come back from persistence, a link or a seed; keyed on the shown
- *   state alone, the table stayed filtered behind an empty bar.
- * - The button is staged: it clears a set filter, and removes an empty one.
+ * - A filter on the bar is narrowing the list: one holding a value is there
+ *   however it got it, and one holding none is not (#Q6232).
+ * - The exception is the filter being set: it is there while its list is open
+ *   or its box has the focus, and leaves if that ends with nothing chosen.
  * - An operator goes back to its default when its value empties by any
  *   route, not only the button - or it keeps counting as a filter while
  *   narrowing nothing.
@@ -106,6 +111,15 @@ describe("DataTableFilterBar", () => {
   const slot = (key: string) =>
     document.querySelector(`[data-filter="${key}"]`);
 
+  const filterButton = () => screen.getByRole("button", { name: "Filter" });
+
+  const add = async (label: string) => {
+    fireEvent.keyDown(filterButton(), { key: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: new RegExp(`^${label}`) }),
+    );
+  };
+
   it("starts with the search box alone", async () => {
     await mount();
 
@@ -140,21 +154,19 @@ describe("DataTableFilterBar", () => {
     return left;
   };
 
-  it("clears a set filter on a middle click, then removes it on the next (#Q5935)", async () => {
+  it("clears a set filter on a middle click, and opens no list (#Q5935)", async () => {
     const { last } = await mount({ status: "closed" });
     await waitFor(() => expect(slot("status")).toBeTruthy());
-    const trigger = () =>
-      slot("status")!.querySelector('[data-slot="combobox-trigger"]')!;
 
     // Cancelled, so no autoscroll, and no list opened.
-    expect(middleClick(trigger())).toBe(false);
-    await waitFor(() => expect(last()?.status).toBeUndefined());
-    expect(slot("status")).toBeTruthy();
-    expect(trigger().getAttribute("aria-expanded")).not.toBe("true");
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(
+      middleClick(
+        slot("status")!.querySelector('[data-slot="combobox-trigger"]')!,
+      ),
+    ).toBe(false);
 
-    middleClick(trigger());
-    await waitFor(() => expect(slot("status")).toBeNull());
+    await waitFor(() => expect(last()?.status).toBeUndefined());
+    expect(slot("status")).toBeNull();
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
@@ -165,7 +177,7 @@ describe("DataTableFilterBar", () => {
     expect(middleClick(slot("owner")!.querySelector("input")!)).toBe(false);
 
     await waitFor(() => expect(last()?.owner).toBeUndefined());
-    expect(slot("owner")).toBeTruthy();
+    expect(slot("owner")).toBeNull();
   });
 
   it("leaves the middle click to the browser on a filter that may not leave (#Q5935)", async () => {
@@ -201,23 +213,102 @@ describe("DataTableFilterBar", () => {
     expect(last()?.statusOp).toBe("not");
   });
 
-  it("clears a set filter first, and removes it on the second press", async () => {
-    const { last } = await mount({ status: "open" });
+  it("clears a set filter in one press, and gives the focus to the Filter menu", async () => {
+    const { last } = await mount({ status: "open", statusOp: "not" });
     await waitFor(() => expect(slot("status")).toBeTruthy());
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Clear value: Status" }),
-    );
+    const clear = screen.getByRole("button", { name: "Clear value: Status" });
+    clear.focus();
+    fireEvent.click(clear);
 
     await waitFor(() => expect(last()?.status).toBeUndefined());
-    // Still on the bar, now offering the second act.
-    expect(slot("status")).toBeTruthy();
+    expect(last()?.statusOp).toBeUndefined();
+    expect(slot("status")).toBeNull();
+    // Left on a button that is gone, the focus would fall to the page.
+    expect(document.activeElement).toBe(filterButton());
+  });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove filter: Status" }),
-    );
+  it("drops an added list filter whose list closes with nothing chosen", async () => {
+    await mount();
+
+    await add("Status");
+    await screen.findByRole("option", { name: "Open" });
+    expect(slot("status")).toBeTruthy();
+    // Named, not "None": nothing is chosen yet, and the bar has no label.
+    expect(
+      slot("status")!.querySelector('[data-slot="combobox-trigger"]')
+        ?.textContent,
+    ).toBe("Status");
+    expect(
+      screen.queryByRole("button", { name: "Clear value: Status" }),
+    ).toBeNull();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
 
     await waitFor(() => expect(slot("status")).toBeNull());
+  });
+
+  it("keeps an added list filter once a value is picked", async () => {
+    const { last } = await mount();
+
+    await add("Status");
+    fireEvent.click(await screen.findByRole("option", { name: "Closed" }));
+
+    await waitFor(() => expect(last()?.status).toBe("closed"));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(slot("status")).toBeTruthy();
+  });
+
+  it("drops an operator picked with no value under it", async () => {
+    const { last } = await mount();
+
+    await add("Status");
+    await screen.findByRole("option", { name: "Open" });
+    fireEvent.click(screen.getByText("is not"));
+    await waitFor(() => expect(last()?.statusOp).toBe("not"));
+
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+
+    await waitFor(() => expect(slot("status")).toBeNull());
+    await waitFor(() => expect(last()?.statusOp).toBeUndefined());
+  });
+
+  it("keeps a text filter while it has the focus, and drops it empty after", async () => {
+    await mount();
+
+    await add("Owner");
+    await waitFor(() => expect(slot("owner")).toBeTruthy());
+    const box = slot("owner")!.querySelector("input")!;
+    await waitFor(() => expect(document.activeElement).toBe(box));
+
+    // Typed and wiped: still being set.
+    fireEvent.change(box, { target: { value: "ada" } });
+    fireEvent.change(box, { target: { value: "" } });
+    expect(slot("owner")).toBeTruthy();
+
+    act(() => box.blur());
+    await waitFor(() => expect(slot("owner")).toBeNull());
+    // The Filter button does not take the focus: a browser blurs the box
+    // before the field the reader clicked has it, and would lose it here.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps an empty text filter when the window loses the focus", async () => {
+    await mount();
+
+    await add("Owner");
+    await waitFor(() => expect(slot("owner")).toBeTruthy());
+    const box = slot("owner")!.querySelector("input")!;
+    await waitFor(() => expect(document.activeElement).toBe(box));
+
+    // What a browser sends then: a blur, the box still the active element.
+    fireEvent.blur(box);
+
+    expect(slot("owner")).toBeTruthy();
   });
 
   it("resets the operator when the value empties without the button", async () => {
@@ -235,8 +326,7 @@ describe("DataTableFilterBar", () => {
 
     await waitFor(() => expect(last()?.statusOp).toBeUndefined());
     expect(last()?.status).toBeUndefined();
-    // Emptied, not removed: the reader is still looking at it.
-    expect(slot("status")).toBeTruthy();
+    expect(slot("status")).toBeNull();
   });
 
   it("shows a filter holding a falsy value, and offers to clear it", async () => {

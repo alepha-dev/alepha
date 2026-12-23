@@ -32,7 +32,6 @@ export class QualityShell {
       needs: "reports",
       option: "quality",
       filters: ["period", "compare", "branch"],
-      shown: ["branch"],
     });
     this.reports.registerFilter({
       key: "branch",

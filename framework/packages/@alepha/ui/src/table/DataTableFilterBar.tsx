@@ -1,12 +1,15 @@
 import type { ZObject, ZType } from "alepha";
 import type { FormModel } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { FilterSlot } from "../core/FilterSlot.tsx";
 import { Control } from "../form/Control.tsx";
 import { DataTableFilterAdd } from "./DataTableFilterAdd.tsx";
 import { DataTableFilterControl } from "./DataTableFilterControl.tsx";
+import { isDataTableFilterAddable } from "./dataTableFilterFields.ts";
+import type { DataTableFilterMenuProps } from "./DataTableFilterMenu.tsx";
+import { isEmptyFilterValue } from "./dataTablePresets.ts";
 import type {
   DataTableFilterFieldOptions,
   DataTableFilterPreset,
@@ -22,27 +25,28 @@ export interface DataTableFilterBarProps {
 
   /**
    * Every filter, in declaration order: the order the bar draws them in and
-   * the add menu lists them in.
+   * the Filter menu lists them in.
    */
   fields: DataTableFilterBarField[];
 
   /**
-   * Which filters are on the bar. The table's state, not the bar's, because
-   * three things write it: this bar, Reset filters and persistence.
-   *
-   * A locked field is drawn whether or not it is in here.
+   * Share and Reset, at the end of the Filter menu. A table passes its own; a
+   * bar over another form leaves it out, and its menu only adds.
    */
-  shown: readonly string[];
+  actions?: DataTableFilterMenuProps;
 
   /**
-   * The shown filters changed. `act` is true for the reader's own add or
-   * remove, and false when a filter joined the bar because it holds a value:
-   * that is not the reader choosing anything, and must not be stored.
+   * @deprecated Ignored. The bar draws the filters that hold a value.
    */
-  onShownChange: (shown: string[], act: boolean) => void;
+  shown?: readonly string[];
 
   /**
-   * `"dialog"` draws every filter, each like a locked field, and no add menu:
+   * @deprecated Never called. The bar draws the filters that hold a value.
+   */
+  onShownChange?: (shown: string[], act: boolean) => void;
+
+  /**
+   * `"dialog"` draws every filter, each like a locked field, and no Filter menu:
    * the phone dialog is already the on-demand step, and a menu per filter
    * behind that button would be a second one.
    */
@@ -51,24 +55,22 @@ export interface DataTableFilterBarProps {
 
 /**
  * The filter bar `DataTable` draws from `filters.fields`: the locked filters
- * (the search box), then the filters the reader put on the bar, then the menu
- * that adds one.
+ * (the search box), then the filters holding a value, then the Filter menu that
+ * adds one.
  *
- * **Which filters start on the bar is the field's `mode`.** An `optional`
- * field, the default, is off it until the reader adds it; a `default` field
- * is on it from the start and removable; a `locked` field is always there and
- * never removable. Showing every filter a table supports spends the width of
- * the bar on questions nobody has asked; four boxes reading "Any status",
- * "Any team", "Any role" say only that those columns exist.
+ * **A filter on the bar is narrowing the list.** One rule, both ways: a filter
+ * holding a value, or a non-default operator, is always drawn, however it got
+ * it (persistence, a shared link, a preset, a column header) and even when it
+ * is `hidden`; a filter holding nothing is not. The bar used to keep the empty
+ * ones, so a list reached eleven boxes on two rows with one filter set, and
+ * "Any status" beside "Any team" said only that those columns exist (#Q6232).
  *
- * ⚠️ **A filter holding a value, or a non-default operator, is always on the
- * bar**, whatever its mode and however it got the value: restored from
- * persistence, read from a shared link, carried across a remount. Keyed on
- * the shown state alone, the bar came back empty while the table stayed
- * filtered, and "Add filters" handed back a filter that was already set. The
- * same holds for `hidden`: an empty hidden field is off the bar and out of the
- * menu, and a hidden field narrowing the list is still drawn, or the list
- * would be narrowed with nothing on screen saying why.
+ * **The one exception is the filter being set.** Picked in the menu, it joins
+ * the bar with its list open, and leaves again if the list closes with nothing
+ * chosen. The same holds while a list is open on a filter that has just been
+ * emptied: it must not vanish under the cursor of a reader about to pick
+ * another value. A filter with no list, a text box, is being set while it has
+ * the focus.
  *
  * **Operators** are optional per field, and each is a field of its own in the
  * filters schema, `<key>Op` unless `operatorKey` says otherwise. The backend
@@ -78,7 +80,7 @@ export interface DataTableFilterBarProps {
  *
  * A table given `fields` and no `filters.render` mounts it, in the toolbar and
  * in the phone dialog. A page with no table (a report) mounts it over its own
- * form, in a wrapping flex row and under a `TooltipProvider`, and holds `shown`.
+ * form, in a wrapping flex row and under a `TooltipProvider`.
  *
  * Built and settled on the `apps/ui` showcase (`/blocks/data-table/basic`) in #Q2308.
  */
@@ -94,13 +96,12 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
     operatorKeyOf,
     operatorOf,
     kindOf,
-    placeholderOf,
+    emptyTextOf,
     labelOf,
     iconOf,
     clearField,
   } = model;
   const dialog = props.variant === "dialog";
-  const shown = props.shown;
   const root = useRef<HTMLDivElement>(null);
   // The filter to open once React has put it on screen. A REF, not state: the
   // effect below both reads and clears it, and clearing it with `setState`
@@ -108,6 +109,15 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
   const pendingOpen = useRef<string | undefined>(undefined);
   // Which filters held a value at the last commit - see the operator effect.
   const heldValue = useRef<Record<string, boolean>>({});
+  // The filter being set: its list is open, or its text box has the focus.
+  const [setting, setSetting] = useState<string | undefined>(undefined);
+  // The filter whose list or box was just left. A list closes in the SAME
+  // event that picks its row, before the form has the value, so whether it is
+  // empty is only known in an effect, after the render that close causes, and
+  // from the form itself rather than from the values this render was given.
+  const [left, setLeft] = useState<
+    { key: string; by: "popup" | "blur" } | undefined
+  >(undefined);
 
   useEffect(() => {
     const key = pendingOpen.current;
@@ -117,19 +127,16 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
     // that mounts it: inside the menu's click handler the control does not
     // exist yet. Driven through the DOM because `Control` exposes no
     // imperative "open" - a combobox owns that state, and a date range's
-    // popover owns its own. A text filter has no list, so it is focused
-    // instead. Scoped to this bar, so two tables on one page cannot open each
-    // other's filters.
+    // popover owns its own. A filter with no list is focused instead. Scoped
+    // to this bar, so two tables on one page cannot open each other's filters.
     const slot = root.current?.querySelector(`[data-filter="${key}"]`);
-    const trigger = slot?.querySelector<HTMLElement>(
-      '[data-slot="combobox-trigger"], [data-slot="date-trigger"]',
-    );
+    const trigger = slot?.querySelector<HTMLElement>(POPUP_TRIGGER);
     if (trigger) {
       trigger.click();
       return;
     }
-    slot?.querySelector<HTMLInputElement>('[data-slot="input"]')?.focus();
-  }, [shown]);
+    slot?.querySelector<HTMLElement>("input, button, [tabindex]")?.focus();
+  }, [setting]);
 
   useEffect(() => {
     // The other way a value empties: unticked inside the list, or cleared by
@@ -152,139 +159,179 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
     }
   }, [values]);
 
-  // A field holding a value or an operator joins `shown` the moment it is
-  // seen - see the docblock. Folded INTO `shown` rather than drawn as
-  // `shown ∪ set`, because a filter visible only for holding a value would
-  // unmount the instant the reader emptied it, list open and cursor on it.
-  // Locked fields are drawn regardless and never join it, and the dialog
-  // draws every field.
-  const unshown = dialog
-    ? []
-    : props.fields
-        .filter(
-          (field) =>
-            !isLocked(field) && holds(field) && !shown.includes(field.key),
-        )
-        .map((field) => field.key);
-
-  // The table's state cannot be set from this component's render, so it is
-  // set in a LAYOUT effect: React flushes that update synchronously, before
-  // the browser paints, so no frame shows the bar without the filter. The
-  // guard stops it looping - it only fires while something is missing, and
-  // the update adds exactly that.
-  useLayoutEffect(() => {
-    if (unshown.length > 0) {
-      props.onShownChange([...shown, ...unshown], false);
+  // The focus goes with a filter that leaves the bar, and would land on the
+  // page. It goes to the menu the filter came from, unless the reader already
+  // moved it somewhere else.
+  const focusMenu = (key: string) => {
+    const focused = document.activeElement;
+    const slot = root.current?.querySelector(`[data-filter="${key}"]`);
+    if (
+      !focused ||
+      focused === document.body ||
+      slot?.contains(focused) ||
+      focused.closest(POPUP_CONTENT)
+    ) {
+      root.current?.querySelector<HTMLElement>("[data-filter-menu]")?.focus();
     }
-  });
-
-  const drawn = (field: DataTableFilterBarField): boolean => {
-    if (field.hidden && !holds(field)) return false;
-    if (dialog || isLocked(field)) return true;
-    return shown.includes(field.key);
   };
 
-  // Locked first, in declaration order, then the shown ones in the order they
-  // joined the bar: an added filter goes to the END, beside the "+" that
-  // brought it, not back to its declared slot. Added D, C, B, A reads
-  // D C B A. The dialog keeps the declaration as it is: nothing there is
-  // added or removed.
-  const rank = (field: DataTableFilterBarField) => {
-    const index = shown.indexOf(field.key);
-    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  const leave = (field: DataTableFilterBarField) => {
+    clearField(field);
+    setSetting((key) => (key === field.key ? undefined : key));
   };
-  const ordered = dialog
-    ? props.fields
+
+  useEffect(() => {
+    if (!left) return;
+    const field = props.fields.find((it) => it.key === left.key);
+    if (field && isEmptyFilterValue(props.form.currentValues[field.key])) {
+      // Its operator goes too: picked with no value under it, it narrows
+      // nothing and would keep the filter here.
+      // ⚠️ A box left by its blur gives the focus to nobody: this runs in the
+      // middle of the focus change, when nothing has it yet, and taking it
+      // here would steal it from the field the reader just clicked.
+      if (left.by === "popup") focusMenu(field.key);
+      // oxlint-disable-next-line react/set-state-in-effect -- the form has the picked value only after the render the closing list causes, see `left`
+      leave(field);
+      return;
+    }
+    setSetting((key) => (key === left.key ? undefined : key));
+  }, [left]);
+
+  const onBar = props.fields
+    .filter(
+      (field) =>
+        !dialog &&
+        !isLocked(field) &&
+        (holds(field) || (setting === field.key && !field.hidden)),
+    )
+    .map((field) => field.key);
+
+  // In the order they joined, not the declared one: an added filter goes to
+  // the END, beside the menu that brought it. Added D, C, B, A reads D C B A.
+  // Kept in state and corrected during render, so no frame shows the bar
+  // without a filter that has just been set.
+  const [joined, setJoined] = useState<string[]>(onBar);
+  const order = [
+    ...joined.filter((key) => onBar.includes(key)),
+    ...onBar.filter((key) => !joined.includes(key)),
+  ];
+  if (order.join() !== joined.join()) setJoined(order);
+
+  // The dialog draws every filter, as declared: nothing there is added or
+  // removed. A hidden one narrowing the list is drawn in both, or nothing on
+  // screen would say why the list is short.
+  const drawn = dialog
+    ? props.fields.filter((field) => !field.hidden || holds(field))
     : [
-        ...props.fields.filter((field) => isLocked(field)),
-        ...props.fields
-          .filter((field) => !isLocked(field))
-          .sort((a, b) => rank(a) - rank(b)),
+        ...props.fields.filter(
+          (field) => isLocked(field) && (!field.hidden || holds(field)),
+        ),
+        ...order.flatMap(
+          (key) => props.fields.find((field) => field.key === key) ?? [],
+        ),
       ];
 
   return (
     // `contents`, so the slots are items of the table's own wrapping row (and
     // of the phone dialog's grid) exactly as a caller's bare fragment is.
     <div ref={root} className="contents">
-      {ordered
-        .filter((field) => drawn(field))
-        .map((field) => {
-          // In the dialog every filter is drawn like a locked one: no
-          // clear-and-remove button, the control's own cross resets it.
-          const removable = !dialog && !isLocked(field);
-          const operator = operatorOf(field);
-          const label = labelOf(field);
-          return (
-            <FilterSlot
-              key={field.key}
-              // A text filter is as wide as its placeholder.
-              fits={kindOf(field) === "text" ? placeholderOf(field) : undefined}
+      {drawn.map((field) => {
+        // In the dialog every filter is drawn like a locked one: no clear
+        // button, the control's own cross resets it.
+        const removable = !dialog && !isLocked(field);
+        const operator = operatorOf(field);
+        const label = labelOf(field);
+        return (
+          <FilterSlot
+            key={field.key}
+            // A text filter is as wide as its placeholder.
+            fits={kindOf(field) === "text" ? emptyTextOf(field) : undefined}
+          >
+            <div
+              data-filter={field.key}
+              onFocus={(event) => {
+                if (removable && !hasPopup(event.currentTarget)) {
+                  setSetting(field.key);
+                }
+              }}
+              onBlur={(event) => {
+                const slot = event.currentTarget;
+                // The window losing the focus blurs the box and leaves it
+                // the active element: the reader went to copy the text they
+                // are about to paste here.
+                if (
+                  removable &&
+                  !hasPopup(slot) &&
+                  !slot.contains(event.relatedTarget) &&
+                  !slot.contains(document.activeElement)
+                ) {
+                  setLeft({ key: field.key, by: "blur" });
+                }
+              }}
             >
-              <div data-filter={field.key}>
-                <DataTableFilterControl
-                  label={label}
-                  active={isSet(field.key)}
-                  // A cross empties a filter holding a value; a funnel-x
-                  // removes an empty one. `active` picks between the two.
-                  // A locked filter is given neither, so it keeps the cross
-                  // inside its own field.
-                  onClear={removable ? () => clearField(field) : undefined}
-                  onRemove={
+              <DataTableFilterControl
+                label={label}
+                active={holds(field)}
+                // A locked filter is given none, so it keeps the cross
+                // inside its own field.
+                onClear={
+                  removable
+                    ? () => {
+                        focusMenu(field.key);
+                        leave(field);
+                      }
+                    : undefined
+                }
+              >
+                <Control
+                  {...model.controlPropsOf(field)}
+                  // The filter's name, as the control's accessible name:
+                  // an empty select says only its placeholder, and a set
+                  // one only its value. A name the caller gave wins.
+                  inputProps={{
+                    "aria-label": label,
+                    // The slot decides the width (`fits`), and the input
+                    // fills it. Its own content width is its `size` in
+                    // characters, 20 by default, which follows the font:
+                    // the bar moved when the web font arrived (#Q6192).
+                    ...(kindOf(field) === "text" ? { size: 1 } : {}),
+                    ...field.control?.inputProps,
+                  }}
+                  // The filter's name, and a non-default operator, muted in
+                  // front of the value: "Status: not Active". An empty
+                  // select draws no prefix; its placeholder names it. The
+                  // colon is a catalog entry because French spaces it.
+                  triggerPrefix={[
+                    tr("dataTable.filterName", {
+                      default: `${label}:`,
+                      args: [label],
+                    }),
+                    operator?.prefix,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onPopupOpenChange={
                     removable
-                      ? () => {
-                          clearField(field);
-                          props.onShownChange(
-                            shown.filter((key) => key !== field.key),
-                            true,
-                          );
-                        }
+                      ? (open) =>
+                          open
+                            ? setSetting(field.key)
+                            : setLeft({ key: field.key, by: "popup" })
                       : undefined
                   }
-                >
-                  <Control
-                    {...model.controlPropsOf(field)}
-                    // The filter's name, as the control's accessible name:
-                    // an empty select says only its placeholder, and a set
-                    // one only its value. A name the caller gave wins.
-                    inputProps={{
-                      "aria-label": label,
-                      // The slot decides the width (`fits`), and the input
-                      // fills it. Its own content width is its `size` in
-                      // characters, 20 by default, which follows the font:
-                      // the bar moved when the web font arrived (#Q6192).
-                      ...(kindOf(field) === "text" ? { size: 1 } : {}),
-                      ...field.control?.inputProps,
-                    }}
-                    // The filter's name, and a non-default operator, muted in
-                    // front of the value: "Status: not Active". An empty
-                    // select draws no prefix; its placeholder names it. The
-                    // colon is a catalog entry because French spaces it.
-                    triggerPrefix={[
-                      tr("dataTable.filterName", {
-                        default: `${label}:`,
-                        args: [label],
-                      }),
-                      operator?.prefix,
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  />
-                </DataTableFilterControl>
-              </div>
-            </FilterSlot>
-          );
-        })}
+                />
+              </DataTableFilterControl>
+            </div>
+          </FilterSlot>
+        );
+      })}
 
-      {!dialog && (
+      {!dialog && props.fields.some(isDataTableFilterAddable) && (
         <DataTableFilterAdd
-          labeled={!ordered.some((field) => drawn(field))}
+          actions={props.actions}
           items={props.fields
             .filter(
               (field) =>
-                !isLocked(field) &&
-                !field.hidden &&
-                field.menu !== false &&
-                !shown.includes(field.key),
+                isDataTableFilterAddable(field) && !order.includes(field.key),
             )
             .map((field) => ({
               key: field.key,
@@ -294,7 +341,7 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
             }))}
           onAdd={(key) => {
             pendingOpen.current = key;
-            props.onShownChange([...shown, key], true);
+            setSetting(key);
           }}
         />
       )}
@@ -302,10 +349,24 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
   );
 };
 
+const POPUP_TRIGGER =
+  '[data-slot="combobox-trigger"], [data-slot="date-trigger"]';
+
+const POPUP_CONTENT =
+  '[data-slot="combobox-content"], [data-slot="popover-content"]';
+
+/**
+ * Whether a slot's control opens a list or a calendar, which then says when
+ * the reader is done with it. A text box, a switch or a segmented control has
+ * only the focus to say so.
+ */
+const hasPopup = (slot: Element): boolean =>
+  slot.querySelector(POPUP_TRIGGER) !== null;
+
 /**
  * One filter of the bar: a field of `filters.fields` with its key, as the
  * table hands it over. `schema` is the one the table read at mount, and gives
- * the options of an enum and the kind the add menu names.
+ * the options of an enum and the kind the Filter menu names.
  */
 export interface DataTableFilterBarField extends DataTableFilterFieldOptions {
   /**

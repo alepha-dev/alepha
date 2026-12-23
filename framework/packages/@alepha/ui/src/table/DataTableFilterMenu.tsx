@@ -1,14 +1,14 @@
 import { useI18n } from "alepha/react/i18n";
-import { Funnel, FunnelX, Share2 } from "lucide-react";
+import { Funnel } from "lucide-react";
 
 import { Button } from "../core/Button.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../core/DropdownMenu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
+import { DataTableFilterMenuItems } from "./DataTableFilterMenuItems.tsx";
 
 export interface DataTableFilterMenuProps {
   /**
@@ -23,9 +23,7 @@ export interface DataTableFilterMenuProps {
    */
   activeCount: number;
   /**
-   * Whether Reset would change anything. Not `activeCount` alone: a bar the
-   * reader rearranged (a default filter removed, an optional one added) is
-   * something to reset while no value is set.
+   * Whether Reset would change anything.
    */
   canReset: boolean;
   /**
@@ -37,7 +35,11 @@ export interface DataTableFilterMenuProps {
 }
 
 /**
- * The filter menu in the toolbar, on anything wider than a phone.
+ * The filter menu in the toolbar, on anything wider than a phone, for a table
+ * whose bar has no "Filter" button to hold these two items: its one filter is
+ * the search box, every filter opens from a column header, or the page draws
+ * its own controls (`filters.render`). Anywhere else that button's menu ends
+ * with them, and a second funnel beside it would only ask which is which.
  *
  * It replaces the bare "Reset filters" icon button, for two reasons that
  * arrived together:
@@ -68,7 +70,6 @@ export interface DataTableFilterMenuProps {
 export const DataTableFilterMenu = (props: DataTableFilterMenuProps) => {
   const { tr } = useI18n();
   const label = tr("dataTable.filters", { default: "Filters" });
-  const idle = props.activeCount === 0;
 
   return (
     <DropdownMenu>
@@ -96,16 +97,7 @@ export const DataTableFilterMenu = (props: DataTableFilterMenuProps) => {
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end">
-        {props.onShare && (
-          <DropdownMenuItem disabled={idle} onClick={props.onShare}>
-            <Share2 className="size-4" />
-            {tr("dataTable.shareFilters", { default: "Share filters" })}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem disabled={!props.canReset} onClick={props.onReset}>
-          <FunnelX className="size-4" />
-          {tr("dataTable.resetFilters", { default: "Reset filters" })}
-        </DropdownMenuItem>
+        <DataTableFilterMenuItems {...props} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

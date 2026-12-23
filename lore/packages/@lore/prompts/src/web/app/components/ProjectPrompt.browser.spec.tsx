@@ -257,9 +257,12 @@ describe("ProjectPrompt", () => {
       ).toEqual(["Nightly check"]),
     );
     expect(screen.queryByTestId("prompt-page-text")).toBeNull();
-    const filters = screen
-      .getAllByRole("combobox")
-      .map((it) => it.getAttribute("aria-label"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
+      key: "ArrowDown",
+    });
+    const filters = (await screen.findAllByRole("menuitem"))
+      .map((it) => it.textContent)
+      .join(" ");
     expect(filters).toContain("Status");
     expect(filters).not.toContain("Prompt");
   });

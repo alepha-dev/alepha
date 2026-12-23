@@ -675,7 +675,7 @@ describe("ProjectSettingsAccountsPage", () => {
      */
     const pick = async (filter: string, option: string | RegExp) => {
       if (!screen.queryByRole("combobox", { name: filter })) {
-        fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
           key: "ArrowDown",
         });
         const menu = await screen.findByRole("menu");

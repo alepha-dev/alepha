@@ -273,10 +273,10 @@ describe("ProjectReleases - the row menu and the deletes", () => {
     it("does not move the offers when the table is filtered to Released", async () => {
       await mount();
 
-      // On the bar from the start (#Q4451): its trigger opens the list.
-      fireEvent.keyDown(screen.getByRole("combobox", { name: "State" }), {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
         key: "ArrowDown",
       });
+      fireEvent.click(await screen.findByRole("menuitem", { name: /^State/ }));
       fireEvent.click(await screen.findByRole("option", { name: /Released/ }));
       await waitFor(() =>
         expect(screen.queryByRole("link", { name: "0.30.0" })).toBeNull(),

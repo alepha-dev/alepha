@@ -1,4 +1,10 @@
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { type Page, Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -352,19 +358,22 @@ describe("ProjectActivityPage", () => {
     ];
 
     /**
-     * The filters the add menu offers, by label. Every filter on this page is
-     * optional, so none is on the bar until it is added (#E58), and the menu
-     * is where "offered" is decided.
+     * The filters the Filter menu offers. A filter holding nothing is off the
+     * bar (#Q6232), so the menu is where "offered" is decided.
      */
-    /**
-     * The filters drawn on the bar. Who, What, When and Resource are all
-     * `default` filters, on the bar from the start, so nothing is left in
-     * the "+" menu to read.
-     */
-    const onBar = (screen: Awaited<ReturnType<typeof show>>): string[] =>
-      [...screen.container.querySelectorAll("[data-filter]")].map(
-        (it) => it.getAttribute("data-filter") ?? "",
+    const offered = async (
+      screen: Awaited<ReturnType<typeof show>>,
+    ): Promise<string[]> => {
+      if (!screen.queryByRole("menu")) {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
+          key: "ArrowDown",
+        });
+      }
+      const menu = await screen.findByRole("menu");
+      return [...menu.querySelectorAll('[role="menuitem"]')].map(
+        (it) => it.textContent ?? "",
       );
+    };
 
     it("is not offered on a one-member project", async ({ expect }) => {
       const screen = await show([row({})]);
@@ -373,19 +382,17 @@ describe("ProjectActivityPage", () => {
         expect(screen.getByText("Wire it")).toBeTruthy();
         expect(alepha!.inject(FakeLinkProvider).usersCalls).toBe(1);
       });
-      // What and When are on the bar from the start; Who only from two
-      // members up.
-      expect(onBar(screen)).toEqual(
-        expect.arrayContaining(["type", "action", "createdAt"]),
-      );
-      expect(onBar(screen)).not.toContain("userId");
+      const labels = (await offered(screen)).join(" ");
+      expect(labels).toContain("What");
+      expect(labels).toContain("When");
+      expect(labels).not.toContain("Who");
     });
 
     it("is offered from two members up", async ({ expect }) => {
       const screen = await show([row({})], TWO);
 
-      await waitFor(() => {
-        expect(onBar(screen)).toContain("userId");
+      await waitFor(async () => {
+        expect((await offered(screen)).join(" ")).toContain("Who");
       });
     });
 
@@ -438,8 +445,8 @@ describe("ProjectActivityPage", () => {
     }) => {
       const screen = await show([row({})], TWO);
 
-      await waitFor(() => {
-        expect(onBar(screen)).toContain("userId");
+      await waitFor(async () => {
+        expect((await offered(screen)).join(" ")).toContain("Who");
       });
       expect(alepha!.inject(FakeLinkProvider).usersCalls).toBe(1);
     });
@@ -449,8 +456,8 @@ describe("ProjectActivityPage", () => {
     }) => {
       const screen = await show([row({})], undefined, {}, BOTS);
 
-      await waitFor(() => {
-        expect(onBar(screen)).toContain("userId");
+      await waitFor(async () => {
+        expect((await offered(screen)).join(" ")).toContain("Who");
       });
     });
 

@@ -59,11 +59,9 @@ export const AdminJobDetailExecutions = (
   const jobName = props.jobName;
 
   const filterFields = {
-    // A filter on the job key, not a search: default, so it is on the bar
-    // from the start, and removable like any other.
+    // A filter on the job key, not a search.
     key: {
       schema: z.string(),
-      mode: "default",
       label: tr("admin.jobs.keyFilter", { default: "Key" }),
       placeholder: tr("admin.jobs.keyFilter", { default: "Key" }),
       icon: KeyRound,

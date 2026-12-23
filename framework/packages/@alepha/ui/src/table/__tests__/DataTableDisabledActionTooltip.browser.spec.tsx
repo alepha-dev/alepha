@@ -32,8 +32,6 @@ describe("DataTable toolbar: a disabled icon-only action", () => {
       <AlephaContext.Provider value={alepha}>
         <DataTableToolbar
           columns={{}}
-          shownFilters={[]}
-          onShownFiltersChange={() => {}}
           canResetFilters={false}
           actions={[
             {

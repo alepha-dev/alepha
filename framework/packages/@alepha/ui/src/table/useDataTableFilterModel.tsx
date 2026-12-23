@@ -175,10 +175,16 @@ export const useDataTableFilterModel = (form: FormModel<ZObject>) => {
   const labelOf = (field: DataTableFilterBarField) =>
     field.label ?? placeholderOf(field) ?? field.key;
 
+  // What an empty filter says. Its own name when the caller gave nothing
+  // better: the select's fallback is "None", which names no filter and reads
+  // as a value, one the release and epic lists really have.
+  const emptyTextOf = (field: DataTableFilterBarField) =>
+    placeholderOf(field) ?? field.control?.clearLabel ?? labelOf(field);
+
   // Every filter has an icon, as every `Control` does: the caller's, the
   // search glyph for the search preset, else its kind's (the same glyphs the
   // controls fall back to). Without the last step a filter the caller gave no
-  // icon was the one bare row of the add menu ("When", beside "Resource" and
+  // icon was the one bare row of the Filter menu ("When", beside "Resource" and
   // "What").
   const iconOf = (field: DataTableFilterBarField) => {
     if (field.icon) return field.icon;
@@ -212,7 +218,7 @@ export const useDataTableFilterModel = (form: FormModel<ZObject>) => {
       label: "",
       icon: iconOf(field),
       clearable: true,
-      placeholder: placeholderOf(field),
+      placeholder: emptyTextOf(field),
       // The field's options, or else the control's own: a `control.items`
       // loader (a server-searched user picker, #Q3432) was replaced by
       // `undefined` here and the picker opened empty.
@@ -243,6 +249,7 @@ export const useDataTableFilterModel = (form: FormModel<ZObject>) => {
     itemsOf,
     kindOf,
     placeholderOf,
+    emptyTextOf,
     labelOf,
     iconOf,
     clearField,

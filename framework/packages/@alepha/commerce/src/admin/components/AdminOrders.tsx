@@ -84,9 +84,8 @@ export const AdminOrders = () => {
   }>();
 
   /**
-   * The table's only filter, so it is on the bar from the start: a default
-   * filter, removable like any other. Its options are the order enum's own,
-   * so a status added there is offered here without a second edit.
+   * The status options are the order enum's own, so a status added there is
+   * offered here without a second edit.
    */
   const filterFields = {
     search: {
@@ -101,7 +100,6 @@ export const AdminOrders = () => {
     },
     status: {
       schema: orderStatusEnum,
-      mode: "default",
       label: tr("commerce.admin.colStatus", { default: "Status" }),
       icon: CircleDot,
       optionLabel: (status: OrderStatus) =>

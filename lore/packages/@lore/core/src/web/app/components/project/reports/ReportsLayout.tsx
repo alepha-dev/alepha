@@ -50,10 +50,6 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
   const registered = registry.tabs(project);
   const route = routerState.name ?? "";
 
-  // The filters the reader put on each tab's bar. Here rather than in the bar,
-  // which is remounted with the tab.
-  const [shown, setShown] = useState<Record<string, string[]>>({});
-
   // The bar seeds its form from the query once. A query it did not write
   // itself (back and forward, a click on a ranking's row) seeds it again; its
   // own must not, or picking a value would close the menu being picked from.
@@ -109,10 +105,6 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
           key={`${route}:${seed.version}`}
           route={route}
           url={props.query}
-          shown={shown[route] ?? registry.shown(route)}
-          onShownChange={(keys) =>
-            setShown((all) => ({ ...all, [route]: keys }))
-          }
           onWrite={(query) =>
             setSeed((it) => ({ ...it, written: searchOf(query) }))
           }

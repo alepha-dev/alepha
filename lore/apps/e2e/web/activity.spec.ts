@@ -117,9 +117,9 @@ test.describe("Activity", () => {
         { timeout: 15_000 },
       );
 
-      // Resource is on the bar from the start (a `default` filter), so its
-      // list is opened in place rather than added from the "+" menu.
-      await page.locator('[data-filter="type"] [role="combobox"]').click();
+      // Added from the Filter menu, which opens its list.
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Resource/ }).click();
       await page.getByRole("option", { name: "Folio", exact: true }).click();
       await request;
 

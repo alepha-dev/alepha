@@ -770,11 +770,12 @@ test.describe("Releases", () => {
       // as picking neither. So a second pick REPLACES again, and each one
       // needs the popup reopened.
       //
-      // On the bar from the first visit (#Q4451, mode "default"): no "Add
-      // filters" first. Its trigger, named by the filter, opens the list.
+      // Added from the Filter menu, which opens its list; its trigger, named
+      // by the filter, opens it again.
       const stateFilter = page.getByRole("combobox", { name: "State" });
-      await expect(stateFilter).toBeVisible();
-      await stateFilter.click();
+      await expect(stateFilter).toHaveCount(0);
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^State/ }).click();
       await page.getByRole("option", { name: "Released" }).click();
       await expect.poll(tagColumn, { timeout: 15_000 }).toEqual(["0.28.0"]);
 
@@ -787,15 +788,14 @@ test.describe("Releases", () => {
         .poll(tagColumn, { timeout: 15_000 })
         .toEqual(["0.9.0", "0.29.0", "1.0.0", "demo-1"]);
 
-      // Back to every state by pressing the chosen row again - the only way
-      // back now, and the reason #2098 could delete the clear row at all.
-      // The trigger carries the label that row used to.
+      // Back to every state by pressing the chosen row again (#2098 deleted
+      // the clear row), which empties the filter and takes it off the bar.
       await stateFilter.click();
       await page.getByRole("option", { name: "Open" }).click();
       await expect
         .poll(tagColumn, { timeout: 15_000 })
         .toEqual(["0.9.0", "0.28.0", "0.29.0", "1.0.0", "demo-1"]);
-      await expect(stateFilter).toContainText("All states");
+      await expect(stateFilter).toHaveCount(0);
     });
   });
 

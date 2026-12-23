@@ -492,7 +492,6 @@ export class WorkShell {
         "epicId",
         "memberId",
       ],
-      shown: ["area", "releaseId"],
     });
     this.reports.register({
       route: "reportsReleases",
@@ -501,7 +500,6 @@ export class WorkShell {
       needs: "plan",
       option: "releases",
       filters: ["period", "compare", "releaseId"],
-      shown: ["releaseId"],
     });
     this.reports.register({
       route: "reportsFeedback",
@@ -511,7 +509,6 @@ export class WorkShell {
       option: "feedback",
       requires: "feedback:read",
       filters: ["period", "compare", "page", "area"],
-      shown: ["page", "area"],
     });
     this.registerReportFilters();
 

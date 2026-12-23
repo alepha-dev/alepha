@@ -322,7 +322,6 @@ export class DeployShell {
       needs: "ship",
       requires: "error:read",
       filters: ["period", "compare", "type"],
-      shown: ["type"],
     });
     this.reports.registerFilter({
       key: "type",

@@ -169,11 +169,9 @@ test.describe("DataTable on a phone", () => {
       // own Reset brings the row back, which is the round trip that proves
       // the two layouts drive one form.
       //
-      // Reset lives in the toolbar's `Funnel` menu on every table now. This
-      // one is not linkable, so that menu holds Reset alone - it used to be
-      // a bare button on the bar.
+      // Reset lives at the bottom of the bar's Filter menu.
       await expect(page.getByText(questTitle)).toHaveCount(0);
-      await page.getByRole("button", { name: "Filters", exact: true }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("menuitem", { name: "Reset filters" }).click();
       await expect(page.getByText(questTitle)).toBeVisible({ timeout: 15_000 });
 

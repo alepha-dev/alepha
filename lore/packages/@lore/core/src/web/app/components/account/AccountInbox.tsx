@@ -265,7 +265,6 @@ const AccountInbox = () => {
       label: tr("inbox.filter.project"),
       placeholder: tr("inbox.scope.all"),
       icon: FolderKanban,
-      mode: "default",
       items: projectItems,
       hidden: projectItems.length === 0,
     },

@@ -429,7 +429,6 @@ const ProjectSettingsAccountsPage = () => {
       schema: z.array(z.string()),
       label: tr("accounts.filter.kind"),
       icon: Layers,
-      mode: "default",
       items: [
         { value: "account", label: tr("accounts.filter.kind.account") },
         { value: "host", label: tr("accounts.kind.host") },
@@ -460,7 +459,6 @@ const ProjectSettingsAccountsPage = () => {
       schema: z.array(z.string()),
       label: tr("accounts.table.provider"),
       icon: Tag,
-      mode: "default",
       column: "provider",
       items: providers.map((value) => ({
         value,

@@ -64,7 +64,7 @@ class App {
  * A `z.dateRange()` field on the bar (#E58, #Q2315).
  *
  * `Control` already draws a range picker for one; what the bar assumed of a
- * control, a range did not do: be classified by the add menu, carry the
+ * control, a range did not do: be classified by the Filter menu, carry the
  * filter's name on its trigger, lose its frame inside the bar's box, and open
  * when added. Each case below is one of those.
  */
@@ -141,7 +141,7 @@ describe("DataTable (a date range on the filter bar)", () => {
     });
 
   const addCreated = async () => {
-    fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
       key: "ArrowDown",
     });
     const menu = await screen.findByRole("menu");
@@ -149,7 +149,7 @@ describe("DataTable (a date range on the filter bar)", () => {
     return { item, click: () => fireEvent.click(item) };
   };
 
-  it("is offered as a date in the add menu, not as a list", async () => {
+  it("is offered as a date in the Filter menu, not as a list", async () => {
     await mount();
 
     const { item } = await addCreated();
@@ -209,7 +209,7 @@ describe("DataTable (a date range on the filter bar)", () => {
     expect(box.className).toContain("[&_[data-slot=date-trigger]]:border-0");
   });
 
-  it("clears with the cross first, then removes with the funnel", async () => {
+  it("leaves the bar with its value on the cross", async () => {
     const { seen } = await mount("/list", {
       seedValues: { createdAt: ["2026-01-01", "2026-01-31"] },
     });
@@ -221,11 +221,6 @@ describe("DataTable (a date range on the filter bar)", () => {
     await waitFor(() =>
       expect(seen.at(-1)?.createdAt === undefined).toBe(true),
     );
-    expect(slot()).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove filter: Created" }),
-    );
     await waitFor(() => expect(slot()).toBeNull());
   });
 
@@ -235,7 +230,7 @@ describe("DataTable (a date range on the filter bar)", () => {
     await waitFor(() => expect(slot()).toBeTruthy());
     expect(seen[0]?.createdAt).toEqual(["2026-01-01", "2026-01-31"]);
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Filters" }), {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
       key: "ArrowDown",
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Share/ }));

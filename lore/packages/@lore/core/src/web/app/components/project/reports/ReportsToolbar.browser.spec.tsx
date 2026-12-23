@@ -8,7 +8,6 @@ import { AlephaReactForm } from "alepha/react/form";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { MapPin, Tag } from "lucide-react";
-import { useState } from "react";
 import { describe, it, vi } from "vitest";
 
 import type { ReportsUrl } from "../../../../../api/schemas/reportsUrlSchema.ts";
@@ -59,7 +58,6 @@ describe("ReportsToolbar", () => {
       labelKey: "Flow",
       order: 1,
       filters: ["period", "compare", "area", "tag"],
-      shown: ["area"],
     });
     registry.register({
       route: "level",
@@ -70,39 +68,36 @@ describe("ReportsToolbar", () => {
     await alepha.start();
 
     const onWrite = vi.fn();
-    const Bar = () => {
-      const [shown, setShown] = useState(registry.shown(route) as string[]);
-      return (
-        <ReportsToolbar
-          route={route}
-          url={url}
-          shown={shown}
-          onShownChange={setShown}
-          onWrite={onWrite}
-        />
-      );
-    };
     const view = render(
       <AlephaContext.Provider value={alepha}>
         <TooltipProvider>
-          <Bar />
+          <ReportsToolbar route={route} url={url} onWrite={onWrite} />
         </TooltipProvider>
       </AlephaContext.Provider>,
-    );
-    await waitFor(() => view.getByText("All areas"), { timeout: 300 }).catch(
-      () => {},
     );
     return { view, onWrite };
   };
 
-  it("draws the tab's own filters, the others behind the plus", async ({
+  it("offers the tab's filters in the Filter menu, and draws none that is empty", async ({
     expect,
   }) => {
     const { view } = await setup("flow");
 
-    expect(view.getByText("All areas")).toBeDefined();
-    expect(view.queryByText("All tags")).toBeNull();
     expect(view.getByText("Last 30 days")).toBeDefined();
+    expect(view.container.querySelector("[data-filter]")).toBeNull();
+
+    fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
+      key: "ArrowDown",
+    });
+    const items = await view.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Arealist",
+      "Taglist",
+    ]);
+
+    // Named by what an empty one shows until a value is picked.
+    fireEvent.click(items[0]!);
+    expect(await view.findByText("All areas")).toBeDefined();
   });
 
   it("draws no filter a tab does not honour, disabled or not", async ({
@@ -110,11 +105,12 @@ describe("ReportsToolbar", () => {
   }) => {
     const { view } = await setup("level", { area: "core" });
 
-    expect(view.queryByText("All areas")).toBeNull();
+    expect(view.container.querySelector("[data-filter]")).toBeNull();
+    expect(view.queryByRole("button", { name: "Filter" })).toBeNull();
     expect(view.queryByRole("switch")).toBeNull();
   });
 
-  it("shows an optional filter the link carries", async ({ expect }) => {
+  it("shows a filter the link carries", async ({ expect }) => {
     const { view } = await setup("flow", { tag: "bug" });
 
     await waitFor(() =>

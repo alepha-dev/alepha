@@ -376,8 +376,8 @@ describe("ProjectSettingsPromptsPage", () => {
   });
 
   /**
-   * The filter bar (#Q4357): kind, trigger and source on it, trigger state,
-   * args and pins one click away, each clear label naming what it clears.
+   * The filter bar (#Q4357): every filter one click away in the Filter menu,
+   * each empty one naming what it lists.
    */
   describe("filters", () => {
     const three = () => [
@@ -407,13 +407,15 @@ describe("ProjectSettingsPromptsPage", () => {
       screen.queryAllByTestId("prompt-title").map((it) => it.textContent);
     const pick = async (filter: string, option: string) => {
       if (!screen.queryByRole("combobox", { name: filter })) {
-        fireEvent.keyDown(screen.getByRole("button", { name: "Add filters" }), {
+        fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
           key: "ArrowDown",
         });
         const menu = await screen.findByRole("menu");
         fireEvent.click(
           within(menu).getByRole("menuitem", {
-            name: new RegExp(`^${filter}`),
+            // The kind of control ends the name: "Trigger" is not "Trigger
+            // state".
+            name: new RegExp(`^${filter} ?(list|text|date)$`),
           }),
         );
       } else {
@@ -424,20 +426,35 @@ describe("ProjectSettingsPromptsPage", () => {
       fireEvent.click(await screen.findByRole("option", { name: option }));
     };
 
-    it("puts kind, trigger and source on the bar, each naming what it clears", async ({
+    it("offers every filter, and names what an empty one lists", async ({
       expect,
     }) => {
       world.items = three();
       await show();
       await waitFor(() => expect(titles()).toHaveLength(3));
-      const labels = screen
-        .getAllByRole("combobox")
-        .filter((el) => el.tagName === "BUTTON")
-        .map((el) => el.textContent?.trim());
-      expect(labels).toEqual(
-        expect.arrayContaining(["All kinds", "All triggers", "All sources"]),
-      );
-      expect(labels).not.toContain("All");
+
+      expect(document.querySelector('[data-filter="kind"]')).toBeNull();
+      fireEvent.keyDown(screen.getByRole("button", { name: "Filter" }), {
+        key: "ArrowDown",
+      });
+      const menu = await screen.findByRole("menu");
+      const offered = within(menu)
+        .getAllByRole("menuitem")
+        .map((it) => it.textContent)
+        .join(" ");
+      for (const label of ["Kind", "Trigger", "Source", "Args", "Pinned on"]) {
+        expect(offered).toContain(label);
+      }
+
+      fireEvent.click(within(menu).getByRole("menuitem", { name: /^Kind/ }));
+      const kind = await waitFor(() => {
+        const found = document.querySelector(
+          '[data-filter="kind"] [data-slot="combobox-trigger"]',
+        );
+        if (!found) throw new Error("Kind is not on the bar yet");
+        return found;
+      });
+      expect(kind.textContent?.trim()).toBe("All kinds");
     });
 
     it("narrows by kind, by trigger and by source", async ({ expect }) => {
@@ -490,7 +507,7 @@ describe("ProjectSettingsPromptsPage", () => {
       ).toContain("text-muted-foreground");
     });
 
-    it("narrows by trigger state, by arg and by pins from the add menu", async ({
+    it("narrows by trigger state, by arg and by pins from the Filter menu", async ({
       expect,
     }) => {
       world.items = three();

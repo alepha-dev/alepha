@@ -153,7 +153,7 @@ test.describe("Quests — the URL seeds the filters", () => {
     });
 
     await test.step("Share copies a link back to the same view", async () => {
-      await page.getByRole("button", { name: "Filters", exact: true }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("menuitem", { name: "Share filters" }).click();
 
       const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -231,7 +231,7 @@ test.describe("Quests — the URL seeds the filters", () => {
       await expect(table.getByText(newTitle)).toHaveCount(1);
 
       // And back out through Share, as one list.
-      await page.getByRole("button", { name: "Filters", exact: true }).click();
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("menuitem", { name: "Share filters" }).click();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       expect(new URL(copied).searchParams.get("epic")).toBe(`none,${epicId}`);
