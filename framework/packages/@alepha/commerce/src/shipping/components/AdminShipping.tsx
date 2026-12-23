@@ -4,7 +4,6 @@ void React;
 
 import {
   Badge,
-  Button,
   Sheet,
   SheetContent,
   SheetHeader,
@@ -127,16 +126,14 @@ export const AdminShipping = () => {
         emptyMessage={tr("commerce.admin.noRates", {
           default: "No shipping rate in this zone.",
         })}
-        toolbar={
-          <Button
-            size="sm"
-            onClick={() => setCreating(true)}
-            disabled={!zoneId}
-          >
-            <Plus className="size-4" />
-            {tr("commerce.admin.newRate", { default: "New rate" })}
-          </Button>
-        }
+        actions={[
+          {
+            icon: Plus,
+            label: tr("commerce.admin.newRate", { default: "New rate" }),
+            disabled: !zoneId,
+            onClick: () => setCreating(true),
+          },
+        ]}
         rowActions={(rate) =>
           rate.active
             ? [

@@ -2,7 +2,7 @@ import * as React from "react";
 
 void React;
 
-import { Badge, Button, useToast } from "@alepha/ui";
+import { Badge, useToast } from "@alepha/ui";
 import { AdminPage, useConfirmedAction } from "@alepha/ui/admin";
 import {
   DataTable,
@@ -198,16 +198,14 @@ export const AdminProducts = (props: AdminProductsProps) => {
           default: "No products in the catalogue.",
         })}
         filters={{ fields: filterFields }}
-        toolbar={
-          <Button
-            size="sm"
-            loading={createDraft.loading}
-            onClick={() => createDraft.run()}
-          >
-            <Plus className="size-4" />
-            {tr("commerce.admin.newProduct", { default: "New product" })}
-          </Button>
-        }
+        actions={[
+          {
+            icon: Plus,
+            label: tr("commerce.admin.newProduct", { default: "New product" }),
+            loading: createDraft.loading,
+            onClick: () => void createDraft.run(),
+          },
+        ]}
         rowActions={(product) => [
           {
             label: tr("commerce.admin.edit", { default: "Edit" }),

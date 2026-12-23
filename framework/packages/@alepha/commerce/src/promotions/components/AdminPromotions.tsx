@@ -4,7 +4,6 @@ void React;
 
 import {
   Badge,
-  Button,
   Sheet,
   SheetContent,
   SheetHeader,
@@ -121,12 +120,15 @@ export const AdminPromotions = () => {
         emptyMessage={tr("commerce.admin.promotions.empty", {
           default: "No promotion yet.",
         })}
-        toolbar={
-          <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus className="size-4" />
-            {tr("commerce.admin.promotions.new", { default: "New promotion" })}
-          </Button>
-        }
+        actions={[
+          {
+            icon: Plus,
+            label: tr("commerce.admin.promotions.new", {
+              default: "New promotion",
+            }),
+            onClick: () => setEditing("new"),
+          },
+        ]}
         rowActions={(promotion) => [
           {
             label: tr("commerce.admin.edit", { default: "Edit" }),
