@@ -1,6 +1,6 @@
-import { Button, CardContent, useToast } from "@alepha/ui";
+import { useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { SettingsSection } from "@alepha/ui/settings";
+import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import type { ProjectMachineController } from "@lore/core/api";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
@@ -11,9 +11,8 @@ import {
   useQueryClient,
   useStore,
 } from "alepha/react";
-import { useForm, useFormValues } from "alepha/react/form";
+import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { Server } from "lucide-react";
 
 const defaultMachineFormSchema = z.object({
   machineId: z.string().optional(),
@@ -24,8 +23,9 @@ export interface CiDefaultMachineCardProps {
 }
 
 /**
- * Project Settings > Pipelines > Options card for picking the project's preferred
- * CI runner machine (`projects.defaultCiMachineId`, #E231, #Q5508).
+ * Project Settings > Pipelines > Options, the project's preferred CI runner
+ * machine (`projects.defaultCiMachineId`, #E231, #Q5508), saved as it is
+ * picked (#Q6207).
  */
 export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
   const [project] = useStore(currentProjectAtom);
@@ -65,30 +65,36 @@ export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
   );
 
   const savedId = defaultQuery.data?.defaultCiMachineId ?? "";
+  const saveAction = useAction<[machineId: string | null], void>(
+    {
+      handler: async (_context, machineId) => {
+        if (!projectId) return;
+        try {
+          await machineApi.setDefaultCiMachine({
+            params: { projectId },
+            body: { machineId },
+          });
+          toast.success(tr("code.ci.defaultMachine.saved"));
+        } catch (error) {
+          form.setInitialValues({ machineId: savedId });
+          throw error;
+        }
+        queryClient.invalidate(defaultKey);
+      },
+    },
+    [projectId, savedId],
+  );
   const form = useForm(
     {
       schema: defaultMachineFormSchema,
       initialValues: { machineId: savedId },
       handler: () => {},
-    },
-    [savedId],
-  );
-  const values = useFormValues(form);
-  const selectedId = values.machineId ?? "";
-
-  const saveAction = useAction(
-    {
-      handler: async () => {
-        if (!projectId) return;
-        await machineApi.setDefaultCiMachine({
-          params: { projectId },
-          body: { machineId: selectedId || null },
-        });
-        queryClient.invalidate(defaultKey);
-        toast.success(tr("code.ci.defaultMachine.saved"));
+      onChange: (_key, value) => {
+        const machineId = value ? String(value) : null;
+        if (machineId !== (savedId || null)) void saveAction.run(machineId);
       },
     },
-    [projectId, selectedId],
+    [savedId],
   );
 
   if (!projectId || !canRead) return null;
@@ -96,39 +102,26 @@ export const CiDefaultMachineCard = (props: CiDefaultMachineCardProps) => {
   const machines = machinesQuery.data?.items ?? [];
 
   return (
-    <SettingsSection
-      title={tr("code.ci.defaultMachine.title")}
-      description={tr("code.ci.defaultMachine.description")}
-    >
-      <CardContent className="flex flex-col gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Server className="text-muted-foreground size-4 shrink-0" />
-          <Control
-            input={form.input.machineId}
-            label=""
-            inputProps={{ "aria-label": tr("code.ci.defaultMachine.label") }}
-            placeholder={tr("code.ci.defaultMachine.automatic")}
-            clearable
-            size="sm"
-            triggerClassName="min-w-[240px]"
-            disabled={!canUpdate}
-            items={machines.map((m) => ({
-              value: m.id,
-              label: m.label ? `${m.slug} (${m.label})` : m.slug,
-            }))}
-          />
-          {canUpdate && (
-            <Button
-              type="button"
-              size="sm"
-              loading={saveAction.loading}
-              onClick={() => saveAction.run()}
-            >
-              {tr("code.ci.defaultMachine.save")}
-            </Button>
-          )}
-        </div>
-      </CardContent>
+    <SettingsSection title={tr("code.ci.defaultMachine.section")}>
+      <SettingsRow
+        label={tr("code.ci.defaultMachine.title")}
+        description={tr("code.ci.defaultMachine.description")}
+      >
+        <Control
+          input={form.input.machineId}
+          label=""
+          inputProps={{ "aria-label": tr("code.ci.defaultMachine.title") }}
+          placeholder={tr("code.ci.defaultMachine.automatic")}
+          clearable
+          size="sm"
+          triggerClassName="w-64 max-w-full"
+          disabled={!canUpdate || saveAction.loading}
+          items={machines.map((m) => ({
+            value: m.id,
+            label: m.label ? `${m.slug} (${m.label})` : m.slug,
+          }))}
+        />
+      </SettingsRow>
     </SettingsSection>
   );
 };

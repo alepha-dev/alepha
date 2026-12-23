@@ -209,11 +209,12 @@ the runner machine each job ran on, and its live step logs:
 ## Encrypted CI secrets
 
 Open **Settings ▸ Pipelines ▸ Options** (or use `lore ci secret set <NAME>` from
-a terminal) to manage project-level encrypted CI secrets (`ci:secrets`).
+a terminal) to manage project-level encrypted CI secrets (`ci:secrets`): **Add
+secret** adds one, **Replace** gives one a new value.
 
 - Secret values are encrypted at rest with a dedicated purpose key, write-only,
   and never returned over HTTP, MCP, or chat.
-- By default, secrets are marked **Protected branches & tags only** and are
+- By default, secrets are marked **Protected** and are
   injected only into standalone default-branch pushes, tags, and protected
   manual dispatches, never into branch checks or child agent runs.
 - Secrets are injected into Bay only when the machine pulls the job spec, never

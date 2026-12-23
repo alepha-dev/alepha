@@ -2,18 +2,16 @@ import type en from "./en.ts";
 
 const fr: Record<keyof typeof en, string> = {
   "code.ci.secrets.title": "Secrets CI",
-  "code.ci.secrets.description":
-    "Secrets de projet chiffrés injectés uniquement dans les jobs Lore CI à l'exécution. Les valeurs sont en écriture seule et ne sont jamais renvoyées en lecture.",
-  "code.ci.secrets.empty": "Aucun secret CI configuré.",
   "code.ci.secrets.protected": "Protégé",
   "code.ci.secrets.unprotected": "Toutes les branches",
-  "code.ci.secrets.nameLabel": "Nom du secret",
-  "code.ci.secrets.valueLabel": "Valeur du secret",
-  "code.ci.secrets.valuePlaceholder": "Coller la valeur du secret…",
-  "code.ci.secrets.protectedOnlyLabel": "Branches protégées et tags uniquement",
-  "code.ci.secrets.protectedOnlyHelp":
-    "Limiter ce secret aux pushs sur la branche par défaut, aux tags et aux déclenchements protégés (jamais aux PR ni aux jobs enfants).",
-  "code.ci.secrets.save": "Enregistrer le secret",
+  "code.ci.secrets.empty": "Aucun secret CI pour l'instant.",
+  "code.ci.secrets.nameLabel": "Nom",
+  "code.ci.secrets.valueLabel": "Valeur",
+  "code.ci.secrets.protectedHelp":
+    "Seulement la branche par défaut, les tags et les lancements manuels protégés.",
+  "code.ci.secrets.add": "Ajouter un secret",
+  "code.ci.secrets.replace": "Remplacer",
+  "code.ci.secrets.replaceTitle": "Remplacer $1",
   "code.ci.secrets.saved": "Secret CI $1 enregistré",
   "code.ci.secrets.delete": "Supprimer le secret",
   "code.ci.secrets.deleteTitle": "Supprimer le secret CI",
@@ -177,13 +175,11 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.editor.save": "Enregistrer",
   "code.ci.editor.created": "Pipeline $1 créé",
   "code.ci.editor.updated": "Pipeline $1 mis à jour",
+  "code.ci.defaultMachine.section": "Exécution",
   "code.ci.defaultMachine.title": "Machine CI par défaut",
   "code.ci.defaultMachine.description":
-    "Machine préférée pour les jobs Lore CI autonomes. Les jobs DAG parallèles se répartissent automatiquement sur les autres machines disposant de slots d'écriture libres.",
-  "code.ci.defaultMachine.label": "Machine CI préférée",
-  "code.ci.defaultMachine.automatic":
-    "Automatique (machine par défaut du projet)",
-  "code.ci.defaultMachine.save": "Enregistrer",
+    "Essayée en premier pour les exécutions qu'aucun job n'a lancées.",
+  "code.ci.defaultMachine.automatic": "Automatique",
   "code.ci.defaultMachine.saved": "Machine CI par défaut enregistrée",
   "code.ci.card.openRun": "Ouvrir l'exécution",
   "code.ci.card.expand": "Afficher les logs CI",

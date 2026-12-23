@@ -143,5 +143,11 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     await page.waitForURL(`**/${project.slug}/settings/pipelines/options`);
     await expect(page.getByText("Default CI machine")).toBeVisible();
     await expect(page.getByText("CI secrets", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add secret" }).click();
+    const secret = page.getByRole("dialog");
+    await secret.getByLabel(/^Name/).fill("NPM_TOKEN");
+    await secret.getByLabel(/^Value/).fill("sample-value");
+    await secret.getByRole("button", { name: "Add secret" }).click();
+    await expect(page.getByText("NPM_TOKEN")).toBeVisible();
   });
 });

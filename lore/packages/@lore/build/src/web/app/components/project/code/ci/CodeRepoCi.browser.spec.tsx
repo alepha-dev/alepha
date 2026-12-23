@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -24,6 +25,7 @@ import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchem
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { BuildI18n } from "../../../../services/BuildI18n.ts";
 import { CiDefaultMachineCard } from "../../settings/CiDefaultMachineCard.tsx";
+import { CiSecretsCard } from "../../settings/CiSecretsCard.tsx";
 import ProjectSettingsPipelineEditorPage from "../../settings/ProjectSettingsPipelineEditorPage.tsx";
 import ProjectSettingsPipelineRunsPage from "../../settings/ProjectSettingsPipelineRunsPage.tsx";
 import ProjectSettingsPipelinesPage from "../../settings/ProjectSettingsPipelinesPage.tsx";
@@ -33,6 +35,7 @@ const RUN_ID = "11111111-1111-4111-8111-111111111111";
 const JOB_BUILD_ID = "22222222-2222-4222-8222-222222222222";
 const JOB_TEST_ID = "33333333-3333-4333-8333-333333333333";
 const MACHINE_ID = "44444444-4444-4444-8444-444444444444";
+const OTHER_MACHINE_ID = "66666666-6666-4666-8666-666666666666";
 
 const samplePipeline: CiPipeline = {
   id: "55555555-5555-4555-8555-555555555555",
@@ -143,7 +146,20 @@ class FakeLinkProvider extends LinkProvider {
         pipelines: [{ ...samplePipeline, lastRun: sampleRun }],
       }),
       listCiPipelinePresets: async () => ({ presets: [samplePreset] }),
-      listCiSecrets: async () => ({ secrets: [] }),
+      listCiSecrets: async () => ({
+        secrets: [
+          {
+            id: "77777777-7777-4777-8777-777777777777",
+            name: "SENTRY_DSN",
+            protectedOnly: false,
+            updatedAt: "2026-12-18T12:00:00.000Z",
+          },
+        ],
+      }),
+      setCiSecret: async (input: unknown) => {
+        calls.push(["setCiSecret", input]);
+        return {};
+      },
       createCiPipeline: async (input: unknown) => {
         calls.push(["createCiPipeline", input]);
         return samplePipeline;
@@ -185,7 +201,10 @@ class FakeLinkProvider extends LinkProvider {
         };
       },
       listMachines: async () => ({
-        items: [{ id: MACHINE_ID, slug: "vps-runner-1", label: "Primary" }],
+        items: [
+          { id: MACHINE_ID, slug: "vps-runner-1", label: "Primary" },
+          { id: OTHER_MACHINE_ID, slug: "vps-runner-2" },
+        ],
       }),
       getDefaultCiMachine: async () => ({ defaultCiMachineId: MACHINE_ID }),
       setDefaultCiMachine: async (input: unknown) => {
@@ -593,7 +612,7 @@ describe("Lore CI web UI (#Q5508)", () => {
     },
   );
 
-  it("loads and saves the preferred CI machine on CiDefaultMachineCard", async ({
+  it("saves the default CI machine as it is picked (#Q6207)", async ({
     expect,
   }) => {
     const alepha = await bootHarness();
@@ -605,15 +624,81 @@ describe("Lore CI web UI (#Q5508)", () => {
           </DialogProvider>
         </AlephaContext.Provider>,
       );
-
       await waitFor(() => {
         expect(screen.getByText("vps-runner-1 (Primary)")).toBeTruthy();
       });
-      fireEvent.click(screen.getByText("Save"));
+      expect(calls.some(([name]) => name === "setDefaultCiMachine")).toBe(
+        false,
+      );
+      fireEvent.click(screen.getByLabelText("Default CI machine"));
+      fireEvent.click(await screen.findByText("vps-runner-2"));
       await waitFor(() => {
-        expect(calls.some(([name]) => name === "setDefaultCiMachine")).toBe(
-          true,
-        );
+        expect(
+          calls.find(([name]) => name === "setDefaultCiMachine")?.[1],
+        ).toEqual({
+          params: { projectId: 7 },
+          body: { machineId: OTHER_MACHINE_ID },
+        });
+      });
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("adds a secret and replaces one in the same dialog (#Q6207)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <CiSecretsCard />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      await waitFor(() => {
+        expect(screen.getByText("SENTRY_DSN")).toBeTruthy();
+      });
+      const sent = () =>
+        calls.filter(([name]) => name === "setCiSecret").map(([, it]) => it);
+
+      // The name and the protection of a replaced secret are kept.
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace SENTRY_DSN" }),
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.queryByLabelText(/^Name/)).toBeNull();
+      const value = dialog.getByLabelText(/^Value/);
+      expect(value.className).toContain("-webkit-text-security");
+      fireEvent.change(value, { target: { value: "new-value" } });
+      fireEvent.click(dialog.getByRole("button", { name: "Replace" }));
+      await waitFor(() => {
+        expect(sent()).toEqual([
+          {
+            params: { projectId: 7, name: "SENTRY_DSN" },
+            body: { value: "new-value", protectedOnly: false },
+          },
+        ]);
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Add secret" }));
+      const added = within(await screen.findByRole("dialog"));
+      fireEvent.change(added.getByLabelText(/^Name/), {
+        target: { value: "NPM_TOKEN" },
+      });
+      fireEvent.change(added.getByLabelText(/^Value/), {
+        target: { value: "abc" },
+      });
+      fireEvent.click(added.getByRole("button", { name: "Add secret" }));
+      await waitFor(() => {
+        expect(sent()[1]).toEqual({
+          params: { projectId: 7, name: "NPM_TOKEN" },
+          body: { value: "abc", protectedOnly: true },
+        });
       });
     } finally {
       await alepha.stop();
