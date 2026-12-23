@@ -1,4 +1,4 @@
-import { cn, SessionImage, textLinkUnderlineClassName } from "@alepha/ui";
+import { SessionImage } from "@alepha/ui";
 import { MarkdownView } from "@alepha/ui/markdown";
 import { Link } from "alepha/react/router";
 
@@ -38,17 +38,14 @@ const CodeMarkdown = (props: CodeMarkdownProps) => {
   return (
     <MarkdownView
       content={props.text}
-      renderLink={({ href, children }) => {
+      renderLink={({ href, children, className }) => {
         const target = resolveCodeLink(base, href);
         if (!target) {
           return (
             <a
               href={href}
               rel="noopener noreferrer nofollow"
-              className={cn(
-                "hover:text-foreground font-medium",
-                textLinkUnderlineClassName,
-              )}
+              className={className}
             >
               {children}
             </a>
@@ -62,10 +59,7 @@ const CodeMarkdown = (props: CodeMarkdownProps) => {
               props.revision,
               target.path,
             )}${target.hash}`}
-            className={cn(
-              "hover:text-foreground font-medium",
-              textLinkUnderlineClassName,
-            )}
+            className={className}
           >
             {children}
           </Link>

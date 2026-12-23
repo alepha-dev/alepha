@@ -237,6 +237,11 @@ describe("code browser pages", () => {
       // Out of the repository: left as written.
       "../out",
     ]);
+    // Internal and external alike, in the Markdown link blue, hover included.
+    for (const link of readme.querySelectorAll("a")) {
+      expect(link.classList).toContain("text-link");
+      expect(link.className).not.toContain("hover:text-foreground");
+    }
     expect(readme.querySelector("img")?.getAttribute("src")).toBe(
       `/api/projects/7/code/raw/${SHA}/docs/logo.png`,
     );
@@ -403,6 +408,7 @@ describe("code browser pages", () => {
     expect(rendered.querySelector("a")?.getAttribute("href")).toBe(
       "/acme/code/blob/feat/x/README.md",
     );
+    expect(rendered.querySelector("a")?.classList).toContain("text-link");
     fireEvent.click(screen.getByText("Code"));
     expect(screen.getByTestId("code-lines")).toBeTruthy();
     cleanup();
