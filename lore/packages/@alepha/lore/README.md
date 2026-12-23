@@ -320,9 +320,11 @@ links the binary and `yarn lore ...` works with no global install.
 A command talks to the first of:
 
 1. `LORE_URL`.
-2. `url` in the nearest `lore.json`, the file `lore project link`
-   writes the project into (`alepha init` writes the url too): a repository
-   that commits it works for anyone who clones it.
+2. The instance in the nearest `lore.json`: the one in `project` when it is an
+   address (`https://lore.example.com/acme`), else `url`. `lore project link`
+   writes the file, and `alepha init --infra lore` does when the project or the
+   instance is not the default one, or the app is a package of a monorepo. A
+   repository that commits it works for anyone who clones it.
 3. The instance of the last `lore login <url>`, kept in
    `~/.alepha/lore-instance.json`.
 4. `https://lore.alepha.app`.
