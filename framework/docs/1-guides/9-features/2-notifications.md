@@ -812,7 +812,8 @@ send time** - a renamed project keeps the name it had when it pinged you.
 `scope`. Set it when the body quotes something its author can delete. When that
 happens, `NotificationInboxService.clearBySource(["comment:12"])` empties the
 body of every message written from it, in every inbox, and leaves the messages
-in place.
+in place. When a whole scope is deleted, `clearByScope("project:65")` does the
+same for each of its messages that names a `source`.
 
 ### Reading it back
 
@@ -860,7 +861,7 @@ the feature.
 Every write to an account's inbox emits `notification:inbox:changed` once
 the row is written: a message filed (`created`), one marked read (`read`),
 "mark all read" (`readAll`), `NotificationInboxService.markReadByHref`
-(`readByHref`) and `clearBySource` (`cleared`), only when a row actually
+(`readByHref`), `clearBySource` and `clearByScope` (`cleared`), only when a row actually
 changed. It carries the `userId`, the `action`, and where it applies the
 `scope`, `count`, `template`, `href` and, on `created`, the `source`. It is
 best effort: a listener that throws is logged and never fails the write. An app pushing a live unread count to the account's open tabs

@@ -202,6 +202,7 @@ import { MemberFeed } from "./services/MemberFeed.ts";
 import { MemberFeedHandlers } from "./services/MemberFeedHandlers.ts";
 import { MentionEvents } from "./services/MentionEvents.ts";
 import { MentionNotifier } from "./services/MentionNotifier.ts";
+import { MentionProjectDeletion } from "./services/MentionProjectDeletion.ts";
 import { MomentumMetric } from "./services/MomentumMetric.ts";
 import { NeedsYouMetric } from "./services/NeedsYouMetric.ts";
 import { NoteMetric } from "./services/NoteMetric.ts";
@@ -525,6 +526,8 @@ export const LoreCoreApi = $module({
     AdminAccountController,
     AccountHomeGuards,
     AccountProjectDeletion,
+    // Clears the text its mentions quote from the inboxes (#Q6220).
+    MentionProjectDeletion,
     // Machines (#E205): the TypeScript Bay's link, beside the hosts' one
     // until the Go Bay goes.
     MachineTokenService,
@@ -904,6 +907,7 @@ export {
   MentionEvents,
   type MentionEventInput,
 } from "./services/MentionEvents.ts";
+export { MentionProjectDeletion } from "./services/MentionProjectDeletion.ts";
 export { DashboardCardService } from "./services/DashboardCardService.ts";
 export { ProjectDashboardBoardService } from "./services/ProjectDashboardBoardService.ts";
 export { ProjectDashboardCardService } from "./services/ProjectDashboardCardService.ts";

@@ -1,4 +1,5 @@
 import { $inject } from "alepha";
+import { notificationInboxEntity } from "alepha/api/notifications";
 import {
   organizationMembers,
   organizationRanks,
@@ -12,6 +13,7 @@ import { notificationChannels } from "../entities/notificationChannels.ts";
 import { projectCapabilities } from "../entities/projectCapabilities.ts";
 import { projectEvents } from "../entities/projectEvents.ts";
 import { projects } from "../entities/projects.ts";
+import { projectMergeWrite } from "../projectMergeWrite.ts";
 import {
   type ProjectMergeChange,
   type ProjectMergeConflict,
@@ -39,6 +41,10 @@ import {
  *   quest, the error or the use case it is on. Plan rewrites the `[[#Q12]]`
  *   references their bodies hold (`WorkProjectMerge`): it owns the number
  *   map.
+ * - **Inbox messages quoting a comment or a chat message** follow it: their
+ *   scope becomes the target's (#Q6220). Deleting a project clears the text of
+ *   its scope, so one left behind would lose it with the emptied source, and
+ *   keep it when the target goes.
  * - **Members**: a source member who is not a target member joins the
  *   target's organization. Their rank comes too when the target defines
  *   it; `owner` never does, since ownership is transferred and never
@@ -55,6 +61,7 @@ export class CoreProjectMerge {
   protected readonly projects = $repository(projects);
   protected readonly members = $repository(organizationMembers);
   protected readonly ranks = $repository(organizationRanks);
+  protected readonly inbox = $repository(notificationInboxEntity);
 
   protected static readonly moved: ProjectMergeTable[] = [
     {
@@ -115,6 +122,18 @@ export class CoreProjectMerge {
       conflicts.push(...result.conflicts);
       statements.push(...result.statements);
     }
+    const quoting = {
+      scope: { eq: `project:${context.sourceProjectId}` },
+      source: { isNotNull: true },
+    } as const;
+    moved.notification_inbox = await this.inbox.count(quoting);
+    statements.push(
+      this.inbox.updateStatement(
+        quoting,
+        { scope: `project:${context.targetProjectId}` },
+        projectMergeWrite,
+      ),
+    );
     const members = await this.planMembers(context);
     moved.organization_members = members.changed.length;
     changed.push(...members.changed);

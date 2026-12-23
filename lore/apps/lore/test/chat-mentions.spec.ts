@@ -7,6 +7,7 @@ import {
   AdminReportController,
   LoreInboxRecipientProvider,
   MentionEvents,
+  ProjectDeletionService,
   ProjectEventReader,
   ProjectRoster,
   projectEvents,
@@ -361,6 +362,27 @@ describe("chat mention notifications", () => {
     expect(
       events.map((it) => it.fields.excerpt).filter((it) => it !== null),
     ).toEqual([kept]);
+  });
+
+  it("clears the extracts of a deleted project's messages (#Q6220)", async ({
+    expect,
+  }) => {
+    const ctx = await boot();
+    const room = await ctx.createRoom("general", false);
+    const handle = await ctx.handleOf(ctx.member.id);
+    await ctx.send(room.id, `@${handle} gone with the project`);
+    await ctx.settled();
+    await expect.poll(async () => (await ctx.inbox()).length).toBe(1);
+
+    await ctx.alepha
+      .inject(ProjectDeletionService)
+      .deleteProject(ctx.project.id);
+
+    expect((await ctx.inbox()).map((it) => it.body ?? null)).toEqual([null]);
+    const events = await ctx.alepha.inject(InboxRows).events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(events.map((it) => it.fields)).toEqual([{ excerpt: null }]);
   });
 
   it("notifies nobody of a message deleted during the grace (#Q6194)", async ({

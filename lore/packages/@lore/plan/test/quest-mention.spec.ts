@@ -3,8 +3,10 @@ import {
   MentionEvents,
   MentionNotifier,
   ProjectController,
+  ProjectDeletionService,
   ProjectEventDelivery,
   projectEvents,
+  ProjectMergeService,
 } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { jobExecutionEntity } from "alepha/api/jobs";
@@ -30,6 +32,7 @@ import { LorePlanMcp } from "../src/mcp/index.ts";
 import {
   createTestBot,
   createTestMemberByProjectId,
+  createTestProject,
   WorkTestEntities,
 } from "../src/testing/index.ts";
 
@@ -649,6 +652,77 @@ describe("a mention in a quest comment", () => {
 
     const rows = await ctx.probe.inbox.findMany({});
     expect(rows.map((it) => it.body ?? null)).toEqual([null, null]);
+
+    await ctx.alepha.stop();
+  });
+
+  it("clears the extracts of a deleted project's comments, and no other project's (#Q6220)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, mentioned, projectId, questId } = await seed(ctx);
+    await comment(ctx, questId, author, "@nfo one");
+    await comment(ctx, questId, author, "@nfo two");
+    const other = await ctx.projects.createProject.fetch(
+      { body: { title: "Kept" } },
+      { user: author },
+    );
+    await ctx.alepha
+      .inject(MentionEvents)
+      .subscribe(other.data.id, mentioned.id);
+    await createTestMemberByProjectId(ctx.alepha, other.data.id, mentioned.id);
+    await ctx.alepha.inject(MentionEvents).emit({
+      projectId: other.data.id,
+      projectTitle: "Kept",
+      memberId: mentioned.id,
+      authorId: author.id,
+      authorName: "Fabrice",
+      agent: false,
+      reference: "#Q1",
+      title: "A quest",
+      href: "/kept/quests/1",
+      excerpt: "@nfo kept",
+      source: "comment:999",
+    });
+    await settle(ctx);
+
+    await ctx.projects.deleteProjectById.fetch(
+      { params: { id: projectId } },
+      { user: author },
+    );
+
+    const rows = await ctx.probe.inbox.findMany({});
+    expect(rows).toHaveLength(3);
+    expect(rows.map((it) => it.body).filter(Boolean)).toEqual(["@nfo kept"]);
+    const events = await ctx.probe.events.findMany({
+      where: { name: { eq: "mention" } },
+    });
+    expect(events).toHaveLength(3);
+    expect(events.map((it) => it.fields.excerpt).filter(Boolean)).toEqual([
+      "@nfo kept",
+    ]);
+
+    await ctx.alepha.stop();
+  });
+
+  it("follows a merged project's comments: kept when the emptied source goes, cleared with the target (#Q6220)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const { author, projectId, questId } = await seed(ctx);
+    const target = await createTestProject(ctx.alepha);
+    await comment(ctx, questId, author, "@nfo merged");
+    await settle(ctx);
+    const bodies = async () =>
+      (await ctx.probe.inbox.findMany({})).map((it) => it.body ?? null);
+
+    await ctx.alepha.inject(ProjectMergeService).merge(projectId, target.id);
+    const deletion = ctx.alepha.inject(ProjectDeletionService);
+    await deletion.deleteProject(projectId);
+    expect(await bodies()).toEqual(["@nfo merged"]);
+
+    await deletion.deleteProject(target.id);
+    expect(await bodies()).toEqual([null]);
 
     await ctx.alepha.stop();
   });

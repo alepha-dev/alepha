@@ -75,8 +75,9 @@ export interface MentionEventInput {
  *   row: the member deletes it, mutes it or changes its ways. A deleted row stays
  *   deleted while they stay a member: only joining writes one.
  * - **Its extract goes with the text it quotes** (#Q6194): deleting the
- *   comment or the message calls {@link forget}. What already left for a
- *   mailbox or a phone cannot be taken back.
+ *   comment or the message calls {@link forget}, and deleting the project
+ *   {@link forgetProject} (#Q6220). What already left for a mailbox or a
+ *   phone cannot be taken back.
  */
 export class MentionEvents {
   public static readonly EVENT = "mention";
@@ -233,6 +234,23 @@ export class MentionEvents {
       }
       await this.inbox.clearBySource(batch);
     }
+  }
+
+  /**
+   * Clear the extract of every mention of a deleted project (#Q6220), as a
+   * whole rather than one by one. The events lose all their fields, not the
+   * extract alone: nothing of a deleted project is told any more.
+   *
+   * The inbox messages are found by their scope, so an unread one that
+   * outlived its event, pruned after 30 days, is cleared too. A project merge
+   * moves that scope with the comments (`CoreProjectMerge`).
+   */
+  public async forgetProject(projectId: number): Promise<void> {
+    await this.recorded.updateMany(
+      { projectId: { eq: projectId }, name: { eq: MentionEvents.EVENT } },
+      { fields: { excerpt: null } },
+    );
+    await this.inbox.clearByScope(`project:${projectId}`);
   }
 
   /**

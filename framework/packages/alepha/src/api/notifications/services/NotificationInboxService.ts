@@ -1,7 +1,7 @@
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, type PgQueryWhere } from "alepha/orm";
 
 import { notificationInboxEntity } from "../entities/notificationInboxEntity.ts";
 
@@ -140,23 +140,43 @@ export class NotificationInboxService {
    */
   public async clearBySource(sources: readonly string[]): Promise<number> {
     if (sources.length === 0) return 0;
-    const rows = await this.repo.findMany({
-      where: { source: { inArray: [...sources] }, body: { isNotNull: true } },
-      columns: ["id", "userId"],
+    return await this.clear({ source: { inArray: [...sources] } });
+  }
+
+  /**
+   * Take the body out of every message of one scope that names a `source`,
+   * in whoever's inbox: the scope went, with all its messages quote. One that
+   * names none quotes nothing, and keeps its body. Returns how many it
+   * cleared.
+   */
+  public async clearByScope(scope: string): Promise<number> {
+    return await this.clear({
+      scope: { eq: scope },
+      source: { isNotNull: true },
     });
-    if (rows.length === 0) return 0;
-    await this.repo.updateMany(
-      { source: { inArray: [...sources] }, body: { isNotNull: true } },
-      { body: null },
-    );
-    const counts = new Map<string, number>();
-    for (const { userId } of rows) {
-      counts.set(userId, (counts.get(userId) ?? 0) + 1);
-    }
-    for (const [userId, count] of counts) {
-      await this.emitChanged({ userId, action: "cleared", count });
-    }
-    return rows.length;
+  }
+
+  /**
+   * Empty the bodies `where` selects, then tell each account, once an open
+   * transaction has committed: a listener must not find the text still there.
+   */
+  protected async clear(
+    where: PgQueryWhere<typeof notificationInboxEntity.schema>,
+  ): Promise<number> {
+    const quoting = { ...where, body: { isNotNull: true } } as typeof where;
+    const counts = await this.repo.aggregate({
+      select: { userId: true, id: { count: true } },
+      where: quoting,
+      groupBy: ["userId"],
+    });
+    if (counts.length === 0) return 0;
+    const cleared = await this.repo.updateMany(quoting, { body: null });
+    await this.repo.provider.afterCommit(async () => {
+      for (const { userId, id } of counts) {
+        await this.emitChanged({ userId, action: "cleared", count: id.count });
+      }
+    });
+    return cleared.length;
   }
 
   /**
@@ -189,7 +209,7 @@ export interface NotificationInboxChangedEvent {
    * `created`: a message was filed. `read`: one was marked read.
    * `readAll`: "mark all read", optionally within `scope`. `readByHref`:
    * `NotificationInboxService.markReadByHref`. `cleared`:
-   * `NotificationInboxService.clearBySource`.
+   * `NotificationInboxService.clearBySource` or `clearByScope`.
    */
   action: "created" | "read" | "readAll" | "readByHref" | "cleared";
   scope?: string;

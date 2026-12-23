@@ -220,6 +220,41 @@ describe("notification:inbox:changed", () => {
     ]);
   });
 
+  it("clears every message of one scope that names a source, and leaves the others", async ({
+    expect,
+  }) => {
+    const { listener, templates, service } = await boot();
+    const file = (scope: string, source: string | undefined, body: string) =>
+      templates.rows.create({
+        userId: USER,
+        scope,
+        source,
+        body,
+        template: "inbox-changed-commented",
+        title: "A comment",
+        href: "/quests/Q9",
+      });
+    await file("project:7", "comment:1", "quoted");
+    await file("project:7", "comment:2", "quoted too");
+    await file("project:7", undefined, "no source");
+    await file("project:8", "comment:3", "another scope");
+    listener.events = [];
+
+    expect(await service.clearByScope("project:7")).toBe(2);
+    expect(await service.clearByScope("project:7")).toBe(0);
+
+    const rows = await templates.rows.findMany({
+      where: { userId: { eq: USER } },
+    });
+    expect(new Set(rows.map((it) => it.body ?? null))).toEqual(
+      new Set(["another scope", "no source", null]),
+    );
+    expect(rows).toHaveLength(4);
+    expect(listener.events).toEqual([
+      { userId: USER, action: "cleared", count: 2 },
+    ]);
+  });
+
   it("never fails the write when a listener throws", async ({ expect }) => {
     const { listener, push, controller, templates, user } = await boot();
     listener.throws = true;
