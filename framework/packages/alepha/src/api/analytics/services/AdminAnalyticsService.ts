@@ -23,6 +23,7 @@ import type {
   AnalyticsResult,
 } from "../schemas/analyticsQuerySchema.ts";
 import type {
+  AnalyticsEventLog,
   EventLogMeasure,
   EventLogQuery,
 } from "../schemas/eventLogSchema.ts";
@@ -320,12 +321,14 @@ export class AdminAnalyticsService {
             : ({ [fold]: measure } as EventLogMeasure);
       }
     }
+    // A boolean column is answered as text below, so a filter names it as text.
+    const booleans = this.booleanColumns(log);
     const translated: EventLogQuery = {
       since: query.since,
       until: query.until,
       from: query.from,
       to: query.to,
-      where: { ...query.where, ...pin },
+      where: { ...this.booleanFilter(query.where, booleans), ...pin },
       groupBy: query.groupBy,
       select,
       orderBy: query.orderBy,
@@ -350,6 +353,36 @@ export class AdminAnalyticsService {
       ),
       estimated: false,
     };
+  }
+
+  protected booleanColumns(log: AnalyticsEventLog): string[] {
+    const json = z.toJSONSchema(log.schema) as Record<string, any>;
+    return Object.entries((json.properties ?? {}) as Record<string, any>)
+      .filter(([, it]) => (it?.type ?? it?.anyOf?.[0]?.type) === "boolean")
+      .map(([name]) => name);
+  }
+
+  protected booleanFilter(
+    where: AdminAnalyticsQuery["where"],
+    booleans: string[],
+  ): AdminAnalyticsQuery["where"] {
+    const typed = (value: string | number) =>
+      (value === "true"
+        ? true
+        : value === "false"
+          ? false
+          : value) as unknown as string;
+    return Object.fromEntries(
+      Object.entries(where ?? {}).map(([name, filter]) => {
+        if (!booleans.includes(name)) return [name, filter];
+        return [
+          name,
+          typeof filter === "object"
+            ? { inArray: filter.inArray.map(typed) }
+            : typed(filter),
+        ];
+      }),
+    );
   }
 
   /**

@@ -53,6 +53,10 @@ export interface AnalyticsPlannedView {
   dimensions: AnalyticsPlannedDimension[];
   top?: string;
   alert?: AnalyticsViewAlert;
+  /**
+   * The cheapest term that is present wherever a row is.
+   */
+  rows: AnalyticsPlannedTerm;
 }
 
 /**
@@ -169,6 +173,7 @@ export class AnalyticsViewPlan {
         label: AnalyticsViewPlan.humanise(key),
       })),
       top: vocabulary.dimensions[0],
+      rows: AnalyticsViewPlan.rows(vocabulary),
     };
   }
 
@@ -224,7 +229,15 @@ export class AnalyticsViewPlan {
       dimensions,
       top: view.top ?? dimensions[0]?.key,
       alert,
+      rows: AnalyticsViewPlan.rows(vocabulary),
     };
+  }
+
+  protected static rows(
+    vocabulary: AnalyticsViewVocabulary,
+  ): AnalyticsPlannedTerm {
+    const [measure, folds] = Object.entries(vocabulary.folds)[0];
+    return { measure, fold: folds[0], where: {} };
   }
 
   protected static metric(

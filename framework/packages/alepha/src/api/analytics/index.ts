@@ -13,6 +13,7 @@ import { OrmAnalyticsProvider } from "./providers/OrmAnalyticsProvider.ts";
 import { OrmEventLogProvider } from "./providers/OrmEventLogProvider.ts";
 import { AdminAnalyticsService } from "./services/AdminAnalyticsService.ts";
 import { AnalyticsRetentionGuard } from "./services/AnalyticsRetentionGuard.ts";
+import { AnalyticsViewService } from "./services/AnalyticsViewService.ts";
 
 export * from "./controllers/AdminAnalyticsController.ts";
 export * from "./jobs/AnalyticsRollupJobs.ts";
@@ -23,6 +24,7 @@ export * from "./planner/AnalyticsRowFolder.ts";
 export * from "./planner/AnalyticsSlotMap.ts";
 export * from "./planner/AnalyticsTiers.ts";
 export * from "./planner/AnalyticsViewPlan.ts";
+export * from "./planner/AnalyticsViewWindow.ts";
 export * from "./planner/AnalyticsWindow.ts";
 export * from "./planner/EventLogPlan.ts";
 export * from "./primitives/$analytics.ts";
@@ -36,6 +38,8 @@ export * from "./providers/OrmEventLogProvider.ts";
 export * from "./providers/WaeAnalyticsProvider.ts";
 export * from "./schemas/adminAnalyticsQuerySchema.ts";
 export * from "./schemas/adminAnalyticsResultSchema.ts";
+export * from "./schemas/adminAnalyticsViewQuerySchema.ts";
+export * from "./schemas/adminAnalyticsViewResultSchema.ts";
 export * from "./schemas/adminDatasetSchema.ts";
 export * from "./schemas/adminDatasetViewSchema.ts";
 export * from "./schemas/adminFoldSchema.ts";
@@ -47,6 +51,7 @@ export * from "./schemas/eventLogSchema.ts";
 export * from "./services/AdminAnalyticsService.ts";
 export * from "./services/AnalyticsBuffer.ts";
 export * from "./services/AnalyticsEngineSql.ts";
+export * from "./services/AnalyticsViewService.ts";
 export * from "./services/AnalyticsRetentionGuard.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -168,5 +173,9 @@ export const AlephaApiAnalyticsRollup = $module({
  */
 export const AlephaApiAnalyticsAdmin = $module({
   name: "alepha.api.analytics.admin",
-  services: [AdminAnalyticsService, AdminAnalyticsController],
+  services: [
+    AdminAnalyticsService,
+    AnalyticsViewService,
+    AdminAnalyticsController,
+  ],
 });

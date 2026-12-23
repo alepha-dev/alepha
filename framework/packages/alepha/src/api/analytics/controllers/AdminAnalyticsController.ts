@@ -4,8 +4,11 @@ import { $action } from "alepha/server";
 
 import { adminAnalyticsQuerySchema } from "../schemas/adminAnalyticsQuerySchema.ts";
 import { adminAnalyticsResultSchema } from "../schemas/adminAnalyticsResultSchema.ts";
+import { adminAnalyticsViewQuerySchema } from "../schemas/adminAnalyticsViewQuerySchema.ts";
+import { adminAnalyticsViewResultSchema } from "../schemas/adminAnalyticsViewResultSchema.ts";
 import { adminDatasetSchema } from "../schemas/adminDatasetSchema.ts";
 import { AdminAnalyticsService } from "../services/AdminAnalyticsService.ts";
+import { AnalyticsViewService } from "../services/AnalyticsViewService.ts";
 
 /**
  * Admin-facing read surface over declared analytics datasets.
@@ -17,6 +20,7 @@ export class AdminAnalyticsController {
   protected readonly url = "/admin/analytics";
   protected readonly group = "admin:analytics";
   protected readonly service = $inject(AdminAnalyticsService);
+  protected readonly views = $inject(AnalyticsViewService);
 
   public readonly listDatasets = $action({
     method: "GET",
@@ -42,5 +46,20 @@ export class AdminAnalyticsController {
       response: adminAnalyticsResultSchema,
     },
     handler: ({ params, body }) => this.service.queryDataset(params.name, body),
+  });
+
+  public readonly readView = $action({
+    method: "POST",
+    path: `${this.url}/datasets/:name/view`,
+    group: this.group,
+    use: [$secure({ permissions: ["admin:analytics:read"] })],
+    description:
+      "Read the figures, the series, the named lists and the alert of one dataset's view",
+    schema: {
+      params: z.object({ name: z.text() }),
+      body: adminAnalyticsViewQuerySchema,
+      response: adminAnalyticsViewResultSchema,
+    },
+    handler: ({ params, body }) => this.views.read(params.name, body),
   });
 }
