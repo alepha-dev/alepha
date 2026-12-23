@@ -27,6 +27,7 @@ import { autoGroupSchema } from "./autoFormGroups.ts";
 import type { ControlProps } from "./Control.tsx";
 import { fieldPathLabel } from "./fieldPathLabel.ts";
 import { FormFieldAutoSaveProvider } from "./FormFieldAutoSaveProvider.tsx";
+import { FormFieldDefaultsProvider } from "./FormFieldDefaultsProvider.tsx";
 import { FormFieldGeneratedProvider } from "./FormFieldGeneratedProvider.tsx";
 import { FormFieldLayoutProvider } from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMarkerProvider } from "./FormFieldRequiredMarkerProvider.tsx";
@@ -128,6 +129,24 @@ export interface AutoFormProps<T extends ZObject> {
    * @default true
    */
   requiredMarker?: boolean;
+
+  /**
+   * The values each field is compared with, nested as the form's own are.
+   *
+   * A field that differs, at any depth, says what its default is, in the
+   * words it would show it with, and offers to go back to it alone. Not the
+   * form's `initialValues`, which are what was last saved: this is for a form
+   * of settings, whose values depart from what the code ships with.
+   */
+  defaultValues?: Record<string, unknown>;
+
+  /**
+   * Say in the action bar how many fields were edited, beside a button that
+   * discards the edits. While there are any it takes the place of `actions`
+   * and of Reset, so what acts on the edits never sits beside what ignores
+   * them.
+   */
+  showChanges?: boolean;
 
   /**
    * Cancel button, hidden when omitted.
@@ -389,6 +408,7 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     noSubmit: props.noSubmit,
     onCancel: props.onCancel,
     skipReset: props.skipReset,
+    showChanges: props.showChanges,
     actions: props.actions,
   };
 
@@ -409,24 +429,28 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     <FormFieldLayoutProvider value={layout}>
       <FormFieldRequiredMarkerProvider value={props.requiredMarker ?? true}>
         <FormFieldAutoSaveProvider value={autoSaveEnabled}>
-          <FormFieldGeneratedProvider framed={!!props.card}>
-            {resolvedGroups.map((group, gi) => (
-              <AutoFormGroupBlock
-                key={gi}
-                group={group}
-                inputs={inputs}
-                disabled={props.disabled}
-                fields={props.fields}
-                i18nPrefix={props.i18nPrefix}
-                multiGroup={resolvedGroups.length > 1}
-                layout={layout}
-                gridClassName={props.gridClassName}
-                bottomBar={
-                  gi === resolvedGroups.length - 1 ? inCardBottomBar : undefined
-                }
-              />
-            ))}
-          </FormFieldGeneratedProvider>
+          <FormFieldDefaultsProvider value={props.defaultValues}>
+            <FormFieldGeneratedProvider framed={!!props.card}>
+              {resolvedGroups.map((group, gi) => (
+                <AutoFormGroupBlock
+                  key={gi}
+                  group={group}
+                  inputs={inputs}
+                  disabled={props.disabled}
+                  fields={props.fields}
+                  i18nPrefix={props.i18nPrefix}
+                  multiGroup={resolvedGroups.length > 1}
+                  layout={layout}
+                  gridClassName={props.gridClassName}
+                  bottomBar={
+                    gi === resolvedGroups.length - 1
+                      ? inCardBottomBar
+                      : undefined
+                  }
+                />
+              ))}
+            </FormFieldGeneratedProvider>
+          </FormFieldDefaultsProvider>
         </FormFieldAutoSaveProvider>
       </FormFieldRequiredMarkerProvider>
     </FormFieldLayoutProvider>
@@ -580,7 +604,9 @@ export interface AutoFormGroup {
 export type AutoFormSubmitProps = Omit<
   ButtonProps,
   "type" | "loading" | "children"
-> & { "data-testid"?: string };
+> & {
+  "data-testid"?: string;
+};
 
 export interface AutoFormAction {
   label: string;

@@ -20,6 +20,7 @@ import {
   type FormFieldLayout,
   useFormFieldLayout,
 } from "./FormFieldLayoutProvider.tsx";
+import { useFormFieldNote } from "./FormFieldNoteProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { useFormFieldRequiredMarker } from "./FormFieldRequiredMarkerProvider.tsx";
 
@@ -87,6 +88,7 @@ export const FormField = (props: FormFieldProps) => {
   // Hook first, `&&` after: `props.required && useFormFieldRequiredMarker()`
   // short-circuits, which would make this a conditional hook call.
   const requiredMarker = useFormFieldRequiredMarker();
+  const note = useFormFieldNote();
   const showRequiredMarker = props.required && requiredMarker;
   const invalidClasses = props.error
     ? "[&_input]:border-danger [&_input]:focus-visible:ring-danger/30 [&_textarea]:border-danger [&_textarea]:focus-visible:ring-danger/30 [&_[role=combobox]]:border-danger"
@@ -148,7 +150,7 @@ export const FormField = (props: FormFieldProps) => {
       >
         <div className="flex flex-col gap-0.5">
           {props.label && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
               <Label htmlFor={props.id} className="font-medium">
                 <span>
                   {props.label}
@@ -173,6 +175,7 @@ export const FormField = (props: FormFieldProps) => {
               {props.error}
             </p>
           )}
+          {note}
         </div>
         <div
           className={cn(
@@ -219,6 +222,7 @@ export const FormField = (props: FormFieldProps) => {
           {props.error}
         </p>
       )}
+      {note}
     </div>
   );
 };

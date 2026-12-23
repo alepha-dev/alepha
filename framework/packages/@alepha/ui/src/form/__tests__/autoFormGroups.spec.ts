@@ -23,7 +23,7 @@ describe("autoGroupSchema", () => {
 
   it("puts a field in the group it names, in the order they are first named", () => {
     expect(autoGroupSchema(schema, {})).toEqual([
-      { title: "General", icon: "cog", fields: ["name"] },
+      { title: "General", fields: ["name"] },
       { title: "Sign-in", fields: ["captcha", "methods"] },
       { title: "Registration", fields: ["open", "limits"] },
       { fields: ["policy"] },
@@ -59,7 +59,7 @@ describe("autoGroupSchema", () => {
       tags: z.array(z.string()),
     });
     expect(autoGroupSchema(plain, {})).toEqual([
-      { title: "General", icon: "cog", fields: ["name", "tags"] },
+      { title: "General", fields: ["name", "tags"] },
       { fields: ["policy"] },
       { fields: ["rows"] },
     ]);

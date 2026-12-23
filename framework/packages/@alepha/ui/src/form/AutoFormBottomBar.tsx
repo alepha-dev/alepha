@@ -11,6 +11,7 @@ import { Button } from "../core/Button.tsx";
 import type { AutoFormAction, AutoFormSubmitProps } from "./AutoForm.tsx";
 import { AutoFormErrorPopover } from "./AutoFormErrorPopover.tsx";
 import { iconFor } from "./iconHint.tsx";
+import { useFormChanges } from "./useFormChanges.ts";
 
 export interface AutoFormBottomBarProps {
   form: FormModel<ZObject>;
@@ -27,6 +28,10 @@ export interface AutoFormBottomBarProps {
   noSubmit?: boolean;
   onCancel?: () => void;
   skipReset?: boolean;
+  /**
+   * @see AutoFormProps.showChanges
+   */
+  showChanges?: boolean;
   actions?: AutoFormAction[];
   /**
    * Drop the standalone chrome (border / rounded / background / padding) so
@@ -45,13 +50,15 @@ export interface AutoFormBottomBarProps {
 
 export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
   const { tr } = useI18n();
+  const changes = useFormChanges(props.form, !!props.showChanges);
+  const dirty = props.showChanges ? changes > 0 : props.dirty;
   const quiet = props.row ? "outlined" : "minimal";
   return (
     <div
       className={
         props.bare
-          ? "flex w-full items-center gap-2"
-          : "bg-card flex items-center gap-2 rounded-md border p-2"
+          ? "flex w-full flex-wrap items-center gap-2"
+          : "bg-card flex flex-wrap items-center gap-2 rounded-md border p-2"
       }
     >
       {props.onCancel && (
@@ -65,12 +72,33 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
           {tr("autoForm.cancel", { default: "Cancel" })}
         </Button>
       )}
-      {!props.skipReset && (
+      {changes > 0 && (
+        <>
+          <span className="text-muted-foreground text-sm" role="status">
+            {tr("autoForm.changes", {
+              count: changes,
+              default: {
+                one: "{count} unsaved change",
+                other: "{count} unsaved changes",
+              },
+            })}
+          </span>
+          <Button
+            type="button"
+            variant={quiet}
+            onClick={() => props.form.reset()}
+            disabled={props.disabled || props.loading}
+          >
+            {tr("autoForm.discard", { default: "Discard" })}
+          </Button>
+        </>
+      )}
+      {!props.skipReset && !props.showChanges && (
         <Button
           type="button"
           variant={quiet}
           onClick={() => props.form.reset()}
-          disabled={props.disabled || !props.dirty}
+          disabled={props.disabled || !dirty}
         >
           {/* No icon, deliberately. The submit button next to it carries none
               (a glyph would have to be either a dated floppy disk or a tick
@@ -81,7 +109,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
           {tr("autoForm.reset", { default: "Reset" })}
         </Button>
       )}
-      {props.actions?.map((action, i) => {
+      {(changes > 0 ? undefined : props.actions)?.map((action, i) => {
         const Icon = action.icon ? iconFor(action.icon) : undefined;
         return (
           <Button
@@ -108,7 +136,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
             disabled={
               props.disabled ||
               props.submitProps?.disabled ||
-              (props.disabledIfPristine && !props.dirty)
+              (props.disabledIfPristine && !dirty)
             }
           >
             {props.submitLabel ?? tr("autoForm.save", { default: "Save" })}

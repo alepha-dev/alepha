@@ -41,6 +41,10 @@ export interface SchemaControl {
   select?: boolean;
   combobox?: boolean;
   segmented?: boolean;
+  /**
+   * An array of choices as a row of toggles, every option visible.
+   */
+  chips?: boolean;
   slider?: boolean;
   object?: boolean;
   array?: boolean;

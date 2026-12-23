@@ -168,6 +168,11 @@ export const uiEn: Record<string, DictionaryEntry> = {
 
   // Schema-generated forms.
   "autoForm.cancel": "Cancel",
+  "autoForm.changes": {
+    one: "{count} unsaved change",
+    other: "{count} unsaved changes",
+  },
+  "autoForm.discard": "Discard",
   "autoForm.error": "Error",
   "autoForm.errors": "Form errors",
   "autoForm.formLabel": "Form",
@@ -203,6 +208,14 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "controlNumber.atLeast": "At least $1",
   "controlNumber.atMost": "At most $1",
   "controlNumber.unit": "$1, unit",
+  "fieldDefault.count": { one: "{count} value", other: "{count} values" },
+  "fieldDefault.differs": "Not the default",
+  "fieldDefault.empty": "Not set by default",
+  "fieldDefault.off": "Off",
+  "fieldDefault.on": "On",
+  "fieldDefault.use": "Use default",
+  "fieldDefault.useNamed": "Use default for $1",
+  "fieldDefault.value": "Default $1",
   "controlUnit.ms": "ms",
   "controlUnit.ms.many": "ms",
   "controlUnit.second": "second",

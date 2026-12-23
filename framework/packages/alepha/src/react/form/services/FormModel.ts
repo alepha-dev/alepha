@@ -705,6 +705,28 @@ export class FormModel<T extends ZObject> {
   }
 
   /**
+   * The fields that hold an unsaved edit, as dotted paths (`billing.city`):
+   * the ones {@link hasUnsavedValues} is about. A list counts once, and so
+   * does an object that was added or removed whole.
+   */
+  public changedFields(): string[] {
+    if (!this.hasUnsavedValues()) {
+      return [];
+    }
+    const baseline = this.saved?.store ?? this.initialValues;
+    const keys = new Set([
+      ...Object.keys(baseline),
+      ...Object.keys(this.values),
+    ]);
+    const changed = [...keys].filter(
+      (key) => !this.sameData(this.values[key], baseline[key]),
+    );
+    return changed.filter(
+      (key) => !changed.some((parent) => key.startsWith(`${parent}.`)),
+    );
+  }
+
+  /**
    * Structural equality that ignores property order and treats an
    * `undefined` property as absent: two stores written in a different order
    * hold the same data.

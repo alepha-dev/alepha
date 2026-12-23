@@ -39,10 +39,21 @@ import {
 } from "./ControlSelect.tsx";
 import { ControlUpload, type ControlUploadProps } from "./ControlUpload.tsx";
 import { emailDomainCompletion } from "./emailDomainCompletion.ts";
+import {
+  declaredDefault,
+  type FormatDefaultOptions,
+  fieldDefault,
+  formatDefault,
+  holdsDefault,
+  isEmptyDefault,
+} from "./fieldDefault.ts";
 import { FormField, formFieldAriaProps } from "./FormField.tsx";
 import { useFormFieldAutoSave } from "./FormFieldAutoSaveProvider.tsx";
+import { FormFieldDefaultMark } from "./FormFieldDefaultMark.tsx";
+import { useFormFieldDefaults } from "./FormFieldDefaultsProvider.tsx";
 import { useFormFieldGenerated } from "./FormFieldGeneratedProvider.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
+import { FormFieldNoteProvider } from "./FormFieldNoteProvider.tsx";
 import { type IconComponent, iconFor } from "./iconHint.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
@@ -177,6 +188,11 @@ export interface ControlProps {
    * checkboxes, every option visible. See `ControlSelectProps.checkboxes`.
    */
   checkboxes?: boolean;
+  /**
+   * Render a multi-choice field (an array of options) as a row of toggles,
+   * every option visible. See `ControlSelectProps.chips`.
+   */
+  chips?: boolean;
   /**
    * Force a slider (numeric only).
    */
@@ -431,7 +447,8 @@ export interface ControlProps {
 export const Control = (props: ControlProps) => {
   const form = useFormState(props.input, ["error", "dirty"]);
   const errorText = useFieldErrorText();
-  const { tr } = useI18n();
+  const { tr, l } = useI18n();
+  const defaults = useFormFieldDefaults();
   const autoSaveEnabled = useFormFieldAutoSave();
   const rowLayout = useFormFieldLayout() === "row";
   // A page of generated fields each with the glyph of its type (`T`, `#`, a
@@ -471,11 +488,46 @@ export const Control = (props: ControlProps) => {
     ...(resolved as Partial<ControlProps>),
   } as ControlProps & Partial<SchemaControl>;
 
+  // ── Default marker ───────────────────────────────────────────────
+  const fallback = fieldDefault(defaults, props.input);
+  // The fields of an object say what differs. The object itself only does
+  // when it is there and its default is not, or the other way round.
+  const isObject = !!merged.object || meta.isObject;
+  const atDefault =
+    !fallback ||
+    (isObject
+      ? meta.required || (value != null) === (fallback.value != null)
+      : holdsDefault(value, fallback.value, meta.isArray && !!meta.enum));
+  const note = atDefault ? undefined : (
+    <FormFieldDefaultMark
+      label={merged.label ?? meta.label}
+      empty={isEmptyDefault(fallback.value)}
+      text={formatDefault({
+        meta,
+        value: fallback.value,
+        drawn: merged as FormatDefaultOptions["drawn"],
+        tr,
+        l,
+      })}
+      disabled={merged.disabled}
+      onReset={() => setValue(structuredClone(fallback.value))}
+    />
+  );
+  const draw = (body: ReactNode) => {
+    const drawn = wrapWithSlots(merged, body);
+    // Always set where defaults are: a field inside another must not repeat
+    // the note of the one around it.
+    return defaults ? (
+      <FormFieldNoteProvider note={note}>{drawn}</FormFieldNoteProvider>
+    ) : (
+      drawn
+    );
+  };
+
   // ── Custom escape hatch ──────────────────────────────────────────
   if (merged.custom) {
     const Custom = merged.custom;
-    return wrapWithSlots(
-      merged,
+    return draw(
       <FormField
         onBlur={() => props.input.form?.blur(props.input.path)}
         id={meta.id}
@@ -491,8 +543,7 @@ export const Control = (props: ControlProps) => {
 
   // ── Recursive: object / array of objects ─────────────────────────
   if (merged.object || meta.isObject) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlObject
         input={props.input}
         label={merged.label ?? props.label}
@@ -507,8 +558,7 @@ export const Control = (props: ControlProps) => {
     );
   }
   if (merged.array || meta.isArrayOfObjects) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlArray
         input={props.input}
         i18nPrefix={merged.i18nPrefix}
@@ -534,8 +584,7 @@ export const Control = (props: ControlProps) => {
       typeof merged.upload === "object"
         ? (merged.upload as Partial<ControlUploadProps>)
         : {};
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlUpload
         input={props.input}
         label={merged.label ?? props.label}
@@ -568,8 +617,7 @@ export const Control = (props: ControlProps) => {
       items == null &&
       (meta.type === "number" || meta.type === "integer"))
   ) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlNumber
         input={props.input}
         label={merged.label ?? props.label}
@@ -601,8 +649,7 @@ export const Control = (props: ControlProps) => {
   // is what would make a later `date-time-range` a rewrite rather than one
   // more literal plus a `withTime` prop.
   if (merged.dateRange || meta.format === "date-range") {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlDateRange
         input={props.input}
         label={merged.label ?? props.label}
@@ -633,10 +680,10 @@ export const Control = (props: ControlProps) => {
     !merged.segmented &&
     !merged.combobox &&
     !merged.checkboxes &&
+    !merged.chips &&
     items == null
   ) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <FormField
         onBlur={() => props.input.form?.blur(props.input.path)}
         id={meta.id}
@@ -675,20 +722,20 @@ export const Control = (props: ControlProps) => {
   // it would submit that default again, so "None" would be a lie.
   const isBoolean = meta.type === "boolean";
   const booleanClearable =
-    isBoolean && !meta.required && !declaresDefault(props.input);
+    isBoolean && !meta.required && declaredDefault(props.input) === undefined;
 
   if (
     merged.select ||
     merged.combobox ||
     merged.segmented ||
     merged.checkboxes ||
+    merged.chips ||
     isBoolean ||
     meta.isEnum ||
     (meta.isArray && !meta.isArrayOfObjects) ||
     items != null
   ) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlSelect
         input={props.input}
         label={merged.label ?? props.label}
@@ -696,6 +743,7 @@ export const Control = (props: ControlProps) => {
         segmented={merged.segmented}
         segmentedVariant={merged.segmentedVariant}
         checkboxes={merged.checkboxes}
+        chips={merged.chips}
         combobox={merged.combobox}
         searchable={merged.searchable}
         items={items as never}
@@ -749,8 +797,7 @@ export const Control = (props: ControlProps) => {
     meta.format === "date-time" ||
     meta.format === "time"
   ) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlDate
         input={props.input}
         label={merged.label ?? props.label}
@@ -774,8 +821,7 @@ export const Control = (props: ControlProps) => {
 
   // ── File (raw) ───────────────────────────────────────────────────
   if (merged.file) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <FormField
         onBlur={() => props.input.form?.blur(props.input.path)}
         id={meta.id}
@@ -804,8 +850,7 @@ export const Control = (props: ControlProps) => {
     meta.iconHint === "password" ||
     meta.format === "password";
   if (isPassword) {
-    return wrapWithSlots(
-      merged,
+    return draw(
       <ControlPassword
         onBlur={() => props.input.form?.blur(props.input.path)}
         id={meta.id}
@@ -834,8 +879,7 @@ export const Control = (props: ControlProps) => {
   if (merged.area || (maxLength > 256 && !merged.text)) {
     const rows =
       merged.rows ?? (maxLength > 1024 ? 6 : maxLength > 512 ? 4 : 2);
-    return wrapWithSlots(
-      merged,
+    return draw(
       <FormField
         wide
         onBlur={() => props.input.form?.blur(props.input.path)}
@@ -942,8 +986,7 @@ export const Control = (props: ControlProps) => {
       : "";
   const acceptCompletion = () => setValue(text + completion);
 
-  return wrapWithSlots(
-    merged,
+  return draw(
     <FormField
       onBlur={() => props.input.form?.blur(props.input.path)}
       id={meta.id}
@@ -1117,33 +1160,6 @@ export const Control = (props: ControlProps) => {
       </div>
     </FormField>,
   );
-};
-
-/**
- * Whether the field's schema, as its form declares it, carries a `.default()`.
- *
- * Not readable off `input.schema`: the form peels the optional / nullable /
- * default wrappers before it hands the field out. So the declared field is
- * found again by walking the form's own schema along the input's path
- * (`/a/b`, `/rows/0/c`).
- */
-const declaresDefault = (input: BaseInputField): boolean => {
-  const root = (input.form as { options?: { schema?: unknown } } | undefined)
-    ?.options?.schema;
-  if (!root) return false;
-  let current: unknown = root;
-  for (const segment of input.path.split("/").filter(Boolean)) {
-    const base = z.schema.unwrap(current);
-    if (z.schema.isObject(base)) {
-      current = z.schema.shape(base)[segment];
-    } else if (z.schema.isArray(base)) {
-      current = z.schema.element(base);
-    } else {
-      return false;
-    }
-    if (!current) return false;
-  }
-  return z.schema.defaultValue(current) !== undefined;
 };
 
 /**

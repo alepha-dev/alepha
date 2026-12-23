@@ -92,16 +92,18 @@ describe("AdminParametersEditorPane on an array of a closed set", () => {
       </AlephaContext.Provider>,
     );
 
-    const trigger = await waitFor(() => screen.getByRole("combobox"));
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-    await waitFor(() => {
-      expect(
-        screen.getAllByRole("option").map((option) => option.textContent),
-      ).toEqual(["code", "password", "passkey"]);
-    });
+    // A short closed set is drawn whole, as toggles (#Q6245).
+    const code = await waitFor(() =>
+      screen.getByRole("button", { name: "Code" }),
+    );
+    const passkey = screen.getByRole("button", { name: "Passkey" });
+    const password = screen.getByRole("button", { name: "Password" });
+    expect(
+      [code, password, passkey].map((it) => it.getAttribute("aria-pressed")),
+    ).toEqual(["false", "true", "false"]);
 
-    fireEvent.click(screen.getByRole("option", { name: "code" }));
-    fireEvent.click(screen.getByRole("option", { name: "passkey" }));
+    fireEvent.click(code);
+    fireEvent.click(passkey);
 
     const save = screen.getByRole("button", { name: /Save new version/ });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
@@ -120,7 +122,7 @@ describe("AdminParametersEditorPane on an array of a closed set", () => {
     });
     await waitFor(() => expect(links.saved).toHaveLength(1));
     expect(links.saved[0]).toEqual({
-      signIn: ["password", "code", "passkey"],
+      signIn: ["code", "password", "passkey"],
     });
   });
 });

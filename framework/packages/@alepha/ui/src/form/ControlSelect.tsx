@@ -11,6 +11,7 @@ import {
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { Check } from "lucide-react";
 import type { HTMLAttributes } from "react";
 import {
   type ReactElement,
@@ -22,8 +23,9 @@ import {
 
 import { Checkbox } from "../core/Checkbox.tsx";
 import { Segmented } from "../core/Segmented.tsx";
+import { cn } from "../core/utils.ts";
 import { ControlSelectCombobox } from "./ControlSelectCombobox.tsx";
-import { optValue } from "./controlSelectOptions.ts";
+import { optValue, titlecase } from "./controlSelectOptions.ts";
 import type { ControlTriggerSize } from "./fieldTrigger.tsx";
 import { FormField } from "./FormField.tsx";
 import type { IconComponent } from "./iconHint.tsx";
@@ -59,6 +61,12 @@ export interface ControlSelectProps {
    * is named by its option's label and carries `data-value`.
    */
   checkboxes?: boolean;
+  /**
+   * Render a multi-choice field (an array schema) as a row of toggles, every
+   * option visible: `checkboxes` for short values that read as one line, such
+   * as the methods a sign-in accepts. Each toggle carries `data-value`.
+   */
+  chips?: boolean;
   /**
    * Force the search input on. Kept as the historical name for
    * `searchable: true`: every select is a combobox now, the flag only
@@ -415,8 +423,20 @@ export const ControlSelect = (props: ControlSelectProps) => {
     );
   }
 
-  if (props.checkboxes && isArray) {
+  if ((props.checkboxes || props.chips) && isArray) {
     const ticked = Array.isArray(value) ? (value as unknown[]).map(String) : [];
+    const toggle = (optionValue: string, on: boolean) => {
+      const next = on
+        ? [...ticked, optionValue]
+        : ticked.filter((it) => it !== optionValue);
+      // In the options' order, whatever order they were ticked.
+      setValue(
+        data
+          .map(optValue)
+          .filter((it) => next.includes(it))
+          .map(coerce),
+      );
+    };
     return (
       <FormField
         onBlur={() => props.input.form?.blur(props.input.path)}
@@ -431,10 +451,37 @@ export const ControlSelect = (props: ControlSelectProps) => {
           aria-label={meta.label || undefined}
           {...props.triggerProps}
           id={meta.id}
-          className="flex flex-wrap gap-x-4 gap-y-2 py-1"
+          className={cn(
+            "flex flex-wrap",
+            props.chips ? "gap-1.5" : "gap-x-4 gap-y-2 py-1",
+          )}
         >
           {data.map((o) => {
             const optionValue = optValue(o);
+            const disabled =
+              props.disabled || (typeof o !== "string" && o.disabled);
+            const on = ticked.includes(optionValue);
+            if (props.chips) {
+              return (
+                <button
+                  key={optionValue}
+                  type="button"
+                  aria-pressed={on}
+                  data-value={optionValue}
+                  disabled={disabled}
+                  onClick={() => toggle(optionValue, !on)}
+                  className={cn(
+                    "focus-visible:border-ring focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 disabled:opacity-50",
+                    on
+                      ? "border-primary/40 bg-primary/10 text-primary-text"
+                      : "text-muted-foreground enabled:hover:bg-hover-weak enabled:hover:text-foreground",
+                  )}
+                >
+                  {on && <Check aria-hidden className="size-3.5" />}
+                  {segmentedLabel(o)}
+                </button>
+              );
+            }
             const optionId = `${meta.id}-${optionValue}`;
             return (
               <label
@@ -446,20 +493,11 @@ export const ControlSelect = (props: ControlSelectProps) => {
                   // An explicit id: Base UI would mint one with `useId`.
                   id={optionId}
                   data-value={optionValue}
-                  disabled={
-                    props.disabled || (typeof o !== "string" && o.disabled)
+                  disabled={disabled}
+                  checked={on}
+                  onCheckedChange={(checked) =>
+                    toggle(optionValue, checked === true)
                   }
-                  checked={ticked.includes(optionValue)}
-                  onCheckedChange={(checked) => {
-                    const next = checked
-                      ? [...ticked, optionValue]
-                      : ticked.filter((it) => it !== optionValue);
-                    // In the options' order, whatever order they were ticked.
-                    const ordered = data
-                      .map(optValue)
-                      .filter((it) => next.includes(it));
-                    setValue(ordered.map(coerce));
-                  }}
                 />
                 {segmentedLabel(o)}
               </label>
@@ -608,13 +646,6 @@ export type ControlSelectSize = ControlTriggerSize;
 // value put a search box on lists a reader takes in at a glance.
 const SEARCH_THRESHOLD = 50;
 
-/**
- * Friendly label for plain string options: "optional" → "Optional",
- * "in_progress" → "In Progress". Custom `{ value, label }` items pass through
- * untouched.
- */
-const titlecase = (s: string) =>
-  s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 /**
  * What one segment shows.
  *

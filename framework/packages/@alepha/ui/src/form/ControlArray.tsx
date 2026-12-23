@@ -38,6 +38,7 @@ import {
   FormFieldLayoutProvider,
   useFormFieldLayout,
 } from "./FormFieldLayoutProvider.tsx";
+import { useFormFieldNote } from "./FormFieldNoteProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
@@ -379,6 +380,7 @@ export const ControlArray = (props: ControlArrayProps) => {
   const { items, setItems, nextKey } = useArrayItems(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
   const rowLayout = useFormFieldLayout() === "row";
+  const note = useFormFieldNote();
   const { framed } = useFormFieldGenerated();
   // A list mounted by its parent opening on an error starts on its own.
   const [chosenTab, setActiveTab] = useState(
@@ -758,6 +760,7 @@ export const ControlArray = (props: ControlArrayProps) => {
         {meta.error && (
           <p className="text-danger-text text-xs leading-tight">{meta.error}</p>
         )}
+        {note}
       </div>
       {items.length > 0 && (
         <Button
@@ -858,9 +861,7 @@ export const ControlArray = (props: ControlArrayProps) => {
 
   return (
     <fieldset
-      className={`rounded-md border p-3 ${
-        meta.error ? "border-danger" : "border-border"
-      }`}
+      className={`rounded-md border p-3 ${meta.error ? "border-danger" : "border-border"}`}
     >
       {headerControls}
       {expanded && items.length > 0 && <div className="mt-3">{list}</div>}

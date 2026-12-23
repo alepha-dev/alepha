@@ -182,6 +182,11 @@ export const uiFr: Record<string, DictionaryEntry> = {
 
   // Schema-generated forms.
   "autoForm.cancel": "Annuler",
+  "autoForm.changes": {
+    one: "{count} modification non enregistrée",
+    other: "{count} modifications non enregistrées",
+  },
+  "autoForm.discard": "Abandonner",
   "autoForm.error": "Erreur",
   "autoForm.errors": "Erreurs du formulaire",
   "autoForm.formLabel": "Formulaire",
@@ -217,6 +222,14 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "controlNumber.atLeast": "Au moins $1",
   "controlNumber.atMost": "Au plus $1",
   "controlNumber.unit": "$1, unité",
+  "fieldDefault.count": { one: "{count} valeur", other: "{count} valeurs" },
+  "fieldDefault.differs": "Différent de la valeur par défaut",
+  "fieldDefault.empty": "Vide par défaut",
+  "fieldDefault.off": "Désactivé",
+  "fieldDefault.on": "Activé",
+  "fieldDefault.use": "Rétablir",
+  "fieldDefault.useNamed": "Rétablir la valeur par défaut de $1",
+  "fieldDefault.value": "Par défaut : $1",
   "controlUnit.ms": "ms",
   "controlUnit.ms.many": "ms",
   "controlUnit.second": "seconde",

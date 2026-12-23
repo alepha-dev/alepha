@@ -41,6 +41,13 @@ const SELECT_ALL_VALUE = "__alepha_select_all__";
 
 export const optValue = (o: SelectOption) =>
   typeof o === "string" ? o : o.value;
+/**
+ * Friendly label for plain string options: "optional" → "Optional",
+ * "in_progress" → "In Progress". Custom `{ value, label }` items pass through
+ * untouched.
+ */
+export const titlecase = (s: string) =>
+  s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const optLabel = (o: SelectOption) => (typeof o === "string" ? o : o.label);
 const optDesc = (o: SelectOption) =>
   typeof o === "string" ? undefined : o.description;

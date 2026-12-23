@@ -11,6 +11,7 @@ import { Badge } from "../core/Badge.tsx";
 import { AutoForm } from "../form/AutoForm.tsx";
 import type { ControlProps } from "../form/Control.tsx";
 import { parameterLabel } from "./adminParametersTree.ts";
+import { parameterFields } from "./parameterFields.ts";
 import { ParameterSaveDialog } from "./ParameterSaveDialog.tsx";
 
 export interface AdminParametersEditorFormProps {
@@ -30,6 +31,10 @@ export interface AdminParametersEditorFormProps {
   name: string;
   schema: ZObject;
   initial: Record<string, unknown>;
+  /**
+   * The value the code declares, which each field is compared with.
+   */
+  defaultValue?: Record<string, unknown>;
   schemaHash?: string;
   currentVersion?: number;
   initialTags?: string[];
@@ -51,18 +56,28 @@ export const AdminParametersEditorForm = (
   const { tr, lang } = useI18n();
   // Saving is a two-step flow: the AutoForm submit captures the edited content
   // and opens the save dialog, which collects tags before the version is
-  // actually persisted via onSubmit.
+  // actually persisted via onSubmit. Until then nothing is saved, so the
+  // submit is held back and the form keeps saying what was edited.
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const form = useForm(
     {
       schema: props.schema,
       initialValues: props.initial as Record<string, any>,
-      handler: async (values) => {
+      beforeSubmit: (values) => {
         setPending(values);
+        return false;
       },
+      handler: () => {},
     },
     [props.name, props.schemaHash],
   );
+  const fields = useMemo(() => {
+    const generated = parameterFields(props.schema);
+    for (const [name, override] of Object.entries(props.fields ?? {})) {
+      generated[name] = { ...generated[name], ...override };
+    }
+    return generated;
+  }, [props.schema, props.fields]);
   const title = useMemo(
     () => parameterLabel(tr, props.labelPath ?? props.name),
     [props.labelPath, props.name, tr, lang],
@@ -95,12 +110,13 @@ export const AdminParametersEditorForm = (
     <div className="flex min-h-0 flex-col">
       <AutoForm
         form={form}
-        fields={props.fields}
+        fields={fields}
+        layout="row"
+        requiredMarker={false}
+        defaultValues={props.defaultValue}
+        showChanges
         fill
         card="rounded-none ring-0 border-0"
-        // Two columns, not three: every field now carries help text under it,
-        // and a third of a row turns that help into an unreadable ribbon.
-        gridClassName="grid-cols-1 lg:grid-cols-2"
         icon="cog"
         title={title}
         description={description ?? breadcrumb ?? undefined}
@@ -112,7 +128,6 @@ export const AdminParametersEditorForm = (
         }
         autoGroup
         disabledIfPristine
-        skipReset
         submitLabel={tr("admin.parameters.save", {
           default: "Save new version",
         })}
@@ -141,7 +156,13 @@ export const AdminParametersEditorForm = (
         }}
         initialTags={props.initialTags}
         onConfirm={async (meta) => {
-          if (pending) await props.onSubmit(pending, meta);
+          if (pending) {
+            await props.onSubmit(pending, meta);
+            // Saved, whenever it takes effect: a version scheduled for later
+            // leaves the current one, and so `initial`, as it was.
+            form.setInitialValues(pending);
+            form.reset();
+          }
           setPending(null);
         }}
       />

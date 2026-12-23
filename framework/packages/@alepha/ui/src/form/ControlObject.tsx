@@ -24,6 +24,7 @@ import {
   useFormFieldGenerated,
 } from "./FormFieldGeneratedProvider.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
+import { useFormFieldNote } from "./FormFieldNoteProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { spanClass, widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
@@ -90,6 +91,7 @@ export const ControlObject = (props: ControlObjectProps) => {
   const [value, setValue] = useFieldValue(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
   const rowLayout = useFormFieldLayout() === "row";
+  const note = useFormFieldNote();
   const { generated, framed } = useFormFieldGenerated();
   const { tr } = useI18n();
   const alepha = useAlepha();
@@ -297,6 +299,7 @@ export const ControlObject = (props: ControlObjectProps) => {
         {meta.error && (
           <p className="text-danger-text text-xs leading-tight">{meta.error}</p>
         )}
+        {note}
       </div>
       {/* At the far end from Add, so a second click on it lands on the
             title (#Q6240). */}

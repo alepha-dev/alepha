@@ -29,7 +29,7 @@ export const autoGroupSchema = (
       opts.defaultTitle ??
       opts.tr?.("autoForm.general", { default: "General" }) ??
       "General",
-    icon: opts.defaultIcon ?? "cog",
+    icon: opts.defaultIcon,
     fields: [],
   };
   const groups: AutoFormGroup[] = [];
@@ -67,6 +67,10 @@ export const autoGroupSchema = (
   }
 
   if (general.fields.length === 0) return groups;
+  // "General" tells a group from the others: alone, it names nothing.
+  if (groups.length === 0 && !opts.defaultTitle) {
+    return [{ fields: general.fields }];
+  }
   return [general, ...groups];
 };
 

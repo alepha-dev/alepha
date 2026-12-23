@@ -119,13 +119,21 @@ export const AdminParametersEditorPane = (
             <Skeleton className="h-3 w-24" />
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2 xl:grid-cols-3">
-          {["f1", "f2", "f3", "f4"].map((k) => (
-            <div key={k} className="flex flex-col gap-2">
-              <Skeleton className="h-3 w-28" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          ))}
+        <div className="p-4">
+          <div className="divide-y rounded-lg border">
+            {["f1", "f2", "f3", "f4"].map((k) => (
+              <div
+                key={k}
+                className="flex items-center justify-between gap-6 px-4 py-3"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="h-3 w-48" />
+                </div>
+                <Skeleton className="h-9 w-40" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -156,6 +164,7 @@ export const AdminParametersEditorPane = (
         declaredDescription={data.description}
         schema={schema}
         initial={initial}
+        defaultValue={data.defaultValue as Record<string, unknown> | undefined}
         schemaHash={data.current?.schemaHash}
         currentVersion={data.current?.version}
         initialTags={data.current?.tags ?? undefined}
