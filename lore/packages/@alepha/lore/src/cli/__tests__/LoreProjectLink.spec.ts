@@ -595,6 +595,29 @@ describe("lore.json", () => {
       expect(client.resolveProject("other")).toBe("other");
     });
 
+    it("lore project create writes no file where package.json names the project (#Q6184)", async ({
+      expect,
+    }) => {
+      const { alepha, fs } = await create();
+      await fs.writeJsonFile(`${cwd}/package.json`, { name: "hello" });
+      let slug = "hello";
+      const command = alepha.inject(ProjectCommand);
+      Object.assign(command, {
+        projectApi: { createProject: async () => ({ id: 7, slug }) },
+      });
+      await alepha.start();
+      const cli = alepha.inject(CliProvider);
+      await cli.run(command.create, { argv: "hello" });
+      expect(await fs.exists(`${cwd}/lore.json`)).toBe(false);
+
+      // Lore gave it another slug.
+      slug = "hello-2";
+      await cli.run(command.create, { argv: "hello" });
+      expect(await fs.readJsonFile(`${cwd}/lore.json`)).toMatchObject({
+        project: expect.stringContaining("hello-2"),
+      });
+    });
+
     it("prefers the package.json at the root of the repository", async ({
       expect,
     }) => {

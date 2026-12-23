@@ -147,7 +147,7 @@ describe("init --infra", () => {
   describe("--infra lore (#Q3142)", () => {
     const url = "https://lore.example.com";
 
-    it("writes lore({ project, url }), @alepha/lore, the sigil and the link", async ({
+    it("writes lore(), @alepha/lore, the sigil, and lore.json for another instance", async ({
       expect,
     }) => {
       const { cli, command, fs, shell } = await setup();
@@ -159,10 +159,7 @@ describe("init --infra", () => {
       const config = fs.getFileContent("/project/alepha.config.ts")!;
       expect(config).toContain('import { lore } from "@alepha/lore/cli";');
       expect(config).toContain('import { infra } from "alepha/cli/infra";');
-      // The project and the instance, nothing else: no host to deploy to,
-      // which Lore resolves from the copy (#E147).
-      const block = config.match(/lore\(\{[^}]*\}\)/)?.[0];
-      expect(block).toBe(`lore({ project: "project", url: "${url}" })`);
+      expect(config).toContain("production: lore(),");
 
       const pkg = JSON.parse(fs.getFileContent("/project/package.json")!);
       expect(pkg.dependencies["@alepha/lore"]).toMatch(/^\^/);
@@ -182,11 +179,11 @@ describe("init --infra", () => {
       // The project's address goes into the link first, so the project's
       // `lore` CLI knows where to look the project up (#Q4777, #Q5835).
       expect(JSON.parse(fs.getFileContent("/project/lore.json")!)).toEqual({
-        project: `${url}/project`,
+        project: `${url}/demo`,
       });
       expect(
         shell.calls.some((call) =>
-          call.command.endsWith("lore project link project"),
+          call.command.endsWith("lore project link demo"),
         ),
       ).toBe(true);
     });
@@ -200,20 +197,52 @@ describe("init --infra", () => {
         argv: "--infra lore --lore-project acme",
       });
 
-      expect(fs.getFileContent("/project/alepha.config.ts")).toContain(
-        `production: lore({ project: "acme", url: "${url}" }),`,
-      );
+      expect(JSON.parse(fs.getFileContent("/project/lore.json")!)).toEqual({
+        project: `${url}/acme`,
+      });
     });
 
-    it("deploys through Lore's public instance when nothing names one", async ({
+    it("writes no lore.json when package.json says it all (#Q6184)", async ({
+      expect,
+    }) => {
+      const { cli, command, fs, shell } = await setup();
+      await cli.run(command.init, { root: "/project", argv: "--infra lore" });
+
+      expect(fs.getFileContent("/project/lore.json")).toBeUndefined();
+      expect(fs.getFileContent("/project/alepha.config.ts")).toContain(
+        "production: lore(),",
+      );
+      const pkg = JSON.parse(fs.getFileContent("/project/package.json")!);
+      expect(pkg.name).toBe("demo");
+      expect(pkg.scripts.verify).toBe("alepha verify");
+      // Linking would write the file.
+      expect(
+        shell.calls.some((call) => call.command.includes("project link")),
+      ).toBe(false);
+    });
+
+    it("names the project in lore.json when it is not the package's", async ({
       expect,
     }) => {
       const { cli, command, fs } = await setup();
-      await cli.run(command.init, { root: "/project", argv: "--infra lore" });
-
-      expect(fs.getFileContent("/project/alepha.config.ts")).toContain(
-        'url: "https://lore.alepha.app" }',
+      await fs.writeFile(
+        "/project/package.json",
+        JSON.stringify({ name: "@acme/app" }),
       );
+      await cli.run(command.init, {
+        root: "/project",
+        argv: "--infra lore --lore-project acme-app",
+      });
+      expect(fs.getFileContent("/project/lore.json")).toBeUndefined();
+
+      const other = await setup();
+      await other.cli.run(other.command.init, {
+        root: "/project",
+        argv: "--infra lore --lore-project acme",
+      });
+      expect(
+        JSON.parse(other.fs.getFileContent("/project/lore.json")!),
+      ).toEqual({ project: "https://lore.alepha.app/acme" });
     });
 
     it("keeps Cloudflare's config, dependencies and entry free of Lore", async ({
@@ -246,7 +275,7 @@ describe("init --infra", () => {
           argv: `--infra lore --lore-url ${url}`,
         }),
       ).rejects.toThrow(
-        /already exists[\s\S]*@alepha\/lore\/cli[\s\S]*lore\(\{ project: "project", url: "https:\/\/lore\.example\.com" \}\)[\s\S]*AlephaSigil[\s\S]*SIGIL_SINK[\s\S]*--force/,
+        /already exists[\s\S]*@alepha\/lore\/cli[\s\S]*lore\(\)[\s\S]*lore\.json[\s\S]*https:\/\/lore\.example\.com\/demo[\s\S]*AlephaSigil[\s\S]*SIGIL_SINK[\s\S]*--force/,
       );
       expect(fs.writeFileCalls).toHaveLength(writes);
       expect(shell.calls).toHaveLength(0);

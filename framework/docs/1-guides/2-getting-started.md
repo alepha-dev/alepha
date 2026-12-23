@@ -331,7 +331,7 @@ See the [Infra Plugin](/docs/cli-plugins-infra) guide for full configuration, se
 npx alepha init my-app --infra lore
 ```
 
-That writes a `lore()` environment naming the Lore project (`--lore-project`, else the directory name; `--lore-url` for a self-hosted Lore), adds `@alepha/lore` to `package.json`, and mounts its sigil in `src/main.server.ts` and `src/main.browser.ts`, so telemetry is on from the first deploy. When you are signed in and the project exists, it also links the directory: `lore.json` names the project by its address, `{ "project": "https://lore.alepha.app/my-app" }` (or a slug beside a `url` key); otherwise it prints the `lore project link` command to run.
+That writes a `lore()` environment, adds `@alepha/lore` to `package.json`, and mounts its sigil in `src/main.server.ts` and `src/main.browser.ts`, so telemetry is on from the first deploy. The Lore project is the `name` in `package.json`. For a project with another name, or a self-hosted Lore, pass `--lore-project` or `--lore-url`: `init` writes them to `lore.json`.
 
 ```typescript filename="alepha.config.ts"
 import { lore } from "@alepha/lore/cli";
@@ -342,7 +342,7 @@ export default defineConfig({
   plugins: [
     infra({
       environments: {
-        production: lore({ project: "my-app" }),
+        production: lore(),
       },
     }),
   ],

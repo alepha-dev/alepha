@@ -8,10 +8,7 @@ import { FileSystemProvider, ShellProvider } from "alepha/system";
 import type { InfraProvider } from "../schemas/infraProviderSchema.ts";
 import type { Preset } from "../schemas/presetSchema.ts";
 import { agentMd } from "../templates/agentMd.ts";
-import {
-  type AlephaConfigLoreOptions,
-  alephaConfigTs,
-} from "../templates/alephaConfigTs.ts";
+import { alephaConfigTs } from "../templates/alephaConfigTs.ts";
 import { apiHelloControllerTs } from "../templates/apiHelloControllerTs.ts";
 import { apiHelloResponseSchemaTs } from "../templates/apiHelloResponseSchemaTs.ts";
 import { apiIndexTs } from "../templates/apiIndexTs.ts";
@@ -47,6 +44,11 @@ import {
  * - Example code (HelloController, Home component)
  */
 export class ProjectScaffolder {
+  /**
+   * Lore's public instance, the default of `lore()` and of the `lore` CLI.
+   */
+  public static readonly LORE_URL = "https://lore.alepha.app";
+
   /**
    * `LORE_URL`, the instance `--infra lore` deploys through when no
    * `--lore-url` names one.
@@ -430,14 +432,13 @@ export class ProjectScaffolder {
     opts: {
       force?: boolean;
       infra?: InfraProvider;
-      lore?: AlephaConfigLoreOptions;
     } = {},
   ): Promise<void> {
     await this.refuseInfraOverExistingConfig(root, opts);
     await this.ensureFile(
       root,
       "alepha.config.ts",
-      alephaConfigTs({ infra: opts.infra, lore: opts.lore }),
+      alephaConfigTs({ infra: opts.infra }),
       opts.force,
     );
   }
@@ -461,22 +462,51 @@ export class ProjectScaffolder {
     if (given) {
       return given;
     }
-    return "https://lore.alepha.app";
+    return ProjectScaffolder.LORE_URL;
   }
 
   /**
    * The Lore project a `--infra lore` project deploys to: `--lore-project`,
-   * else the directory name as a slug (`My App` is `my-app`).
+   * else the `name` in `package.json`, or the directory's, which `init` names
+   * a new package after, as a slug (`My App` is `my-app`).
    */
-  public loreProjectSlug(root: string, named?: string): string {
+  public async loreProjectSlug(root: string, named?: string): Promise<string> {
     if (named?.trim()) {
       return named.trim();
     }
-    const slug = basename(root)
+    const pkg = await this.fs
+      .readJsonFile<{ name?: unknown }>(this.fs.join(root, "package.json"))
+      .catch(() => undefined);
+    const name = typeof pkg?.name === "string" && pkg.name ? pkg.name : "";
+    const slug = (name || basename(root))
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
     return slug || "my-app";
+  }
+
+  /**
+   * Where a `--infra lore` project deploys: its Lore project and instance,
+   * never a host, which is chosen in Lore. `address` is set when a
+   * `lore.json` has to say it: the instance is not the default one, the
+   * project is not named like the package, or the app is a package of a
+   * monorepo, whose root's `name` would be read.
+   */
+  protected async loreTarget(
+    root: string,
+    options: { project?: string; url?: string; isPackage?: boolean },
+  ): Promise<LoreTarget> {
+    const url = this.loreUrl(options.url);
+    const project = await this.loreProjectSlug(root, options.project);
+    const standard =
+      !options.isPackage &&
+      url === ProjectScaffolder.LORE_URL &&
+      project === (await this.loreProjectSlug(root));
+    return {
+      project,
+      url,
+      ...(standard ? {} : { address: `${url}/${encodeURIComponent(project)}` }),
+    };
   }
 
   /**
@@ -494,7 +524,7 @@ export class ProjectScaffolder {
     opts: {
       force?: boolean;
       infra?: InfraProvider;
-      lore?: AlephaConfigLoreOptions;
+      lore?: LoreTarget;
     },
   ): Promise<void> {
     if (
@@ -522,12 +552,15 @@ export class ProjectScaffolder {
         "",
         "export default defineConfig({",
         lore
-          ? `  plugins: [infra({ environments: { production: lore({ project: ${JSON.stringify(opts.lore?.project ?? "my-app")}, url: ${JSON.stringify(opts.lore?.url ?? "https://lore.example.com")} }) } })],`
+          ? "  plugins: [infra({ environments: { production: lore() } })],"
           : "  plugins: [infra({ environments: { production: cloudflare() } })],",
         "});",
         ...(lore
           ? [
               "",
+              opts.lore?.address
+                ? `Name the project in lore.json, beside package.json: { "project": ${JSON.stringify(opts.lore.address)} }`
+                : "The Lore project is the `name` in package.json.",
               'For telemetry, mount the sigil in src/main.server.ts and src/main.browser.ts: import { AlephaSigil } from "@alepha/lore/sigil"; alepha.with(AlephaSigil);',
               `It reports to SIGIL_SINK (${opts.lore?.url ?? "your Lore instance"}) with SIGIL_KEY: Lore writes both into the copies it deploys; set them yourself anywhere else.`,
             ]
@@ -897,20 +930,19 @@ export class ProjectScaffolder {
       }
     }
 
-    // Refused before any scaffold file or install, so a refusal changes nothing.
-    // `--infra lore` names a project and an instance; never a host, which is
-    // chosen in Lore.
-    const lore =
-      flags.infra === "lore"
-        ? {
-            project: this.loreProjectSlug(root, flags.loreProject),
-            url: this.loreUrl(flags.loreUrl),
-          }
-        : undefined;
-    await this.refuseInfraOverExistingConfig(root, { ...flags, lore });
-
     // Detect workspace context (are we inside packages/ or apps/ of a monorepo?)
     const workspace = await this.pm.getWorkspaceContext(root);
+
+    const lore =
+      flags.infra === "lore"
+        ? await this.loreTarget(root, {
+            project: flags.loreProject,
+            url: flags.loreUrl,
+            isPackage: workspace.isPackage,
+          })
+        : undefined;
+    // Refused before any scaffold file or install, so a refusal changes nothing.
+    await this.refuseInfraOverExistingConfig(root, { ...flags, lore });
 
     // Always emit AGENTS.md at project roots (skip for
     // monorepo sub-packages, where it lives at the workspace root).
@@ -967,7 +999,6 @@ export class ProjectScaffolder {
         await this.ensureAlephaConfig(root, {
           force,
           infra: flags.infra,
-          lore,
         });
 
         // Only the saas preset has an identity surface to hand an admin to.
@@ -1030,11 +1061,8 @@ export class ProjectScaffolder {
     // worked example for both humans and AI agents.
     await this.ensureTestDir(root);
 
-    // `--infra lore`: link the directory to its Lore project, as
-    // `lore project link` does, when the project exists and the user is
-    // signed in. Best effort and never blocking: anything else (no session,
-    // no such project, a self-hosted instance this run cannot point the CLI
-    // at) prints the next step instead.
+    // `--infra lore`: `lore.json` when `package.json` does not say enough.
+    // Best effort and never blocking.
     if (lore) {
       await this.linkLoreProject(run, root, pmName, lore);
     }
@@ -1144,22 +1172,23 @@ export class ProjectScaffolder {
   // ===========================================
 
   /**
-   * Link the directory to its Lore project and instance.
+   * Name the directory's Lore project, when `package.json` does not.
    *
-   * `lore.json` gets the project's address first
+   * The `lore` CLI and `lore()` take the project from the `name` in
+   * `package.json` and the instance by default, so the standard app gets no
+   * file. Otherwise `lore.json` gets the project's address first
    * (`{ "project": "https://lore.example.com/acme" }`), written here, so the
    * project's own `lore` CLI, the one `@alepha/lore` just installed, knows
    * which instance to ask; then that CLI checks the project exists with
    * `lore project link`, which keeps the address form, so the framework
-   * imports nothing of Lore. When the link cannot be made (no login yet, no
-   * such project), the next steps are printed instead, and the file still
-   * names the project.
+   * imports nothing of Lore. When it cannot (no login yet, no such project),
+   * the next steps are printed instead, and the file still names the project.
    */
   protected async linkLoreProject(
     run: RunnerMethod,
     root: string,
     pmName: string,
-    lore: AlephaConfigLoreOptions,
+    lore: LoreTarget,
   ): Promise<void> {
     const exec =
       pmName === "yarn"
@@ -1169,14 +1198,19 @@ export class ProjectScaffolder {
           : pmName === "bun"
             ? "bunx lore"
             : "npx lore";
-    if (lore.url) {
-      const path = this.fs.join(root, "lore.json");
-      if (!(await this.fs.exists(path))) {
-        await this.fs.writeFile(
-          path,
-          `${JSON.stringify({ project: `${lore.url.replace(/\/+$/, "")}/${encodeURIComponent(lore.project)}` }, null, 2)}\n`,
-        );
-      }
+    const path = this.fs.join(root, "lore.json");
+    const linked = await this.fs.exists(path);
+    if (!lore.address && !linked) {
+      this.log.info(
+        `Next, sign in to Lore: ${exec} login, then create the project if it does not exist: ${exec} project create ${lore.project}.`,
+      );
+      return;
+    }
+    if (lore.address && !linked) {
+      await this.fs.writeFile(
+        path,
+        `${JSON.stringify({ project: lore.address }, null, 2)}\n`,
+      );
     }
     try {
       await run(`${exec} project link ${lore.project}`, {
@@ -1185,7 +1219,7 @@ export class ProjectScaffolder {
       });
     } catch {
       this.log.info(
-        `Next, link this directory to Lore: ${exec} login${lore.url ? ` ${lore.url}` : ""}, then ${exec} project link ${lore.project} (create it first with ${exec} project create ${lore.project} if it does not exist).`,
+        `Next, link this directory to Lore: ${exec} login ${lore.url}, then ${exec} project link ${lore.project} (create it first with ${exec} project create ${lore.project} if it does not exist).`,
       );
     }
   }
@@ -1225,4 +1259,14 @@ export class ProjectScaffolder {
       current = parent;
     }
   }
+}
+
+/**
+ * The Lore project and instance a `--infra lore` project deploys to, with the
+ * address `lore.json` names them by when it is needed.
+ */
+export interface LoreTarget {
+  project: string;
+  url: string;
+  address?: string;
 }

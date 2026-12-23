@@ -24,15 +24,15 @@ npx lore project create myapp
 npx lore project capability enable ship --option track
 ```
 
-`--infra lore` adds `@alepha/lore`, writes a `lore({ project: "myapp" })`
+`--infra lore` adds `@alepha/lore`, writes a `lore()`
 environment into `alepha.config.ts`, and mounts the telemetry module in both
 entry files. It deploys through `https://lore.alepha.app` unless you name your
 own instance with `--lore-url https://lore.example.com` (and
 `npx lore login https://lore.example.com`).
 
-`project create` creates the project with **Deploy apps** on and links the
-folder to it (`lore.json`), so the commands that follow know the
-project; for an existing one, `npx lore project link <slug>` does the same.
+`project create` creates the project with **Deploy apps** on. The commands that
+follow know the project from the `name` in `package.json`; for a project with
+another name, `npx lore project link <slug>` writes it to `lore.json`.
 `capability enable` adds **Track apps**, which collects the telemetry, and
 keeps the options already on.
 
@@ -112,7 +112,7 @@ export default defineConfig({
   plugins: [
     infra({
       environments: {
-        production: lore({ project: "myapp", url: "https://lore.alepha.app" }),
+        production: lore(),
       },
     }),
   ],

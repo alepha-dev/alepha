@@ -179,12 +179,22 @@ See [Infra](/docs/cli-plugins-infra) for auth, full versus granular deployment, 
 ## Lore Infra
 
 ```bash
-alepha init my-app --infra lore --lore-project my-app --lore-url https://lore.example.com
+alepha init my-app --infra lore
 ```
 
-`--infra lore` writes an active `infra({ environments: { production: lore({ project, url }) } })` plugin, importing `lore` from `@alepha/lore/cli`, and adds `@alepha/lore` to `package.json`. It also mounts `AlephaSigil` from `@alepha/lore/sigil` in both entry points, for telemetry. `--lore-project` defaults to the target directory's name, and `--lore-url` to `LORE_URL`, else `https://lore.alepha.app`.
+`--infra lore` writes an active `infra({ environments: { production: lore() } })` plugin, importing `lore` from `@alepha/lore/cli`, and adds `@alepha/lore` to `package.json`. It also mounts `AlephaSigil` from `@alepha/lore/sigil` in both entry points, for telemetry. The Lore project is the `name` in `package.json`, on `https://lore.alepha.app`, and the `verify` script is the check Lore runs before a change lands.
 
-After installing, `init` writes the project's address to `lore.json` (`{ "project": "https://lore.alepha.app/my-app" }`, the instance and the project in one URL; a `url` key beside a bare slug works too) and runs the project's own `lore project link <project>`, which checks the project exists and keeps that form. When that cannot complete (no login yet, or no such project), it prints the `lore login` and `lore project link` steps to run instead. The same rule as Cloudflare holds for an existing `alepha.config.ts`: it is refused without `--force`, with the configuration to add by hand.
+When one of these is not what you want, say so and `init` writes it to `lore.json`:
+
+```bash
+alepha init my-app --infra lore --lore-project acme --lore-url https://lore.example.com
+```
+
+```json
+{ "project": "https://lore.example.com/acme" }
+```
+
+`--lore-url` defaults to `LORE_URL`, else `https://lore.alepha.app`. `init` then runs the project's own `lore project link <project>`, which checks the project exists, and prints the steps to run when it cannot (no login yet, or no such project). The same rule as Cloudflare holds for an existing `alepha.config.ts`: it is refused without `--force`, with the configuration to add by hand.
 
 ## Empty Directory Check
 

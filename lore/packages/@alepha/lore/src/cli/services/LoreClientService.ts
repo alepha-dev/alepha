@@ -427,6 +427,17 @@ export class LoreClientService {
   }
 
   /**
+   * Whether `package.json` alone already leads here to `project`: it names it,
+   * no `lore.json` names another, and the instance is the default one.
+   */
+  public packageNames(project: string): boolean {
+    return (
+      this.link.packaged?.project === project &&
+      this.hostname() === DEFAULT_LORE_URL
+    );
+  }
+
+  /**
    * The project a command run here with no `--project` is about, and what
    * named it.
    */

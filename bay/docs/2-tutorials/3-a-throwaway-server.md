@@ -116,7 +116,7 @@ npx alepha deploy
 cd ..
 ```
 
-`--infra lore` writes `lore({ project })` into `alepha.config.ts` and mounts the
+`--infra lore` writes `lore()` into `alepha.config.ts` and mounts the
 telemetry module, so the app reports its page views, Web Vitals and errors to
 the project from the first deploy. The deploy creates the copy
 `hello/production` on the one machine lent to the project, named

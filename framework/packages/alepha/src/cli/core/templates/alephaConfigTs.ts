@@ -1,29 +1,13 @@
 import type { InfraProvider } from "../schemas/infraProviderSchema.ts";
 
 /**
- * Where a `--infra lore` project deploys: the Lore project and the instance,
- * `https://lore.alepha.app` unless named. Never a host: which machine a copy deploys to is
- * chosen in Lore, where the host is lent.
- */
-export interface AlephaConfigLoreOptions {
-  project: string;
-  url?: string;
-}
-
-/**
  * Template for alepha.config.ts with documented options.
  *
  * Without an infra choice, the `plugins` array stays commented.
  * Uncommenting the `infra` entry opts in.
  */
-export const alephaConfigTs = (
-  opts: { infra?: InfraProvider; lore?: AlephaConfigLoreOptions } = {},
-) => {
+export const alephaConfigTs = (opts: { infra?: InfraProvider } = {}) => {
   const lore = opts.infra === "lore";
-  const loreArgs = [
-    `project: ${JSON.stringify(opts.lore?.project ?? "my-app")}`,
-    ...(opts.lore?.url ? [`url: ${JSON.stringify(opts.lore.url)}`] : []),
-  ].join(", ");
   const imports = lore
     ? `import { lore } from "@alepha/lore/cli";
 import { infra } from "alepha/cli/infra";`
@@ -74,11 +58,12 @@ ${
   lore
     ? `  // Deployed through Lore: \`alepha deploy\` builds what the copy's host
   // runs, pushes it, seals the local secrets into the copy and deploys. The
-  // host is chosen in Lore, never here.
+  // host is chosen in Lore, never here, and the project is the one
+  // package.json's name says, or lore.json's.
   plugins: [
     infra({
       environments: {
-        production: lore({ ${loreArgs} }),
+        production: lore(),
       },
     }),
   ],`

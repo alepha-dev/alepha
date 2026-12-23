@@ -406,11 +406,13 @@ export class ProjectCommand {
   /**
    * `lore project create <slug>`: a project with Apps and deploys on, and the
    * current directory linked to it (`lore.json`), so every later
-   * command here finds it with no flag (#Q2698).
+   * command here finds it with no flag (#Q2698). No file where
+   * `package.json` already names it (#Q6184).
    */
   public readonly create = $command({
     name: "create",
-    description: "Create a project and link this directory to it (lore.json)",
+    description:
+      "Create a project and link this directory to it, in lore.json unless package.json already names it",
     args: z.text({
       title: "name",
       description: "The project's name; its slug is derived from it",
@@ -429,14 +431,16 @@ export class ProjectCommand {
           capabilities: [{ key: "ship", options: { deploy: true } }],
         },
       });
-      const path = flags["no-link"]
-        ? undefined
-        : await this.link.write(
-            process.cwd(),
-            created.slug ?? String(created.id),
-            false,
-            this.knownInstance(),
-          );
+      const slug = created.slug ?? String(created.id);
+      const path =
+        flags["no-link"] || this.client.packageNames(slug)
+          ? undefined
+          : await this.link.write(
+              process.cwd(),
+              slug,
+              false,
+              this.knownInstance(),
+            );
       if (flags.output === "json") {
         this.render.json(print, {
           id: created.id,

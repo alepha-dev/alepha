@@ -35,7 +35,7 @@ export class InitCommand {
       "lore-project": z
         .text({
           description:
-            "With --infra lore: the Lore project slug. Defaults to the app's directory name.",
+            "With --infra lore: the Lore project slug. Defaults to the name in package.json.",
         })
         .optional(),
       "lore-url": z
