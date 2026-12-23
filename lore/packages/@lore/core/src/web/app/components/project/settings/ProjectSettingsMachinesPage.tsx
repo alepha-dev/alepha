@@ -905,7 +905,6 @@ const ProjectSettingsMachinesPage = () => {
           {
             icon: Plus,
             label: tr("machines.action.create"),
-            primary: true,
             disabled: busy || (!canCreate && !canLend),
             onClick: () => setAddOpen(true),
           },

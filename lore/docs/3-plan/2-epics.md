@@ -35,10 +35,10 @@ says whether that job is queued, running or ended, and opens it. An epic is writ
 
 ## Creating an epic
 
-1. On **Epics**, click **New Epic**, give it a **Title** and a
+1. On **Epics**, click **+** (**New Epic**), give it a **Title** and a
    **Description**, and click **Create Epic**. It starts as a **Draft**.
-2. On its **Quests** tab, write the plan: **New quest** creates a quest inside
-   the epic, **Attach quest** brings in an existing one, and **Detach** takes
+2. On its **Quests** tab, write the plan: **+** (**New quest**) creates a quest
+   inside the epic, **Attach quest** brings in an existing one, and **Detach** takes
    one out.
 3. Set its **Release** in the side panel, if you know where it ships.
 4. When the plan is done, click **Mark as ready**.

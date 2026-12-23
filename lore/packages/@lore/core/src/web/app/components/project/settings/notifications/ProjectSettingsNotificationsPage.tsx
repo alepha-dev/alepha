@@ -628,7 +628,6 @@ const ProjectSettingsNotificationsPage = () => {
           {
             icon: Plus,
             label: tr("notifications.add"),
-            primary: true,
             disabled: busy || available.length === 0,
             onClick: () => setAdding(true),
           },

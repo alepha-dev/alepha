@@ -277,8 +277,8 @@ class Routes {
 }
 
 /**
- * The Quests table's own create control (feedback #2060): a labelled primary
- * action in the toolbar, next to the utility icons, opening the same sheet
+ * The Quests table's own create control (feedback #2060): a minimal "+" in
+ * the toolbar, next to the utility icons (#Q6231), opening the same sheet
  * the header's create button opens. The new quest has to show up in the
  * list without leaving it, which is the opposite of what the sheet does on
  * its own (it navigates to the quest it just made).
@@ -396,15 +396,15 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
     return { view, links: alepha.inject(FakeLinkProvider) };
   };
 
-  it("renders a labelled primary New quest action in the toolbar", async () => {
+  it("renders New quest as a minimal '+' in the toolbar", async () => {
     const { view } = await mount();
 
     const button = screen.getByRole("button", { name: "New quest" });
-    // The label is on the button, not only in a tooltip that opens later,
-    // and the surface is the primary one: the bare `+` feedback #2055 saw
-    // was this control at the weight of the column picker.
-    expect(button.textContent).toBe("New quest");
-    expect(button.className).toContain("bg-primary");
+    // The look of the icons beside it: the label is the accessible name and
+    // the tooltip, never text on the button.
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("svg.lucide-plus")).not.toBeNull();
+    expect(button.className).not.toContain("bg-primary");
     // The divider the table draws between its actions and the utility
     // icons, which only exists once there is an action to divide from.
     expect(

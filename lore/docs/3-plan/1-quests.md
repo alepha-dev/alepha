@@ -33,7 +33,7 @@ release, in one go.
 
 ## Creating a quest
 
-1. On **Quests**, click **New quest**.
+1. On **Quests**, click **+** (**New quest**) above the list.
 2. Give it a **Name** and an **Area**. The area field lists the project's
    areas, and typing a new name creates one.
 3. Add what you know: a **Description**, a **Priority**, a **Size**. Under

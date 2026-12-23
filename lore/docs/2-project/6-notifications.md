@@ -164,7 +164,7 @@ or not at all. The counters above the table (**Mine**, **Paused**) are quick
 filters, and the filter bar narrows the list by resource, recipient, way and
 status.
 
-**Notify someone** opens a dialog:
+**+** (**Notify someone**) opens a dialog:
 
 - **When**: the event, and its filter where it has one. An event the project
   cannot emit is listed as **Unavailable**, with the switch that turns it on.
@@ -219,7 +219,7 @@ notification from the Lore app for iOS and Android: it reaches every phone you
 are signed in on, a tap opens what it is about, and signing out of a phone
 stops it there. With no phone signed in, nothing is sent and nothing fails. Discord and webhook
 channels belong to the project: whoever may manage the project's channels adds
-them with **Add a channel**, which opens a dialog, and subscribing one sends
+them with **+** (**Add a channel**), which opens a dialog, and subscribing one sends
 every matching event there, whoever reads it. Lore checks a Discord URL with a
 test message, then never shows it again; **Rename or replace URL**, in the
 row's menu, changes it. Deleting a channel deletes the subscriptions that use

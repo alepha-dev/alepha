@@ -1111,7 +1111,7 @@ test.describe("Quest", () => {
 
     const openQuestForm = async () => {
       // The list has two ways in since #1690: the header's create menu and
-      // the table's own primary action. This test waits for the navigation
+      // the table's own "+". This test waits for the navigation
       // to the new quest, which only the header's path does: the table's
       // keeps the reader on the list by design. The header is one "+"
       // (#1684) whose menu leads with New quest.

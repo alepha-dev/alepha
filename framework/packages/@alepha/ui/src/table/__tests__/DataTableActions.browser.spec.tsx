@@ -4,7 +4,7 @@ import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { Download, Plus } from "lucide-react";
+import { Plus, Rocket } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { DataTable } from "../DataTable.tsx";
@@ -20,10 +20,9 @@ const columns = {
 
 /**
  * The toolbar `actions` slot has two forms. A secondary action is a ghost
- * icon whose label lives in a tooltip; a `primary` one is a solid button
- * that shows its label. The regression this guards is the one feedback
- * #2055 reported: a create control rendered as a bare `+` at the same
- * weight as the column picker, invisible on the page it was the point of.
+ * icon whose label lives in a tooltip, the form of every list's create `+`
+ * (#Q6231); a `primary` one is a solid button that shows its label, for a
+ * main action such as a deploy or an upload.
  */
 describe("DataTable (toolbar actions)", () => {
   let alepha: Alepha | undefined;
@@ -53,8 +52,8 @@ describe("DataTable (toolbar actions)", () => {
         columns={columns}
         actions={[
           {
-            icon: Plus,
-            label: "Create Epic",
+            icon: Rocket,
+            label: "Deploy",
             primary: true,
             onClick: () => {
               clicks += 1;
@@ -66,9 +65,9 @@ describe("DataTable (toolbar actions)", () => {
 
     await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
 
-    const button = screen.getByRole("button", { name: "Create Epic" });
+    const button = screen.getByRole("button", { name: "Deploy" });
     // The label is in the button, not only in a tooltip that opens later.
-    expect(button.textContent).toBe("Create Epic");
+    expect(button.textContent).toBe("Deploy");
     // Solid, not ghost: the primary surface is the whole point.
     expect(button.className).toContain("bg-primary");
 
@@ -76,19 +75,19 @@ describe("DataTable (toolbar actions)", () => {
     expect(clicks).toBe(1);
   });
 
-  it("keeps a secondary action as an icon-only ghost button", async () => {
+  it("draws a create action as an icon-only ghost button", async () => {
     await mount(
       <DataTable<Row>
         data={[{ id: 1, title: "Alpha" }]}
         columns={columns}
-        actions={[{ icon: Download, label: "Export", onClick: () => {} }]}
+        actions={[{ icon: Plus, label: "New", onClick: () => {} }]}
       />,
     );
 
     await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
 
     // Named through `aria-label`, with no visible text of its own.
-    const button = screen.getByRole("button", { name: "Export" });
+    const button = screen.getByRole("button", { name: "New" });
     expect(button.textContent).toBe("");
     expect(button.className).not.toContain("bg-primary");
   });
@@ -99,16 +98,16 @@ describe("DataTable (toolbar actions)", () => {
         data={[{ id: 1, title: "Alpha" }]}
         columns={columns}
         actions={[
-          { icon: Plus, label: "New", primary: true, onClick: () => {} },
-          { icon: Download, label: "Export", onClick: () => {} },
+          { icon: Rocket, label: "Deploy", primary: true, onClick: () => {} },
+          { icon: Plus, label: "New", onClick: () => {} },
         ]}
       />,
     );
 
     await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
 
-    const primary = screen.getByRole("button", { name: "New" });
-    const secondary = screen.getByRole("button", { name: "Export" });
+    const primary = screen.getByRole("button", { name: "Deploy" });
+    const secondary = screen.getByRole("button", { name: "New" });
     expect(
       primary.compareDocumentPosition(secondary) &
         Node.DOCUMENT_POSITION_FOLLOWING,

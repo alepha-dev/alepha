@@ -209,7 +209,6 @@ export const AdminWebhooks = () => {
           {
             icon: Plus,
             label: tr("admin.webhooks.new", { default: "New endpoint" }),
-            primary: true,
             onClick: () => setCreateOpen(true),
           },
         ]}

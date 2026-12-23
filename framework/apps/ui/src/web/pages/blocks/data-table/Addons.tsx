@@ -13,8 +13,8 @@ import { useI18n } from "alepha/react/i18n";
 import {
   Archive,
   MailPlus,
+  Plus,
   UserCheck,
-  UserPlus,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -197,9 +197,8 @@ const Addons = () => {
             }
             actions={[
               {
-                icon: UserPlus,
+                icon: Plus,
                 label: "Invite member",
-                primary: true,
                 onClick: () => toast.success("Invitation sent"),
               },
             ]}

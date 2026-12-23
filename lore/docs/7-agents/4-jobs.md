@@ -239,7 +239,7 @@ Bay sets it as `COPILOT_GH_HOST` on Copilot jobs only; a job never takes
 tenant. `sudo bay del runners:copilotHost` goes back to github.com. Once Lore
 holds a configuration for the machine, set `runners.copilotHost` there instead.
 
-Add one in **Settings ▸ Accounts**, with **Add an account**, or from a
+Add one in **Settings ▸ Accounts**, with **+** (**Add an account**), or from a
 terminal, which reads the secret without printing it:
 
 ```bash

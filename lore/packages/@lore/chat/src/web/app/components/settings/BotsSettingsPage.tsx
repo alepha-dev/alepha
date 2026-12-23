@@ -322,7 +322,6 @@ const BotsSettingsPage = () => {
                 {
                   icon: Plus,
                   label: tr("chat.bots.create"),
-                  primary: true,
                   onClick: () => setCreating(true),
                 },
               ]

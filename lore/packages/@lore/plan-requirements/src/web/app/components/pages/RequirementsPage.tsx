@@ -323,13 +323,12 @@ const RequirementsPage = () => {
       },
     },
   ];
-  // The page's main action, in the List's toolbar; the Matrix has none.
+  // The page's create action, in the List's toolbar; the Matrix has none.
   const create = canWrite
     ? [
         {
           icon: Plus,
           label: tr("project.menu.create-requirement"),
-          primary: true,
           onClick: () => setCreating(true),
         },
       ]

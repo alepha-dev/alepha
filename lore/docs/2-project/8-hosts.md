@@ -62,7 +62,7 @@ Bay's modules decide, and each is a switch in the machine's configuration:
 
 ## Add a machine
 
-1. Open **Settings ▸ Machines** and click **Add a machine**.
+1. Open **Settings ▸ Machines** and click **+** (**Add a machine**).
 2. Give it a **Name**: letters, digits and hyphens, up to 64, starting with a
    letter or a digit. It is unique among the machines of its home project.
 3. Lore shows the install command once. Run it on the server within 30 minutes,

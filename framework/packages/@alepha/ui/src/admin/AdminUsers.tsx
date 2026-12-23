@@ -19,9 +19,9 @@ import {
   Check,
   CircleDot,
   Clock,
+  Plus,
   Trash2,
   UserCheck,
-  UserPlus,
   UserX,
 } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -436,9 +436,8 @@ export const AdminUsers = (props: AdminUsersProps) => {
           canCreate
             ? [
                 {
-                  icon: UserPlus,
+                  icon: Plus,
                   label: tr("admin.users.create", { default: "Create user" }),
-                  primary: true,
                   onClick: () => setCreateOpen(true),
                 },
               ]

@@ -168,7 +168,6 @@ const ProjectQuestsTable = () => {
             {
               icon: Plus,
               label: tr("project.menu.create-quest"),
-              primary: true,
               disabled: true,
               onClick: () => {},
             },
@@ -198,7 +197,6 @@ const ProjectQuestsTable = () => {
           {
             icon: Plus,
             label: tr("project.menu.create-quest"),
-            primary: true,
             disabled: !questApi.createQuest.can(),
             onClick: () => setCreating(true),
           },

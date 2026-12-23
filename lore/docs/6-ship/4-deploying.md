@@ -51,7 +51,7 @@ a [rank](/lore/docs/project-members) can be given them.
 
 ## 2. Add or borrow a machine or an account
 
-Open **Settings ▸ Machines** and choose **Add a machine**
+Open **Settings ▸ Machines** and click **+** (**Add a machine**)
 ([Machines](/lore/docs/project-hosts#add-a-machine)). The machine belongs to
 this project and is lent to it, and a machine another project lends to yours
 appears on the same page. Its home project needs no Ship: it may only lend it
@@ -73,7 +73,7 @@ token, checked with Cloudflare as the account is saved. See
 
 ## 3. Create the copy
 
-1. Open **Apps** and choose **New app**.
+1. Open **Apps** and click **+** (**New app**).
 2. Type the app and the environment. Both are free names: `production`,
    `staging`, `eu-staging` and `pr-1841` are all fine, so you slice a fleet as
    finely as you want.

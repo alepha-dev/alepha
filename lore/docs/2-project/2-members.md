@@ -11,7 +11,7 @@ someone by name or email address.
 
 ## Inviting someone
 
-1. Open **Settings ▸ Members** and choose **Invite**.
+1. Open **Settings ▸ Members** and click **+** (**Invite**).
 2. Enter the person's email address, pick their rank (**Member** unless you
    choose another) and send the invitation.
 

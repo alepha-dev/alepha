@@ -283,7 +283,6 @@ const UseCasesPage = () => {
                 {
                   icon: Plus,
                   label: tr("project.menu.create-usecase"),
-                  primary: true,
                   onClick: () => setCreating(true),
                 },
               ]

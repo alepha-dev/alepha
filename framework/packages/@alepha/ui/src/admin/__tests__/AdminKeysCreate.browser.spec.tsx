@@ -109,7 +109,8 @@ describe("AdminKeys create", () => {
     await act(async () => {
       fireEvent.click(add);
     });
-    await waitFor(() => expect(add.disabled).toBe(true));
+    // An icon action stays focusable while disabled: `aria-disabled`.
+    await waitFor(() => expect(add.getAttribute("aria-disabled")).toBe("true"));
     await act(async () => {
       settle();
     });

@@ -384,7 +384,7 @@ test command that prints nothing may be taken for a stuck agent.
 
 ## Writing your own
 
-**New prompt** opens the editor: a name, a title, a description, up to four
+**+** (**New prompt**) opens the editor: a name, a title, a description, up to four
 args, the source, what **A second run** does while one is going, and the
 **Content**. **Duplicate** starts from any prompt, a
 built-in included; the copy no longer follows the built-in.

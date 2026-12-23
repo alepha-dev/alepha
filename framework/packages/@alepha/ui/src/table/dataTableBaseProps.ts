@@ -43,7 +43,9 @@ import type {
  * - `actions` - a button that does something on click. Rendered in the
  *   right-hand icon group beside the column picker: a ghost icon with a
  *   tooltip from its own `label`, or, with `primary: true`, a solid button
- *   showing the label. The page's create action is the `primary` one.
+ *   showing the label. The page's create action is a ghost `Plus`, like the
+ *   icons beside it; `primary` is for a main action that creates nothing in
+ *   the list, such as a deploy or an upload.
  * - `toolbar` - anything else: a labelled button, a popover trigger, a
  *   segmented control, a group of them. Rendered to the right of the filter
  *   inputs and vertically centred, so it does not have to match their height.
@@ -57,9 +59,9 @@ import type {
  *   columns={columns}
  *   // A popover trigger: `toolbar`, because it is not an icon button.
  *   toolbar={<QuestPicker onAttach={attach} />}
- *   // Buttons that act on click: `actions`. The create control is `primary`.
+ *   // Buttons that act on click: `actions`. The create control is a bare `Plus`.
  *   actions={[
- *     { icon: Plus, label: "New quest", primary: true, onClick: create },
+ *     { icon: Plus, label: "New quest", onClick: create },
  *     { icon: Download, label: "Export", onClick: exportAll },
  *   ]}
  * />

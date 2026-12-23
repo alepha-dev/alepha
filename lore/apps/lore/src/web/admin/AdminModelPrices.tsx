@@ -85,7 +85,6 @@ export const AdminModelPrices = () => {
           {
             icon: Plus,
             label: "Add a model",
-            primary: true,
             onClick: () => setEditing({}),
           },
         ]}

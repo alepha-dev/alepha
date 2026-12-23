@@ -493,12 +493,10 @@ describe("ProjectSettingsAccountsPage", () => {
   }) => {
     await show("en", ["account:read"]);
     expect(
-      (
-        screen.getByRole("button", {
-          name: "Add an account",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+      screen
+        .getByRole("button", { name: "Add an account" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
     expect(
       within(rowOf("team-max")).queryByRole("button", { name: /row actions/i }),
     ).not.toBeNull();

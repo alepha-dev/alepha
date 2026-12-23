@@ -69,7 +69,6 @@ export const OtaOverridesTab = (props: OtaOverridesTabProps) => {
             label: tr("ota.admin.overrides.create", {
               default: "Assign a device",
             }),
-            primary: true,
             disabled: remove.loading,
             onClick: () => setCreating(true),
           },

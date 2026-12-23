@@ -58,7 +58,7 @@ refreshes it, so a copy kept in Lore would stop working.
 
 ## Adding an account
 
-1. Open **Settings ▸ Accounts** and click **Add an account**.
+1. Open **Settings ▸ Accounts** and click **+** (**Add an account**).
 2. Pick the **Provider** and give the account a **Name**, such as
    `cf-production` or `team-max`. It is unique inside its home project.
 3. Fill in what the provider asks:

@@ -192,7 +192,6 @@ const ProjectSettingsPipelinesPage = (
                 {
                   icon: Plus,
                   label: tr("code.ci.pipelines.new"),
-                  primary: true,
                   onClick: () =>
                     void router.push("projectSettingsPipelineCreate", {
                       params: { projectSlug },

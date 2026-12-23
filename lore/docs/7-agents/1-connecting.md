@@ -102,7 +102,7 @@ beside a `url`.
 
 A CI job has nobody to approve a code, and some clients cannot open a browser.
 For them, create an API key: open your account, go to **API keys** and choose
-**New key**.
+**+** (**New key**).
 
 ![The API keys section of the account dialog](/screenshots/lore/api-keys-light.png)
 

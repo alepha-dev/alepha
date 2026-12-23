@@ -510,7 +510,6 @@ const ProjectSettingsPromptsPage = () => {
           {
             icon: Plus,
             label: tr("prompts.new"),
-            primary: true,
             disabled: !manage,
             onClick: () => setOpen({ kind: "editor", mode: "create" }),
           },

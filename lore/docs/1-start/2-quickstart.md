@@ -62,7 +62,7 @@ running agent jobs, quota, and machines.
 ## 3. File a first quest
 
 A **quest** is one piece of work: a feature, a bug, a chore. Open **Quests** in
-the sidebar and choose **New quest**. Give it:
+the sidebar and click **+** (**New quest**). Give it:
 
 - a **Name** that says what changes, such as "Add a dark mode toggle";
 - an **Area**, the part of your system it touches (`web`, `api`, `mobile`).
@@ -82,7 +82,7 @@ covers statuses, the board and everything else.
 
 ## 4. Invite your team
 
-Open **Settings ▸ Members** and choose **Invite**. Enter an email address and the
+Open **Settings ▸ Members** and click **+** (**Invite**). Enter an email address and the
 person receives an invitation; once they accept it they are a **Member** and
 can read and work on the project.
 

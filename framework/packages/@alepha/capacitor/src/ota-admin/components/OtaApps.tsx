@@ -37,7 +37,6 @@ export const OtaApps = () => {
           {
             icon: Plus,
             label: tr("ota.admin.apps.create", { default: "Register an app" }),
-            primary: true,
             onClick: () => setCreating(true),
           },
         ]}

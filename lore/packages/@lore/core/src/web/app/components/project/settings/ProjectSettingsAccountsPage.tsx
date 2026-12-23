@@ -654,7 +654,6 @@ const ProjectSettingsAccountsPage = () => {
           {
             icon: Plus,
             label: tr("accounts.add"),
-            primary: true,
             disabled: !canManage,
             onClick: () => setAdding(true),
           },

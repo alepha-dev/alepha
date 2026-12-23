@@ -1,7 +1,6 @@
 import {
   TimeAgo,
   Badge,
-  Button,
   Card,
   CardContent,
   Sheet,
@@ -154,36 +153,34 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
               className="min-h-0 flex-1"
               data={quests}
               emptyMessage={tr("epic.quests.empty")}
-              // The page-level action, in the slot the table keeps for it.
-              // `toolbar` rather than `actions` because this one opens a
-              // popover of its own: `actions` is for icon buttons that do
-              // something on click.
+              // Attach, for a quest that already exists. `toolbar` rather
+              // than `actions` because it opens a popover of its own:
+              // `actions` is for icon buttons that do something on click.
               toolbar={
                 planEditable ? (
-                  <>
-                    {/* The page's primary action (quest #1682's form): a new
-                        quest filed straight under this epic. Attach stays
-                        outline beside it, for a quest that already exists.
-                        Neither once the plan is frozen: the route for new
-                        work is an objective on a quest already here, or a
-                        new epic. */}
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={!project || props.busy}
-                      onClick={() => setCreating(true)}
-                    >
-                      <Plus className="size-4" />
-                      {tr("epic.quests.create")}
-                    </Button>
-                    <EpicQuestPicker
-                      projectId={props.projectId}
-                      attachedIds={attachedIds}
-                      disabled={props.busy}
-                      onAttach={props.onAttach}
-                    />
-                  </>
+                  <EpicQuestPicker
+                    projectId={props.projectId}
+                    attachedIds={attachedIds}
+                    disabled={props.busy}
+                    onAttach={props.onAttach}
+                  />
                 ) : undefined
+              }
+              // A new quest filed straight under this epic, the "+" of every
+              // list (#Q6231). Neither New nor Attach once the plan is
+              // frozen: the route for new work is an objective on a quest
+              // already here, or a new epic.
+              actions={
+                planEditable
+                  ? [
+                      {
+                        icon: Plus,
+                        label: tr("epic.quests.create"),
+                        disabled: !project || props.busy,
+                        onClick: () => setCreating(true),
+                      },
+                    ]
+                  : []
               }
               // Per project, not per epic: how the reader likes this table
               // sorted is a preference about quests, not about one epic.

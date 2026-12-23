@@ -130,7 +130,7 @@ job, filters by trigger and by state, and sorts. Each
 row's menu runs, edits, enables, disables or deletes the pipeline; select several
 to enable, disable or delete them together.
 
-**New pipeline** opens a page to create one from scratch or from a built-in
+**+** (**New pipeline**) opens a page to create one from scratch or from a built-in
 preset (`/<project>/settings/pipelines/new`), and a pipeline's name opens the same
 page to edit it (`/<project>/settings/pipelines/edit/<slug>`). A pipeline's slug is
 set when it is created, and creating it leads to its own page.

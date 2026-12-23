@@ -1550,7 +1550,7 @@ test.describe("docs screenshots", () => {
     }
 
     if (wantShot("api-keys")) {
-      await openAccount(page, "api-keys");
+      await openAccount(page, "keys");
       await shoot(page, "api-keys");
     }
 

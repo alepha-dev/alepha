@@ -494,7 +494,7 @@ const ProjectApps = () => {
           description: tr("apps.noMatch.description"),
         }}
         // The same dialog the header's create menu opens, mounted here as the
-        // page's primary action: this list is where somebody who came looking
+        // page's create action: this list is where somebody who came looking
         // for their apps already is.
         actions={
           isOwner
@@ -502,7 +502,6 @@ const ProjectApps = () => {
                 {
                   icon: Plus,
                   label: tr("apps.create.title"),
-                  primary: true,
                   onClick: () => setCreating(true),
                 },
               ]

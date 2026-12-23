@@ -246,7 +246,10 @@ describe("OrganizationMembers", () => {
     );
 
     const invite = view.getByRole("button", { name: "Invite member" });
-    await waitFor(() => expect(invite).toHaveProperty("disabled", false));
+    // An icon action stays focusable while disabled: `aria-disabled`.
+    await waitFor(() =>
+      expect(invite.getAttribute("aria-disabled")).not.toBe("true"),
+    );
     fireEvent.click(invite);
     fireEvent.keyDown(await view.findByTestId("invite-rank"), {
       key: "ArrowDown",

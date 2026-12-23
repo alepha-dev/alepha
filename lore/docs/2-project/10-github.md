@@ -21,7 +21,7 @@ A project connects its repository through a GitHub account it holds, its own
 or lent by another project (see [Accounts](/lore/docs/project-accounts)).
 Connecting needs the `project:update` permission.
 
-1. In **Settings ▸ Accounts**, press **Add an account**, pick **GitHub**, then
+1. In **Settings ▸ Accounts**, press **+** (**Add an account**), pick **GitHub**, then
    **Install the GitHub App**. When the App is already installed on the
    account or organization that holds the repository, for another project or
    by someone else, press **Already installed on GitHub** instead.

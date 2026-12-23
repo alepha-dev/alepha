@@ -407,7 +407,6 @@ const ProjectReleases = () => {
                 {
                   icon: Plus,
                   label: tr("release.start"),
-                  primary: true,
                   onClick: () => openCreate(),
                 },
               ]

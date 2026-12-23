@@ -27,7 +27,7 @@ release pauses.
 
 ## Creating a release
 
-1. On **Releases**, click **New Release**.
+1. On **Releases**, click **+** (**New Release**).
 2. Type its **Tag**: its name and its address, so keep it short (`0.1.0`,
    `demo-1`).
 3. Click **Create**.

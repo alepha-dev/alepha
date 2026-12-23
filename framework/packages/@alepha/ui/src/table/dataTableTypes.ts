@@ -380,11 +380,11 @@ export interface BulkMenuAction<T> {
  * Two forms, chosen per action:
  *
  * - **secondary** (the default): a ghost icon button with the label as its
- *   tooltip, matching the built-in column-picker / refresh controls.
+ *   tooltip, matching the built-in column-picker / refresh controls. A list's
+ *   create control is this one, with the `Plus` icon.
  * - **primary** (`primary: true`): a solid `default` button carrying the icon
- *   AND the visible label. For the page's one main action, typically its
- *   create control: a bare `+` at the same weight as two utility toggles
- *   disappears, and the create button is what a reader looks for first.
+ *   AND the visible label. For a main action whose icon alone would not say
+ *   what it does, such as a deploy, an upload or signing out other sessions.
  *   No tooltip, since the label is already on screen. Below the `sm`
  *   breakpoint the label collapses to the icon and the button keeps its
  *   primary colour, so it still reads as the action.

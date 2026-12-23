@@ -52,7 +52,7 @@ environment.
 
 ## Creating a stack
 
-1. Open **Stacks** and click **New stack**. In the dialog, type a **Name**
+1. Open **Stacks** and click **+** (**New stack**). In the dialog, type a **Name**
    (left empty, it is the project's slug), choose the **Default machine**, and
    click **Create**.
 2. In the stack's row menu, choose **Add environment**, type a name such as

@@ -31,7 +31,7 @@ session-capable [account](/lore/docs/project-accounts) with the `agent`
 capability or runs a host-signed-in runner such as Antigravity or Codex. The old addresses under
 **Settings ▸ Members ▸ Bots** and **Settings ▸ Machines ▸ Bots** lead here.
 
-**New bot** asks for a name and a sprite, then opens the bot's page, which
+**+** (**New bot**) asks for a name and a sprite, then opens the bot's page, which
 holds:
 
 | Field                    | What it is                                                                                                                                                                                                                                                     |

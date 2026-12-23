@@ -27,7 +27,7 @@ and shows everything.
 | **Not covered**    | Nothing verifies it.                                                            |
 | **No data**        | A measure verifies it and has no point yet.                                     |
 
-**New requirement** opens the form: its **Statement** in one sentence, its
+**+** (**New requirement**), above the list, opens the form: its **Statement** in one sentence, its
 **Type** (**Functional**, **Non-functional** or **Constraint**), its
 MoSCoW **Priority** (**Must**, **Should**, **Could**, **Won't**), and its
 **Chapter** and **Paragraph** as the specification numbers them.

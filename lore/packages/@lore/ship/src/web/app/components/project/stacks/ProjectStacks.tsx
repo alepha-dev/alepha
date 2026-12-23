@@ -121,7 +121,6 @@ const ProjectStacks = () => {
                   {
                     icon: Plus,
                     label: tr("stacks.create"),
-                    primary: true,
                     onClick: () => setOpen({ kind: "create" }),
                   },
                 ]

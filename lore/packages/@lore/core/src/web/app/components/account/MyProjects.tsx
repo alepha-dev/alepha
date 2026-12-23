@@ -168,7 +168,6 @@ const MyProjects = () => {
                 {
                   icon: Plus,
                   label: tr("account.projects.create"),
-                  primary: true,
                   onClick: () => void router.push("projectCreate"),
                 },
               ]

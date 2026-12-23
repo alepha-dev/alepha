@@ -35,7 +35,7 @@ The project's **Apps** page lists every instance.
 
 ## Adding an instance
 
-1. Open **Apps** and choose **New app**.
+1. Open **Apps** and click **+** (**New app**).
 2. Under **App**, pick an app you already have or type a new name (lowercase
    letters, digits and hyphens).
 3. Under **Environment**, name the copy.

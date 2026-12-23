@@ -698,15 +698,24 @@ describe("the Apps list", () => {
     expect,
   }) => {
     const asOwner = await mount([]);
+    // Two ways in: the toolbar's "+" and the empty state's labelled button.
     await waitFor(() =>
-      expect(asOwner.view.container.textContent).toContain("New app"),
+      expect(
+        within(asOwner.view.container).getAllByRole("button", {
+          name: "New app",
+        }),
+      ).toHaveLength(2),
     );
 
     const asMember = await mount([], { owner: false });
     await waitFor(() =>
       expect(asMember.view.container.textContent).toContain("No app yet"),
     );
-    expect(asMember.view.container.textContent).not.toContain("New app");
+    expect(
+      within(asMember.view.container).queryByRole("button", {
+        name: "New app",
+      }),
+    ).toBeNull();
   });
   /**
    * The Address cell is the same external link the app's own header renders

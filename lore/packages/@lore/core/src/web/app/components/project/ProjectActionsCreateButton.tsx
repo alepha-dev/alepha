@@ -118,8 +118,8 @@ const ProjectActionsCreateButton = () => {
       {/* One ghost "+" like the header's other icon buttons, and the whole
           create vocabulary behind it, New quest first (feedback #2058).
           It replaced a green split button whose main half was Create Quest:
-          the lists carry their own labelled create action now (quest
-          #1682), so the header no longer has to shout. Icon-only, so it
+          the lists carry their own create action, a "+" of the same look
+          (#Q6231), so the header no longer has to shout. Icon-only, so it
           keeps an aria-label and a tooltip; the #1317 rule only drops
           tooltips that repeat a visible label. */}
       <DropdownMenu open={menu.open} onOpenChange={(open) => setMenu({ open })}>

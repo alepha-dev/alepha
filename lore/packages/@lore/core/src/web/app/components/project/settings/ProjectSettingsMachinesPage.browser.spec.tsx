@@ -1329,7 +1329,7 @@ describe("ProjectSettingsMachinesPage", () => {
       // Only machine:lend -> button enabled, Create disabled, Borrow active.
       await show("en", undefined, ["machine:read", "machine:lend"]);
       const addBtn = screen.getByRole("button", { name: "Add a machine" });
-      expect(addBtn.hasAttribute("disabled")).toBe(false);
+      expect(addBtn.getAttribute("aria-disabled")).not.toBe("true");
       fireEvent.click(addBtn);
       await screen.findByTestId("machine-add-dialog");
       expect(
@@ -1349,7 +1349,7 @@ describe("ProjectSettingsMachinesPage", () => {
     }) => {
       await show("en", undefined, ["machine:read"]);
       const addBtn = screen.getByRole("button", { name: "Add a machine" });
-      expect(addBtn.hasAttribute("disabled")).toBe(true);
+      expect(addBtn.getAttribute("aria-disabled")).toBe("true");
     });
   });
 

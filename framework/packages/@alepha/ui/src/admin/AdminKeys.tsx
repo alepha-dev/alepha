@@ -197,8 +197,6 @@ export const AdminKeys = () => {
           {
             icon: Plus,
             label: tr("admin.keys.create", { default: "Add API key" }),
-            // The page's one create control.
-            primary: true,
             disabled: listOwnKeys.loading,
             onClick: async () => {
               // Without the list the server still refuses a clash, in

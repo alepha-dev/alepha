@@ -27,7 +27,7 @@ use case**, one agent job over all of them (see
 
 ## Writing a use case
 
-**New use case** opens the form:
+**+** (**New use case**), above the list, opens the form:
 
 - **Title**, **Priority** and **Preconditions**.
 - **Actors**: the personas who play it, one **Primary**, others

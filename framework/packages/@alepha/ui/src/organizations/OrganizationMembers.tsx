@@ -340,7 +340,6 @@ export const OrganizationMembers = (props: OrganizationMembersProps) => {
                   label: tr("organizations.invitations.invite", {
                     default: "Invite member",
                   }),
-                  primary: true,
                   disabled: busy,
                   onClick: () => setInviteOpen(true),
                 },

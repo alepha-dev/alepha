@@ -225,7 +225,6 @@ const NotificationChannelsTab = (props: NotificationChannelsTabProps) => {
                 {
                   icon: Plus,
                   label: tr("notifications.channels.add"),
-                  primary: true,
                   disabled: busy,
                   onClick: () => setEditing(null),
                 },

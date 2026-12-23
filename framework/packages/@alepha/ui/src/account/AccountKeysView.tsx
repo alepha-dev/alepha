@@ -189,7 +189,6 @@ export const AccountKeysView = (props: AccountKeysViewProps) => {
           {
             icon: Plus,
             label: tr("account.keys.new", { default: "New key" }),
-            primary: true,
             disabled: busy,
             onClick: () => setCreateOpen(true),
           },
