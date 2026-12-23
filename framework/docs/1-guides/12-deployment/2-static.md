@@ -15,7 +15,7 @@ alepha build --runtime=static
 3. Writes `index.html`. A `/` page prerendered in step 2 keeps its HTML; otherwise the `$page` at `/` (one declaring `path: "/"` or leaving `path` out, and with no children) is rendered and stripped to an empty `<div id="root"></div>`, and an app with none fails here.
 4. Writes `404.html` and `200.html`, SPA shells of `index.html`, and a `CNAME` file for Surge. Each is written only if your `public/` did not already provide it.
    When the app declares a [`browser: true` env key](/docs/guides-core-configurations#reading-a-variable-in-the-browser), it also writes `config.js` with their values at build time, and every emitted HTML file loads it before the entry.
-5. Removes everything but `public/` and the manifest.
+5. Removes everything but `public/`, the manifest and, when the build writes one, the SBOM (`sbom.cdx.json`).
 6. Writes [`_headers`](/docs/guides-deployment-headers) and a brotli `.br` copy of each compressible file.
 
 `--prebuilt` is refused: a static build needs the live app to render its pages.
@@ -34,6 +34,7 @@ dist/
     entry.*.js, chunk.*.js, asset.*   # JS, CSS, images, at the root
     *.br             # Brotli copies, for hosts that serve them
   manifest.json      # What the build declared
+  sbom.cdx.json      # The SBOM, when the build writes one
 ```
 
 ## Deploy
@@ -130,7 +131,7 @@ The directory is copied into `dist/public/` before the fallbacks are derived, so
 - **It must live outside `dist/`.** A source inside it is refused by name - the clean step deletes it before it can be read.
 - **It must contain an `index.html`.** Otherwise a static host has nothing to answer `/` with, and the build says so rather than failing later on a path you never wrote.
 
-A server entry is still required, because the build boots the workspace to analyze it. Nothing of it ships - the static build keeps only the client directory and the manifest - so a bare `run(Alepha.create())` is enough for a site with no server of its own.
+A server entry is still required, because the build boots the workspace to analyze it. Nothing of it ships - the static build keeps only the client directory, the manifest and, when the build writes one, the SBOM (`sbom.cdx.json`) - so a bare `run(Alepha.create())` is enough for a site with no server of its own.
 
 ## Other Hosting Providers
 
