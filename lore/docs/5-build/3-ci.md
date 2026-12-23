@@ -133,8 +133,15 @@ to enable, disable or delete them together.
 **New pipeline** opens a page to create one from scratch or from a built-in
 preset (`/<project>/settings/pipelines/new`), and a pipeline's name opens the same
 page to edit it (`/<project>/settings/pipelines/edit/<slug>`). A pipeline's slug is
-set when it is created. Leaving the page with unsaved changes asks first. Each
-pipeline defines:
+set when it is created, and creating it leads to its own page.
+
+The page lists the pipeline on one side: its triggers, then each job with its
+steps in order. Pick one to edit it on the other side, or to move, duplicate or
+delete it. A step shows its whole script with line numbers. **Save** and **Run**
+stay at the top of the page; **Run** waits until the changes are saved, a save
+that is refused opens the item to correct, and leaving with unsaved changes asks
+first. On a phone, the page shows the list or the item you picked. Each pipeline
+defines:
 
 - **Triggers**:
   - **Pull request**: lets a job run this pipeline on its own pushed branch with
@@ -146,7 +153,8 @@ pipeline defines:
     default branch included), with optional `branches` and `paths` globs.
   - **Tag**: runs on matching git tag pushes (for example `v*`).
   - **Manual**: lets members with `ci:run` start a run on any branch or
-    tag with optional typed inputs (`string`, `boolean`, or `choice`).
+    tag with optional typed inputs (`string`, `boolean`, or `choice`), added
+    under **Manual run inputs** and read by a step as `LORE_INPUT_<NAME>`.
 - **Jobs (DAG)**: one or more named jobs with optional `needs` dependencies,
   `timeoutMinutes`, workspace `cache` paths, Docker `services`, `env` variables,
   referenced `secrets`, and ordered shell `steps` (`name`, `run`, optional

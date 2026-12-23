@@ -52,6 +52,30 @@ describe("Control password masking", () => {
     await alepha.stop();
   });
 
+  it("with `text`, stays a single line above the textarea limit", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with(AlephaLogger).with(AlephaReactI18n);
+    await alepha.start();
+    const Probe = () => {
+      const form = useForm({ id: "t", schema, handler: () => {} });
+      return (
+        <form {...form.props}>
+          <Control input={form.input.secret} label="Line" text />
+          <Control input={form.input.secret} label="Lines" />
+        </form>
+      );
+    };
+    const ui = render(
+      <AlephaContext.Provider value={alepha}>
+        <Probe />
+      </AlephaContext.Provider>,
+    );
+    const tags = ui.getAllByRole("textbox").map((it) => it.tagName);
+    expect(tags).toEqual(["INPUT", "TEXTAREA"]);
+    await alepha.stop();
+  });
+
   it("with `area`, masks a textarea and keeps the line breaks", async ({
     expect,
   }) => {

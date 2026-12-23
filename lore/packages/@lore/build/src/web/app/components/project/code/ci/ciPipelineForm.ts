@@ -103,6 +103,13 @@ export const toCiPipelineForm = (
     ? (definition.triggers.tag.tags ?? [])
     : [DEFAULT_TAG_PATTERN],
   dispatch: Boolean(definition.triggers.dispatch),
+  dispatchInputs: Object.entries(
+    definition.triggers.dispatch?.inputs ?? {},
+  ).map(([name, input]) => ({
+    ...input,
+    name,
+    default: input.default === undefined ? undefined : String(input.default),
+  })),
   jobs: Object.entries(definition.jobs).map(([key, job]) => ({
     key,
     name: job.name,
@@ -128,18 +135,68 @@ export interface CiPipelineFormMessages {
   duplicateJob: (key: string) => string;
   duplicateService: (name: string) => string;
   envLine: (line: string) => string;
+  noTrigger: () => string;
+  unknownNeed: (key: string) => string;
+  duplicateInput: (name: string) => string;
+  inputOptions: () => string;
+  inputDefault: () => string;
 }
 
+type CiDispatchInputs = NonNullable<
+  NonNullable<CiPipelineTriggers["dispatch"]>["inputs"]
+>;
+
+const toDispatchInputs = (
+  items: CiPipelineForm["dispatchInputs"],
+  messages: CiPipelineFormMessages,
+): CiDispatchInputs | undefined => {
+  const inputs: CiDispatchInputs = {};
+  items.forEach((item, index) => {
+    const refuse = (field: string, message: string) => {
+      throw new FormValidationError({
+        message,
+        path: `/dispatchInputs/${index}/${field}`,
+      });
+    };
+    if (Object.hasOwn(inputs, item.name)) {
+      refuse("name", messages.duplicateInput(item.name));
+    }
+    if (item.type === "choice") {
+      if (!item.options?.length) refuse("options", messages.inputOptions());
+      if (item.default && !item.options?.includes(item.default)) {
+        refuse("default", messages.inputDefault());
+      }
+    }
+    inputs[item.name] = {
+      type: item.type,
+      ...some("required", item.required),
+      ...some(
+        "default",
+        item.type === "boolean" && item.default
+          ? item.default === "true"
+          : item.default,
+      ),
+      ...some("description", item.description?.trim()),
+      ...some("options", item.options),
+    };
+  });
+  return items.length > 0 ? inputs : undefined;
+};
+
 /**
- * The form's values as the API takes them. `source` is what the form was
- * filled from: the inputs of its manual dispatch have no field on the page and
- * are kept as they were.
+ * The form's values as the API takes them. What the API would refuse about
+ * several fields at once is refused here first, under the field at fault.
  */
 export const fromCiPipelineForm = (
   values: CiPipelineForm,
-  source: CiPipelineDefinition,
   messages: CiPipelineFormMessages,
 ): Required<CiPipelineDefinition> => {
+  if (!values.push && !values.tag && !values.pullRequest && !values.dispatch) {
+    throw new FormValidationError({
+      message: messages.noTrigger(),
+      path: "/push",
+    });
+  }
   const jobs: Record<string, CiPipelineJob> = {};
   values.jobs.forEach((job, index) => {
     const path = `/jobs/${index}`;
@@ -147,6 +204,15 @@ export const fromCiPipelineForm = (
       throw new FormValidationError({
         message: messages.duplicateJob(job.key),
         path: `${path}/key`,
+      });
+    }
+    const unknown = job.needs?.find(
+      (key) => !values.jobs.some((other) => other.key === key),
+    );
+    if (unknown) {
+      throw new FormValidationError({
+        message: messages.unknownNeed(unknown),
+        path: `${path}/needs`,
       });
     }
     const services: NonNullable<CiPipelineJob["services"]> = {};
@@ -205,7 +271,14 @@ export const fromCiPipelineForm = (
           }
         : {}),
       ...(values.tag ? { tag: some("tags", values.tagPatterns) } : {}),
-      ...(values.dispatch ? { dispatch: source.triggers.dispatch ?? {} } : {}),
+      ...(values.dispatch
+        ? {
+            dispatch: some(
+              "inputs",
+              toDispatchInputs(values.dispatchInputs, messages),
+            ),
+          }
+        : {}),
     },
     jobs,
   };

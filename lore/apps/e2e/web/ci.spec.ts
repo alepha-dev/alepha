@@ -98,26 +98,23 @@ test.describe("Lore CI web UI (#Q5510)", () => {
     await page.goto(`/${project.slug}/settings/pipelines`);
     await page.getByRole("button", { name: "New pipeline" }).click();
     await page.waitForURL(`**/${project.slug}/settings/pipelines/new`);
-    await expect(
-      page.getByRole("heading", { name: "New CI pipeline" }),
-    ).toBeVisible();
     await page.getByRole("button", { name: "Create pipeline" }).click();
-    await page.waitForURL(`**/${project.slug}/settings/pipelines`);
-    const pipeline = page.getByRole("link", { name: "Verify", exact: true });
-    await expect(pipeline).toBeVisible();
 
-    // Edit it: leaving with the change unsaved asks first, and staying keeps
-    // it.
-    await pipeline.click();
+    // Creating it leads to its own page. Leaving with a change unsaved asks
+    // first, and staying keeps it.
     await page.waitForURL(`**/${project.slug}/settings/pipelines/edit/verify`);
-    const command = page.getByLabel(/^Command/);
+    const command = page.getByRole("textbox", { name: "Script" });
     await command.fill("yarn test --run");
     await page.getByRole("link", { name: "Back to pipelines" }).click();
     await page.getByRole("button", { name: "Keep editing" }).click();
     await expect(command).toHaveValue("yarn test --run");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Unsaved")).toBeHidden();
+    await page.getByRole("link", { name: "Back to pipelines" }).click();
     await page.waitForURL(`**/${project.slug}/settings/pipelines`);
-    await expect(pipeline).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Verify", exact: true }),
+    ).toBeVisible();
 
     // 2. Dispatch the pipeline manually -> lands on run detail page.
     await page.getByRole("button", { name: "Run", exact: true }).click();

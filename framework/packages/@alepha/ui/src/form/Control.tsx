@@ -59,7 +59,8 @@ export interface ControlProps {
    */
   description?: string;
   /**
-   * Force a specific input variant: renders a single-line text input.
+   * Force a single-line text input, whatever the schema's length limit: above
+   * 256 characters, a textarea is drawn otherwise.
    */
   text?: boolean;
   /**
@@ -813,9 +814,9 @@ export const Control = (props: ControlProps) => {
     );
   }
 
-  // ── Auto-textarea: explicit `area` or maxLength > 256 ────────────
+  // ── Auto-textarea: explicit `area`, or maxLength > 256 without `text` ─
   const maxLength = meta.constraints.maxLength ?? 0;
-  if (merged.area || maxLength > 256) {
+  if (merged.area || (maxLength > 256 && !merged.text)) {
     const rows =
       merged.rows ?? (maxLength > 1024 ? 6 : maxLength > 512 ? 4 : 2);
     return wrapWithSlots(

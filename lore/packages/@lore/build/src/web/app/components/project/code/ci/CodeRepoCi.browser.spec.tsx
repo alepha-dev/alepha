@@ -385,10 +385,10 @@ describe("Lore CI web UI (#Q5508)", () => {
           </DialogProvider>
         </AlephaContext.Provider>,
       );
-      fireEvent.change(screen.getAllByLabelText(/^Name/)[0]!, {
+      fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
         target: { value: "Nightly" },
       });
-      fireEvent.change(screen.getByLabelText(/^Command/), {
+      fireEvent.change(screen.getByRole("textbox", { name: "Script" }), {
         target: { value: "yarn nightly" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Create pipeline" }));
@@ -431,16 +431,17 @@ describe("Lore CI web UI (#Q5508)", () => {
           </DialogProvider>
         </AlephaContext.Provider>,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Test" }));
+      fireEvent.click(screen.getByRole("button", { name: /^1 ?Test$/ }));
       await waitFor(() => {
         expect(
-          screen.getByLabelText<HTMLTextAreaElement>(/^Command/).value,
+          screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Script" })
+            .value,
         ).toBe("yarn test");
       });
-      fireEvent.change(screen.getByLabelText(/^Command/), {
+      fireEvent.change(screen.getByRole("textbox", { name: "Script" }), {
         target: { value: "yarn test --run" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => {
         expect(
           calls.find(([name]) => name === "updateCiPipeline")?.[1],
@@ -470,7 +471,8 @@ describe("Lore CI web UI (#Q5508)", () => {
   }) => {
     const alepha = await bootHarness();
     const command = () =>
-      screen.getByLabelText<HTMLTextAreaElement>(/^Command/).value;
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Script" })
+        .value;
     try {
       render(
         <AlephaContext.Provider value={alepha}>
@@ -479,13 +481,15 @@ describe("Lore CI web UI (#Q5508)", () => {
           </DialogProvider>
         </AlephaContext.Provider>,
       );
-      fireEvent.click(await screen.findByRole("button", { name: "Node" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Presets" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Node" }));
       await waitFor(() => expect(command()).toBe("npm ci"));
-      fireEvent.change(screen.getByLabelText(/^Command/), {
+      fireEvent.change(screen.getByRole("textbox", { name: "Script" }), {
         target: { value: "EDITED" },
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "Node" }));
+      fireEvent.click(screen.getByRole("button", { name: "Presets" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Node" }));
       fireEvent.click(
         await screen.findByRole("button", { name: "Discard changes" }),
       );
@@ -495,6 +499,180 @@ describe("Lore CI web UI (#Q5508)", () => {
         expect(
           calls.find(([name]) => name === "createCiPipeline")?.[1],
         ).toMatchObject({ body: { slug: "node", jobs: samplePreset.jobs } }),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  const renderEditor = (alepha: Alepha, pipeline: CiPipeline) => {
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <DialogProvider>
+          <ProjectSettingsPipelineEditorPage
+            projectId={7}
+            pipeline={pipeline}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    const outline = within(screen.getByRole("navigation", { name: "Outline" }));
+    return {
+      open: (name: string | RegExp) =>
+        fireEvent.click(outline.getByRole("button", { name })),
+      press: (name: string) =>
+        fireEvent.click(screen.getByRole("button", { name })),
+      type: (name: string, value: string) =>
+        fireEvent.change(screen.getByRole("textbox", { name }), {
+          target: { value },
+        }),
+      rows: () =>
+        outline
+          .getAllByRole("button")
+          .map((it) => it.textContent)
+          .filter((it) => !it?.startsWith("Add")),
+      shown: () =>
+        outline
+          .getAllByRole("button")
+          .find((it) => it.getAttribute("aria-current"))?.textContent,
+      saved: () =>
+        calls.findLast(([name]) => name === "updateCiPipeline")?.[1] as
+          | { body: Pick<CiPipeline, "jobs" | "triggers"> }
+          | undefined,
+    };
+  };
+
+  const twoSteps: CiPipeline = {
+    ...samplePipeline,
+    jobs: {
+      build: {
+        steps: [
+          { name: "Install", run: "yarn" },
+          { name: "Pack", run: "yarn pack", workingDirectory: "web" },
+        ],
+      },
+      test: { needs: ["build"], steps: [{ name: "Test", run: "yarn test" }] },
+    },
+  };
+
+  it("moves, duplicates, adds and deletes steps, and saves them in order (#Q6208)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      const editor = renderEditor(alepha, twoSteps);
+      editor.open(/^2 ?Pack/);
+      editor.press("Move up");
+      expect(editor.shown()).toBe("1Pack");
+      editor.press("Duplicate");
+      expect(editor.shown()).toBe("2Pack");
+      editor.type("Script", "yarn pack --dry-run");
+      editor.press("Move down");
+      editor.open(/^2 ?Install/);
+      editor.press("Delete");
+      fireEvent.click(screen.getAllByRole("button", { name: "Add step" })[0]!);
+      expect(editor.shown()).toBe("3Unnamed");
+      editor.type("Step name", "Sign");
+      editor.type("Script", "yarn sign");
+      editor.press("Save");
+      await waitFor(() =>
+        expect(editor.saved()?.body.jobs.build!.steps).toEqual([
+          { name: "Pack", run: "yarn pack", workingDirectory: "web" },
+          { name: "Pack", run: "yarn pack --dry-run", workingDirectory: "web" },
+          { name: "Sign", run: "yarn sign" },
+        ]),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("keeps a renamed job needed by the others, and one deleted by none (#Q6208)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      const editor = renderEditor(alepha, twoSteps);
+      editor.open("build");
+      const key = screen.getByRole("textbox", { name: "Job key" });
+      fireEvent.focus(key);
+      fireEvent.change(key, { target: { value: "assemble" } });
+      fireEvent.blur(key);
+      editor.press("Save");
+      await waitFor(() =>
+        expect(editor.saved()?.body.jobs.test?.needs).toEqual(["assemble"]),
+      );
+      await waitFor(() => expect(screen.queryByText("Unsaved")).toBeNull());
+
+      editor.press("Delete");
+      expect(editor.rows()).not.toContain("assemble");
+      editor.press("Save");
+      await waitFor(() =>
+        expect(editor.saved()?.body.jobs).toEqual({
+          test: { steps: [{ name: "Test", run: "yarn test" }] },
+        }),
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("opens the item a refused save is about, and marks it (#Q6208)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    try {
+      const editor = renderEditor(alepha, twoSteps);
+      editor.open(/^1 ?Test/);
+      editor.type("Script", "");
+      editor.open(/^1 ?Install/);
+      editor.press("Save");
+      await waitFor(() => expect(editor.shown()).toContain("Test"));
+      expect(screen.getByRole("img", { name: "Has an error" })).toBeTruthy();
+      expect(
+        screen
+          .getByRole("textbox", { name: "Script" })
+          .getAttribute("aria-invalid"),
+      ).toBe("true");
+      expect(editor.saved()).toBeUndefined();
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("edits the inputs of a manual run (#Q6208)", async ({ expect }) => {
+    const alepha = await bootHarness();
+    try {
+      const editor = renderEditor(alepha, {
+        ...twoSteps,
+        triggers: {
+          dispatch: {
+            inputs: {
+              version: { type: "string", required: true },
+              dry: { type: "boolean", default: true },
+            },
+          },
+        },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Triggers/ }));
+      // The first is the pipeline's own.
+      const names = screen.getAllByRole("textbox", { name: "Name" });
+      fireEvent.change(names[1]!, { target: { value: "tag" } });
+      editor.press("Add input");
+      fireEvent.change(screen.getAllByRole("textbox", { name: "Name" })[3]!, {
+        target: { value: "notes" },
+      });
+      editor.press("Save");
+      await waitFor(() =>
+        expect(editor.saved()?.body.triggers).toEqual({
+          dispatch: {
+            inputs: {
+              tag: { type: "string", required: true },
+              dry: { type: "boolean", default: true },
+              notes: { type: "string" },
+            },
+          },
+        }),
       );
     } finally {
       await alepha.stop();
@@ -513,7 +691,7 @@ describe("Lore CI web UI (#Q5508)", () => {
           </DialogProvider>
         </AlephaContext.Provider>,
       );
-      fireEvent.change(screen.getAllByLabelText(/^Name/)[0]!, {
+      fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
         target: { value: "Nightly" },
       });
       const leave = (pathname: string) => {
@@ -539,7 +717,7 @@ describe("Lore CI web UI (#Q5508)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
       await Promise.all([first.done, second.done]);
       expect(
-        screen.getAllByLabelText<HTMLInputElement>(/^Name/)[0]!.value,
+        screen.getByRole<HTMLInputElement>("textbox", { name: "Name" }).value,
       ).toBe("Nightly");
     } finally {
       await alepha.stop();

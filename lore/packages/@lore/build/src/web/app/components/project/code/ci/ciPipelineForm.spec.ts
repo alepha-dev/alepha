@@ -7,11 +7,17 @@ import {
   parseEnvLines,
   toCiPipelineForm,
 } from "./ciPipelineForm.ts";
+import type { CiPipelineForm } from "./ciPipelineFormSchema.ts";
 
 const messages = {
   duplicateJob: (key: string) => `duplicate job ${key}`,
   duplicateService: (name: string) => `duplicate service ${name}`,
   envLine: (line: string) => `bad line ${line}`,
+  noTrigger: () => "no trigger",
+  unknownNeed: (key: string) => `no job ${key}`,
+  duplicateInput: (name: string) => `duplicate input ${name}`,
+  inputOptions: () => "no option",
+  inputDefault: () => "default not an option",
 };
 
 const full: Required<CiPipelineDefinition> = {
@@ -22,7 +28,13 @@ const full: Required<CiPipelineDefinition> = {
     pull_request: {},
     push: { branches: ["main"], paths: ["src/**"] },
     tag: { tags: ["v*"] },
-    dispatch: { inputs: { target: { type: "string", required: true } } },
+    dispatch: {
+      inputs: {
+        target: { type: "string", required: true, description: "Where" },
+        mode: { type: "choice", default: "dry", options: ["dry", "real"] },
+        force: { type: "boolean", default: false },
+      },
+    },
   },
   jobs: {
     build: {
@@ -54,9 +66,7 @@ const full: Required<CiPipelineDefinition> = {
 
 describe("ciPipelineForm (#Q6129)", () => {
   it("gives back every field of a pipeline saved untouched", ({ expect }) => {
-    expect(fromCiPipelineForm(toCiPipelineForm(full), full, messages)).toEqual(
-      full,
-    );
+    expect(fromCiPipelineForm(toCiPipelineForm(full), messages)).toEqual(full);
   });
 
   it("leaves out what was emptied and the triggers switched off", ({
@@ -73,7 +83,6 @@ describe("ciPipelineForm (#Q6129)", () => {
         dispatch: false,
         jobs: [{ ...form.jobs[1]!, name: "  ", needs: [], services: [] }],
       },
-      full,
       messages,
     );
     expect(saved.triggers).toEqual({ push: {} });
@@ -93,19 +102,51 @@ describe("ciPipelineForm (#Q6129)", () => {
     expect(triggers({ push: {}, tag: {} })).toEqual([[], []]);
   });
 
-  it("refuses a second job of the same key under its field", ({ expect }) => {
-    const form = toCiPipelineForm(full);
-    form.jobs[1]!.key = "build";
-    let error: { data?: { path?: string; message?: string } } = {};
-    try {
-      fromCiPipelineForm(form, full, messages);
-    } catch (thrown) {
-      error = thrown as typeof error;
-    }
-    expect(error.data).toMatchObject({
-      path: "/jobs/1/key",
-      message: "duplicate job build",
-    });
+  it("refuses what no field can tell alone, under the field at fault", ({
+    expect,
+  }) => {
+    const refused = (change: (form: CiPipelineForm) => void) => {
+      const form = toCiPipelineForm(full);
+      change(form);
+      try {
+        fromCiPipelineForm(form, messages);
+      } catch (thrown) {
+        const { path, message } = (thrown as { data: Record<string, string> })
+          .data;
+        return [path, message];
+      }
+      return undefined;
+    };
+    expect(
+      refused((form) => {
+        form.jobs[1]!.key = "build";
+      }),
+    ).toEqual(["/jobs/1/key", "duplicate job build"]);
+    expect(
+      refused((form) => {
+        form.jobs[1]!.needs = ["gone"];
+      }),
+    ).toEqual(["/jobs/1/needs", "no job gone"]);
+    expect(
+      refused((form) => {
+        form.push = form.tag = form.pullRequest = form.dispatch = false;
+      }),
+    ).toEqual(["/push", "no trigger"]);
+    expect(
+      refused((form) => {
+        form.dispatchInputs[1]!.name = "target";
+      }),
+    ).toEqual(["/dispatchInputs/1/name", "duplicate input target"]);
+    expect(
+      refused((form) => {
+        form.dispatchInputs[1]!.options = [];
+      }),
+    ).toEqual(["/dispatchInputs/1/options", "no option"]);
+    expect(
+      refused((form) => {
+        form.dispatchInputs[1]!.default = "other";
+      }),
+    ).toEqual(["/dispatchInputs/1/default", "default not an option"]);
   });
 
   it("reads environment lines, and refuses one that sets nothing", ({
