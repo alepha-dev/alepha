@@ -96,10 +96,10 @@ quest of epic `n` and `q/<id>` for a loose one) holds commits the default
 branch lacks is **Landing**: its work is done and not on the default branch yet. An epic whose
 last open quest is resolved while one of its quests is landing is **Landing**
 too, and completes once its last landing quest is cleared. On a branch several
-quests share, a run's `b/<id>`, those commits have to be the quest's own: they
-name it (`#Q12`), are recorded on it, or name no quest at all. A quest closed
-there with nothing to change, beside the commits of others, is Completed at
-once.
+quests share, an epic's `e/<n>` or a run's `b/<id>`, those commits have to be
+the quest's own: they name it (`#Q12`), are recorded on it, or name no quest at
+all. A quest closed there with nothing to change, beside the commits of others,
+is Completed at once.
 
 A landing quest is cleared in one of two ways:
 

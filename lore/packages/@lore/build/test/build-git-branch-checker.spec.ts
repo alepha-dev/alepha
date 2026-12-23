@@ -82,6 +82,29 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     ).toBeUndefined();
   });
 
+  it("tells a branch the repository has, merged or not, from one it does not have (#Q6193)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const registry = ctx.alepha.inject(GitBranchRegistry);
+
+    // Nothing pushed: the repository cannot be read, which is not "gone".
+    expect(await registry.holdsBranch(ctx.projectId, "e/1")).toBeUndefined();
+
+    h.commit("base", { "a.txt": "1\n" });
+    h.checkout("-b", "q/1");
+    h.checkout("-b", "e/1");
+    h.commit("work (#Q2)", { "b.txt": "2\n" });
+    h.push();
+
+    expect(await registry.holdsBranch(ctx.projectId, "e/1")).toBe(true);
+    expect(await registry.holdsBranch(ctx.projectId, "q/1")).toBe(true);
+    expect(await registry.holdsBranch(ctx.projectId, "e/2")).toBe(false);
+    // Another project has no Lore Git repository.
+    expect(await registry.holdsBranch(999_999, "e/1")).toBeUndefined();
+  });
+
   it("detects a recorded commit off the default branch, and ignores merged, unknown and short ones (#Q5793)", async ({
     expect,
   }) => {

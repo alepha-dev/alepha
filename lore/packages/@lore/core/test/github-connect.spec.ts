@@ -979,6 +979,24 @@ describe("github code accounts", () => {
     ).toBeUndefined();
   });
 
+  it("tells a branch GitHub has from a deleted one, and never reads a failed call as deleted (#Q6193)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const branches = ctx.alepha.inject(GitBranchRegistry);
+    expect(await branches.holdsBranch(ctx.project.id, "e/1")).toBeUndefined();
+
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    ctx.github.on("GET", /branches\/e\/1$/, {
+      json: { commit: { sha: "a".repeat(40) } },
+    });
+    ctx.github.on("GET", /branches\/e\/2$/, { status: 404, json: {} });
+    ctx.github.on("GET", /branches\/e\/3$/, { status: 500, json: {} });
+    expect(await branches.holdsBranch(ctx.project.id, "e/1")).toBe(true);
+    expect(await branches.holdsBranch(ctx.project.id, "e/2")).toBe(false);
+    expect(await branches.holdsBranch(ctx.project.id, "e/3")).toBeUndefined();
+  });
+
   it("declares reasoned request.slow-action overrides on MachineController.machineJob and machineGitToken (#Q5431)", async ({
     expect,
   }) => {

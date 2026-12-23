@@ -33,17 +33,29 @@ export type GitBranchUnmergedCommitsReader = (
 ) => Promise<GitUnmergedCommit[] | undefined>;
 
 /**
+ * Whether the project's repository has a branch of this name, or undefined
+ * when this reader is not the one of its forge. A forge that does not answer
+ * throws, so a failed call is never read as "gone".
+ */
+export type GitBranchPresenceReader = (
+  projectId: number,
+  branch: string,
+) => Promise<boolean | undefined>;
+
+/**
  * Cross-package branch-state registry (#E243, #Q5739, #E244, #Q5750):
  * Build registers the Lore Git implementation and Core registers the external
  * forge implementation (`CodeForgeProvider.compareCommits`); Plan queries it
  * from `QuestLandingService.landsOnComplete`, for a quest's Quest Flow branch
  * and for the commits recorded on it (#Q5793), and the commits of a run's
- * shared branch, to tell whose its unmerged commits are (#Q6062).
+ * or an epic's shared branch, to tell whose its unmerged commits are (#Q6062,
+ * #Q6193).
  */
 export class GitBranchRegistry {
   protected checkers: GitBranchUnmergedChecker[] = [];
   protected commitCheckers: GitCommitUnmergedChecker[] = [];
   protected commitsReaders: GitBranchUnmergedCommitsReader[] = [];
+  protected presenceReaders: GitBranchPresenceReader[] = [];
 
   public register(checker: GitBranchUnmergedChecker): void {
     if (this.checkers.includes(checker)) {
@@ -64,6 +76,34 @@ export class GitBranchRegistry {
       throw new AlephaError("Git branch commits reader already registered");
     }
     this.commitsReaders.push(reader);
+  }
+
+  public registerPresenceReader(reader: GitBranchPresenceReader): void {
+    if (this.presenceReaders.includes(reader)) {
+      throw new AlephaError("Git branch presence reader already registered");
+    }
+    this.presenceReaders.push(reader);
+  }
+
+  /**
+   * Whether the repository has this branch (#Q6193), merged or not.
+   * Undefined when no reader can say, or one failed, which is never "gone".
+   */
+  public async holdsBranch(
+    projectId: number,
+    branch: string,
+  ): Promise<boolean | undefined> {
+    let known: boolean | undefined;
+    for (const reader of this.presenceReaders) {
+      try {
+        const holds = await reader(projectId, branch);
+        if (holds) return true;
+        known ??= holds;
+      } catch {
+        return undefined;
+      }
+    }
+    return known;
   }
 
   public async hasUnmergedBranch(

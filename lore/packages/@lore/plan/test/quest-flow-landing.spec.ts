@@ -487,6 +487,174 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     expect(await complete(unknown)).toBe("landing");
   });
 
+  it("on an epic's e/<n>, a quest with no commit of its own completes, and the epic completes once the commits it has land (#Q6193)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const epics = alepha.inject(EpicController);
+    const repos = alepha.inject(WorkTestEntities);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+
+    let commits: Array<{ sha: string; message: string }> | undefined;
+    gitBranches.register(async (_projectId, asked) => asked.startsWith("e/"));
+    gitBranches.registerCommitsReader(async () => commits);
+
+    const epicOf = async (titles: string[]) => {
+      const epic = await epics.createEpic(
+        { params: { projectId: project.id }, body: { title: "Mixed" } },
+        { user: owner },
+      );
+      await epics.setEpicStatus(
+        { params: { id: epic.id }, body: { status: "ready" } },
+        { user: owner },
+      );
+      const made = [];
+      for (const title of titles) {
+        made.push(
+          await quests.createQuest(
+            {
+              body: {
+                projectId: project.id,
+                title,
+                area: "general",
+                priority: "medium",
+                epicId: epic.id,
+              },
+            },
+            { user: owner },
+          ),
+        );
+      }
+      return { epic, made };
+    };
+    const complete = async (quest: { id: number }) => {
+      await quests.acceptQuest({ params: { id: quest.id } }, { user: owner });
+      return (
+        await quests.completeQuest(
+          { params: { id: quest.id }, body: {} },
+          { user: owner },
+        )
+      ).metadata.status;
+    };
+    const statusOf = async (epic: { number: number }) =>
+      (
+        await epics.getEpicByNumber(
+          { params: { projectId: project.id, number: epic.number } },
+          { user: owner },
+        )
+      ).status;
+
+    // One quest changed the repository, the others worked outside it: one
+    // completed before it, one after, as the epic's last.
+    const { epic, made } = await epicOf(["Before", "Changed code", "After"]);
+    const [before, worked, after] = made as [
+      (typeof made)[number],
+      (typeof made)[number],
+      (typeof made)[number],
+    ];
+    commits = [
+      { sha: "a".repeat(40), message: `fix: it (#Q${worked.shortId})` },
+    ];
+    expect(await complete(before)).toBe("completed");
+    expect(await complete(worked)).toBe("landing");
+    expect(await complete(after)).toBe("completed");
+    // The epic waits for the one that lands.
+    expect(await statusOf(epic)).toBe("landing");
+    await alepha.inject(CommitReferenceRegistry).landed({
+      projectId: project.id,
+      commitSha: "b".repeat(40),
+      branch: "main",
+      numbers: [worked.shortId],
+    });
+    expect(await statusOf(epic)).toBe("completed");
+
+    // A repository that cannot list the commits keeps its quest landing.
+    const unknown = await epicOf(["Unknown"]);
+    commits = undefined;
+    expect(await complete(unknown.made[0]!)).toBe("landing");
+    expect(await statusOf(unknown.epic)).toBe("landing");
+  });
+
+  it("a successful landing run does not start the next one for a source the remote holds nothing of (#Q6193)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const landing = alepha.inject(QuestLandingService);
+    const lander = alepha.inject(Lander);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+    await repos.projects.updateById(project.id, { repositoryProvider: "lore" });
+
+    const recordedSha = "a".repeat(40);
+    const present = new Map<string, boolean>();
+    let unmerged = false;
+    gitBranches.registerPresenceReader(async (_projectId, branch) =>
+      present.get(branch),
+    );
+    gitBranches.registerCommitChecker(
+      async (_projectId, sha) => unmerged && sha === recordedSha,
+    );
+
+    const quest = await quests.createQuest(
+      {
+        body: {
+          projectId: project.id,
+          title: "Its branch is gone",
+          area: "general",
+          priority: "medium",
+        },
+      },
+      { user: owner },
+    );
+    const now = new Date().toISOString();
+    await repos.quests.updateById(quest.id, {
+      acceptedAt: now,
+      completedAt: now,
+      landingAt: now,
+      branch: "b/28ae8ade",
+      commits: [{ sha: recordedSha, at: now }],
+    });
+    /** Whether the end of a write job on `branch` armed the wait. */
+    const armedBy = async (branch: string) => {
+      await repos.projects.updateById(project.id, {
+        landingDueAt: null as never,
+      });
+      await lander.onJobEnd({
+        projectId: project.id,
+        status: "succeeded",
+        input: { source: { mode: "write", branch } },
+      } as never);
+      return !!(await repos.projects.getById(project.id)).landingDueAt;
+    };
+    const run = () => armedBy(Lander.LANDING_BRANCH);
+
+    // The repository does not say: the run is tried again.
+    expect(await run()).toBe(true);
+    // The branch is gone, and so is the quest's own: nothing to try again.
+    present.set("b/28ae8ade", false);
+    expect(await run()).toBe(true);
+    present.set(`q/${quest.shortId}`, false);
+    expect(await run()).toBe(false);
+    // A recorded commit is still off the default branch.
+    unmerged = true;
+    expect(await run()).toBe(true);
+    unmerged = false;
+    // The branch is there.
+    present.set("b/28ae8ade", true);
+    expect(await run()).toBe(true);
+    present.set("b/28ae8ade", false);
+
+    // The next run that starts still lists it, so it is dropped with a
+    // comment, and another job's end still arms.
+    expect(await landing.discoverLandingBranches(project.id)).toHaveLength(1);
+    expect(await armedBy("q/1")).toBe(true);
+  });
+
   it("dispatches every landing run on lore/land resumed, so a worktree an earlier run kept never wedges the next (#Q5745)", async ({
     expect,
   }) => {

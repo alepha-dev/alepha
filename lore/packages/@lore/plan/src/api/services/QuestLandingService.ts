@@ -5,11 +5,12 @@ import {
   Lander,
   type LandingRun,
   type QuestFlowBranchPlanState,
+  type QuestFlowDiscoverOptions,
   type QuestFlowLandingBranch,
 } from "@lore/core/api";
 import {
   formatReference,
-  isBatchBranch,
+  parseQuestFlowBranch,
   type Project,
   type QuestFlowBranchTarget,
   questFlowBranchOf,
@@ -41,8 +42,9 @@ import { QuestStatusEvents } from "./QuestStatusEvents.ts";
  *   `landingAt` beside `completedAt` when the quest's branch (the one a job
  *   recorded on it, #Q5815, else `e/<n>` for an epic's quest, `q/<id>` for
  *   a loose one) has commits the default branch lacks, one of them this
- *   quest's when the branch is a run's shared `b/<job>` (#Q6062), or when
- *   a commit recorded on the quest is off it (#Q5793).
+ *   quest's when the branch is a shared one, a run's `b/<job>` (#Q6062) or
+ *   an epic's `e/<n>` (#Q6193), or when a commit recorded on the quest is
+ *   off it (#Q5793).
  * - **Landing**: the Lander's `land` job stacks the branches
  *   {@link discoverLandingBranches} lists on `lore/land` and fast-forwards
  *   the default branch.
@@ -79,8 +81,8 @@ export class QuestLandingService {
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
-      this.lander.registerQuestFlowBranchDiscoverer((projectId) =>
-        this.discoverLandingBranches(projectId),
+      this.lander.registerQuestFlowBranchDiscoverer((projectId, options) =>
+        this.discoverLandingBranches(projectId, options),
       );
       this.lander.registerQuestFlowBranchStates((projectId, targets) =>
         this.branchStates(projectId, targets),
@@ -132,9 +134,13 @@ export class QuestLandingService {
    * Epics' branches come first, by epic number, then the others by their
    * first quest; a source's quests are in the order they were completed,
    * the order of their commits.
+   *
+   * `onRemote` also leaves out a source the remote holds nothing of
+   * (#Q6193, {@link isGone}).
    */
   async discoverLandingBranches(
     projectId: number,
+    options: QuestFlowDiscoverOptions = {},
   ): Promise<QuestFlowLandingBranch[]> {
     const [landingEpics, landingQuests, worked] = await Promise.all([
       this.epics.findMany({
@@ -178,8 +184,18 @@ export class QuestLandingService {
       }
       sources.set(branch, source);
     }
+    const gone = new Set<string>();
+    if (options.onRemote) {
+      for (const [branch, source] of sources) {
+        if (source.held || worked.has(branch)) continue;
+        if (await this.isGone(projectId, branch, source)) gone.add(branch);
+      }
+    }
     return [...sources.entries()]
-      .filter(([branch, source]) => !source.held && !worked.has(branch))
+      .filter(
+        ([branch, source]) =>
+          !source.held && !worked.has(branch) && !gone.has(branch),
+      )
       .sort(
         ([, a], [, b]) =>
           (a.epic ? 0 : 1) - (b.epic ? 0 : 1) ||
@@ -395,9 +411,9 @@ export class QuestLandingService {
    * (#Q5815) or its Quest Flow branch (`e/<n>` for an epic's quest, `q/<id>`
    * for a loose one) has commits the default branch lacks, or a commit
    * recorded on the quest is in the repository and not on the default branch
-   * (#Q5793). A run's shared `b/<job>` branch holds other quests' commits
-   * too, so there one of them must be this quest's (#Q6062,
-   * {@link holdsWorkOf}). The recorded commit catches work pushed
+   * (#Q5793). A run's shared `b/<job>` branch and an epic's `e/<n>` hold
+   * other quests' commits too, so there one of them must be this quest's
+   * (#Q6062, #Q6193, {@link holdsWorkOf}). The recorded commit catches work pushed
    * to a branch the Lander never discovers (a `lore/job-*` branch, say):
    * the quest then shows `landing` rather than a `completed` nothing landed.
    * A commit a push to the default branch attached (`source`) is on it
@@ -426,6 +442,19 @@ export class QuestLandingService {
     for (const branch of new Set([quest.branch ?? named, named])) {
       if (await this.holdsWorkOf(quest, branch)) return true;
     }
+    return this.holdsRecordedCommit(quest);
+  }
+
+  /**
+   * Whether a commit recorded on the quest since it last landed is in the
+   * repository and off its default branch (#Q5793).
+   */
+  protected async holdsRecordedCommit(
+    quest: Pick<Quest, "projectId"> & {
+      commits?: Quest["commits"];
+      history?: Quest["history"];
+    },
+  ): Promise<boolean> {
     const landedAt = [
       ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),
       ...(quest.history ?? [])
@@ -447,9 +476,10 @@ export class QuestLandingService {
 
   /**
    * Whether `branch` has commits the default branch lacks that are this
-   * quest's. Every commit of its `q/<id>` or `e/<n>` is. A run's shared
-   * `b/<job>` (#Q6062) holds other quests' commits, which nothing would
-   * clear its `landing` for; there, one of them is this quest's when it:
+   * quest's. Every commit of its `q/<id>` is. A run's shared `b/<job>`
+   * (#Q6062) and an epic's `e/<n>` (#Q6193) hold other quests' commits, which
+   * nothing would clear its `landing` for; there, one of them is this
+   * quest's when it:
    *
    * - names it (`#Q<n>`);
    * - is recorded on it, whatever the length of the sha;
@@ -469,7 +499,8 @@ export class QuestLandingService {
     if (!(await this.gitBranches.hasUnmergedBranch(quest.projectId, branch))) {
       return false;
     }
-    if (!isBatchBranch(branch)) return true;
+    const kind = parseQuestFlowBranch(branch)?.kind;
+    if (kind !== "batch" && kind !== "epic") return true;
     const commits = await this.gitBranches.unmergedCommits(
       quest.projectId,
       branch,
@@ -484,6 +515,34 @@ export class QuestLandingService {
         recorded.some((sha) => commit.sha.toLowerCase().startsWith(sha))
       );
     });
+  }
+
+  /**
+   * Whether the remote holds nothing of a landing source (#Q6193): neither
+   * its branch, nor one its quests are named by, nor a commit recorded on
+   * one of them. False when the repository cannot say.
+   */
+  protected async isGone(
+    projectId: number,
+    branch: string,
+    source: { quests: Quest[]; epic?: Epic },
+  ): Promise<boolean> {
+    const branches = new Set([
+      branch,
+      ...source.quests.map((quest) =>
+        source.epic
+          ? questFlowBranchOf({ kind: "epic", number: source.epic.number })
+          : questFlowBranchOf({ kind: "quest", shortId: quest.shortId }),
+      ),
+    ]);
+    for (const name of branches) {
+      const holds = await this.gitBranches.holdsBranch(projectId, name);
+      if (holds !== false) return false;
+    }
+    for (const quest of source.quests) {
+      if (await this.holdsRecordedCommit(quest)) return false;
+    }
+    return true;
   }
 
   /**

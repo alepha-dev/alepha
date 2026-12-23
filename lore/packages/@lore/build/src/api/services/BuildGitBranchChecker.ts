@@ -1,5 +1,5 @@
 import { GitBranchRegistry, type GitUnmergedCommit } from "@lore/core/api";
-import { $hook, $inject } from "alepha";
+import { $hook, $inject, AlephaError } from "alepha";
 
 import { GitBackend } from "../backends/GitBackend.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
@@ -32,6 +32,9 @@ export class BuildGitBranchChecker {
       this.registry.registerCommitsReader((projectId, branch) =>
         this.unmergedCommits(projectId, branch),
       );
+      this.registry.registerPresenceReader((projectId, branch) =>
+        this.holdsBranch(projectId, branch),
+      );
     },
   });
 
@@ -49,6 +52,25 @@ export class BuildGitBranchChecker {
       tips.base,
     );
     return merged.kind === "ok" && !merged.value;
+  }
+
+  /**
+   * Whether the project's Lore Git repository has this branch (#Q6193), or
+   * undefined when it has no such repository. One whose default branch does
+   * not resolve is unreadable, which throws: never a missing branch.
+   */
+  public async holdsBranch(
+    projectId: number,
+    branch: string,
+  ): Promise<boolean | undefined> {
+    const repo = await this.repositories.findByProject(projectId);
+    if (!repo) return undefined;
+    const resolves = async (name: string) =>
+      (await this.backend.resolve(repo.backendRef, `refs/heads/${name}`)) !==
+      undefined;
+    if (await resolves(branch)) return true;
+    if (await resolves(repo.defaultBranch)) return false;
+    throw new AlephaError(`Repository ${repo.backendRef} cannot be read`);
   }
 
   /**

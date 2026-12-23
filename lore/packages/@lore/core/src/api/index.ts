@@ -1004,6 +1004,7 @@ export {
 } from "./services/CommitReferenceRegistry.ts";
 export {
   GitBranchRegistry,
+  type GitBranchPresenceReader,
   type GitBranchUnmergedChecker,
   type GitUnmergedCommit,
 } from "./services/GitBranchRegistry.ts";
@@ -1346,6 +1347,7 @@ export {
   type LanderOutcome,
   type LandNowOutcome,
   type QuestFlowBranchPlanState,
+  type QuestFlowDiscoverOptions,
   type QuestFlowLandingBranch,
 } from "./services/Lander.ts";
 export {

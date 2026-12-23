@@ -58,6 +58,14 @@ export interface QuestFlowLandingBranch {
   epic?: { number: number; title: string };
 }
 
+export interface QuestFlowDiscoverOptions {
+  /**
+   * Leaves out a source the remote holds nothing of (#Q6193): no branch, and
+   * no recorded commit off the default branch.
+   */
+  onRemote?: boolean;
+}
+
 /**
  * What Plan says of a Quest Flow branch's quest or epic (#Q5792): `landing`
  * since `since`, `held` (landing, left out by a landing run until its fix),
@@ -109,6 +117,7 @@ export class Lander {
 
   protected questFlowBranchDiscoverer?: (
     projectId: number,
+    options?: QuestFlowDiscoverOptions,
   ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>;
 
   protected questFlowBranchStateReader?: (
@@ -165,6 +174,7 @@ export class Lander {
   public registerQuestFlowBranchDiscoverer(
     discoverer: (
       projectId: number,
+      options?: QuestFlowDiscoverOptions,
     ) => Promise<ReadonlyArray<QuestFlowLandingBranch>>,
   ): void {
     this.questFlowBranchDiscoverer = discoverer;
@@ -356,10 +366,16 @@ export class Lander {
    * An agent job ended: a successful landing run re-arms, in case branches
    * entered `landing` while it ran; a write job re-arms, since its quests
    * may have completed into `landing`.
+   *
+   * A source the remote holds nothing of never re-arms after a landing run
+   * (#Q6193): that run could not land it, and the next one could not either,
+   * so it would start one empty run after another.
    */
   async onJobEnd(job: HostJobSummary): Promise<void> {
     if (job.input.source?.branch === Lander.LANDING_BRANCH) {
-      if (job.status === "succeeded") await this.arm(job.projectId);
+      if (job.status === "succeeded") {
+        await this.arm(job.projectId, { onRemote: true });
+      }
       return;
     }
     if (job.input.source?.mode !== "write") return;
@@ -371,9 +387,12 @@ export class Lander {
    * Answers whether it armed: never under the `review` policy, with jobs
    * frozen, or with nothing waiting.
    */
-  async arm(projectId: number): Promise<boolean> {
+  async arm(
+    projectId: number,
+    options: QuestFlowDiscoverOptions = {},
+  ): Promise<boolean> {
     if ((await this.policyOf(projectId)) === "review") return false;
-    if (!(await this.hasBranches(projectId))) return false;
+    if (!(await this.hasBranches(projectId, options))) return false;
     const due = this.dateTime
       .now()
       .add(Lander.WAIT_MINUTES, "minute")
@@ -501,13 +520,18 @@ export class Lander {
     return job.input.source?.branch === Lander.LANDING_BRANCH;
   }
 
-  protected async hasBranches(projectId: number): Promise<boolean> {
+  protected async hasBranches(
+    projectId: number,
+    options: QuestFlowDiscoverOptions = {},
+  ): Promise<boolean> {
     if (!this.questFlowBranchDiscoverer) return false;
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
     if (!project || project.jobsFrozenAt) return false;
-    return (await this.questFlowBranchDiscoverer(projectId)).length > 0;
+    return (
+      (await this.questFlowBranchDiscoverer(projectId, options)).length > 0
+    );
   }
 
   protected async ownerOf(projectId: number): Promise<string | undefined> {

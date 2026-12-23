@@ -36,6 +36,9 @@ export class ForgeGitBranchChecker {
       this.registry.registerCommitsReader((projectId, branch) =>
         this.unmergedCommits(projectId, branch),
       );
+      this.registry.registerPresenceReader((projectId, branch) =>
+        this.holdsBranch(projectId, branch),
+      );
     },
   });
 
@@ -57,6 +60,21 @@ export class ForgeGitBranchChecker {
     branch: string,
   ): Promise<GitUnmergedCommit[] | undefined> {
     return (await this.compare(projectId, branch))?.aheadCommits;
+  }
+
+  /**
+   * Whether the connected repository has this branch (#Q6193), or undefined
+   * without an external forge that says. A failed call throws.
+   */
+  public async holdsBranch(
+    projectId: number,
+    branch: string,
+  ): Promise<boolean | undefined> {
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection || connection.codeProvider === "lore") return undefined;
+    const forge = this.forges.get(connection.codeProvider);
+    if (!forge?.branchHead) return undefined;
+    return (await forge.branchHead(connection, branch)) !== undefined;
   }
 
   /**
