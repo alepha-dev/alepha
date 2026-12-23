@@ -28,7 +28,7 @@
     "lint": "alepha lint",
     "typecheck": "tsc --noEmit",
     "check:conventions": "bun scripts/check-conventions.ts",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "build": "bun scripts/build.ts",
     "smoke": "bun scripts/smoke.ts",
     "v": "yarn lint && yarn typecheck && yarn check:conventions && yarn test && yarn build && yarn smoke"

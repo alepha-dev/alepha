@@ -9,7 +9,7 @@ rules of the code and its contracts with the framework and Lore, and
 
 ```bash
 yarn v        # lint, typecheck, bun test, the bundle, the packed tarball smoke
-bun test      # the suite alone
+yarn test     # the suite alone
 ```
 
 The tests that drive a real Docker daemon skip without one. Some of the

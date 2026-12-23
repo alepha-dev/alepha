@@ -28,6 +28,9 @@ checks and the code layout in `CONTRIBUTING.md`.
 - `yarn v` here: lint, typecheck, `bun test`, the bundle, the packed tarball
   smoke. CI runs them as `bay-check`, inside `gate (bay)`.
 - Tests use `bun test` (Bun APIs: `Bun.serve`, `bun:sqlite`), never Vitest.
+- `yarn test` gives a test 30 seconds, not Bun's 5: the limit is there to catch
+  a hang, and a stalled runner took tests of a few milliseconds past 5 (#Q6214).
+  A bare `bun test` keeps 5, since `bunfig.toml` cannot set it.
 - `bay-e2e-machine` (`gate (bay)`, run from `lore/`, `yarn e2e-machine`)
   installs the packed Bay from a loopback registry with `install.sh` and drives
   it against a real Lore: `lore/apps/e2e/cli/machine.e2e.spec.ts`.
