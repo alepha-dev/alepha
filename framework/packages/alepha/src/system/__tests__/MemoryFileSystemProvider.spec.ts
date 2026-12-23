@@ -408,6 +408,97 @@ describe("MemoryFileSystemProvider", () => {
     });
   });
 
+  // A directory is implied by whatever lies beneath it, which the provider
+  // knows from a count kept by `files` and `directories` themselves (#Q6261).
+  describe("implied directories", () => {
+    it("should forget a parent only once its last entry is gone", async () => {
+      await fs.writeFile("/app/src/a.ts", "a");
+      await fs.writeFile("/app/src/b.ts", "b");
+      await fs.writeFile("/app/src/b.ts", "again");
+
+      await fs.rm("/app/src/a.ts");
+      expect(await fs.exists("/app/src")).toBe(true);
+      await expect(fs.writeFile("/app/src", "x")).rejects.toThrow("EISDIR");
+
+      await fs.rm("/app/src/b.ts");
+      expect(await fs.exists("/app/src")).toBe(false);
+      expect(await fs.exists("/app")).toBe(false);
+      await fs.writeFile("/app/src", "x");
+      expect(await fs.readTextFile("/app/src")).toBe("x");
+    });
+
+    it("should not take a sibling sharing a prefix for a parent", async () => {
+      await fs.writeFile("/app/source/a.ts", "a");
+      expect(await fs.exists("/app/sour")).toBe(false);
+      await fs.writeFile("/app/sour", "x");
+    });
+
+    it("should see what is written to the public collections directly", async () => {
+      fs.files.set("/direct/a.txt", new Uint8Array());
+      fs.files.getOrInsert("/inserted/a.txt", new Uint8Array());
+      fs.directories.add("/made/below");
+      expect(await fs.exists("/direct")).toBe(true);
+      expect(await fs.exists("/inserted")).toBe(true);
+      expect(await fs.exists("/made")).toBe(true);
+      await expect(fs.writeFile("/made", "x")).rejects.toThrow("EISDIR");
+
+      fs.files.delete("/direct/a.txt");
+      fs.directories.clear();
+      expect(await fs.exists("/direct")).toBe(false);
+      expect(await fs.exists("/made")).toBe(false);
+    });
+
+    it("should agree with a scan of the entries after any mix of changes", async () => {
+      const names = ["a", "b", "ab"];
+      const paths = names.flatMap((one) => [
+        `/${one}`,
+        one,
+        ...names.flatMap((two) => [
+          `/${one}/${two}`,
+          `${one}/${two}`,
+          ...names.map((three) => `/${one}/${two}/${three}`),
+        ]),
+      ]);
+      const scan = (path: string) =>
+        [...fs.files.keys(), ...fs.directories].some(
+          (key) => key === path || key.startsWith(`${path}/`),
+        );
+
+      // A fixed linear congruential sequence: random enough, and repeatable.
+      let seed = 1;
+      const next = (max: number) => {
+        seed = (seed * 48271) % 2147483647;
+        return seed % max;
+      };
+
+      for (let step = 0; step < 1500; step++) {
+        const path = paths[next(paths.length)];
+        const other = paths[next(paths.length)];
+        const changes: Array<() => unknown> = [
+          () => fs.writeFile(path, "x"),
+          () => fs.appendFile(path, "x"),
+          () => fs.mkdir(path),
+          () => fs.mkdir(path, { recursive: false }),
+          () => fs.cp(path, other),
+          () => fs.rm(path, { recursive: true }),
+          () => fs.rm(path, { recursive: true }),
+          () => fs.files.delete(path),
+          () => fs.directories.delete(path),
+        ];
+        try {
+          await changes[next(changes.length)]();
+        } catch {
+          // A refusal is a valid outcome: what is stored is what is compared.
+        }
+        for (const candidate of paths) {
+          expect(await fs.exists(candidate), `${candidate}, step ${step}`).toBe(
+            scan(candidate),
+          );
+        }
+      }
+    });
+  });
+
   describe("reset", () => {
     it("should clear all state", async () => {
       await fs.writeFile("/file.txt", "data");
@@ -419,6 +510,7 @@ describe("MemoryFileSystemProvider", () => {
 
       expect(fs.files.size).toBe(0);
       expect(fs.directories.size).toBe(0);
+      expect(await fs.exists("/dir")).toBe(false);
       expect(fs.mtimes.size).toBe(0);
       expect(fs.writeFileCalls).toHaveLength(0);
       expect(fs.mkdirCalls).toHaveLength(0);

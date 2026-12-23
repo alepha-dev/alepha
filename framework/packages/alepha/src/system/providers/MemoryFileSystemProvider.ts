@@ -9,6 +9,8 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 
 import { FileDetector } from "../services/FileDetector.ts";
+import { MemoryDirectorySet } from "../services/MemoryDirectorySet.ts";
+import { MemoryFileMap } from "../services/MemoryFileMap.ts";
 import type {
   CpOptions,
   CreateFileOptions,
@@ -60,12 +62,12 @@ export class MemoryFileSystemProvider implements FileSystemProvider {
   /**
    * In-memory storage for files (path -> content)
    */
-  public files = new Map<string, Uint8Array>();
+  public files = new MemoryFileMap();
 
   /**
    * In-memory storage for directories
    */
-  public directories = new Set<string>();
+  public directories = new MemoryDirectorySet();
 
   /**
    * Modification times (path -> epoch millis) for {@link stat}.
@@ -276,22 +278,11 @@ export class MemoryFileSystemProvider implements FileSystemProvider {
       return true;
     }
 
-    for (const dirPath of this.directories) {
-      if (
-        dirPath === normalizedPath ||
-        dirPath.startsWith(`${normalizedPath}/`)
-      ) {
-        return true;
-      }
-    }
-
-    for (const filePath of this.files.keys()) {
-      if (filePath.startsWith(`${normalizedPath}/`)) {
-        return true;
-      }
-    }
-
-    return false;
+    return (
+      this.directories.has(normalizedPath) ||
+      this.directories.hasBelow(normalizedPath) ||
+      this.files.hasBelow(normalizedPath)
+    );
   }
 
   /**
