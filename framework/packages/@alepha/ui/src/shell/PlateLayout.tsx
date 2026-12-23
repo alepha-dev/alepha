@@ -125,9 +125,11 @@ export const PlateLayout = (props: PlateLayoutProps) => (
               }))}
             />
             {props.tabsActions ? (
+              // Centred in the whole band: the strip's own top padding is
+              // the tabs', which stand on the band's bottom line.
               <div
                 data-slot="plate-tabs-actions"
-                className="flex shrink-0 items-center gap-1.5 px-3 pt-1.5 shadow-[inset_0_-1px_0_0_var(--border)]"
+                className="flex shrink-0 items-center gap-1.5 px-3 shadow-[inset_0_-1px_0_0_var(--border)]"
               >
                 {props.tabsActions}
               </div>
