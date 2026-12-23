@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
 
+import { filterSlotWidth } from "./filterSlotWidth.ts";
+
 export interface FilterSlotProps {
   children: ReactNode;
+
+  /**
+   * A text the slot has room for from the start: an empty text filter's
+   * placeholder. An input has no content width of its own to grow from.
+   */
+  fits?: string;
 }
 
 /**
@@ -35,5 +43,20 @@ export interface FilterSlotProps {
  * `max-w-full` still caps a single long value at the width of its row.
  */
 export const FilterSlot = (props: FilterSlotProps) => {
-  return <div className="max-w-full min-w-[13.2rem]">{props.children}</div>;
+  return (
+    <div
+      className="max-w-full min-w-[13.2rem]"
+      style={
+        props.fits
+          ? {
+              // `min(100%, …)`: a minimum beats `max-w-full`, and a long
+              // text must still not hold more than its row.
+              minWidth: `min(100%, max(13.2rem, ${filterSlotWidth(props.fits)}rem))`,
+            }
+          : undefined
+      }
+    >
+      {props.children}
+    </div>
+  );
 };

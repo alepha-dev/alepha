@@ -215,7 +215,11 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
           const operator = operatorOf(field);
           const label = labelOf(field);
           return (
-            <FilterSlot key={field.key}>
+            <FilterSlot
+              key={field.key}
+              // A text filter is as wide as its placeholder.
+              fits={kindOf(field) === "text" ? placeholderOf(field) : undefined}
+            >
               <div data-filter={field.key}>
                 <DataTableFilterControl
                   label={label}
@@ -244,18 +248,11 @@ export const DataTableFilterBar = (props: DataTableFilterBarProps) => {
                     // one only its value. A name the caller gave wins.
                     inputProps={{
                       "aria-label": label,
-                      // A text filter is as wide as its placeholder. The slot
-                      // grows from its content, and an input's content width
-                      // is its `size` in characters (20 by default), so a
-                      // long placeholder was cut at the slot's minimum.
-                      ...(kindOf(field) === "text"
-                        ? {
-                            size: Math.max(
-                              20,
-                              placeholderOf(field)?.length ?? 0,
-                            ),
-                          }
-                        : {}),
+                      // The slot decides the width (`fits`), and the input
+                      // fills it. Its own content width is its `size` in
+                      // characters, 20 by default, which follows the font:
+                      // the bar moved when the web font arrived (#Q6192).
+                      ...(kindOf(field) === "text" ? { size: 1 } : {}),
                       ...field.control?.inputProps,
                     }}
                     // The filter's name, and a non-default operator, muted in

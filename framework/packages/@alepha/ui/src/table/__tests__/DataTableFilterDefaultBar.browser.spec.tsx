@@ -14,6 +14,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { CircleDot } from "lucide-react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { filterSlotWidth } from "../../core/filterSlotWidth.ts";
 import { DataTable } from "../DataTable.tsx";
 import type {
   DataTableFilterFields,
@@ -184,7 +185,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
       expect(screen.getByPlaceholderText("Search a tag")).toBeTruthy();
     });
 
-    it("sizes a text filter to its placeholder, never under 20 characters (#Q2408)", async () => {
+    it("sizes a text filter's slot to its placeholder, and never from the font (#Q2408, #Q6192)", async () => {
       const placeholder = "Search a client, a court or an email";
       await mount({
         fields: { search: { preset: "search", placeholder } },
@@ -193,14 +194,21 @@ describe("DataTable (the filter bar drawn from fields)", () => {
       const input = screen.getByPlaceholderText(
         placeholder,
       ) as HTMLInputElement;
-      expect(input.size).toBe(placeholder.length);
+      // An input's content width follows the font: it must weigh nothing.
+      expect(input.size).toBe(1);
+      const slot = input.closest("[data-filter]")!.parentElement!;
+      expect(slot.style.minWidth).toBe(
+        `min(100%, max(13.2rem, ${filterSlotWidth(placeholder)}rem))`,
+      );
     });
 
-    it("keeps the default width for a short placeholder", async () => {
+    it("keeps the slot's floor for a short placeholder", async () => {
       await mount();
 
+      expect(filterSlotWidth("Search")).toBeLessThan(13.2);
       const input = screen.getByPlaceholderText("Search") as HTMLInputElement;
-      expect(input.size).toBe(20);
+      const slot = input.closest("[data-filter]")!.parentElement!;
+      expect(slot.style.minWidth).toContain("max(13.2rem");
     });
 
     it("offers the optional filters in the add menu, each with its kind", async () => {
