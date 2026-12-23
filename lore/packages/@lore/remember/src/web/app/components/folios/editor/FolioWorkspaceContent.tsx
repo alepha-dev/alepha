@@ -11,7 +11,7 @@ import {
 import { QueryCache, useAlepha, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
-import { type ReactElement, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 
 import type { FolioController } from "../../../../../api/controllers/FolioController.ts";
 import type { FolioResource } from "../../../../../api/schemas/folioResourceSchema.ts";
@@ -23,6 +23,7 @@ import FolioDocument from "./document/FolioDocument.tsx";
 import FolioFindBar from "./document/FolioFindBar.tsx";
 import { useFolioFind } from "./document/useFolioFind.ts";
 import FolioSaveStatus from "./FolioSaveStatus.tsx";
+import type { FolioWorkspaceShellValue } from "./FolioWorkspaceShellContext.ts";
 import FolioHeader from "./header/FolioHeader.tsx";
 import FolioMoreMenu from "./header/FolioMoreMenu.tsx";
 import { directoryTrail } from "./header/folioPath.ts";
@@ -93,6 +94,11 @@ export interface FolioWorkspaceContentProps {
    * command, because it moves the tree as well as the inspector.
    */
   onToggleFocus: () => void;
+  /**
+   * Hands this document's own encrypt to the tree's right-click menu. From
+   * `FolioWorkspaceShell`; see `FolioWorkspaceShellValue.publishEncrypt`.
+   */
+  publishEncrypt: FolioWorkspaceShellValue["publishEncrypt"];
 }
 
 /**
@@ -271,6 +277,24 @@ const FolioWorkspaceContent = (
       },
     },
   });
+
+  // The tree cannot encrypt the folio open here: this editor would not know,
+  // and its next save would undo it. So the tree's menu runs this action
+  // instead, while there is something to encrypt.
+  const encryptRef = useRef(actions.handlers["folio.encrypt"]);
+  encryptRef.current = actions.handlers["folio.encrypt"];
+  const encryptableId =
+    canWrite && !isTable && !isFile && !actions.actionState.isProtected
+      ? props.folio?.id
+      : undefined;
+  const { publishEncrypt } = props;
+  useEffect(() => {
+    if (!encryptableId) return;
+    return publishEncrypt({
+      folioId: encryptableId,
+      start: () => void encryptRef.current(),
+    });
+  }, [encryptableId, publishEncrypt]);
 
   const tintChanges = useFolioChangeTint(contentElement);
   const activeFolio = useFolioLiveRefresh({

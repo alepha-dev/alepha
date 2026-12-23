@@ -5,12 +5,14 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import {
   type ReactElement,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 
 import {
+  type FolioDocumentEncrypt,
   FolioWorkspaceShellContext,
   type FolioWorkspaceShellValue,
 } from "./FolioWorkspaceShellContext.ts";
@@ -79,6 +81,20 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   // Published by `FolioTree` once its model exists. `undefined` for the one
   // frame before that effect runs, and whenever the project has not loaded.
   const [treeActions, setTreeActions] = useState<FolioTreeActions>();
+  // The other way: what the open document offers the tree. `undefined` while
+  // nothing is open, and while the folio is loading, protected, or one that
+  // cannot be encrypted.
+  const [documentEncrypt, setDocumentEncrypt] =
+    useState<FolioDocumentEncrypt>();
+  const publishEncrypt = useCallback((action: FolioDocumentEncrypt) => {
+    setDocumentEncrypt(action);
+    // Only its own: on a folio switch the next document may have published
+    // before this one leaves.
+    return () =>
+      setDocumentEncrypt((current) =>
+        current === action ? undefined : current,
+      );
+  }, []);
 
   // `/folios?dir=<shortId>` - the breadcrumb's directory segments and the
   // tree's own Open / Open in new tab both build that link.
@@ -101,8 +117,14 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
   }, []);
 
   const shell = useMemo<FolioWorkspaceShellValue>(
-    () => ({ panes, inspectorTab, setInspectorTab, treeActions }),
-    [panes, inspectorTab, treeActions],
+    () => ({
+      panes,
+      inspectorTab,
+      setInspectorTab,
+      treeActions,
+      publishEncrypt,
+    }),
+    [panes, inspectorTab, treeActions, publishEncrypt],
   );
 
   // Three states, not two: hidden, a column (a `relative` wrapper, so the
@@ -135,6 +157,11 @@ const FolioWorkspaceShell = (props: FolioWorkspaceShellProps): ReactElement => {
                 projectId={project.id}
                 projectSlug={project.slug}
                 currentFolioId={props.currentFolioId}
+                onEncryptCurrentFolio={
+                  documentEncrypt?.folioId === props.currentFolioId
+                    ? documentEncrypt?.start
+                    : undefined
+                }
                 revealDirectoryShortId={revealDirectoryShortId}
                 atHome={
                   routerState.name === "projectFolios" &&

@@ -62,6 +62,7 @@ const FolioWorkspace = (props: FolioWorkspaceProps): ReactElement => {
       onToggleTree={shell.panes.toggleTree}
       onToggleFocus={shell.panes.toggleFocus}
       onCreateDirectory={() => shell.treeActions?.createDirectory()}
+      publishEncrypt={shell.publishEncrypt}
     />
   );
 };

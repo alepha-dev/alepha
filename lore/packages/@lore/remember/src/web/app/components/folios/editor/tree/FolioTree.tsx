@@ -7,6 +7,7 @@ import {
   type ReactElement,
   Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -20,6 +21,10 @@ import FolioTreeDirectoryIcon from "./FolioTreeDirectoryIcon.tsx";
 import FolioTreeGraphRow from "./FolioTreeGraphRow.tsx";
 import FolioTreeNewMenu from "./FolioTreeNewMenu.tsx";
 import { asFolioNode, type FolioTreeData } from "./folioTreeNodes.ts";
+import {
+  type FolioTreeOpenFolio,
+  FolioTreeOpenFolioContext,
+} from "./FolioTreeOpenFolioContext.ts";
 import FolioTreeRootContextMenu from "./FolioTreeRootContextMenu.tsx";
 
 /**
@@ -46,6 +51,11 @@ export interface FolioTreeProps {
    * create-mode `/folios/new` page.
    */
   currentFolioId?: string;
+  /**
+   * Starts the open document's own encrypt, for the menu of that folio's row.
+   * Absent when no editor can answer: that row then offers no Encrypt.
+   */
+  onEncryptCurrentFolio?: () => void;
   /**
    * Pane width in pixels. Owned by `useFolioPanes` so the drag handle's
    * value persists and survives a folio-to-folio navigation, like every
@@ -129,6 +139,12 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
   // shared row's memo hold removed the need for the workaround too.
   const { onActions } = props;
   const { commands, canWrite } = tree;
+
+  const { currentFolioId, onEncryptCurrentFolio } = props;
+  const openFolio = useMemo<FolioTreeOpenFolio>(
+    () => ({ id: currentFolioId, encrypt: onEncryptCurrentFolio }),
+    [currentFolioId, onEncryptCurrentFolio],
+  );
 
   // The root as a drop target, the way the tree judges any folder: a drag
   // over the empty space, or over a root-level folio, lands in the root, and
@@ -314,63 +330,64 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
                 : tr("folios.editor.tree.empty")}
             </p>
           )}
-        <TreeView<FolioTreeData>
-          label={tr("folios.editor.tree.title")}
-          rows={tree.rows}
-          collapsed={tree.collapsed}
-          selectedId={tree.selectedId}
-          selectedIds={tree.selectedIds}
-          onSelect={(node, options) =>
-            commands.select(asFolioNode(node), options)
-          }
-          onToggle={commands.toggle}
-          renderIcon={(node, state) => {
-            const folio = asFolioNode(node);
-            if (folio.data.kind === "directory") {
-              return (
-                <FolioTreeDirectoryIcon
-                  name={folio.name}
-                  isCollapsed={state.collapsed}
-                />
-              );
+        <FolioTreeOpenFolioContext value={openFolio}>
+          <TreeView<FolioTreeData>
+            label={tr("folios.editor.tree.title")}
+            rows={tree.rows}
+            collapsed={tree.collapsed}
+            selectedId={tree.selectedId}
+            selectedIds={tree.selectedIds}
+            onSelect={(node, options) =>
+              commands.select(asFolioNode(node), options)
             }
-            // ⚠️ Theme tokens, not hardcoded hexes. Lore has six themes and
-            // a literal pair is wrong in five of them; `--chart-*` was
-            // considered and rejected, since it is defined in `@alepha/ui`'s
-            // base `:root` / `.dark` only, so it is light/dark aware but NOT
-            // theme aware. These are defined once per theme in `main.css` -
-            // the directory half lives in `FolioTreeDirectoryIcon`.
-            return <FolioIcon kind={folio.data.icon ?? "text"} />;
-          }}
-          renderTrailing={(node) => {
-            const folio = asFolioNode(node);
-            return folio.data.pinned ? (
-              <Pin className="text-primary size-3 shrink-0" />
-            ) : null;
-          }}
-          renderMenu={(node) => (
-            <FolioTreeContextMenu
-              node={asFolioNode(node)}
-              commands={commands}
-              projectSlug={props.projectSlug}
-              currentFolioId={props.currentFolioId}
-              onUpload={upload}
-            />
-          )}
-          // Dragging a row IS a move, so a reader who may not write does not
-          // get to start one.
-          draggable={canWrite}
-          dragId={tree.dragId}
-          drop={tree.drop}
-          onDragStart={commands.onDragStart}
-          onDragOver={commands.onDragOver}
-          onDrop={commands.onDrop}
-          onFilesDrop={canWrite ? dropFiles : undefined}
-          onDragEnd={commands.onDragEnd}
-          renamingId={tree.renamingId}
-          onCommitRename={commands.commitRename}
-          onCancelRename={commands.cancelRename}
-        />
+            onToggle={commands.toggle}
+            renderIcon={(node, state) => {
+              const folio = asFolioNode(node);
+              if (folio.data.kind === "directory") {
+                return (
+                  <FolioTreeDirectoryIcon
+                    name={folio.name}
+                    isCollapsed={state.collapsed}
+                  />
+                );
+              }
+              // ⚠️ Theme tokens, not hardcoded hexes. Lore has six themes and
+              // a literal pair is wrong in five of them; `--chart-*` was
+              // considered and rejected, since it is defined in `@alepha/ui`'s
+              // base `:root` / `.dark` only, so it is light/dark aware but NOT
+              // theme aware. These are defined once per theme in `main.css` -
+              // the directory half lives in `FolioTreeDirectoryIcon`.
+              return <FolioIcon kind={folio.data.icon ?? "text"} />;
+            }}
+            renderTrailing={(node) => {
+              const folio = asFolioNode(node);
+              return folio.data.pinned ? (
+                <Pin className="text-primary size-3 shrink-0" />
+              ) : null;
+            }}
+            renderMenu={(node) => (
+              <FolioTreeContextMenu
+                node={asFolioNode(node)}
+                commands={commands}
+                projectSlug={props.projectSlug}
+                onUpload={upload}
+              />
+            )}
+            // Dragging a row IS a move, so a reader who may not write does not
+            // get to start one.
+            draggable={canWrite}
+            dragId={tree.dragId}
+            drop={tree.drop}
+            onDragStart={commands.onDragStart}
+            onDragOver={commands.onDragOver}
+            onDrop={commands.onDrop}
+            onFilesDrop={canWrite ? dropFiles : undefined}
+            onDragEnd={commands.onDragEnd}
+            renamingId={tree.renamingId}
+            onCommitRename={commands.commitRename}
+            onCancelRename={commands.cancelRename}
+          />
+        </FolioTreeOpenFolioContext>
         {/* The empty space below the last row, and its own menu (feedback
             #P2134). A SIBLING of the tree rather than a wrapper around it,
             so a right-click on a row still gets the row's own menu - see

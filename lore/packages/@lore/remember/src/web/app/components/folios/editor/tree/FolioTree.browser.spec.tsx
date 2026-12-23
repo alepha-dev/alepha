@@ -157,20 +157,25 @@ describe("FolioTree", () => {
    * atoms, live on.
    */
   const renderTree = (props: Partial<FolioTreeProps> = {}) =>
-    render(
-      <AlephaContext.Provider value={alepha!}>
-        <DialogProvider>
-          <Toaster />
-          <FolioTree
-            projectId={1}
-            projectSlug="alepha"
-            width={260}
-            onCollapse={() => {}}
-            {...props}
-          />
-        </DialogProvider>
-      </AlephaContext.Provider>,
-    );
+    render(treeUi(props));
+
+  /**
+   * The tree itself, for a case that renders it again with other props.
+   */
+  const treeUi = (props: Partial<FolioTreeProps> = {}) => (
+    <AlephaContext.Provider value={alepha!}>
+      <DialogProvider>
+        <Toaster />
+        <FolioTree
+          projectId={1}
+          projectSlug="alepha"
+          width={260}
+          onCollapse={() => {}}
+          {...props}
+        />
+      </DialogProvider>
+    </AlephaContext.Provider>
+  );
 
   const mount = async (
     props: Partial<FolioTreeProps> = {},
@@ -1003,10 +1008,78 @@ describe("FolioTree", () => {
      * removal. The folio would be declassified seconds after being
      * encrypted, with its revision history already purged.
      *
-     * Withholding the item costs nothing: the folio is open, so the Folio
-     * menu's own Encrypt is already on screen.
+     * So the open folio's row runs the editor's own encrypt, which the
+     * document publishes, and the tree neither opens its dialog nor writes.
      */
-    it("is withheld for the folio open in the editor", async () => {
+    it("runs the editor's own encrypt for the folio open in the editor", async () => {
+      let started = 0;
+      await mount({
+        currentFolioId: INSIDE_A,
+        onEncryptCurrentFolio: () => {
+          started += 1;
+        },
+      });
+      await openMenu("Inside A");
+
+      await act(async () => {
+        fireEvent.click(await screen.findByText("Encrypt"));
+      });
+
+      expect(started).toBe(1);
+      expect(screen.queryByText("Encrypt this folio")).toBeNull();
+      expect(calls.filter((call) => call.name === "update")).toHaveLength(0);
+    });
+
+    /**
+     * The rows are memoised and the document publishes its encrypt from an
+     * effect, so on a folio just opened the action arrives after its row is
+     * drawn, and nothing about the row changes.
+     */
+    it("offers it once the editor answers, with the row already drawn", async () => {
+      let started = 0;
+      const view = await mount({ currentFolioId: INSIDE_A });
+      view.rerender(
+        treeUi({
+          currentFolioId: INSIDE_A,
+          onEncryptCurrentFolio: () => {
+            started += 1;
+          },
+        }),
+      );
+      await openMenu("Inside A");
+      await act(async () => {
+        fireEvent.click(await screen.findByText("Encrypt"));
+      });
+      expect(started).toBe(1);
+    });
+
+    /**
+     * Opened by something else than its row (a link, the browser's Back), a
+     * folio already selected in a range keeps its row as it was drawn.
+     */
+    it("never runs the tree's own encrypt on a folio opened from elsewhere", async () => {
+      let started = 0;
+      const onEncryptCurrentFolio = () => {
+        started += 1;
+      };
+      const view = await mount({
+        currentFolioId: INSIDE_A,
+        onEncryptCurrentFolio,
+      });
+      await act(async () => {
+        rowFor("At the root").focus();
+        fireEvent.click(rowFor("At the root"), { shiftKey: true });
+      });
+      view.rerender(treeUi({ currentFolioId: AT_ROOT, onEncryptCurrentFolio }));
+      await openMenu("At the root");
+      await act(async () => {
+        fireEvent.click(await screen.findByText("Encrypt"));
+      });
+      expect(started).toBe(1);
+      expect(screen.queryByText("Encrypt this folio")).toBeNull();
+    });
+
+    it("is withheld for the folio open in the editor while no editor answers", async () => {
       await mount({ currentFolioId: INSIDE_A });
       await openMenu("Inside A");
 

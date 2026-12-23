@@ -15,6 +15,21 @@ export interface FolioWorkspaceShellValue {
    * Published by `FolioTree` once its model exists; `undefined` before.
    */
   treeActions?: FolioTreeActions;
+  /**
+   * The document side publishes its own encrypt here, for the tree's menu to
+   * run on the folio it is showing (#Q6235). Returns what withdraws it, so
+   * the call is an effect's body.
+   */
+  publishEncrypt: (action: FolioDocumentEncrypt) => () => void;
+}
+
+/**
+ * The open document's own encrypt, and the folio it is about: only the editor
+ * holding a folio can encrypt it without undoing it on its next save.
+ */
+export interface FolioDocumentEncrypt {
+  folioId: string;
+  start: () => void;
 }
 
 // Context exemption: the value is scoped to one workspace subtree and

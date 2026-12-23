@@ -15,8 +15,6 @@ import {
   FilePlus,
   FolderPlus,
   Link2,
-  Lock,
-  LockOpen,
   Pencil,
   Pin,
   PinOff,
@@ -32,18 +30,13 @@ import type { FolioController } from "../../../../../../api/controllers/FolioCon
 import { projectDirectoriesAtom } from "../../../../atoms/projectDirectoriesAtom.ts";
 import { directoryTrail, folioPath } from "../header/folioPath.ts";
 import type { FolioTreeNode } from "./folioTreeNodes.ts";
+import FolioTreeProtectionMenuItem from "./FolioTreeProtectionMenuItem.tsx";
 import FolioTreeRefreshMenuItem from "./FolioTreeRefreshMenuItem.tsx";
 import type { FolioTreeCommands } from "./useFolioTreeModel.ts";
 export interface FolioTreeContextMenuProps {
   node: FolioTreeNode;
   commands: FolioTreeCommands;
   projectSlug: string;
-  /**
-   * The folio open in the document pane, if any. Read for one reason only:
-   * Encrypt is withheld for it - see the file doc's section on the stale
-   * editor.
-   */
-  currentFolioId?: string;
   /**
    * Files what the picker answers, in the directory the menu opened on.
    */
@@ -89,25 +82,22 @@ export interface FolioTreeContextMenuProps {
  * browser, and writes `protected: true` with the ciphertext. Nothing has to
  * be recovered from something the tree cannot read.
  *
- * ## The one folio it is NOT offered for: the one open in the editor
+ * ## The folio open in the editor encrypts through the EDITOR (#Q6235)
  *
- * `useFolioActions` keeps `isProtected` as LOCAL state, seeded once from
- * `props.folio` and moved only by its own encrypt calls - deliberately, and
- * that file's doc says why at length. A tree-side encrypt does not go
- * through it, so an editor holding that folio would go on believing it is
- * unprotected, and its next `save()` would send `protected: false` with the
- * plaintext draft: the exact shape the server accepts as a deliberate
- * removal. The folio would be silently declassified, seconds after being
- * encrypted, with its revision history already purged by the encrypt.
+ * `useFolioProtection` keeps `isProtected` as LOCAL state, seeded once from
+ * the loaded folio and moved only by its own encrypt calls. A tree-side
+ * encrypt does not go through it, so an editor holding that folio would go on
+ * believing it is unprotected, and its next `save()` would send
+ * `protected: false` with the plaintext draft: the exact shape the server
+ * accepts as a deliberate removal. The folio would be silently declassified,
+ * seconds after being encrypted, with its revision history already purged by
+ * the encrypt.
  *
- * Of the three ways out, this is the cheapest that is certainly correct.
- * Driving the tree action through `useFolioActions` means reaching a hook
- * instance the tree does not have; making `isProtected` observe the row
- * reintroduces exactly the frozen-prop reasoning that file exists to
- * prevent, in the most security-critical file in the app. Withholding the
- * item costs nothing, because the folio is open: its own Folio menu
- * (`folioMenuModel`) carries Encrypt, so the affordance is on screen
- * already.
+ * So on that row the item (`FolioTreeProtectionMenuItem`) runs the editor's
+ * own `folio.encrypt`: its dialog, its draft, its state. The document publishes
+ * it through `FolioWorkspaceShell`, and the tree writes nothing. ⚠️ When no
+ * editor answers (the folio is still loading), the item is absent; it never
+ * falls back to the tree's own encrypt.
  */
 const FolioTreeContextMenu = (
   props: FolioTreeContextMenuProps,
@@ -260,32 +250,11 @@ const FolioTreeContextMenu = (
                 : tr("folios.editor.action.pin")}
             </ContextMenuItem>
           )}
-          {/* Unprotected folios only, and never the one open in the editor -
-              both conditions are the file doc's, and neither is cosmetic. A
-              protected row already shows the lock, and its reverse is the
-              item that stays absent for the reason above. */}
-          {node.data.kind === "folio" &&
-            !node.data.table &&
-            !node.data.file &&
-            node.id !== props.currentFolioId && (
-              <ContextMenuItem
-                onClick={() => props.commands.beginEncrypt(node)}
-              >
-                <Lock className="size-4" />
-                {tr("folios.editor.tree.encrypt")}
-              </ContextMenuItem>
-            )}
-          {/* The matching item on a protected folio (#Q3423): Unlock opens it,
-              where the locked panel asks for the passphrase. Not a decrypt in
-              place, for the reason the file doc gives against "Remove
-              protection": the tree holds only ciphertext. */}
-          {node.data.kind === "protected" &&
-            node.id !== props.currentFolioId && (
-              <ContextMenuItem onClick={handleOpen}>
-                <LockOpen className="size-4" />
-                {tr("folios.protected.unlock")}
-              </ContextMenuItem>
-            )}
+          <FolioTreeProtectionMenuItem
+            node={node}
+            commands={props.commands}
+            onOpen={handleOpen}
+          />
           <ContextMenuSeparator />
           <ContextMenuItem
             variant="destructive"

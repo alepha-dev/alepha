@@ -199,4 +199,89 @@ test.describe("Protected folio", () => {
       ).toHaveCount(0);
     });
   });
+
+  /**
+   * The row of the open folio (#Q6235). The editor holds what it believes
+   * about the protection, so an encrypt it did not make is undone by its next
+   * auto-save: this one goes through the editor, and the folio stays
+   * encrypted while it is edited.
+   */
+  test("encrypt the open folio from the tree → it stays encrypted while edited", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+
+    const t = Date.now();
+    await registerAndVerify(page, `ptree${t}@example.com`, "PFolioTest123!");
+    const { id: projectId, slug } = await createProjectViaWizard(
+      page,
+      `PT${t}`.slice(0, 20),
+    );
+    const saved = () =>
+      page.waitForResponse(
+        (r) => /\/api\/update\//.test(r.url()) && r.status() === 200,
+        { timeout: 30_000 },
+      );
+    const stored = () =>
+      page.evaluate(async (id) => {
+        const r = await fetch(
+          `/api/list?projectId=${id}&limit=100&withContent=true`,
+          { credentials: "include" },
+        );
+        const folios = (await r.json()) as Array<{
+          protected: boolean;
+          content: string;
+        }>;
+        return folios.map(({ protected: on, content }) => ({ on, content }));
+      }, projectId);
+
+    await page
+      .getByRole("link", { name: /^folios$/i })
+      .first()
+      .click();
+    await page.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Text", exact: true }).click();
+    await page.waitForURL(new RegExp(`/${slug}/folios/\\d+`), {
+      timeout: 30_000,
+    });
+    const written = saved();
+    await fillMarkdownEditor(page, `FIRST-${t}`);
+    await written;
+
+    // Opened by its address and not touched, as a folio one comes back to:
+    // its row is drawn before the editor is there to answer for it.
+    await page.reload();
+    await expect(page.getByText(`FIRST-${t}`).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForSelector("html[data-alepha-hydrated='true']");
+
+    const row = page
+      .locator('[data-slot="tree-view-row"][aria-selected="true"]')
+      .first();
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Encrypt", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel(/^passphrase\*?$/i)
+      .fill("correct horse battery staple");
+    await dialog
+      .getByLabel(/confirm passphrase/i)
+      .fill("correct horse battery staple");
+    await dialog.getByRole("button", { name: /^encrypt$/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const before = await stored();
+    expect(before).toHaveLength(1);
+    expect(before[0]!.on).toBe(true);
+
+    const autoSaved = saved();
+    await fillMarkdownEditor(page, `SECOND-${t}`);
+    await autoSaved;
+
+    const after = await stored();
+    expect(after[0]!.on).toBe(true);
+    expect(after[0]!.content).not.toBe(before[0]!.content);
+    expect(JSON.parse(after[0]!.content)).toHaveProperty("ciphertext");
+    expect(after[0]!.content).not.toContain(`SECOND-${t}`);
+  });
 });

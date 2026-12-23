@@ -226,8 +226,8 @@ row opens it to edit its cells.
 
 ## Encrypted folios
 
-**Encrypt…**, in the `…` menu, protects a folio with a passphrase of at least 8
-characters. The content is encrypted in your browser: the server only ever
+**Encrypt…**, in the `…` menu, or **Encrypt** on a right-click in the tree,
+protects a folio with a passphrase of at least 8 characters. The content is encrypted in your browser: the server only ever
 stores ciphertext, never the passphrase or the plain text. Share the passphrase
 some other way with whoever should read the folio. Opening it asks for the
 passphrase, and **Remove protection** saves it as plain text again.
