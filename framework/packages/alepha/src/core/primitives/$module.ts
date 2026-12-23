@@ -27,18 +27,20 @@ import type { Atom } from "./$atom.ts";
  *
  * ### Slots
  *
- * - `services[]`: always auto-injected. Module metadata attached.
- * - `variants[]`: module metadata attached but NOT auto-injected. Two typical uses:
+ * - `services[]`: always registered. Module metadata attached. In dev and tests,
+ *   each one is also created at that moment. A production build creates a pure
+ *   class, such as a controller, on its first use instead.
+ * - `variants[]`: module metadata attached but NOT auto-registered. Two typical uses:
  *   (1) alternative implementations picked at register-time via `alepha.with({ provide, use })`;
  *   (2) services whose instantiation is driven externally (e.g., the framework core).
  * - `imports[]`: other modules this one depends on. Wired after `register()`
- *   runs and before `services[]` are injected.
+ *   runs and before `services[]` are registered.
  * - `atoms[]`: registered on the store, first.
  * - `primitives[]`: tagged with module metadata.
  * - `register(alepha)`: purely additive side-effect hook. Runs after `atoms[]`
- *   and BEFORE `imports[]` are wired and `services[]` are auto-injected - so
+ *   and BEFORE `imports[]` are wired and `services[]` are registered - so
  *   substitutions it records (e.g. `alepha.with({ provide, use })`) apply to
- *   the subsequent auto-injection. It can never suppress auto-registration.
+ *   the services registered after it. It can never suppress auto-registration.
  *
  * ### Why Modules?
  *
@@ -85,7 +87,7 @@ export const $module = (options: ModulePrimitiveOptions): Service<Module> => {
       }
 
       // register() runs BEFORE services so substitutions it records
-      // (e.g. `alepha.with({ provide, use })`) apply to the subsequent auto-injection.
+      // (e.g. `alepha.with({ provide, use })`) apply to the services registered after it.
       options.register?.(alepha);
 
       for (const mod of imports) {
@@ -139,15 +141,16 @@ export interface ModulePrimitiveOptions {
   /**
    * Services that belong to this module. All services listed here are:
    * - tagged with module metadata (used for logging, boundary checks)
-   * - auto-injected when the module is registered
+   * - registered when the module is: in dev and tests each one is also created at
+   *   that moment, while a production build creates a pure class on its first use
    *
-   * If you need an alternative implementation that should NOT be eagerly instantiated
+   * If you need an alternative implementation that should NOT be auto-registered
    * (picked at register-time instead), list it under `variants` instead.
    */
   services?: Array<Service>;
 
   /**
-   * Alternative implementations that belong to this module but are NOT auto-injected.
+   * Alternative implementations that belong to this module but are NOT auto-registered.
    * Module metadata is still attached.
    *
    * Typical use: abstract provider in `services[]`, concrete impls here, with
@@ -172,7 +175,7 @@ export interface ModulePrimitiveOptions {
 
   /**
    * Other modules this module depends on. They are wired via `alepha.with(Module)`
-   * after `register()` runs and before `services[]` are injected.
+   * after `register()` runs and before `services[]` are registered.
    *
    * Prefer this over calling `alepha.with(OtherModule)` manually inside `register()`.
    */
@@ -185,13 +188,13 @@ export interface ModulePrimitiveOptions {
 
   /**
    * Additive side-effect hook. Runs BEFORE `imports[]` are wired and
-   * `services[]` are auto-injected, so substitutions it records apply to
-   * the subsequent injection. Use it for:
+   * `services[]` are registered, so substitutions it records apply to
+   * the services registered after it. Use it for:
    * - variant substitution: `alepha.with({ provide, use })`
    * - env parsing: `alepha.parseEnv(schema)`
    * - state seeding: `alepha.store.set(...)`
    *
-   * It cannot suppress auto-registration: `services[]` are always injected.
+   * It cannot suppress auto-registration: `services[]` are always registered.
    */
   register?: (alepha: Alepha) => void;
 
