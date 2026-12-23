@@ -31,7 +31,7 @@ export class BuildSbomTask extends BuildTask {
           distDir: ctx.options.output?.dist ?? "dist",
           // The manifest's `project`, so the SBOM and the artifact it
           // describes name the app the same way.
-          project: this.meta.slug(ctx.root),
+          project: await this.meta.projectName(ctx.root, ctx.meta),
           version: ctx.meta?.version ?? "latest",
         });
         this.log.debug("SBOM written", { file });

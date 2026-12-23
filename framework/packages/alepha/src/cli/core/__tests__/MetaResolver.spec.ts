@@ -1,5 +1,10 @@
 import { Alepha } from "alepha";
-import { MemoryShellProvider, ShellProvider } from "alepha/system";
+import {
+  FileSystemProvider,
+  MemoryFileSystemProvider,
+  MemoryShellProvider,
+  ShellProvider,
+} from "alepha/system";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { version as frameworkVersion } from "../alephaPackageJson.ts";
@@ -230,14 +235,62 @@ describe("MetaResolver", () => {
   });
 
   describe("name", () => {
-    it("should slugify the root basename, matching the manifest's project", async () => {
-      const meta = await setup({}).resolve({
-        root: "/w/My App",
+    const named = async (
+      root: string,
+      pkg?: string,
+      override?: { name?: string },
+    ) => {
+      const alepha = Alepha.create()
+        .with({ provide: ShellProvider, use: MemoryShellProvider })
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider });
+      if (pkg !== undefined) {
+        const fs = alepha.inject(MemoryFileSystemProvider);
+        await fs.mkdir(root, { recursive: true });
+        await fs.writeFile(`${root}/package.json`, pkg);
+      }
+      const resolver = alepha.inject(MetaResolver);
+      const meta = await resolver.resolve({
+        root,
         runtime: "node",
         dev: false,
+        override,
+      });
+      return { meta, project: await resolver.projectName(root, meta) };
+    };
+
+    it("should take package.json's name, whatever folder the build runs in", async () => {
+      // A CI that checks out into a folder per run named every build after
+      // that folder (#Q6182).
+      const pkg = JSON.stringify({ name: "myapp" });
+      const one = await named("/w/ci-1", pkg);
+      const two = await named("/w/ci-2", pkg);
+
+      expect([one.meta.name, two.meta.name]).toEqual(["myapp", "myapp"]);
+      expect([one.project, two.project]).toEqual(["myapp", "myapp"]);
+    });
+
+    it("should slugify a scoped package name", async () => {
+      const { meta } = await named("/w/web", '{"name":"@acme/Web"}');
+
+      expect(meta.name).toBe("acme-web");
+    });
+
+    it("should let meta.name win, and name the manifest after it", async () => {
+      const { meta, project } = await named("/w/web", '{"name":"web"}', {
+        name: "My App",
       });
 
-      expect(meta.name).toBe("my-app");
+      expect(meta.name).toBe("My App");
+      expect(project).toBe("my-app");
+    });
+
+    it("should fall back to the slugified folder without a usable package name", async () => {
+      for (const pkg of [undefined, "{}", '{"name":"@/"}', '{"name":3}', "{"]) {
+        const { meta, project } = await named("/w/My App", pkg);
+
+        expect(meta.name).toBe("my-app");
+        expect(project).toBe("my-app");
+      }
     });
   });
 

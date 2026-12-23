@@ -1408,6 +1408,20 @@ describe("BuildCloudflareTask", () => {
         alepha: fakeAlephaWith(byName),
       }) as any;
 
+    it("names the Worker after the app, not after the folder it is built in", async () => {
+      const { task, fs } = createTaskWithFs();
+
+      await task.testGenerateCloudflare(
+        { ...contextFor({}), root: "/ci-1", meta: { name: "My App" } },
+        "dist",
+      );
+
+      const wrangler = JSON.parse(
+        fs.getFileContent("/ci-1/dist/wrangler.jsonc") ?? "{}",
+      );
+      expect(wrangler.name).toBe("my-app");
+    });
+
     /**
      * ⚠️ The reason the slices are namespaced at all (epic #E63).
      *

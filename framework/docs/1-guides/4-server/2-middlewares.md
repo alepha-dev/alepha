@@ -329,6 +329,8 @@ alepha.meta.commit; // "6faea71", absent when the build had no git
 alepha.meta.build.date; // ISO, absent when no build produced this code
 ```
 
+`name` is the `name` in `package.json`, slugified; `meta: { name }` in `alepha.config.ts` overrides it.
+
 `version` is the git tag on the built commit (a leading `v` is stripped), falling back to `"latest"`. Two absences carry information rather than being holes: no `commit` means there was no git at all, and no `build.date` means nothing built this code - a test run, a script, or the package imported outside a build.
 
 Declare a version yourself when the tag is not the answer you want. An app that deploys on every push resolves to `"latest"` on everything that is not a release:

@@ -49,10 +49,12 @@ Alepha.create({ env: { APP_NAME: "hello" } }).name; // "hello"
 The first hit wins:
 
 1. `APP_NAME`: in code, then `process.env`, then a Worker binding lifted by `loadEnv()`.
-2. The name `alepha build` and `alepha dev` bake into the bundles: the slugified app directory, or `meta.name` in `alepha.config.ts`. The same string as `/version`'s `name` and the Worker name.
+2. The name `alepha build` and `alepha dev` bake into the bundles: `meta.name` in `alepha.config.ts`, else the slugified `name` in `package.json`, else the app's folder. The same string as `/version`'s `name` and the Worker name.
 3. `"app"`, when no build produced the code (Vitest, a `tsx` script).
 
-It is read on every call and never written into `env`, so `env.APP_NAME` keeps meaning "set explicitly". A deploy usually sets `APP_NAME` to `<name>-<env>`, which keeps staging and production apart on one Redis.
+It is read on every call and never written into `env`, so `env.APP_NAME` keeps meaning "set explicitly". A deploy usually sets `APP_NAME` to `<name>-<env>`, which keeps staging and production apart on one Redis. `lore()` and `bay()` deploys do it for you.
+
+> Before 1.6.0 the baked name was the app's folder. An app deployed with no `APP_NAME`, whose folder and `package.json` names differ, changes namespace when it upgrades: its cookies, cache and bucket keys move to the new prefix. Set `meta: { name: "<folder>" }` to keep the old one.
 
 > In the browser only the baked name exists, and it can differ from the server's `APP_NAME`. Never use `alepha.name` for anything the browser and the server must agree on.
 

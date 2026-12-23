@@ -124,10 +124,11 @@ export class BuildCloudflareTask extends BuildTask {
     distDir: string,
   ): Promise<void> {
     const root = ctx.root;
-    // Slugify the dir basename: wrangler rejects names that aren't
+    // The name baked into the bundles, else the one the manifest of a
+    // prebuilt artifact recorded, slugified: wrangler rejects names that aren't
     // `^[a-z0-9-]+$` (no uppercase, dots, underscores, spaces, etc.).
-    // Without this, running `alepha build --runtime=workerd` in a dir like
-    // `My App` or `acme-0.0.2` produces an unusable `wrangler.jsonc`.
+    // Without this, running `alepha build --runtime=workerd` for a name like
+    // `My App` or `@acme/web` produces an unusable `wrangler.jsonc`.
     //
     // This is a build-time PLACEHOLDER, not the deployed worker name. A
     // build is environment-agnostic (the same artifact ships to staging
@@ -140,7 +141,11 @@ export class BuildCloudflareTask extends BuildTask {
     // `wrangler tail my-app-production`. The file cannot carry a comment
     // saying so: example-ssr's build-artifacts spec pins it as strict
     // JSON-parseable.
-    const name = this.basename(root)
+    const name = (
+      ctx.meta?.name ||
+      ctx.manifest?.project ||
+      this.basename(root)
+    )
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "")

@@ -132,15 +132,10 @@ export class BuildManifestTask extends BuildTask {
     distDir: string,
   ): Promise<void> {
     const root = ctx.root;
-    // Slugified basename, matching what BuildCloudflareTask uses for the
-    // wrangler placeholder name so the manifest keeps reporting the same
-    // project identity it always has.
-    //
-    // Shared with MetaResolver rather than repeated, because `alepha.meta.name`
-    // promises to BE this string: an operator comparing `/version` against a
-    // deploy target has to be comparing the same slug, and two copies of the
-    // rule would eventually stop agreeing without anything failing.
-    const name = this.meta.slug(root);
+    // The name baked into the bundles, slugified, as BuildCloudflareTask
+    // does for the wrangler placeholder name: an operator comparing
+    // `/version` against a deploy target has to be comparing one string.
+    const name = await this.meta.projectName(root, ctx.meta);
 
     // Discover the same primitive shapes the Cloudflare enhance* methods read.
     // Errors are silently swallowed: an absent primitive class just

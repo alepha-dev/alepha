@@ -4,8 +4,8 @@ import { $atom, type Infer, z } from "alepha";
  * Build metadata an app declares for itself, overriding what the build resolves.
  *
  * Everything here is optional and empty by default: an app that says nothing
- * gets the git tag, the commit SHA and its directory name, which is the right
- * answer for most apps.
+ * gets the git tag, the commit SHA and the `name` in its `package.json`, which
+ * is the right answer for most apps.
  *
  * ⚠️ This is the BUILD-time half, and it is not interchangeable with the
  * `/version` route's `versionOptions`. These values are baked into the client
@@ -27,7 +27,7 @@ export const metaOptions = $atom({
     version: z.text().optional(),
 
     /**
-     * Publish this instead of the slugified directory name.
+     * Publish this instead of the slugified `name` in `package.json`.
      */
     name: z.text().optional(),
 

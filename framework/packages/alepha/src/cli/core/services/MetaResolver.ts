@@ -2,7 +2,7 @@ import { basename } from "node:path";
 
 import { $inject, type AlephaMeta } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { ShellProvider } from "alepha/system";
+import { FileSystemProvider, ShellProvider } from "alepha/system";
 
 import { version as frameworkVersion } from "../alephaPackageJson.ts";
 
@@ -19,6 +19,7 @@ import { version as frameworkVersion } from "../alephaPackageJson.ts";
  */
 export class MetaResolver {
   protected readonly shell = $inject(ShellProvider);
+  protected readonly fs = $inject(FileSystemProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   public async resolve(options: MetaResolveOptions): Promise<AlephaMeta> {
@@ -29,7 +30,7 @@ export class MetaResolver {
       // computes its value (`pkg.version` on a package that has none) yields
       // an empty string rather than throwing, and publishing a blank is worse
       // than falling through to what git says.
-      name: override.name || this.slug(options.root),
+      name: override.name || (await this.appName(options.root)),
       version:
         override.version ||
         (await this.gitTag()) ||
@@ -113,21 +114,44 @@ export class MetaResolver {
   }
 
   /**
-   * The app's name as the deploy knows it.
+   * The app's name when `alepha.config.ts` gives none: the `name` in the
+   * root's `package.json`, slugified (`@acme/web` is `acme-web`), else the
+   * folder's.
    *
-   * Slugified basename of the root, which is what `BuildManifestTask` records
-   * as `project` and what the Cloudflare adapter uses for the worker name.
-   * Kept identical on purpose: an operator comparing `/version` against a
-   * deploy target should be comparing the same string.
+   * The package first, because a folder is not the app's: a CI that checks
+   * out into a new folder per run named every build after that folder
+   * (#Q6182). It is also what `infra()`, `alepha pack` and the `lore`
+   * commands read.
    */
-  public slug(root: string): string {
-    return (
-      basename(root)
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 63) || "unknown"
-    );
+  public async appName(root: string): Promise<string> {
+    const name = await this.fs
+      .readJsonFile<{ name?: unknown }>(this.fs.join(root, "package.json"))
+      .then((pkg) => pkg?.name)
+      .catch(() => undefined);
+    const slug = typeof name === "string" ? this.slug(name) : "";
+    return slug || this.slug(basename(root)) || "unknown";
+  }
+
+  /**
+   * The app as the manifest and the SBOM name it: the slug of the name baked
+   * into the bundles, so an operator comparing `/version` with a deploy
+   * target compares one string. The Worker's placeholder name follows the
+   * same rule, in `BuildCloudflareTask`, which cannot import this file.
+   */
+  public async projectName(root: string, meta?: AlephaMeta): Promise<string> {
+    return (meta?.name && this.slug(meta.name)) || (await this.appName(root));
+  }
+
+  /**
+   * A name as a deploy can use it: lowercase letters, digits and hyphens, 63
+   * characters at most. Empty when nothing of it is left.
+   */
+  protected slug(name: string): string {
+    return name
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 63);
   }
 
   /**

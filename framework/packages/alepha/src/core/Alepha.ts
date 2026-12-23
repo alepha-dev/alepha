@@ -853,9 +853,10 @@ export class Alepha {
    *
    * 1. `env.APP_NAME`: in code, then `process.env`, then a Worker binding
    *    lifted by {@link loadEnv}.
-   * 2. `meta.name`, baked by `alepha build` and `alepha dev`: the slugified
-   *    app directory, or `meta.name` in `alepha.config.ts`. The same string as
-   *    the manifest's `project`, the Worker name, and `/version`.
+   * 2. `meta.name`, baked by `alepha build` and `alepha dev`: `meta.name`
+   *    in `alepha.config.ts`, else the slugified `name` in `package.json`,
+   *    else the app's folder. The same string as the manifest's `project`,
+   *    the Worker name, and `/version`.
    * 3. `"app"`, when no build produced this code (vitest, a `tsx` script).
    *
    * Read on every call and never written back into `env`, so a binding that

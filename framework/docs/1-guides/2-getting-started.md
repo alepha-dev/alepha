@@ -97,7 +97,7 @@ cd my-app
 npm run dev
 ```
 
-You should see something like this (`my-app` is the app name, taken from the folder):
+You should see something like this (`my-app` is the app name, taken from `package.json`):
 
 ```txt
 14:32:59 I Created .env from .env.example. It is gitignored: put your local values there.
