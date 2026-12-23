@@ -505,9 +505,10 @@ recorded branch is looked for on its epic's `e/<n>`, or its own `q/<id>`.
    pushing one quest after another is never landed half-way.
 3. **Landing.** Lore starts the built-in **Land** job. It stacks every landing
    branch onto the latest default branch on the branch `lore/land`, runs the
-   project's checks once on the whole stack (Verify, with `verify` in
-   `lore.json`), fixes what goes red, and fast-forwards the default branch
-   once it is green. With Verify, Lore itself refuses a default branch moved
+   project's checks once on the whole stack ([Verify](/lore/docs/build-ci),
+   when the project has a `verify` command, in `lore.json` or as a
+   `package.json` script), fixes what goes red, and fast-forwards the default
+   branch once it is green. With Verify, Lore itself refuses a default branch moved
    past a red or missing check. It deletes the branches
    whose quests all landed.
 4. **Landed.** The push to the default branch records each commit on the
