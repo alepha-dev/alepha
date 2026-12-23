@@ -4,6 +4,10 @@ import { BadRequestError, NotFoundError } from "alepha/server";
 import { AnalyticsBuckets } from "../planner/AnalyticsBuckets.ts";
 import { AnalyticsFolds } from "../planner/AnalyticsFolds.ts";
 import { AnalyticsTiers } from "../planner/AnalyticsTiers.ts";
+import {
+  type AnalyticsPlannedView,
+  AnalyticsViewPlan,
+} from "../planner/AnalyticsViewPlan.ts";
 import { AnalyticsWindow } from "../planner/AnalyticsWindow.ts";
 import { EventLogPlan } from "../planner/EventLogPlan.ts";
 import {
@@ -13,6 +17,7 @@ import {
 import { $eventLog, type EventLogPrimitive } from "../primitives/$eventLog.ts";
 import type { AdminAnalyticsQuery } from "../schemas/adminAnalyticsQuerySchema.ts";
 import type { AdminDatasetDescriptor } from "../schemas/adminDatasetSchema.ts";
+import type { AdminDatasetView } from "../schemas/adminDatasetViewSchema.ts";
 import type {
   AnalyticsQuery,
   AnalyticsResult,
@@ -84,7 +89,7 @@ export class AdminAnalyticsService {
    * The measure an event log offers for its row count, beside one per
    * column.
    */
-  public static readonly EVENTS_MEASURE = "events";
+  public static readonly EVENTS_MEASURE = EventLogPlan.EVENTS_MEASURE;
 
   /**
    * Every event log, described in the shape a dataset is: its columns as
@@ -103,19 +108,6 @@ export class AdminAnalyticsService {
         const log = primitive.eventLog;
         const json = z.toJSONSchema(log.schema) as Record<string, any>;
         const properties = (json.properties ?? {}) as Record<string, any>;
-        const numeric = (name: string) => {
-          const type =
-            properties[name]?.type ?? properties[name]?.anyOf?.[0]?.type;
-          return type === "number" || type === "integer";
-        };
-        const folds: Record<string, AdminDatasetDescriptor["folds"][string]> = {
-          [AdminAnalyticsService.EVENTS_MEASURE]: ["count"],
-        };
-        for (const name of Object.keys(properties)) {
-          folds[name] = numeric(name)
-            ? ["sum", "min", "max", "distinct"]
-            : ["distinct"];
-        }
         return {
           kind: "eventLog" as const,
           name: log.name,
@@ -128,9 +120,10 @@ export class AdminAnalyticsService {
               ...properties,
             },
           },
-          folds,
+          folds: EventLogPlan.folds(log),
           resolution: "1h",
           retention: [{ resolution: "1h", keep: log.keep }],
+          view: this.publishedView(AnalyticsViewPlan.forEventLog(log), pinned),
         };
       });
   }
@@ -157,8 +150,77 @@ export class AdminAnalyticsService {
           kind: "dataset" as const,
           resolution: AnalyticsBuckets.resolutionOf(dataset),
           retention: AnalyticsTiers.of(dataset),
+          view: this.publishedView(
+            AnalyticsViewPlan.forDataset(dataset),
+            pinned,
+          ),
         };
       });
+  }
+
+  /**
+   * The view of one dataset as `scope` may see it. A dataset the scope
+   * cannot narrow, and one kept off the page, are answered as unknown.
+   */
+  public viewOf(
+    name: string,
+    scope?: AdminAnalyticsScope,
+  ): AnalyticsPlannedView {
+    const pinned = Object.keys(scope?.pin ?? {});
+    const dataset = this.primitives.find((it) => it.dataset.name === name);
+    const log = this.eventLogs.find((it) => it.eventLog.name === name);
+    let view: AnalyticsPlannedView | undefined;
+    if (dataset) {
+      view = this.narrowable(dataset, pinned)
+        ? AnalyticsViewPlan.forDataset(dataset.dataset)
+        : undefined;
+    } else if (log) {
+      const columns = Object.keys(log.eventLog.schema.shape);
+      view = pinned.every((key) => columns.includes(key))
+        ? AnalyticsViewPlan.forEventLog(log.eventLog)
+        : undefined;
+    }
+    const narrowed = view && AnalyticsViewPlan.withoutPinned(view, pinned);
+    if (!narrowed) {
+      throw new NotFoundError(`Unknown analytics dataset '${name}'.`);
+    }
+    return narrowed;
+  }
+
+  /**
+   * A view on the wire: what the page draws, without the functions and the
+   * filters behind it.
+   */
+  protected publishedView(
+    planned: AnalyticsPlannedView | undefined,
+    pinned: string[],
+  ): AdminDatasetView | null {
+    const view = planned && AnalyticsViewPlan.withoutPinned(planned, pinned);
+    if (!view) return null;
+    return {
+      title: view.title,
+      unit: view.unit,
+      order: view.order,
+      metrics: view.metrics.map((metric) => ({
+        key: metric.key,
+        label: metric.label,
+        format: metric.format,
+        rank: metric.rank,
+        rate: metric.per !== undefined,
+      })),
+      dimensions: view.dimensions.map((dimension) => ({
+        key: dimension.key,
+        label: dimension.label,
+        format: dimension.format,
+        table: dimension.table ?? false,
+      })),
+      top: view.top,
+      alert: view.alert && {
+        by: view.alert.by,
+        label: view.alert.label,
+        ok: view.alert.ok,
+      },
+    };
   }
 
   public async queryDataset(

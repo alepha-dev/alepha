@@ -464,6 +464,98 @@ as dimensions and as measures: `count(events)` counts rows, `distinct(<column>)`
 values, and a numeric column also takes `sum`, `min` and `max`. It groups by `week` and `month` as
 well as `hour` and `day`.
 
+## Describing a dataset: `view`
+
+The admin analytics page shows every dataset and event log under a readable title, with one figure
+per measure and a list per dimension. A `view` says it better: what the figures mean, how the
+values are called, and what counts as a problem.
+
+```typescript
+import { $inject, z } from "alepha";
+import { $analytics } from "alepha/api/analytics";
+
+class Uptime {
+  protected readonly monitors = $inject(MonitorService);
+
+  probes = $analytics({
+    name: "uptime_probes",
+    index: "monitorId",
+    dimensions: z.object({ monitorId: z.text(), result: z.text() }),
+    measures: z.object({
+      checks: z.integer(),
+      up: z.integer(),
+      latencyMs: z.integer(),
+    }),
+    slots: {
+      dimensions: ["monitorId", "result"],
+      measures: ["checks", "up", "latencyMs"],
+    },
+    view: {
+      title: "Uptime",
+      unit: "up",
+      continuous: true,
+      metrics: {
+        uptime: {
+          label: "Uptime",
+          value: "up",
+          per: "checks",
+          format: "percent",
+          rank: "lowest",
+        },
+        latency: {
+          label: "Response time",
+          value: "latencyMs",
+          per: "checks",
+          format: "ms",
+          rank: "highest",
+        },
+        timeouts: {
+          label: "Timeouts",
+          value: { measure: "checks", where: { result: "timeout" } },
+        },
+      },
+      dimensions: {
+        monitorId: {
+          label: "Monitor",
+          resolve: (ids) => this.monitors.names(ids),
+          table: true,
+        },
+        result: {
+          label: "Result",
+          values: { up: "Up", timeout: "Timeout" },
+        },
+      },
+      alert: {
+        metric: "uptime",
+        by: "monitorId",
+        below: 0.5,
+        label: "down",
+        ok: "Up",
+      },
+    },
+  });
+}
+```
+
+- **A metric** is a `value`, or a `value` divided by a `per`. Each is a measure, or
+  `{ measure, fold, where }` to pick a fold or count some rows only. A quotient is computed from the
+  totals of the period, never averaged from smaller ones. The first metric is the headline.
+- **`format`**: `number` (the default), `percent` (`0.5` reads 50%) or `ms`. `scale` multiplies the
+  figure first: a gauge stored from 0 to 100 is a percentage with `scale: 0.01`.
+- **`rank`** orders a list: `volume` (the default: the largest figure, or the largest divisor of a
+  quotient), `count` (the largest `value`), `highest` or `lowest`.
+- **A dimension** is shown only when it is listed. `values` names known values, `resolve` names the
+  others on the server, `format: "country"` reads ISO codes, and `table: true` shows a table with
+  every metric. A value nobody names is shown as it is stored.
+- **`continuous: true`** says the dataset records something in every bucket: an empty day is then
+  shown as missing data, and not as a zero.
+- **`alert`** reads the last two hours (`over: "day"`: the current UTC day), whatever the period on
+  the page.
+- **`view: false`** keeps the dataset off the page. Queries still answer.
+
+A view naming a measure, a fold or a dimension the dataset does not declare is refused at boot.
+An event log takes a `view` too: its measures are `events`, which counts the rows, and its columns.
+
 ## The histogram pattern
 
 A percentile does not merge across buckets, but a histogram does - so a percentile is modelled

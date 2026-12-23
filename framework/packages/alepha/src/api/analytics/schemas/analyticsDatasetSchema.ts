@@ -1,6 +1,7 @@
 import type { ZObject } from "alepha";
 
 import type { AnalyticsFold } from "./analyticsQuerySchema.ts";
+import type { AnalyticsView } from "./analyticsViewSchema.ts";
 
 /**
  * The shape a dataset declares.
@@ -117,6 +118,13 @@ export interface AnalyticsDataset {
    * already fire-and-forget batches. See `AnalyticsBuffer`.
    */
   buffer?: { maxRows: number; flushMs: number };
+
+  /**
+   * How the admin analytics page shows the dataset: its title, its figures,
+   * the names of its values. Derived from the declaration when omitted;
+   * `false` keeps the dataset off the page.
+   */
+  view?: AnalyticsView | false;
 }
 
 /**

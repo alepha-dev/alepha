@@ -44,6 +44,44 @@ export class ShowcaseAnalytics {
           { resolution: "1h", keep: "30d" },
           { resolution: "1d", keep: "1825d" },
         ],
+        view: {
+          title: "Page views",
+          unit: "views",
+          metrics: [
+            {
+              key: "views",
+              label: "Views",
+              format: "number",
+              rank: "volume",
+              rate: false,
+            },
+            {
+              key: "visitors",
+              label: "Visitors",
+              format: "number",
+              rank: "volume",
+              rate: false,
+            },
+            {
+              key: "engaged",
+              label: "Engaged",
+              format: "percent",
+              rank: "volume",
+              rate: true,
+            },
+          ],
+          dimensions: [
+            { key: "path", label: "Path", table: false },
+            {
+              key: "country",
+              label: "Country",
+              format: "country",
+              table: false,
+            },
+            { key: "device", label: "Device", table: false },
+          ],
+          top: "path",
+        },
       },
       {
         name: "device_metrics",
@@ -72,6 +110,39 @@ export class ShowcaseAnalytics {
           { resolution: "1h", keep: "30d" },
           { resolution: "1d", keep: "400d" },
         ],
+        view: {
+          title: "Devices",
+          unit: "online",
+          metrics: [
+            {
+              key: "online",
+              label: "Online",
+              format: "percent",
+              rank: "lowest",
+              rate: true,
+            },
+            {
+              key: "latency",
+              label: "Response time",
+              format: "ms",
+              rank: "highest",
+              rate: true,
+            },
+            {
+              key: "validations",
+              label: "Validations",
+              format: "number",
+              rank: "volume",
+              rate: false,
+            },
+          ],
+          dimensions: [
+            { key: "deviceId", label: "Device", table: true },
+            { key: "line", label: "Line", table: false },
+          ],
+          top: "deviceId",
+          alert: { by: "deviceId", label: "down", ok: "Up" },
+        },
       },
     ];
   }

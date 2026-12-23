@@ -1,6 +1,7 @@
 import type { ZObject } from "alepha";
 
 import type { AnalyticsFilter } from "./analyticsQuerySchema.ts";
+import type { AnalyticsView } from "./analyticsViewSchema.ts";
 
 /**
  * An event log as declared: one stored row per event, never folded.
@@ -32,6 +33,13 @@ export interface AnalyticsEventLog {
    * refused on append and deleted by the hourly sweep.
    */
   keep: string;
+  /**
+   * How the admin analytics page shows the log: its title, its figures, the
+   * names of its values. A metric counts rows with the `events` measure, or
+   * reads a column. Derived from the declaration when omitted; `false` keeps
+   * the log off the page.
+   */
+  view?: AnalyticsView | false;
 }
 
 /**

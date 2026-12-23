@@ -1,5 +1,6 @@
-import { AlephaError } from "alepha";
+import { AlephaError, z } from "alepha";
 
+import type { AdminFold } from "../schemas/adminFoldSchema.ts";
 import type { AnalyticsQuery } from "../schemas/analyticsQuerySchema.ts";
 import type {
   AnalyticsEventLog,
@@ -50,6 +51,33 @@ export class EventLogPlan {
    * `groupBy`.
    */
   public static readonly RESERVED = ["at", "event_at", ...EventLogPlan.GRAINS];
+
+  /**
+   * The measure an event log offers for its row count, beside one per
+   * column.
+   */
+  public static readonly EVENTS_MEASURE = "events";
+
+  /**
+   * How each measure of the admin surface folds, its default first: a count
+   * for the rows, `distinct` for every column, and `sum`, `min` and `max`
+   * too for a numeric one.
+   */
+  public static folds(log: AnalyticsEventLog): Record<string, AdminFold[]> {
+    const json = z.toJSONSchema(log.schema) as Record<string, any>;
+    const properties = (json.properties ?? {}) as Record<string, any>;
+    const folds: Record<string, AdminFold[]> = {
+      [EventLogPlan.EVENTS_MEASURE]: ["count"],
+    };
+    for (const [name, property] of Object.entries(properties)) {
+      const type = property?.type ?? property?.anyOf?.[0]?.type;
+      folds[name] =
+        type === "number" || type === "integer"
+          ? ["sum", "min", "max", "distinct"]
+          : ["distinct"];
+    }
+    return folds;
+  }
 
   /**
    * Refuses a declaration that no backend could store or query faithfully.

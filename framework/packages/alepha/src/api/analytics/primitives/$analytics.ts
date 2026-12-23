@@ -12,6 +12,7 @@ import {
 } from "../planner/AnalyticsRowFolder.ts";
 import { AnalyticsSlotMap } from "../planner/AnalyticsSlotMap.ts";
 import { AnalyticsTiers } from "../planner/AnalyticsTiers.ts";
+import { AnalyticsViewPlan } from "../planner/AnalyticsViewPlan.ts";
 import { AnalyticsProvider } from "../providers/AnalyticsProvider.ts";
 import type {
   AnalyticsDataset,
@@ -143,7 +144,7 @@ export class AnalyticsPrimitive extends Primitive<AnalyticsPrimitiveOptions> {
    * Validates the dataset and registers it with the bound provider.
    *
    * `onInit` rather than a lifecycle hook or first use, and synchronous by
-   * requirement of the base class. Five things have to happen here, in
+   * requirement of the base class. Six things have to happen here, in
    * order:
    *
    * - The name has to be legal on every backend before anything else runs,
@@ -164,6 +165,8 @@ export class AnalyticsPrimitive extends Primitive<AnalyticsPrimitiveOptions> {
    * - The slot caps and the index check are cheap, and their failure mode is a
    *   wire format that silently misreads stored rows, so they are asserted at
    *   boot rather than at the first write.
+   * - A `view` naming a measure or a dimension the dataset does not declare is
+   *   refused here, rather than on the first visit of the admin page.
    * - Registration must precede `alepha.start()`. The container locks once
    *   it starts, and a relational provider's `migrate()` runs from its own
    *   `"start"` hook, so a dataset registered any later has no table and
@@ -178,6 +181,7 @@ export class AnalyticsPrimitive extends Primitive<AnalyticsPrimitiveOptions> {
     AnalyticsTiers.assertValid(this.dataset);
     this.assertValidBuffer();
     AnalyticsSlotMap.forDataset(this.dataset);
+    AnalyticsViewPlan.forDataset(this.dataset);
     this.provider.register(this.dataset);
   }
 

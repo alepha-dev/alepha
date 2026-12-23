@@ -4,6 +4,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { KIND } from "alepha/internal";
 import { $logger } from "alepha/logger";
 
+import { AnalyticsViewPlan } from "../planner/AnalyticsViewPlan.ts";
 import { EventLogPlan } from "../planner/EventLogPlan.ts";
 import { EventLogProvider } from "../providers/EventLogProvider.ts";
 import type {
@@ -128,6 +129,7 @@ export class EventLogPrimitive extends Primitive<EventLogPrimitiveOptions> {
    */
   protected onInit(): void {
     EventLogPlan.assertValid(this.eventLog);
+    AnalyticsViewPlan.forEventLog(this.eventLog);
     this.provider.register(this.eventLog);
   }
 

@@ -1,6 +1,7 @@
 import type { Infer } from "alepha";
 import { z } from "alepha";
 
+import { adminDatasetViewSchema } from "./adminDatasetViewSchema.ts";
 import { adminFoldSchema } from "./adminFoldSchema.ts";
 
 /**
@@ -40,6 +41,11 @@ export const adminDatasetSchema = z.object({
   retention: z.array(
     z.object({ resolution: z.text(), keep: z.text().optional() }),
   ),
+  /**
+   * What the analytics page shows of the dataset, declared or derived;
+   * `null` when the dataset is kept off the page.
+   */
+  view: adminDatasetViewSchema.nullable(),
 });
 
 export type AdminDatasetDescriptor = Infer<typeof adminDatasetSchema>;
