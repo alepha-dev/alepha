@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 
 import { $hook, Alepha, AlephaError, type AlephaMeta } from "alepha";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import {
   type DevServerOptions,
@@ -371,6 +371,11 @@ class FixedMetaResolver extends MetaResolver {
  * A provider whose dev head can be read without a Vite server.
  */
 class HeadViteDevServerProvider extends ViteDevServerProvider {
+  public announced(options: Partial<DevServerOptions>): string {
+    this.options = options as DevServerOptions;
+    return this.announcedHost();
+  }
+
   public async head(options: Partial<DevServerOptions>): Promise<string> {
     this.options = options as DevServerOptions;
     this.server = {
@@ -381,6 +386,14 @@ class HeadViteDevServerProvider extends ViteDevServerProvider {
 }
 
 describe("ViteDevServerProvider: host, constants and CORS", () => {
+  // The variable of whoever runs the suite is no part of these specs.
+  beforeEach(() => {
+    vi.stubEnv("SERVER_HOST", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   const configFor = async (options: Partial<DevServerOptions>) => {
     const alepha = Alepha.create()
       .with({ provide: ViteUtils, use: RecordingViteUtils })
@@ -400,6 +413,29 @@ describe("ViteDevServerProvider: host, constants and CORS", () => {
   it("binds the host it is given, and only then", async ({ expect }) => {
     expect((await configFor({ host: "0.0.0.0" })).server.host).toBe("0.0.0.0");
     expect((await configFor({})).server.host).toBeUndefined();
+  });
+
+  it("binds SERVER_HOST when the caller names no host", async ({ expect }) => {
+    vi.stubEnv("SERVER_HOST", "127.0.0.1");
+
+    expect((await configFor({})).server.host).toBe("127.0.0.1");
+    expect((await configFor({ host: "0.0.0.0" })).server.host).toBe("0.0.0.0");
+  });
+
+  it("announces an address that can be opened", ({ expect }) => {
+    const announced = (options: Partial<DevServerOptions>) =>
+      Alepha.create().inject(HeadViteDevServerProvider).announced(options);
+
+    expect(announced({})).toBe("localhost");
+    vi.stubEnv("SERVER_HOST", "127.0.0.1");
+    expect(announced({})).toBe("127.0.0.1");
+    vi.stubEnv("SERVER_HOST", "0.0.0.0");
+    expect(announced({})).toBe("localhost");
+    vi.stubEnv("SERVER_HOST", "::1");
+    expect(announced({})).toBe("[::1]");
+    expect(announced({ host: "0.0.0.0", displayHost: "192.168.1.48" })).toBe(
+      "192.168.1.48",
+    );
   });
 
   it("leaves CORS to the app", async ({ expect }) => {
@@ -507,8 +543,10 @@ class HotUpdateViteDevServerProvider extends ViteDevServerProvider {
 describe("ViteDevServerProvider: what a changed file reloads", () => {
   const setup = async (root = "/app") => {
     const alepha = Alepha.create()
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
       .with({ provide: ViteUtils, use: RecordingViteUtils })
       .with({ provide: MetaResolver, use: FixedMetaResolver });
+    const fs = alepha.inject(MemoryFileSystemProvider);
     const provider = alepha.inject(HotUpdateViteDevServerProvider);
     await provider
       .init({
@@ -523,7 +561,7 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     // no module imports.
     const change = (file: string, modules: unknown[] = []) =>
       plugin.handleHotUpdate({ file, modules });
-    return { provider, config, change };
+    return { fs, provider, config, change };
   };
 
   it("queues no reload for a file under a dot-folder of the app", async ({
@@ -541,6 +579,37 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
 
     expect(provider.queued).toEqual([]);
     expect(provider.scheduled).toBe(0);
+  });
+
+  it("queues no reload for what a native build writes in a Capacitor app", async ({
+    expect,
+  }) => {
+    const { fs, provider, change } = await setup();
+    await fs.writeFile("/app/capacitor.config.ts", "");
+
+    await change("/app/ios/DerivedData/Build/Intermediates.noindex/x.o");
+    await change("/app/ios/App/build/Logs/x.xcactivitylog");
+    await change("/app/android/app/build/intermediates/x.bin");
+    await change("/app/dist-capacitor/public/index.html");
+    expect(provider.queued).toEqual([]);
+
+    // Imported, or not at the root: the app's own.
+    await change("/app/ios/version.json", [{ _ssrModule: {} }]);
+    await change("/app/docs/ios/intro.md");
+    expect(provider.queued).toEqual([
+      "/app/ios/version.json",
+      "/app/docs/ios/intro.md",
+    ]);
+  });
+
+  it("reloads for ios/ and android/ in an app that is no Capacitor app", async ({
+    expect,
+  }) => {
+    const { provider, change } = await setup();
+
+    await change("/app/ios/guide.md");
+
+    expect(provider.queued).toEqual(["/app/ios/guide.md"]);
   });
 
   it("still reloads for a module the app imports from a dot-folder", async ({

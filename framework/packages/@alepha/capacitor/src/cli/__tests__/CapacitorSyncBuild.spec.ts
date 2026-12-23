@@ -1,4 +1,4 @@
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { BuildPipeline, type BuildRequest, type BuildResult } from "alepha/cli";
 import { CliProvider } from "alepha/command";
 import {
@@ -13,8 +13,15 @@ import { capacitorOptions } from "../atoms/capacitorOptions.ts";
 import { CapacitorCommand } from "../commands/CapacitorCommand.ts";
 import { AlephaCliCapacitorPlugin } from "../index.ts";
 import { CapacitorNativeBuild } from "../services/CapacitorNativeBuild.ts";
+import { LinkedManifests } from "../services/LinkedManifests.ts";
 import { NativeBuildRecords } from "../services/NativeBuildRecords.ts";
-import { seedNativeProject } from "./memoryProject.ts";
+import {
+  LINKED_MANIFEST,
+  linkPlugin,
+  REWRITTEN_MANIFEST,
+  seedNativeProject,
+  WorkspaceLinkedManifests,
+} from "./memoryProject.ts";
 
 /**
  * The shell build, recorded instead of run.
@@ -47,6 +54,29 @@ class ResolvingNativeBuild extends MacNativeBuild {
   }
 }
 
+/** The Capacitor CLI's rewrite of a plugin's manifest, as a sync does it. */
+class RewritingShell extends MemoryShellProvider {
+  public override async run(
+    ...args: Parameters<MemoryShellProvider["run"]>
+  ): Promise<string> {
+    const output = await super.run(...args);
+    if (String(args[0]).includes("cap sync ios")) this.onSync?.();
+    return output;
+  }
+
+  public onSync?: () => void;
+}
+
+/** An Xcode that fails, after reading the manifest it compiles with. */
+class FailingNativeBuild extends MacNativeBuild {
+  public compiledWith?: string;
+
+  protected override async compile(): Promise<string> {
+    this.compiledWith = await this.fs.readTextFile(LINKED_MANIFEST);
+    throw new AlephaError("xcodebuild failed");
+  }
+}
+
 class LinuxNativeBuild extends CapacitorNativeBuild {
   protected override hostPlatform(): NodeJS.Platform {
     return "linux";
@@ -71,8 +101,9 @@ const setup = async (
 ) => {
   const alepha = Alepha.create({ env: opts.env ?? {} })
     .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
-    .with({ provide: ShellProvider, use: MemoryShellProvider })
+    .with({ provide: ShellProvider, use: RewritingShell })
     .with({ provide: BuildPipeline, use: RecordingBuildPipeline })
+    .with({ provide: LinkedManifests, use: WorkspaceLinkedManifests })
     .with({
       provide: CapacitorNativeBuild,
       use:
@@ -89,7 +120,7 @@ const setup = async (
   });
 
   const fs = alepha.inject(MemoryFileSystemProvider);
-  const shell = alepha.inject(MemoryShellProvider);
+  const shell = alepha.inject(RewritingShell);
   const pipeline = alepha.inject(RecordingBuildPipeline);
   const cli = alepha.inject(CliProvider);
   const cmd = alepha.inject(CapacitorCommand);
@@ -177,6 +208,73 @@ describe("alepha capacitor sync", () => {
     );
 
     await expect(sync()).rejects.toThrow(/after sync/);
+  });
+});
+
+describe("the Swift manifest of a plugin of the workspace", () => {
+  const linked = async (native?: typeof CapacitorNativeBuild) => {
+    const app = await setup({ native });
+    const manifests = app.alepha.inject(WorkspaceLinkedManifests);
+    await linkPlugin(app.fs, manifests);
+    app.alepha.inject(RewritingShell).onSync = () => {
+      void app.fs.writeFile(LINKED_MANIFEST, REWRITTEN_MANIFEST);
+    };
+    return {
+      ...app,
+      manifests,
+      manifest: () => app.fs.getFileContent(LINKED_MANIFEST),
+    };
+  };
+
+  it("is put back once a build ends, even when Xcode fails", async ({
+    expect,
+  }) => {
+    const { alepha, build, manifest } = await linked(FailingNativeBuild);
+
+    await expect(build("ios")).rejects.toThrow("xcodebuild failed");
+
+    expect(alepha.inject(FailingNativeBuild).compiledWith).toBe(
+      REWRITTEN_MANIFEST,
+    );
+    expect(manifest()).toBe("// as committed");
+  });
+
+  it("stays rewritten after a plain sync, and the next build puts it back", async ({
+    expect,
+  }) => {
+    const { sync, build, manifest } = await linked(FailingNativeBuild);
+
+    await sync();
+    expect(manifest()).toBe(REWRITTEN_MANIFEST);
+
+    await expect(build("ios")).rejects.toThrow("xcodebuild failed");
+    expect(manifest()).toBe("// as committed");
+  });
+
+  it("is put back by the build after one a Ctrl+C ended", async ({
+    expect,
+  }) => {
+    const { fs, manifests, build, manifest } = await linked(FailingNativeBuild);
+    // The process died between the sync and the restore.
+    await manifests.keep(ROOT);
+    await fs.writeFile(LINKED_MANIFEST, REWRITTEN_MANIFEST);
+
+    await expect(build("ios")).rejects.toThrow("xcodebuild failed");
+
+    expect(manifest()).toBe("// as committed");
+  });
+
+  it("is left alone when somebody edited it since the sync", async ({
+    expect,
+  }) => {
+    const { fs, manifests, sync, manifest } = await linked();
+    await sync();
+    const edited = `${REWRITTEN_MANIFEST} // and a new target`;
+    await fs.writeFile(LINKED_MANIFEST, edited);
+
+    await manifests.restore(ROOT);
+
+    expect(manifest()).toBe(edited);
   });
 });
 

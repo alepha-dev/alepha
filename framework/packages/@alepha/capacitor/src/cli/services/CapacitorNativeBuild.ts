@@ -10,6 +10,7 @@ import type {
 } from "../atoms/capacitorOptions.ts";
 import { CapacitorProject } from "./CapacitorProject.ts";
 import { CapacitorSync } from "./CapacitorSync.ts";
+import { LinkedManifests } from "./LinkedManifests.ts";
 import { NativeBuildRecords } from "./NativeBuildRecords.ts";
 import { NativeFingerprint } from "./NativeFingerprint.ts";
 import { NativeGuard } from "./NativeGuard.ts";
@@ -54,6 +55,7 @@ export class CapacitorNativeBuild {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly project = $inject(CapacitorProject);
   protected readonly sync = $inject(CapacitorSync);
+  protected readonly manifests = $inject(LinkedManifests);
   protected readonly guard = $inject(NativeGuard);
   protected readonly fingerprint = $inject(NativeFingerprint);
   protected readonly records = $inject(NativeBuildRecords);
@@ -107,9 +109,20 @@ export class CapacitorNativeBuild {
       inputs,
     });
 
-    await this.sync.run({ root, run, platforms: [platform] });
-
-    const artifact = await this.compile(opts, options, signing);
+    let artifact: string;
+    try {
+      await this.sync.run({
+        root,
+        run,
+        platforms: [platform],
+        manifestsRestored: true,
+      });
+      artifact = await this.compile(opts, options, signing);
+    } finally {
+      if (platform === "ios") {
+        await this.manifests.restore(root);
+      }
+    }
 
     if (status === "known") {
       this.log.info(

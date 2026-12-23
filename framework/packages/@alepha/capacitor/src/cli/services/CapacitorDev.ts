@@ -11,9 +11,14 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider, ShellProvider } from "alepha/system";
 
-import type { CapacitorPlatform } from "../atoms/capacitorOptions.ts";
+import type {
+  CapacitorOptions,
+  CapacitorPlatform,
+} from "../atoms/capacitorOptions.ts";
 import { CapacitorPackages } from "./CapacitorPackages.ts";
 import { CapacitorProject } from "./CapacitorProject.ts";
+import { LinkedManifests } from "./LinkedManifests.ts";
+import { NativePush } from "./NativePush.ts";
 
 /**
  * `alepha capacitor dev <platform>`: the app on a phone or a simulator, served
@@ -26,7 +31,8 @@ import { CapacitorProject } from "./CapacitorProject.ts";
  *    `--host` settles it.
  * 2. Starts the dev server on `0.0.0.0`, with the shell's public config in
  *    `dev` mode and `--api` (else the configured `apiUrl`, else the dev
- *    server itself) as the API.
+ *    server itself) as the API. It serves the pages as the shell does, an
+ *    empty document the app fills: only the WebView holds the session.
  * 3. Runs `cap run <platform> --url http://<host>:<port>`, which syncs, points
  *    the WebView at the dev server and launches the app, and reverts its own
  *    edits when interrupted.
@@ -71,6 +77,8 @@ export class CapacitorDev {
   protected readonly pm = $inject(PackageManagerUtils);
   protected readonly project = $inject(CapacitorProject);
   protected readonly packages = $inject(CapacitorPackages);
+  protected readonly manifests = $inject(LinkedManifests);
+  protected readonly nativePush = $inject(NativePush);
   protected readonly boot = $inject(AppEntryProvider);
   protected readonly devServer = $inject(ViteDevServerProvider);
   protected readonly dev = $store(devOptions);
@@ -98,6 +106,7 @@ export class CapacitorDev {
       this.log.warn("Restoring what an interrupted dev run left behind");
       await this.restore(root);
     }
+    await this.prepare(root, options, platform);
 
     const pm = await this.pm.getPackageManager(root);
     const target = await this.selectTarget(root, pm, platform, opts.target);
@@ -125,12 +134,16 @@ export class CapacitorDev {
       port,
       host: "0.0.0.0",
       displayHost: host,
+      shell: { viewport: CapacitorProject.SHELL_VIEWPORT },
       define: this.project.defineFor(
         this.project.publicConfig(options, "dev", apiUrl),
       ),
     });
     await this.devServer.start();
 
+    if (platform === "ios") {
+      await this.manifests.keep(root);
+    }
     await this.applyDevExceptions(root, platform, host);
     const reverse = this.reverses(platform, target, host);
     try {
@@ -145,9 +158,36 @@ export class CapacitorDev {
   }
 
   /**
-   * Put back every file the journal names, then drop the journal.
+   * What a sync would have left for `cap run`, on a checkout that never had
+   * one: the generated config, the push files, and a web directory. The app
+   * comes from the dev server, so that directory needs a page and no build;
+   * a shell already built is kept, and a sync writes over the page.
+   */
+  protected async prepare(
+    root: string,
+    options: CapacitorOptions,
+    platform: CapacitorPlatform,
+  ): Promise<void> {
+    await this.project.writeConfig(root, options);
+    await this.nativePush.sync(root, options, [platform]);
+
+    const webDir = this.fs.join(root, this.project.webDir());
+    const index = this.fs.join(webDir, "index.html");
+    if (!(await this.fs.exists(index))) {
+      await this.fs.mkdir(webDir, { recursive: true });
+      await this.fs.writeFile(
+        index,
+        "<!DOCTYPE html>\n<title>alepha capacitor dev</title>\n<p>This app loads from the dev server. Run alepha capacitor sync to bundle it.</p>\n",
+      );
+    }
+  }
+
+  /**
+   * Put back every file the journal names, then drop the journal, and the
+   * Swift manifests of the workspace that the run's sync rewrote.
    */
   public async restore(root: string): Promise<void> {
+    await this.manifests.restore(root);
     const path = this.journalPath(root);
     if (!(await this.fs.exists(path))) {
       return;

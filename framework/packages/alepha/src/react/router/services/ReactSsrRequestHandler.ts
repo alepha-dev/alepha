@@ -80,6 +80,21 @@ export class ReactSsrRequestHandler {
     );
   }
 
+  /**
+   * A page answered with the app's empty document: no guard, no loader and no
+   * render on the server, all of them left to the browser.
+   */
+  public createShellRouteHandler(
+    page: PageRoute,
+    document: () => string,
+  ): ServerHandler {
+    return this.withStaticFileSkip(page, ({ reply }) => {
+      reply.headers["content-type"] = "text/html; charset=utf-8";
+      reply.headers["cache-control"] = "no-store";
+      return document();
+    });
+  }
+
   protected resolveStaticFilePattern(): RegExp | false {
     const pattern = this.pageOptions.staticFilePattern;
     if (!pattern) return false;

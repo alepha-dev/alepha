@@ -137,6 +137,9 @@ Development mode gives you:
 
 The port is `--port`, else `SERVER_PORT` (in `.env`), else `dev.port` in `alepha.config.ts`, else Vite's `server.port`, else 5173.
 
+The server listens on `localhost` only. Set `SERVER_HOST` to bind another address: `127.0.0.1`, or
+`0.0.0.0` to reach it from other machines of your network.
+
 ## Your First Server
 
 Open the entry file. It wires up the two generated modules:

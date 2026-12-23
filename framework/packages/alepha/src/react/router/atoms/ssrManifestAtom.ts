@@ -57,6 +57,14 @@ export const ssrManifestAtomSchema = z.object({
    * Set at build/dev time by scanning the public directory.
    */
   favicon: z.string().optional(),
+
+  /**
+   * Answer every page with the app's document and an empty root, as an app
+   * shell does, instead of rendering it: the session of a native app lives in
+   * the WebView, where a server render cannot see it. Only set in dev mode,
+   * by `alepha capacitor dev`.
+   */
+  shell: z.object({ viewport: z.string().optional() }).optional(),
 });
 
 /**

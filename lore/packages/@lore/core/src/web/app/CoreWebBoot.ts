@@ -1,6 +1,6 @@
 import { $hook, $inject, Alepha } from "alepha";
 import { $head, type Head } from "alepha/react/head";
-import { ReactRouter } from "alepha/react/router";
+import { ReactRouter, Redirection } from "alepha/react/router";
 import { $manifest, $robots } from "alepha/react/sitemap";
 import { currentUserAtom } from "alepha/security";
 import { isHttpError } from "alepha/server";
@@ -64,17 +64,26 @@ export class CoreWebBoot {
   protected readonly onFetchError = $hook({
     on: "client:request:error",
     handler: async ({ error }) => {
+      if (!this.alepha.isBrowser() || !isHttpError(error, 401)) return;
+
       const loginPath = this.router.path("login");
-      if (
-        this.alepha.isBrowser() &&
-        isHttpError(error, 401) &&
-        this.router.state.url.pathname !== loginPath
-      ) {
+      // The first page of an app shell, which no server rendered, loads with
+      // none committed: a push would wait for that page while it waits for
+      // the push, so its own loader is what redirects (#Q6189).
+      const pathname = this.router.state?.url.pathname;
+      if (pathname === undefined) {
+        const redirect = window.location.pathname;
+        if (redirect === loginPath) return;
+        this.alepha.store.set(currentUserAtom, undefined);
+        throw new Redirection({
+          redirect: `${loginPath}?redirect=${encodeURIComponent(redirect)}`,
+        });
+      }
+
+      if (pathname !== loginPath) {
         this.alepha.store.set(currentUserAtom, undefined);
         await this.router.push(loginPath as `/${string}`, {
-          query: {
-            redirect: this.router.state.url.pathname,
-          },
+          query: { redirect: pathname },
         });
       }
     },

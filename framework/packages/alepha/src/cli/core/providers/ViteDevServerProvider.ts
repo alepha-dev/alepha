@@ -46,8 +46,9 @@ export interface DevServerOptions {
   port?: number;
 
   /**
-   * Interface to bind. Unset, Vite's default: localhost only. `0.0.0.0`
-   * serves the LAN, which a phone needs (`alepha capacitor dev`).
+   * Interface to bind. Unset, `SERVER_HOST`, else Vite's default: localhost
+   * only. `0.0.0.0` serves the LAN, which a phone needs
+   * (`alepha capacitor dev`).
    */
   host?: string;
 
@@ -64,6 +65,14 @@ export interface DevServerOptions {
    * dev, Vite's `define` never reaches client modules.
    */
   define?: Record<string, string>;
+
+  /**
+   * Answer the pages with the app's document and an empty root instead of
+   * rendering them, as an app shell does. A native app keeps its session in
+   * the WebView, where a server render cannot see it: rendered here, a page
+   * showed a signed-in member what it shows a visitor, or answered 404.
+   */
+  shell?: { viewport?: string };
 
   /**
    * Exit instead of waiting for an edit when the first boot fails.
@@ -223,11 +232,7 @@ export class ViteDevServerProvider {
     await this.listen();
 
     const port = this.server.config.server.port ?? 5173;
-    const host =
-      this.options.host && this.options.host !== "localhost"
-        ? (this.options.displayHost ?? this.options.host)
-        : "localhost";
-    const url = `http://${host}:${port}/`;
+    const url = `http://${this.announcedHost()}:${port}/`;
     const log = this.alepha?.log ?? this.log;
     log.info(`Listening on ${this.colors.set("CYAN", url)}`);
 
@@ -236,6 +241,33 @@ export class ViteDevServerProvider {
     // waits for instead of polling the port: `grep -m1 "alepha dev: ready"`.
     // A failed boot prints `alepha dev: failed reason=...` instead.
     console.log(`alepha dev: ready url=${url} pid=${process.pid}`);
+  }
+
+  /**
+   * The interface to bind: the caller's, else `SERVER_HOST`, the variable the
+   * built server reads. Neither, and Vite binds `localhost`, which on some
+   * machines is `[::1]` alone.
+   */
+  protected host(): string | undefined {
+    return this.options.host || process.env.SERVER_HOST || undefined;
+  }
+
+  /**
+   * The host of the announced URL. Every interface is no address to open:
+   * without a `displayHost`, that is `localhost`.
+   */
+  protected announcedHost(): string {
+    const host = this.host();
+    if (!host) {
+      return "localhost";
+    }
+    if (this.options.displayHost) {
+      return this.options.displayHost;
+    }
+    if (host === "0.0.0.0" || host === "::") {
+      return "localhost";
+    }
+    return host.includes(":") ? `[${host}]` : host;
   }
 
   /**
@@ -421,7 +453,7 @@ export class ViteDevServerProvider {
       },
       server: {
         port,
-        host: this.options.host,
+        host: this.host(),
         // The app owns its CORS policy (`alepha/server/cors`). Vite's own
         // middleware answered every preflight first, granting any localhost
         // origin and refusing `capacitor://localhost` and LAN origins
@@ -636,7 +668,7 @@ export class ViteDevServerProvider {
         // (generated code under `.gen/`), and that edit must still land. Not
         // in the watcher's `ignored` for the same reason, and because Vite
         // tracks `public/.well-known/` from the watcher's events.
-        if (ctx.modules.length === 0 && this.isInDotDirectory(ctx.file)) {
+        if (ctx.modules.length === 0 && (await this.isNotTheApp(ctx.file))) {
           return [];
         }
 
@@ -693,6 +725,28 @@ export class ViteDevServerProvider {
         return [];
       },
     };
+  }
+
+  /**
+   * Whether a file under the root, when no module imports it, is no part of
+   * the app this server runs.
+   */
+  protected async isNotTheApp(path: string): Promise<boolean> {
+    return this.isInDotDirectory(path) || (await this.isInNativeProject(path));
+  }
+
+  /**
+   * Whether a file lies in the native projects of a Capacitor app, or in the
+   * shell built for them: `xcodebuild` and Gradle write thousands of files
+   * there, and each one restarted the app. Only beside a `capacitor.config.ts`:
+   * anywhere else, `ios/` and `android/` are folders like the others.
+   */
+  protected async isInNativeProject(path: string): Promise<boolean> {
+    const top = this.underRoot(path)?.split(/[\\/]/)[0];
+    if (top !== "ios" && top !== "android" && top !== "dist-capacitor") {
+      return false;
+    }
+    return await this.fs.exists(join(this.options.root, "capacitor.config.ts"));
   }
 
   /**
@@ -925,7 +979,11 @@ export class ViteDevServerProvider {
 
     const devHead = await this.generateDevHead();
     const favicon = await this.detectFavicon(join(this.options.root, "public"));
-    this.alepha.store.set("alepha.react.ssr.manifest", { devHead, favicon });
+    this.alepha.store.set("alepha.react.ssr.manifest", {
+      devHead,
+      favicon,
+      shell: this.options.shell,
+    });
   }
 
   /**
@@ -1131,7 +1189,7 @@ createHotContext("/@alepha/reload").on("alepha:reload", async () => {
       let running = false;
 
       const onFileChange = async (file: string) => {
-        if (this.isInDotDirectory(file) && !this.isImported(file)) return;
+        if (!this.isImported(file) && (await this.isNotTheApp(file))) return;
 
         queued.add(file);
         // Already retrying: this change joins the next round rather than

@@ -6,6 +6,7 @@ import {
   type MkdirOptions,
 } from "alepha/system";
 
+import { LinkedManifests } from "../services/LinkedManifests.ts";
 import { capacitorTemplates } from "./fixtures.ts";
 
 /**
@@ -126,3 +127,34 @@ export class WindowsMemoryFileSystemProvider extends MemoryFileSystemProvider {
     return super.mkdir(path, options);
   }
 }
+
+/**
+ * The links of a workspace, which a memory file system has not.
+ */
+export class WorkspaceLinkedManifests extends LinkedManifests {
+  public readonly links: Record<string, string> = {};
+
+  protected override async realPath(path: string): Promise<string> {
+    return this.links[path] ?? path;
+  }
+}
+
+/** What `cap sync` leaves in a manifest: a path inside the app it synced. */
+export const REWRITTEN_MANIFEST =
+  '.package(name: "capacitor-ios", path: "../../app/ios/App/CapApp-SPM/symlinks/capacitor-ios")';
+
+/** The manifest of a plugin linked from the workspace, as Git holds it. */
+export const LINKED_MANIFEST = "/packages/haptics/Package.swift";
+
+/**
+ * Make `@capacitor/haptics` of {@link seedNativeProject} a package of the
+ * workspace, and leave another plugin's manifest in `node_modules`.
+ */
+export const linkPlugin = async (
+  fs: MemoryFileSystemProvider,
+  manifests: WorkspaceLinkedManifests,
+) => {
+  manifests.links["/node_modules/@capacitor/haptics"] = "/packages/haptics";
+  await fs.writeFile(LINKED_MANIFEST, "// as committed");
+  await fs.writeFile("/node_modules/@capacitor/ios/Package.swift", "// ios");
+};

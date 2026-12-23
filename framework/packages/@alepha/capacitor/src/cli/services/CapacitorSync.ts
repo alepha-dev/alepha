@@ -7,6 +7,7 @@ import { FileSystemProvider } from "alepha/system";
 import type { CapacitorPlatform } from "../atoms/capacitorOptions.ts";
 import { CapacitorPackages } from "./CapacitorPackages.ts";
 import { CapacitorProject } from "./CapacitorProject.ts";
+import { LinkedManifests } from "./LinkedManifests.ts";
 import { NativeGuard } from "./NativeGuard.ts";
 import { NativePush } from "./NativePush.ts";
 
@@ -36,6 +37,7 @@ export class CapacitorSync {
   protected readonly pipeline = $inject(BuildPipeline);
   protected readonly project = $inject(CapacitorProject);
   protected readonly packages = $inject(CapacitorPackages);
+  protected readonly manifests = $inject(LinkedManifests);
   protected readonly guard = $inject(NativeGuard);
   protected readonly nativePush = $inject(NativePush);
 
@@ -52,6 +54,11 @@ export class CapacitorSync {
      * The platforms to sync, all the existing ones by default.
      */
     platforms?: CapacitorPlatform[];
+    /**
+     * The caller puts the workspace's Swift manifests back once it has
+     * compiled, so the sync says nothing of them.
+     */
+    manifestsRestored?: boolean;
   }): Promise<void> {
     const { root, run } = opts;
     const options = this.project.options();
@@ -95,6 +102,9 @@ export class CapacitorSync {
 
     await this.nativePush.sync(root, options, platforms);
 
+    if (platforms.includes("ios")) {
+      await this.manifests.keep(root);
+    }
     const pm = await this.pm.getPackageManager(root);
     for (const platform of platforms) {
       await run(this.packages.cap(pm, `sync ${platform}`), {
@@ -104,6 +114,15 @@ export class CapacitorSync {
     }
 
     await this.guard.assertClean(root, platforms, "after sync");
+
+    const rewritten = platforms.includes("ios")
+      ? await this.manifests.synced(root)
+      : [];
+    if (rewritten.length > 0 && !opts.manifestsRestored) {
+      this.log.warn(
+        `cap sync pointed ${rewritten.join(", ")} at this app. Xcode needs it to build, so it stays: do not commit it. The next alepha capacitor build or dev for iOS puts it back when it ends.`,
+      );
+    }
 
     this.log.info(
       "An app already installed on a device keeps its previous web layer until it is rebuilt and reinstalled: alepha capacitor build <platform>.",

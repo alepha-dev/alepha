@@ -476,9 +476,13 @@ A build also refuses the exceptions themselves, with or without the journal. The
 gitignored and the native projects are checked in, so this is what stops a run's edit that gets
 committed from shipping out of CI.
 
-In dev the page is server-rendered, and the server never sees the native session: a signed-in app
-logs a hydration mismatch on its account menu, which React repairs. A bundled build has no server
-render.
+The dev server answers every page with the shell's empty document, as the bundled app has it: the
+session is in the WebView, where a server render cannot see it. Pages, their guards and their loaders
+all run in the app.
+
+No `sync` is needed first: on a fresh checkout `dev` writes `capacitor.config.ts` and a placeholder
+web directory, which the next `sync` replaces. What Xcode and Gradle write under `ios/` and
+`android/` does not restart the dev server.
 
 ## Build a binary
 
@@ -490,6 +494,12 @@ npx alepha capacitor build android --release  # a signed AAB (--android-release-
 npx alepha capacitor build ios --release      # an IPA, exported for debugging
 npx alepha capacitor open ios                 # Xcode
 ```
+
+`cap sync ios` rewrites the `Package.swift` of every plugin to point at the app being synced. When a
+plugin is a package of your own workspace, that file is source: `build` and `dev` put it back once
+the app is compiled, and after a Ctrl+C the next one does. After a plain `sync` it stays rewritten,
+because Xcode needs it to build, and the command names it: do not commit it. The next `build` or
+`dev` for iOS puts it back.
 
 `build` always syncs first, then compiles. A debug build installs without any store. A release
 build uses explicit signing. On Android it goes through `cap build android`, with a keystore named by

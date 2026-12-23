@@ -184,11 +184,20 @@ export class ReactServerProvider {
     this.requestHandler.prepare();
     this.registerBrowserEnvRoute();
 
+    const shell = this.ssrManifestProvider.getManifest().shell;
+
     for (const page of this.pageApi.getPages()) {
       if (page.component || page.lazy || page.redirect) {
         this.log.debug(`+ ${page.match} -> ${page.name}`);
 
-        const handler = this.requestHandler.createPageRouteHandler(page);
+        const handler = shell
+          ? this.requestHandler.createShellRouteHandler(page, () =>
+              this.renderShell({
+                viewport: shell.viewport,
+                head: this.templateProvider.browserEnvHead(),
+              }),
+            )
+          : this.requestHandler.createPageRouteHandler(page);
 
         this.serverRouterProvider.createRoute(
           this.markAsPage(

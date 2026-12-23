@@ -21,8 +21,15 @@ import { capacitorOptions } from "../atoms/capacitorOptions.ts";
 import { CapacitorCommand } from "../commands/CapacitorCommand.ts";
 import { AlephaCliCapacitorPlugin } from "../index.ts";
 import { CapacitorDev } from "../services/CapacitorDev.ts";
+import { LinkedManifests } from "../services/LinkedManifests.ts";
 import { NativeGuard } from "../services/NativeGuard.ts";
-import { seedNativeProject } from "./memoryProject.ts";
+import {
+  LINKED_MANIFEST,
+  linkPlugin,
+  REWRITTEN_MANIFEST,
+  seedNativeProject,
+  WorkspaceLinkedManifests,
+} from "./memoryProject.ts";
 
 const ROOT = "/app";
 const PLIST = `${ROOT}/ios/App/App/Info.plist`;
@@ -139,6 +146,7 @@ const setup = async (
     .with({ provide: ViteDevServerProvider, use: RecordingDevServer })
     .with({ provide: AppEntryProvider, use: FakeAppEntryProvider })
     .with({ provide: CapacitorDev, use: TestCapacitorDev })
+    .with({ provide: LinkedManifests, use: WorkspaceLinkedManifests })
     .with(AlephaCliCapacitorPlugin);
   alepha.store.set(capacitorOptions, {
     appId: "dev.alepha.mobile",
@@ -183,6 +191,62 @@ describe("alepha capacitor dev", () => {
       scheme: "mobile",
     });
     expect(server.closed).toBe(true);
+  });
+
+  it("has the pages served as the shell serves them, with its viewport", async ({
+    expect,
+  }) => {
+    const { server, run } = await setup();
+
+    await run("ios");
+
+    expect(server.inits[0].shell?.viewport).toContain("viewport-fit=cover");
+  });
+
+  it("gives cap run a config and a web directory on a checkout never synced", async ({
+    expect,
+  }) => {
+    const { fs, dev, run } = await setup();
+    const index = `${ROOT}/dist-capacitor/public/index.html`;
+    let during: string | undefined;
+    dev.leave = async () => {
+      during = await fs.readTextFile(index);
+      expect(await fs.exists(`${ROOT}/capacitor.config.ts`)).toBe(true);
+    };
+
+    await run("ios");
+
+    expect(during).toContain("dev server");
+  });
+
+  it("keeps the shell a sync built", async ({ expect }) => {
+    const { fs, run } = await setup();
+    const index = `${ROOT}/dist-capacitor/public/index.html`;
+    await fs.writeFile(index, "<html>built</html>");
+
+    await run("ios");
+
+    expect(fs.getFileContent(index)).toBe("<html>built</html>");
+  });
+
+  it("puts back the Swift manifest of a plugin of the workspace, after a crash with --restore", async ({
+    expect,
+  }) => {
+    const { alepha, fs, dev, run } = await setup();
+    const manifests = alepha.inject(WorkspaceLinkedManifests);
+    await linkPlugin(fs, manifests);
+    dev.leave = async () => {
+      await fs.writeFile(LINKED_MANIFEST, REWRITTEN_MANIFEST);
+    };
+
+    await run("ios");
+    expect(fs.getFileContent(LINKED_MANIFEST)).toBe("// as committed");
+
+    // Killed while the app ran.
+    await manifests.keep(ROOT);
+    await fs.writeFile(LINKED_MANIFEST, REWRITTEN_MANIFEST);
+    await run("--restore");
+    expect(fs.getFileContent(LINKED_MANIFEST)).toBe("// as committed");
   });
 
   it("lets --api name the API instead of the configured one", async ({
