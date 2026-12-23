@@ -453,8 +453,18 @@ const AssistantPanel = () => {
   const waiting = chat.pending?.kind === "confirm";
   const [unread, setUnread] = useState(false);
   const wasAnswering = useRef(chat.answering);
+  const activityProject = useRef(projectId);
   const viewingConversation = open || onAgentsRoute;
   useEffect(() => {
+    // Another project starts with nothing unread (#Q6179). `chat` still says
+    // `answering` in this pass and drops it in the next, as it clears its
+    // conversation: that is no answer that landed.
+    if (activityProject.current !== projectId) {
+      activityProject.current = projectId;
+      wasAnswering.current = false;
+      setUnread(false);
+      return;
+    }
     if (viewingConversation) {
       // oxlint-disable-next-line react/set-state-in-effect -- read on opening
       setUnread(false);
@@ -462,7 +472,7 @@ const AssistantPanel = () => {
       setUnread(true);
     }
     wasAnswering.current = chat.answering;
-  }, [chat.answering, viewingConversation, chat.error]);
+  }, [projectId, chat.answering, viewingConversation, chat.error]);
 
   const activity: AiChatActivity = !available
     ? "idle"
