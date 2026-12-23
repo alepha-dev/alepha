@@ -205,17 +205,26 @@ const bootLore = async (): Promise<Lore> => {
   child.stdout?.on("data", (d) => (output += d));
   child.stderr?.on("data", (d) => (output += d));
   const url = `http://127.0.0.1:${port}`;
-  await until("Lore to listen", async () => {
-    if (child.exitCode !== null) {
-      throw new Error(`Lore exited ${child.exitCode}:\n${output.slice(-3000)}`);
-    }
-    // `/readyz` checks `alepha.isReady()` directly and answers 503 until
-    // migrations finish, even under Vitest where `ServerNotReadyProvider` is off.
-    const res = await fetch(`${url}/readyz`, {
-      signal: AbortSignal.timeout(1_000),
+  try {
+    await until("Lore to listen", async () => {
+      if (child.exitCode !== null) {
+        throw new Error(
+          `Lore exited ${child.exitCode}:\n${output.slice(-3000)}`,
+        );
+      }
+      // `/readyz` checks `alepha.isReady()` directly and answers 503 until
+      // migrations finish, even under Vitest where `ServerNotReadyProvider` is off.
+      const res = await fetch(`${url}/readyz`, {
+        signal: AbortSignal.timeout(1_000),
+      });
+      return res.ok ? true : undefined;
     });
-    return res.ok ? true : undefined;
-  });
+  } catch (error) {
+    // The caller never gets this server, so `afterAll` cannot stop it.
+    child.kill("SIGKILL");
+    rmSync(dataDir, { recursive: true, force: true });
+    throw error;
+  }
   return {
     url,
     dataDir,

@@ -69,7 +69,10 @@ const waitForServer = async (
 
 /**
  * Boots one `bun dist` on its own port and in-memory database, and resolves
- * once it answers. `stop` kills it and removes its data directory.
+ * once it answers. `stop` kills it and removes its data directory, and runs by
+ * itself when the server never answers or when this worker exits first: a setup
+ * Playwright times out is left where it stands, its `finally` never reached
+ * (#Q6210).
  *
  * `env` overrides the suite's environment, `EMAIL_ENABLED: "false"` for an
  * instance with no mail.
@@ -106,17 +109,23 @@ export const startLore = async (
   child.stdout?.on("data", (d) => (output += d));
   child.stderr?.on("data", (d) => (output += d));
 
-  await waitForServer(url, child, () => output.slice(-2000));
-
-  return {
-    url,
-    stop: () => {
-      child.kill("SIGKILL");
-      try {
-        rmSync(dataDir, { recursive: true, force: true });
-      } catch {}
-    },
+  const stop = () => {
+    process.off("exit", stop);
+    child.kill("SIGKILL");
+    try {
+      rmSync(dataDir, { recursive: true, force: true });
+    } catch {}
   };
+  process.once("exit", stop);
+
+  try {
+    await waitForServer(url, child, () => output.slice(-2000));
+  } catch (error) {
+    stop();
+    throw error;
+  }
+
+  return { url, stop };
 };
 
 // biome-ignore lint: Playwright's shape for no extra test-scoped fixtures.
@@ -139,14 +148,18 @@ export const test = RuntimeViolationGuard.extend(
         // server per worker, the realm that promotes ADMIN_EMAIL is per worker
         // too, so the account has to exist in each. Worker-scoped, so it costs
         // one registration per worker and not one per test.
-        const context = await browser.newContext({ baseURL: url });
-        const page = await context.newPage();
-        await registerAndVerify(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-        await context.close();
+        try {
+          const context = await browser.newContext({ baseURL: url });
+          const page = await context.newPage();
+          await registerAndVerify(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+          await context.close();
 
-        await use({ url, port, dataDir });
-
-        stop();
+          // Playwright's fixture callback, not React's `use`.
+          // oxlint-disable-next-line react-hooks/rules-of-hooks
+          await use({ url, port, dataDir });
+        } finally {
+          stop();
+        }
       },
       { scope: "worker" },
     ],
