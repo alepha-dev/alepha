@@ -13,8 +13,10 @@ import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { DateTimeProvider } from "alepha/datetime";
 import { $client } from "alepha/server/links";
+import { FileSystemProvider } from "alepha/system";
 
 import { $projectFlag } from "../schemas/projectFlag.ts";
+import { AttachmentUploader } from "../services/AttachmentUploader.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectLink } from "../services/LoreProjectLink.ts";
@@ -71,6 +73,8 @@ export class ProjectCommand {
   protected readonly render = $inject(LoreOutput);
   protected readonly link = $inject(LoreProjectLink);
   protected readonly dt = $inject(DateTimeProvider);
+  protected readonly fs = $inject(FileSystemProvider);
+  protected readonly uploader = $inject(AttachmentUploader);
 
   /**
    * The instance a new `lore.json` names in its URL form (#Q5835): the one
@@ -834,10 +838,73 @@ export class ProjectCommand {
     },
   });
 
+  /**
+   * `lore project icon [file]`: the project's icon, read or set by hand
+   * (#Q6254). The image goes to the icon bucket first, then the project names
+   * it, the two calls the settings form makes. `--clear` removes it.
+   *
+   * The image is sent as it is: the settings form scales it to 256 pixels in
+   * the browser, and nothing here can decode one.
+   */
+  public readonly icon = $command({
+    name: "icon",
+    description:
+      "Read or set the project's icon, from a JPEG, PNG, GIF or WebP file of 2 MB at most (square, 256 pixels wide is enough); --clear removes it",
+    args: z
+      .text({
+        title: "file",
+        description: "Path to the image",
+      })
+      .optional(),
+    use: [$projectFlag()],
+    flags: z.object({
+      clear: z.boolean().describe("Remove the icon").optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print, root }) => {
+      if (args !== undefined && flags.clear) {
+        throw new UsageError("Pass a file or --clear, not both.");
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const params = { id: projectId };
+      if (args === undefined && !flags.clear) {
+        const found = await this.projectApi.getProjectById({ params });
+        this.printIcon(print, flags.output, found.icon, "No icon.");
+        return;
+      }
+      const icon =
+        args === undefined
+          ? null
+          : (await this.uploader.uploadProjectIcon(this.fs.resolve(root, args)))
+              .fileId;
+      const updated = await this.projectApi.updateProjectById({
+        params,
+        body: { icon },
+      });
+      this.printIcon(print, flags.output, updated.icon, "Icon removed.");
+    },
+  });
+
+  protected printIcon(
+    print: (line?: string) => void,
+    output: string | undefined,
+    icon: string | null | undefined,
+    none: string,
+  ): void {
+    const url = icon
+      ? `${this.client.hostname()}/api/public/files/${icon}`
+      : null;
+    if (output === "json") {
+      this.render.json(print, { icon: icon ?? null, url });
+      return;
+    }
+    print(url ? `Icon: ${url}` : none);
+  }
+
   public readonly project = $command({
     name: "project",
     description:
-      "The projects you belong to: list, look at one, orient yourself, read what moved, read its reports, create one, set its repository, merge one, delete one, or link this directory to one",
+      "The projects you belong to: list, look at one, orient yourself, read what moved, read its reports, create one, set its repository or its icon, merge one, delete one, or link this directory to one",
     children: [
       this.list,
       this.info,
@@ -847,6 +914,7 @@ export class ProjectCommand {
       this.create,
       this.linkProject,
       this.repository,
+      this.icon,
       this.merge,
       this.delete,
       this.capability,

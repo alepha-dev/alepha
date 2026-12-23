@@ -5,7 +5,7 @@ import type {
 } from "@lore/plan/api";
 import type { FolioAttachmentController } from "@lore/remember/api";
 import type { FolioController } from "@lore/remember/api";
-import { $inject, AlephaError, z } from "alepha";
+import { $inject, AlephaError, type ZType, z } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { BadRequestError, HttpClient } from "alepha/server";
 import { $client } from "alepha/server/links";
@@ -29,10 +29,10 @@ import { LoreClientService } from "./LoreClientService.ts";
  * So the multipart message is composed here, as a stream, over
  * `FileSystemProvider.readFileStream`. Peak memory is one chunk.
  *
- * **The cost is real and worth naming**: the two byte endpoints are addressed
+ * **The cost is real and worth naming**: the byte endpoints are addressed
  * by PATH, so a renamed route answers an older CLI with a 404 rather than
  * failing typecheck. Every OTHER call here goes through `$client` and is
- * checked, which is why the hand-addressed surface is exactly two URLs.
+ * checked, which is why the hand-addressed surface is these few URLs.
  *
  * ## Two calls per push, same as the UI
  *
@@ -70,6 +70,11 @@ export class AttachmentUploader {
    * answering with more does not break a CLI that wants less.
    */
   protected static readonly UPLOADED = z.object({ fileId: z.uuid() }).loose();
+
+  /**
+   * What the generic file route answers instead: the file's own row.
+   */
+  protected static readonly UPLOADED_FILE = z.object({ id: z.uuid() }).loose();
 
   /**
    * Attach a file to a quest, addressed by its per-project shortId.
@@ -221,6 +226,56 @@ export class AttachmentUploader {
   }
 
   /**
+   * Upload an image to the project icon bucket (#Q6254), through the generic
+   * file route the settings form uses. It is nobody's icon until
+   * `updateProjectById` names it.
+   *
+   * ⚠️ The type and the size are checked here although the bucket checks them
+   * too: a server that refuses a stream halfway closes the connection, and the
+   * caller would read a network error instead of the reason.
+   */
+  public async uploadProjectIcon(
+    filePath: string,
+  ): Promise<{ fileId: string }> {
+    if (!(await this.fs.exists(filePath))) {
+      throw new AlephaError(`No file at ${filePath}.`);
+    }
+    const name = this.basename(filePath);
+    const mimeType = this.mimeType(name);
+    if (!AttachmentUploader.ICON_TYPES.includes(mimeType)) {
+      throw new AlephaError(
+        `${name} cannot be an icon: send a JPEG, PNG, GIF or WebP image.`,
+      );
+    }
+    const { size } = await this.fs.stat(filePath);
+    if (size > AttachmentUploader.ICON_MAX_BYTES) {
+      throw new AlephaError(
+        `${name} is ${(size / 1024 / 1024).toFixed(1)} MB: an icon is at most 2 MB, and 256 pixels wide is enough.`,
+      );
+    }
+    const { id } = await this.uploadBytes<{ id: string }>(
+      `/api/files?bucket=${AttachmentUploader.ICON_BUCKET}`,
+      filePath,
+      name,
+      mimeType,
+      AttachmentUploader.UPLOADED_FILE,
+    );
+    return { fileId: id };
+  }
+
+  /**
+   * `CoreBuckets.projectIcons` on the server: its name and its limits.
+   */
+  protected static readonly ICON_BUCKET = "campaign-icons";
+  protected static readonly ICON_MAX_BYTES = 2 * 1024 * 1024;
+  protected static readonly ICON_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+  ];
+
+  /**
    * The file's own name, for when `--name` gives none.
    *
    * Split on both separators rather than through `node:path`: this package
@@ -256,14 +311,15 @@ export class AttachmentUploader {
     /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
 
   /**
-   * Stream the file to one of the two byte endpoints.
+   * Stream the file to one of the byte endpoints.
    */
-  protected async uploadBytes(
+  protected async uploadBytes<T = { fileId: string }>(
     path: string,
     filePath: string,
     name: string,
     type: string | undefined,
-  ): Promise<{ fileId: string }> {
+    response: ZType = AttachmentUploader.UPLOADED,
+  ): Promise<T> {
     const mimeType = this.mimeType(name, type);
     const partName = this.field(name);
 
@@ -286,10 +342,10 @@ export class AttachmentUploader {
       // type. Without it node refuses the request outright.
       duplex: "half",
       body: this.body(boundary, partName, mimeType, stream),
-      schema: { response: AttachmentUploader.UPLOADED },
+      schema: { response },
     } as never);
 
-    return res.data as { fileId: string };
+    return res.data as T;
   }
 
   /**

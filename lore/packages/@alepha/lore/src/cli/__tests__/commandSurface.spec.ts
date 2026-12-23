@@ -345,6 +345,7 @@ describe("the Lore CLI command surface", () => {
         "create",
         "link",
         "repository",
+        "icon",
         "merge",
         "delete",
         "capability",

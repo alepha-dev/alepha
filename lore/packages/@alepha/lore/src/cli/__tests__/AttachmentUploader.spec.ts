@@ -91,6 +91,32 @@ class Sink {
     },
   });
 
+  /**
+   * The framework's generic file route: the bucket travels in the query, and
+   * the answer is the file's row, `id` rather than `fileId`.
+   */
+  public uploadFile = $action({
+    method: "POST",
+    path: "/files",
+    schema: {
+      body: z.object({ file: z.file() }),
+      query: z.object({ bucket: z.string().optional() }),
+      response: z.object({ id: z.uuid(), name: z.string() }),
+    },
+    handler: async ({ body, query }) => {
+      this.uploaded.push({
+        path: `/api/files?bucket=${query.bucket}`,
+        filename: body.file.name,
+        type: body.file.type,
+        bytes: await body.file.text(),
+      });
+      return {
+        id: "44444444-4444-4444-8444-444444444444",
+        name: body.file.name,
+      };
+    },
+  });
+
   public getQuestByShortId = $action({
     method: "GET",
     path: "/projects/:projectId/quests/:shortId",
@@ -391,6 +417,44 @@ describe("AttachmentUploader", () => {
 
       expect(ctx.sink.uploaded).toEqual([]);
       expect(ctx.sink.registered).toEqual([]);
+    });
+  });
+
+  describe("a project icon (#Q6254)", () => {
+    it("streams the image to the icon bucket and answers its file id", async () => {
+      const ctx = await setup();
+
+      const uploaded = await ctx.uploader.uploadProjectIcon("/repo/chart.png");
+
+      expect(uploaded).toEqual({
+        fileId: "44444444-4444-4444-8444-444444444444",
+      });
+      expect(ctx.sink.uploaded).toEqual([
+        {
+          path: "/api/files?bucket=campaign-icons",
+          filename: "chart.png",
+          type: "image/png",
+          bytes: "a mockup, in bytes",
+        },
+      ]);
+    });
+
+    it("refuses a missing file, a wrong type and an image over 2 MB before a byte is sent", async () => {
+      const ctx = await setup("x".repeat(2 * 1024 * 1024 + 1));
+      const fs = ctx.cli.inject(MemoryFileSystemProvider);
+      await fs.writeFile("/repo/logo.svg", "<svg/>");
+
+      await expect(
+        ctx.uploader.uploadProjectIcon("/repo/absent.png"),
+      ).rejects.toThrow("No file at /repo/absent.png");
+      await expect(
+        ctx.uploader.uploadProjectIcon("/repo/logo.svg"),
+      ).rejects.toThrow(/JPEG, PNG, GIF or WebP/);
+      await expect(
+        ctx.uploader.uploadProjectIcon("/repo/chart.png"),
+      ).rejects.toThrow(/at most 2 MB/);
+
+      expect(ctx.sink.uploaded).toEqual([]);
     });
   });
 
