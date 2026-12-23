@@ -1118,6 +1118,9 @@ exit 1
         ),
       );
       child.on("close", (code) => resolve({ code: code ?? 1, out, err }));
+      // Swallow EPIPE when git exits before reading its input (#Q6190): the
+      // exit code and stderr, settled on "close", already say why it failed.
+      child.stdin?.on("error", () => {});
       if (input !== undefined) child.stdin?.end(input);
     });
   }

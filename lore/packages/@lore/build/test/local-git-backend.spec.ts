@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -140,5 +140,37 @@ describe("LocalGitBackend", () => {
     await backend.delete(ref);
     expect(await backend.info(ref)).toBeUndefined();
     expect(await backend.list()).toEqual([]);
+  });
+
+  it("answers git's own error when git exits before reading its input, and throws nothing uncaught (#Q6190)", async ({
+    expect,
+  }) => {
+    const uncaught: unknown[] = [];
+    const record = (error: unknown) => uncaught.push(error);
+    process.prependListener("uncaughtException", record);
+    try {
+      // A git that closes its input and is still running when it is written
+      // to: one that has already exited only sometimes shows the EPIPE.
+      const bin = join(tempRoot, "bin");
+      await mkdir(bin);
+      await writeFile(
+        join(bin, "git"),
+        "#!/bin/sh\nexec 0<&-\nsleep 0.3\necho 'fatal: gone' >&2\nexit 128\n",
+        { mode: 0o755 },
+      );
+      const result = await backend.run(
+        ["cat-file", "--batch-check"],
+        "x".repeat(8 * 1024 * 1024),
+        {
+          ...(process.env as Record<string, string>),
+          PATH: `${bin}:${process.env.PATH}`,
+        },
+      );
+      expect(result).toEqual({ code: 128, out: "", err: "fatal: gone\n" });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", record);
+    }
   });
 });
