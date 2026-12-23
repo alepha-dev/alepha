@@ -67,24 +67,23 @@ describe("alepha init", () => {
   // ─────────────────────────────────────────────────────────────────────────────
 
   describe("configuration files", () => {
-    it("should create tsconfig.json with alepha base", async () => {
+    it("should create tsconfig.json with alepha base and nothing else", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
       expect(fs.wasWritten("/project/tsconfig.json")).toBe(true);
-      const tsconfig = await fs.readJsonFile<{ extends: string }>(
-        "/project/tsconfig.json",
-      );
-      expect(tsconfig.extends).toBe("alepha/tsconfig.base");
+      // No `@/*` alias (#Q6237): nothing scaffolded imports from it.
+      expect(await fs.readJsonFile("/project/tsconfig.json")).toEqual({
+        extends: "alepha/tsconfig.base",
+      });
     });
 
     /**
      * A `tsconfig.json` in some ancestor directory (a home directory, an
      * unrelated repository the project is created inside) is not this
-     * project's: without its own, it has no `alepha/tsconfig.base` and no
-     * `@/*` path.
+     * project's: without its own, it has no `alepha/tsconfig.base`.
      */
     it("should create tsconfig.json whatever an unrelated ancestor holds", async () => {
       const { fs, cli, cmd } = createTestEnv();

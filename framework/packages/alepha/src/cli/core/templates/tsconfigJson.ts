@@ -1,11 +1,6 @@
 export const tsconfigJson = () =>
   `
 {
-  "extends": "alepha/tsconfig.base",
-  "compilerOptions": {
-    "paths": {
-      "@/*": ["./src/*"]
-    }
-  }
+  "extends": "alepha/tsconfig.base"
 }
 `.trim() + "\n";
