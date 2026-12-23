@@ -27,6 +27,7 @@ import {
   DirTarget,
   S3Target,
 } from "../src/backups/BackupTarget.ts";
+import { BackupTargetProvider } from "../src/backups/BackupTargetProvider.ts";
 import { StorageMigrator } from "../src/backups/StorageMigrator.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
@@ -1242,7 +1243,26 @@ describe("S3 manifest signingKey (#Q5440)", () => {
   });
 
   it("warns in bay doctor on S3 targets without signingKey, without shadowing enabled warning, and stays silent on DirTarget", async () => {
-    const runDoctor = async (backupConfig: Record<string, unknown>) => {
+    // The check's request to the target is the one thing here that waits on
+    // more than this process (#Q6196): this target answers without one.
+    class AnsweringS3Target extends S3Target {
+      public override async probe(): Promise<void> {}
+    }
+    const baseS3 = {
+      endpoint: s3.url,
+      bucket: s3.bucket,
+      prefix: "doc-test",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+    };
+    const backupCheck = (alepha: Alepha) => {
+      const doctor = alepha.inject(BayDoctor);
+      const check = doctor.list().find((c) => c.name === "apps.backup")!;
+      return doctor.runOne(check, { user: true });
+    };
+    const runDoctor = async (
+      backupConfig: typeof baseS3 & { enabled: boolean; signingKey?: string },
+    ) => {
       const dir = mkdtempSync(join(tmpdir(), "bay-doc-"));
       try {
         const alepha = Alepha.create();
@@ -1270,21 +1290,13 @@ describe("S3 manifest signingKey (#Q5440)", () => {
           dataDir: dir,
         });
         alepha.inject(BackupsDoctorChecks);
-        const doctor = alepha.inject(BayDoctor);
+        alepha.inject(BackupTargetProvider).targetOverride =
+          new AnsweringS3Target({ region: "auto", ...backupConfig });
         await alepha.start();
-        const report = await doctor.run({ user: true });
-        return report.checks.find((c) => c.name === "apps.backup")!;
+        return await backupCheck(alepha);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
-    };
-
-    const baseS3 = {
-      endpoint: s3.url,
-      bucket: s3.bucket,
-      prefix: "doc-test",
-      accessKeyId: "k",
-      secretAccessKey: "s",
     };
 
     const bothOffAndUnpinned = await runDoctor({ ...baseS3, enabled: false });
@@ -1339,8 +1351,7 @@ describe("S3 manifest signingKey (#Q5440)", () => {
       });
       alepha.inject(BackupsDoctorChecks);
       await alepha.start();
-      const report = await alepha.inject(BayDoctor).run({ user: true });
-      const check = report.checks.find((c) => c.name === "apps.backup")!;
+      const check = await backupCheck(alepha);
       expect(check.detail).not.toContain("apps:backup:signingKey");
     } finally {
       rmSync(dirTargetRoot, { recursive: true, force: true });
