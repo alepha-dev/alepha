@@ -68,7 +68,7 @@ test.describe("table folios", () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await registerAndVerify(page, "ana@acme.example", "Acme-Password-1");
-    const project = await createProjectViaWizard(page, "Acme");
+    const project = await createProjectViaWizard(page, "Acme Tables");
     await page.goto(`/${project.slug}/folios`);
 
     await page.getByTestId("folio-tree-new").click();

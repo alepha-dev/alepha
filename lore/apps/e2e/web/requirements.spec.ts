@@ -97,7 +97,12 @@ test.describe("Requirements", () => {
     }
     const email = `req-${Date.now()}@example.com`;
     await registerAndVerify(page, email, "GoodPassw0rd");
-    const project = await createProjectViaWizard(page, "Acme");
+    // `Acme` is the guides' project. A normal run takes a name of its own: a
+    // worker keeps one Lore for all its specs, and a name is taken once (#Q6219).
+    const project = await createProjectViaWizard(
+      page,
+      process.env.LORE_DOCS_SCREENSHOTS ? "Acme" : "Requirements walk",
+    );
     const slug = project.slug;
 
     await test.step("turn Requirements on, with epics, releases and Ship's track", async () => {
