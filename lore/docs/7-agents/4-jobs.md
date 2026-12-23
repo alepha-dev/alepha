@@ -503,8 +503,9 @@ recorded branch is looked for on its epic's `e/<n>`, or its own `q/<id>`.
    together lands in one run. Each new one starts the five minutes again. A
    branch a job is still working on waits for that job to end, so a run
    pushing one quest after another is never landed half-way.
-3. **Landing.** Lore starts the built-in **Land** job. It stacks every landing
-   branch onto the latest default branch on the branch `lore/land`, runs the
+3. **Landing.** Lore starts the built-in **Land** job. When the machine is busy
+   the job waits its turn, and takes every branch landing by the time it starts.
+   It stacks them onto the latest default branch on the branch `lore/land`, runs the
    project's checks once on the whole stack ([Verify](/lore/docs/build-ci),
    when the project has a `verify` command, in `lore.json` or as a
    `package.json` script), fixes what goes red, and fast-forwards the default

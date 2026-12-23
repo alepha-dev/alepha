@@ -1127,9 +1127,11 @@ export type {
   HostJobInput,
   HostJobKeyIssuer,
   HostJobKeyScope,
+  HostJobPromptRefresher,
   HostJobQueue,
   HostJobRequest,
   HostJobSummary,
+  HostJobToRefresh,
   HostJobVisibilityGuard,
   HostJobVisibilityRef,
 } from "./services/HostJobs.ts";

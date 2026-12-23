@@ -1,6 +1,7 @@
 import { AlephaError } from "alepha";
 
 import type { MachineJobCiStep } from "../../machine/schemas/machineFrameSchemas.ts";
+import type { HostJob } from "../entities/hostJobs.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import type {
   HostJobToolModel,
@@ -484,6 +485,20 @@ export type HostJobSpecBuilder = (
 ) => Promise<Record<string, unknown>>;
 
 /**
+ * What a {@link HostJobPromptRefresher} reads of the job.
+ */
+export type HostJobToRefresh = Pick<HostJob, "id" | "projectId" | "input">;
+
+/**
+ * Brings up to date what a prompt says of the project, for a job that can
+ * wait long for its machine: the prompt was rendered when it was queued.
+ * Answers the whole prompt, or nothing to leave it.
+ */
+export type HostJobPromptRefresher = (
+  job: HostJobToRefresh,
+) => Promise<string | undefined>;
+
+/**
  * The port other modules start a job through (#Q3984): the queue
  * (`HostJobService`) runs each job on a machine (#Q4968) and registers here,
  * so the agent kind (core's `AgentJobService`) reaches it through this
@@ -503,6 +518,33 @@ export class HostJobs {
   protected agents?: AgentHostDirectory;
   protected visibilityGuards: HostJobVisibilityGuard[] = [];
   protected readonly specBuilders = new Map<HostJobKind, HostJobSpecBuilder>();
+  protected readonly promptRefreshers: HostJobPromptRefresher[] = [];
+
+  /**
+   * Registers what brings a job's prompt up to date as it starts (#Q6234).
+   */
+  public registerPromptRefresher(refresher: HostJobPromptRefresher): void {
+    this.promptRefreshers.push(refresher);
+  }
+
+  /**
+   * The prompt a job starts with, or nothing when its queued one still
+   * holds (#Q6234).
+   */
+  public async refreshPrompt(
+    job: HostJobToRefresh,
+  ): Promise<string | undefined> {
+    let prompt: string | undefined;
+    for (const refresher of this.promptRefreshers) {
+      prompt =
+        (await refresher(
+          prompt === undefined
+            ? job
+            : { ...job, input: { ...job.input, prompt } },
+        )) ?? prompt;
+    }
+    return prompt === job.input.prompt ? undefined : prompt;
+  }
 
   /**
    * Registers a pull-time spec builder for `kind` (#Q5505).

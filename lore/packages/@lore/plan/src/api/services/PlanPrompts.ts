@@ -1,6 +1,8 @@
 import {
   AgentJobs,
   BuiltinBotRegistry,
+  HostJobs,
+  type HostJobToRefresh,
   ProjectRepositoryService,
   type ProjectEvent,
   type PromptArgContext,
@@ -70,6 +72,11 @@ import { QuestResourceMapper } from "./QuestResourceMapper.ts";
  */
 export class PlanPrompts {
   /**
+   * The land prompt's last section, listing what to land.
+   */
+  protected static readonly BATCH_HEADING = "## The batch";
+
+  /**
    * The built-in bot that runs `review-epic` (#Q5700): a
    * reviewer apart from `@runner`, the author of what it reviews.
    */
@@ -89,6 +96,7 @@ export class PlanPrompts {
   public static readonly WORKER_BOT = "worker";
 
   protected readonly registry = $inject(PromptRegistry);
+  protected readonly hostJobs = $inject(HostJobs);
   protected readonly bots = $inject(BuiltinBotRegistry);
   protected readonly epics = $repository(epics);
   protected readonly quests = $repository(quests);
@@ -447,6 +455,7 @@ export class PlanPrompts {
     ] as const) {
       this.registry.registerPage(page);
     }
+    this.hostJobs.registerPromptRefresher((job) => this.refreshLanding(job));
     this.registry.registerOptions("epic", (projectId, accepts) =>
       this.epicOptions(projectId, accepts),
     );
@@ -1041,26 +1050,40 @@ export class PlanPrompts {
   protected async prepareLand(
     context: PromptRunContext,
   ): Promise<PromptRunPlan> {
-    const branches = await this.landing.discoverLandingBranches(
-      context.projectId,
-    );
+    const batch = await this.landingBatch(context.projectId);
+    return {
+      prompt: [
+        AgentJobs.PREAMBLE_MARKER,
+        "",
+        context.text,
+        "",
+        batch.text,
+      ].join("\n"),
+      ...(batch.empty ? {} : { source: this.landingSource() }),
+      workspace: "land",
+    };
+  }
+
+  /**
+   * The land prompt's last section: the branches waiting to land now.
+   */
+  protected async landingBatch(
+    projectId: number,
+  ): Promise<{ text: string; empty: boolean }> {
+    const branches = await this.landing.discoverLandingBranches(projectId);
     if (branches.length === 0) {
       return {
-        prompt: [
-          AgentJobs.PREAMBLE_MARKER,
-          "",
-          context.text,
-          "",
-          "## The batch",
+        text: [
+          PlanPrompts.BATCH_HEADING,
           "",
           "No branch waits to land: there is nothing to land. Change nothing, push nothing, and end.",
         ].join("\n"),
-        workspace: "land",
+        empty: true,
       };
     }
-    const connection = await this.repositories.connectionOf(context.projectId);
-    const lines = [
-      "## The batch",
+    const connection = await this.repositories.connectionOf(projectId);
+    const text = [
+      PlanPrompts.BATCH_HEADING,
       "",
       `Base branch: \`${connection?.defaultBranch ?? "main"}\`.`,
       "",
@@ -1080,14 +1103,28 @@ export class PlanPrompts {
           .join(", ");
         return `${i + 1}. Branch \`${item.branch}\`${epic}: ${quests}.`;
       }),
-    ];
-    return {
-      prompt: [AgentJobs.PREAMBLE_MARKER, "", context.text, "", ...lines].join(
-        "\n",
-      ),
-      source: this.landingSource(),
-      workspace: "land",
-    };
+    ].join("\n");
+    return { text, empty: false };
+  }
+
+  /**
+   * The batch as the landing job starts (#Q6234): it can wait long for its
+   * machine, and a quest completed meanwhile lands with it instead of
+   * waiting for the next run. A reply resuming the job has no batch, and is
+   * left as it is.
+   */
+  protected async refreshLanding(
+    job: HostJobToRefresh,
+  ): Promise<string | undefined> {
+    if (job.input.source?.branch !== QuestLandingService.LANDING_BRANCH) {
+      return undefined;
+    }
+    const prompt = job.input.prompt ?? "";
+    // The batch is the prompt's last section: see `prepareLand`.
+    const at = prompt.lastIndexOf(`\n${PlanPrompts.BATCH_HEADING}\n`);
+    if (at < 0) return undefined;
+    const { text } = await this.landingBatch(job.projectId);
+    return `${prompt.slice(0, at + 1)}${text}`;
   }
 
   /**

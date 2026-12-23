@@ -17,7 +17,11 @@ import { type Machine, machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
-import type { HostJobRequest, HostJobSummary } from "./HostJobs.ts";
+import {
+  HostJobs,
+  type HostJobRequest,
+  type HostJobSummary,
+} from "./HostJobs.ts";
 import { HostJobSpecService } from "./HostJobSpecService.ts";
 import {
   HostJobStateService,
@@ -78,6 +82,7 @@ export class HostJobQueueService {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly state = $inject(HostJobStateService);
   protected readonly specService = $inject(HostJobSpecService);
+  protected readonly port = $inject(HostJobs);
 
   protected endHandler?: (
     jobId: string,
@@ -270,6 +275,7 @@ export class HostJobQueueService {
           held.add(workspace);
         }
       }
+      await this.refreshPrompt(next);
       try {
         await this.commands.enqueue(
           machine,
@@ -301,6 +307,24 @@ export class HostJobQueueService {
               : "The machine refused the job",
         });
       }
+    }
+  }
+
+  /**
+   * Rewrites the prompt of a job that is starting with what changed while it
+   * was queued (#Q6234): the machine pulls it from the row. A failed refresh
+   * runs the job with the prompt it was queued with.
+   */
+  protected async refreshPrompt(job: HostJob): Promise<void> {
+    try {
+      const prompt = await this.port.refreshPrompt(job);
+      if (prompt === undefined) return;
+      await this.jobs.updateById(job.id, { input: { ...job.input, prompt } });
+    } catch (error) {
+      this.log.warn("Job started with the prompt it was queued with", {
+        jobId: job.id,
+        error,
+      });
     }
   }
 
