@@ -370,7 +370,10 @@ export { AppService } from "./services/AppService.ts";
 export { ArtifactDetailService } from "./services/ArtifactDetailService.ts";
 export { ArtifactSchemaStore } from "./services/ArtifactSchemaStore.ts";
 export { ArtifactService } from "./services/ArtifactService.ts";
-export { ArtifactTarReader } from "./services/ArtifactTarReader.ts";
+export {
+  ArtifactTarReader,
+  type ArtifactTarSink,
+} from "./services/ArtifactTarReader.ts";
 export { ProjectErrorRuleService } from "./services/ProjectErrorRuleService.ts";
 export { CloudflareProbeService } from "./services/CloudflareProbeService.ts";
 export { DeployAssetCache } from "./services/DeployAssetCache.ts";

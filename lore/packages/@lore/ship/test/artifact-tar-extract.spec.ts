@@ -2,7 +2,7 @@ import { Alepha } from "alepha";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { describe, it } from "vitest";
 
-import { ArtifactTarReader } from "../src/api/index.ts";
+import { ArtifactTarReader, type ArtifactTarSink } from "../src/api/index.ts";
 import { gzip, tar, zstd } from "../src/testing/index.ts";
 
 /**
@@ -242,15 +242,26 @@ describe("unpacking an artifact", () => {
   it("refuses an archive with more entries than a deploy will unpack", async ({
     expect,
   }) => {
-    const { fs, reader } = setup();
+    const { reader } = setup();
     const many: Record<string, string> = {};
     for (let i = 0; i < 20_001; i++) {
       many[`dist/f${i}`] = "";
     }
+    // Counted, not stored: the memory filesystem looks through every file it
+    // holds before it adds one, which was 4.5 s of this test's 5 (#Q6259).
+    let written = 0;
+    const sink: ArtifactTarSink = {
+      mkdir: async () => {},
+      writeFile: async () => {
+        written++;
+      },
+    };
 
     await expect(
-      reader.extract(await archive(many), fs, "/deploy"),
+      reader.extract(await archive(many), sink, "/deploy"),
     ).rejects.toThrow(/more than a deploy will unpack/);
+    // Every entry up to the limit was taken, and the one past it was not.
+    expect(written).toBe(20_000);
   });
 
   it("still reads a manifest, through the same walk", async ({ expect }) => {
