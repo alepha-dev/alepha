@@ -14,7 +14,7 @@ const Analytics = () => (
   <Showcase
     id="pages/admin/Analytics"
     title="Admin: analytics"
-    description="An explorer over declared datasets."
+    description="An overview, a page per dataset, and an explorer."
   >
     {() => <AdminAnalytics />}
   </Showcase>

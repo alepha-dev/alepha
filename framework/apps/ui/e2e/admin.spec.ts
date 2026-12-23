@@ -30,7 +30,7 @@ const PAGES = [
     content: "Ada Lovelace",
   },
   { path: "parameters", heading: "Admin: parameters", content: "Limits" },
-  { path: "analytics", heading: "Admin: analytics", content: "pageviews" },
+  { path: "analytics", heading: "Admin: analytics", content: "Page views" },
   { path: "payments", heading: "Admin: payments", content: "pi_showcase" },
   {
     path: "webhooks",

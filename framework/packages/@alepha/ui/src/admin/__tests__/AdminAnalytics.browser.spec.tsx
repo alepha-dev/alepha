@@ -1,8 +1,21 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
+import type {
+  AdminAnalyticsViewQuery,
+  AdminAnalyticsViewResult,
+  AdminDatasetDescriptor,
+} from "alepha/api/analytics";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
-import { AlephaReactI18n } from "alepha/react/i18n";
+import { $dictionary, AlephaReactI18n } from "alepha/react/i18n";
+import { $page } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -20,9 +33,133 @@ class Links extends LinkProvider {
 }
 
 /**
- * The dataset list is the page's first read: when it fails the page says so
- * instead of staying an empty pane forever.
+ * The address the page lives at. It is rendered by hand below, with its
+ * transport.
  */
+class Pages {
+  analytics = $page({
+    path: "/admin/analytics",
+    component: () => <div />,
+  });
+}
+
+class Names {
+  en = $dictionary({
+    lang: "en",
+    lazy: async () => ({
+      default: {
+        "analytics.visits.metrics.views": "Pages opened",
+        "analytics.visits.values.device.mobile": "Phone",
+      },
+    }),
+  });
+}
+
+const dataset = (
+  name: string,
+  view: Partial<NonNullable<AdminDatasetDescriptor["view"]>> | null,
+): AdminDatasetDescriptor => ({
+  name,
+  index: "device",
+  dimensions: { type: "object", properties: {} },
+  measures: { type: "object", properties: {} },
+  folds: {},
+  resolution: "1h",
+  retention: [],
+  view: view && {
+    title: name,
+    metrics: [
+      {
+        key: "views",
+        label: "Views",
+        format: "number",
+        rank: "volume",
+        rate: false,
+      },
+      {
+        key: "refused",
+        label: "Refused",
+        format: "percent",
+        rank: "count",
+        rate: true,
+      },
+    ],
+    dimensions: [
+      { key: "device", label: "Device", table: false },
+      { key: "country", label: "Country", format: "country", table: false },
+    ],
+    top: "device",
+    ...view,
+  },
+});
+
+const BUCKETS = ["2026-12-21", "2026-12-22", "2026-12-23"];
+
+/**
+ * Answers every read with figures that carry the metric asked for, and keeps
+ * what was asked.
+ */
+class Api implements AnalyticsTransport {
+  public id = "test";
+  public datasets: AdminDatasetDescriptor[];
+  public asked: { dataset: string; body: AdminAnalyticsViewQuery }[] = [];
+  public result: Partial<AdminAnalyticsViewResult> = {};
+
+  constructor(datasets: AdminDatasetDescriptor[]) {
+    this.datasets = datasets;
+  }
+
+  public listDatasets = async () => this.datasets;
+  public queryDataset = async () => {
+    throw new Error("not reached");
+  };
+  public path = (name: string) => name;
+
+  public readView = async (
+    name: string,
+    body: AdminAnalyticsViewQuery,
+  ): Promise<AdminAnalyticsViewResult> => {
+    this.asked.push({ dataset: name, body });
+    return {
+      buckets: BUCKETS,
+      partial: "2026-12-23",
+      missing: [],
+      compared: true,
+      estimated: false,
+      metrics: (body.metrics ?? []).map((key) => ({
+        key,
+        value: key === "refused" ? 0.042 : 12480,
+        change: key === "refused" ? -0.021 : 0.12,
+      })),
+      series: body.series
+        ? { metric: body.series, values: [1, 2, 3], previous: [3, 2, 1] }
+        : undefined,
+      lists: (body.lists ?? []).map((list) => ({
+        by: list.by,
+        metric: list.metric,
+        size: list.by === "device" ? 12 : 2,
+        more: false,
+        total: 100,
+        rows:
+          list.by === "device"
+            ? [
+                { key: "mobile", label: "mobile", value: 60, count: 7 },
+                { key: "$1", label: "$1", value: 30, count: 3 },
+                ...(list.limit > 8
+                  ? [{ key: "tv", label: "tv", value: 1, count: 1 }]
+                  : []),
+              ]
+            : [
+                { key: "FR", label: "FR", value: 90, count: 9 },
+                { key: null, label: null, value: 10, count: 1 },
+              ],
+      })),
+      filters: [],
+      ...this.result,
+    };
+  };
+}
+
 describe("AdminAnalytics", () => {
   let alepha: Alepha | undefined;
 
@@ -36,31 +173,187 @@ describe("AdminAnalytics", () => {
     alepha = undefined;
   });
 
-  it("says the datasets could not be loaded when the list fails", async () => {
-    const transport: AnalyticsTransport = {
-      listDatasets: async () => {
-        throw new Error("500 Internal Server Error");
-      },
-      queryDataset: async () => {
-        throw new Error("not reached");
-      },
-      path: (dataset) => `/api/admin/analytics/datasets/${dataset}/query`,
-    };
+  const show = async (transport: AnalyticsTransport, search = "") => {
+    window.history.replaceState({}, "", `/admin/analytics${search}`);
+    document.body.innerHTML = '<div id="root"></div>';
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with({ provide: LinkProvider, use: Links })
       .with(AlephaReact)
-      .with(AlephaReactI18n);
+      .with(AlephaReactI18n)
+      .with(Pages)
+      .with(Names);
     await alepha.start();
     render(
       <AlephaContext.Provider value={alepha}>
         <AdminAnalytics transport={transport} />
       </AlephaContext.Provider>,
     );
+  };
+
+  it("says the datasets could not be loaded when the list fails", async () => {
+    const api = new Api([]);
+    api.listDatasets = async () => {
+      throw new Error("500 Internal Server Error");
+    };
+    await show(api);
+    await screen.findByText("The analytics datasets could not be loaded.");
+  });
+
+  it("shows a card per dataset in the declared order, none for a hidden one", async () => {
+    const api = new Api([
+      dataset("later", { title: "Later" }),
+      dataset("hidden", null),
+      dataset("visits", { title: "Visitors", unit: "people", order: 1 }),
+    ]);
+    await show(api);
+
+    const card = await screen.findByTestId("analytics-card-visits");
+    await within(card).findByText("12,480");
+    within(card).getByText("people");
+    within(card).getByText("+12%");
+    // The catalogue names the value, and a stored `$1` stays as it is.
+    within(card).getByText("Phone");
+    within(card).getByText("$1");
+    expect(card.getAttribute("href")).toBe("/admin/analytics?view=visits");
+
+    expect(
+      screen.getAllByTestId(/^analytics-card-/).map((it) => it.dataset.testid),
+    ).toEqual(["analytics-card-visits", "analytics-card-later"]);
+    expect(api.asked.map((it) => it.body.range)).toEqual(["7d", "7d"]);
+  });
+
+  it("keeps the other cards when one dataset cannot be read", async () => {
+    const api = new Api([dataset("visits", {}), dataset("broken", {})]);
+    const read = api.readView;
+    api.readView = (name, body) =>
+      name === "broken"
+        ? Promise.reject(new Error("no such table"))
+        : read(name, body);
+    await show(api);
+    await within(await screen.findByTestId("analytics-card-broken")).findByText(
+      "The figures could not be read.",
+    );
+    await within(screen.getByTestId("analytics-card-visits")).findByText(
+      "12,480",
+    );
+  });
+
+  it("shows the alert with how many values it holds for", async () => {
+    const api = new Api([
+      dataset("probes", { alert: { by: "device", label: "down", ok: "Up" } }),
+    ]);
+    api.result = { alert: { count: 2, values: [] } };
+    await show(api);
+    await screen.findByText("2 down");
+  });
+
+  it("charts the metric picked and ranks the values by it", async () => {
+    const api = new Api([dataset("visits", {})]);
+    await show(api, "?view=visits");
+    await screen.findByText("Pages opened per day", { selector: "h2" });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Refused/ }));
+    await screen.findByText("Refused per day", { selector: "h2" });
+    expect(window.location.search).toContain("metric=refused");
+    expect(api.asked.at(-1)?.body).toMatchObject({
+      metrics: ["views", "refused"],
+      series: "refused",
+      lists: [
+        { by: "device", metric: "refused", limit: 8 },
+        { by: "country", metric: "refused", limit: 8 },
+      ],
+    });
+    // Ranked by how many, so how many leads and the share follows.
+    const row = screen.getByRole("button", { name: /^Phone/ });
+    expect(row.textContent).toBe("Phone76,000%");
+  });
+
+  it("keeps one value on a click, says so, and lets go of it", async () => {
+    const api = new Api([dataset("visits", {})]);
+    await show(api, "?view=visits");
+    fireEvent.click(await screen.findByRole("button", { name: /^France/ }));
+
+    const chip = await screen.findByRole("button", {
+      name: "Remove the filter Country: France",
+    });
+    await waitFor(() =>
+      expect(api.asked.at(-1)?.body.where).toEqual({ country: ["FR"] }),
+    );
+    // The value may name a person: never in the address.
+    expect(window.location.search).not.toContain("FR");
+
+    fireEvent.click(chip);
     await waitFor(() =>
       expect(
-        screen.getByText("The analytics datasets could not be loaded."),
-      ).toBeTruthy(),
+        screen.queryByRole("button", { name: /^Remove the filter/ }),
+      ).toBeNull(),
     );
+  });
+
+  it("offers no filter on the rows that hold no value", async () => {
+    await show(new Api([dataset("visits", {})]), "?view=visits");
+    const row = await screen.findByRole<HTMLButtonElement>("button", {
+      name: /^Not recorded/,
+    });
+    expect(row.disabled).toBe(true);
+  });
+
+  it("reads every value of a list only once asked", async () => {
+    const api = new Api([dataset("visits", {})]);
+    await show(api, "?view=visits");
+    const all = await screen.findByRole("button", { name: "Show all 12" });
+    expect(api.asked).toHaveLength(1);
+    fireEvent.click(all);
+    await screen.findByRole("button", { name: /^tv/ });
+    expect(api.asked.at(-1)?.body.lists).toEqual([
+      { by: "device", metric: "views", limit: 1000 },
+    ]);
+  });
+
+  it("marks the days nothing was recorded, and compares nothing", async () => {
+    const api = new Api([dataset("probes", {})]);
+    api.result = {
+      missing: ["2026-12-21", "2026-12-22"],
+      compared: false,
+      metrics: [{ key: "views", value: null, change: null }],
+      series: { metric: "views", values: [null, null, 3] },
+    };
+    await show(api, "?view=probes");
+    const hole = await screen.findByTestId("analytics-hole");
+    expect(hole.textContent).toBe("No dataDec 21 - Dec 22");
+    expect(screen.queryByText("Previous")).toBeNull();
+  });
+
+  it("lists every metric and the state of each value of a table dimension", async () => {
+    const api = new Api([
+      dataset("probes", {
+        dimensions: [{ key: "device", label: "Monitor", table: true }],
+        alert: { by: "device", label: "down", ok: "Up" },
+      }),
+    ]);
+    api.result = {
+      alert: {
+        count: 1,
+        values: [
+          { key: "mobile", label: "mobile", value: 0, firing: true },
+          { key: "$1", label: "$1", value: 1, firing: false },
+        ],
+      },
+    };
+    await show(api, "?view=probes");
+    const region = await screen.findByRole("region", { name: "Monitor" });
+    const rows = within(region).getAllByRole("row").slice(1);
+    expect(rows[0].textContent).toContain("mobiledown60No data");
+    expect(rows[1].textContent).toContain("$1Up30No data");
+    expect(api.asked[0].body.lists).toEqual([
+      {
+        by: "device",
+        metric: "views",
+        metrics: ["refused"],
+        trend: true,
+        limit: 100,
+      },
+    ]);
   });
 });

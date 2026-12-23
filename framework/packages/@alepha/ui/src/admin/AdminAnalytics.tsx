@@ -4,61 +4,77 @@ import type {
 } from "alepha/api/analytics";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useQueryParams, useRouter } from "alepha/react/router";
+import { SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Button } from "../core/Button.tsx";
+import { Segmented } from "../core/Segmented.tsx";
+import { Skeleton } from "../core/Skeleton.tsx";
+import { AnalyticsBuilder } from "./analytics/AnalyticsBuilder.tsx";
+import { AnalyticsMessage } from "./analytics/AnalyticsMessage.tsx";
+import { AnalyticsOverview } from "./analytics/AnalyticsOverview.tsx";
+import { analyticsPageQuerySchema } from "./analytics/analyticsPageQuerySchema.ts";
+import type {
+  AnalyticsFilters,
+  AnalyticsRange,
+  AnalyticsTopic,
+} from "./analytics/analyticsPageTypes.ts";
+import { AnalyticsTabs } from "./analytics/AnalyticsTabs.tsx";
+import { AnalyticsTopicView } from "./analytics/AnalyticsTopicView.tsx";
 import type { AnalyticsTransport } from "./analytics/analyticsTypes.ts";
-import { QueryPanel } from "./analytics/QueryPanel.tsx";
-import { RequestDialog } from "./analytics/RequestDialog.tsx";
-import { ResultsPane } from "./analytics/ResultsPane.tsx";
-import { useAnalyticsQuery } from "./analytics/useAnalyticsQuery.ts";
-import { usePanelWidth } from "./analytics/usePanelWidth.ts";
+import { useAnalyticsFormat } from "./analytics/useAnalyticsFormat.ts";
+import { useAnalyticsLabels } from "./analytics/useAnalyticsLabels.ts";
+import { useAdminDetailTrail } from "./useAdminDetailTrail.ts";
 
 export type { AnalyticsTransport };
+
+const OVERVIEW = "overview";
+const EXPLORE = "explore";
+const RANGES: AnalyticsRange[] = ["today", "7d", "30d", "90d"];
 
 export interface AdminAnalyticsProps {
   /**
    * Which analytics API answers. Defaults to the unrestricted admin surface
    * at `/api/admin/analytics/*`, behind `admin:analytics:read`.
    *
-   * An app passes its own to expose the builder to a non-admin over a
-   * narrower slice of the same datasets. Nothing below this line changes:
-   * a scoped endpoint publishes descriptors with its pinned dimensions
-   * already removed, so the panel hides them by never being told they exist.
+   * An app passes its own to show the page to a non-admin over a narrower
+   * slice of the same datasets. Nothing below this line changes: a scoped
+   * endpoint publishes its views with the pinned dimensions already removed,
+   * so the page hides them by never being told they exist.
    */
   transport?: AnalyticsTransport;
 }
 
 /**
- * A query builder over every `$analytics()` dataset the application declares.
+ * What the app measures: an overview of every dataset, a page per dataset,
+ * and Explore for a question neither answers.
  *
- * Datasets, dimensions and measures all come from the admin API's JSON-Schema
- * descriptors, so nothing here is app-specific. The panel reads top to bottom
- * as one sentence (`from`, `select`, `on range`, `group by`, `where`), and
- * that is possible because the query language is small and closed: `since`,
- * `until`, `select`, `groupBy`, `orderBy`, `limit`, `filters`, sums only.
- *
- * Closed is also what lets the UI refuse a query the backend would answer
- * misleadingly rather than merely warn about one. The `hour` interlock is the
- * clearest case: past a dataset's hot window the rolled tier answers in days
- * while the raw tier answers in hours, and since those are different keys they
- * would not merge: you would get a plausible-looking wrong chart instead of
- * an error.
- *
- * The layout never scrolls as a page. Only the panel's clause list, the
- * results pane (Overview) or the grid body (Table) does, which is why every
- * intermediate column below carries `min-h-0`: without it a nested `flex-1
- * min-h-0` is inert and the page grows a second scrollbar.
+ * Everything on it comes from the `view` each `$analytics` and `$eventLog`
+ * declares, or from the one derived for it when it declares none. A dataset
+ * with `view: false` is not shown.
  */
 export const AdminAnalytics = (props: AdminAnalyticsProps) => {
   const client = useClient<AdminAnalyticsController>();
+  const router = useRouter<any>();
   const { tr } = useI18n();
-  const [requestOpen, setRequestOpen] = useState(false);
+  const labels = useAnalyticsLabels();
+  const format = useAnalyticsFormat();
+  const [query, setQuery] = useQueryParams(analyticsPageQuerySchema, {
+    format: "querystring",
+  });
+  // By dataset, so that each keeps its own from one tab to the next. Never in
+  // the URL: a value filtered on may name a person.
+  const [filters, setFilters] = useState<Record<string, AnalyticsFilters>>({});
 
-  // Memoised because it is an effect dependency in both hooks below: a fresh
-  // object each render would re-fire every query forever.
+  // Memoised because it is an effect dependency of every query below: a fresh
+  // object each render would send them again forever.
   const adminTransport = useMemo<AnalyticsTransport>(
     () => ({
+      id: "admin",
       listDatasets: () => client.listDatasets(),
+      readView: (dataset, body, options) =>
+        client.readView({ params: { name: dataset }, body }, options),
       queryDataset: (dataset, body) =>
         client.queryDataset({ params: { name: dataset }, body }),
       path: (dataset) => `/api/admin/analytics/datasets/${dataset}/query`,
@@ -69,59 +85,159 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
 
   // A failure reaches the root toaster as any query's does, and the page
   // says so below instead of staying an empty pane.
-  const datasetsQuery = useQuery<AdminDatasetDescriptor[]>(
+  const { data: datasets, error } = useQuery<AdminDatasetDescriptor[]>(
     { handler: () => transport.listDatasets() },
     [transport],
   );
-  const datasets = datasetsQuery.data;
+  const topics = (datasets ?? [])
+    .filter((it): it is AnalyticsTopic => it.view !== null)
+    .toSorted(
+      (a, b) => (a.view.order ?? Infinity) - (b.view.order ?? Infinity) || 0,
+    );
 
-  const query = useAnalyticsQuery(datasets, transport);
-  const panel = usePanelWidth();
+  const range = query.range ?? "7d";
+  const topic = topics.find((it) => it.name === query.view);
+  const view = topic?.name ?? (query.view === EXPLORE ? EXPLORE : OVERVIEW);
+  const hrefOf = (id: string) => {
+    const params = new URLSearchParams(router.query as Record<string, string>);
+    params.delete("metric");
+    if (id === OVERVIEW) params.delete("view");
+    else params.set("view", id);
+    const search = params.toString();
+    return search ? `${router.pathname}?${search}` : router.pathname;
+  };
+  const explore = tr("admin.analytics.explore", { default: "Explore" });
 
-  if (!datasets && datasetsQuery.error) {
+  // An app showing the page in a place of its own has a trail of its own.
+  useAdminDetailTrail(
+    "analytics",
+    {
+      label: tr("admin.nav.analytics", { default: "Analytics" }),
+      href: router.pathname,
+    },
+    props.transport
+      ? undefined
+      : topic
+        ? labels.title(topic)
+        : view === EXPLORE
+          ? explore
+          : undefined,
+  );
+
+  if (!datasets && error) {
     return (
-      <div className="text-muted-foreground flex min-h-0 flex-1 items-center justify-center p-6 text-sm">
+      <AnalyticsMessage className="flex-1">
         {tr("admin.analytics.datasetsError", {
           default: "The analytics datasets could not be loaded.",
         })}
-      </div>
+      </AnalyticsMessage>
     );
   }
 
-  if (datasets?.length === 0) {
+  if (datasets && topics.length === 0) {
     return (
-      <div className="text-muted-foreground flex min-h-0 flex-1 items-center justify-center p-6 text-sm">
+      <AnalyticsMessage className="flex-1">
         {tr("admin.analytics.noDatasets", {
           default: "No analytics datasets are declared in this app.",
         })}
-      </div>
+      </AnalyticsMessage>
     );
   }
 
-  if (!datasets || !query.dataset) {
-    return <div className="min-h-0 flex-1" />;
-  }
-
+  // Contained, or the width of every tab end to end counts as this page's own:
+  // a shell whose content cannot shrink below it grows past the window.
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
-      <QueryPanel
-        datasets={datasets}
-        dataset={query.dataset}
-        query={query}
-        transport={transport}
-        width={panel.width}
-        onStartResize={panel.startResize}
-        onRequest={() => setRequestOpen(true)}
-      />
-      <ResultsPane query={query} dataset={query.dataset.name} />
-      <RequestDialog
-        open={requestOpen}
-        onOpenChange={setRequestOpen}
-        path={transport.path(query.dataset.name)}
-        body={query.body}
-      />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col contain-inline-size">
+      <div className="flex flex-none flex-wrap items-center gap-2 border-b px-3 pb-2.5 md:px-5 xl:h-12 xl:flex-nowrap xl:gap-3 xl:pb-0">
+        <AnalyticsTabs
+          value={view}
+          tabs={[
+            {
+              id: OVERVIEW,
+              label: tr("admin.analytics.overview", { default: "Overview" }),
+              href: hrefOf(OVERVIEW),
+            },
+            ...topics.map((it) => ({
+              id: it.name,
+              label: labels.title(it),
+              href: hrefOf(it.name),
+            })),
+          ]}
+        />
+        {view === EXPLORE ? null : (
+          <Segmented
+            size="sm"
+            aria-label={tr("admin.analytics.period", { default: "Period" })}
+            className="flex-none"
+            options={RANGES.map((it) => ({
+              value: it,
+              label: format.range(it),
+            }))}
+            value={range}
+            onChange={(value) =>
+              setQuery({
+                ...query,
+                range: value === "7d" ? undefined : (value as AnalyticsRange),
+              })
+            }
+          />
+        )}
+        <Button
+          size="sm"
+          variant="outlined"
+          href={hrefOf(EXPLORE)}
+          aria-current={view === EXPLORE ? "page" : undefined}
+          className="aria-[current=page]:border-primary aria-[current=page]:text-primary-text flex-none"
+        >
+          <SlidersHorizontal aria-hidden />
+          {explore}
+        </Button>
+      </div>
+      {view === EXPLORE && datasets ? (
+        <AnalyticsBuilder datasets={datasets} transport={transport} />
+      ) : (
+        <div
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
+          tabIndex={0}
+          className="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto p-3 outline-none ring-inset focus-visible:ring-2 md:p-5"
+        >
+          {!datasets ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((it) => (
+                <Skeleton key={it} className="h-[212px] rounded-xl" />
+              ))}
+            </div>
+          ) : topic ? (
+            <AnalyticsTopicView
+              // One dataset's answer never stands in for another's.
+              key={topic.name}
+              topic={topic}
+              range={range}
+              transport={transport}
+              metric={query.metric}
+              onMetric={(metric) => setQuery({ ...query, metric })}
+              filters={filters[topic.name] ?? EMPTY}
+              onFilters={(next) =>
+                setFilters({ ...filters, [topic.name]: next })
+              }
+            />
+          ) : (
+            <AnalyticsOverview
+              topics={topics}
+              range={range}
+              transport={transport}
+              hrefOf={hrefOf}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 };
+
+/**
+ * One object for every render: the filters are an effect dependency.
+ */
+const EMPTY: AnalyticsFilters = {};
 
 export default AdminAnalytics;

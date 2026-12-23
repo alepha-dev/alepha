@@ -1,6 +1,8 @@
 import type {
   AdminAnalyticsQuery,
   AdminAnalyticsResult,
+  AdminAnalyticsViewQuery,
+  AdminAnalyticsViewResult,
   AdminDatasetDescriptor,
 } from "alepha/api/analytics";
 
@@ -227,6 +229,177 @@ export class ShowcaseAnalytics {
       // what the field means.
       estimated: false,
     };
+  }
+
+  /**
+   * Answers the page of one dataset, computed from the request for the same
+   * reason: each period, metric and filter gives figures of its own.
+   */
+  public view(
+    name: string,
+    query: AdminAnalyticsViewQuery,
+  ): AdminAnalyticsViewResult {
+    const view = this.datasets().find((it) => it.name === name)?.view;
+    const buckets = this.buckets(query.range);
+    const partial = query.range === "today" ? 14 : buckets.length - 1;
+    // Three days with no measure, on the dataset that records continuously.
+    const missing =
+      view?.alert && query.range !== "today" && query.range !== "7d"
+        ? buckets.slice(-14, -11)
+        : [];
+    const filtered = Object.entries(query.where ?? {})
+      .map(([by, keys]) => `${by}=${keys.join()}`)
+      .join();
+    const values = (metric: string, of: string) =>
+      buckets.map((bucket, index) =>
+        missing.includes(bucket) || index > partial
+          ? null
+          : this.figure(metric, `${of}:${bucket}`) *
+            (index === partial && !this.isRate(metric) ? 0.6 : 1),
+      );
+    const over = (metric: string, of: string) => {
+      const known = values(metric, of).filter((it) => it !== null);
+      const sum = known.reduce((total, it) => total + it, 0);
+      return this.isRate(metric) ? sum / known.length : Math.round(sum);
+    };
+    const compared = missing.length === 0 && query.range !== "90d";
+
+    return {
+      buckets,
+      partial: buckets[partial],
+      missing,
+      compared,
+      estimated: false,
+      metrics: (query.metrics ?? []).map((metric) => ({
+        key: metric,
+        value: over(metric, filtered),
+        change: compared
+          ? (this.unit(`${metric}:${filtered}:${query.range}`) - 0.4) *
+            (this.isRate(metric) ? 0.05 : 0.5)
+          : null,
+      })),
+      series: query.series
+        ? {
+            metric: query.series,
+            values: values(query.series, filtered),
+            previous: compared
+              ? buckets.map((bucket) =>
+                  this.figure(
+                    query.series ?? "",
+                    `${filtered}:before:${bucket}`,
+                  ),
+                )
+              : undefined,
+          }
+        : undefined,
+      lists: (query.lists ?? []).map((list) => {
+        const rank = view?.metrics.find((it) => it.key === list.metric)?.rank;
+        const rows = (ShowcaseAnalytics.VALUES[list.by] ?? [])
+          .map((key) => {
+            const of = `${filtered}:${list.by}=${key}`;
+            return {
+              key,
+              label: key,
+              value: over(list.metric, of),
+              count: this.isRate(list.metric) ? over("views", of) : undefined,
+              per: this.isRate(list.metric) ? over("visitors", of) : undefined,
+              values: Object.fromEntries(
+                (list.metrics ?? []).map((it) => [it, over(it, of)]),
+              ),
+              trend: list.trend ? values(list.metric, of) : undefined,
+            };
+          })
+          .sort((a, b) =>
+            rank === "lowest" ? a.value - b.value : b.value - a.value,
+          );
+        return {
+          by: list.by,
+          metric: list.metric,
+          size: rows.length,
+          more: false,
+          total: this.isRate(list.metric)
+            ? undefined
+            : rows.reduce((total, row) => total + row.value, 0),
+          rows: rows.slice(0, list.limit),
+        };
+      }),
+      filters: Object.entries(query.where ?? {}).flatMap(([by, keys]) =>
+        keys.map((key) => ({ by, key, label: String(key) })),
+      ),
+      alert:
+        query.alert && view?.alert
+          ? {
+              count: 1,
+              values: ShowcaseAnalytics.VALUES.deviceId.map((key, index) => ({
+                key,
+                label: key,
+                value: index === 3 ? 0 : 1,
+                firing: index === 3,
+              })),
+            }
+          : undefined,
+    };
+  }
+
+  protected static readonly VALUES: Record<string, string[]> = {
+    path: [
+      "/",
+      "/blocks/select",
+      "/blocks/table",
+      "/blocks/controls",
+      "/blocks/dialog",
+      "/pages/login",
+      "/pages/account",
+      "/pages/settings",
+      "/themes",
+      "/changelog",
+    ],
+    country: ["FR", "GB", "US", "NL", "DE"],
+    device: ["desktop", "mobile", "tablet"],
+    deviceId: ["tvm-001", "tvm-002", "tvm-003", "tvm-004", "tvm-005"],
+    line: ["L1", "L2"],
+  };
+
+  protected buckets(range: AdminAnalyticsViewQuery["range"]): string[] {
+    if (range === "today") {
+      return Array.from(
+        { length: 24 },
+        (_, hour) => `2026-10-17T${String(hour).padStart(2, "0")}`,
+      );
+    }
+    const days = Number.parseInt(range, 10);
+    return Array.from({ length: days }, (_, index) =>
+      new Date(Date.UTC(2026, 9, 17 - days + 1 + index))
+        .toISOString()
+        .slice(0, 10),
+    );
+  }
+
+  protected isRate(metric: string): boolean {
+    return ["engaged", "online", "latency"].includes(metric);
+  }
+
+  protected figure(metric: string, of: string): number {
+    const unit = this.unit(`${metric}:${of}`);
+    if (metric === "online") return 0.94 + unit * 0.06;
+    if (metric === "engaged") return 0.3 + unit * 0.3;
+    if (metric === "latency") return 90 + unit * 180;
+    // A value of a dimension is a part of the whole.
+    return Math.round((40 + unit * 400) * (of.includes("=") ? 0.1 : 1));
+  }
+
+  /**
+   * A number from 0 to 1 that is always the same for one name.
+   */
+  protected unit(name: string): number {
+    let hash = 2166136261;
+    for (const char of name) {
+      hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);
+    }
+    // Names that differ by their last character only must not land together.
+    hash = Math.imul(hash ^ (hash >>> 16), 2246822507);
+    hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
+    return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32;
   }
 
   /**

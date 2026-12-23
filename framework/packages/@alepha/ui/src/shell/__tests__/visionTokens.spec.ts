@@ -45,6 +45,11 @@ describe("colour-blind tokens in styles.css", () => {
     "--chart-3",
     "--chart-4",
     "--chart-5",
+    "--series-1",
+    "--series-2",
+    "--series-3",
+    "--series-4",
+    "--series-5",
   ];
 
   it("remaps every signal token in light and in dark", () => {

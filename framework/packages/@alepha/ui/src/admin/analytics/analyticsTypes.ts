@@ -1,8 +1,11 @@
 import type {
   AdminAnalyticsQuery,
   AdminAnalyticsResult,
+  AdminAnalyticsViewQuery,
+  AdminAnalyticsViewResult,
   AdminDatasetDescriptor,
 } from "alepha/api/analytics";
+import type { ClientRequestOptions } from "alepha/server";
 
 /**
  * How the explorer reaches an analytics API.
@@ -21,7 +24,17 @@ import type {
  * remember to honour would be a pin some future control forgets.
  */
 export interface AnalyticsTransport {
+  /**
+   * Names what this transport reads, and keys the answers kept: two scopes
+   * on one app must not share it, or one shows the figures of the other.
+   */
+  id: string;
   listDatasets: () => Promise<AdminDatasetDescriptor[]>;
+  readView: (
+    dataset: string,
+    body: AdminAnalyticsViewQuery,
+    options?: ClientRequestOptions,
+  ) => Promise<AdminAnalyticsViewResult>;
   queryDataset: (
     dataset: string,
     body: AdminAnalyticsQuery,

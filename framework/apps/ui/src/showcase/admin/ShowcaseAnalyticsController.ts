@@ -2,6 +2,8 @@ import { $inject, z } from "alepha";
 import {
   adminAnalyticsQuerySchema,
   adminAnalyticsResultSchema,
+  adminAnalyticsViewQuerySchema,
+  adminAnalyticsViewResultSchema,
   adminDatasetSchema,
 } from "alepha/api/analytics";
 import { $action } from "alepha/server";
@@ -39,5 +41,16 @@ export class ShowcaseAnalyticsController {
       response: adminAnalyticsResultSchema,
     },
     handler: ({ body }) => this.analytics.query(body),
+  });
+
+  public readonly readView = $action({
+    method: "POST",
+    path: "/admin/analytics/datasets/:name/view",
+    schema: {
+      params: z.object({ name: z.text() }),
+      body: adminAnalyticsViewQuerySchema,
+      response: adminAnalyticsViewResultSchema,
+    },
+    handler: ({ params, body }) => this.analytics.view(params.name, body),
   });
 }
