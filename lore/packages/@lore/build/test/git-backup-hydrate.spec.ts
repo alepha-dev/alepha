@@ -24,6 +24,7 @@ import { LoreBuildApi } from "../src/api/index.ts";
 import { CodeBackupJobs } from "../src/api/jobs/CodeBackupJobs.ts";
 import { GitBundleStorage } from "../src/api/services/GitBundleStorage.ts";
 import { GitRepositoryService } from "../src/api/services/GitRepositoryService.ts";
+import { GitHistory } from "./fixtures/codeRepo.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -96,21 +97,22 @@ describe("Git bundle backups and atomic auto-hydrate", () => {
       slug: "app",
     });
 
-    const work = join(tempRoot, "work");
-    await execFileAsync("git", [
-      "clone",
-      backend.pathOf(repo.backendRef),
-      work,
-    ]);
+    // Nine states of `main`, their commits written and pushed once: a commit
+    // and a push for each started dozens of git processes, and passed the
+    // test's 10 seconds on a loaded runner (#Q6215).
+    const bare = backend.pathOf(repo.backendRef);
+    const history = new GitHistory(join(tempRoot, "work"), bare);
+    const shas = history.commits(
+      Array.from({ length: 9 }, (_, i) => ({
+        message: `commit ${i + 1}`,
+        files: { [`file-${i + 1}.txt`]: `content-${i + 1}\n` },
+      })),
+    );
+    history.push();
+    const moveMainTo = (n: number) =>
+      runGit(bare, ["update-ref", "refs/heads/main", shas[n - 1]!]);
 
-    const commitAndPush = async (n: number) => {
-      await writeFile(join(work, `file-${n}.txt`), `content-${n}\n`);
-      await runGit(work, ["add", "."]);
-      await runGit(work, ["commit", "-m", `commit ${n}`]);
-      await runGit(work, ["push", "-u", "origin", "HEAD:refs/heads/main"]);
-    };
-
-    await commitAndPush(1);
+    await moveMainTo(1);
     const first = await backupJobs.backup(repo);
     expect(first).toBeDefined();
     expect(first).toMatch(/^\d{14}-[0-9a-f]{12}\.bundle$/);
@@ -127,15 +129,18 @@ describe("Git bundle backups and atomic auto-hydrate", () => {
       ),
     ).toBe(true);
 
-    // Push 8 more distinct states to verify pruning keeps only the newest 7.
+    // 8 more distinct states, to verify pruning keeps only the newest 7.
+    const names = [first];
     for (let i = 2; i <= 9; i++) {
       await dt.travel([2, "seconds"]);
-      await commitAndPush(i);
+      await moveMainTo(i);
       const uploaded = await backupJobs.backup(repo);
       expect(uploaded).toBeDefined();
+      names.push(uploaded);
     }
     const stored = await bundles.list(repo.backendRef);
     expect(stored).toHaveLength(GitBundleStorage.KEEP);
+    expect(stored.toSorted()).toEqual(names.slice(-GitBundleStorage.KEEP));
   });
 
   it("atomically auto-hydrates a missing bare repo on disk under concurrent reads", async ({
