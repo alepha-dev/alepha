@@ -505,7 +505,10 @@ export class FormModel<T extends ZObject> {
     try {
       this.alepha.codec.decode(
         schema,
-        coerceObject(schema, this.restructureValues(this.values)),
+        coerceObject(
+          schema,
+          this.withRequiredObjects(schema, this.restructureValues(this.values)),
+        ),
       );
       return [];
     } catch (error) {
@@ -1001,7 +1004,7 @@ export class FormModel<T extends ZObject> {
     try {
       return this.alepha.codec.decode(
         schema,
-        coerceObject(schema, values),
+        coerceObject(schema, this.withRequiredObjects(schema, values)),
       ) as Record<string, any>;
     } catch (error) {
       // Already a form refusal: let it through as is. Checked first, since a
@@ -1024,6 +1027,38 @@ export class FormModel<T extends ZObject> {
       }
       throw error;
     }
+  }
+
+  /**
+   * The values with an empty object wherever the schema requires one and
+   * nothing was typed in it. The object is not something the person can add,
+   * so what is missing is its fields: the refusal then names each of them,
+   * and an object whose fields are all optional is accepted (#Q6240). An
+   * absent optional object stays absent.
+   */
+  protected withRequiredObjects(
+    schema: ZType,
+    values: Record<string, any>,
+  ): Record<string, any> {
+    const base = z.schema.unwrap(schema);
+    if (!z.schema.isObject(base)) {
+      return values;
+    }
+    const required = z.schema.requiredInputKeys(base) as string[];
+    const next = { ...values };
+    for (const [key, field] of Object.entries(z.schema.shape(base))) {
+      if (!z.schema.isObject(z.schema.unwrap(field))) {
+        continue;
+      }
+      if (next[key] === undefined && required.includes(key)) {
+        next[key] = {};
+      }
+      const value = next[key];
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        next[key] = this.withRequiredObjects(field as ZType, value);
+      }
+    }
+    return next;
   }
 
   /**

@@ -200,12 +200,15 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "controlDateRange.placeholder": "Pick a date range",
 
   // Object control: nested groups.
-  "controlObject.clear": "Clear",
-  "form.field.moreInfo": "About this field",
-  "form.field.required": "This field is required",
+  "controlObject.add": "Add $1",
   "controlObject.collapse": "Collapse",
   "controlObject.expand": "Expand",
-  "controlObject.initialize": "Initialize",
+  "controlObject.remove": "Remove",
+  "controlObject.removeNamed": "Remove $1",
+  "controlObject.removed": "$1 removed",
+  "controlObject.undo": "Undo",
+  "form.field.moreInfo": "About this field",
+  "form.field.required": "This field is required",
 
   // Select, combobox and boolean controls.
   "controlSelect.clear": "Clear selection",

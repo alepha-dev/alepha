@@ -214,12 +214,15 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "controlDateRange.placeholder": "Choisir une période",
 
   // Object control: nested groups.
-  "controlObject.clear": "Vider",
-  "form.field.moreInfo": "À propos de ce champ",
-  "form.field.required": "Ce champ est obligatoire",
+  "controlObject.add": "Ajouter $1",
   "controlObject.collapse": "Replier",
   "controlObject.expand": "Déplier",
-  "controlObject.initialize": "Initialiser",
+  "controlObject.remove": "Retirer",
+  "controlObject.removeNamed": "Retirer $1",
+  "controlObject.removed": "$1 : retiré",
+  "controlObject.undo": "Annuler",
+  "form.field.moreInfo": "À propos de ce champ",
+  "form.field.required": "Ce champ est obligatoire",
 
   // Select, combobox and boolean controls.
   "controlSelect.clear": "Effacer la sélection",

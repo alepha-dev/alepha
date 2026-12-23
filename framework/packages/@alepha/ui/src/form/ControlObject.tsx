@@ -12,10 +12,11 @@ import {
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../core/Button.tsx";
+import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
@@ -60,13 +61,13 @@ export interface ControlObjectProps {
    */
   i18nPrefix?: string;
   /**
-   * Take the clear button away from an optional object.
+   * Take the Remove button away from an optional object.
    *
-   * The schema decides by default: an optional or nullable object that has
-   * been initialised offers the button, and `false` opts out - the same way
-   * round as a text field's `clearable`, and for the same reason. Pass
-   * `false` when clearing is not something the API can honour, so the button
-   * does not promise an edit that silently does nothing.
+   * The schema decides by default: an optional or nullable object that is
+   * there offers the button, and `false` opts out - the same way round as a
+   * text field's `clearable`, and for the same reason. Pass `false` when
+   * removing is not something the API can honour, so the button does not
+   * promise an edit that silently does nothing.
    *
    * This used to be opt-IN, which made the button unreachable: `Control` is
    * the only thing that mounts this component and it never passed the prop,
@@ -101,6 +102,39 @@ export const ControlObject = (props: ControlObjectProps) => {
     });
   }, [alepha, formId, path]);
 
+  // What was removed, so Undo can put it back. It holds until the form moves
+  // on: a save or a reset makes the removal final (#Q6240).
+  const [removed, setRemoved] = useState<Record<string, unknown>>();
+  useEffect(() => {
+    if (!formId || !removed) return;
+    const forget = (event: { id: string }) => {
+      if (event.id === formId) setRemoved(undefined);
+    };
+    const offs = [
+      alepha.events.on("form:reset", forget),
+      alepha.events.on("form:submit:success", forget),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [alepha, formId, removed]);
+
+  // The button that was pressed is gone once the group is added, removed or
+  // put back. Focus goes to what replaced it, never to the document's start.
+  const root = useRef<HTMLFieldSetElement>(null);
+  const moveFocus = useRef<"group" | "undo">(undefined);
+  useEffect(() => {
+    const target = moveFocus.current;
+    if (!target) return;
+    moveFocus.current = undefined;
+    // The group itself, not its first field: a second Enter, or one held
+    // down, would submit the form from there.
+    const undo = root.current?.querySelector<HTMLElement>(
+      "[data-slot=control-object-undo]",
+    );
+    (target === "undo" ? undo : root.current)?.focus();
+  });
+
   if (!props.input?.props) return null;
 
   const meta = parseField(props.input, {
@@ -115,16 +149,16 @@ export const ControlObject = (props: ControlObjectProps) => {
   const schema = z.schema.unwrap(props.input.schema) as ZObject;
   if (!z.schema.isObject(schema)) return null;
 
-  // ── Init / clear ────────────────────────────────────────────────
-  const isInitialized = value != null && typeof value === "object";
+  // ── Add / remove ────────────────────────────────────────────────
+  // A required object is always there: the form cannot be sent without it, so
+  // there is nothing to add.
+  const isPresent =
+    meta.required || (value != null && typeof value === "object");
 
   // `clearable !== false`, not `clearable === true`: the schema is the
-  // answer, and a caller opts out. A required object has nothing to clear to.
-  const showClear =
-    isInitialized &&
-    !meta.required &&
-    !props.disabled &&
-    props.clearable !== false;
+  // answer, and a caller opts out. A required object cannot be removed.
+  const showRemove =
+    isPresent && !meta.required && !props.disabled && props.clearable !== false;
 
   const fieldNames = Object.keys(z.schema.shape(schema));
   const nestedItems = (props.input as ObjectInputField<ZObject>).items as
@@ -158,49 +192,89 @@ export const ControlObject = (props: ControlObjectProps) => {
 
   if (props.variant === "plain") return grid;
 
+  const add = () => {
+    moveFocus.current = "group";
+    setRemoved(undefined);
+    setExpanded(true);
+    setValue({});
+  };
+
+  const remove = () => {
+    moveFocus.current = "undo";
+    // The live values, not `value`: the fields write their own dotted keys,
+    // and the object it was added with stays as it was.
+    setRemoved(valueAtPath(props.input) ?? value ?? {});
+    setValue(undefined);
+  };
+
+  const undo = () => {
+    const values = removed;
+    moveFocus.current = "group";
+    setRemoved(undefined);
+    setExpanded(true);
+    setValue(values);
+  };
+
   return (
     <fieldset
-      className={`rounded-md border p-3 ${
+      ref={root}
+      tabIndex={-1}
+      aria-label={meta.label}
+      className={`rounded-md border p-3 outline-none ${
         meta.error ? "border-danger" : "border-border"
       }`}
     >
       <div className="flex items-start gap-3">
-        {!isInitialized && !props.disabled ? (
-          <Button
-            type="button"
-            variant="outlined"
-            size="icon"
-            className="size-8 shrink-0"
-            aria-label={tr("controlObject.initialize", {
-              default: "Initialize",
-            })}
-            onClick={() => setValue({})}
-          >
-            <Plus className="size-4" />
-          </Button>
-        ) : showClear ? (
-          <Button
-            type="button"
-            variant="minimal"
-            size="icon"
-            className="size-8 shrink-0"
-            aria-label={tr("controlObject.clear", { default: "Clear" })}
-            onClick={() => setValue(undefined)}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        ) : // No placeholder when there is no button: an empty 32px box
-        // indented the title past the field labels below it (#Q3426).
-        null}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {meta.label && (
-            <legend className="text-sm leading-tight font-medium">
-              {meta.label}
-              {meta.required && <FormFieldRequiredMark />}
-            </legend>
+        <div className="flex min-w-0 flex-1 flex-col items-start">
+          {isPresent ? (
+            meta.label && (
+              <legend className="text-sm leading-tight font-medium">
+                {meta.label}
+                {meta.required && <FormFieldRequiredMark />}
+              </legend>
+            )
+          ) : removed ? (
+            <div className="flex items-center gap-2 text-sm" role="status">
+              <span className="text-muted-foreground">
+                {tr("controlObject.removed", {
+                  args: [meta.label],
+                  default: "$1 removed",
+                })}
+              </span>
+              <Button
+                type="button"
+                variant="outlined"
+                size="sm"
+                data-slot="control-object-undo"
+                disabled={props.disabled}
+                onClick={undo}
+              >
+                <Undo2 className="size-3.5" />
+                {tr("controlObject.undo", { default: "Undo" })}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outlined"
+              size="sm"
+              disabled={props.disabled}
+              onClick={add}
+            >
+              <Plus className="size-3.5" />
+              {tr("controlObject.add", {
+                args: [meta.label],
+                default: "Add $1",
+              })}
+            </Button>
           )}
           {meta.description && (
-            <p className="text-muted-foreground text-xs leading-tight">
+            <p
+              className={cn(
+                "text-muted-foreground text-xs leading-tight",
+                !isPresent && "mt-1.5",
+              )}
+            >
               {meta.description}
             </p>
           )}
@@ -210,12 +284,30 @@ export const ControlObject = (props: ControlObjectProps) => {
             </p>
           )}
         </div>
-        {isInitialized && (
+        {/* At the far end from Add, so a second click on it lands on the
+            title (#Q6240). */}
+        {showRemove && (
+          <Button
+            type="button"
+            variant="minimal"
+            size="sm"
+            className="text-muted-foreground"
+            aria-label={tr("controlObject.removeNamed", {
+              args: [meta.label],
+              default: "Remove $1",
+            })}
+            onClick={remove}
+          >
+            {tr("controlObject.remove", { default: "Remove" })}
+          </Button>
+        )}
+        {isPresent && (
           <Button
             type="button"
             variant="minimal"
             size="icon"
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 aria-expanded:bg-transparent"
+            aria-expanded={expanded}
             aria-label={
               expanded
                 ? tr("controlObject.collapse", { default: "Collapse" })
@@ -231,7 +323,23 @@ export const ControlObject = (props: ControlObjectProps) => {
           </Button>
         )}
       </div>
-      {expanded && isInitialized && <div className="mt-3">{grid}</div>}
+      {expanded && isPresent && <div className="mt-3">{grid}</div>}
     </fieldset>
   );
+};
+
+/**
+ * The object as the form holds it now, read along the input's path
+ * (`/billing/address`, `/rows/0/address`).
+ */
+const valueAtPath = (
+  input: BaseInputField,
+): Record<string, unknown> | undefined => {
+  let current: unknown = input.form.currentValues;
+  for (const segment of input.path.split("/").filter(Boolean)) {
+    current = (current as Record<string, unknown> | undefined)?.[segment];
+  }
+  return current && typeof current === "object"
+    ? (current as Record<string, unknown>)
+    : undefined;
 };

@@ -94,7 +94,7 @@ describe("Control and the schema's refusal of an empty required field", () => {
     await alepha.stop();
   });
 
-  it("speaks the page's language on a number, an object and an upload", async ({
+  it("speaks the page's language on a number, a nested field and an upload", async ({
     expect,
   }) => {
     class Catalogues {
@@ -106,7 +106,8 @@ describe("Control and the schema's refusal of an empty required field", () => {
         id: "required-others",
         schema: z.object({
           count: z.number(),
-          address: z.object({ city: z.text().optional() }),
+          // Refused on its field: a required object is always there (#Q6240).
+          address: z.object({ city: z.text() }),
           file: z.uuid(),
         }),
         handler: () => {},

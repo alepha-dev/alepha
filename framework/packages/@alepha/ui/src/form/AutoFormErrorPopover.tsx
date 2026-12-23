@@ -13,6 +13,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "../core/Popover.tsx";
 
 export interface AutoFormErrorPopoverProps {
   form: FormModel<ZObject>;
+  /**
+   * Names the field a path points at, by the label it has on the screen.
+   */
+  labelOf?: (path: string) => string;
 }
 
 export const AutoFormErrorPopover = (props: AutoFormErrorPopoverProps) => {
@@ -59,7 +63,9 @@ export const AutoFormErrorPopover = (props: AutoFormErrorPopoverProps) => {
                 className="hover:bg-hover w-full rounded px-2 py-1 text-start text-xs"
               >
                 <span className="font-medium">
-                  {it.path || tr("autoForm.formLabel", { default: "Form" })}
+                  {props.labelOf?.(it.path) ||
+                    it.path ||
+                    tr("autoForm.formLabel", { default: "Form" })}
                 </span>
                 <span className="text-muted-foreground">
                   {": "}

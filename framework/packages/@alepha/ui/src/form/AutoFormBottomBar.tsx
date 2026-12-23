@@ -14,6 +14,10 @@ import { iconFor } from "./iconHint.tsx";
 
 export interface AutoFormBottomBarProps {
   form: FormModel<ZObject>;
+  /**
+   * Names a field in the list of errors (see `AutoFormErrorPopover`).
+   */
+  labelOf?: (path: string) => string;
   dirty?: boolean;
   loading?: boolean;
   disabled?: boolean;
@@ -95,7 +99,7 @@ export const AutoFormBottomBar = (props: AutoFormBottomBarProps) => {
       })}
 
       <div className="ms-auto flex items-center gap-2">
-        <AutoFormErrorPopover form={props.form} />
+        <AutoFormErrorPopover form={props.form} labelOf={props.labelOf} />
         {!props.noSubmit && (
           <Button
             {...props.submitProps}

@@ -25,6 +25,7 @@ import { AutoFormBottomBar } from "./AutoFormBottomBar.tsx";
 import { AutoFormGroupBlock } from "./AutoFormGroupBlock.tsx";
 import { autoGroupSchema } from "./autoFormGroups.ts";
 import type { ControlProps } from "./Control.tsx";
+import { fieldPathLabel } from "./fieldPathLabel.ts";
 import { FormFieldAutoSaveProvider } from "./FormFieldAutoSaveProvider.tsx";
 import { FormFieldLayoutProvider } from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMarkerProvider } from "./FormFieldRequiredMarkerProvider.tsx";
@@ -360,6 +361,19 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
 
   const bottomBarProps = {
     form: props.form,
+    labelOf: (path: string) =>
+      fieldPathLabel({
+        schema,
+        path,
+        tr,
+        i18nPrefix: props.i18nPrefix,
+        propsOf: (name) =>
+          resolveControlConfig(
+            name,
+            props.fields as Record<string, unknown> | undefined,
+            props.groups,
+          ),
+      }),
     dirty,
     loading,
     disabled: props.disabled,

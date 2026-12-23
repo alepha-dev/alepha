@@ -721,18 +721,20 @@ test.describe("blocks", () => {
     await page.goto("/blocks/auto-form/object");
     await expect(page.getByText("Billing").first()).toBeVisible();
 
-    // An object group starts CLOSED - an optional one is genuinely absent from
-    // the payload until opened, and a nested one is not in the DOM at all. So
-    // the second level only exists once the first is opened, which is the
-    // behaviour worth asserting rather than working around.
-    await expect(page.getByText("Address")).toHaveCount(0);
-    // Contact, Billing, Preferences - every object group starts uninitialised
-    // behind an "Initialize" button, required ones included. Billing is the
-    // second.
-    await page.getByRole("button", { name: "Initialize" }).nth(1).click();
-
+    // A required object is there from the start, at every level: the form
+    // cannot be sent without it.
     await expect(page.getByText("Address").first()).toBeVisible();
     await expect(page.getByLabel("Company")).toBeVisible();
+
+    // An optional one is genuinely absent from the payload until added, and
+    // removing it is undone with what was typed.
+    await expect(page.getByLabel("Email")).toHaveCount(0);
+    await page.getByRole("button", { name: "Add Contact" }).dblclick();
+    await page.getByLabel("Email").fill("ada@alepha.dev");
+    await page.getByRole("button", { name: "Remove Contact" }).click();
+    await expect(page.getByLabel("Email")).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByLabel("Email")).toHaveValue("ada@alepha.dev");
 
     await page.goto("/blocks/auto-form/array");
     // An array of objects is a repeated GROUP, not a tag list, so the seeded

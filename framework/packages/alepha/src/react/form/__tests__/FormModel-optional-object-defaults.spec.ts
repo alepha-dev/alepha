@@ -118,4 +118,60 @@ describe("FormModel defaults on nested objects", () => {
     expect(country.props.defaultValue).toBe("FR");
     expect(form.currentValues).toEqual({ address: { country: "FR" } });
   });
+
+  describe("submitting a required object nothing was typed in", () => {
+    const submit = async (schema: any, initialValues?: Record<string, any>) => {
+      const alepha = await create();
+      const sent: unknown[] = [];
+      const form = alepha.inject(FormModel, {
+        lifetime: "transient",
+        args: [
+          "f3",
+          {
+            id: "f3",
+            schema,
+            initialValues,
+            handler: (values: unknown) => {
+              sent.push(values);
+            },
+          },
+        ],
+      }) as FormModel<any>;
+      await form.submit();
+      return { sent, errors: form.errors };
+    };
+
+    it("should send it empty when all its fields are optional", async ({
+      expect,
+    }) => {
+      const { sent } = await submit(
+        z.object({ address: z.object({ city: z.text().optional() }) }),
+      );
+
+      expect(sent).toEqual([{ address: {} }]);
+    });
+
+    it("should refuse each missing field, not the object", async ({
+      expect,
+    }) => {
+      const { sent, errors } = await submit(
+        z.object({
+          billing: z.object({ address: z.object({ city: z.string() }) }),
+        }),
+      );
+
+      expect(sent).toEqual([]);
+      expect(Object.keys(errors)).toEqual(["/billing/address/city"]);
+    });
+
+    it("should leave an optional object absent", async ({ expect }) => {
+      const { sent } = await submit(
+        z.object({
+          address: z.object({ geo: z.object({}) }).optional(),
+        }),
+      );
+
+      expect(sent[0]).not.toHaveProperty("address");
+    });
+  });
 });
