@@ -27,6 +27,7 @@ import { autoGroupSchema } from "./autoFormGroups.ts";
 import type { ControlProps } from "./Control.tsx";
 import { fieldPathLabel } from "./fieldPathLabel.ts";
 import { FormFieldAutoSaveProvider } from "./FormFieldAutoSaveProvider.tsx";
+import { FormFieldGeneratedProvider } from "./FormFieldGeneratedProvider.tsx";
 import { FormFieldLayoutProvider } from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMarkerProvider } from "./FormFieldRequiredMarkerProvider.tsx";
 import { iconFor } from "./iconHint.tsx";
@@ -408,22 +409,24 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     <FormFieldLayoutProvider value={layout}>
       <FormFieldRequiredMarkerProvider value={props.requiredMarker ?? true}>
         <FormFieldAutoSaveProvider value={autoSaveEnabled}>
-          {resolvedGroups.map((group, gi) => (
-            <AutoFormGroupBlock
-              key={gi}
-              group={group}
-              inputs={inputs}
-              disabled={props.disabled}
-              fields={props.fields}
-              i18nPrefix={props.i18nPrefix}
-              multiGroup={resolvedGroups.length > 1}
-              layout={layout}
-              gridClassName={props.gridClassName}
-              bottomBar={
-                gi === resolvedGroups.length - 1 ? inCardBottomBar : undefined
-              }
-            />
-          ))}
+          <FormFieldGeneratedProvider framed={!!props.card}>
+            {resolvedGroups.map((group, gi) => (
+              <AutoFormGroupBlock
+                key={gi}
+                group={group}
+                inputs={inputs}
+                disabled={props.disabled}
+                fields={props.fields}
+                i18nPrefix={props.i18nPrefix}
+                multiGroup={resolvedGroups.length > 1}
+                layout={layout}
+                gridClassName={props.gridClassName}
+                bottomBar={
+                  gi === resolvedGroups.length - 1 ? inCardBottomBar : undefined
+                }
+              />
+            ))}
+          </FormFieldGeneratedProvider>
         </FormFieldAutoSaveProvider>
       </FormFieldRequiredMarkerProvider>
     </FormFieldLayoutProvider>

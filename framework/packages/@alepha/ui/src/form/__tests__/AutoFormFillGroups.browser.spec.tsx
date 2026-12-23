@@ -60,15 +60,17 @@ describe("AutoForm fill + autoGroup", () => {
       container.querySelector('[data-slot="card-content"]')?.children ?? [],
     );
 
-  it("emits one titled group and one naked group per object field", async () => {
+  it("draws no box inside the card, around a group or an object", async () => {
     const alepha = await start();
     const { container } = mount(alepha, <Probe />);
 
     const roots = groupRoots(container);
     expect(roots).toHaveLength(3);
-    // Only the titled one gets card chrome; the naked ones render bare so the
-    // object control's own header is not doubled.
-    expect(roots.filter((r) => r.className.includes("border"))).toHaveLength(1);
+    // The card is the one box; a group is its title and its fields (#Q6244).
+    for (const root of roots) {
+      expect(root.className).not.toContain("border");
+      expect(root.querySelector("fieldset.rounded-md")).toBeNull();
+    }
   });
 
   it("keeps every group at its content height", async () => {

@@ -73,6 +73,12 @@ export {
   useFormFieldAutoSave,
 } from "./FormFieldAutoSaveProvider.tsx";
 export {
+  type FormFieldGenerated,
+  FormFieldGeneratedProvider,
+  type FormFieldGeneratedProviderProps,
+  useFormFieldGenerated,
+} from "./FormFieldGeneratedProvider.tsx";
+export {
   type FormFieldLayout,
   FormFieldLayoutProvider,
   type FormFieldLayoutProviderProps,

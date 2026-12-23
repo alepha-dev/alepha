@@ -39,9 +39,9 @@ export const AdminUserDetailOverviewTab = (
     [
       "username",
       "email",
-      "emailVerified",
       "firstName",
       "lastName",
+      "emailVerified",
       "roles",
     ] as const
   ).filter((name) => {

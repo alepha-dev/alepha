@@ -21,7 +21,7 @@ import {
 } from "./controlUnits.ts";
 import { FormField } from "./FormField.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
-import { iconFor } from "./iconHint.tsx";
+import { type IconComponent, iconFor } from "./iconHint.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
 export interface ControlNumberProps {
@@ -59,6 +59,11 @@ export interface ControlNumberProps {
    * `$control.unit`.
    */
   unit?: ControlUnit;
+  /**
+   * The leading icon. Unset, the one the schema suggests; `null` for none.
+   * The slider and a field with a `unit` draw none.
+   */
+  icon?: IconComponent | null;
   /**
    * Disable the input.
    */
@@ -156,7 +161,10 @@ export const ControlNumber = (props: ControlNumberProps) => {
     );
   }
 
-  const Icon = iconFor(meta.iconHint);
+  const Icon =
+    props.icon === undefined
+      ? iconFor(meta.iconHint)
+      : (props.icon ?? undefined);
   return (
     <FormField
       onBlur={() => props.input.form?.blur(props.input.path)}

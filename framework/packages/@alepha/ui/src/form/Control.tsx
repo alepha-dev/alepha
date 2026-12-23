@@ -41,6 +41,7 @@ import { ControlUpload, type ControlUploadProps } from "./ControlUpload.tsx";
 import { emailDomainCompletion } from "./emailDomainCompletion.ts";
 import { FormField, formFieldAriaProps } from "./FormField.tsx";
 import { useFormFieldAutoSave } from "./FormFieldAutoSaveProvider.tsx";
+import { useFormFieldGenerated } from "./FormFieldGeneratedProvider.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { type IconComponent, iconFor } from "./iconHint.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
@@ -230,7 +231,8 @@ export interface ControlProps {
    */
   custom?: ComponentType<{ value: unknown; onChange: (v: unknown) => void }>;
   /**
-   * Override icon: pass `null` to remove the schema-inferred icon.
+   * The leading icon. Unset, a field placed by hand gets the one its schema
+   * suggests, and a field of an `<AutoForm>` gets none; `null` removes it.
    */
   icon?: IconComponent | string | null;
   /**
@@ -432,6 +434,9 @@ export const Control = (props: ControlProps) => {
   const { tr } = useI18n();
   const autoSaveEnabled = useFormFieldAutoSave();
   const rowLayout = useFormFieldLayout() === "row";
+  // A page of generated fields each with the glyph of its type (`T`, `#`, a
+  // list) says nothing about any of them (#Q6244).
+  const guessIcon = !useFormFieldGenerated().generated;
   const [value, setValue] = useFieldValue(props.input);
   // The email domain suggestion shows only while the field has focus, and
   // Escape hides it until the value changes.
@@ -570,6 +575,10 @@ export const Control = (props: ControlProps) => {
         label={merged.label ?? props.label}
         description={merged.description ?? props.description}
         slider={merged.slider}
+        icon={
+          resolveIcon(merged.icon, guessIcon ? meta.iconHint : undefined) ??
+          null
+        }
         unit={merged.unit}
         disabled={merged.disabled}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded only when the caller asked, see `autoFocus` above
@@ -697,7 +706,7 @@ export const Control = (props: ControlProps) => {
         icon={
           merged.minimal
             ? resolveIcon(merged.icon)
-            : resolveIcon(merged.icon, "list")
+            : resolveIcon(merged.icon, guessIcon ? "list" : undefined)
         }
         disabled={merged.disabled}
         createNewEntry={
@@ -813,7 +822,7 @@ export const Control = (props: ControlProps) => {
         multiline={merged.area}
         rows={merged.rows}
         placeholder={merged.placeholder}
-        icon={resolveIcon(merged.icon, "password")}
+        icon={resolveIcon(merged.icon, guessIcon ? "password" : undefined)}
         value={String(value ?? "")}
         onChange={(v) => setValue(v)}
       />,
@@ -861,7 +870,7 @@ export const Control = (props: ControlProps) => {
   }
 
   // ── Default text input with format-driven HTML5 type + icon ──────
-  const Icon = resolveIcon(merged.icon, meta.iconHint);
+  const Icon = resolveIcon(merged.icon, guessIcon ? meta.iconHint : undefined);
   const htmlType =
     meta.format === "email"
       ? "email"

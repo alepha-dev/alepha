@@ -33,6 +33,7 @@ import {
 import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
+import { useFormFieldGenerated } from "./FormFieldGeneratedProvider.tsx";
 import {
   FormFieldLayoutProvider,
   useFormFieldLayout,
@@ -378,6 +379,7 @@ export const ControlArray = (props: ControlArrayProps) => {
   const { items, setItems, nextKey } = useArrayItems(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
   const rowLayout = useFormFieldLayout() === "row";
+  const { framed } = useFormFieldGenerated();
   // A list mounted by its parent opening on an error starts on its own.
   const [chosenTab, setActiveTab] = useState(
     () => firstItemInError(props.input?.path, props.input?.form?.errors) ?? 0,
@@ -843,7 +845,8 @@ export const ControlArray = (props: ControlArrayProps) => {
     );
   }
 
-  if (props.variant === "plain") {
+  // Inside a card the list has no box of its own: each item draws one.
+  if (props.variant === "plain" || framed) {
     return (
       <div className="flex flex-col gap-2">
         {headerControls}

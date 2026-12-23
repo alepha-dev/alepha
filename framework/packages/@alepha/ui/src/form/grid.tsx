@@ -2,7 +2,7 @@ import * as React from "react";
 
 void React;
 
-import { z } from "alepha";
+import { type ZType, z } from "alepha";
 import type { BaseInputField } from "alepha/react/form";
 
 /**
@@ -14,7 +14,8 @@ import type { BaseInputField } from "alepha/react/form";
  * - long text (`maxLength >= 256`) → 100%
  * - nested object / array of objects → 100%
  * - array of primitives → 66% (2/3 row)
- * - default → 33% (1/3 row)
+ * - number, boolean, enum, date → 33% (1/3 row): what they hold is short
+ * - any other string → 50%
  */
 export const widthFor = (input: BaseInputField, override?: number): number => {
   if (override) return override;
@@ -42,7 +43,17 @@ export const widthFor = (input: BaseInputField, override?: number): number => {
     if (z.schema.isString(element) || z.schema.isNumber(element)) return 66;
     return 100;
   }
+  if (z.schema.isString(schema) && !isShortString(schema)) return 50;
   return 33;
+};
+
+/**
+ * A string whose control holds a short value, such as a date or a time.
+ */
+const isShortString = (schema: unknown): boolean => {
+  if (z.schema.isEnum(schema)) return true;
+  const format = z.schema.format(schema as ZType);
+  return format === "date" || format === "date-time" || format === "time";
 };
 
 /**

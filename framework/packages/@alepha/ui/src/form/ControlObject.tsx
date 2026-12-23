@@ -19,6 +19,10 @@ import { Button } from "../core/Button.tsx";
 import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
+import {
+  FormFieldGeneratedProvider,
+  useFormFieldGenerated,
+} from "./FormFieldGeneratedProvider.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { spanClass, widthFor } from "./grid.tsx";
@@ -86,6 +90,7 @@ export const ControlObject = (props: ControlObjectProps) => {
   const [value, setValue] = useFieldValue(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
   const rowLayout = useFormFieldLayout() === "row";
+  const { generated, framed } = useFormFieldGenerated();
   const { tr } = useI18n();
   const alepha = useAlepha();
 
@@ -336,9 +341,11 @@ export const ControlObject = (props: ControlObjectProps) => {
       ref={root}
       tabIndex={-1}
       aria-label={meta.label}
-      className={`rounded-md border p-3 outline-none ${
-        meta.error ? "border-danger" : "border-border"
-      }`}
+      className={cn(
+        "outline-none",
+        framed ? "pt-2" : "rounded-md border p-3",
+        !framed && (meta.error ? "border-danger" : "border-border"),
+      )}
     >
       <div className="flex items-start gap-3">
         {heading}
@@ -364,7 +371,18 @@ export const ControlObject = (props: ControlObjectProps) => {
           </Button>
         )}
       </div>
-      {expanded && isPresent && <div className="mt-3">{grid}</div>}
+      {expanded && isPresent && (
+        // With no box of its own, a rule down the side says what is inside.
+        <div className={cn("mt-3", framed && "border-s ps-4")}>
+          {generated ? (
+            <FormFieldGeneratedProvider framed>
+              {grid}
+            </FormFieldGeneratedProvider>
+          ) : (
+            grid
+          )}
+        </div>
+      )}
     </fieldset>
   );
 };

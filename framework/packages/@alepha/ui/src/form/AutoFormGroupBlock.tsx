@@ -14,6 +14,10 @@ import {
   type GroupItem,
 } from "./AutoFormGroupGridField.tsx";
 import { Control, type ControlProps } from "./Control.tsx";
+import {
+  FormFieldGeneratedProvider,
+  useFormFieldGenerated,
+} from "./FormFieldGeneratedProvider.tsx";
 import { iconFor } from "./iconHint.tsx";
 
 export interface AutoFormGroupBlockProps {
@@ -36,6 +40,7 @@ export interface AutoFormGroupBlockProps {
 export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
   const { group } = props;
   const { tr } = useI18n();
+  const { framed } = useFormFieldGenerated();
   const Icon = group.icon ? iconFor(group.icon) : undefined;
 
   const items = group.fields
@@ -85,12 +90,13 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
   // fields render with just their own header).
   const isNaked = !group.title && !Icon;
 
+  // A group that is one required object is that object: its title goes where
+  // every group's is, not on a first line of its own inside.
+  const object = soleObject(items);
+
   // Row layout: each group becomes a divider-stacked card, every Control
   // takes a full row through its own FormField row layout (via context).
   if (props.layout === "row") {
-    // A group that is one required object is that object: its title goes above
-    // the card, where every group's is, not on a first row inside it.
-    const object = soleObject(items);
     const title = group.title ?? object?.label;
     const description = group.description ?? object?.description;
     const hasHeading = !!(title || description);
@@ -141,37 +147,62 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
   // once the expanded object groups overflowed the card it absorbed all of it
   // and collapsed to nothing. `CardContent` already asked for `overflow-y-auto`
   // and now gets to do the scrolling itself.
-  const wrapperCls = cn(
-    "shrink-0",
-    props.multiGroup && !isNaked && "overflow-hidden rounded-md border",
+  const titled = !!props.multiGroup && !isNaked;
+  // Inside a card the title alone separates the groups: a box in a box is
+  // most of what makes a generated form look generated (#Q6244).
+  const boxed = titled && !framed;
+
+  const grid = (
+    <div
+      className={cn(
+        "grid gap-3",
+        props.gridClassName ?? "grid-cols-12",
+        !isNaked && !framed && "p-3",
+      )}
+    >
+      {items.map((it) => (
+        <AutoFormGroupGridField
+          key={it.name}
+          item={
+            object && group.title
+              ? {
+                  ...it,
+                  props: {
+                    ...it.props,
+                    objectProps: { ...it.props.objectProps, variant: "plain" },
+                  },
+                }
+              : it
+          }
+          gridClassName={props.gridClassName}
+          disabled={props.disabled}
+        />
+      ))}
+    </div>
   );
 
   return (
-    <div className={wrapperCls}>
-      {props.multiGroup && !isNaked && (
-        <div className="bg-muted/40 flex items-center gap-2 border-b px-3 py-2">
+    <div
+      className={cn("shrink-0", boxed && "overflow-hidden rounded-md border")}
+    >
+      {titled && (
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            boxed ? "bg-muted/40 border-b px-3 py-2" : "mb-3",
+          )}
+        >
           {Icon && <Icon className="text-muted-foreground size-4" />}
           {group.title && (
             <span className="text-sm font-medium">{group.title}</span>
           )}
         </div>
       )}
-      <div
-        className={cn(
-          "grid gap-3",
-          props.gridClassName ?? "grid-cols-12",
-          !isNaked && "p-3",
-        )}
-      >
-        {items.map((it) => (
-          <AutoFormGroupGridField
-            key={it.name}
-            item={it}
-            gridClassName={props.gridClassName}
-            disabled={props.disabled}
-          />
-        ))}
-      </div>
+      {boxed ? (
+        <FormFieldGeneratedProvider framed>{grid}</FormFieldGeneratedProvider>
+      ) : (
+        grid
+      )}
     </div>
   );
 };

@@ -48,7 +48,8 @@ export interface SchemaControl {
   // ── Labels / hints ────────────────────────────────────────────────
   /**
    * Icon name. The registry control maps this to its icon set
-   * (lucide-react). Pass `null` to suppress the schema-inferred icon.
+   * (lucide-react). An `<AutoForm>` draws an icon only where one is named
+   * here; elsewhere the control infers one, which `null` suppresses.
    */
   icon?: string | null;
   label?: string;
