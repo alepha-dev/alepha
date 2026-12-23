@@ -2,6 +2,7 @@ import { $module } from "alepha";
 import { AlephaApiJobs } from "alepha/api/jobs";
 
 import { AdminAnalyticsController } from "./controllers/AdminAnalyticsController.ts";
+import { AdminAnalyticsTabController } from "./controllers/AdminAnalyticsTabController.ts";
 import { AnalyticsRollupJobs } from "./jobs/AnalyticsRollupJobs.ts";
 import { $analytics } from "./primitives/$analytics.ts";
 import { $eventLog } from "./primitives/$eventLog.ts";
@@ -13,9 +14,12 @@ import { OrmAnalyticsProvider } from "./providers/OrmAnalyticsProvider.ts";
 import { OrmEventLogProvider } from "./providers/OrmEventLogProvider.ts";
 import { AdminAnalyticsService } from "./services/AdminAnalyticsService.ts";
 import { AnalyticsRetentionGuard } from "./services/AnalyticsRetentionGuard.ts";
+import { AnalyticsTabService } from "./services/AnalyticsTabService.ts";
 import { AnalyticsViewService } from "./services/AnalyticsViewService.ts";
 
 export * from "./controllers/AdminAnalyticsController.ts";
+export * from "./controllers/AdminAnalyticsTabController.ts";
+export * from "./entities/analyticsTabEntity.ts";
 export * from "./jobs/AnalyticsRollupJobs.ts";
 export * from "./planner/AnalyticsBuckets.ts";
 export * from "./planner/AnalyticsFolds.ts";
@@ -46,13 +50,16 @@ export * from "./schemas/adminFoldSchema.ts";
 export * from "./schemas/analyticsDatasetSchema.ts";
 export * from "./schemas/analyticsFoldSchema.ts";
 export * from "./schemas/analyticsQuerySchema.ts";
+export * from "./schemas/analyticsTabSchema.ts";
 export * from "./schemas/analyticsViewSchema.ts";
 export * from "./schemas/eventLogSchema.ts";
+export * from "./schemas/saveAnalyticsTabSchema.ts";
 export * from "./services/AdminAnalyticsService.ts";
 export * from "./services/AnalyticsBuffer.ts";
 export * from "./services/AnalyticsEngineSql.ts";
-export * from "./services/AnalyticsViewService.ts";
 export * from "./services/AnalyticsRetentionGuard.ts";
+export * from "./services/AnalyticsTabService.ts";
+export * from "./services/AnalyticsViewService.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -178,4 +185,20 @@ export const AlephaApiAnalyticsAdmin = $module({
     AnalyticsViewService,
     AdminAnalyticsController,
   ],
+});
+
+/**
+ * Lets the analytics page save a question asked in Explore as a tab, shared
+ * by everyone who can read the page.
+ *
+ * Apart from {@link AlephaApiAnalyticsAdmin} because it owns a table,
+ * `analytics_tabs`: an app that only wants the page needs no migration.
+ * Saving and deleting a tab needs `admin:analytics:write`.
+ *
+ * @module alepha.api.analytics.tabs
+ */
+export const AlephaApiAnalyticsTabs = $module({
+  name: "alepha.api.analytics.tabs",
+  imports: [AlephaApiAnalyticsAdmin],
+  services: [AnalyticsTabService, AdminAnalyticsTabController],
 });

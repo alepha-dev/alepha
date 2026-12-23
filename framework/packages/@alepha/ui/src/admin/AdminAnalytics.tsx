@@ -1,6 +1,8 @@
 import type {
   AdminAnalyticsController,
+  AdminAnalyticsTabController,
   AdminDatasetDescriptor,
+  AnalyticsTabResource,
 } from "alepha/api/analytics";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -20,6 +22,9 @@ import type {
   AnalyticsRange,
   AnalyticsTopic,
 } from "./analytics/analyticsPageTypes.ts";
+import { AnalyticsSavedTab } from "./analytics/AnalyticsSavedTab.tsx";
+import { storedAnalyticsQuestion } from "./analytics/analyticsSavedTabs.ts";
+import { AnalyticsSaveTab } from "./analytics/AnalyticsSaveTab.tsx";
 import { AnalyticsTabs } from "./analytics/AnalyticsTabs.tsx";
 import { AnalyticsTopicView } from "./analytics/AnalyticsTopicView.tsx";
 import type { AnalyticsTransport } from "./analytics/analyticsTypes.ts";
@@ -31,6 +36,10 @@ export type { AnalyticsTransport };
 
 const OVERVIEW = "overview";
 const EXPLORE = "explore";
+/**
+ * Before the id of a saved tab.
+ */
+const SAVED = "tab:";
 const RANGES: AnalyticsRange[] = ["today", "7d", "30d", "90d"];
 
 export interface AdminAnalyticsProps {
@@ -56,6 +65,7 @@ export interface AdminAnalyticsProps {
  */
 export const AdminAnalytics = (props: AdminAnalyticsProps) => {
   const client = useClient<AdminAnalyticsController>();
+  const tabsClient = useClient<AdminAnalyticsTabController>();
   const router = useRouter<any>();
   const { tr } = useI18n();
   const labels = useAnalyticsLabels();
@@ -67,6 +77,11 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
   // the URL: a value filtered on may name a person.
   const [filters, setFilters] = useState<Record<string, AnalyticsFilters>>({});
 
+  // Registry lookups, not requests: false without the module the tabs are in,
+  // and without the permission.
+  const readsTabs = !props.transport && tabsClient.listAnalyticsTabs.can();
+  const writesTabs = readsTabs && tabsClient.createAnalyticsTab.can();
+
   // Memoised because it is an effect dependency of every query below: a fresh
   // object each render would send them again forever.
   const adminTransport = useMemo<AnalyticsTransport>(
@@ -75,8 +90,25 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
       listDatasets: () => client.listDatasets(),
       readView: (dataset, body, options) =>
         client.readView({ params: { name: dataset }, body }, options),
+      tabs: readsTabs
+        ? {
+            list: () => tabsClient.listAnalyticsTabs(),
+            save: writesTabs
+              ? (tab, id) =>
+                  id
+                    ? tabsClient.updateAnalyticsTab({
+                        params: { id },
+                        body: tab,
+                      })
+                    : tabsClient.createAnalyticsTab({ body: tab })
+              : undefined,
+            remove: writesTabs
+              ? (id) => tabsClient.deleteAnalyticsTab({ params: { id } })
+              : undefined,
+          }
+        : undefined,
     }),
-    [client],
+    [client, tabsClient, readsTabs, writesTabs],
   );
   const transport = props.transport ?? adminTransport;
 
@@ -92,9 +124,26 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
       (a, b) => (a.view.order ?? Infinity) - (b.view.order ?? Infinity) || 0,
     );
 
+  // Apart from the datasets: the page is as useful without them.
+  const saved = useQuery<AnalyticsTabResource[]>(
+    {
+      enabled: transport.tabs !== undefined,
+      handler: async () => (await transport.tabs?.list()) ?? [],
+    },
+    [transport],
+  );
+
   const range = query.range ?? "7d";
   const topic = topics.find((it) => it.name === query.view);
-  const view = topic?.name ?? (query.view === EXPLORE ? EXPLORE : OVERVIEW);
+  const tab = topic
+    ? undefined
+    : saved.data?.find((it) => `${SAVED}${it.id}` === query.view);
+  // Not the overview while the tab asked for may still be one of them.
+  const waiting =
+    !topic && query.view?.startsWith(SAVED) === true && saved.loading;
+  const view =
+    topic?.name ??
+    (tab ? `${SAVED}${tab.id}` : query.view === EXPLORE ? EXPLORE : OVERVIEW);
   const hrefOf = (id: string) => {
     const params = new URLSearchParams(router.query as Record<string, string>);
     for (const name of ["metric", "dataset", "by"]) params.delete(name);
@@ -110,6 +159,7 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
   };
   const keep = (dataset: string, next: AnalyticsFilters) =>
     setFilters({ ...filters, [dataset]: next });
+  const saveTab = transport.tabs?.save;
   const explore = tr("admin.analytics.explore", { default: "Explore" });
 
   // An app showing the page in a place of its own has a trail of its own.
@@ -123,9 +173,11 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
       ? undefined
       : topic
         ? labels.title(topic)
-        : view === EXPLORE
-          ? explore
-          : undefined,
+        : tab
+          ? tab.name
+          : view === EXPLORE
+            ? explore
+            : undefined,
   );
 
   if (!datasets && error) {
@@ -166,6 +218,11 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
               label: labels.title(it),
               href: hrefOf(it.name),
             })),
+            ...(saved.data ?? []).map((it) => ({
+              id: `${SAVED}${it.id}`,
+              label: it.name,
+              href: hrefOf(`${SAVED}${it.id}`),
+            })),
           ]}
         />
         <Segmented
@@ -200,7 +257,7 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
         tabIndex={0}
         className="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto p-3 outline-none ring-inset focus-visible:ring-2 md:p-5"
       >
-        {!datasets ? (
+        {!datasets || (waiting && !tab) ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 xl:grid-cols-4">
             {[0, 1, 2, 3].map((it) => (
               <Skeleton key={it} className="h-[212px] rounded-xl" />
@@ -229,6 +286,42 @@ export const AdminAnalytics = (props: AdminAnalyticsProps) => {
             }
             filters={filters}
             onFilters={keep}
+            actions={
+              saveTab
+                ? (asked) => (
+                    <AnalyticsSaveTab
+                      question={storedAnalyticsQuestion(asked)}
+                      name={tr("admin.analytics.metricBy", {
+                        default: "$1 by $2",
+                        args: [
+                          labels.metric(asked.topic, asked.metric),
+                          labels
+                            .dimension(asked.topic, asked.dimension)
+                            .toLowerCase(),
+                        ],
+                      })}
+                      onSave={saveTab}
+                      onSaved={async (it) => {
+                        await saved.refetch();
+                        await router.push(hrefOf(`${SAVED}${it.id}`));
+                      }}
+                    />
+                  )
+                : undefined
+            }
+          />
+        ) : tab ? (
+          <AnalyticsSavedTab
+            key={tab.id}
+            tab={tab}
+            topics={topics}
+            range={range}
+            transport={transport}
+            onSaved={() => saved.refetch()}
+            onDeleted={async () => {
+              await router.push(hrefOf(OVERVIEW));
+              await saved.refetch();
+            }}
           />
         ) : (
           <AnalyticsOverview

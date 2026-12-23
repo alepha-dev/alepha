@@ -565,6 +565,29 @@ An app names things in its own languages through its catalogue, without touching
 `analytics.<dataset>.title`, `.unit`, `.metrics.<key>`, `.dimensions.<key>`,
 `.values.<dimension>.<value>`, `.alert` and `.alertOk`.
 
+## Saving a question as a tab
+
+The page's Explore asks a question of one's own: a metric of a dataset, by a dimension, with
+filters. `AlephaApiAnalyticsTabs` lets it be saved as a tab, for everyone who can read the page:
+
+```typescript
+import { Alepha } from "alepha";
+import {
+  AlephaApiAnalyticsAdmin,
+  AlephaApiAnalyticsTabs,
+} from "alepha/api/analytics";
+
+const alepha = Alepha.create()
+  .with(AlephaApiAnalyticsAdmin)
+  .with(AlephaApiAnalyticsTabs);
+```
+
+It is a module of its own because it owns a table, `analytics_tabs`: generate a migration after
+adding it. Reading the tabs needs `admin:analytics:read`, saving and deleting them
+`admin:analytics:write`; without the module or the permission the page shows no control for it.
+A tab stores keys, never figures or names, so a metric or a dimension renamed in a `view` leaves the
+tabs that read it with nothing to show but a way to delete them.
+
 ## The histogram pattern
 
 A percentile does not merge across buckets, but a histogram does - so a percentile is modelled

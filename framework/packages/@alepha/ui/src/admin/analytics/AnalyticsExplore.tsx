@@ -1,4 +1,5 @@
 import { useI18n } from "alepha/react/i18n";
+import type { ReactNode } from "react";
 
 import { AnalyticsAnswer } from "./AnalyticsAnswer.tsx";
 import { AnalyticsFilterChips } from "./AnalyticsFilterChips.tsx";
@@ -16,6 +17,7 @@ import {
   type AnalyticsQuestion,
   readAnalyticsQuestion,
 } from "./analyticsQuestion.ts";
+import type { AnalyticsAskedFiltered } from "./analyticsSavedTabs.ts";
 import type { AnalyticsTransport } from "./analyticsTypes.ts";
 import { useAnalyticsLabels } from "./useAnalyticsLabels.ts";
 
@@ -30,6 +32,10 @@ export interface AnalyticsExploreProps {
    */
   filters: Record<string, AnalyticsFilters>;
   onFilters: (dataset: string, filters: AnalyticsFilters) => void;
+  /**
+   * What can be done with the question, at the end of its sentence.
+   */
+  actions?: (asked: AnalyticsAskedFiltered) => ReactNode;
 }
 
 const NONE: AnalyticsFilters = {};
@@ -111,6 +117,11 @@ export const AnalyticsExplore = (props: AnalyticsExploreProps) => {
             }
           />
         </AnalyticsFilterChips>
+        {props.actions ? (
+          <div className="ms-auto flex items-center gap-1">
+            {props.actions({ ...asked, filters })}
+          </div>
+        ) : null}
       </div>
       <AnalyticsAnswer
         key={`${topic.name}:${dimension.key}`}

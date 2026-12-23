@@ -57,7 +57,8 @@ export const AnalyticsAnswer = (props: AnalyticsAnswerProps) => {
         dimension.key,
         metric.key,
         range,
-        filters,
+        // Not the names beside them: a saved tab learns those later.
+        analyticsWhere(filters),
       ],
       staleTime: [1, "minute"],
       keepPreviousData: true,

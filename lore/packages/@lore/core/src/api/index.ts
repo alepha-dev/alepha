@@ -3,6 +3,7 @@ import { $module } from "alepha";
 import {
   AlephaApiAnalyticsAdmin,
   AlephaApiAnalyticsRollup,
+  AlephaApiAnalyticsTabs,
 } from "alepha/api/analytics";
 import { AuditService } from "alepha/api/audits";
 import { filesOptions } from "alepha/api/files";
@@ -296,6 +297,9 @@ export const LoreCoreApi = $module({
     AlephaRateLimit,
     AlephaApiAnalyticsRollup,
     AlephaApiAnalyticsAdmin,
+    // The questions an admin saves as tabs of that page (#Q6252). Owns the
+    // table `analytics_tabs`; writing needs `admin:analytics:write`.
+    AlephaApiAnalyticsTabs,
     // Offloads `$job` execution (such as `deploys.run`) from the request path
     // and distributes work across replicas over Redis (or in-process via
     // `MemoryQueueProvider` on SQLite, `alepha dev` and tests). Durability is

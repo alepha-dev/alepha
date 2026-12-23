@@ -11,6 +11,7 @@ import type {
   AdminAnalyticsViewQuery,
   AdminAnalyticsViewResult,
   AdminDatasetDescriptor,
+  AnalyticsTabResource,
 } from "alepha/api/analytics";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
@@ -20,8 +21,12 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { DialogProvider } from "../../core/useDialog.tsx";
 import { AdminAnalytics } from "../AdminAnalytics.tsx";
-import type { AnalyticsTransport } from "../analytics/analyticsTypes.ts";
+import type {
+  AnalyticsTabsTransport,
+  AnalyticsTransport,
+} from "../analytics/analyticsTypes.ts";
 
 /**
  * No admin API: the page is given its own transport below.
@@ -93,6 +98,34 @@ const dataset = (
   },
 });
 
+/**
+ * The saved tabs of a server, for someone who may change them.
+ */
+const savedTabs = (tabs: AnalyticsTabResource[]) => {
+  const store = { tabs };
+  const transport: Required<AnalyticsTabsTransport> = {
+    list: async () => store.tabs,
+    save: async (tab, id) => {
+      const saved = { filters: {}, ...tab, id: id ?? "new" };
+      store.tabs = [...store.tabs.filter((it) => it.id !== saved.id), saved];
+      return saved;
+    },
+    remove: async (id) => {
+      store.tabs = store.tabs.filter((it) => it.id !== id);
+    },
+  };
+  return { store, transport };
+};
+
+const FRENCH: AnalyticsTabResource = {
+  id: "t1",
+  name: "French refusals",
+  dataset: "visits",
+  metric: "refused",
+  dimension: "device",
+  filters: { country: "FR" },
+};
+
 const BUCKETS = ["2026-12-21", "2026-12-22", "2026-12-23"];
 
 /**
@@ -101,6 +134,7 @@ const BUCKETS = ["2026-12-21", "2026-12-22", "2026-12-23"];
  */
 class Api implements AnalyticsTransport {
   public id = "test";
+  public tabs?: AnalyticsTabsTransport;
   public datasets: AdminDatasetDescriptor[];
   public asked: { dataset: string; body: AdminAnalyticsViewQuery }[] = [];
   public result: Partial<AdminAnalyticsViewResult> = {};
@@ -182,7 +216,9 @@ describe("AdminAnalytics", () => {
     await alepha.start();
     render(
       <AlephaContext.Provider value={alepha}>
-        <AdminAnalytics transport={transport} />
+        <DialogProvider>
+          <AdminAnalytics transport={transport} />
+        </DialogProvider>
       </AlephaContext.Provider>,
     );
   };
@@ -412,5 +448,94 @@ describe("AdminAnalytics", () => {
     await waitFor(() =>
       expect(api.asked.at(-1)?.body.where).toEqual({ country: ["FR"] }),
     );
+  });
+
+  it("saves a question as a tab, under the name given", async () => {
+    const api = new Api([dataset("visits", {})]);
+    const { store, transport } = savedTabs([]);
+    api.tabs = transport;
+    await show(api, "?view=explore&metric=refused");
+    fireEvent.click(await screen.findByRole("button", { name: "Save as tab" }));
+    const name = await screen.findByRole("textbox");
+    expect((name as HTMLInputElement).value).toBe("Refused by device");
+    fireEvent.change(name, { target: { value: "Refusals" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const tab = await screen.findByRole("link", { name: "Refusals" });
+    expect(tab.getAttribute("href")).toBe("/admin/analytics?view=tab%3Anew");
+    expect(store.tabs).toEqual([
+      {
+        id: "new",
+        name: "Refusals",
+        dataset: "visits",
+        metric: "refused",
+        dimension: "device",
+        filters: {},
+      },
+    ]);
+  });
+
+  it("asks a saved question over the page's period, and saves it again once changed", async () => {
+    const api = new Api([dataset("visits", {})]);
+    const { store, transport } = savedTabs([FRENCH]);
+    api.tabs = transport;
+    await show(api, "?view=tab%3At1&range=30d");
+    await screen.findByText("Refused by device", { selector: "h2" });
+    expect(api.asked.find((it) => it.body.lists)?.body).toMatchObject({
+      range: "30d",
+      where: { country: ["FR"] },
+    });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Remove the filter Country/ }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(store.tabs[0].filters).toEqual({}));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull(),
+    );
+    expect(store.tabs[0].name).toBe("French refusals");
+  });
+
+  it("says a tab reads something gone, and deletes it once confirmed", async () => {
+    const api = new Api([dataset("visits", {})]);
+    const { store, transport } = savedTabs([{ ...FRENCH, metric: "gone" }]);
+    api.tabs = transport;
+    await show(api, "?view=tab%3At1");
+    await screen.findByText(
+      "This tab reads something this app no longer measures.",
+    );
+    expect(api.asked).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete tab" }));
+    const dialog = await screen.findByRole("alertdialog");
+    within(dialog).getByText('Delete "French refusals" for everyone?');
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete tab" }));
+
+    await waitFor(() => expect(store.tabs).toEqual([]));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: "French refusals" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("offers no way to save or delete a tab to someone who may only read", async () => {
+    const api = new Api([dataset("visits", {})]);
+    api.tabs = { list: async () => [FRENCH] };
+    await show(api, "?view=tab%3At1");
+    await screen.findByText("Refused by device", { selector: "h2" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Remove the filter Country/ }),
+    );
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete tab" })).toBeNull();
+    cleanup();
+
+    // Without the module, the same page has no tab of anyone's.
+    delete api.tabs;
+    await show(api, "?view=explore");
+    await screen.findByText("Pages opened by device", { selector: "h2" });
+    expect(screen.queryByRole("button", { name: "Save as tab" })).toBeNull();
   });
 });

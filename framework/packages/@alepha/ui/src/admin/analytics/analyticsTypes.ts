@@ -2,6 +2,8 @@ import type {
   AdminAnalyticsViewQuery,
   AdminAnalyticsViewResult,
   AdminDatasetDescriptor,
+  AnalyticsTabResource,
+  SaveAnalyticsTab,
 } from "alepha/api/analytics";
 import type { ClientRequestOptions } from "alepha/server";
 
@@ -31,4 +33,21 @@ export interface AnalyticsTransport {
     body: AdminAnalyticsViewQuery,
     options?: ClientRequestOptions,
   ) => Promise<AdminAnalyticsViewResult>;
+  /**
+   * The questions saved as tabs. Absent where none can be: the page then
+   * shows no control about them.
+   */
+  tabs?: AnalyticsTabsTransport;
+}
+
+/**
+ * How the page reads the saved tabs, and changes them where it may.
+ */
+export interface AnalyticsTabsTransport {
+  list: () => Promise<AnalyticsTabResource[]>;
+  /**
+   * A new tab, or the one with this id. Absent for who may only read them.
+   */
+  save?: (tab: SaveAnalyticsTab, id?: string) => Promise<AnalyticsTabResource>;
+  remove?: (id: string) => Promise<unknown>;
 }
