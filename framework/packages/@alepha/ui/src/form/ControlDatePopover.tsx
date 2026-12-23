@@ -11,9 +11,9 @@ import { type HTMLAttributes, useState } from "react";
 import type { DayPickerProps } from "react-day-picker";
 
 import { LazyCalendar, preloadCalendar } from "../calendar/LazyCalendar.tsx";
-import { Input } from "../core/Input.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "../core/Popover.tsx";
 import { cn } from "../core/utils.ts";
+import { ControlTimeInput } from "./ControlTimeInput.tsx";
 import { DATE_ONLY, formatDateOnly, parseDateOnly } from "./dateOnly.ts";
 import {
   ControlClearButton,
@@ -208,8 +208,7 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
         />
         {props.withTime && (
           <div className="border-t p-3">
-            <Input
-              type="time"
+            <ControlTimeInput
               value={timeValue}
               min={sameDay(date, props.min) ? hhmm(props.min) : undefined}
               max={sameDay(date, props.max) ? hhmm(props.max) : undefined}

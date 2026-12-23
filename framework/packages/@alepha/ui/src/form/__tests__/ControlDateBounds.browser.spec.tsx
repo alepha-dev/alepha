@@ -106,4 +106,25 @@ describe("Control (date-time with min and max)", () => {
     await waitFor(() => expect(typeof written).toBe("string"));
     expect(new Date(written as string).getTime()).toBe(min.getTime());
   });
+
+  it("draws the time box as the time field does, its clock opening the picker", async () => {
+    await open(at(15, 14, 30));
+    const time = document.querySelector(
+      'input[type="time"]',
+    ) as HTMLInputElement;
+    expect(time.value).toBe("14:30");
+    expect(time.className).toContain(
+      "[&::-webkit-calendar-picker-indicator]:hidden",
+    );
+
+    let showPickerCalls = 0;
+    time.showPicker = () => {
+      showPickerCalls += 1;
+    };
+    const clocks = time.parentElement!.querySelectorAll("button");
+    expect(clocks).toHaveLength(1);
+    fireEvent.click(clocks[0]!);
+    expect(document.activeElement).toBe(time);
+    expect(showPickerCalls).toBe(1);
+  });
 });
