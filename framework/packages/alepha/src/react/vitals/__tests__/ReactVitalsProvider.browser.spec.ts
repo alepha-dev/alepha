@@ -9,6 +9,16 @@ describe("ReactVitalsProvider", () => {
     public get current() {
       return this.path;
     }
+
+    public navigations = 0;
+
+    /** Count the pages the collector is told of. */
+    public count() {
+      if (!this.collector) throw new Error("nothing observes yet");
+      this.collector.navigated = () => {
+        this.navigations++;
+      };
+    }
   }
 
   const end = (alepha: Alepha, pathname: string, overlay?: string) =>
@@ -33,6 +43,22 @@ describe("ReactVitalsProvider", () => {
 
     await end(alepha, "/a", "/cards/1");
     expect(provider.current).toBe("/cards/1");
+  });
+
+  it("starts a new page's score on a navigation, not on the first page nor on a query", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create();
+    const provider = alepha.inject(TestProvider);
+    await alepha.start();
+    provider.count();
+
+    await end(alepha, "/a");
+    await end(alepha, "/a?tab=2");
+    expect(provider.navigations).toBe(0);
+
+    await end(alepha, "/b");
+    expect(provider.navigations).toBe(1);
   });
 
   it("is opt-in: the router does not register it", async ({ expect }) => {

@@ -23,7 +23,7 @@ export const reactRulesOptions = $atom({
       "Maximum Interaction to Next Paint (INP) duration in ms on the active React route pattern before flagging a slow UI interaction.",
     ),
     "ui.layout-shift": runtimeRuleSchema.describe(
-      "Maximum Cumulative Layout Shift (CLS) score on the active React route pattern before flagging unstable layout.",
+      "Maximum Cumulative Layout Shift (CLS) score on the active React route pattern before flagging unstable layout: the largest burst of shifts of one visit (less than 1 s apart, 5 s at most), not every shift since the page was opened.",
     ),
     "ui.hydration-mismatch": runtimeRuleSchema.describe(
       "Maximum tolerated React SSR hydration mismatches on the active React route pattern (default 0 flags any occurrence).",

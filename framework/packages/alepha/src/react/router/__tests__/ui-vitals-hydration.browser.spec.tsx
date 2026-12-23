@@ -384,6 +384,48 @@ describe("ui.slow-interaction, ui.layout-shift, and ui.hydration-mismatch", () =
     collector.disconnect();
   });
 
+  it("never adds up the shifts of two visits of a route pattern, nor of a long one", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
+    alepha.with(AlephaReactRouter);
+    const recorder = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(ReactRuntimeRules);
+    await alepha.start();
+    try {
+      const open = async (pathname: string) => {
+        const state = makeRouterState("/catalog/:id", pathname);
+        alepha.store.set("alepha.react.router.state", state);
+        await alepha.events.emit("react:transition:end", { state });
+      };
+      const shift = (startTime: number, value = 0.15) =>
+        FakePerformanceObserver.emit("layout-shift", [
+          { value, startTime, hadRecentInput: false },
+        ]);
+
+      // Two products, opened within a second of each other.
+      await open("/catalog/1");
+      shift(100);
+      await open("/catalog/2");
+      shift(500);
+      // Back to the first, with nothing moving in between.
+      await open("/catalog/1");
+      shift(900);
+      // The same page, for a long time.
+      for (let i = 1; i <= 10; i++) shift(900 + i * 60_000);
+      expect(recorder.of("ui.layout-shift")).toHaveLength(0);
+
+      // A query change is the same visit: the burst goes on.
+      shift(900_000);
+      await open("/catalog/1?tab=reviews");
+      shift(900_300);
+      expect(recorder.of("ui.layout-shift")).toHaveLength(1);
+      expect(recorder.of("ui.layout-shift")[0]?.measured).toBe(0.3);
+    } finally {
+      await alepha.stop();
+    }
+  });
+
   it("emits ui.hydration-mismatch for React #418/#422/#423/#425 and dev messages using live router state, deduped per route", async ({
     expect,
   }) => {

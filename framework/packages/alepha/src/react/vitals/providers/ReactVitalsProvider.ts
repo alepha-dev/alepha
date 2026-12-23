@@ -38,10 +38,18 @@ export class ReactVitalsProvider {
    */
   protected path?: string;
 
+  protected collector?: WebVitalsCollector;
+
   protected readonly onTransitionEnd = $hook({
     on: "react:transition:end",
     handler: ({ state }) => {
-      this.path = (state.overlay?.url ?? state.url).pathname;
+      const path = (state.overlay?.url ?? state.url).pathname;
+      // The first transition ends on the page the document opened on, whose
+      // burst of shifts it must not cut in two.
+      if (this.path !== undefined && path !== this.path) {
+        this.collector?.navigated();
+      }
+      this.path = path;
     },
   });
 
@@ -52,7 +60,7 @@ export class ReactVitalsProvider {
         return;
       }
 
-      new WebVitalsCollector(
+      this.collector = new WebVitalsCollector(
         (vital) => {
           void this.alepha.events.emit("react:vital:measured", vital);
         },
@@ -60,7 +68,8 @@ export class ReactVitalsProvider {
           void this.alepha.events.emit("react:lcp:painted", {});
         },
         () => this.path ?? location.pathname,
-      ).observe();
+      );
+      this.collector.observe();
     },
   });
 }

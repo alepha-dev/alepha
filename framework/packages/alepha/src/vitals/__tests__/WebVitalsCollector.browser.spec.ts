@@ -254,6 +254,87 @@ describe("WebVitalsCollector path attribution", () => {
     ]);
   });
 
+  it("scores a page by its largest burst of shifts, not by their sum", () => {
+    const got: any[] = [];
+    const live: number[] = [];
+    const v = new WebVitalsCollector(
+      (m) => got.push(m),
+      undefined,
+      () => "/a",
+      (sample) => live.push(sample.value),
+    );
+    v.observe();
+
+    // A tab kept open: ten small shifts, spaced out. A gap of exactly 1 s
+    // already opens a new window.
+    for (let i = 0; i < 10; i++) {
+      deliver("layout-shift", [{ value: 0.05, startTime: i * 1000 }]);
+    }
+    expect(Math.max(...live)).toBe(0.05);
+
+    // Then one burst: three shifts in half a second.
+    deliver("layout-shift", [
+      { value: 0.125, startTime: 60_000 },
+      { value: 0.125, startTime: 60_200 },
+      { value: 0.125, startTime: 60_500 },
+    ]);
+    expect(live.at(-1)).toBe(0.375);
+
+    // A smaller one after it changes nothing.
+    deliver("layout-shift", [{ value: 0.01, startTime: 90_000 }]);
+    expect(live.at(-1)).toBe(0.375);
+    hide();
+    expect(got.filter((m) => m.metric === "cls")).toEqual([
+      { metric: "cls", value: 0.375, path: "/a" },
+    ]);
+  });
+
+  it("closes a burst after five seconds, however close its shifts are", () => {
+    const got: any[] = [];
+    const v = new WebVitalsCollector(
+      (m) => got.push(m),
+      undefined,
+      () => "/a",
+    );
+    v.observe();
+
+    // One every half second for ten seconds: ten per window.
+    for (let i = 0; i < 20; i++) {
+      deliver("layout-shift", [{ value: 0.0625, startTime: i * 500 }]);
+    }
+    hide();
+    expect(got.filter((m) => m.metric === "cls")).toEqual([
+      { metric: "cls", value: 0.625, path: "/a" },
+    ]);
+  });
+
+  it("never continues a burst from one visit of a path to the next", () => {
+    const got: any[] = [];
+    let path = "/quests/:id";
+    const v = new WebVitalsCollector(
+      (m) => got.push(m),
+      undefined,
+      () => path,
+    );
+    v.observe();
+
+    // Another page of the same pattern, a moment later.
+    deliver("layout-shift", [{ value: 0.2, startTime: 100 }]);
+    v.navigated();
+    deliver("layout-shift", [{ value: 0.15, startTime: 200 }]);
+    // Away and back, with a shift on the way.
+    path = "/other";
+    deliver("layout-shift", [{ value: 0.01, startTime: 300 }]);
+    path = "/quests/:id";
+    deliver("layout-shift", [{ value: 0.1, startTime: 400 }]);
+    hide();
+
+    expect(got.filter((m) => m.metric === "cls")).toEqual([
+      { metric: "cls", value: 0.2, path: "/quests/:id" },
+      { metric: "cls", value: 0.01, path: "/other" },
+    ]);
+  });
+
   it("attributes an interaction to the page it was made on", () => {
     const got: any[] = [];
     let path = "/a";

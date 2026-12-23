@@ -21,7 +21,8 @@ import type { ReactRouterState } from "./ReactPageProvider.ts";
  *   `BatchCollector.dedupe()`) to catch `$action` fetch N+1s and refetch storms.
  * - `ui.slow-interaction`: live INP via `WebVitalsCollector`, with safe
  *   non-PII target metadata (`tag` + `data-testid` or ARIA `role` only).
- * - `ui.layout-shift`: live CLS via `WebVitalsCollector`.
+ * - `ui.layout-shift`: live CLS via `WebVitalsCollector`, the largest burst
+ *   of shifts of one visit to a page.
  * - `ui.hydration-mismatch`: React SSR hydration mismatches from
  *   `react:render:recovered` using live router state.
  *
@@ -46,6 +47,12 @@ export class ReactRuntimeRules {
   protected readonly reportedPageRules = new Set<string>();
 
   protected vitalsCollector?: WebVitalsCollector;
+
+  /**
+   * The pathname on screen, only compared with the next one: two pages of one
+   * route pattern are two visits. Never reported.
+   */
+  protected pathname?: string;
 
   protected readonly onReady = $hook({
     on: "ready",
@@ -151,6 +158,18 @@ export class ReactRuntimeRules {
     },
   });
 
+  protected readonly onTransitionEnd = $hook({
+    on: "react:transition:end",
+    handler: ({ state }) => {
+      const pathname = (state.overlay?.url ?? state.url).pathname;
+      // A changed query (a filter, a tab) is the same visit.
+      if (this.pathname !== undefined && pathname !== this.pathname) {
+        this.vitalsCollector?.navigated();
+      }
+      this.pathname = pathname;
+    },
+  });
+
   protected readonly onRenderRecovered = $hook({
     on: "react:render:recovered",
     handler: ({ error, state }) => {
@@ -213,6 +232,8 @@ export class ReactRuntimeRules {
       () => this.activeRoute().routePattern,
       (sample) => this.handleLiveVital(sample),
     );
+    const state = this.alepha.store.get("alepha.react.router.state");
+    this.pathname = (state?.overlay?.url ?? state?.url)?.pathname;
     this.vitalsCollector.observe();
   }
 

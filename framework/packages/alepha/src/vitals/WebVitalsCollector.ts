@@ -69,6 +69,17 @@ type PathResolver = () => string;
  */
 export class WebVitalsCollector {
   /**
+   * A shift this long after the previous one opens a new session window, in
+   * milliseconds.
+   */
+  public static readonly SHIFT_GAP_MS = 1000;
+
+  /**
+   * The longest a session window lasts, in milliseconds.
+   */
+  public static readonly SHIFT_WINDOW_MS = 5000;
+
+  /**
    * Metric/path pairs already emitted, keyed `metric:path`.
    *
    * Keyed by both because CLS and INP are now measured PER PATH: a visitor who
@@ -85,6 +96,22 @@ export class WebVitalsCollector {
    */
   protected lcp = 0;
   protected lcpPath?: string;
+
+  /**
+   * The layout shift score of each path: its largest session window so far.
+   */
+  protected readonly cls = new Map<string, number>();
+
+  /**
+   * The session window still open: the shifts it holds, summed, and when its
+   * first and last ones happened.
+   */
+  protected shiftWindow?: {
+    path: string;
+    first: number;
+    last: number;
+    value: number;
+  };
 
   /**
    * Whether {@link onLcp} has already run. LCP is dispatched once per larger
@@ -140,6 +167,37 @@ export class WebVitalsCollector {
     if (this.lcpNotified) return;
     this.lcpNotified = true;
     this.onLcp?.();
+  }
+
+  /**
+   * The visitor opened another page: a burst of layout shifts under way ends
+   * here. The caller says so because the path alone may not: two pages can
+   * share one (a route pattern), and a visitor can come back to the page they
+   * just left.
+   */
+  public navigated(): void {
+    this.shiftWindow = undefined;
+  }
+
+  /**
+   * Adds a layout shift to its session window and answers the path's score,
+   * as Web Vitals defines Cumulative Layout Shift: the largest window, not
+   * the sum of every shift since the page was opened, which only grows with
+   * the length of the visit.
+   */
+  protected noteShift(path: string, at: number, value: number): number {
+    const open = this.shiftWindow;
+    const window =
+      open &&
+      open.path === path &&
+      at - open.last < WebVitalsCollector.SHIFT_GAP_MS &&
+      at - open.first < WebVitalsCollector.SHIFT_WINDOW_MS
+        ? { ...open, last: at, value: open.value + value }
+        : { path, first: at, last: at, value };
+    this.shiftWindow = window;
+    const score = Math.max(this.cls.get(path) ?? 0, window.value);
+    this.cls.set(path, score);
+    return score;
   }
 
   /**
@@ -207,10 +265,9 @@ export class WebVitalsCollector {
       },
     );
 
-    // CLS: sum of layout-shift values without recent input, per path. One
-    // running total across a visit would attribute one page's jumpiness to
-    // every other page the visitor went on to read.
-    const cls = new Map<string, number>();
+    // CLS: the largest session window of layout shifts without recent input,
+    // per path. One score across a visit would attribute one page's jumpiness
+    // to every other page the visitor went on to read.
     // Whether this browser measures layout shift at all. Observing a type it
     // does not have is ignored without a word, so asking is the only way to
     // tell "nothing shifted" from "nothing can be seen".
@@ -219,9 +276,8 @@ export class WebVitalsCollector {
       for (const e of entries) {
         if (e.hadRecentInput) continue;
         const path = this.currentPath();
-        const total = (cls.get(path) ?? 0) + (e.value || 0);
-        cls.set(path, total);
-        this.onLive?.({ metric: "cls", value: total, path });
+        const value = this.noteShift(path, e.startTime || 0, e.value || 0);
+        this.onLive?.({ metric: "cls", value, path });
       }
     });
 
@@ -263,9 +319,9 @@ export class WebVitalsCollector {
       // one - but only the current one: a page nothing shifted on and nobody
       // is looking at any more has nothing to say. And only where shift is
       // measured: elsewhere a zero would be a score nobody took.
-      if (clsMeasured && !cls.has(this.currentPath()))
-        cls.set(this.currentPath(), 0);
-      for (const [path, value] of cls) this.report("cls", value, path);
+      if (clsMeasured && !this.cls.has(this.currentPath()))
+        this.cls.set(this.currentPath(), 0);
+      for (const [path, value] of this.cls) this.report("cls", value, path);
       for (const [path, value] of inp) {
         if (value) this.report("inp", value, path);
       }
