@@ -34,7 +34,7 @@ Register the module with the container:
 const alepha = Alepha.create().with(billingModule);
 ```
 
-All services listed in `services` are automatically instantiated and registered in the container when the module is loaded.
+All services listed in `services` are registered in the container when the module is loaded. In dev and tests, each one is also created at that moment. A production build creates a pure class, such as a controller, on its first use instead: see [Swapping Implementations](/docs/guides-core-alepha-instance#swapping-implementations) for what that asks of the class.
 
 ## Module Names
 
@@ -77,7 +77,7 @@ interface ModulePrimitiveOptions {
 
 ## Registration Order
 
-All services in the `services` array are instantiated automatically:
+All services in the `services` array are registered automatically:
 
 ```typescript
 const mod = $module({
@@ -86,14 +86,14 @@ const mod = $module({
 });
 ```
 
-A `register` function adds custom logic - conditional providers, atom seeding, environment checks - but it never suppresses auto-registration: `services` are always injected. The ordering guarantee is: `atoms` are registered, then `register()` runs, then `imports` are wired, then `services` are injected - so substitutions recorded in `register()` (e.g. `alepha.with({ provide, use })`) apply to the subsequent auto-injection.
+A `register` function adds custom logic - conditional providers, atom seeding, environment checks - but it never suppresses auto-registration: `services` are always registered. The ordering guarantee is: `atoms` are registered, then `register()` runs, then `imports` are wired, then `services` are registered - so substitutions recorded in `register()` (e.g. `alepha.with({ provide, use })`) apply to the services registered after it.
 
 ```mermaid
 flowchart LR
   W["alepha.with(MyModule)"] --> A[register atoms]
   A --> R["run register(alepha)"]
   R --> I[wire imports]
-  I --> S[inject services]
+  I --> S[register services]
   S --> L[container locks after the start hooks]
 ```
 
