@@ -10,6 +10,10 @@ export interface CiStepLogsViewerProps {
   stdout: string;
   stderr?: string;
   /**
+   * The job has ended, so a log still empty stays empty: it is not waited for.
+   */
+  ended?: boolean;
+  /**
    * Compact height limits for inline cards inside `Job` Agent Sessions
    * (#E236, #Q5599).
    */
@@ -69,7 +73,8 @@ const CiStepLogsViewer = (props: CiStepLogsViewerProps) => {
       >
         {parsed.preamble.length > 0
           ? parsed.preamble.join("\n")
-          : props.stderr || tr("code.ci.run.noLogs")}
+          : props.stderr ||
+            tr(props.ended ? "code.ci.run.noOutput" : "code.ci.run.noLogs")}
       </pre>
     );
   }

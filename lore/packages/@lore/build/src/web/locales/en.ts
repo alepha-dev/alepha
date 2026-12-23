@@ -78,6 +78,7 @@ export default {
   "code.ci.run.jobs": "Jobs",
   "code.ci.run.needs": "Needs: $1",
   "code.ci.run.noLogs": "Waiting for job output…",
+  "code.ci.run.noOutput": "No output recorded for this job.",
   "code.ci.run.emptyStep": "(no output)",
   "code.ci.run.noJobs": "No jobs in this run.",
   "code.ci.run.queueWait": "Waiting in queue:",

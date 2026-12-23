@@ -17,7 +17,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { CiPipeline } from "../../../../../../api/schemas/ciPipelineSchema.ts";
 import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchema.ts";
@@ -120,6 +120,7 @@ const sampleRun: CiRunDetail = {
 
 let calls: Array<[string, unknown]> = [];
 let activeRunOverride: CiRunDetail | undefined;
+let logOverride: string | undefined;
 
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
@@ -160,14 +161,16 @@ class FakeLinkProvider extends LinkProvider {
       getCiRun: async () => activeRunOverride ?? sampleRun,
       getCiJobLogs: async () => ({
         job: sampleRun.jobs[1]!,
-        stdout: [
-          "::group::0:Install",
-          "packages installed",
-          "::endgroup::0:0:500",
-          "::group::1:Unit tests",
-          "AssertionError: expected 1 to be 2",
-          "::endgroup::1:1:1200",
-        ].join("\n"),
+        stdout:
+          logOverride ??
+          [
+            "::group::0:Install",
+            "packages installed",
+            "::endgroup::0:0:500",
+            "::group::1:Unit tests",
+            "AssertionError: expected 1 to be 2",
+            "::endgroup::1:1:1200",
+          ].join("\n"),
         stderr: "",
         next: { stdout: 100, stderr: 0 },
       }),
@@ -219,6 +222,7 @@ class StubRouter {
 async function bootHarness(permissions: string[] = ["*"]) {
   calls = [];
   activeRunOverride = undefined;
+  logOverride = undefined;
   const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } })
     .with({ provide: LinkProvider, use: FakeLinkProvider })
     .with(AlephaLogger)
@@ -534,6 +538,39 @@ describe("Lore CI web UI (#Q5508)", () => {
       await alepha.stop();
     }
   });
+
+  it.each([
+    [
+      "succeeded",
+      "No output recorded for this job.",
+      "Waiting for job output…",
+    ],
+    ["running", "Waiting for job output…", "No output recorded for this job."],
+  ] as const)(
+    "says what an empty log means for a %s job (#Q6205)",
+    async (status, shown, hidden) => {
+      const alepha = await bootHarness();
+      logOverride = "";
+      activeRunOverride = {
+        ...sampleRun,
+        status,
+        jobs: sampleRun.jobs.map((job) => ({ ...job, status })),
+      };
+      try {
+        render(
+          <AlephaContext.Provider value={alepha}>
+            <DialogProvider>
+              <CodeRepoCiRunPage runId={RUN_ID} initialJobId={JOB_TEST_ID} />
+            </DialogProvider>
+          </AlephaContext.Provider>,
+        );
+        await screen.findByText(shown);
+        expect(screen.queryByText(hidden)).toBeNull();
+      } finally {
+        await alepha.stop();
+      }
+    },
+  );
 
   it("loads and saves the preferred CI machine on CiDefaultMachineCard", async ({
     expect,

@@ -81,6 +81,7 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.run.jobs": "Jobs",
   "code.ci.run.needs": "Dépend de : $1",
   "code.ci.run.noLogs": "En attente de la sortie du job…",
+  "code.ci.run.noOutput": "Aucune sortie enregistrée pour ce job.",
   "code.ci.run.emptyStep": "(aucune sortie)",
   "code.ci.run.noJobs": "Aucun job dans cette exécution.",
   "code.ci.run.queueWait": "En attente dans la file :",

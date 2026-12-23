@@ -193,6 +193,7 @@ const JobChildCiCard = (props: JobChildCiCardProps) => {
                 compact
                 stdout={logsQuery.data?.stdout ?? ""}
                 stderr={logsQuery.data?.stderr}
+                ended={!activeJobMoving && Boolean(logsQuery.data)}
                 resetKey={activeJob.id}
               />
             )
