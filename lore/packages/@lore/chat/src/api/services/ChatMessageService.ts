@@ -5,6 +5,7 @@ import {
   LorePermissions,
   ProjectRoster,
   ProjectSecurityService,
+  UserBlockService,
 } from "@lore/core/api";
 import { BotSprites, CardFormat, CardText } from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
@@ -100,6 +101,7 @@ export class ChatMessageService {
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly filter = $inject(ContentFilter);
+  protected readonly blocks = $inject(UserBlockService);
 
   /**
    * A person's sends, counted per member: 30 a minute. A conversation never
@@ -142,6 +144,7 @@ export class ChatMessageService {
       answering?.room ??
       (await this.rooms.visibleRoom(projectId, roomId, userId));
     this.assertOpenForWrites(room);
+    await this.assertNotBlocked(room, userId);
     if (!body.trim() && attachments.length === 0) {
       throw new BadRequestError("A message needs words or a file");
     }
@@ -375,7 +378,7 @@ export class ChatMessageService {
               roomId: room.id,
               message: resource!,
             },
-            chimeCandidates,
+            await this.withoutBlockers(userId, chimeCandidates),
           );
           // Only a member's message starts a run: an agent's never reaches
           // `send`.
@@ -411,6 +414,46 @@ export class ChatMessageService {
    */
   public async assertAllowed(body: string): Promise<void> {
     await this.filter.assertAllowed(body);
+  }
+
+  /**
+   * A direct message is refused between two people one of whom blocked the
+   * other (#Q6166). The one who was blocked is told no more than that it
+   * does not go through.
+   */
+  protected async assertNotBlocked(
+    room: ChatRoom,
+    userId: string,
+  ): Promise<void> {
+    const other = room.directKey?.split(":").find((id) => id !== userId);
+    if (!other) return;
+    const blockers = await this.blocks.between(userId, other);
+    if (blockers.has(userId)) {
+      throw new ForbiddenError(
+        "You blocked this person. Unblock them to write to them.",
+      );
+    }
+    if (blockers.has(other)) {
+      throw new ForbiddenError("You cannot send messages to this person");
+    }
+  }
+
+  /**
+   * Nobody hears the chime of somebody they blocked (#Q6166). What reaches
+   * their inbox is `MentionEvents`' to stop. A failed read chimes nobody: the
+   * message must still reach the room (see {@link sendWithChime}).
+   */
+  protected async withoutBlockers(
+    authorId: string,
+    userIds: string[],
+  ): Promise<string[]> {
+    try {
+      const blockers = await this.blocks.blockersOf(authorId, userIds);
+      return userIds.filter((id) => !blockers.has(id));
+    } catch (error) {
+      this.log.warn("Blocks unread; sent without a chime", { authorId, error });
+      return [];
+    }
   }
 
   /**
@@ -622,6 +665,7 @@ export class ChatMessageService {
     if (message.deletedAt) {
       throw new ConflictError("A deleted message cannot be edited");
     }
+    await this.assertNotBlocked(room, userId);
     await this.assertAllowed(body);
 
     const before = new Set(
@@ -666,7 +710,10 @@ export class ChatMessageService {
         roomId: room.id,
         message: resource!,
       },
-      added.filter((id) => id !== userId && id !== partner),
+      await this.withoutBlockers(
+        userId,
+        added.filter((id) => id !== userId && id !== partner),
+      ),
     );
     // An edit tells only the members it names for the first time.
     this.alepha

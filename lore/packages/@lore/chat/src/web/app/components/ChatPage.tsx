@@ -113,6 +113,8 @@ const ChatPage = () => {
     openRoom,
     openDirect,
     actionsFor,
+    blocks,
+    unblockDirect,
     reorderRooms,
   } = chat;
 
@@ -574,6 +576,12 @@ const ChatPage = () => {
         room.joined ? (level) => void notifyLevel.run(level) : undefined
       }
       roomActions={actionsFor(room)}
+      onUnblock={
+        room.direct && blocks.isBlocked(room.direct.userId)
+          ? () => unblockDirect(room.direct!)
+          : undefined
+      }
+      unblocking={blocks.busy}
       onOpenInspectorDrawer={
         isMobile ? () => inspector.setOpen(true) : undefined
       }

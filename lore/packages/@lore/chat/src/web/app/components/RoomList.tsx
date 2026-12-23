@@ -164,6 +164,7 @@ const RoomList = (props: RoomListProps) => {
           unread={props.unread.get(room.id)}
           selected={room.id === props.selectedId}
           onOpen={props.onOpen}
+          actions={props.actionsFor?.(room)}
         />
       ))}
     </SidebarMenu>

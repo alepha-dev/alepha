@@ -21,6 +21,7 @@ import { LoreAccountSections } from "./app/components/account/LoreAccountSection
 import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
 import { SpeechRecognitionProvider } from "./app/components/shared/chat-input/SpeechRecognitionProvider.ts";
 import { ElementReferenceBatcher } from "./app/components/shared/element/ElementReferenceBatcher.ts";
+import UserCardBlockAction from "./app/components/shared/UserCardBlockAction.tsx";
 import { CoreRouter } from "./app/CoreRouter.ts";
 import { CoreWebBoot } from "./app/CoreWebBoot.ts";
 import { HostRouter } from "./app/HostRouter.ts";
@@ -92,7 +93,12 @@ export const LoreCoreWeb = $module({
     // Read by `Layout` and `HeaderActions` on every page, so it exists before
     // the container locks whether or not the app registers anything on it.
     alepha.inject(ShellExtensionRegistry);
-    alepha.inject(UserCardActionRegistry);
+    // Block and unblock (#Q6166), under what a feature registers.
+    alepha.inject(UserCardActionRegistry).register({
+      key: "block",
+      order: 90,
+      component: UserCardBlockAction,
+    });
     // A project export's file, handed to the browser (#E198), before the
     // lock: it is resolved when a download starts.
     alepha.inject(BrowserDownload);
@@ -368,6 +374,11 @@ export {
 export { default as CollapsibleBlock } from "./app/components/shared/CollapsibleBlock.tsx";
 export { default as CommitLink } from "./app/components/shared/CommitLink.tsx";
 export { default as StackTraceViewer } from "./app/components/shared/StackTraceViewer.tsx";
+export { default as UserCardBlockAction } from "./app/components/shared/UserCardBlockAction.tsx";
+export {
+  type BlockedUsers,
+  useBlockedUsers,
+} from "./app/hooks/useBlockedUsers.ts";
 export {
   default as ReportButton,
   type ReportButtonProps,

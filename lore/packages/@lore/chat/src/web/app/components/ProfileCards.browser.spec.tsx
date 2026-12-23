@@ -7,8 +7,16 @@ import {
   ProjectUserCard,
   type ProjectUser,
   UserCardActionRegistry,
+  UserCardBlockAction,
 } from "@lore/core/web";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -114,6 +122,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
     } = {},
   ) => {
     const opened: string[] = [];
+    const blocked = new Set<string>();
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
         return virtualClientFake({
@@ -124,6 +133,20 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
             return {
               userIds: options.directCandidates ?? [BOB.id],
             };
+          },
+          listBlockedUsers: async () => ({
+            items: [...blocked].map((id) => ({
+              id,
+              blockedAt: "2026-12-18T10:00:00.000Z",
+            })),
+          }),
+          blockUser: async (input: { params: { userId: string } }) => {
+            blocked.add(input.params.userId);
+            return { ok: true };
+          },
+          unblockUser: async (input: { params: { userId: string } }) => {
+            blocked.delete(input.params.userId);
+            return { ok: true };
           },
           openDirectChatRoom: async ({
             body,
@@ -184,6 +207,7 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
       alepha,
       router: alepha.inject(RecordingRouter),
       opened,
+      blocked,
     };
   };
 
@@ -323,6 +347,45 @@ describe("User and Bot profile cards in Chat (#Q5616)", () => {
     fireEvent.click(screen.getByTestId("project-user-trigger"));
     await screen.findByTestId("project-user-card");
     expect(screen.queryByTestId("user-card-direct-message")).toBeNull();
+  });
+
+  it("blocks another member from their card once confirmed, then unblocks them (#Q6166)", async ({
+    expect,
+  }) => {
+    const { alepha: a, blocked } = await boot({
+      me: ALICE.id,
+      capabilities: ["plan"],
+    });
+    a.inject(UserCardActionRegistry).register({
+      key: "block",
+      order: 90,
+      component: UserCardBlockAction,
+    });
+    render(
+      <AlephaContext.Provider value={a}>
+        <DialogProvider>
+          <ProjectUserCard user={BOB}>
+            <span>Bob Chen</span>
+          </ProjectUserCard>
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByTestId("project-user-trigger"));
+    fireEvent.click(await screen.findByTestId("user-card-block"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Block Bob Chen?");
+    expect(blocked.size).toBe(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+    await waitFor(() => expect([...blocked]).toEqual([BOB.id]));
+    await waitFor(() =>
+      expect(screen.queryByTestId("project-user-card")).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByTestId("project-user-trigger"));
+    const unblock = await screen.findByRole("button", { name: "Unblock" });
+    fireEvent.click(unblock);
+    await waitFor(() => expect(blocked.size).toBe(0));
   });
 
   it("opens Bot card on clicking bot avatar or name for built-in @lore and custom bots", async ({

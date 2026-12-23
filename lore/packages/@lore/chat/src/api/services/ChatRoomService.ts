@@ -5,6 +5,7 @@ import {
   ProjectCapabilityHooks,
   ProjectRoster,
   ProjectSecurityService,
+  UserBlockService,
 } from "@lore/core/api";
 import { BotSprites } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
@@ -102,6 +103,7 @@ export class ChatRoomService {
   protected readonly agents = $repository(bots);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
+  protected readonly blocks = $inject(UserBlockService);
   protected readonly roster = $inject(ProjectRoster);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly alepha = $inject(Alepha);
@@ -415,6 +417,12 @@ export class ChatRoomService {
         return reopened;
       }
       return existing;
+    }
+
+    // Only a new conversation is refused: one they already have stays open to
+    // both, and refuses what is written in it.
+    if (await this.blocks.hasBlocked(otherUserId, userId)) {
+      throw new ForbiddenError("You cannot send messages to this person");
     }
 
     const name = `dm-${randomUUID().replace(/-/g, "").slice(0, 12)}`;

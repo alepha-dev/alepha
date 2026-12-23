@@ -9,6 +9,7 @@ import type { SubscriptionChannel } from "../schemas/subscriptionChannelSchema.t
 import { ProjectEventCatalog } from "./ProjectEventCatalog.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { SubscriptionService } from "./SubscriptionService.ts";
+import { UserBlockService } from "./UserBlockService.ts";
 
 /**
  * One mention, as the comment and chat paths resolved it.
@@ -83,6 +84,7 @@ export class MentionEvents {
   protected readonly catalog = $inject(ProjectEventCatalog);
   protected readonly events = $inject(ProjectEvents);
   protected readonly subscriptions = $inject(SubscriptionService);
+  protected readonly blocks = $inject(UserBlockService);
   protected readonly rows = $repository(eventSubscriptions);
   protected readonly projects = $repository(projects);
 
@@ -160,9 +162,16 @@ export class MentionEvents {
 
   /**
    * Records one mention, and its delivery job when the member's own row
-   * asks for it.
+   * asks for it. Nothing at all when they blocked who wrote it (#Q6166), an
+   * agent's text counting as its key owner's.
    */
   public async emit(input: MentionEventInput): Promise<void> {
+    if (
+      input.authorId &&
+      (await this.blocks.hasBlocked(input.memberId, input.authorId))
+    ) {
+      return;
+    }
     await this.events.emit({
       projectId: input.projectId,
       name: MentionEvents.EVENT,

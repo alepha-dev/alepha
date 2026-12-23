@@ -60,6 +60,7 @@ import { ReportsOverviewController } from "./controllers/ReportsOverviewControll
 import { ResourceFilingController } from "./controllers/ResourceFilingController.ts";
 import { SearchController } from "./controllers/SearchController.ts";
 import { SubscriptionController } from "./controllers/SubscriptionController.ts";
+import { UserBlockController } from "./controllers/UserBlockController.ts";
 import { UserDockController } from "./controllers/UserDockController.ts";
 import { UserPreferenceController } from "./controllers/UserPreferenceController.ts";
 import { OrganizationHooks } from "./hooks/OrganizationHooks.ts";
@@ -252,6 +253,7 @@ import { RetiredHostTable } from "./services/RetiredHostTable.ts";
 import { RunKeyService } from "./services/RunKeyService.ts";
 import { RunningJobCounts } from "./services/RunningJobCounts.ts";
 import { SubscriptionService } from "./services/SubscriptionService.ts";
+import { UserBlockService } from "./services/UserBlockService.ts";
 import { UserDockService } from "./services/UserDockService.ts";
 import { UserPreferenceService } from "./services/UserPreferenceService.ts";
 
@@ -377,6 +379,9 @@ export const LoreCoreApi = $module({
     ReportService,
     ReportController,
     AdminReportController,
+    // Who blocked whom (#Q6166): direct messages and mentions ask it.
+    UserBlockService,
+    UserBlockController,
     // `@name` in a comment of any thread (#E185).
     MentionNotifier,
     // Registers the personal `mention` event and writes a joining member's
@@ -1276,6 +1281,8 @@ export { AccountController } from "./controllers/AccountController.ts";
 export { AdminAccountController } from "./controllers/AdminAccountController.ts";
 export { AdminReportController } from "./controllers/AdminReportController.ts";
 export { ReportController } from "./controllers/ReportController.ts";
+export { UserBlockController } from "./controllers/UserBlockController.ts";
+export { UserBlockService } from "./services/UserBlockService.ts";
 export { ContentFilter } from "./services/ContentFilter.ts";
 export { ReportService } from "./services/ReportService.ts";
 export {

@@ -7,6 +7,7 @@ export default {
   "chat.direct.new.joined": "Membre depuis le $1",
   "chat.direct.new.submit": "Écrire",
   "chat.direct.new.empty": "Aucun autre membre dans ce projet pour l'instant.",
+  "chat.direct.blockedNotice": "Vous avez bloqué $1.",
   "chat.direct.archivedNotice":
     "Ce membre a quitté le projet : la conversation reste lisible et ne reçoit plus de messages.",
   "chat.rooms.none.all": "Aucun salon pour l'instant.",

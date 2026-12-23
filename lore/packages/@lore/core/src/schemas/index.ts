@@ -287,6 +287,11 @@ export {
   type GitHubAppRotateBody,
 } from "../api/schemas/githubAppRotateBodySchema.ts";
 export { comments, type Comment } from "../api/entities/comments.ts";
+export { type UserBlock, userBlocks } from "../api/entities/userBlocks.ts";
+export {
+  type BlockedUser,
+  blockedUserSchema,
+} from "../api/schemas/blockedUserSchema.ts";
 export {
   type ContentReport,
   contentReports,

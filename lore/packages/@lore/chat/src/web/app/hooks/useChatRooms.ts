@@ -4,7 +4,10 @@ import {
   currentProjectAtom,
   DOCK_STATUS_KEY,
   DOCK_UNREAD_KEY,
+  displayName,
   MemberFeedHub,
+  useBlockedUsers,
+  useProjectUsers,
 } from "@lore/core/web";
 import {
   useAction,
@@ -96,6 +99,8 @@ export const useChatRooms = (currentRoomId?: string) => {
   const auth = useAuth();
   const me = auth.user?.id;
   const dialogs = useDialog();
+  const blocks = useBlockedUsers();
+  const users = useProjectUsers();
   const roomsApi = useClient<ChatRoomController>();
   const messagesApi = useClient<ChatMessageController>();
   const queries = useQueryClient();
@@ -307,11 +312,50 @@ export const useChatRooms = (currentRoomId?: string) => {
     [roomsApi, projectId, queries, roomsKey],
   );
 
+  const nameOfDirect = (direct: NonNullable<ChatRoomResource["direct"]>) =>
+    displayName(
+      users.find((it) => it.id === direct.userId),
+      direct.handle ?? tr("chat.message.removedMember"),
+    );
+
+  const unblockDirect = (direct: NonNullable<ChatRoomResource["direct"]>) =>
+    void blocks.unblock(direct.userId, nameOfDirect(direct));
+
+  const blockActionsFor = (
+    target: ChatRoomResource,
+    direct: NonNullable<ChatRoomResource["direct"]>,
+  ): RoomListRowAction[] => {
+    if (!blocks.items) return [];
+    const blocked = blocks.isBlocked(direct.userId);
+    // Archived once the other person left the project: they can write nothing
+    // here any more, and may share no project to be blocked from.
+    if (target.archivedAt && !blocked) return [];
+    return [
+      blocked
+        ? {
+            key: "unblock",
+            label: tr("block.undo"),
+            disabled: blocks.busy,
+            onSelect: () => unblockDirect(direct),
+          }
+        : {
+            key: "block",
+            label: tr("block.action"),
+            destructive: true,
+            disabled: blocks.busy,
+            onSelect: () =>
+              void blocks.block(direct.userId, nameOfDirect(direct)),
+          },
+    ];
+  };
+
   const actionsFor = (target: ChatRoomResource): RoomListRowAction[] => {
-    // Direct rooms refuse rename, archive, leave and invite (#Q5588), and
-    // `#general`, the project's room, rename, archive, leave and delete
-    // (#Q5757): nothing is left to offer on either.
-    if (target.direct || target.isDefault) return [];
+    // Direct rooms refuse rename, archive, leave and invite (#Q5588): what is
+    // left is to block the other person (#Q6166).
+    if (target.direct) return blockActionsFor(target, target.direct);
+    // `#general`, the project's room, refuses rename, archive, leave and
+    // delete (#Q5757): nothing is left to offer.
+    if (target.isDefault) return [];
     const actions: RoomListRowAction[] = [];
     const busy = roomVerb.loading || renameRoom.loading || deleteRoom.loading;
     const manages = canManage || (!!me && target.createdBy === me);
@@ -390,6 +434,8 @@ export const useChatRooms = (currentRoomId?: string) => {
     openRoom,
     openDirect,
     actionsFor,
+    blocks,
+    unblockDirect,
     reorderRooms,
   };
 };

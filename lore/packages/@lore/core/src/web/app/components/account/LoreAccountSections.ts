@@ -3,11 +3,12 @@ import { $settingsSection } from "@alepha/ui/settings";
 import { $inject } from "alepha";
 import type { NotificationInboxController } from "alepha/api/notifications";
 import { $client } from "alepha/server/links";
-import { Bell, FolderKanban, Inbox, Mail } from "lucide-react";
+import { Ban, Bell, FolderKanban, Inbox, Mail } from "lucide-react";
 import { createElement } from "react";
 
 import type { InvitationController } from "../../../../api/controllers/InvitationController.ts";
 import type { NotificationPreferenceController } from "../../../../api/controllers/NotificationPreferenceController.ts";
+import type { UserBlockController } from "../../../../api/controllers/UserBlockController.ts";
 
 /**
  * Lore's own sections of the account dialog (#E140).
@@ -33,6 +34,7 @@ export class LoreAccountSections {
   protected readonly invitationApi = $client<InvitationController>();
   protected readonly notificationApi =
     $client<NotificationPreferenceController>();
+  protected readonly blockApi = $client<UserBlockController>();
   protected readonly inboxApi = $client<NotificationInboxController>();
 
   /**
@@ -102,5 +104,21 @@ export class LoreAccountSections {
     order: 104,
     can: () => this.notificationApi.getMyNotificationPreferences.can(),
     lazy: () => import("./MyNotifications.tsx"),
+  });
+
+  /**
+   * The people this account blocked (#Q6166).
+   */
+  blocks = $settingsSection({
+    dialog: this.account.dialog,
+    name: "blocks",
+    label: "Blocked people",
+    labelKey: "account.nav.blocks",
+    icon: createElement(Ban),
+    group: "Lore",
+    groupKey: "account.nav.group.lore",
+    order: 105,
+    can: () => this.blockApi.listBlockedUsers.can(),
+    lazy: () => import("./AccountBlocks.tsx"),
   });
 }

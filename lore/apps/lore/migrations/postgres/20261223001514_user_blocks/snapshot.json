@@ -1,0 +1,272 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6481291d-926b-4fc5-8f49-f554ce93a35d",
+  "prevIds": ["1dd839e0-9816-4765-9006-4086a7330f10"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "user_blocks"],
+      "writes": [
+        "s|tbl|public.user_blocks",
+        "n|tbl|public.user_blocks",
+        "e|tbl|public.user_blocks",
+        "n|rel|public.user_blocks",
+        "n|type|public.user_blocks",
+        "n|rel|public.user_blocks_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "user_blocks",
+        "user_blocks_blocker_id_blocked_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.user_blocks_blocker_id_blocked_id_idx",
+        "n|idx|public.user_blocks_blocker_id_blocked_id_idx",
+        "e|idx|public.user_blocks_blocker_id_blocked_id_idx",
+        "n|rel|public.user_blocks_blocker_id_blocked_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.user_blocks",
+        "n|sch|public",
+        "n|col|public.user_blocks.blocker_id",
+        "n|col|public.user_blocks.blocked_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "user_blocks",
+        "user_blocks_blocked_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.user_blocks_blocked_id_idx",
+        "n|idx|public.user_blocks_blocked_id_idx",
+        "e|idx|public.user_blocks_blocked_id_idx",
+        "n|rel|public.user_blocks_blocked_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.user_blocks",
+        "n|sch|public",
+        "n|col|public.user_blocks.blocked_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "user_blocks"],
+      "writes": [
+        "s|fk|public.user_blocks.user_blocks_blocker_id_users_id_fkey",
+        "n|fk|public.user_blocks.user_blocks_blocker_id_users_id_fkey",
+        "e|fk|public.user_blocks.user_blocks_blocker_id_users_id_fkey",
+        "n|con|public.user_blocks.user_blocks_blocker_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.user_blocks",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.user_blocks.blocker_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "user_blocks"],
+      "writes": [
+        "s|fk|public.user_blocks.user_blocks_blocked_id_users_id_fkey",
+        "n|fk|public.user_blocks.user_blocks_blocked_id_users_id_fkey",
+        "e|fk|public.user_blocks.user_blocks_blocked_id_users_id_fkey",
+        "n|con|public.user_blocks.user_blocks_blocked_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.user_blocks",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.user_blocks.blocked_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "user_blocks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "blocker_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "blocked_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "user_blocks_blocker_id_blocked_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "blocker_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "blocked_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "user_blocks_blocked_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "blocked_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "user_blocks_blocker_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["blocker_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "user_blocks_blocked_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["blocked_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_blocks",
+        "name": "user_blocks_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

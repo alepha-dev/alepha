@@ -4,6 +4,8 @@ import { useI18n } from "alepha/react/i18n";
 
 import type { ChatRoomResource } from "../../../schemas/index.ts";
 import type { ChatRoomUnread } from "../helpers/roomOrder.ts";
+import type { RoomListRowAction } from "./RoomListRow.tsx";
+import RoomListRowMenu from "./RoomListRowMenu.tsx";
 
 export interface DirectMessageRowProps {
   room: ChatRoomResource;
@@ -11,6 +13,10 @@ export interface DirectMessageRowProps {
   unread?: ChatRoomUnread;
   selected: boolean;
   onOpen: (room: ChatRoomResource) => void;
+  /**
+   * Block or unblock the person (#Q6166). No menu when empty.
+   */
+  actions?: RoomListRowAction[];
 }
 
 /**
@@ -24,6 +30,7 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
   const { tr } = useI18n();
   const { room } = props;
   const unread = props.unread?.unread ?? 0;
+  const actions = props.actions ?? [];
   const label = displayName(
     props.user,
     room.direct?.handle ?? tr("chat.message.removedMember"),
@@ -41,6 +48,8 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
         onClick={() => props.onOpen(room)}
         className={cn(
           "h-8 w-full gap-2 px-2 text-left max-md:h-11 max-md:gap-3",
+          // Room for the "..." at the end, so the name never runs under it.
+          actions.length > 0 && "pe-8",
           !props.selected && "hover:bg-hover-weak",
         )}
       >
@@ -73,6 +82,11 @@ const DirectMessageRow = (props: DirectMessageRowProps) => {
           </span>
         )}
       </SidebarMenuButton>
+      <RoomListRowMenu
+        name={label}
+        actions={actions}
+        selected={props.selected}
+      />
     </SidebarMenuItem>
   );
 };

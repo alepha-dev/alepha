@@ -201,6 +201,78 @@ describe("Direct messages UI (#Q5589)", () => {
     expect(opened).toEqual([newerDm.id]);
   });
 
+  it("blocks from a direct message's menu, and shows the blocked person's conversation with Unblock in place of the composer (#Q6166)", async ({
+    expect,
+  }) => {
+    const a = await boot();
+    const dm = directRoom(bob);
+    const done: string[] = [];
+
+    render(
+      <AlephaContext.Provider value={a}>
+        <SidebarProvider>
+          <RoomList
+            rooms={[dm]}
+            unread={new Map()}
+            users={[alice, bob]}
+            selectedId={dm.id}
+            onOpen={() => {}}
+            actionsFor={(room) => [
+              {
+                key: "block",
+                label: "Block",
+                destructive: true,
+                onSelect: () => done.push(`block ${room.direct!.userId}`),
+              },
+            ]}
+          />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+    const menu = screen.getByTestId("chat-room-actions");
+    expect(menu.getAttribute("aria-label")).toContain("Bob Chen");
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Block" }));
+    cleanup();
+
+    render(
+      <AlephaContext.Provider value={a}>
+        <Conversation
+          room={dm}
+          projectId={1}
+          projectSlug="acme"
+          me={alice.id}
+          users={[alice, bob]}
+          members={[alice.id, bob.id]}
+          messages={[]}
+          hasMore={false}
+          loading={false}
+          canWrite
+          canManage={false}
+          candidates={[]}
+          onEdit={async () => true}
+          onDelete={async () => {}}
+          onReact={() => {}}
+          onDecide={() => {}}
+          agentLabels={{}}
+          onUpload={async () => undefined}
+          typing={[bob.id]}
+          onTyping={() => {}}
+          onLoadOlder={() => {}}
+          onSend={async () => true}
+          onUnblock={() => done.push("unblock")}
+        />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.queryByTestId("chat-composer")).toBeNull();
+    expect(screen.getByTestId("chat-typing-line").textContent).toBe("");
+    expect(screen.getByTestId("chat-blocked-notice").textContent).toContain(
+      "You blocked Bob Chen.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unblock" }));
+    expect(done).toEqual([`block ${bob.id}`, "unblock"]);
+  });
+
   it("renders the member picker dialog with member avatars and muted joined dates (#Q5615)", async ({
     expect,
   }) => {

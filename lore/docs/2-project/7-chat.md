@@ -51,6 +51,22 @@ one-to-one talk with any other member of the project:
   and counts as `@N` on the **Chat** segment of the sidebar mode switch while
   you are away.
 
+### Blocking a person
+
+**Block**, in the menu of a direct message or on the person's card, stops what
+they send you:
+
+- They can no longer send you a direct message.
+- Their mentions no longer notify you, in the inbox, by email or on your phone.
+
+The block is your account's: it holds in every project you share. They are not
+told, and a direct message they try to send is only refused. Rooms, quests and
+comments stay as they are, since you still work in the same project; taking
+somebody out of a project is its owner's decision.
+
+**Unblock** is in the same two places, and **Blocked people** in your account
+settings lists everybody you blocked.
+
 ## Members of a room
 
 The right inspector lists the room's members and the agents that answered in

@@ -133,6 +133,12 @@ export interface ConversationProps {
    */
   roomActions?: RoomListRowAction[];
   /**
+   * Set when the reader blocked the other person of this direct message
+   * (#Q6166): a line with Unblock stands in for the composer.
+   */
+  onUnblock?: () => void;
+  unblocking?: boolean;
+  /**
    * Opens the inspector drawer on narrow/phone viewports where `PaneRail` is
    * not mounted.
    */
@@ -643,7 +649,7 @@ const Conversation = (props: ConversationProps) => {
                 <Button
                   variant="minimal"
                   size="icon-sm"
-                  aria-label={tr("chat.rooms.actions", { args: [room.name] })}
+                  aria-label={tr("chat.rooms.actions", { args: [roomTitle] })}
                   data-testid="chat-room-menu"
                 />
               }
@@ -718,7 +724,11 @@ const Conversation = (props: ConversationProps) => {
       </div>
       {/* Above the bar, as on Discord: who is typing. */}
       <ChatTypingLine
-        names={props.typing.map((id) => displayName(userById.get(id)))}
+        names={
+          props.onUnblock
+            ? []
+            : props.typing.map((id) => displayName(userById.get(id)))
+        }
       />
       {/* No band: the composer's box floats over the messages, raised on
           `bg-muted`, as on Discord. The space under the box equals the space
@@ -730,6 +740,22 @@ const Conversation = (props: ConversationProps) => {
               ? tr("chat.direct.archivedNotice")
               : tr("chat.room.archivedNotice")}
           </p>
+        ) : props.onUnblock ? (
+          <div
+            className="text-muted-foreground bg-muted mx-3.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-lg border p-3 text-center text-sm"
+            data-testid="chat-blocked-notice"
+          >
+            {tr("chat.direct.blockedNotice", { args: [roomTitle] })}
+            <Button
+              type="button"
+              variant="outlined"
+              size="sm"
+              loading={props.unblocking}
+              onClick={props.onUnblock}
+            >
+              {tr("block.undo")}
+            </Button>
+          </div>
         ) : props.canWrite ? (
           <>
             {/* What waits for the reader docks above the box: the cards a bot
