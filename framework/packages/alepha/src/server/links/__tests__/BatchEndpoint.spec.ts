@@ -423,7 +423,7 @@ describe("POST /api/_batch Server-Timing", () => {
         method: "GET",
         schema: { response: z.text() },
         handler: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 60));
+          await new Promise((resolve) => setTimeout(resolve, 200));
           return "slow";
         },
       });
@@ -455,9 +455,13 @@ describe("POST /api/_batch Server-Timing", () => {
     expect(fast0).not.toBeNull();
     expect(fast2).not.toBeNull();
     expect(slow).not.toBeNull();
-    expect(Number(slow![1])).toBeGreaterThanOrEqual(50);
-    expect(Number(fast0![1])).toBeLessThan(30);
-    expect(Number(fast2![1])).toBeLessThan(30);
+    // Against the slow entry, never a number of milliseconds: a loaded machine
+    // stretches every entry. One charged with the slow one's time takes about
+    // as long as it does, so half of it tells the two apart.
+    const half = Number(slow![1]) / 2;
+    expect(half).toBeGreaterThanOrEqual(95);
+    expect(Number(fast0![1])).toBeLessThan(half);
+    expect(Number(fast2![1])).toBeLessThan(half);
   });
 
   it("attributes a slow synchronous entry to itself, not its fast siblings, on a sync SQLite driver", async ({
@@ -482,7 +486,7 @@ describe("POST /api/_batch Server-Timing", () => {
         schema: { response: z.text() },
         handler: async () => {
           await Promise.resolve();
-          const until = performance.now() + 60;
+          const until = performance.now() + 200;
           while (performance.now() < until) {
             // Simulates a synchronous SQLite query blocking the JS thread.
           }
@@ -539,9 +543,11 @@ describe("POST /api/_batch Server-Timing", () => {
         return Number(match![1]);
       };
 
-      expect(dur("fastBefore", 0)).toBeLessThan(30);
-      expect(dur("slowSync", 1)).toBeGreaterThanOrEqual(50);
-      expect(dur("fastAfter", 2)).toBeLessThan(30);
+      // Half of the slow entry, for the reason given in the test above.
+      const half = dur("slowSync", 1) / 2;
+      expect(half).toBeGreaterThanOrEqual(95);
+      expect(dur("fastBefore", 0)).toBeLessThan(half);
+      expect(dur("fastAfter", 2)).toBeLessThan(half);
     } finally {
       await alepha.stop();
     }
