@@ -7,6 +7,7 @@ import { Input } from "../core/Input.tsx";
 import { Textarea } from "../core/Textarea.tsx";
 import { cn } from "../core/utils.ts";
 import { FormField, formFieldAriaProps } from "./FormField.tsx";
+import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import type { IconComponent } from "./iconHint.tsx";
 
 export interface ControlPasswordProps {
@@ -50,6 +51,7 @@ export interface ControlPasswordProps {
  */
 export const ControlPassword = (props: ControlPasswordProps) => {
   const { tr } = useI18n();
+  const rowLayout = useFormFieldLayout() === "row";
   const [reveal, setReveal] = useState(false);
   const Icon = props.icon;
   const shared = {
@@ -71,6 +73,7 @@ export const ControlPassword = (props: ControlPasswordProps) => {
   };
   return (
     <FormField
+      wide={props.multiline}
       onBlur={props.onBlur}
       id={props.id}
       label={props.label}
@@ -78,7 +81,12 @@ export const ControlPassword = (props: ControlPasswordProps) => {
       error={props.error}
       required={props.required}
     >
-      <div className="relative">
+      <div
+        className={cn(
+          "relative",
+          rowLayout && (props.multiline ? "w-full" : "w-full sm:w-64"),
+        )}
+      >
         {Icon && (
           <Icon
             className={cn(

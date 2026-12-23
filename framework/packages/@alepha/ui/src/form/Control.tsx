@@ -822,6 +822,7 @@ export const Control = (props: ControlProps) => {
     return wrapWithSlots(
       merged,
       <FormField
+        wide
         onBlur={() => props.input.form?.blur(props.input.path)}
         id={meta.id}
         label={merged.label ?? meta.label}
@@ -936,7 +937,7 @@ export const Control = (props: ControlProps) => {
       error={meta.error}
       required={meta.required}
     >
-      <div className="relative">
+      <div className={cn("relative", rowLayout && "w-full sm:w-auto")}>
         {Icon && (
           <Icon className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" />
         )}

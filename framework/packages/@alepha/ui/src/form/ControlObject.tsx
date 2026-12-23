@@ -19,6 +19,7 @@ import { Button } from "../core/Button.tsx";
 import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
+import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { spanClass, widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
@@ -41,7 +42,9 @@ export interface ControlObjectProps {
    */
   columns?: 1 | 2 | 3 | 4;
   /**
-   * "fieldset" wraps in a bordered container with legend. "plain" renders fields only.
+   * "fieldset" draws the group with its title: a bordered container in the
+   * stacked layout, a heading row over the fields' rows in the row layout.
+   * "plain" renders the fields only.
    */
   variant?: "fieldset" | "plain";
   /**
@@ -82,6 +85,7 @@ export const ControlObject = (props: ControlObjectProps) => {
   const errorText = useFieldErrorText();
   const [value, setValue] = useFieldValue(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
+  const rowLayout = useFormFieldLayout() === "row";
   const { tr } = useI18n();
   const alepha = useAlepha();
 
@@ -165,32 +169,47 @@ export const ControlObject = (props: ControlObjectProps) => {
     | Record<string, BaseInputField>
     | undefined;
 
-  const grid = (
+  const fields = fieldNames.flatMap((name) => {
+    const field = nestedItems?.[name];
+    if (!field) return [];
+    const fieldProps: Partial<ControlProps> = {
+      ...props.controlProps?.[name],
+      ...resolveFieldI18n(
+        tr,
+        props.i18nPrefix,
+        name,
+        props.controlProps?.[name] ?? {},
+      ),
+      i18nPrefix: childI18nPrefix(props.i18nPrefix, name),
+    };
+    return [{ name, field, props: fieldProps }];
+  });
+
+  // In the row layout each field is a row of the card the form drew, at any
+  // depth: a grid would squeeze a label and its control into a third of one
+  // (#Q6243).
+  const rows = fields.map((it) => (
+    <Control
+      key={it.name}
+      input={it.field}
+      disabled={props.disabled}
+      {...it.props}
+    />
+  ));
+  const grid = rowLayout ? null : (
     <div className="grid grid-cols-12 gap-3">
-      {fieldNames.map((name) => {
-        const field = nestedItems?.[name];
-        if (!field) return null;
-        const fieldProps = {
-          ...props.controlProps?.[name],
-          ...resolveFieldI18n(
-            tr,
-            props.i18nPrefix,
-            name,
-            props.controlProps?.[name] ?? {},
-          ),
-          i18nPrefix: childI18nPrefix(props.i18nPrefix, name),
-        };
-        const width = widthFor(field, fieldProps.width as number | undefined);
-        return (
-          <div key={name} className={spanClass(width)}>
-            <Control input={field} disabled={props.disabled} {...fieldProps} />
-          </div>
-        );
-      })}
+      {fields.map((it, i) => (
+        <div
+          key={it.name}
+          className={spanClass(widthFor(it.field, it.props.width))}
+        >
+          {rows[i]}
+        </div>
+      ))}
     </div>
   );
 
-  if (props.variant === "plain") return grid;
+  if (props.variant === "plain") return rowLayout ? <>{rows}</> : grid;
 
   const add = () => {
     moveFocus.current = "group";
@@ -215,6 +234,103 @@ export const ControlObject = (props: ControlObjectProps) => {
     setValue(values);
   };
 
+  const heading = (
+    <>
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        {isPresent ? (
+          meta.label && (
+            <legend className="text-sm leading-tight font-medium">
+              {meta.label}
+              {meta.required && <FormFieldRequiredMark />}
+            </legend>
+          )
+        ) : removed ? (
+          <div className="flex items-center gap-2 text-sm" role="status">
+            <span className="text-muted-foreground">
+              {tr("controlObject.removed", {
+                args: [meta.label],
+                default: "$1 removed",
+              })}
+            </span>
+            <Button
+              type="button"
+              variant="outlined"
+              size="sm"
+              data-slot="control-object-undo"
+              disabled={props.disabled}
+              onClick={undo}
+            >
+              <Undo2 className="size-3.5" />
+              {tr("controlObject.undo", { default: "Undo" })}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="outlined"
+            size="sm"
+            disabled={props.disabled}
+            onClick={add}
+          >
+            <Plus className="size-3.5" />
+            {tr("controlObject.add", {
+              args: [meta.label],
+              default: "Add $1",
+            })}
+          </Button>
+        )}
+        {meta.description && (
+          <p
+            className={cn(
+              "text-muted-foreground text-xs leading-tight",
+              !isPresent && "mt-1.5",
+            )}
+          >
+            {meta.description}
+          </p>
+        )}
+        {meta.error && (
+          <p className="text-danger-text text-xs leading-tight">{meta.error}</p>
+        )}
+      </div>
+      {/* At the far end from Add, so a second click on it lands on the
+            title (#Q6240). */}
+      {showRemove && (
+        <Button
+          type="button"
+          variant="minimal"
+          size="sm"
+          className="text-muted-foreground"
+          aria-label={tr("controlObject.removeNamed", {
+            args: [meta.label],
+            default: "Remove $1",
+          })}
+          onClick={remove}
+        >
+          {tr("controlObject.remove", { default: "Remove" })}
+        </Button>
+      )}
+    </>
+  );
+
+  if (rowLayout) {
+    return (
+      <fieldset
+        ref={root}
+        tabIndex={-1}
+        aria-label={meta.label}
+        className="divide-y outline-none"
+      >
+        <div className="flex items-start gap-3 px-4 py-3">{heading}</div>
+        {isPresent && (
+          // The rule down the side says where the group ends, which the rows
+          // after it would otherwise not.
+          <div className="ms-4 divide-y border-s">{rows}</div>
+        )}
+      </fieldset>
+    );
+  }
+
   return (
     <fieldset
       ref={root}
@@ -225,82 +341,7 @@ export const ControlObject = (props: ControlObjectProps) => {
       }`}
     >
       <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col items-start">
-          {isPresent ? (
-            meta.label && (
-              <legend className="text-sm leading-tight font-medium">
-                {meta.label}
-                {meta.required && <FormFieldRequiredMark />}
-              </legend>
-            )
-          ) : removed ? (
-            <div className="flex items-center gap-2 text-sm" role="status">
-              <span className="text-muted-foreground">
-                {tr("controlObject.removed", {
-                  args: [meta.label],
-                  default: "$1 removed",
-                })}
-              </span>
-              <Button
-                type="button"
-                variant="outlined"
-                size="sm"
-                data-slot="control-object-undo"
-                disabled={props.disabled}
-                onClick={undo}
-              >
-                <Undo2 className="size-3.5" />
-                {tr("controlObject.undo", { default: "Undo" })}
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              variant="outlined"
-              size="sm"
-              disabled={props.disabled}
-              onClick={add}
-            >
-              <Plus className="size-3.5" />
-              {tr("controlObject.add", {
-                args: [meta.label],
-                default: "Add $1",
-              })}
-            </Button>
-          )}
-          {meta.description && (
-            <p
-              className={cn(
-                "text-muted-foreground text-xs leading-tight",
-                !isPresent && "mt-1.5",
-              )}
-            >
-              {meta.description}
-            </p>
-          )}
-          {meta.error && (
-            <p className="text-danger-text text-xs leading-tight">
-              {meta.error}
-            </p>
-          )}
-        </div>
-        {/* At the far end from Add, so a second click on it lands on the
-            title (#Q6240). */}
-        {showRemove && (
-          <Button
-            type="button"
-            variant="minimal"
-            size="sm"
-            className="text-muted-foreground"
-            aria-label={tr("controlObject.removeNamed", {
-              args: [meta.label],
-              default: "Remove $1",
-            })}
-            onClick={remove}
-          >
-            {tr("controlObject.remove", { default: "Remove" })}
-          </Button>
-        )}
+        {heading}
         {isPresent && (
           <Button
             type="button"

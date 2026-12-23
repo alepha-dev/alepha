@@ -58,6 +58,12 @@ export interface FormFieldProps {
    */
   layout?: FormFieldLayout;
   /**
+   * The control needs the whole width (a text area). In the row layout it
+   * then sits under its label instead of beside it; the stacked layout
+   * ignores it.
+   */
+  wide?: boolean;
+  /**
    * Called when focus leaves the field: the control and anything inside it
    * (a picker's trigger and its inline parts). `validate: "blur"` hangs on it.
    */
@@ -131,7 +137,9 @@ export const FormField = (props: FormFieldProps) => {
     return (
       <div
         className={cn(
-          "flex flex-col gap-3 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6",
+          "flex flex-col gap-3 px-4 py-3",
+          !props.wide &&
+            "sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6",
           invalidClasses,
           props.className,
         )}
@@ -166,7 +174,12 @@ export const FormField = (props: FormFieldProps) => {
             </p>
           )}
         </div>
-        <div className="flex min-w-0 justify-start sm:justify-end">
+        <div
+          className={cn(
+            "min-w-0",
+            !props.wide && "flex justify-start sm:justify-end",
+          )}
+        >
           {children}
         </div>
       </div>

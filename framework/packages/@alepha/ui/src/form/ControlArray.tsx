@@ -33,6 +33,10 @@ import {
 import { cn } from "../core/utils.ts";
 import { Control, type ControlProps } from "./Control.tsx";
 import { childI18nPrefix, resolveFieldI18n } from "./fieldI18n.ts";
+import {
+  FormFieldLayoutProvider,
+  useFormFieldLayout,
+} from "./FormFieldLayoutProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
 import { widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
@@ -373,6 +377,7 @@ export const ControlArray = (props: ControlArrayProps) => {
   const { tr } = useI18n();
   const { items, setItems, nextKey } = useArrayItems(props.input);
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? true);
+  const rowLayout = useFormFieldLayout() === "row";
   // A list mounted by its parent opening on an error starts on its own.
   const [chosenTab, setActiveTab] = useState(
     () => firstItemInError(props.input?.path, props.input?.form?.errors) ?? 0,
@@ -821,6 +826,22 @@ export const ControlArray = (props: ControlArrayProps) => {
       </Dialog>
     );
   })();
+
+  if (rowLayout) {
+    // One entry of the card's rows. Its items are small forms, not settings,
+    // so inside them a label is back above its control (#Q6243).
+    return (
+      <div className="flex flex-col gap-3 px-4 py-3">
+        {headerControls}
+        {expanded && items.length > 0 && (
+          <FormFieldLayoutProvider value="stack">
+            {list}
+          </FormFieldLayoutProvider>
+        )}
+        {confirmContent}
+      </div>
+    );
+  }
 
   if (props.variant === "plain") {
     return (

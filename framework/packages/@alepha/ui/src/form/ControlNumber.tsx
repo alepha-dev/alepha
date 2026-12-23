@@ -11,7 +11,9 @@ import {
 
 import { Input } from "../core/Input.tsx";
 import { Slider } from "../core/Slider.tsx";
+import { cn } from "../core/utils.ts";
 import { FormField } from "./FormField.tsx";
+import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { iconFor } from "./iconHint.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
@@ -58,6 +60,7 @@ export interface ControlNumberProps {
 export const ControlNumber = (props: ControlNumberProps) => {
   const form = useFormState(props.input, ["error"]);
   const errorText = useFieldErrorText();
+  const rowLayout = useFormFieldLayout() === "row";
   const [value, setValue] = useFieldValue(props.input);
 
   if (!props.input?.props) return null;
@@ -117,7 +120,7 @@ export const ControlNumber = (props: ControlNumberProps) => {
       error={meta.error}
       required={meta.required}
     >
-      <div className="relative">
+      <div className={cn("relative", rowLayout && "w-full sm:w-auto")}>
         {Icon && (
           <Icon className="text-muted-foreground absolute start-3 top-1/2 size-4 -translate-y-1/2" />
         )}
@@ -145,7 +148,7 @@ export const ControlNumber = (props: ControlNumberProps) => {
             const v = e.target.value;
             setValue(v === "" ? undefined : Number(v));
           }}
-          className={Icon ? "ps-9" : undefined}
+          className={cn(rowLayout && "sm:w-40", Icon && "ps-9")}
         />
       </div>
     </FormField>

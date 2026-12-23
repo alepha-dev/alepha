@@ -2,6 +2,7 @@ import * as React from "react";
 
 void React;
 
+import { parseField } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
@@ -87,7 +88,12 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
   // Row layout: each group becomes a divider-stacked card, every Control
   // takes a full row through its own FormField row layout (via context).
   if (props.layout === "row") {
-    const hasHeading = !!(group.title || group.description);
+    // A group that is one required object is that object: its title goes above
+    // the card, where every group's is, not on a first row inside it.
+    const object = soleObject(items);
+    const title = group.title ?? object?.label;
+    const description = group.description ?? object?.description;
+    const hasHeading = !!(title || description);
     return (
       <div className="shrink-0">
         {hasHeading && (
@@ -100,10 +106,7 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
             {Icon && (
               <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
             )}
-            <SettingsHeading
-              title={group.title}
-              description={group.description}
-            />
+            <SettingsHeading title={title} description={description} />
           </div>
         )}
         <div className="bg-card divide-y rounded-lg border shadow-sm">
@@ -112,6 +115,11 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
               key={it.name}
               input={it.input}
               {...it.props}
+              objectProps={
+                object
+                  ? { ...it.props.objectProps, variant: "plain" }
+                  : it.props.objectProps
+              }
               disabled={props.disabled || it.props.disabled}
             />
           ))}
@@ -166,4 +174,22 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
       </div>
     </div>
   );
+};
+
+/**
+ * The label and description of the group's only field, when that is a
+ * required object. An optional one keeps its own heading, which carries its
+ * Add and Remove.
+ */
+const soleObject = (
+  items: GroupItem[],
+): { label: string; description?: string } | undefined => {
+  const [item] = items;
+  if (items.length !== 1 || item.props.custom) return undefined;
+  const meta = parseField(item.input, {
+    label: item.props.label,
+    description: item.props.description,
+  });
+  if (!meta.isObject || !meta.required) return undefined;
+  return { label: meta.label, description: meta.description };
 };
