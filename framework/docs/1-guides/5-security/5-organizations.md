@@ -53,7 +53,7 @@ against the caller's rank (see [Ranks](/docs/guides-security-organizations#ranks
 | `member:read`         | listing members                                                                                                                  |
 | `member:manage`       | removing a member, listing and revoking invitations, assigning ranks, transferring ownership (the caller must also be the owner) |
 | `invitation:create`   | inviting someone                                                                                                                 |
-| `rank:manage`         | the permission catalogue, listing, saving and deleting ranks                                                                     |
+| `rank:manage`         | the permission catalogue, listing, saving, resetting and deleting ranks                                                          |
 
 Ownership is transferred, never assigned as an ordinary rank. The transfer
 updates the old and new owner together, so an organization is not left with
@@ -159,17 +159,39 @@ member holding the `owner` rank. The default denial message is
 A rank answers what somebody may do inside one organization. Roles remain
 application-wide; ranks vary by organization for the same user.
 
-The module creates two built-ins:
+The module brings two built-ins:
 
 - `owner`, which grants `*` and cannot be edited or assigned;
 - `member`, which starts from `organizationConfigAtom.memberPermissions` and
   can be customized.
 
-Anything else is a custom rank the owner creates. The module seeds none: an
-organization starts with these two, and `@alepha/ui`'s `OrganizationRanks`
-editor offers a blank rank plus whatever `presets` the application passes it
-(Lore's Admin, Contributor and Viewer), each saved as an ordinary custom rank
-under a fresh key.
+An application adds its own in `organizationConfigAtom`:
+
+```typescript
+import { organizationConfigAtom } from "alepha/api/organizations";
+
+alepha.store.set(organizationConfigAtom, {
+  ...alepha.store.get(organizationConfigAtom),
+  defaultRanks: [
+    { key: "admin", name: "Admin", permissions: ["invoice:approve"] },
+  ],
+  builtinRanks: ["viewer"],
+});
+```
+
+- `defaultRanks` are ranks every organization holds with no stored row. Like
+  `member`, a default rank reads its permissions from the configuration until
+  somebody edits it, so a permission added there later reaches it. Editing one
+  stores a row, which wins from then on; resetting it deletes the row, and the
+  name it was given with it.
+- `builtinRanks` are the keys of ranks nobody can delete. It creates no rank:
+  use it for one the application stores in each organization itself. `owner`,
+  `member` and every default rank are protected without being listed.
+
+Anything else is a custom rank the owner creates. The module stores none, and
+`@alepha/ui`'s `OrganizationRanks` editor offers a blank rank plus whatever
+`presets` the application passes it, each saved as an ordinary custom rank under
+a fresh key.
 
 A custom rank holds exact permission names: a wildcard like `report:*` is
 refused, since it is not a name the application declares (the built-in owner
@@ -201,8 +223,9 @@ rank only: an application that also narrows permissions by a feature switch
 applies that on top.
 
 `OrganizationRankController` provides the permission catalogue, rank list,
-save, delete, and assignment actions under
-`/organizations/:organizationId/ranks`. These actions use the same policy as
+save, reset, delete, and assignment actions under
+`/organizations/:organizationId/ranks`. Reset (`POST .../ranks/:key/reset`) puts
+`member` or a default rank back on its default. These actions use the same policy as
 the authorization gate, so a custom editor cannot bypass the module's
 invariants.
 
@@ -325,15 +348,18 @@ verification message.
 
 `organizationConfigAtom` configures:
 
-| Key                                    | Default                   |
-| -------------------------------------- | ------------------------- |
-| `memberPermissions`                    | `[]`                      |
-| `floor`                                | `[]`                      |
-| `ownerOnly`                            | `["organization:delete"]` |
-| `invitationExpirationDays`             | `7`                       |
-| `maxPendingInvitationsPerOrganization` | `50`                      |
-| `maxPendingInvitationsPerInviter`      | `100`                     |
-| `invitationPurgeDays`                  | `90`                      |
+| Key                                    | Default                    | Meaning                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memberPermissions`                    | `[]`                       | what `member` grants until somebody edits it                                                                                                                                                                                                                                                                          |
+| `floor`                                | `[]`                       | permissions every rank holds                                                                                                                                                                                                                                                                                          |
+| `ownerOnly`                            | `["organization:delete"]`  | permissions no rank but the owner's can be granted                                                                                                                                                                                                                                                                    |
+| `builtinRanks`                         | `["owner", "member"]`      | rank keys nobody can delete; those two always are                                                                                                                                                                                                                                                                     |
+| `defaultRanks`                         | unset                      | `{ key, name, permissions }[]`, ranks every organization holds with no stored row                                                                                                                                                                                                                                     |
+| `privileged`                           | unset, which means `"any"` | who passes an organization gate without membership: `"any"`, the system user, and an administrator whose role grants the permission the gate requires without restriction (`*`); `"identity"`, the system user alone. See [Privileged identities](/docs/guides-security-resource-authorization#privileged-identities) |
+| `invitationExpirationDays`             | `7`                        | how long an invitation can be accepted                                                                                                                                                                                                                                                                                |
+| `maxPendingInvitationsPerOrganization` | `50`                       | pending invitations one organization can have                                                                                                                                                                                                                                                                         |
+| `maxPendingInvitationsPerInviter`      | `100`                      | pending invitations one member can have sent                                                                                                                                                                                                                                                                          |
+| `invitationPurgeDays`                  | `90`                       | how long a resolved invitation is kept; `0` keeps it for good                                                                                                                                                                                                                                                         |
 
 `OrganizationInvitationJobs` expires overdue invitations
 (`system.organization-invitations.expire`) and purges old resolved rows
