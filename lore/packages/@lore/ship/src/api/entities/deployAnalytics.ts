@@ -1,7 +1,9 @@
-import { z } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { $analytics, $eventLog } from "alepha/api/analytics";
 import { db } from "alepha/orm";
 
+import { probeResultSchema } from "../schemas/probeResultSchema.ts";
+import { SigilNames } from "../services/SigilNames.ts";
 import { monitors } from "./monitors.ts";
 import { sigils } from "./sigils.ts";
 
@@ -38,6 +40,16 @@ import { sigils } from "./sigils.ts";
  * tables that once mirrored them were dropped (#E74).
  */
 export class DeployAnalytics {
+  protected readonly alepha = $inject(Alepha);
+
+  /**
+   * Injected when a name is asked for, not with the class: it brings
+   * repositories, and declaring a dataset forces no database on anyone.
+   */
+  protected get names(): SigilNames {
+    return this.alepha.inject(SigilNames);
+  }
+
   /**
    * Probe history. Current state and exact boundaries stay on ordinary rows.
    * Slots are the wire contract and can only be extended at the end.
@@ -64,6 +76,67 @@ export class DeployAnalytics {
       measures: ["count", "latencyMs", "up"],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    view: {
+      title: "Uptime",
+      unit: "up",
+      order: 4,
+      continuous: true,
+      metrics: {
+        uptime: {
+          label: "Uptime",
+          value: "up",
+          per: "count",
+          format: "percent",
+          rank: "lowest",
+        },
+        latency: {
+          label: "Response time",
+          value: "latencyMs",
+          per: "count",
+          format: "ms",
+          rank: "highest",
+        },
+        failed: {
+          label: "Failed checks",
+          value: {
+            measure: "count",
+            where: {
+              result: {
+                inArray: probeResultSchema.shape.result.options.filter(
+                  (result) => result !== "up",
+                ),
+              },
+            },
+          },
+        },
+      },
+      dimensions: {
+        monitorId: {
+          label: "Monitor",
+          resolve: (ids) => this.names.monitors(ids),
+          table: true,
+        },
+        result: {
+          label: "Result",
+          values: {
+            up: "Up",
+            timeout: "Timeout",
+            status: "Wrong status",
+            keyword: "Missing keyword",
+            connection: "No connection",
+            cert: "Certificate",
+            latency: "Too slow",
+          },
+        },
+      },
+      alert: {
+        metric: "uptime",
+        by: "monitorId",
+        below: 0.5,
+        label: "down",
+        ok: "Up",
+      },
+    },
   });
 
   public readonly views = $analytics({
@@ -280,6 +353,8 @@ export class DeployAnalytics {
       measures: ["count", "engaged", "entries"],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    // The same page views as `sigil_pageviews`, which counts visitors too.
+    view: false,
   });
 
   /**
@@ -311,6 +386,65 @@ export class DeployAnalytics {
       measures: ["samples"],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    // Each metric is the share of samples under its "good" threshold, read
+    // as the buckets below it: see `VITALS_BUCKETS` and `VITALS_THRESHOLDS`.
+    view: {
+      title: "Page speed",
+      unit: "fast loads",
+      order: 7,
+      metrics: {
+        lcp: {
+          label: "Fast load",
+          value: {
+            measure: "samples",
+            where: { metric: "lcp", bucket: { inArray: [0, 1, 2] } },
+          },
+          per: { measure: "samples", where: { metric: "lcp" } },
+          format: "percent",
+        },
+        inp: {
+          label: "Fast input",
+          value: {
+            measure: "samples",
+            where: { metric: "inp", bucket: { inArray: [0, 1] } },
+          },
+          per: { measure: "samples", where: { metric: "inp" } },
+          format: "percent",
+        },
+        cls: {
+          label: "Stable layout",
+          value: {
+            measure: "samples",
+            where: { metric: "cls", bucket: { inArray: [0, 1] } },
+          },
+          per: { measure: "samples", where: { metric: "cls" } },
+          format: "percent",
+        },
+        fcp: {
+          label: "Fast first paint",
+          value: {
+            measure: "samples",
+            where: { metric: "fcp", bucket: { inArray: [0, 1, 2] } },
+          },
+          per: { measure: "samples", where: { metric: "fcp" } },
+          format: "percent",
+        },
+        ttfb: {
+          label: "Fast server",
+          value: {
+            measure: "samples",
+            where: { metric: "ttfb", bucket: { inArray: [0, 1, 2, 3] } },
+          },
+          per: { measure: "samples", where: { metric: "ttfb" } },
+          format: "percent",
+        },
+      },
+      dimensions: {
+        path: { label: "Page" },
+        sigilId: { label: "App", resolve: (ids) => this.names.apps(ids) },
+      },
+      top: "path",
+    },
   });
 
   /**
@@ -358,6 +492,50 @@ export class DeployAnalytics {
      */
     buffer: { maxRows: 500, flushMs: 1000 },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    view: {
+      title: "Requests",
+      unit: "requests",
+      order: 6,
+      metrics: {
+        requests: { label: "Requests", value: "samples" },
+        fast: {
+          label: "Under 100 ms",
+          // The buckets up to 25, 50 and 100 ms: see `REQUEST_BUCKETS`.
+          value: {
+            measure: "samples",
+            where: { bucket: { inArray: [0, 1, 2] } },
+          },
+          per: "samples",
+          format: "percent",
+        },
+        clientErrors: {
+          label: "Client errors (4xx)",
+          value: { measure: "samples", where: { status: "4xx" } },
+          per: "samples",
+          format: "percent",
+          rank: "count",
+        },
+        serverErrors: {
+          label: "Server errors (5xx)",
+          value: { measure: "samples", where: { status: "5xx" } },
+        },
+      },
+      dimensions: {
+        route: { label: "Route" },
+        sigilId: { label: "App", resolve: (ids) => this.names.apps(ids) },
+        method: { label: "Method" },
+        status: {
+          label: "Status",
+          values: {
+            "2xx": "2xx success",
+            "3xx": "3xx redirect",
+            "4xx": "4xx client error",
+            "5xx": "5xx server error",
+          },
+        },
+      },
+      top: "route",
+    },
   });
 
   /**
@@ -429,6 +607,34 @@ export class DeployAnalytics {
       measures: ["count"],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    view: {
+      title: "Errors",
+      unit: "errors",
+      order: 5,
+      metrics: {
+        errors: { label: "Errors", value: "count" },
+        server: {
+          label: "On the server",
+          value: { measure: "count", where: { origin: "server" } },
+        },
+        browser: {
+          label: "In the browser",
+          value: { measure: "count", where: { origin: "client" } },
+        },
+      },
+      dimensions: {
+        fingerprint: {
+          label: "Error",
+          resolve: (ids) => this.names.errors(ids),
+        },
+        sigilId: { label: "App", resolve: (ids) => this.names.apps(ids) },
+        origin: {
+          label: "Where",
+          values: { server: "Server", client: "Browser" },
+        },
+      },
+      top: "fingerprint",
+    },
   });
 
   /**
@@ -466,5 +672,73 @@ export class DeployAnalytics {
       engaged: z.integer().min(0),
     }),
     keep: "90d",
+    view: {
+      title: "Visitors",
+      unit: "visitors",
+      order: 3,
+      metrics: {
+        // People only, like the app's own Analytics tab: a crawler opens
+        // more pages than anyone, and `bots` counts them apart.
+        visitors: {
+          label: "Visitors",
+          value: {
+            measure: "sessionId",
+            fold: "distinct",
+            where: { traffic: "human" },
+          },
+        },
+        views: {
+          label: "Page views",
+          value: { measure: "views", where: { traffic: "human" } },
+        },
+        engaged: {
+          label: "Engaged views",
+          value: { measure: "engaged", where: { traffic: "human" } },
+          per: { measure: "views", where: { traffic: "human" } },
+          format: "percent",
+        },
+        bots: {
+          label: "Views by bots",
+          value: { measure: "views", where: { traffic: "bot" } },
+        },
+      },
+      dimensions: {
+        sigilId: { label: "App", resolve: (ids) => this.names.apps(ids) },
+        path: { label: "Page" },
+        referrer: { label: "Source", values: { direct: "Direct" } },
+        campaign: { label: "Campaign", values: { none: "No campaign" } },
+        country: { label: "Country", format: "country" },
+        device: {
+          label: "Device",
+          values: { desktop: "Desktop", mobile: "Mobile", tablet: "Tablet" },
+        },
+        browser: {
+          label: "Browser",
+          values: {
+            chrome: "Chrome",
+            safari: "Safari",
+            firefox: "Firefox",
+            edge: "Edge",
+            other: "Other",
+          },
+        },
+        os: {
+          label: "System",
+          values: {
+            windows: "Windows",
+            macos: "macOS",
+            ios: "iOS",
+            android: "Android",
+            linux: "Linux",
+            other: "Other",
+          },
+        },
+        auth: {
+          label: "Account",
+          values: { user: "Signed in", anon: "Guest" },
+        },
+      },
+      top: "sigilId",
+    },
   });
 }

@@ -1,8 +1,14 @@
 import { ProjectAnalytics } from "@lore/core/api";
 import { DeployAnalytics } from "@lore/ship/api";
 import { Alepha } from "alepha";
-import { AdminAnalyticsService } from "alepha/api/analytics";
+import {
+  AdminAnalyticsService,
+  type AnalyticsView,
+} from "alepha/api/analytics";
 import { describe, expect, it } from "vitest";
+
+import coreEn from "../../../packages/@lore/core/src/web/locales/en.ts";
+import shipEn from "../../../packages/@lore/ship/src/web/locales/en.ts";
 
 /**
  * The admin analytics surface over lore's own datasets. Service-level on
@@ -137,5 +143,86 @@ describe("Lore admin analytics surface", () => {
     });
     expect(result.rows).toEqual([{ path: "/docs", count: 3 }]);
     expect(result.estimated).toBe(false);
+  });
+
+  it("describes every dataset, and names each word of it in the catalogues", async () => {
+    const alepha = Alepha.create();
+    const core = alepha.inject(ProjectAnalytics);
+    const ship = alepha.inject(DeployAnalytics);
+    const service = alepha.inject(AdminAnalyticsService);
+    await alepha.start();
+
+    // In the order of the page: a tab and a card each, the raw `sigil_views`
+    // left to `sigil_pageviews`.
+    const shown = service
+      .listDatasets()
+      .flatMap((it) => (it.view ? [it.view] : []))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    expect(shown.map((view) => view.title)).toEqual([
+      "Activity",
+      "Agent calls",
+      "Visitors",
+      "Uptime",
+      "Errors",
+      "Requests",
+      "Page speed",
+      "Machines",
+    ]);
+
+    // The page reads a view's words from the catalogue, where French is, and
+    // falls back on the view. English in both, so it has to be the same.
+    const words = (datasets: Array<{ name: string; view?: unknown }>) =>
+      Object.fromEntries(
+        datasets.flatMap(({ name, view }) => {
+          const declared = view as AnalyticsView | false | undefined;
+          if (!declared) return [];
+          const own: Array<[string, string | undefined]> = [
+            ["title", declared.title],
+            ["unit", declared.unit],
+            ...Object.entries(declared.metrics).map(
+              ([key, metric]): [string, string] => [
+                `metrics.${key}`,
+                metric.label,
+              ],
+            ),
+            ...Object.entries(declared.dimensions).flatMap(
+              ([key, dimension]): Array<[string, string]> => [
+                [`dimensions.${key}`, dimension.label],
+                ...Object.entries(dimension.values ?? {}).map(
+                  ([value, label]): [string, string] => [
+                    `values.${key}.${value}`,
+                    label,
+                  ],
+                ),
+              ],
+            ),
+            ["alert", declared.alert?.label],
+            ["alertOk", declared.alert?.ok],
+          ];
+          return own.flatMap(([key, label]) =>
+            label === undefined ? [] : [[`analytics.${name}.${key}`, label]],
+          );
+        }),
+      );
+    const catalogue = (entries: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(entries).filter(([key]) => key.startsWith("analytics.")),
+      );
+    expect(catalogue(coreEn)).toEqual(
+      words([
+        core.activity.dataset,
+        core.mcpCalls.dataset,
+        core.machineGauges.dataset,
+      ]),
+    );
+    expect(catalogue(shipEn)).toEqual(
+      words([
+        ship.pageviews.eventLog,
+        ship.probes.dataset,
+        ship.errors.dataset,
+        ship.requests.dataset,
+        ship.vitals.dataset,
+      ]),
+    );
   });
 });

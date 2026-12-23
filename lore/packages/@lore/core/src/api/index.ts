@@ -111,6 +111,7 @@ import { AccountService } from "./services/AccountService.ts";
 import { AccountUsageRegistry } from "./services/AccountUsageRegistry.ts";
 import { ActivityChannel } from "./services/ActivityChannel.ts";
 import { ActivityFeedMetric } from "./services/ActivityFeedMetric.ts";
+import { ActivityNames } from "./services/ActivityNames.ts";
 import { AgentAccountBackfill } from "./services/AgentAccountBackfill.ts";
 import { AgentAccountProviders } from "./services/AgentAccountProviders.ts";
 import { AgentAccountService } from "./services/AgentAccountService.ts";
@@ -640,6 +641,8 @@ export const LoreCoreApi = $module({
     // them in, and the anonymous reads the public pages render.
     LegalPages,
     LegalController,
+    // Names the values of the datasets on the admin analytics page (#Q6251).
+    ActivityNames,
     ProjectAnalyticsController,
     ProjectReportController,
     // Quality (#Q3070), a part of Reports since Build went (#Q4217): the

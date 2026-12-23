@@ -154,6 +154,9 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // The words of the analytics datasets, read by dataset and by key
+        // on the admin analytics page (#Q6251).
+        "analytics.",
         // Why a message or a comment is reported (#Q6165), by value.
         "report.reason.",
         // Code's branch groups and jobs, a commit's Verify, a quest's

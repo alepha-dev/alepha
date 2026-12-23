@@ -1,7 +1,8 @@
-import { z } from "alepha";
+import { $inject, Alepha, z } from "alepha";
 import { $analytics } from "alepha/api/analytics";
 import { db } from "alepha/orm";
 
+import { ActivityNames } from "../services/ActivityNames.ts";
 import { machines } from "./machines.ts";
 
 /**
@@ -12,6 +13,16 @@ import { machines } from "./machines.ts";
  * too (#Q5310): a monitored machine reports with Ship off.
  */
 export class ProjectAnalytics {
+  protected readonly alepha = $inject(Alepha);
+
+  /**
+   * Injected when a name is asked for, not with the class: it brings
+   * repositories, and declaring a dataset forces no database on anyone.
+   */
+  protected get names(): ActivityNames {
+    return this.alepha.inject(ActivityNames);
+  }
+
   /**
    * How much happens in a project, by kind, over time (#E65).
    *
@@ -144,6 +155,98 @@ export class ProjectAnalytics {
      * here asks for. 400d cold matches the other four datasets.
      */
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    view: {
+      title: "Activity",
+      unit: "events",
+      order: 1,
+      metrics: {
+        events: { label: "Events", value: "count" },
+        completed: {
+          label: "Quests completed",
+          value: {
+            measure: "count",
+            where: { type: "quest", action: "complete" },
+          },
+        },
+        created: {
+          label: "Quests created",
+          value: {
+            measure: "count",
+            where: { type: "quest", action: "create" },
+          },
+        },
+        folios: {
+          label: "Folio changes",
+          value: { measure: "count", where: { type: "folio" } },
+        },
+        deploys: {
+          label: "Deploys",
+          value: { measure: "count", where: { type: "app", action: "deploy" } },
+        },
+      },
+      dimensions: {
+        project: {
+          label: "Project",
+          resolve: (ids) => this.names.projects(ids),
+        },
+        actor: {
+          label: "Person",
+          values: { system: "Lore" },
+          resolve: (ids) => this.names.people(ids),
+        },
+        type: {
+          label: "Kind",
+          values: {
+            quest: "Quest",
+            epic: "Epic",
+            folio: "Folio",
+            requirement: "Requirement",
+            usecase: "Use case",
+            persona: "Persona",
+            feedback: "Feedback",
+            app: "App",
+            release: "Release",
+            code: "Code",
+            ci: "CI",
+            project: "Project",
+            machine: "Machine",
+            account: "Account",
+            github: "GitHub",
+          },
+        },
+        action: {
+          label: "Action",
+          values: {
+            create: "Create",
+            update: "Update",
+            delete: "Delete",
+            accept: "Accept",
+            complete: "Complete",
+            comment: "Comment",
+            attach: "Attach",
+            verify: "Verify",
+            deploy: "Deploy",
+            status: "Change status",
+            push: "Push",
+            pull_request: "Link a pull request",
+            attachment: "Attach a file",
+            commit: "Link a commit",
+          },
+        },
+        channel: {
+          label: "Channel",
+          values: {
+            web: "Web",
+            mcp: "MCP",
+            cli: "CLI",
+            api: "API",
+            system: "Lore",
+            unknown: "Unknown",
+          },
+        },
+      },
+      top: "project",
+    },
   });
 
   /**
@@ -228,6 +331,43 @@ export class ProjectAnalytics {
       measures: ["count"],
     },
     retention: { hot: "30d", rollup: "day", cold: "400d" },
+    view: {
+      title: "Agent calls",
+      unit: "calls",
+      order: 2,
+      metrics: {
+        calls: { label: "Calls", value: "count" },
+        refused: {
+          label: "Refused",
+          value: { measure: "count", where: { outcome: "refused" } },
+          per: "count",
+          format: "percent",
+          rank: "count",
+        },
+        failed: {
+          label: "Failed",
+          value: { measure: "count", where: { outcome: "error" } },
+        },
+      },
+      dimensions: {
+        tool: { label: "Tool" },
+        project: {
+          label: "Project",
+          values: { none: "No project" },
+          resolve: (ids) => this.names.projects(ids),
+        },
+        actor: {
+          label: "Person",
+          values: { anon: "Anonymous" },
+          resolve: (ids) => this.names.people(ids),
+        },
+        outcome: {
+          label: "Result",
+          values: { ok: "Answered", refused: "Refused", error: "Failed" },
+        },
+      },
+      top: "tool",
+    },
   });
   /**
    * A machine's gauges over time (#Q5310, #Q5311): the series its Metrics tab
@@ -330,5 +470,51 @@ export class ProjectAnalytics {
       { resolution: "1h", keep: "30d" },
       { resolution: "1d", keep: "400d" },
     ],
+    view: {
+      title: "Machines",
+      unit: "CPU",
+      order: 8,
+      continuous: true,
+      metrics: {
+        cpu: {
+          label: "CPU",
+          value: "cpu",
+          per: "cpuSamples",
+          format: "percent",
+          scale: 0.01,
+          rank: "highest",
+        },
+        memory: {
+          label: "Memory",
+          value: "memory",
+          per: "memorySamples",
+          format: "percent",
+          scale: 0.01,
+          rank: "highest",
+        },
+        disk: {
+          label: "Disk",
+          value: "disk",
+          per: "diskSamples",
+          format: "percent",
+          scale: 0.01,
+          rank: "highest",
+        },
+      },
+      dimensions: {
+        machineId: {
+          label: "Machine",
+          resolve: (ids) => this.names.machines(ids),
+          table: true,
+        },
+      },
+      alert: {
+        metric: "disk",
+        by: "machineId",
+        above: 0.9,
+        over: "day",
+        label: "over 90% disk",
+      },
+    },
   });
 }

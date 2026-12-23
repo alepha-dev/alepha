@@ -100,6 +100,7 @@ import { ShipPromptChecks } from "./services/ShipPromptChecks.ts";
 import { SigilIngestRefusals } from "./services/SigilIngestRefusals.ts";
 import { SigilIngestService } from "./services/SigilIngestService.ts";
 import { SigilInsightsService } from "./services/SigilInsightsService.ts";
+import { SigilNames } from "./services/SigilNames.ts";
 import { SigilTokenService } from "./services/SigilTokenService.ts";
 import { SigilVisitService } from "./services/SigilVisitService.ts";
 import { StackBundleReader } from "./services/StackBundleReader.ts";
@@ -259,6 +260,8 @@ export const LoreShipApi = $module({
     SigilTokenService,
     SigilIngestService,
     SigilVisitService,
+    // Names the values of the datasets on the admin analytics page (#Q6251).
+    SigilNames,
     SigilInsightsService,
     // A host's machine secret (`HostTokenService`) is core's since #E166.
     // The credential sealer is listed by core since #E166: a core service
