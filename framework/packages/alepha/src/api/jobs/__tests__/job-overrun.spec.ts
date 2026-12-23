@@ -22,6 +22,15 @@ class FakeClockRules extends RuntimeRulesProvider {
   }
 }
 
+/**
+ * Registers the crons and never ticks them (#Q6221). A started app really runs
+ * its scheduler, so a minute turning during a test would run the handler once
+ * more, beside the test's own `trigger()`.
+ */
+class SilentCronProvider extends CronProvider {
+  protected override run(): void {}
+}
+
 describe("job.overrun", () => {
   it("fires when an inline cron $job exceeds its cron interval on a VPS", async ({
     expect,
@@ -48,6 +57,7 @@ describe("job.overrun", () => {
       },
     });
     alepha.with({ provide: RuntimeRulesProvider, use: FakeClockRules });
+    alepha.with({ provide: CronProvider, use: SilentCronProvider });
     alepha.with(AlephaOrm);
     alepha.with(AlephaApiJobs);
     alepha.with(Jobs);
@@ -101,6 +111,7 @@ describe("job.overrun", () => {
       },
     });
     alepha.with({ provide: RuntimeRulesProvider, use: FakeClockRules });
+    alepha.with({ provide: CronProvider, use: SilentCronProvider });
     alepha.with(AlephaOrm);
     alepha.with(AlephaApiJobs);
     alepha.with(Jobs);
@@ -164,6 +175,7 @@ describe("job.overrun", () => {
         DATABASE_URL: ":memory:",
       },
     });
+    alepha.with({ provide: CronProvider, use: SilentCronProvider });
     alepha.with(AlephaOrm);
     alepha.with(AlephaApiJobs);
     alepha.with(Jobs);
@@ -223,6 +235,7 @@ describe("job.overrun", () => {
 
       const alepha = Alepha.create({ env });
       alepha.with({ provide: RuntimeRulesProvider, use: FakeClockRules });
+      alepha.with({ provide: CronProvider, use: SilentCronProvider });
       alepha.with(AlephaOrm);
       alepha.with(AlephaApiJobs);
       alepha.with(Jobs);
