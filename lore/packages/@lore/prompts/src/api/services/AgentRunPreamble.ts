@@ -73,7 +73,7 @@ export class AgentRunPreamble {
    */
   public static landing(verifyCommand?: string): string[] {
     const verify = verifyCommand
-      ? `\`${verifyCommand}\` (the project's \`verify\` command, from \`lore.json\` on the default branch)`
+      ? `\`${verifyCommand}\` (the project's \`verify\` command, the one Lore's own Verify check runs)`
       : "`alepha verify` (when available, or the project's equivalent checks)";
     return [
       `- **Quest Flow (no pull requests)**: verify locally with ${verify}, push your branch, and leave merging to Lore's landing run. Never push directly to the base branch, never open a pull request, and never rebase for another quest's branch: Lore stacks all \`landing\` branches onto the latest base and fast-forwards once green.`,
@@ -105,7 +105,7 @@ export class AgentRunPreamble {
      */
     mayAsk = false,
     /**
-     * The `verify` command of the default branch's `lore.json` (#Q5851).
+     * The project's `verify` command (#Q5851, #Q6183).
      */
     verifyCommand?: string,
     /**

@@ -68,10 +68,13 @@ export class LoreCodeForgeProvider implements CodeForgeProvider {
   }
 
   /**
-   * The default branch's `lore.json` (#Q5851).
+   * How the project's code is installed and verified (#Q5851, #Q6183).
    */
-  public async projectConfig(projectId: number): Promise<LoreProjectConfig> {
-    return await this.loreJson.forProject(projectId);
+  public async projectConfig(
+    projectId: number,
+    at?: string | string[],
+  ): Promise<LoreProjectConfig> {
+    return await this.loreJson.forProject(projectId, at);
   }
 
   public async listRepositories(): Promise<CodeForgeRepository[]> {

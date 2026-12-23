@@ -311,4 +311,137 @@ describe("lore.json verify: the built-in check and the protected default branch 
     expect(dispatched.pipelineName).toBe(CiOrchestratorService.VERIFY_NAME);
     expect(dispatched.ref).toBe("feat/gate");
   });
+
+  it("detects setup from the lockfile and verify from package.json without lore.json (#Q6183)", async ({
+    expect,
+  }) => {
+    const owner = await createUserWithKey();
+    const project = (
+      await alepha
+        .inject(ProjectController)
+        .createProject.fetch(
+          { body: { title: "Detected Forge" } },
+          { user: owner.user },
+        )
+    ).data;
+    await alepha.inject(ProjectCapabilityController).setCapability.fetch(
+      {
+        params: { projectId: project.id, key: "build" },
+        body: { enabled: true },
+      },
+      { user: owner.user },
+    );
+    const repo = await alepha
+      .inject(GitRepositoryService)
+      .requireByProject(project.id);
+    const loreJson = alepha.inject(LoreJsonService);
+    const runs = alepha.inject(RunProbe).runs;
+    const local = join(workDir, "detected");
+    await runGit(workDir, ["init", "-b", "main", local]);
+    await runGit(local, [
+      "remote",
+      "add",
+      "origin",
+      authedUrl(`${baseUrl}/${project.slug}.git`, owner.apiKey),
+    ]);
+    const write = async (files: Record<string, unknown>) => {
+      for (const [name, content] of Object.entries(files)) {
+        await writeFile(
+          join(local, name),
+          typeof content === "string" ? content : JSON.stringify(content),
+        );
+      }
+    };
+    const commit = async (message: string) => {
+      await runGit(local, ["add", "-A"]);
+      await runGit(local, ["commit", "-m", message]);
+      return (await runGit(local, ["rev-parse", "HEAD"])).stdout.trim();
+    };
+
+    await write({
+      "package.json": { name: "app", scripts: { verify: "alepha verify" } },
+      "bun.lock": "{}",
+    });
+    await commit("init");
+    await runGit(local, ["push", "origin", "main"]);
+    expect(await loreJson.forProject(project.id)).toEqual({
+      setup: "bun install --frozen-lockfile",
+      verify: "bun run verify",
+      detected: { setup: "bun.lock", verify: "package.json" },
+    });
+
+    // main is protected as with a lore.json.
+    await write({ "app.ts": "export const a = 1;\n" });
+    const next = await commit("feat: app");
+    await expect(runGit(local, ["push", "origin", "main"])).rejects.toThrow(
+      /protected/,
+    );
+    await runGit(local, ["push", "origin", "main:lore/land"]);
+    const run = await waitFor(async () =>
+      (await runs.findMany({ where: { repositoryId: { eq: repo.id } } })).find(
+        (row) => row.sha === next,
+      ),
+    );
+    expect(CiOrchestratorService.isBuiltinVerify(run)).toBe(true);
+    expect(run.pipelineName).toBe("Verify (package.json)");
+    expect(run.snapshot.verify?.steps).toEqual([
+      { name: "setup (bun.lock)", run: "bun install --frozen-lockfile" },
+      { name: "verify (package.json)", run: "bun run verify" },
+    ]);
+
+    // A branch installs with its own lockfile, and cannot drop the check.
+    await runGit(local, ["checkout", "-b", "feat/yarn"]);
+    await runGit(local, ["rm", "-q", "bun.lock"]);
+    await write({ "package.json": { name: "app" }, "yarn.lock": "" });
+    const yarn = await commit("move to yarn");
+    await runGit(local, ["push", "origin", "feat/yarn"]);
+    const expected = {
+      setup: "yarn install --immutable",
+      verify: "yarn run verify",
+      detected: { setup: "yarn.lock", verify: "package.json" },
+    };
+    expect(await loreJson.forProject(project.id, yarn)).toEqual(expected);
+    // The first that exists: a job's branch, before its base.
+    expect(
+      await loreJson.forProject(project.id, ["q/404", "feat/yarn", "main"]),
+    ).toEqual(expected);
+    expect((await loreJson.forProject(project.id, "q/404")).setup).toBe(
+      "bun install --frozen-lockfile",
+    );
+
+    // Yarn 1, and `packageManager` between two lockfiles.
+    await write({ "yarn.lock": "# comment\n# yarn lockfile v1\n" });
+    const yarn1 = await commit("yarn 1");
+    await write({
+      "package.json": { name: "app", packageManager: "pnpm@10.0.0" },
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+    });
+    const pnpm = await commit("two lockfiles");
+    await runGit(local, ["push", "origin", "feat/yarn"]);
+    expect((await loreJson.forProject(project.id, yarn1)).setup).toBe(
+      "yarn install --frozen-lockfile",
+    );
+    expect(await loreJson.forProject(project.id, pnpm)).toMatchObject({
+      setup: "pnpm install --frozen-lockfile",
+      verify: "pnpm run verify",
+    });
+
+    // lore.json on main wins key by key, and `false` turns a key off.
+    await runGit(local, ["checkout", "main"]);
+    await write({ "lore.json": { setup: "make deps", verify: false } });
+    await commit("own setup, no check");
+    await runGit(local, ["push", "-o", "lore.skip-verify", "origin", "main"]);
+    expect(await loreJson.forProject(project.id)).toEqual({
+      setup: "make deps",
+    });
+    await write({ "lore.json": { verify: "make check" } });
+    await commit("own check");
+    // Nothing protects main any more.
+    await runGit(local, ["push", "origin", "main"]);
+    expect(await loreJson.forProject(project.id)).toEqual({
+      setup: "bun install --frozen-lockfile",
+      verify: "make check",
+      detected: { setup: "bun.lock" },
+    });
+  }, 30_000);
 });

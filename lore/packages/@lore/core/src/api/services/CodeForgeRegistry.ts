@@ -145,11 +145,16 @@ export interface CodeForgeProvider {
    */
   holdsCommit?: (projectId: number, sha: string) => Promise<boolean>;
   /**
-   * What the project's `lore.json` on its default branch says about running
-   * its code (#Q5851): `setup`, `verify`, `cache`. Only the forge that hosts
-   * the repository reads it (Lore Git); an external forge answers nothing.
+   * How the project's code is run (#Q5851): `setup`, `verify`, `cache`, from
+   * the default branch's `lore.json`, else detected (#Q6183), `setup` from
+   * the lockfile at `at` (a branch, tag or commit; of several, the first
+   * that exists). Only the forge that hosts
+   * the repository answers (Lore Git); an external forge says nothing.
    */
-  projectConfig?: (projectId: number) => Promise<CodeForgeProjectConfig>;
+  projectConfig?: (
+    projectId: number,
+    at?: string | string[],
+  ) => Promise<CodeForgeProjectConfig>;
 }
 
 export interface CodeForgeProjectConfig {

@@ -1,7 +1,6 @@
 /**
  * How a prompt names the project's verification (#Q5851, epic #E248): the
- * `verify` command of the default branch's `lore.json` when the project has
- * one, else the wording every prompt used before it, which leaves the
+ * project's `verify` command when it has one, else the wording every prompt used before it, which leaves the
  * command to the repository's agent instructions.
  */
 export interface VerifyContext {
@@ -13,7 +12,7 @@ export interface VerifyContext {
  */
 export const verifyWords = (context?: VerifyContext): string =>
   context?.verifyCommand
-    ? `\`${context.verifyCommand}\` (the project's \`verify\` command, from \`lore.json\` on the default branch)`
+    ? `\`${context.verifyCommand}\` (the project's \`verify\` command, the one Lore's own Verify check runs)`
     : "`alepha verify` when available (or the project's equivalent checks named in AGENTS.md / CLAUDE.md)";
 
 /**

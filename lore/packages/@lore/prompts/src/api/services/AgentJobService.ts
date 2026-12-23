@@ -450,8 +450,8 @@ export class AgentJobService {
   }
 
   /**
-   * The `verify` command of the default branch's `lore.json` (#Q5851), for
-   * a write job's preamble.
+   * The project's `verify` command (#Q5851, #Q6183), for a write job's
+   * preamble.
    */
   protected async verifyCommandOf(
     projectId: number,

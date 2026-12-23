@@ -656,7 +656,7 @@ export class Workspaces {
     if (out.stderr) log.write("stderr", out.stderr);
     if (out.code !== 0) {
       throw new AlephaError(
-        `lore.json setup exited with status ${out.code ?? "killed"}: ${ProcessRunner.cut((out.stderr || out.stdout).trim().split("\n").slice(-5).join("\n"), 500)}`,
+        `setup exited with status ${out.code ?? "killed"}: ${ProcessRunner.cut((out.stderr || out.stdout).trim().split("\n").slice(-5).join("\n"), 500)}`,
       );
     }
     log.step("setup done");

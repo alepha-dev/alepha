@@ -82,13 +82,15 @@ export interface CiRunFilters {
  */
 export class CiOrchestratorService {
   /**
-   * The built-in Verify check (#Q5851, epic #E248): `lore.json`'s `verify`,
-   * run as a one-job run with no pipeline row. Its slug is what `ci_run`
-   * names, its status context is `verify`, and its name marks it.
+   * The built-in Verify check (#Q5851, epic #E248): the project's `verify`
+   * command, run as a one-job run with no pipeline row. Its slug is what
+   * `ci_run` names, its status context is `verify`, and its name marks it,
+   * saying which file the command comes from (#Q6183).
    */
   public static readonly VERIFY_SLUG = "verify";
   public static readonly VERIFY_CONTEXT = "verify";
   public static readonly VERIFY_NAME = "Verify (lore.json)";
+  public static readonly VERIFY_DETECTED_NAME = "Verify (package.json)";
   public static readonly VERIFY_TIMEOUT_MINUTES = 30;
   /**
    * The branch Lore's landing job stacks and verifies (`QuestLandingService`
@@ -105,28 +107,36 @@ export class CiOrchestratorService {
     return (
       !run.pipelineId &&
       run.pipelineSlug === CiOrchestratorService.VERIFY_SLUG &&
-      run.pipelineName === CiOrchestratorService.VERIFY_NAME
+      (run.pipelineName === CiOrchestratorService.VERIFY_NAME ||
+        run.pipelineName === CiOrchestratorService.VERIFY_DETECTED_NAME)
     );
   }
 
   /**
-   * The built-in check's definition, from `lore.json`: `setup` then
-   * `verify`, `cache` as a pipeline job's.
+   * The built-in check's definition: `setup` then `verify`, `cache` as a
+   * pipeline job's. A step whose command was detected names its file.
    */
   public static builtinVerify(
     config: LoreProjectConfig,
   ): BuiltinPipeline | undefined {
     if (!config.verify) return undefined;
+    const { detected } = config;
+    const step = (name: "setup" | "verify", run: string) => ({
+      name: detected?.[name] ? `${name} (${detected[name]})` : name,
+      run,
+    });
     return {
       slug: CiOrchestratorService.VERIFY_SLUG,
-      name: CiOrchestratorService.VERIFY_NAME,
+      name: detected?.verify
+        ? CiOrchestratorService.VERIFY_DETECTED_NAME
+        : CiOrchestratorService.VERIFY_NAME,
       triggers: { pull_request: {} },
       jobs: {
         verify: {
           name: "verify",
           steps: [
-            ...(config.setup ? [{ name: "setup", run: config.setup }] : []),
-            { name: "verify", run: config.verify },
+            ...(config.setup ? [step("setup", config.setup)] : []),
+            step("verify", config.verify),
           ],
           ...(config.cache?.length ? { cache: config.cache } : {}),
           timeoutMinutes: CiOrchestratorService.VERIFY_TIMEOUT_MINUTES,
@@ -442,7 +452,7 @@ export class CiOrchestratorService {
 
   /**
    * The built-in Verify check on every push to `lore/land` (#Q5851), when
-   * the default branch's `lore.json` has `verify`. A sha already verified,
+   * the project has a `verify` command. A sha already verified,
    * or being verified, is not run twice.
    */
   protected async onLandingPush(
@@ -457,7 +467,7 @@ export class CiOrchestratorService {
     );
     if (!landing) return [];
     const pipeline = CiOrchestratorService.builtinVerify(
-      await this.loreJson.forRepository(repo),
+      await this.loreJson.forRepository(repo, landing.newId),
     );
     if (!pipeline) return [];
     const existing = await this.builtinRunOf(repo, landing.newId);
@@ -496,19 +506,20 @@ export class CiOrchestratorService {
 
   /**
    * A pipeline by slug; `verify` is the built-in Verify check whenever the
-   * project's `lore.json` has `verify`.
+   * project has a `verify` command. `at` is what it is to run on.
    */
   protected async pipelineOrBuiltin(
     projectId: number,
     repo: CodeRepository,
     slug: string,
+    at: string,
   ): Promise<CodeCiPipelineRow | BuiltinPipeline | undefined> {
-    // With `lore.json`'s `verify`, `verify` is the built-in check, even
+    // With a `verify` command, `verify` is the built-in check, even
     // where a pipeline of that slug exists (the former `alepha-verify`
     // preset made one): its status is the one the default branch reads.
     if (slug === CiOrchestratorService.VERIFY_SLUG) {
       const builtin = CiOrchestratorService.builtinVerify(
-        await this.loreJson.forRepository(repo),
+        await this.loreJson.forRepository(repo, at),
       );
       if (builtin) return builtin;
     }
@@ -572,6 +583,7 @@ export class CiOrchestratorService {
       input.projectId,
       repo,
       input.pipelineSlug,
+      input.sha ?? input.ref,
     );
     if (!pipeline || ("enabled" in pipeline && !pipeline.enabled)) {
       throw new NotFoundError(
@@ -653,6 +665,7 @@ export class CiOrchestratorService {
       projectId,
       repo,
       pipelineSlug,
+      body.ref?.trim() || repo.defaultBranch,
     );
     if (!pipeline) {
       throw new NotFoundError(`CI pipeline "${pipelineSlug}" not found`);

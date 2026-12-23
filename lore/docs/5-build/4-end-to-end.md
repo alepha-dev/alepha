@@ -7,19 +7,19 @@ script. This page is the starter a project copies.
 
 ```mermaid
 flowchart LR
-  land["push to lore/land"] --> verify["Verify (lore.json)"]
+  land["push to lore/land"] --> verify["Verify"]
   verify -->|green| ff["fast-forward main"]
   ff --> assemble["Assemble pipeline"]
   assemble -->|"artifact app@latest"| deploy["Deploy (copy follows latest)"]
   dispatch["Release pipeline, dispatched"] --> publish["lore releases publish"]
 ```
 
-| Step         | What runs it                                           | Where it is defined                           |
-| ------------ | ------------------------------------------------------ | --------------------------------------------- |
-| **Verify**   | Lore, on every push to `lore/land`                     | `lore.json`'s `verify`, on the default branch |
-| **Assemble** | a CI pipeline on each push to `main`                   | **Settings ▸ Pipelines**                      |
-| **Deploy**   | Lore, when a build of the tag a copy follows is pushed | the copy's **Follows tag**                    |
-| **Release**  | a CI pipeline you dispatch, with inputs                | **Settings ▸ Pipelines**                      |
+| Step         | What runs it                                           | Where it is defined                   |
+| ------------ | ------------------------------------------------------ | ------------------------------------- |
+| **Verify**   | Lore, on every push to `lore/land`                     | the `verify` script of `package.json` |
+| **Assemble** | a CI pipeline on each push to `main`                   | **Settings ▸ Pipelines**              |
+| **Deploy**   | Lore, when a build of the tag a copy follows is pushed | the copy's **Follows tag**            |
+| **Release**  | a CI pipeline you dispatch, with inputs                | **Settings ▸ Pipelines**              |
 
 ## 1. The project and its repository
 
@@ -30,25 +30,27 @@ connected with no step of its own (see
 [Machines](/lore/docs/project-hosts)): it runs the checks, the pipelines and
 the agent jobs.
 
-## 2. `lore.json`
+## 2. `package.json`
 
-At the root of the repository:
+At the root of the repository, beside its lockfile:
 
 ```json
 {
-  "project": "acme",
-  "setup": "yarn install --immutable",
-  "verify": "yarn alepha verify",
-  "cache": ["node_modules", ".yarn/cache"]
+  "name": "acme",
+  "scripts": { "verify": "alepha verify" }
 }
 ```
 
-`setup` runs before every agent job with a checkout and before Verify;
-`verify` is the check Lore runs on `lore/land` before it moves `main`, and
-the command agent jobs are told to run; `cache` is kept between Verify runs.
-Lore reads them from `main` only. With `verify` set, `main` takes no commit
+`name` is the project, for `alepha deploy` and every `lore` command. The
+lockfile says how to install, before every agent job with a checkout and
+before Verify. `verify` is the check Lore runs on `lore/land` before it moves
+`main`, and the command agent jobs are told to run. `main` takes no commit
 whose `verify` status is not green: the landing job's fast-forward is the way
-in. See [CI pipelines](/lore/docs/build-ci).
+in.
+
+A `lore.json` is for the exceptions only: a project with another name or on
+another instance, another install or check, or folders to keep between Verify
+runs (`cache`). See [CI pipelines](/lore/docs/build-ci).
 
 ## 3. Assemble: build and push on every push to `main`
 

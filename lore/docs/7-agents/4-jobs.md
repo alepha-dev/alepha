@@ -377,11 +377,12 @@ never clones, fetches or resets. Each job has a **source**:
 Read-only is a guard against a run changing the code other runs read, not a
 sandbox: the jobs user can undo it.
 
-With `setup` in the `lore.json` of a repository hosted in Lore (see
-[CI pipelines](/lore/docs/build-ci)), Bay runs
-it before the agent starts, a chat session aside: in a write worktree every time, and in a read
+In a repository hosted in Lore, Bay installs what the code needs, the `setup`
+of `lore.json` or the install of the repository's lockfile (see
+[CI pipelines](/lore/docs/build-ci)),
+before the agent starts, a chat session aside: in a write worktree every time, and in a read
 checkout once per commit, before it is made read-only. A failing setup fails
-the job before its agent spends anything. Lore reads it from the default
+the job before its agent spends anything. `lore.json` is read from the default
 branch, never from the branch the job works on.
 
 Read and write need the project's repository (see

@@ -13,11 +13,41 @@ machine is attached to the project with runners enabled (see
 For the whole flow of a project on Lore (checks, builds, deploys and
 releases), start from [A project on Lore, end to end](/lore/docs/build-end-to-end).
 
-## The project's checks: `lore.json`
+## The project's checks
 
-A project tells Lore how it installs and verifies its code in `lore.json`, at
-the root of its repository. The file the `lore` command writes for itself
-(`project`, `url`) takes three more keys, each optional:
+Lore reads how a project installs and verifies its code from the files at the
+root of its repository. With a lockfile and a `verify` script there is nothing
+to configure:
+
+```json
+{
+  "name": "acme",
+  "scripts": { "verify": "alepha verify" }
+}
+```
+
+- **The install** comes from the lockfile:
+
+  | Lockfile                | Install                                                       |
+  | ----------------------- | ------------------------------------------------------------- |
+  | `bun.lock`, `bun.lockb` | `bun install --frozen-lockfile`                               |
+  | `yarn.lock`             | `yarn install --immutable`, or `--frozen-lockfile` for Yarn 1 |
+  | `pnpm-lock.yaml`        | `pnpm install --frozen-lockfile`                              |
+  | `package-lock.json`     | `npm ci`                                                      |
+
+  With several lockfiles, `packageManager` in `package.json` says which one
+  counts.
+
+- **The check** is the `verify` script of `package.json`, run with that
+  package manager: `bun run verify`, `yarn run verify`.
+
+A run's page names the file each command came from: `setup (bun.lock)`,
+`verify (package.json)`.
+
+### `lore.json`
+
+`lore.json`, at the root too, is for what the files do not say. Each key is
+optional and wins over the detection:
 
 ```json
 {
@@ -31,23 +61,28 @@ the root of its repository. The file the `lore` command writes for itself
   runs it before the agent starts: a job that changes code, in its worktree
   every time; a job that reads, once per commit, before the checkout is made
   read-only. A failing setup fails the job, with its output in the job's log.
-- **`verify`** is the project's check. With it, Lore runs **Verify**, a
+- **`verify`** is the project's check. With one, Lore runs **Verify**, a
   built-in check with no pipeline to define: `setup`, then `verify`, with a
   30-minute limit, its status named `verify` on the commit.
 - **`cache`** lists workspace folders Verify keeps between runs, as a
   pipeline job's `cache`.
 
-Lore reads `lore.json` from the default branch only, never from the branch
-being checked, so a change cannot rewrite the command it is checked with: a
-new `verify` takes effect once it is on the default branch. What the command
-runs (the scripts it calls) is the branch's own, as in any CI.
+`false` turns a detection off: with `"verify": false`, Lore runs no Verify and
+the default branch is not protected, whatever `package.json` has.
+
+Lore reads `lore.json`, and whether there is a `verify` script, from the
+default branch only, never from the branch being checked, so a change cannot
+drop the check: a new `verify` takes effect once it is on the default branch.
+What the command runs (the script, and what it calls) is the branch's own, as
+in any CI, and so is the lockfile, so a branch that changes package manager is
+installed with the new one.
 
 ### When Verify runs
 
 - On every push to `lore/land`, the branch where Lore's landing job stacks the
   work waiting to land (see
   [How work lands](/lore/docs/agents-jobs#how-work-lands)).
-- With `verify` in `lore.json`, the name `verify` is the built-in check's: a
+- With a `verify` command, the name `verify` is the built-in check's: a
   pipeline of that slug (the former **Alepha verify** preset made one) no
   longer answers to it.
 - On any other branch, on demand only: a job runs it on its own branch with
@@ -60,8 +95,8 @@ The `verify` status is Lore's own: nobody sets it by hand.
 
 ### The default branch is protected
 
-With `verify` in `lore.json`, Lore refuses a push that moves the default
-branch to a commit with no passing `verify` status. The landing job's
+With a `verify` command, in `lore.json` or detected, Lore refuses a push that
+moves the default branch to a commit with no passing `verify` status. The landing job's
 fast-forward passes, since it pushes the very commit Verify passed on
 `lore/land`; a push of anything else is refused, with a message naming the
 status. Creating the default branch in an empty repository is not refused,
@@ -74,7 +109,7 @@ option changes nothing for anybody else.
 
 ## Agent jobs and their prompts
 
-Lore's own prompts name the project's `verify` command when `lore.json` has
+Lore's own prompts name the project's `verify` command when it has
 one; without it, they leave the check to the repository's agent
 instructions.
 

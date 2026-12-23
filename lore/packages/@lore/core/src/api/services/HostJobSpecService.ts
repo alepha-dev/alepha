@@ -370,17 +370,17 @@ export class HostJobSpecService {
   }
 
   /**
-   * The `setup` of the default branch's `lore.json` (#Q5851), for a job with
-   * a checkout of a Lore-hosted repository on a Bay that takes it. Read from
-   * the default branch, never from the branch under test, and put in the
-   * spec: Bay never reads `lore.json` from the checkout.
+   * The project's `setup` (#Q5851), for a job with a checkout of a
+   * Lore-hosted repository on a Bay that takes it: the default branch's
+   * `lore.json`, else the install of the lockfile the job checks out
+   * (#Q6183). Put in the spec: Bay reads neither from the checkout.
    */
   protected async setupOf(
     job: HostJob,
     project: { repositoryProvider?: string | null } | undefined,
   ): Promise<string | undefined> {
-    const mode = job.input.source?.mode;
-    if (mode !== "read" && mode !== "write") return undefined;
+    const source = job.input.source;
+    if (source?.mode !== "read" && source?.mode !== "write") return undefined;
     // A chat reads code, and installs nothing.
     if (job.input.key?.chatSessionId || this.state.lane(job) === "chat") {
       return undefined;
@@ -389,7 +389,11 @@ export class HostJobSpecService {
     const forge = this.alepha.inject(CodeForgeRegistry).get("lore");
     if (!forge?.projectConfig) return undefined;
     const config = await forge
-      .projectConfig(job.projectId)
+      .projectConfig(
+        job.projectId,
+        // The work branch once it exists, else what it starts from.
+        [source.branch, source.ref].filter((it) => it !== undefined),
+      )
       .catch(() => undefined);
     if (!config?.setup) return undefined;
     if (!job.machineId) return undefined;

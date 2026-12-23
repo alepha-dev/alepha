@@ -420,8 +420,9 @@ sudo bay runners workspace rm acme        # every workspace of a project
 A removal is refused while a job runs in the workspace. Lore removes a
 workspace itself when its quest is completed.
 
-**`setup` prepares the checkout.** When a repository hosted in Lore declares a
-`setup`, a shell script, in the `lore.json` of its default branch, Bay runs it
+**`setup` prepares the checkout.** A repository hosted in Lore has a
+`setup`, a shell script: the one in the `lore.json` of its default branch, else
+the install of its lockfile. Bay runs it
 at the root of the checkout as the jobs user, before the agent starts: in
 every write worktree, a resumed one included, and once per commit in a read
 tree, when the tree is made. A chat session runs none, and neither does a

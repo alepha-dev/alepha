@@ -268,7 +268,7 @@ export interface BuiltinPrompt {
     codeProvider?: CodeProvider;
     hasCiPipelines?: boolean;
     /**
-     * The `verify` command of the default branch's `lore.json` (#Q5851):
+     * The project's `verify` command (#Q5851, #Q6183):
      * a prompt names it rather than leaving the check to AGENTS.md.
      */
     verifyCommand?: string;

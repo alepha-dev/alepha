@@ -12,7 +12,8 @@ import { LoreJsonService } from "./LoreJsonService.ts";
 
 /**
  * The default branch is protected server side (#Q5851, epic #E248): when
- * the default branch's `lore.json` has `verify`, `git-receive-pack` refuses
+ * the project has a `verify` command (`lore.json`'s, or the script of the
+ * default branch's `package.json`, #Q6183), `git-receive-pack` refuses
  * an update of the default branch unless the new tip carries a `passing`
  * status in context `verify`.
  *

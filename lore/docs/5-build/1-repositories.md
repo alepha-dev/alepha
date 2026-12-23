@@ -67,7 +67,8 @@ the default branch's history is refused as well: pull, then push again. Other
 branches still take one.
 
 A push that moves the default branch to a commit Verify has not passed is
-refused too, when `lore.json` has a `verify` command: see
+refused too, when the project has a `verify` command, in `lore.json` or as a
+`package.json` script: see
 [The default branch is protected](/lore/docs/build-ci#the-default-branch-is-protected).
 
 A quest's branch `q/<id>` and an epic's branch `e/<n>` belong to that quest and
