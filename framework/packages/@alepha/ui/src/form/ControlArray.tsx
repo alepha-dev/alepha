@@ -153,9 +153,10 @@ const firstItemInError = (
  * below it to notify.
  */
 const objectKeys = (value: unknown): string[] =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? Object.keys(value as Record<string, unknown>)
-    : [];
+  isPlainObject(value) ? Object.keys(value) : [];
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
 
 const useArrayItems = (input: BaseInputField | undefined) => {
   const alepha = useAlepha();
@@ -198,6 +199,22 @@ const useArrayItems = (input: BaseInputField | undefined) => {
           { catch: true },
         );
 
+      // Down through objects nested in the item: their fields hold paths of
+      // their own too (`.../2/address/city`). A list nested in it is told by
+      // its own path only: its `ControlArray` tells its rows.
+      const emitFields = (path: string, before: unknown, after: unknown) => {
+        for (const key of new Set([
+          ...objectKeys(before),
+          ...objectKeys(after),
+        ])) {
+          const beforeField = (before as Record<string, unknown>)?.[key];
+          const afterField = (after as Record<string, unknown>)?.[key];
+          if (beforeField === afterField) continue;
+          emit(`${path}/${key}`, afterField);
+          emitFields(`${path}/${key}`, beforeField, afterField);
+        }
+      };
+
       for (let i = 0; i < Math.max(prev.length, next.length); i++) {
         const before = prev[i]?.value;
         const after = next[i]?.value;
@@ -205,16 +222,7 @@ const useArrayItems = (input: BaseInputField | undefined) => {
 
         emit(`${input.path}/${i}`, after);
 
-        for (const key of new Set([
-          ...objectKeys(before),
-          ...objectKeys(after),
-        ])) {
-          const beforeField = (before as Record<string, unknown>)?.[key];
-          const afterField = (after as Record<string, unknown>)?.[key];
-          if (beforeField !== afterField) {
-            emit(`${input.path}/${i}/${key}`, afterField);
-          }
-        }
+        emitFields(`${input.path}/${i}`, before, after);
       }
     },
     [alepha, input],
@@ -334,24 +342,86 @@ const variantLabel = (
   return typeof value === "string" ? value : `#${index + 1}`;
 };
 
+/**
+ * Complete a hand-built input whose schema is an object with the inputs of its
+ * fields, which is where `ControlObject` looks for them: `FormModel` builds
+ * them for an object of the form, and knows nothing of a list's rows.
+ *
+ * Each field writes the object whole through the parent's `set`, up to the
+ * list. The fields are getters, so a schema that contains itself is only
+ * walked as deep as the page draws it.
+ */
+const withObjectFields = (input: BaseInputField): BaseInputField => {
+  const schema = z.schema.unwrap(input.schema);
+  if (!z.schema.isObject(schema)) return input;
+
+  const shape = z.schema.shape(schema);
+  const current = isPlainObject(input.initialValue)
+    ? input.initialValue
+    : undefined;
+  const items: Record<string, BaseInputField> = {};
+  for (const name of Object.keys(shape)) {
+    Object.defineProperty(items, name, {
+      enumerable: true,
+      get: () =>
+        withObjectFields({
+          schema: shape[name],
+          path: `${input.path}/${name}`,
+          required: z.schema.requiredInputKeys(schema).includes(name),
+          form: input.form,
+          initialValue: current?.[name],
+          props: {
+            id: `${input.props.id}-${name}`,
+            name: `${input.props.name}.${name}`,
+          },
+          set: (v: unknown) => input.set({ ...current, [name]: v }),
+        }),
+    });
+  }
+
+  return {
+    ...input,
+    items,
+    // An object created here takes the defaults of its fields, as `FormModel`
+    // gives them to an object of the form.
+    set: (v: unknown) =>
+      input.set(
+        !current && isPlainObject(v) ? { ...fieldDefaults(schema), ...v } : v,
+      ),
+  };
+};
+
+/**
+ * What the fields of an object declare as their default.
+ */
+const fieldDefaults = (schema: ZObject): Record<string, unknown> => {
+  const defaults: Record<string, unknown> = {};
+  for (const [name, field] of Object.entries(z.schema.shape(schema))) {
+    const value = z.schema.defaultValue(field);
+    if (value !== undefined) defaults[name] = value;
+  }
+  return defaults;
+};
+
 const buildItemInput = (
   parent: BaseInputField,
   schema: ZType,
   index: number,
   value: unknown,
   onChange: (v: unknown) => void,
-): BaseInputField => ({
-  schema,
-  path: `${parent.path}/${index}`,
-  required: false,
-  form: parent.form,
-  initialValue: value,
-  props: {
-    id: `${parent.props.id}-${index}`,
-    name: `${parent.props.name}[${index}]`,
-  },
-  set: onChange,
-});
+): BaseInputField =>
+  withObjectFields({
+    schema,
+    path: `${parent.path}/${index}`,
+    required: false,
+    form: parent.form,
+    initialValue: value,
+    props: {
+      id: `${parent.props.id}-${index}`,
+      name: `${parent.props.name}[${index}]`,
+    },
+    set: onChange,
+  });
 
 const buildFieldInput = (
   parent: BaseInputField,
@@ -360,18 +430,19 @@ const buildFieldInput = (
   index: number,
   itemValue: Record<string, unknown> | undefined,
   onFieldChange: (field: string, value: unknown) => void,
-): BaseInputField => ({
-  schema: z.schema.shape(itemSchema)[fieldName],
-  path: `${parent.path}/${index}/${fieldName}`,
-  required: z.schema.requiredInputKeys(itemSchema).includes(fieldName),
-  form: parent.form,
-  initialValue: itemValue?.[fieldName],
-  props: {
-    id: `${parent.props.id}-${index}-${fieldName}`,
-    name: `${parent.props.name}[${index}].${fieldName}`,
-  },
-  set: (v: unknown) => onFieldChange(fieldName, v),
-});
+): BaseInputField =>
+  withObjectFields({
+    schema: z.schema.shape(itemSchema)[fieldName],
+    path: `${parent.path}/${index}/${fieldName}`,
+    required: z.schema.requiredInputKeys(itemSchema).includes(fieldName),
+    form: parent.form,
+    initialValue: itemValue?.[fieldName],
+    props: {
+      id: `${parent.props.id}-${index}-${fieldName}`,
+      name: `${parent.props.name}[${index}].${fieldName}`,
+    },
+    set: (v: unknown) => onFieldChange(fieldName, v),
+  });
 
 export const ControlArray = (props: ControlArrayProps) => {
   const form = useFormState(props.input, ["error"]);
@@ -493,10 +564,8 @@ export const ControlArray = (props: ControlArrayProps) => {
     const shape = variants ? variants[variantIndex] : objectItemSchema;
     let value: unknown;
     if (shape) {
-      value = {};
+      value = fieldDefaults(shape);
       for (const [k, p] of Object.entries(z.schema.shape(shape))) {
-        const def = z.schema.defaultValue(p);
-        if (def !== undefined) (value as Record<string, unknown>)[k] = def;
         // Stamp the discriminant so the new item resolves to its variant.
         const literal = literalValueOf(p);
         if (literal !== undefined)
