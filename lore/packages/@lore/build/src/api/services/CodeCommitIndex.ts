@@ -8,7 +8,10 @@ import {
   type GitTreeEntry,
 } from "../backends/GitBackend.ts";
 import { codeCommitParents } from "../entities/codeCommitParents.ts";
-import { codeCommitPaths } from "../entities/codeCommitPaths.ts";
+import {
+  type CodeCommitPathRow,
+  codeCommitPaths,
+} from "../entities/codeCommitPaths.ts";
 import { type CodeCommitRow, codeCommits } from "../entities/codeCommits.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import {
@@ -22,6 +25,19 @@ import { GitTreeDiff } from "./GitTreeDiff.ts";
  * Whose commits a history keeps.
  */
 export type CodeCommitBy = "people" | "bots";
+
+/**
+ * A version of a file with the commit that wrote it, as
+ * {@link CodeCommitIndex.versions} answers it.
+ */
+export interface CodePathVersion extends CodeCommitPathRow {
+  parents: string[];
+  committedAt: number;
+  /**
+   * How many of the commits asked about wrote this blob at this path.
+   */
+  writers: number;
+}
 
 export interface CodeHistoryFilter {
   /**
@@ -98,6 +114,17 @@ export class CodeCommitIndex {
     parents: z.union([z.string(), z.array(z.string())]),
   });
 
+  protected static readonly EdgeRow = z.object({
+    sha: z.string(),
+    parent: z.string(),
+  });
+
+  protected static readonly VersionRow = codeCommitPaths.schema.extend({
+    parents: z.union([z.string(), z.array(z.string())]),
+    committedAt: z.integer(),
+    writers: z.integer(),
+  });
+
   protected readonly log_ = $logger();
   protected readonly database = $inject(DatabaseProvider);
   protected readonly backend = $inject(GitBackend);
@@ -169,6 +196,87 @@ export class CodeCommitIndex {
         newBlobSha: { eq: blobSha },
       },
     });
+  }
+
+  /**
+   * The newest `limit` versions of `path` reachable from `from`, with the
+   * commit of each (#Q6218): what a blame reads ahead of its walk. A copy of
+   * a change on a branch `from` does not hold (what the landing cherry-picks
+   * from) is left out.
+   *
+   * `writers` counts every reachable commit that wrote the same blob at that
+   * path, in the answer or not.
+   */
+  public async versions(
+    repositoryId: number,
+    path: string,
+    from: string,
+    limit: number,
+  ): Promise<CodePathVersion[]> {
+    const p = this.paths.table;
+    const c = this.commits.table;
+    const col = (name: string) => sql.identifier(name);
+    const rows = await this.paths.query(
+      sql`${this.history(repositoryId, from)},
+        written AS (
+          SELECT v.* FROM ${p} AS v
+          JOIN reach ON v.${col(p.commitSha.name)} = reach.sha
+          WHERE v.${col(p.repositoryId.name)} = ${repositoryId}
+          AND v.${col(p.path.name)} = ${path}
+          AND v.${col(p.kind.name)} <> 'deleted'
+        ),
+        blobs AS (
+          SELECT ${col(p.newBlobSha.name)} AS blob,
+            CAST(COUNT(*) AS INTEGER) AS writers
+          FROM written GROUP BY ${col(p.newBlobSha.name)}
+        )
+        SELECT v.*, c.${col(c.parents.name)} AS ${col("parents")},
+          c.${col(c.committedAt.name)} AS ${col("committedAt")},
+          b.writers AS ${col("writers")}
+        FROM written AS v
+        JOIN blobs AS b ON b.blob = v.${col(p.newBlobSha.name)}
+        JOIN ${c} AS c ON c.${col(c.sha.name)} = v.${col(p.commitSha.name)}
+        WHERE c.${col(c.repositoryId.name)} = ${repositoryId}
+        ORDER BY c.${col(c.committedAt.name)} DESC, c.${col(c.sha.name)}
+        LIMIT ${limit}`,
+      CodeCommitIndex.VersionRow,
+    );
+    return rows.map((row) => ({
+      ...row,
+      parents:
+        typeof row.parents === "string"
+          ? (JSON.parse(row.parents) as string[])
+          : row.parents,
+    }));
+  }
+
+  /**
+   * The parents of every commit reachable from `from`, by sha, or undefined
+   * for a history of more than `limit` parent edges.
+   */
+  public async ancestry(
+    repositoryId: number,
+    from: string,
+    limit: number,
+  ): Promise<Map<string, string[]> | undefined> {
+    const p = this.parents.table;
+    const col = (name: string) => sql.identifier(name);
+    const rows = await this.parents.query(
+      sql`${this.history(repositoryId, from)}
+        SELECT e.${col(p.sha.name)} AS sha, e.${col(p.parentSha.name)} AS parent
+        FROM ${p} AS e JOIN reach ON e.${col(p.sha.name)} = reach.sha
+        WHERE e.${col(p.repositoryId.name)} = ${repositoryId}
+        LIMIT ${limit + 1}`,
+      CodeCommitIndex.EdgeRow,
+    );
+    if (rows.length > limit) return undefined;
+    const parents = new Map<string, string[]>();
+    for (const { sha, parent } of rows) {
+      const known = parents.get(sha);
+      if (known) known.push(parent);
+      else parents.set(sha, [parent]);
+    }
+    return parents;
   }
 
   /**

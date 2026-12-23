@@ -1,3 +1,4 @@
+import { chunkList } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
@@ -7,8 +8,9 @@ import {
   type CodeBlameCacheRow,
   codeBlameCache,
 } from "../entities/codeBlameCache.ts";
+import type { CodeCommitPathRow } from "../entities/codeCommitPaths.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
-import { CodeCommitIndex } from "./CodeCommitIndex.ts";
+import { CodeCommitIndex, type CodePathVersion } from "./CodeCommitIndex.ts";
 import { CodeDiffService } from "./CodeDiffService.ts";
 import { LineDiff } from "./LineDiff.ts";
 
@@ -35,6 +37,17 @@ import { LineDiff } from "./LineDiff.ts";
  * A step is one producer. A cached blame of a parent at the same path is
  * read instead of walked.
  *
+ * ## Reading ahead
+ *
+ * A walk follows one path nearly all the time, so its rows are read
+ * {@link CodeBlameService.AHEAD} versions at a time (#Q6218), not one by one:
+ * the versions with their commits, then which of their parents have a blame
+ * cached. The next ones are read once the walk leaves those, so a file with a
+ * very long history costs no more than its walk. Content that came back was
+ * written by several commits: the parents of the whole history, read once a
+ * walk, say which of them the suspect descends from. What was read ahead and
+ * does not settle a step is asked on its own, and the answer is the same.
+ *
  * ## Caps
  *
  * {@link CodeBlameService.MAX_BYTES} and {@link CodeBlameService.MAX_LINES}
@@ -48,6 +61,21 @@ export class CodeBlameService {
   public static readonly MAX_LINES = 5000;
   public static readonly INLINE_STEPS = 25;
   public static readonly MAX_STEPS = 200;
+  /**
+   * How many versions of a path one read brings.
+   */
+  public static readonly AHEAD = 90;
+  /**
+   * How many reads of a path may miss the version the walk stands on (more
+   * than {@link CodeBlameService.AHEAD} versions of one date) before the path
+   * is read version by version.
+   */
+  protected static readonly MAX_MISSES = 3;
+  /**
+   * The longest history, in parent edges, a walk reads whole. Past it, each
+   * commit is asked about on its own.
+   */
+  protected static readonly MAX_ANCESTRY = 20_000;
 
   protected readonly log = $logger();
   protected readonly backend = $inject(GitBackend);
@@ -99,7 +127,7 @@ export class CodeBlameService {
       result: lines.map(() => null),
       steps: 0,
     };
-    await this.run(repository, state, CodeBlameService.INLINE_STEPS);
+    await this.run(repository, commitSha, state, CodeBlameService.INLINE_STEPS);
     const row = await this.save(repository, commitSha, path, state);
     return { kind: "row", row, text };
   }
@@ -113,7 +141,12 @@ export class CodeBlameService {
   ): Promise<CodeBlameCacheRow> {
     if (row.status !== "pending" || !row.state) return row;
     const state = JSON.parse(row.state) as BlameState;
-    await this.run(repository, state, CodeBlameService.MAX_STEPS);
+    await this.run(
+      repository,
+      row.commitSha,
+      state,
+      CodeBlameService.MAX_STEPS,
+    );
     return this.save(repository, row.commitSha, row.path, state);
   }
 
@@ -139,16 +172,25 @@ export class CodeBlameService {
 
   /**
    * Run the queue until it is empty or `limit` steps have run in all.
+   * `commitSha` is the blamed commit: every suspect stands at or behind it.
    */
   protected async run(
     repository: CodeRepository,
+    commitSha: string,
     state: BlameState,
     limit: number,
   ): Promise<void> {
     const texts = new Map<string, string[] | undefined>();
+    const ahead: BlameAhead = {
+      commitSha,
+      paths: new Map(),
+      parents: new Map(),
+      looked: new Set(),
+      ready: new Set(),
+    };
     while (state.queue.length > 0 && state.steps < limit) {
       const suspect = state.queue.shift()!;
-      await this.step(repository, state, suspect, texts);
+      await this.step(repository, state, suspect, texts, ahead);
     }
   }
 
@@ -157,9 +199,11 @@ export class CodeBlameService {
     state: BlameState,
     suspect: BlameSuspect,
     texts: Map<string, string[] | undefined>,
+    ahead: BlameAhead,
   ): Promise<void> {
+    await this.readAhead(repository, suspect, ahead);
     // A parent's blame already kept: its lines, as they are.
-    const known = await this.find(repository.id, suspect.from, suspect.path);
+    const known = await this.kept(repository, suspect, ahead);
     if (known && known.status === "ready") {
       for (let i = 0; i < suspect.lines.length; i++) {
         const range = known.ranges.find(
@@ -178,14 +222,16 @@ export class CodeBlameService {
     }
 
     state.steps += 1;
-    const producer = await this.producer(repository, suspect);
+    const producer = await this.producer(repository, suspect, ahead);
     if (!producer) {
       // Not indexed that far, or a history the index does not hold.
       state.stoppedAt ??= suspect.from;
       return;
     }
-    const commit = await this.index.find(repository.id, producer.commitSha);
-    const parents = commit?.parents ?? [];
+    const parents =
+      ahead.parents.get(producer.commitSha) ??
+      (await this.index.find(repository.id, producer.commitSha))?.parents ??
+      [];
     const versions: Array<{ blob: string; path: string; from: string }> = [];
     if (producer.oldBlobSha && parents[0]) {
       versions.push({
@@ -249,11 +295,96 @@ export class CodeBlameService {
   }
 
   /**
+   * Read the versions of the suspect's path at and behind where it stands,
+   * unless the version it is on was read already.
+   */
+  protected async readAhead(
+    repository: CodeRepository,
+    suspect: BlameSuspect,
+    ahead: BlameAhead,
+  ): Promise<void> {
+    const { path, blob, from } = suspect;
+    const read = ahead.paths.get(path) ?? { misses: 0, versions: new Map() };
+    ahead.paths.set(path, read);
+    if (read.versions.has(blob) || read.misses >= CodeBlameService.MAX_MISSES) {
+      return;
+    }
+    const versions = await this.index.versions(
+      repository.id,
+      path,
+      from,
+      CodeBlameService.AHEAD,
+    );
+    for (const version of versions) {
+      const same = read.versions.get(version.newBlobSha!) ?? new Map();
+      same.set(version.commitSha, version);
+      read.versions.set(version.newBlobSha!, same);
+      ahead.parents.set(version.commitSha, version.parents);
+    }
+    if (!read.versions.has(blob)) read.misses += 1;
+
+    const unseen = [
+      ...new Set([from, ...versions.flatMap((it) => it.parents)]),
+    ].filter((sha) => !ahead.looked.has(CodeBlameService.key(sha, path)));
+    // With the repository, the path and the status, under the 100 values a
+    // D1 statement binds.
+    for (const shas of chunkList(unseen, 95)) {
+      const rows = await this.cache.findMany({
+        where: {
+          repositoryId: { eq: repository.id },
+          commitSha: { inArray: shas },
+          path: { eq: path },
+          status: { eq: "ready" },
+        },
+        columns: ["commitSha"],
+      });
+      for (const row of rows) {
+        ahead.ready.add(CodeBlameService.key(row.commitSha, path));
+      }
+      for (const sha of shas) {
+        ahead.looked.add(CodeBlameService.key(sha, path));
+      }
+    }
+  }
+
+  /**
+   * The blame cached where the suspect stands, read only when there may be
+   * one.
+   */
+  protected async kept(
+    repository: CodeRepository,
+    suspect: BlameSuspect,
+    ahead: BlameAhead,
+  ): Promise<CodeBlameCacheRow | undefined> {
+    const key = CodeBlameService.key(suspect.from, suspect.path);
+    if (ahead.looked.has(key) && !ahead.ready.has(key)) return undefined;
+    return this.find(repository.id, suspect.from, suspect.path);
+  }
+
+  protected static key(sha: string, path: string): string {
+    return `${sha}:${path}`;
+  }
+
+  /**
    * The commit that wrote `blob` at `path`, the newest of those reachable
    * from where the suspect stands. Content is addressed, so there is nearly
-   * always one candidate and no reachability query.
+   * always one candidate and no reachability to ask for.
    */
-  protected async producer(repository: CodeRepository, suspect: BlameSuspect) {
+  protected async producer(
+    repository: CodeRepository,
+    suspect: BlameSuspect,
+    ahead: BlameAhead,
+  ): Promise<CodeCommitPathRow | undefined> {
+    const read = [
+      ...(ahead.paths.get(suspect.path)?.versions.get(suspect.blob)?.values() ??
+        []),
+    ].sort((a, b) => b.committedAt - a.committedAt);
+    if (read.length === 1 && read[0]!.writers === 1) return read[0];
+    if (read.length > 0) {
+      // Those not read are older than every one that was.
+      const newest = await this.reached(repository, suspect.from, read, ahead);
+      if (newest) return newest;
+    }
     const rows = (
       await this.index.producers(repository.id, suspect.path, suspect.blob)
     ).filter((row) => row.kind !== "deleted");
@@ -271,10 +402,36 @@ export class CodeBlameService {
         (commits.get(b.commitSha)?.committedAt ?? 0) -
         (commits.get(a.commitSha)?.committedAt ?? 0),
     );
-    for (const row of ordered) {
-      if (
-        await this.index.reaches(repository.id, suspect.from, row.commitSha)
-      ) {
+    return this.reached(repository, suspect.from, ordered, ahead);
+  }
+
+  /**
+   * The first of `rows` whose commit is reachable from `from`.
+   */
+  protected async reached<T extends CodeCommitPathRow>(
+    repository: CodeRepository,
+    from: string,
+    rows: T[],
+    ahead: BlameAhead,
+  ): Promise<T | undefined> {
+    ahead.ancestry ??=
+      ahead.ancestry === null
+        ? null
+        : ((await this.index.ancestry(
+            repository.id,
+            ahead.commitSha,
+            CodeBlameService.MAX_ANCESTRY,
+          )) ?? null);
+    if (ahead.ancestry) {
+      const seen = new Set([from]);
+      // A Set is walked in insertion order, what is added on the way too.
+      for (const sha of seen) {
+        for (const parent of ahead.ancestry.get(sha) ?? []) seen.add(parent);
+      }
+      return rows.find((row) => seen.has(row.commitSha));
+    }
+    for (const row of rows) {
+      if (await this.index.reaches(repository.id, from, row.commitSha)) {
         return row;
       }
     }
@@ -401,6 +558,36 @@ export interface BlameSuspect {
   from: string;
   lines: number[];
   finals: number[];
+}
+
+/**
+ * What a walk has read ahead of itself, kept for that walk only.
+ */
+interface BlameAhead {
+  /**
+   * The blamed commit, and the parents of its whole history once a step asked
+   * for them: `null` when it is too long to read.
+   */
+  commitSha: string;
+  ancestry?: Map<string, string[]> | null;
+  /**
+   * Per path, its versions by blob then by commit, and how many reads did not
+   * bring the version they were made for.
+   */
+  paths: Map<
+    string,
+    { misses: number; versions: Map<string, Map<string, CodePathVersion>> }
+  >;
+  /**
+   * The parents of every commit read.
+   */
+  parents: Map<string, string[]>;
+  /**
+   * The `CodeBlameService.key` of each place whose cached blame was looked
+   * for, and of those that have a ready one.
+   */
+  looked: Set<string>;
+  ready: Set<string>;
 }
 
 export interface BlameState {

@@ -285,6 +285,14 @@ export class GitHistory {
   }
 
   /**
+   * Set the date the next commits count from back, as a machine whose clock is
+   * late does: a commit then reads older than its parent.
+   */
+  public rewind(seconds: number) {
+    this.clock -= seconds;
+  }
+
+  /**
    * Take a commit onto the current branch, as the landing job does: the same
    * author, date and message under another sha.
    */
