@@ -33,7 +33,7 @@ This is the one axis worth branching on because it is the one you cannot easily 
 
 ## What It Does
 
-1. **Creates configuration files**: `tsconfig.json`, `alepha.config.ts`, `.vscode/settings.json`
+1. **Creates configuration files**: `tsconfig.json`, `alepha.config.ts`
 2. **Sets up package.json**: Adds Alepha dependencies and standard scripts
 3. **Configures your package manager**: Works with Yarn, pnpm, npm, or Bun
 4. **Installs dependencies**: Gets everything ready to run
@@ -93,7 +93,6 @@ my-app/
 ├── .env.example                     # committed template for .env
 ├── alepha.config.ts
 ├── tsconfig.json
-├── .vscode/settings.json
 ├── .mcp.json                        # registers `alepha mcp`
 └── AGENTS.md
 ```
@@ -282,7 +281,7 @@ If you run `alepha init` inside a monorepo workspace package (i.e. there's a wor
 
 - Skips `tsconfig.json` if the workspace root already has it
 - Skips package-manager bootstrapping (the workspace already owns it)
-- Always skips the project-root files: git init, `AGENTS.md`, `.mcp.json`, `.env.example` and `.vscode/settings.json` (those belong at the workspace root)
+- Always skips the project-root files: git init, `AGENTS.md`, `.mcp.json` and `.env.example` (those belong at the workspace root)
 - Runs install from the workspace root, not the package
 
 ## Expo Detection

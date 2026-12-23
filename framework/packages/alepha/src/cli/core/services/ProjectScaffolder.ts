@@ -22,7 +22,6 @@ import { mainBrowserTs } from "../templates/mainBrowserTs.ts";
 import { mainCss } from "../templates/mainCss.ts";
 import { mainServerTs } from "../templates/mainServerTs.ts";
 import { tsconfigJson } from "../templates/tsconfigJson.ts";
-import { vscodeSettingsJson } from "../templates/vscodeSettingsJson.ts";
 import { webAppRouterTs } from "../templates/webAppRouterTs.ts";
 import { webHomeComponentTsx } from "../templates/webHomeComponentTsx.ts";
 import { webIndexTs } from "../templates/webIndexTs.ts";
@@ -39,7 +38,7 @@ import {
  *
  * Handles creation of:
  * - Project structure (src/api, src/web)
- * - Configuration files (tsconfig, .vscode/settings.json)
+ * - Configuration files (tsconfig)
  * - Entry points (main.server.ts, main.browser.ts)
  * - Example code (HelloController, Home component)
  */
@@ -129,10 +128,6 @@ export class ProjectScaffolder {
     root: string,
     opts: {
       force?: boolean;
-      /**
-       * Check workspace root for existing config files.
-       */
-      checkWorkspace?: boolean;
       packageJson?: boolean | DependencyModes;
       tsconfigJson?: boolean;
       /**
@@ -147,16 +142,10 @@ export class ProjectScaffolder {
        * `{ saas: true }` to document the identity surface.
        */
       agentMd?: boolean | { saas?: boolean };
-      /**
-       * Write `.vscode/settings.json` pointing the editor's TypeScript
-       * server at the `typescript` copy embedded in `alepha`.
-       */
-      vscodeSettings?: boolean;
     },
   ): Promise<void> {
     const tasks: Promise<void>[] = [];
     const force = opts.force ?? false;
-    const checkWorkspace = opts.checkWorkspace ?? false;
 
     if (opts.packageJson) {
       tasks.push(
@@ -193,9 +182,6 @@ export class ProjectScaffolder {
           saas: agentMdOpts.saas,
         }),
       );
-    }
-    if (opts.vscodeSettings) {
-      tasks.push(this.ensureVscodeSettings(root, { force, checkWorkspace }));
     }
 
     await Promise.all(tasks);
@@ -283,30 +269,6 @@ export class ProjectScaffolder {
     } catch {
       // git missing entirely: same outcome, no reason to fail init over it.
       return fallback;
-    }
-  }
-
-  /**
-   * Ensure `.vscode/settings.json` exists, pointing the editor's TypeScript
-   * server at the `typescript` copy embedded in `alepha`: see
-   * `vscodeSettingsJson`.
-   */
-  public async ensureVscodeSettings(
-    root: string,
-    opts: { force?: boolean; checkWorkspace?: boolean } = {},
-  ): Promise<void> {
-    if (
-      !opts.force &&
-      opts.checkWorkspace &&
-      (await this.existsInParents(root, ".vscode"))
-    ) {
-      return;
-    }
-    await this.fs.mkdir(this.fs.join(root, ".vscode"), { recursive: true });
-
-    const settings = this.fs.join(root, ".vscode", "settings.json");
-    if (opts.force || !(await this.fs.exists(settings))) {
-      await this.fs.writeFile(settings, vscodeSettingsJson());
     }
   }
 
@@ -983,9 +945,6 @@ export class ProjectScaffolder {
           // monorepo sub-package reads the workspace root's.
           envExample: writeAgentMd && { database: saas },
           agentMd: writeAgentMd && { saas },
-          // Editor TS-server pointer at a project root only; monorepo
-          // sub-packages inherit the workspace-root `.vscode/`.
-          vscodeSettings: writeAgentMd,
         });
 
         // The project's own file, unless the workspace root has one. Not

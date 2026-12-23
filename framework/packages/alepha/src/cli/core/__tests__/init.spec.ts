@@ -128,13 +128,14 @@ describe("alepha init", () => {
       expect(fs.wasWritten("/project/.oxfmtrc.json")).toBe(false);
     });
 
-    it("should not create .editorconfig", async () => {
+    it("should not create .editorconfig or .vscode", async () => {
       const { fs, cli, cmd, json } = createTestEnv();
       await setupProject(fs, json);
 
       await cli.run(cmd.init, { root: "/project" });
 
       expect(fs.wasWritten("/project/.editorconfig")).toBe(false);
+      expect(fs.wasWritten("/project/.vscode/settings.json")).toBe(false);
     });
 
     it("should create alepha.config.ts with documented options", async () => {
@@ -160,33 +161,6 @@ describe("alepha init", () => {
           /^ {2}db: \{ dialects: \["sqlite", "postgres"\] \},$/m,
         ),
       ).toBe(true);
-    });
-
-    it("should create .vscode/settings.json pointing at the embedded tsdk", async () => {
-      const { fs, cli, cmd, json } = createTestEnv();
-      await setupProject(fs, json);
-
-      await cli.run(cmd.init, { root: "/project" });
-
-      expect(fs.wasWritten("/project/.vscode/settings.json")).toBe(true);
-      expect(
-        fs.wasWrittenMatching(
-          "/project/.vscode/settings.json",
-          /node_modules\/typescript\/lib/,
-        ),
-      ).toBe(true);
-    });
-
-    it("should not write Oxc formatter settings or extensions.json", async () => {
-      const { fs, cli, cmd, json } = createTestEnv();
-      await setupProject(fs, json);
-
-      await cli.run(cmd.init, { root: "/project" });
-
-      expect(
-        fs.wasWrittenMatching("/project/.vscode/settings.json", /oxc/),
-      ).toBe(false);
-      expect(fs.wasWritten("/project/.vscode/extensions.json")).toBe(false);
     });
 
     it("should not create vite.config.ts or vitest.config.ts", async () => {

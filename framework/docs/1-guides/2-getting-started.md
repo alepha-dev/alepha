@@ -54,7 +54,7 @@ This creates a `my-app` directory with:
 - `AGENTS.md` so AI assistants know the project's conventions, and `.mcp.json`
   registering `alepha mcp` for coding agents that read it
 - the supporting files: `.gitignore`, `.env.example`,
-  `.vscode/` settings, `public/favicon.svg`, and a starter `test/dummy.spec.ts`
+  `public/favicon.svg`, and a starter `test/dummy.spec.ts`
 
 Init then installs the dependencies, runs the linter once, and initializes a git
 repository with every generated file staged (nothing is committed). A target
@@ -365,7 +365,6 @@ my-app/
   tsconfig.json
   .env.example              # Documented env vars, copied to .env on the first `dev`
   .gitignore
-  .vscode/                  # TypeScript workspace settings
   .mcp.json                 # Registers `alepha mcp` for coding agents
   AGENTS.md                 # Conventions for AI assistants
   public/

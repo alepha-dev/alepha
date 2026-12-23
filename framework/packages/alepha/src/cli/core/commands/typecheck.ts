@@ -19,7 +19,6 @@ export class TypecheckCommand {
     handler: async ({ run, root }) => {
       await this.scaffolder.ensureConfig(root, {
         tsconfigJson: true,
-        checkWorkspace: true,
       });
 
       // The compiler's own diagnostics, through the `tsgolint` binary that
