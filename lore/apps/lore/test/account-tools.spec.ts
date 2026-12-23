@@ -121,6 +121,17 @@ describe("account tools", () => {
     expect(JSON.stringify(answers)).not.toContain(TOKEN.slice(0, -4));
   });
 
+  it("declares reasoned request.slow-action overrides on the tools that verify a credential (#Q6225)", ({
+    expect,
+  }) => {
+    const tools = alepha.inject(AccountTools);
+    for (const tool of [tools.account_update, tools.account_verify]) {
+      const rule = tool.options.rules?.["request.slow-action"];
+      expect(rule?.limit).toBe(5_000);
+      expect(rule?.reason).toBeTruthy();
+    }
+  });
+
   it("acts on an agent account copied from agent_accounts", async ({
     expect,
   }) => {

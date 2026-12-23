@@ -91,6 +91,13 @@ export class AccountTools {
     description:
       "Rename an account of this project (not one lent to it), or change the capabilities it serves, among its provider's. Never its secret: that is `lore account rotate` in a terminal. Prompts that store the old name stop finding it. Needs account:manage.",
     annotations: { readOnlyHint: false, destructiveHint: false },
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the credential against its provider again over outbound HTTPS calls when the capabilities change",
+      },
+    },
     schema: {
       params: accountUpdateParamsSchema,
       result: accountResourceSchema,
@@ -113,6 +120,13 @@ export class AccountTools {
     description:
       "Ask the provider whether an account of this project still works, and record the answer as its status: active, invalid (the provider refused it) or inconclusive (the provider could not be reached). Needs account:manage.",
     annotations: { readOnlyHint: false, destructiveHint: false },
+    rules: {
+      "request.slow-action": {
+        limit: 5_000,
+        reason:
+          "proves the credential against its provider again over outbound HTTPS calls",
+      },
+    },
     schema: {
       params: accountNameParamsSchema,
       result: accountResourceSchema,
