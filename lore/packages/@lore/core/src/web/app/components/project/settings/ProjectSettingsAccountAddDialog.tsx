@@ -70,8 +70,7 @@ const ProjectSettingsAccountAddDialog = (
       baseUrl: z.string().trim().max(255).optional(),
       tokenScope: z.string().max(16).optional(),
       capabilities: z.array(z.string()),
-      // No `max` here: a `maxLength` past 256 makes `Control` a textarea,
-      // which would show the secret. The server caps it at 4096.
+      // The server caps it at 4096.
       secret: z.string().trim().min(16),
     }),
     initialValues: {

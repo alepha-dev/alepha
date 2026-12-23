@@ -67,7 +67,9 @@ export interface ControlProps {
    */
   area?: boolean;
   /**
-   * Force a masked password input.
+   * Force a masked password input: a single line, whatever the schema's
+   * length limit. With `area`, a masked textarea instead, for a secret of
+   * several lines (a PEM key), whose line breaks an `<input>` drops.
    */
   password?: boolean;
   /**
@@ -778,6 +780,39 @@ export const Control = (props: ControlProps) => {
     );
   }
 
+  // ── Password ─────────────────────────────────────────────────────
+  // Before the auto-textarea, which shows what is typed: a secret with a large
+  // limit must stay masked.
+  const isPassword =
+    merged.password ||
+    meta.iconHint === "password" ||
+    meta.format === "password";
+  if (isPassword) {
+    return wrapWithSlots(
+      merged,
+      <ControlPassword
+        onBlur={() => props.input.form?.blur(props.input.path)}
+        id={meta.id}
+        name={props.input.props.name}
+        label={merged.label ?? meta.label}
+        description={merged.description ?? meta.description}
+        error={meta.error}
+        required={meta.required}
+        disabled={merged.disabled}
+        autoComplete={merged.autoComplete}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded only when the caller asked, see `autoFocus` above
+        autoFocus={merged.autoFocus}
+        inputProps={merged.inputProps}
+        multiline={merged.area}
+        rows={merged.rows}
+        placeholder={merged.placeholder}
+        icon={resolveIcon(merged.icon, "password")}
+        value={String(value ?? "")}
+        onChange={(v) => setValue(v)}
+      />,
+    );
+  }
+
   // ── Auto-textarea: explicit `area` or maxLength > 256 ────────────
   const maxLength = meta.constraints.maxLength ?? 0;
   if (merged.area || maxLength > 256) {
@@ -814,34 +849,6 @@ export const Control = (props: ControlProps) => {
           onChange={(e) => setValue(e.target.value)}
         />
       </FormField>,
-    );
-  }
-
-  // ── Password ─────────────────────────────────────────────────────
-  const isPassword =
-    merged.password ||
-    meta.iconHint === "password" ||
-    meta.format === "password";
-  if (isPassword) {
-    return wrapWithSlots(
-      merged,
-      <ControlPassword
-        onBlur={() => props.input.form?.blur(props.input.path)}
-        id={meta.id}
-        name={props.input.props.name}
-        label={merged.label ?? meta.label}
-        description={merged.description ?? meta.description}
-        error={meta.error}
-        required={meta.required}
-        disabled={merged.disabled}
-        autoComplete={merged.autoComplete}
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded only when the caller asked, see `autoFocus` above
-        autoFocus={merged.autoFocus}
-        inputProps={merged.inputProps}
-        icon={resolveIcon(merged.icon, "password")}
-        value={String(value ?? "")}
-        onChange={(v) => setValue(v)}
-      />,
     );
   }
 

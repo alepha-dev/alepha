@@ -176,6 +176,7 @@ export const CiSecretsCard = (props: CiSecretsCardProps) => {
               <Control
                 input={form.input.value}
                 password
+                area
                 label={tr("code.ci.secrets.valueLabel")}
                 placeholder={tr("code.ci.secrets.valuePlaceholder")}
               />

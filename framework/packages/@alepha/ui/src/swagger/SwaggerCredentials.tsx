@@ -4,8 +4,7 @@ import { useI18n } from "alepha/react/i18n";
 
 import { Control } from "../form/Control.tsx";
 
-// `z.string()`, uncapped: a JWT passes `z.text()`'s 255, and a cap above 256
-// turns the control into a textarea instead of a password input.
+// `z.string()`, uncapped: a JWT passes `z.text()`'s 255.
 const credentialFieldSchema = z.object({ token: z.string().optional() });
 
 export interface SwaggerCredentialsProps {

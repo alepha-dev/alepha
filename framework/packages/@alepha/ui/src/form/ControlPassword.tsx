@@ -4,6 +4,8 @@ import { type HTMLAttributes, useState } from "react";
 
 import { Button } from "../core/Button.tsx";
 import { Input } from "../core/Input.tsx";
+import { Textarea } from "../core/Textarea.tsx";
+import { cn } from "../core/utils.ts";
 import { FormField, formFieldAriaProps } from "./FormField.tsx";
 import type { IconComponent } from "./iconHint.tsx";
 
@@ -21,6 +23,16 @@ export interface ControlPasswordProps {
   maxLength?: number;
   inputProps?: HTMLAttributes<HTMLElement>;
   icon?: IconComponent;
+  placeholder?: string;
+  /**
+   * A masked textarea instead of an input, for a secret of several lines: an
+   * `<input>` drops the line breaks of what is pasted into it.
+   */
+  multiline?: boolean;
+  /**
+   * Visible lines of a `multiline` field.
+   */
+  rows?: number;
   value: string;
   onChange: (v: string) => void;
   /**
@@ -40,6 +52,23 @@ export const ControlPassword = (props: ControlPasswordProps) => {
   const { tr } = useI18n();
   const [reveal, setReveal] = useState(false);
   const Icon = props.icon;
+  const shared = {
+    ...props.inputProps,
+    ...formFieldAriaProps({
+      id: props.id,
+      error: props.error,
+      description: props.description,
+    }),
+    id: props.id,
+    name: props.name,
+    autoFocus: props.autoFocus,
+    disabled: props.disabled,
+    required: props.required,
+    minLength: props.minLength,
+    maxLength: props.maxLength,
+    placeholder: props.placeholder,
+    value: props.value,
+  };
   return (
     <FormField
       onBlur={props.onBlur}
@@ -51,31 +80,44 @@ export const ControlPassword = (props: ControlPasswordProps) => {
     >
       <div className="relative">
         {Icon && (
-          <Icon className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" />
+          <Icon
+            className={cn(
+              "text-muted-foreground pointer-events-none absolute start-3 size-4",
+              props.multiline ? "top-3" : "top-1/2 -translate-y-1/2",
+            )}
+          />
         )}
-        <Input
-          {...props.inputProps}
-          {...formFieldAriaProps({
-            id: props.id,
-            error: props.error,
-            description: props.description,
-          })}
-          id={props.id}
-          name={props.name}
-          type={reveal ? "text" : "password"}
-          autoComplete={props.autoComplete ?? "current-password"}
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
-          autoFocus={props.autoFocus}
-          disabled={props.disabled}
-          required={props.required}
-          minLength={props.minLength}
-          maxLength={props.maxLength}
-          value={props.value}
-          onChange={(e) => props.onChange(e.target.value)}
-          className={[props.inputProps?.className, Icon ? "pe-9 ps-9" : "pe-9"]
-            .filter(Boolean)
-            .join(" ")}
-        />
+        {props.multiline ? (
+          <Textarea
+            {...shared}
+            rows={props.rows ?? 4}
+            autoComplete={props.autoComplete ?? "off"}
+            // A browser may send what it spell-checks to a server.
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
+            onChange={(e) => props.onChange(e.target.value)}
+            className={cn(
+              "pe-9 font-mono",
+              Icon && "ps-9",
+              !reveal && "[-webkit-text-security:disc]",
+              props.inputProps?.className,
+            )}
+          />
+        ) : (
+          <Input
+            {...shared}
+            type={reveal ? "text" : "password"}
+            autoComplete={props.autoComplete ?? "current-password"}
+            onChange={(e) => props.onChange(e.target.value)}
+            className={[
+              props.inputProps?.className,
+              Icon ? "pe-9 ps-9" : "pe-9",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          />
+        )}
         {/*
          * Centred with `inset-y-0 my-auto`, never `top-1/2 -translate-y-1/2`:
          * Button's press nudge (`active:translate-y-px`) writes the same
@@ -93,7 +135,10 @@ export const ControlPassword = (props: ControlPasswordProps) => {
               ? tr("controlPassword.hide", { default: "Hide password" })
               : tr("controlPassword.show", { default: "Show password" })
           }
-          className="text-muted-foreground hover:text-foreground absolute inset-y-0 end-1 my-auto size-7"
+          className={cn(
+            "text-muted-foreground hover:text-foreground absolute end-1 size-7",
+            props.multiline ? "top-1" : "inset-y-0 my-auto",
+          )}
         >
           {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </Button>
