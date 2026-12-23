@@ -185,11 +185,22 @@ describe("code browser: files", () => {
       "library.txt": "not under lib\n",
     });
     const lower = h.commit("lower case", { "lib/case.d/x.ts": "lower\n" });
+    // Indexing a commit that changes files starts a dozen git processes, so
+    // the 1,200 paths sit in 12 commits: with 50, this test took longer than
+    // its 10 seconds on a busy host (#Q6226). A commit that changes nothing
+    // starts one; 40 of them put the root past the 50 commits of the first
+    // read.
+    h.commits(
+      Array.from({ length: 40 }, (_, i) => ({
+        message: `quiet ${i}`,
+        files: {},
+      })),
+    );
     const wide = h.commits(
-      Array.from({ length: 50 }, (_, i) => ({
+      Array.from({ length: 12 }, (_, i) => ({
         message: `wide ${i}`,
         files: Object.fromEntries(
-          Array.from({ length: 30 }, (_, j) => [
+          Array.from({ length: 100 }, (_, j) => [
             `lib/gen/${i}-${j}.txt`,
             `${i} ${j}\n`,
           ]),
