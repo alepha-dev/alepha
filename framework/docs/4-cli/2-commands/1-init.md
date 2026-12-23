@@ -46,7 +46,7 @@ This is the one axis worth branching on because it is the one you cannot easily 
 | Flag                    | Description                                                                             |
 | ----------------------- | --------------------------------------------------------------------------------------- |
 | `--infra <provider>`    | Optional production infra: `cloudflare` (or `cf`), or `lore` to deploy through Lore     |
-| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the target directory's name     |
+| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the `name` in `package.json`    |
 | `--lore-url <url>`      | With `--infra lore`: the Lore instance. Else `LORE_URL`, else `https://lore.alepha.app` |
 | `--preset <name>`       | Project shape: `default` (the default) or `saas`                                        |
 | `--pm <manager>`        | Package manager to use: `yarn`, `npm`, `pnpm`, or `bun`                                 |
