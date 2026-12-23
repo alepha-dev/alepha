@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
@@ -9,6 +11,9 @@ import {
   CodeBlameService,
   CodeBrowserController,
   CodeCommitIndex,
+  GitBackend,
+  type GitBlobResult,
+  LocalGitBackend,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
@@ -112,6 +117,33 @@ class CountedIndex extends CodeCommitIndex {
   ) {
     this.calls.ancestry += 1;
     return super.ancestry(...args);
+  }
+}
+
+/**
+ * The local backend, answering the blobs it was given from memory. A blob read
+ * from disk starts two git processes, so a walk to its cap started 400 of
+ * them, most of the long-walk test's time on a busy host (#Q6256).
+ */
+class BlobsInMemory extends LocalGitBackend {
+  protected readonly blobs = new Map<string, Buffer>();
+
+  public keep(text: string): void {
+    const bytes = Buffer.from(text);
+    const sha = createHash("sha1")
+      .update(`blob ${bytes.length}\0`)
+      .update(bytes)
+      .digest("hex");
+    this.blobs.set(sha, bytes);
+  }
+
+  public override async blob(
+    ...args: Parameters<LocalGitBackend["blob"]>
+  ): Promise<GitBlobResult> {
+    const [, sha, options] = args;
+    const bytes = this.blobs.get(sha);
+    if (!bytes) return super.blob(...args);
+    return GitBackend.sized(bytes.length, options?.maxBytes, async () => bytes);
   }
 }
 
@@ -230,7 +262,10 @@ describe("code blame", () => {
     expect,
   }) => {
     ctx = await bootCodeRepo({
-      providers: [{ provide: CodeCommitIndex, use: CountedIndex }],
+      providers: [
+        { provide: CodeCommitIndex, use: CountedIndex },
+        { provide: LocalGitBackend, use: BlobsInMemory },
+      ],
       probes: [RuntimeViolationRecorder, IndexRows],
     });
     const h = ctx.history;
@@ -247,6 +282,8 @@ describe("code blame", () => {
     }
     const tip = h.commits(list).at(-1)!;
     h.push();
+    const backend = ctx.alepha.inject(LocalGitBackend) as BlobsInMemory;
+    for (const { files } of list) backend.keep(files["f.txt"]);
     const index = ctx.alepha.inject(CodeCommitIndex) as CountedIndex;
     await ctx.alepha
       .inject(IndexRows)
