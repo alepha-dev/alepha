@@ -2466,16 +2466,22 @@ describe("HostJobService", () => {
 
     const job = await start(w);
     await background.flush();
-    // Queued, then claimed by the machine's free slot at once.
-    expect(statuses()).toEqual(["queued", "running"]);
-    const [first] = feed.frames;
-    expect(first!.frame.data).toEqual({
+    // Queued, then claimed by the machine's free slot at once. Each frame is
+    // sent by a deferred task of its own, so the two leave in either order
+    // (#Q6213): a reader takes a frame as a hint and reads the job again.
+    expect(statuses()).toHaveLength(2);
+    expect(new Set(statuses())).toEqual(new Set(["queued", "running"]));
+    const queued = feed.frames.find(
+      (it) =>
+        it.frame.kind === "job.changed" && it.frame.data.status === "queued",
+    );
+    expect(queued!.frame.data).toEqual({
       projectId: w.projectId,
       machineId: w.machineId,
       jobId: job.id,
       status: "queued",
     });
-    expect(first!.userIds).toContain(w.ownerId);
+    expect(queued!.userIds).toContain(w.ownerId);
 
     const command = await commandOf(w, job.id);
     await ack(w, { id: command.id, status: "done" });
