@@ -156,7 +156,9 @@ export const parseField = (
       ? closedSetOptions(element)
       : undefined;
 
-  const name = input.props.name;
+  // The field's own name, not the path of the objects around it: a string
+  // under `passwordPolicy` is not a password (#Q6239).
+  const name = input.props.name?.split(".").at(-1);
   const iconHint = inferIconHint({ type, format, name, isEnum, isArray });
 
   const constraints: FieldConstraints = {};
@@ -269,11 +271,6 @@ const inferIconHint = (params: {
 };
 
 /**
- * The values of a union whose every member is a string literal
- * (`z.union([z.literal("a"), z.literal("b")])`), or `undefined` for any other
- * schema.
- */
-/**
  * The values of a closed set of strings: an `z.enum`, or a union of string
  * literals, read through any `.optional()` / `.default()` wrapper.
  */
@@ -284,6 +281,11 @@ const closedSetOptions = (schema: unknown): readonly unknown[] | undefined => {
   return z.schema.isEnum(inner) ? z.schema.enumOptions(inner) : undefined;
 };
 
+/**
+ * The values of a union whose every member is a string literal
+ * (`z.union([z.literal("a"), z.literal("b")])`), or `undefined` for any other
+ * schema.
+ */
 const stringLiteralOptions = (schema: unknown): string[] | undefined => {
   if (!z.schema.isUnion(schema)) return undefined;
   const values: string[] = [];
