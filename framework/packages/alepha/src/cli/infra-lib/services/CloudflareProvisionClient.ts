@@ -75,6 +75,36 @@ export class CloudflareProvisionClient {
    */
   protected static readonly IMPORT_POLL_TIMEOUT_MS = 5 * 60 * 1000;
 
+  /**
+   * How many times a request is tried in all when the network fails it
+   * (#Q6217): waits of 1, 2 and 4 seconds between the tries.
+   */
+  protected static readonly MAX_ATTEMPTS = 4;
+
+  /**
+   * The errors of a connection that never opened: nothing was sent, so any
+   * method is safe to try again.
+   */
+  protected static readonly UNSENT_CODES: ReadonlySet<string> = new Set([
+    "EAI_AGAIN",
+    "ENOTFOUND",
+    "ECONNREFUSED",
+    "UND_ERR_CONNECT_TIMEOUT",
+  ]);
+
+  /**
+   * The errors of a connection lost once open: Cloudflare may have acted on
+   * the request, so only a read is safe to try again.
+   */
+  protected static readonly LOST_CODES: ReadonlySet<string> = new Set([
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "EPIPE",
+    "UND_ERR_SOCKET",
+    "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT",
+  ]);
+
   protected readonly apiToken: string;
   protected readonly accountId: string;
   protected readonly jurisdiction?: "eu" | "us" | "fedramp";
@@ -282,10 +312,13 @@ export class CloudflareProvisionClient {
           "D1 answered an upload URL for the migration but no filename to ingest it under.",
         );
       }
-      const uploaded = await globalThis.fetch(answer.upload_url, {
-        method: "PUT",
-        body: bytes as unknown as BodyInit,
-      });
+      const uploadUrl = answer.upload_url;
+      const uploaded = await this.withRetry("PUT", "the migration upload", () =>
+        globalThis.fetch(uploadUrl, {
+          method: "PUT",
+          body: bytes as unknown as BodyInit,
+        }),
+      );
       if (!uploaded.ok) {
         throw new AlephaError(
           `D1 refused the migration upload (HTTP ${uploaded.status}).`,
@@ -446,13 +479,15 @@ export class CloudflareProvisionClient {
             "D1 finished the export but answered no download URL.",
           );
         }
-        const download = await globalThis.fetch(url);
-        if (!download.ok) {
-          throw new AlephaError(
-            `The D1 export did not download (HTTP ${download.status}).`,
-          );
-        }
-        return new Uint8Array(await download.arrayBuffer());
+        return await this.withRetry("GET", "the export download", async () => {
+          const download = await globalThis.fetch(url);
+          if (!download.ok) {
+            throw new AlephaError(
+              `The D1 export did not download (HTTP ${download.status}).`,
+            );
+          }
+          return new Uint8Array(await download.arrayBuffer());
+        });
       }
 
       bookmark = answer.at_bookmark;
@@ -1041,21 +1076,110 @@ export class CloudflareProvisionClient {
       extraHeaders,
     );
 
-    const response = await globalThis.fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+    return await this.withRetry(method, path, async () => {
+      const response = await globalThis.fetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+      if (options.missing === "undefined" && response.status === 404) {
+        await response.body?.cancel();
+        return { result: undefined as T, messages: [] };
+      }
+
+      return await CloudflareApiClient.parseEnvelope<T, CloudflareD1ImportNote>(
+        response,
+        method,
+        path,
+      );
     });
+  }
 
-    if (options.missing === "undefined" && response.status === 404) {
-      await response.body?.cancel();
-      return { result: undefined as T, messages: [] };
+  /**
+   * Run a request, trying it again when the network failed it (#Q6217): one
+   * DNS miss must not fail a deploy.
+   *
+   * ⚠️ **A write is tried again only when nothing was sent.** After a reset
+   * or a timeout Cloudflare may have created the database already, and a
+   * second `POST` would make another, so that error is thrown as it came. An
+   * HTTP answer is an answer, whatever its status, and is never tried again.
+   *
+   * @param target what the error names: the API path, never a signed URL.
+   */
+  protected async withRetry<T>(
+    method: string,
+    target: string,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await request();
+      } catch (error) {
+        if (!this.isRetryable(method, error)) {
+          throw error;
+        }
+        if (attempt >= CloudflareProvisionClient.MAX_ATTEMPTS) {
+          throw new AlephaError(
+            `Cloudflare could not be reached after ${attempt} attempts (${method} ${target}): ${this.networkReason(error)}`,
+            { cause: error },
+          );
+        }
+        await this.backoff(attempt);
+      }
     }
+  }
 
-    return await CloudflareApiClient.parseEnvelope<T, CloudflareD1ImportNote>(
-      response,
-      method,
-      path,
+  protected isRetryable(method: string, error: unknown): boolean {
+    const code = this.networkFailure(error)?.code;
+    if (code === undefined) {
+      return false;
+    }
+    return (
+      CloudflareProvisionClient.UNSENT_CODES.has(code) ||
+      (method === "GET" && CloudflareProvisionClient.LOST_CODES.has(code))
+    );
+  }
+
+  /**
+   * The error of the cause chain that carries a code: Bun puts it on the
+   * error `fetch` throws, Node on its `cause`, under a bare "fetch failed".
+   */
+  protected networkFailure(
+    error: unknown,
+  ): { code: string; message: string } | undefined {
+    let current = error;
+    for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+      const { code } = current as { code?: unknown };
+      if (typeof code === "string") {
+        return { code, message: current.message };
+      }
+      current = current.cause;
+    }
+    return undefined;
+  }
+
+  /**
+   * What the network said, with its code: Node's error for a host with
+   * several addresses has a code and no message.
+   */
+  protected networkReason(error: unknown): string {
+    const failure = this.networkFailure(error);
+    if (!failure) {
+      return String(error);
+    }
+    return failure.message.includes(failure.code)
+      ? failure.message
+      : [failure.code, failure.message].filter(Boolean).join(": ");
+  }
+
+  /**
+   * The wait after try number `attempt`. Its own method so a spec can drive
+   * the retries without the wall clock.
+   */
+  protected async backoff(attempt: number): Promise<void> {
+    await new Promise((resolve) =>
+      setTimeout(resolve, 2 ** (attempt - 1) * 1000),
     );
   }
 
