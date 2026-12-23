@@ -101,6 +101,16 @@ export interface SchemaControl {
 
   // ── Layout ────────────────────────────────────────────────────────
   /**
+   * Title of the group an `<AutoForm autoGroup>` shows this field in, for a
+   * schema with more fields than one card can hold. Groups come in the order
+   * the schema first names them; a field that names none stays under
+   * "General". A nested object may name one too, and joins it.
+   *
+   * Translated under the form's `i18nPrefix`, as
+   * `<prefix>.group.<title in kebab case>`.
+   */
+  group?: string;
+  /**
    * Width slot inside an `<AutoForm>` group. Mapped to a grid column span.
    * - `100` → full row
    * - `75`  → 3/4 row

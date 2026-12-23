@@ -64,8 +64,9 @@ export interface AutoFormProps<T extends ZObject> {
   groups?: AutoFormGroup[];
 
   /**
-   * Auto-group: scan the schema, primitive fields land in a "General"
-   * group, each object/array-of-objects becomes its own group.
+   * Auto-group: scan the schema. A field whose `$control.group` names a
+   * group goes to it; of the others, primitive fields land in a "General"
+   * group and each object/array-of-objects becomes its own group.
    */
   autoGroup?: boolean | { defaultTitle?: string; defaultIcon?: string };
 
@@ -340,14 +341,18 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     if (props.groups) return props.groups.filter((g) => g.can?.() !== false);
     if (props.autoGroup) {
       const opts = typeof props.autoGroup === "object" ? props.autoGroup : {};
-      return autoGroupSchema(schema, { tr, ...opts });
+      return autoGroupSchema(schema, {
+        tr,
+        i18nPrefix: props.i18nPrefix,
+        ...opts,
+      });
     }
     return [
       {
         fields: Object.keys(z.schema.shape(schema)),
       },
     ];
-  }, [props.groups, props.autoGroup, schema]);
+  }, [props.groups, props.autoGroup, props.i18nPrefix, schema, tr]);
 
   const HeaderIcon = props.icon ? iconFor(props.icon) : undefined;
   const hasHeader = !!(

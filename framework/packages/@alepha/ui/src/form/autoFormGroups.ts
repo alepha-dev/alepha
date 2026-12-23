@@ -1,8 +1,14 @@
-import { type ZObject, z } from "alepha";
+import { type ZObject, type ZType, z } from "alepha";
 import { isObjectOrUnionOfObjects } from "alepha/react/form";
+import type { SchemaControlOption } from "alepha/react/ui";
 
 import type { AutoFormGroup } from "./AutoForm.tsx";
 
+/**
+ * The groups of a form that was given none. A field goes to the group its
+ * `$control.group` names; of the others, the plain ones share "General" and
+ * each object or list of objects has a group of its own.
+ */
 export const autoGroupSchema = (
   schema: ZObject,
   opts: {
@@ -12,6 +18,10 @@ export const autoGroupSchema = (
      * Translator for the fallback group title (the helper is hook-free).
      */
     tr?: (key: string, options?: { default?: string }) => string;
+    /**
+     * The form's dictionary prefix, for the titles the schema names.
+     */
+    i18nPrefix?: string;
   },
 ): AutoFormGroup[] => {
   const general: AutoFormGroup = {
@@ -23,8 +33,20 @@ export const autoGroupSchema = (
     fields: [],
   };
   const groups: AutoFormGroup[] = [];
+  const named = new Map<string, AutoFormGroup>();
 
   for (const [key, prop] of Object.entries(z.schema.shape(schema))) {
+    const title = groupTitle(prop);
+    if (title) {
+      let group = named.get(title);
+      if (!group) {
+        group = { title: translateGroup(title, opts), fields: [] };
+        named.set(title, group);
+        groups.push(group);
+      }
+      group.fields.push(key);
+      continue;
+    }
     // Classify the unwrapped schema: an optional object is still an object.
     const inner = z.schema.unwrap(prop);
     const isObject = z.schema.isObject(inner);
@@ -46,4 +68,28 @@ export const autoGroupSchema = (
 
   if (general.fields.length === 0) return groups;
   return [general, ...groups];
+};
+
+/**
+ * The group a field's `$control` names. A function-form `$control` depends on
+ * the form's state, and a field does not change group while it is edited.
+ */
+const groupTitle = (prop: ZType): string | undefined => {
+  const control = z.schema.meta(prop)?.$control as
+    | SchemaControlOption
+    | undefined;
+  if (typeof control !== "object" || control === null) return undefined;
+  return control.group || undefined;
+};
+
+const translateGroup = (
+  title: string,
+  opts: Pick<Parameters<typeof autoGroupSchema>[1], "tr" | "i18nPrefix">,
+): string => {
+  if (!opts.tr || !opts.i18nPrefix) return title;
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return opts.tr(`${opts.i18nPrefix}.group.${slug}`, { default: title });
 };
