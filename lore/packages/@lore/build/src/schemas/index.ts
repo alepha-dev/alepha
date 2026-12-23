@@ -9,6 +9,7 @@ export * from "../api/schemas/ciJobSchema.ts";
 export * from "../api/schemas/ciPipelineCreateSchema.ts";
 export * from "../api/schemas/ciPipelineJobSchema.ts";
 export * from "../api/schemas/ciPipelinePresetSchema.ts";
+export * from "../api/schemas/ciPipelineLastRunSchema.ts";
 export * from "../api/schemas/ciPipelineSchema.ts";
 export * from "../api/schemas/ciPipelineSlugSchema.ts";
 export * from "../api/schemas/ciPipelineTriggersSchema.ts";

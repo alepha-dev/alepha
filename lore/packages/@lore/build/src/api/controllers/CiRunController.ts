@@ -12,6 +12,7 @@ import {
   CI_RUN_EVENTS,
   CI_RUN_SORTS,
   CI_RUN_STATUSES,
+  type CiRunStatus,
 } from "../schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "../services/CiOrchestratorService.ts";
 
@@ -83,7 +84,15 @@ export class CiRunController {
         pipeline: ciPipelineSlugSchema.optional(),
         ref: z.string().max(255).optional(),
         event: z.enum(CI_RUN_EVENTS).optional(),
-        status: z.enum(CI_RUN_STATUSES).optional(),
+        // One status, or several separated by commas.
+        status: z
+          .string()
+          .regex(
+            new RegExp(
+              `^(${CI_RUN_STATUSES.join("|")})(,(${CI_RUN_STATUSES.join("|")}))*$`,
+            ),
+          )
+          .optional(),
         search: z.string().max(255).optional(),
         limit: z.integer().min(1).max(100).optional(),
         page: z.integer().min(0).max(1_000_000).optional(),
@@ -101,7 +110,7 @@ export class CiRunController {
         pipelineSlug: query.pipeline,
         ref: query.ref,
         event: query.event,
-        status: query.status,
+        status: query.status?.split(",") as CiRunStatus[] | undefined,
         search: query.search,
         limit: query.limit,
       };

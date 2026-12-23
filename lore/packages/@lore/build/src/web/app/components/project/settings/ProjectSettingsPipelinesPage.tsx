@@ -1,4 +1,4 @@
-import { Badge } from "@alepha/ui";
+import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import { DataTable, type DataTableFilterFields } from "@alepha/ui/table";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
@@ -22,6 +22,8 @@ import type { CiPipelineController } from "../../../../../api/controllers/CiPipe
 import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import type { CiPipeline } from "../../../../../api/schemas/ciPipelineSchema.ts";
 import { CiDispatchDialog } from "../code/ci/CiDispatchDialog.tsx";
+import { formatCiDuration } from "../code/ci/ciLogParser.ts";
+import { CiStatusBadge } from "../code/ci/CiStatusBadge.tsx";
 import {
   CI_PIPELINE_TRIGGERS,
   CI_TRIGGER_LABEL_KEYS,
@@ -33,10 +35,26 @@ export interface ProjectSettingsPipelinesPageProps {
   projectId?: number;
 }
 
+const stepCount = (pipeline: CiPipeline): number =>
+  Object.values(pipeline.jobs).reduce((sum, job) => sum + job.steps.length, 0);
+
+/**
+ * The branches or tags a trigger is narrowed to; none when it takes them all.
+ */
+const triggerRefs = (
+  pipeline: CiPipeline,
+  trigger: CiPipelineTrigger,
+): string[] =>
+  (trigger === "push"
+    ? pipeline.triggers.push?.branches
+    : trigger === "tag"
+      ? pipeline.triggers.tag?.tags
+      : undefined) ?? [];
+
 /**
  * Settings > Pipelines > Pipelines (`/<project>/settings/pipelines`, #E231,
- * #Q5634, #Q5694, #Q6129): the DB-defined CI pipelines, searched, filtered and
- * sorted, each run, enabled or disabled, edited and deleted from its row.
+ * #Q5634, #Q5694, #Q6129, #Q6206): the DB-defined CI pipelines with their last
+ * run, searched, filtered and sorted, each run, enabled or disabled, edited and deleted from its row.
  * Creating and editing have a page of their own.
  */
 const ProjectSettingsPipelinesPage = (
@@ -104,7 +122,6 @@ const ProjectSettingsPipelinesPage = (
       schema: z.array(z.enum(CI_PIPELINE_TRIGGERS)),
       label: tr("code.ci.pipelines.col.triggers"),
       icon: Zap,
-      mode: "default",
       column: "triggers",
       optionLabel: (trigger: CiPipelineTrigger) =>
         tr(CI_TRIGGER_LABEL_KEYS[trigger]),
@@ -114,7 +131,6 @@ const ProjectSettingsPipelinesPage = (
       schema: z.enum(["enabled", "disabled"]),
       label: tr("code.ci.pipelines.col.state"),
       icon: ToggleLeft,
-      mode: "default",
       column: "enabled",
       optionLabel: (state: "enabled" | "disabled") =>
         tr(
@@ -128,11 +144,13 @@ const ProjectSettingsPipelinesPage = (
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6"
       data-testid="settings-pipelines"
     >
       <DataTable<CiPipeline, typeof filterFields>
         className="min-h-0 flex-1"
+        flat
+        priorityWidths={{ 3: 1020, 4: 1100, 5: 1180 }}
         persistenceKey={`lor.ci-pipelines.${projectId}`}
         data={pipelinesQuery.data?.pipelines ?? []}
         query={pipelinesQuery}
@@ -223,7 +241,6 @@ const ProjectSettingsPipelinesPage = (
             label: tr("code.ci.pipelines.col.name"),
             sortable: true,
             mobile: "title",
-            className: "w-full max-w-0 min-w-48",
             cell: (pipeline) => (
               <span className="flex min-w-0 flex-col">
                 {canAdmin ? (
@@ -233,14 +250,17 @@ const ProjectSettingsPipelinesPage = (
                       editParams(pipeline),
                     )}
                     onClick={(event) => event.stopPropagation()}
-                    className="truncate text-sm font-medium"
+                    className={cn(
+                      textLinkUnderlineClassName,
+                      "max-w-56 truncate font-medium",
+                    )}
                     title={pipeline.name}
                   >
                     {pipeline.name}
                   </Link>
                 ) : (
                   <span
-                    className="truncate text-sm font-medium"
+                    className="max-w-56 truncate font-medium"
                     title={pipeline.name}
                   >
                     {pipeline.name}
@@ -259,11 +279,26 @@ const ProjectSettingsPipelinesPage = (
               <span className="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
                 {CI_PIPELINE_TRIGGERS.filter(
                   (trigger) => pipeline.triggers[trigger],
-                ).map((trigger) => (
-                  <Badge key={trigger} variant="secondary">
-                    {tr(CI_TRIGGER_LABEL_KEYS[trigger])}
-                  </Badge>
-                ))}
+                ).map((trigger) => {
+                  const refs = triggerRefs(pipeline, trigger);
+                  return (
+                    <span
+                      key={trigger}
+                      className="flex items-center gap-1.5"
+                      title={refs.join(", ") || undefined}
+                    >
+                      <Badge variant="secondary">
+                        {tr(CI_TRIGGER_LABEL_KEYS[trigger])}
+                      </Badge>
+                      {refs.length > 0 && (
+                        <span className="text-muted-foreground max-w-28 truncate font-mono text-xs">
+                          {refs[0]}
+                          {refs.length > 1 ? ` +${refs.length - 1}` : ""}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
               </span>
             ),
           },
@@ -273,6 +308,7 @@ const ProjectSettingsPipelinesPage = (
             sortValue: (pipeline) => Object.keys(pipeline.jobs).length,
             mobile: "detail",
             align: "right",
+            priority: 4,
             cell: (pipeline) => (
               <span
                 className="text-muted-foreground tabular-nums"
@@ -281,6 +317,67 @@ const ProjectSettingsPipelinesPage = (
                   .join(", ")}
               >
                 {Object.keys(pipeline.jobs).length}
+              </span>
+            ),
+          },
+          steps: {
+            label: tr("code.ci.pipelines.col.steps"),
+            sortable: true,
+            sortValue: stepCount,
+            mobile: "detail",
+            align: "right",
+            priority: 5,
+            cell: (pipeline) => (
+              <span className="text-muted-foreground tabular-nums">
+                {stepCount(pipeline)}
+              </span>
+            ),
+          },
+          lastRun: {
+            label: tr("code.ci.pipelines.col.lastRun"),
+            sortable: true,
+            sortValue: (pipeline) => pipeline.lastRun?.runNumber ?? 0,
+            mobile: "body",
+            cell: ({ lastRun }) =>
+              lastRun ? (
+                <span
+                  className="flex items-center gap-2 text-sm whitespace-nowrap"
+                  data-testid="ci-pipeline-last-run"
+                >
+                  <CiStatusBadge status={lastRun.status} />
+                  <Link
+                    href={router.path("projectSettingsPipelineRun", {
+                      params: { projectSlug, runId: lastRun.id },
+                    })}
+                    onClick={(event) => event.stopPropagation()}
+                    className={cn(textLinkUnderlineClassName, "tabular-nums")}
+                  >
+                    #{lastRun.runNumber}
+                  </Link>
+                  <TimeAgo
+                    value={lastRun.createdAt}
+                    className="text-muted-foreground"
+                  />
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-sm">
+                  {tr("code.ci.pipelines.neverRun")}
+                </span>
+              ),
+          },
+          duration: {
+            label: tr("code.ci.runs.col.duration"),
+            mobile: "detail",
+            align: "right",
+            priority: 3,
+            cell: ({ lastRun }) => (
+              <span className="text-muted-foreground tabular-nums">
+                {lastRun?.startedAt && lastRun.endedAt
+                  ? formatCiDuration(
+                      Date.parse(lastRun.endedAt) -
+                        Date.parse(lastRun.startedAt),
+                    )
+                  : null}
               </span>
             ),
           },

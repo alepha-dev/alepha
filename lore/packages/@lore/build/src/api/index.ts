@@ -192,6 +192,10 @@ export {
   ciPipelinePresetSchema,
 } from "./schemas/ciPipelinePresetSchema.ts";
 export {
+  type CiPipelineLastRun,
+  ciPipelineLastRunSchema,
+} from "./schemas/ciPipelineLastRunSchema.ts";
+export {
   type CiPipeline,
   ciPipelineSchema,
 } from "./schemas/ciPipelineSchema.ts";

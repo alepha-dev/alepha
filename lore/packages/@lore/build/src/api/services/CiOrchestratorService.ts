@@ -65,7 +65,7 @@ export interface CiRunFilters {
   pipelineSlug?: string;
   ref?: string;
   event?: CiRunEvent;
-  status?: CiRunStatus;
+  status?: CiRunStatus[];
   search?: string;
 }
 
@@ -278,7 +278,9 @@ export class CiOrchestratorService {
         : {}),
       ...(filters.ref ? { ref: { eq: filters.ref } } : {}),
       ...(filters.event ? { event: { eq: filters.event } } : {}),
-      ...(filters.status ? { status: { eq: filters.status } } : {}),
+      ...(filters.status?.length
+        ? { status: { inArray: filters.status } }
+        : {}),
       ...(search
         ? {
             or: [

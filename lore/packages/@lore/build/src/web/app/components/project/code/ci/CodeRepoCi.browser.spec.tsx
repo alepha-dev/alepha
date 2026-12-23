@@ -139,7 +139,9 @@ class FakeLinkProvider extends LinkProvider {
         tags: [],
         indexing: false,
       }),
-      listCiPipelines: async () => ({ pipelines: [samplePipeline] }),
+      listCiPipelines: async () => ({
+        pipelines: [{ ...samplePipeline, lastRun: sampleRun }],
+      }),
       listCiPipelinePresets: async () => ({ presets: [samplePreset] }),
       listCiSecrets: async () => ({ secrets: [] }),
       createCiPipeline: async (input: unknown) => {
@@ -288,6 +290,12 @@ describe("Lore CI web UI (#Q5508)", () => {
         expect(screen.getByText("Verify")).toBeTruthy();
       });
       expect(screen.getByRole("button", { name: "New pipeline" })).toBeTruthy();
+      // Its last run, with the way to it (#Q6206).
+      expect(
+        screen.getByRole("link", { name: "#12" }).getAttribute("href"),
+      ).toBe(`/acme/settings/pipelines/runs/${RUN_ID}`);
+      expect(screen.getByText("Failed")).toBeTruthy();
+      expect(screen.getByText("1m 5s")).toBeTruthy();
 
       cleanup();
 
@@ -300,13 +308,26 @@ describe("Lore CI web UI (#Q5508)", () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText("#12 Verify")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "#12 Verify" })).toBeTruthy();
       });
       expect(screen.getByText("feat/ci-ui")).toBeTruthy();
       expect(screen.getByText("PR #4")).toBeTruthy();
       expect(calls.find(([name]) => name === "listCiRuns")?.[1]).toMatchObject({
         query: { page: 0 },
       });
+
+      // A preset of the rail sets whole filters (#Q6206).
+      const query = () =>
+        (calls.findLast(([name]) => name === "listCiRuns")![1] as any).query;
+      fireEvent.click(screen.getByRole("button", { name: /^Active/ }));
+      await waitFor(() => {
+        expect(query()).toMatchObject({ status: "queued,running" });
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Default/ }));
+      await waitFor(() => {
+        expect(query()).toMatchObject({ ref: "main" });
+      });
+      expect(query().status).toBeUndefined();
     } finally {
       await alepha.stop();
     }

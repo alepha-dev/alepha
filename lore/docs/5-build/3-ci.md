@@ -124,7 +124,9 @@ them. An autonomous coding job cannot alter the
 verification steps or exfiltrate secrets by editing a workflow file.
 
 Pipelines are for custom steps; the project's check is Verify, above. The list
-searches by name, slug or job, filters by trigger and by state, and sorts. Each
+shows each pipeline's triggers, its last run with its status and duration, and
+whether it is enabled; the run's number opens it. It searches by name, slug or
+job, filters by trigger and by state, and sorts. Each
 row's menu runs, edits, enables, disables or deletes the pipeline; select several
 to enable, disable or delete them together.
 
@@ -143,7 +145,7 @@ pipeline defines:
   - **Push**: runs on branch pushes (the landing job's fast-forward of the
     default branch included), with optional `branches` and `paths` globs.
   - **Tag**: runs on matching git tag pushes (for example `v*`).
-  - **Manual dispatch**: lets members with `ci:run` start a run on any branch or
+  - **Manual**: lets members with `ci:run` start a run on any branch or
     tag with optional typed inputs (`string`, `boolean`, or `choice`).
 - **Jobs (DAG)**: one or more named jobs with optional `needs` dependencies,
   `timeoutMinutes`, workspace `cache` paths, Docker `services`, `env` variables,
@@ -187,8 +189,10 @@ page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
 
 **Settings ▸ Pipelines ▸ Runs** (`/<project>/settings/pipelines/runs`) lists every
 run, newest first, page by page. Search by run number, branch or tag, commit, or
-pipeline name, and filter by pipeline, exact ref, event or status. A filter can be
-set from the address (`?status=failed&ref=main`), to bookmark or share a view.
+pipeline name, and filter by pipeline, exact ref, event or status. The rail on the
+left sets the usual filters in one click: active runs, failed ones, those of the
+default branch and those started by hand. A filter can be set from the address
+(`?status=failed&ref=main`), to bookmark or share a view.
 
 Open any run (`/<project>/settings/pipelines/runs/<runId>`) to inspect its DAG jobs,
 the runner machine each job ran on, and its live step logs:

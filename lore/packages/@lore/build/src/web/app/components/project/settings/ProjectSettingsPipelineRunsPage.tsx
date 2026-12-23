@@ -1,8 +1,9 @@
-import { Badge, TimeAgo } from "@alepha/ui";
+import { Badge, cn, textLinkUnderlineClassName, TimeAgo } from "@alepha/ui";
 import {
   DataTable,
   type DataTableFilterFields,
   type DataTableFilterValues,
+  type DataTablePreset,
 } from "@alepha/ui/table";
 import { currentProjectAtom } from "@lore/core/web";
 import { type Page, z } from "alepha";
@@ -11,8 +12,11 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
   CircleDot,
+  CirclePlay,
+  CircleX,
   Clock,
   GitBranch,
+  Hand,
   History,
   Workflow,
   Zap,
@@ -20,6 +24,7 @@ import {
 
 import type { CiPipelineController } from "../../../../../api/controllers/CiPipelineController.ts";
 import type { CiRunController } from "../../../../../api/controllers/CiRunController.ts";
+import type { CodeBrowserController } from "../../../../../api/controllers/CodeBrowserController.ts";
 import type { CiRunSummary } from "../../../../../api/schemas/ciRunSummarySchema.ts";
 import {
   CI_RUN_EVENTS,
@@ -44,7 +49,7 @@ export interface ProjectSettingsPipelineRunsPageProps {
 
 /**
  * Settings > Pipelines > Runs (`/<project>/settings/pipelines/runs`, #E231,
- * #Q5634, #Q5694, #Q6129): the CI runs, paged by the server so the oldest one
+ * #Q5634, #Q5694, #Q6129, #Q6206): the CI runs, paged by the server so the oldest one
  * can be reached, filtered from the URL, each opening its live step logs.
  */
 const ProjectSettingsPipelineRunsPage = (
@@ -54,6 +59,7 @@ const ProjectSettingsPipelineRunsPage = (
   const router = useRouter();
   const pipelineApi = useClient<CiPipelineController>();
   const runApi = useClient<CiRunController>();
+  const codeApi = useClient<CodeBrowserController>();
   const [project] = useStore(currentProjectAtom);
 
   const projectId = props.projectId ?? project?.id;
@@ -71,6 +77,18 @@ const ProjectSettingsPipelineRunsPage = (
     },
     [projectId],
   );
+
+  const repoQuery = useQuery(
+    {
+      key: ["ci-settings-repo", projectId],
+      enabled: Boolean(projectId),
+      handler: () =>
+        codeApi.getGitRepository({ params: { projectId: projectId! } }),
+      onError: () => {},
+    },
+    [projectId],
+  );
+  const defaultBranch = repoQuery.data?.repository.defaultBranch ?? "main";
 
   if (!projectId) return null;
 
@@ -93,28 +111,56 @@ const ProjectSettingsPipelineRunsPage = (
       description: tr("code.ci.runs.filterRef"),
       placeholder: tr("code.ci.runs.filterRef"),
       icon: GitBranch,
-      mode: "default",
       column: "ref",
     },
     event: {
       schema: z.enum(CI_RUN_EVENTS),
       label: tr("code.ci.runs.col.event"),
       icon: Zap,
-      mode: "default",
       column: "event",
       optionLabel: (event: CiRunEvent) => tr(CI_TRIGGER_LABEL_KEYS[event]),
       control: { clearLabel: tr("code.ci.runs.allEvents") },
     },
     status: {
-      schema: z.enum(CI_RUN_STATUSES),
+      schema: z.array(z.enum(CI_RUN_STATUSES)),
       label: tr("code.ci.runs.col.status"),
       icon: CircleDot,
-      mode: "default",
       column: "status",
       optionLabel: (status: CiRunStatus) => tr(`code.ci.status.${status}`),
       control: { clearLabel: tr("code.ci.runs.allStatuses") },
     },
   } satisfies DataTableFilterFields;
+
+  const presets: DataTablePreset<typeof filterFields>[] = [
+    {
+      key: "active",
+      label: tr("code.ci.runs.preset.active"),
+      hint: tr("code.ci.runs.preset.active.hint"),
+      icon: CirclePlay,
+      values: { status: ["queued", "running"] },
+    },
+    {
+      key: "failed",
+      label: tr("code.ci.status.failed"),
+      hint: tr("code.ci.runs.preset.failed.hint"),
+      icon: CircleX,
+      values: { status: ["failed"] },
+    },
+    {
+      key: "branch",
+      label: tr("code.ci.runs.preset.branch"),
+      hint: tr("code.ci.runs.preset.branch.hint", { args: [defaultBranch] }),
+      icon: GitBranch,
+      values: { ref: defaultBranch },
+    },
+    {
+      key: "manual",
+      label: tr("code.ci.runs.preset.manual"),
+      hint: tr("code.ci.runs.preset.manual.hint"),
+      icon: Hand,
+      values: { event: "dispatch" },
+    },
+  ];
 
   const fetchRuns = async (options: {
     page: number;
@@ -134,7 +180,7 @@ const ProjectSettingsPipelineRunsPage = (
         ...(filters.pipeline ? { pipeline: filters.pipeline } : {}),
         ...(filters.ref?.trim() ? { ref: filters.ref.trim() } : {}),
         ...(filters.event ? { event: filters.event } : {}),
-        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.status?.length ? { status: filters.status.join(",") } : {}),
       },
     });
     const offset = options.page * size;
@@ -160,15 +206,23 @@ const ProjectSettingsPipelineRunsPage = (
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6"
       data-testid="settings-pipeline-runs"
     >
       <DataTable<CiRunSummary, typeof filterFields>
         className="min-h-0 flex-1"
+        flat
         persistenceKey={`lor.ci-runs.${projectId}`}
         refreshOnFocus
         fetch={fetchRuns}
-        filters={{ fields: filterFields, fromQuery: true }}
+        filters={{
+          fields: filterFields,
+          fromQuery: true,
+          presets: {
+            items: presets,
+            all: { label: tr("code.ci.runs.preset.all") },
+          },
+        }}
         emptyState={{
           icon: History,
           title: tr("code.ci.runs.none"),
@@ -189,7 +243,6 @@ const ProjectSettingsPipelineRunsPage = (
             sortable: true,
             sortKey: "pipelineName",
             mobile: "title",
-            className: "w-full max-w-0 min-w-48",
             cell: (run) => (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex min-w-0 items-center gap-2">
@@ -199,10 +252,21 @@ const ProjectSettingsPipelineRunsPage = (
                       runParams(run),
                     )}
                     onClick={(event) => event.stopPropagation()}
-                    className="truncate text-sm font-medium"
+                    className="flex max-w-80 min-w-0 items-center"
                     title={`#${run.runNumber} ${run.pipelineName}`}
+                    aria-label={`#${run.runNumber} ${run.pipelineName}`}
                   >
-                    {`#${run.runNumber} ${run.pipelineName}`}
+                    <span className="text-muted-foreground mr-2 font-mono text-xs tabular-nums">
+                      #{run.runNumber}
+                    </span>
+                    <span
+                      className={cn(
+                        textLinkUnderlineClassName,
+                        "truncate font-medium",
+                      )}
+                    >
+                      {run.pipelineName}
+                    </span>
                   </Link>
                   {run.parentJobId && (
                     <Badge variant="outline">
@@ -215,7 +279,7 @@ const ProjectSettingsPipelineRunsPage = (
                 {run.status === "queued" && run.queueReason && (
                   <span
                     data-testid="ci-run-queue-reason"
-                    className="text-warning-text inline-flex min-w-0 items-center gap-1.5 text-xs"
+                    className="text-warning-text inline-flex max-w-80 min-w-0 items-center gap-1.5 text-xs"
                     title={run.queueReason}
                   >
                     <Clock className="size-3 shrink-0" />
@@ -253,6 +317,7 @@ const ProjectSettingsPipelineRunsPage = (
           sha: {
             label: tr("code.ci.runs.col.commit"),
             mobile: "detail",
+            priority: 4,
             cell: (run) => (
               <span
                 className="text-muted-foreground font-mono text-xs"

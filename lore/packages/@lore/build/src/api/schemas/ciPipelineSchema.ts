@@ -1,6 +1,7 @@
 import { type Infer, z } from "alepha";
 
 import { ciPipelineJobSchema } from "./ciPipelineJobSchema.ts";
+import { ciPipelineLastRunSchema } from "./ciPipelineLastRunSchema.ts";
 import { ciPipelineSlugSchema } from "./ciPipelineSlugSchema.ts";
 import { ciPipelineTriggersSchema } from "./ciPipelineTriggersSchema.ts";
 
@@ -16,6 +17,8 @@ export const ciPipelineSchema = z.object({
   enabled: z.boolean(),
   triggers: ciPipelineTriggersSchema,
   jobs: z.record(z.string(), ciPipelineJobSchema),
+  // Only in the list, and only once the pipeline has run.
+  lastRun: ciPipelineLastRunSchema.optional(),
   updatedBy: z.uuid().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),

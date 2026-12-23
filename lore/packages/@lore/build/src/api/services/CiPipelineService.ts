@@ -18,11 +18,13 @@ import {
   type CodeCiPipelineRow,
   codeCiPipelines,
 } from "../entities/codeCiPipelines.ts";
+import { codeCiRuns } from "../entities/codeCiRuns.ts";
 import {
   type CodeRepository,
   codeRepositories,
 } from "../entities/codeRepositories.ts";
 import type { CiPipelineCreate } from "../schemas/ciPipelineCreateSchema.ts";
+import type { CiPipelineLastRun } from "../schemas/ciPipelineLastRunSchema.ts";
 import type { CiPipelinePreset } from "../schemas/ciPipelinePresetSchema.ts";
 import type { CiPipeline } from "../schemas/ciPipelineSchema.ts";
 import type { CiPipelineUpdate } from "../schemas/ciPipelineUpdateSchema.ts";
@@ -38,6 +40,7 @@ import { GitRepositoryService } from "./GitRepositoryService.ts";
  */
 export class CiPipelineService {
   protected readonly pipelines = $repository(codeCiPipelines);
+  protected readonly runs = $repository(codeCiRuns);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly validator = $inject(CiPipelineValidator);
   protected readonly audits = $inject(BuildAudits);
@@ -88,7 +91,64 @@ export class CiPipelineService {
       },
       orderBy: [{ column: "slug", direction: "asc" }],
     });
-    return rows.map((row) => this.toResource(row));
+    const lastRuns = await this.lastRuns(
+      repo.id,
+      rows.map((row) => row.id),
+    );
+    return rows.map((row) => {
+      const lastRun = lastRuns.get(row.id);
+      return { ...this.toResource(row), ...(lastRun ? { lastRun } : {}) };
+    });
+  }
+
+  /**
+   * The latest run of each pipeline that has one, in two queries however many
+   * there are. A run number is given once per repository and only grows, so
+   * the highest is the latest.
+   */
+  protected async lastRuns(
+    repositoryId: number,
+    pipelineIds: string[],
+  ): Promise<Map<string, CiPipelineLastRun>> {
+    const latest = new Map<string, CiPipelineLastRun>();
+    if (pipelineIds.length === 0) return latest;
+    const highest = await this.runs.aggregate({
+      select: { pipelineId: true, runNumber: { max: true } },
+      where: {
+        repositoryId: { eq: repositoryId },
+        pipelineId: { inArray: pipelineIds },
+      },
+      groupBy: ["pipelineId"],
+    });
+    const numbers = highest.flatMap((row) => row.runNumber.max ?? []);
+    if (numbers.length === 0) return latest;
+    const rows = await this.runs.findMany({
+      where: {
+        repositoryId: { eq: repositoryId },
+        runNumber: { inArray: numbers },
+      },
+      columns: [
+        "id",
+        "pipelineId",
+        "runNumber",
+        "status",
+        "startedAt",
+        "endedAt",
+        "createdAt",
+      ],
+    });
+    for (const row of rows) {
+      if (!row.pipelineId) continue;
+      latest.set(row.pipelineId, {
+        id: row.id,
+        runNumber: row.runNumber,
+        status: row.status,
+        startedAt: row.startedAt ?? null,
+        endedAt: row.endedAt ?? null,
+        createdAt: row.createdAt,
+      });
+    }
+    return latest;
   }
 
   public async listEnabledForRepository(
