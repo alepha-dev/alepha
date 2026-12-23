@@ -8,10 +8,17 @@ import {
   useFieldValue,
   useFormState,
 } from "alepha/react/form";
+import { useI18n } from "alepha/react/i18n";
 
 import { Input } from "../core/Input.tsx";
 import { Slider } from "../core/Slider.tsx";
 import { cn } from "../core/utils.ts";
+import { ControlNumberUnit } from "./ControlNumberUnit.tsx";
+import {
+  type ControlUnit,
+  type ControlUnitTranslate,
+  formatUnitValue,
+} from "./controlUnits.ts";
 import { FormField } from "./FormField.tsx";
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { iconFor } from "./iconHint.tsx";
@@ -47,6 +54,12 @@ export interface ControlNumberProps {
    */
   step?: number;
   /**
+   * What the number is stored in. The field is then an amount beside a unit
+   * ("30 days"), and the form still holds the stored number. See
+   * `$control.unit`.
+   */
+  unit?: ControlUnit;
+  /**
    * Disable the input.
    */
   disabled?: boolean;
@@ -61,6 +74,7 @@ export const ControlNumber = (props: ControlNumberProps) => {
   const form = useFormState(props.input, ["error"]);
   const errorText = useFieldErrorText();
   const rowLayout = useFormFieldLayout() === "row";
+  const { tr } = useI18n();
   const [value, setValue] = useFieldValue(props.input);
 
   if (!props.input?.props) return null;
@@ -74,6 +88,38 @@ export const ControlNumber = (props: ControlNumberProps) => {
 
   const min = props.min ?? meta.constraints.minimum;
   const max = props.max ?? meta.constraints.maximum;
+
+  if (props.unit) {
+    return (
+      <FormField
+        onBlur={() => props.input.form?.blur(props.input.path)}
+        id={meta.id}
+        label={meta.label}
+        description={meta.description}
+        // The schema refuses in the stored unit ("<=67108864"), which is not
+        // what the reader typed.
+        error={
+          meta.error &&
+          (boundError(props.unit, value, min, max, tr) ?? meta.error)
+        }
+        required={meta.required}
+      >
+        <ControlNumberUnit
+          id={meta.id}
+          name={props.input.props.name}
+          label={meta.label}
+          unit={props.unit}
+          min={min}
+          max={max}
+          disabled={props.disabled}
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
+          autoFocus={props.autoFocus}
+          value={value}
+          onChange={setValue}
+        />
+      </FormField>
+    );
+  }
 
   if (props.slider) {
     const lo = min ?? 0;
@@ -153,4 +199,32 @@ export const ControlNumber = (props: ControlNumberProps) => {
       </div>
     </FormField>
   );
+};
+
+/**
+ * The bound a value breaks, in the unit a person reads it in: "At most 64 MB".
+ */
+const boundError = (
+  unit: ControlUnit,
+  value: unknown,
+  min: number | undefined,
+  max: number | undefined,
+  tr: (key: string, options?: { default?: string; args?: string[] }) => string,
+): string | undefined => {
+  if (typeof value !== "number") return undefined;
+  const format = (bound: number) =>
+    formatUnitValue(unit, bound, tr as ControlUnitTranslate);
+  if (max !== undefined && value > max) {
+    return tr("controlNumber.atMost", {
+      default: "At most $1",
+      args: [format(max)],
+    });
+  }
+  if (min !== undefined && value < min) {
+    return tr("controlNumber.atLeast", {
+      default: "At least $1",
+      args: [format(min)],
+    });
+  }
+  return undefined;
 };

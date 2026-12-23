@@ -181,6 +181,11 @@ export interface ControlProps {
    */
   slider?: boolean;
   /**
+   * What a number is stored in: the field is then an amount beside a unit.
+   * See `$control.unit`.
+   */
+  unit?: "ms" | "s" | "bytes";
+  /**
    * Force a nested `<ControlObject>` for object-typed schemas.
    */
   object?: boolean;
@@ -565,6 +570,7 @@ export const Control = (props: ControlProps) => {
         label={merged.label ?? props.label}
         description={merged.description ?? props.description}
         slider={merged.slider}
+        unit={merged.unit}
         disabled={merged.disabled}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded only when the caller asked, see `autoFocus` above
         autoFocus={merged.autoFocus}

@@ -86,6 +86,19 @@ export interface SchemaControl {
     | boolean
     | ((query: string) => { value: string; label: string });
 
+  // ── Numbers ───────────────────────────────────────────────────────
+  /**
+   * What a number is stored in, for one nobody types as it is stored:
+   * milliseconds (`"ms"`), seconds (`"s"`) or bytes (`"bytes"`). The field
+   * becomes an amount beside a unit ("30 days", "64 MB"); the form still
+   * holds, and submits, the stored number.
+   *
+   * ```ts
+   * z.integer().min(1000).meta({ $control: { unit: "ms" } })
+   * ```
+   */
+  unit?: "ms" | "s" | "bytes";
+
   // ── Layout ────────────────────────────────────────────────────────
   /**
    * Width slot inside an `<AutoForm>` group. Mapped to a grid column span.
