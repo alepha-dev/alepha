@@ -20,11 +20,11 @@ from the first line of code to production, on machines you control.</p>
 
 </div>
 
-|                             |        |                                                              |
-| --------------------------- | ------ | ------------------------------------------------------------ |
-| **[Framework](framework/)** | write  | One TypeScript framework, from database to UI                |
-| **[Lore](lore/)**           | manage | Issues, specs, releases, errors and AI agents in one app     |
-| **[Bay](bay/)**             | host   | One binary to host your apps and AI jobs on any Linux server |
+|                             |        |                                                                   |
+| --------------------------- | ------ | ----------------------------------------------------------------- |
+| **[Framework](framework/)** | write  | One TypeScript framework, from database to UI                     |
+| **[Lore](lore/)**           | manage | Issues, specs, releases, errors and AI agents in one app          |
+| **[Bay](bay/)**             | host   | One npm package to host your apps and AI jobs on any Linux server |
 
 ## Framework
 
@@ -70,7 +70,7 @@ An Alepha app needs neither Lore nor Bay. Lore tracks any codebase. Bay runs any
 | ------------ | ------------------------------------------------------------- |
 | `framework/` | The `alepha` package, `create-alepha` and the `@alepha/*` kin |
 | `lore/`      | The Lore app, and `@alepha/lore`: its CLI and client          |
-| `bay/`       | The Bay binary, in Go                                         |
+| `bay/`       | `@alepha/bay`, the Bay server, run by Bun                     |
 | `docs/`      | alepha.dev, the site documenting all three                    |
 
 The three share one version and one release. See [Contributing](.github/CONTRIBUTING.md).

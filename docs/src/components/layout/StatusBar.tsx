@@ -43,7 +43,7 @@ const StatusBar = () => {
 
         <span style={{ color: "var(--color-border)" }}>│</span>
 
-        <span>{currentPage.startsWith("/bay/docs") ? "Go" : "TypeScript"}</span>
+        <span>TypeScript</span>
 
         {/* Client-only text sits at the END of the left group, where growing
             after hydration moves nothing: in the right-aligned group it pushed

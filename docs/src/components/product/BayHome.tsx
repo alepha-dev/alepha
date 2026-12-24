@@ -158,7 +158,7 @@ const BayHome = () => {
                 <span className="eco-artifact-filename">
                   ssh root@host.example.app
                 </span>
-                <span className="eco-tok-muted">go static binary</span>
+                <span className="eco-tok-muted">npm package on bun</span>
               </div>
 
               {view === "status" ? (

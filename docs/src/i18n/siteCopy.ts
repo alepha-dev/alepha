@@ -43,7 +43,7 @@ export const siteCopy = {
       bay: {
         name: "Alepha Bay",
         short: "Bay",
-        tagline: "One binary to host your apps and AI jobs on any server.",
+        tagline: "One npm package to host your apps and AI jobs on any server.",
       },
     },
   },
@@ -106,12 +106,12 @@ export const siteCopy = {
   },
   spotBay: {
     title: "Turn any Linux VPS into your own platform.",
-    lead: "One static Go binary that deploys your apps and runs isolated AI jobs over SSH. Automatic HTTPS, Docker containers, zero-downtime rollbacks, and verified S3 backups included.",
+    lead: "One npm package that deploys your apps and runs isolated AI jobs over SSH. Automatic HTTPS, Docker containers, zero-downtime rollbacks, and verified S3 backups included.",
     installCmd: "curl -sSL https://alepha.dev/bay/install.sh | sh",
     primaryCta: "Explore Bay",
     docsCta: "Bay docs",
     caption:
-      "Process supervision, Let's Encrypt TLS, memory limits, and S3 backups from one binary.",
+      "Process supervision, Let's Encrypt TLS, memory limits, and S3 backups from one npm package.",
   },
   lorePage: {
     heroTitle: "Alepha Lore",
@@ -248,7 +248,7 @@ export const siteCopy = {
     heroTitle: "Alepha Bay",
     heroSub: "Your own VPS, without the yak shaving.",
     heroLead:
-      "One static Go binary acting as your reverse proxy, deployer, container supervisor, backup scheduler, and AI job runner on any Linux machine.",
+      "One npm package, run by the Bun it pins, acting as your reverse proxy, deployer, container supervisor, backup scheduler, and AI job runner on any Linux machine.",
     installCmd: "curl -sSL https://alepha.dev/bay/install.sh | sudo sh",
     docsCta: "Read Bay docs",
     securityCta: "Security model",
@@ -333,7 +333,7 @@ export const siteCopy = {
     },
     closingTitle: "Install it in one command",
     closingSub:
-      "On any Linux machine with Docker and systemd. One static binary, MIT licensed, in the same public repository as the framework and Lore.",
+      "On any Linux machine with Docker and systemd. One npm package, MIT licensed, in the same public repository as the framework and Lore.",
     installGuideCta: "Installation guide",
     cliRefCta: "CLI reference",
   },

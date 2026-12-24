@@ -42,7 +42,7 @@ Before 1.0.0, a 0.x minor release may break an API.
 Two standalone products live in the same repository. Both are open source (MIT) and self-hostable, and an Alepha app needs neither.
 
 - **[Lore](https://alepha.dev/lore/llms.txt)**: project memory for people and AI agents, over MCP. Quests for the work, folios for the decisions. For an Alepha app it also runs the deploys and collects the errors and analytics the app reports.
-- **[Bay](https://alepha.dev/bay/llms.txt)**: one Go binary that turns a VPS into a deploy target, with TLS, rollback and backups.
+- **[Bay](https://alepha.dev/bay/llms.txt)**: one npm package, run by the Bun it pins, that turns a VPS into a deploy target, with TLS, rollback and backups.
 
 ## Creating a Project
 
