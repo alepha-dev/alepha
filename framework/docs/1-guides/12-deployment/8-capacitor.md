@@ -504,8 +504,9 @@ because Xcode needs it to build, and the command names it: do not commit it. The
 `build` always syncs first, then compiles. A debug build installs without any store. A release
 build uses explicit signing. On Android it goes through `cap build android`, with a keystore named by
 `CAPACITOR_ANDROID_KEYSTORE_PATH`, `CAPACITOR_ANDROID_KEYSTORE_PASSWORD`,
-`CAPACITOR_ANDROID_KEY_ALIAS` and `CAPACITOR_ANDROID_KEY_PASSWORD` (passed as arguments, never
-through a shell, masked in logs). On iOS it runs `xcodebuild archive`, then `xcodebuild
+`CAPACITOR_ANDROID_KEY_ALIAS` and `CAPACITOR_ANDROID_KEY_PASSWORD` (passed as arguments, through no
+shell on macOS and Linux, while on Windows every command runs through `cmd.exe`; masked in logs). On
+iOS it runs `xcodebuild archive`, then `xcodebuild
 -exportArchive` with a generated `ExportOptions.plist`, both with `-allowProvisioningUpdates` so Xcode
 creates the team's certificate and profile when they are missing (`cap build ios` cannot pass that
 flag). The IPA is exported with `--export-method`, `debugging` by default, never a store export
@@ -518,8 +519,11 @@ number already recorded from other native inputs is refused before anything comp
 
 Before syncing, a build also refuses development residue: a `server.url`, `NSAllowsArbitraryLoads`,
 `NSExceptionDomains` or `NSAllowsLocalNetworking` in `Info.plist`, `usesCleartextTraffic="true"` in
-the manifest, and cleartext or user certificate authorities outside the `debug-overrides` of the
-network security config the manifest names with `android:networkSecurityConfig`.
+the manifest, the `ACCESS_LOCAL_NETWORK` permission live reload adds there under a
+`capacitor:local-network` comment, and cleartext or user certificate authorities outside the
+`debug-overrides` of the network security config the manifest names with
+`android:networkSecurityConfig`. An app that declares `ACCESS_LOCAL_NETWORK` itself, without that
+comment, is not refused.
 
 An app that talks to devices on the local network ships `NSAllowsLocalNetworking` on purpose, and in
 `Info.plist` that reads the same as what a dev run leaves. Add the key yourself and set

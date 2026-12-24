@@ -58,8 +58,8 @@ It installs the pinned Capacitor packages, writes `capacitor.config.ts`, runs
 `cap add` for each platform, and writes the identity and the icons into the native
 projects. A second run writes nothing.
 
-`capacitor.config.ts` is generated: change `capacitor({ ... })`, and `sync`, `build`
-or `release` rewrites the file. `ios/` and `android/` are source and are checked in.
+`capacitor.config.ts` is generated: change `capacitor({ ... })`, and `sync`, `build`,
+`dev` or `release` rewrites the file. `ios/` and `android/` are source and are checked in.
 
 ## `sync`
 
