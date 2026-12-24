@@ -24,13 +24,13 @@ manifest.json         what the build declared
 migrations/           SQL migration files (if present)
 ```
 
-No source, no `alepha.config.ts`, no `package.json` - the deploy side reads everything it needs from `manifest.json` (which slices are inside, detected resources, declared env keys, platform options) and never touches source. Excluded: `node_modules`, the `.alepha` build cache, `e2e`, `playwright-report`, `test-results`, `coverage`, source maps (`*.map`, see below) and OS junk files (`.DS_Store`, `._*`).
+No source, no `alepha.config.ts`, no `package.json` - the deploy side reads everything it needs from `manifest.json` (which slices are inside, detected resources, declared env keys, platform options) and never touches source. Excluded: `node_modules`, the `.alepha` build cache, `e2e`, `playwright-report`, `test-results`, `coverage`, source maps (`*.map`, see below), every `snapshot.json` under `migrations/` (a deploy applies the SQL files only) and OS junk files (`.DS_Store`, `._*`).
 
 ## Why zstd, and why the window is pinned
 
 A multi-slice artifact holds near-identical copies of the same bundle, megabytes apart. DEFLATE's match window is 32 KB, so gzip never sees the second copy and the archive is simply twice the size. zstd with long-range matching does see it, but only if its window spans the distance between the two.
 
-Measured on a real two-slice build of Lore, 61 MB uncompressed:
+Measured on Lore's node slice, duplicated (7.94 MB, then 15.88 MB uncompressed):
 
 |                              | one slice | two slices | ratio     |
 | ---------------------------- | --------- | ---------- | --------- |
@@ -38,7 +38,9 @@ Measured on a real two-slice build of Lore, 61 MB uncompressed:
 | zstd, default window         | 1.45 MB   | 2.88 MB    | **1.99x** |
 | zstd, pinned window (32 MiB) | 1.45 MB   | 1.47 MB    | **1.02x** |
 
-At the default window nothing fails: the archive is just twice the size it should be, at gzip-like ratios with extra machinery. The window is pinned explicitly and the ratio is asserted in a spec, because a pinned value alone drifts as apps outgrow it and an assertion alone never sets it.
+On a real two-slice build of Lore, 61 MB uncompressed, the archive is 7.14 MB at the default window and 5.69 MB at the pinned one.
+
+At the default window nothing fails: the second copy is just stored again, at gzip-like ratios with extra machinery. The window is pinned explicitly and the ratio is asserted in a spec, because a pinned value alone drifts as apps outgrow it and an assertion alone never sets it.
 
 Source maps are excluded from the artifact: no runtime reads them from it.
 
