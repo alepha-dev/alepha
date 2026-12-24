@@ -84,7 +84,7 @@ alepha image --sbom --provenance --push --tag=ghcr.io/myorg/app:1.4.0
 
 The primary: the first declared runtime, read from the manifest. An image runs one process from one entry point, and this is the same rule every deployer follows.
 
-A `static` artifact is refused (it runs no process, so there is nothing to start) and so is a `workerd` one (only Cloudflare runs it).
+A `static` artifact runs no process of its own, so its image runs Alepha's static server, which `alepha image` bundles into `dist/static-server.mjs` (see [A static site](/docs/guides-deployment-docker#a-static-site)). `--compile` is refused for it: there is no bun slice to compile. A `workerd` artifact is refused, since only Cloudflare runs it.
 
 ## A binary and nothing else
 
