@@ -578,6 +578,33 @@ describe("host-backed chat sessions (#Q4893)", () => {
       });
       expect(fourth.job.input.prompt).toContain(RULES);
     });
+
+    it("starts again over ACP when Bay lost its record of the conversation (#Q6326)", async ({
+      expect,
+    }) => {
+      await addAccount("copilot-main", "github_token");
+      const first = await ask("first");
+      await pushStdout(first.job.id, [
+        { jsonrpc: "2.0", id: 4, method: "session/prompt", params: {} },
+      ]);
+      await endJob(first.job.id);
+
+      const lost = await ask("lost");
+      expect(lost.job.input.session).toEqual({
+        id: first.session.sessionId,
+        resume: true,
+      });
+      await endJob(
+        lost.job.id,
+        "failed",
+        "this bay has no record of the session to resume",
+      );
+
+      const next = await ask("next");
+      expect(next.session.sessionId).not.toBe(first.session.sessionId);
+      expect(next.job.input.session).toEqual({ id: next.session.sessionId });
+      expect(next.job.input.prompt).toContain(RULES);
+    });
   });
 
   it("gives concurrent members separate sessions and isolates private room chat jobs from unauthorized machine:read viewers and external pokes", async ({

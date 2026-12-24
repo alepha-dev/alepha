@@ -329,6 +329,7 @@ export class AcpClient {
 
   protected loadSession(): void {
     const id = this.options.session?.agentId();
+    // Read by Lore's `ChatSessionResume`: the wording is a contract.
     if (!id)
       return this.fail("this bay has no record of the session to resume");
     this.loading = id;

@@ -66,3 +66,6 @@ of these changes, the other side moves with it.
   framework's `secretKeys.ts`.
 - **The machine wire with Lore**: `/ws/machines` frames and the
   `/api/machines/*` actions, typed on both sides by `@lore/core/machine`.
+- **Why a resumed ACP chat failed** (`AcpClient.ts`: "could not load the
+  session", "no record of the session to resume"), which Lore's
+  `ChatSessionResume` reads to start the conversation again.

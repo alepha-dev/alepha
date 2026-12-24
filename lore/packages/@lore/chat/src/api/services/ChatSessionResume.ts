@@ -14,10 +14,13 @@ import type { ChatSession } from "../entities/chatSessions.ts";
  */
 export class ChatSessionResume {
   /**
-   * Why Bay failed a resumed ACP job whose agent refused the conversation
-   * (`bay/src/runners/AcpClient.ts`).
+   * Why Bay failed a resumed ACP job (`bay/src/runners/AcpClient.ts`): its
+   * agent refused the conversation, or Bay holds no record of it (#Q6326).
    */
-  protected static readonly ACP_REFUSAL = "could not load the session";
+  protected static readonly ACP_REFUSALS = [
+    "could not load the session",
+    "no record of the session to resume",
+  ];
 
   protected readonly hostJobs = $inject(HostJobs);
 
@@ -48,7 +51,10 @@ export class ChatSessionResume {
    * Whether the agent answered that it holds no such conversation.
    */
   protected async refused(job: HostJobSummary): Promise<boolean> {
-    if (job.reason?.includes(ChatSessionResume.ACP_REFUSAL)) return true;
+    const { reason } = job;
+    if (ChatSessionResume.ACP_REFUSALS.some((it) => reason?.includes(it))) {
+      return true;
+    }
     return this.records(await this.stdoutOf(job)).some(
       (it) =>
         it.type === "result" &&

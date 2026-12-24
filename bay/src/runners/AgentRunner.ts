@@ -288,7 +288,10 @@ export class AgentRunner {
           AcpSession.file(job.dataDir, spec.project, run.sessionId),
           run.resume === true,
         );
-        if (session.resume && !session.agentId()) {
+        // A chat is not started anew in silence: Lore sent it a later turn's
+        // prompt, without its instructions. The resume fails, and Lore starts
+        // the conversation again (#Q6326).
+        if (session.resume && !session.agentId() && !isChat) {
           session.resume = false;
           log.note(
             `no conversation ${run.sessionId} recorded on this bay: a new one starts`,

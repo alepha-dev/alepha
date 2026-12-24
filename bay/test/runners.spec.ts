@@ -324,6 +324,60 @@ exec sleep 599
   const EMPTY_TURN = `echo '{"type":"system","subtype":"init"}'
 echo '{"type":"result","is_error":false,"num_turns":0,"result":""}'`;
 
+  it("fails a chat whose ACP conversation it has no record of, resumes a recorded one, and starts any other run anew (#Q6326)", async () => {
+    const copilot = (extra: Record<string, unknown>) =>
+      agent({
+        agent: "copilot",
+        session: { id: CANCEL, resume: true },
+        ...extra,
+      });
+    const ctx = await setup({
+      [JOB]: copilot({ lane: "chat" }),
+      [JOB2]: copilot({ session: { id: MESSAGE, resume: true } }),
+      [JOB3]: copilot({
+        lane: "chat",
+        session: { id: MESSAGE, resume: true },
+      }),
+    });
+    ctx.alepha.inject(AgentRunner).chatIdleMillis = 100;
+    try {
+      // Answers every request with the same session.
+      await writeFile(
+        join(ctx.dir, "bin", "copilot"),
+        `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "9.9.9"; exit 0; fi
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
+  echo "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":$id,\\"result\\":{\\"sessionId\\":\\"own-1\\",\\"stopReason\\":\\"end_turn\\",\\"agentCapabilities\\":{\\"loadSession\\":true,\\"mcpCapabilities\\":{\\"http\\":true}}}}"
+done
+`,
+      );
+      await chmod(join(ctx.dir, "bin", "copilot"), 0o755);
+      ctx.start();
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.ack(JOB), 20_000);
+      expect(ctx.ack(JOB)!.status).toBe("failed");
+      expect(ctx.ack(JOB)!.reason).toContain(
+        "this bay has no record of the session to resume",
+      );
+      expect(ctx.logOf(JOB, "stdout")).not.toContain("session/new");
+
+      ctx.send(JOB2, "job-run");
+      await ctx.until(() => ctx.ack(JOB2), 20_000);
+      expect(ctx.ack(JOB2)!.status).toBe("done");
+      expect(ctx.logOf(JOB2, "stdout")).toContain("session/new");
+
+      // The run above recorded its conversation: a chat resumes it.
+      ctx.send(JOB3, "job-run");
+      await ctx.until(() => ctx.ack(JOB3), 20_000);
+      expect(ctx.ack(JOB3)!.status).toBe("done");
+      expect(ctx.logOf(JOB3, "stdout")).toContain("session/load");
+      expect(ctx.logOf(JOB3, "stdout")).not.toContain("session/new");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it("leaves a turn that starts after the last one the time it takes (#Q5957)", async () => {
     const ctx = await setup({ [JOB]: agent() });
     try {
