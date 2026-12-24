@@ -208,7 +208,7 @@ export class ServerCookiesProvider {
   protected expireBare(
     bare: string | undefined,
     cookies: Cookies,
-    scope?: { path?: string; domain?: string },
+    scope?: DeletionScope,
   ): void {
     if (!bare) {
       return;
@@ -396,6 +396,11 @@ export class ServerCookiesProvider {
       written.set(cookieName, encoded);
     }
 
+    // Stale copies go with the policy of this write, whatever is declared: a
+    // browser that takes the new value on a cross-site response, and keeps the
+    // old one, would go on reading the old one.
+    const stale = { ...options, sameSite: cookie.sameSite };
+
     // Read before the write, so a chunk this response wrote earlier counts too.
     if (prefixed) {
       const held = this.chunkNames(cookieName, {
@@ -406,13 +411,13 @@ export class ServerCookiesProvider {
         held.push(cookieName);
       }
       this.expire(
-        held.filter((stale) => !written.has(stale)),
+        held.filter((heldName) => !written.has(heldName)),
         cookies,
-        options,
+        stale,
       );
     }
 
-    this.expireBare(bare, cookies, options);
+    this.expireBare(bare, cookies, stale);
 
     for (const [writtenName, part] of written) {
       cookies.res[writtenName] = { ...cookie, value: part };
@@ -495,8 +500,15 @@ export class ServerCookiesProvider {
   protected expire(
     names: string[],
     cookies: Cookies,
-    scope?: { path?: string; domain?: string },
+    scope?: DeletionScope,
   ): void {
+    // A browser reads a missing SameSite as Lax, and refuses the deletion on
+    // a cross-site iframe's response, where a "none" cookie lives. Over plain
+    // http there is no Secure, without which it refuses "none" itself.
+    const sameSite =
+      scope?.sameSite === "none" && cookies.https !== false
+        ? "none"
+        : undefined;
     for (const name of names) {
       cookies.res[name] = {
         value: "",
@@ -508,6 +520,7 @@ export class ServerCookiesProvider {
         // it the expiry is dropped and the cookie lives on (a logout that
         // signed nobody out).
         httpOnly: /^(__Http-|__Host-Http-)/.test(name) || undefined,
+        sameSite,
       };
     }
   }
@@ -633,4 +646,13 @@ export class ServerCookiesProvider {
   protected sign(data: string): string {
     return createHmac("sha256", this.deriveKey()).update(data).digest("hex");
   }
+}
+
+/**
+ * What a deletion repeats of the cookie it deletes, as declared.
+ */
+interface DeletionScope {
+  path?: string;
+  domain?: string;
+  sameSite?: Cookie["sameSite"];
 }

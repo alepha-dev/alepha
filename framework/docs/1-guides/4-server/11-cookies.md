@@ -80,6 +80,10 @@ should say `httpOnly: true`.
 `lax` is the default rather than `strict` because a strict cookie is not sent on
 the top-level redirect that brings a user back from an OAuth provider.
 
+A cookie that a cross-site response deletes, such as an embedded app's sign-out,
+must be declared `sameSite: "none"`: `.del()` repeats the declared policy, never
+the one a single `.set()` was given.
+
 ## The name on the wire
 
 A `$cookie` is prefixed with the app's name, lowercased: `theme` in an app named

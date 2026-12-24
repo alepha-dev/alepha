@@ -164,6 +164,11 @@ export interface CookieSetOptions {
   ttl?: DurationLike;
   /**
    * SameSite policy of this write, over the one the cookie declares.
+   *
+   * A deletion only knows the declared policy: a cookie written with "none"
+   * and declared otherwise is not deleted by a cross-site response, such as an
+   * embedded app's sign-out. Declare `sameSite: "none"` on a cookie deleted
+   * there.
    */
   sameSite?: "strict" | "lax" | "none";
 }
