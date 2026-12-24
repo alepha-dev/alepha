@@ -28,6 +28,11 @@ Each process gets a random run id, so two apps (or two containers, both pid 1)
 never collide. The entry goes away when the app stops. `ALEPHA_RUN_DIR` moves
 the directory, for tests, sandboxes or a Docker bind mount.
 
+On Windows the socket is a named pipe, `\\.\pipe\alepha-<runId>.sock`: no
+`.sock` file, and no mode to set. Only the account running the app, the
+administrators and SYSTEM can send it a request. The entry is still written to
+the directory.
+
 The inspector speaks HTTP over that Unix socket, never on the app's own port:
 nothing is reachable from the network, and only the socket's owner can connect.
 You can try it with curl:
@@ -54,7 +59,9 @@ way as `alepha dev`. The workerd slice never carries it: no socket there.
 
 `ALEPHA_INSPECT` reads the same everywhere: `1` or `true` turns the inspector on
 even under test or production, `0` or `false` turns it off even under
-`alepha dev`, and unset leaves it on in development only.
+`alepha dev`, and unset leaves it on in development only. Under test, the
+socket opens only when `ALEPHA_RUN_DIR` is set too, so a test never announces
+itself in your real run directory.
 
 ### Docker on Linux
 
@@ -180,5 +187,5 @@ a production build carries it only with `--inspect` and runs it only with
 
 One route goes further: `POST /actions/:name/call` runs an `$action` in the
 app as any user the caller names, with no authentication. It answers 403
-whenever the app runs in production, whatever `ALEPHA_INSPECT` says, so a
-build made with `--inspect` can still be read but never driven.
+whenever the app runs in production, whatever `ALEPHA_INSPECT` says, so its
+actions can never be called there. Its jobs can still be triggered and retried.
