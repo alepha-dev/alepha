@@ -42,6 +42,7 @@ import { QuestShelvingService } from "./QuestShelvingService.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { QuestUpdateService } from "./QuestUpdateService.ts";
 import { QuestUsageService } from "./QuestUsageService.ts";
+import { ReleaseGateService } from "./ReleaseGateService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
 /**
@@ -67,6 +68,7 @@ export class QuestLifecycleService {
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly epicWorkflow = $inject(EpicWorkflowService);
+  protected readonly releaseGate = $inject(ReleaseGateService);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly questEvents = $inject(QuestEventSources);
   protected readonly questMapper = $inject(QuestResourceMapper);
@@ -432,11 +434,14 @@ export class QuestLifecycleService {
       );
     }
 
-    const [epic, predecessor] = await Promise.all([
+    const [epic, predecessor, blockedReleases] = await Promise.all([
       this.epicWorkflow.epicOf(quest),
       quest.dependsOn != null
         ? this.quests.findOne({ where: { id: { eq: quest.dependsOn } } })
         : undefined,
+      quest.releaseId != null || quest.epicId != null
+        ? this.releaseGate.blockedReleases(quest.projectId)
+        : new Map(),
     ]);
     await this.epicWorkflow.assertQuestWorkable(quest, "accept", epic ?? null);
     this.drafts.assertNotDraft(quest, epic, "accept");
@@ -454,6 +459,7 @@ export class QuestLifecycleService {
         );
       }
     }
+    this.releaseGate.assertStartable(quest, epic, blockedReleases);
 
     quest.acceptedAt = this.dt.nowISOString();
     quest.acceptedBy = user.id;

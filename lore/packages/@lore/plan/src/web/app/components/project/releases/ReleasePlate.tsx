@@ -11,12 +11,13 @@ import {
   PinnedPromptsButton,
   formatReference,
 } from "@lore/core/web";
-import { useAction, useClient } from "alepha/react";
+import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   CalendarCheck,
   Inbox,
   Layers,
+  Link2,
   Pencil,
   Send,
   SquareCheckBig,
@@ -26,6 +27,7 @@ import type { LucideIcon } from "lucide-react";
 
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
+import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import { releasePromptItem } from "../prompts/releasePromptItem.ts";
 import { releaseBuckets } from "./releaseBuckets.ts";
 import ReleaseDefaultBadge from "./ReleaseDefaultBadge.tsx";
@@ -81,6 +83,13 @@ const ReleasePlate = (props: ReleasePlateProps) => {
   // Three counts on one line: "(s)" would be the loudest thing on it.
   const count = useCountLabel();
   const defaultRelease = useSetDefaultRelease();
+  const [releases] = useStore(currentReleasesAtom);
+  // The release this one depends on (#Q6321): until it is published, no
+  // quest of this one can be accepted.
+  const predecessor =
+    release.dependsOn != null
+      ? releases?.find((it) => it.id === release.dependsOn)
+      : undefined;
 
   const published = !!release.releasedAt;
   const state = releaseState(release);
@@ -109,6 +118,8 @@ const ReleasePlate = (props: ReleasePlateProps) => {
         });
         props.onChanged();
       },
+      // The quests that waited for this release no longer do (#Q6321).
+      invalidates: [["quest", release.projectId]],
     },
     [
       releaseApi,
@@ -141,6 +152,24 @@ const ReleasePlate = (props: ReleasePlateProps) => {
           : tr("release.list.noTarget"),
       divide: true,
     },
+    ...(predecessor
+      ? [
+          {
+            icon: Link2,
+            text: tr(
+              predecessor.releasedAt || published
+                ? "release.meta.after"
+                : "release.meta.waitsFor",
+              {
+                args: [
+                  predecessor.tag ??
+                    formatReference("release", predecessor.number),
+                ],
+              },
+            ),
+          },
+        ]
+      : []),
     {
       icon: Layers,
       text: count(

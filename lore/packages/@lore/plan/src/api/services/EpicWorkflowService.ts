@@ -15,6 +15,7 @@ import { DefaultReleaseService } from "./DefaultReleaseService.ts";
 import { PlanAudits } from "./PlanAudits.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
 import { ReleaseCascadeService } from "./ReleaseCascadeService.ts";
+import { ReleaseGateService } from "./ReleaseGateService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
 /**
@@ -104,6 +105,7 @@ export class EpicWorkflowService {
    * convenience.
    */
   protected readonly defaults = $inject(DefaultReleaseService);
+  protected readonly releaseGate = $inject(ReleaseGateService);
 
   /**
    * The epic a quest belongs to, or `undefined` when it has none or the row
@@ -471,7 +473,7 @@ export class EpicWorkflowService {
   ): Promise<ReleaseCascade | undefined> {
     const releaseId =
       epic.releaseId == null
-        ? (await this.defaults.openDefault(epic.projectId))?.id
+        ? await this.startableDefault(epic.projectId)
         : undefined;
 
     let updated: Epic;
@@ -501,6 +503,23 @@ export class EpicWorkflowService {
     });
 
     return cascade;
+  }
+
+  /**
+   * The default release an epic takes as it starts, unless that one still
+   * waits for another to be published (#Q6321): taking it would leave the
+   * epic started and the rest of its quests refused. Its quests then land in
+   * the default one by one as they complete. Best effort, as the default is.
+   */
+  protected async startableDefault(
+    projectId: number,
+  ): Promise<number | undefined> {
+    const release = await this.defaults.openDefault(projectId);
+    if (!release || release.dependsOn == null) return release?.id;
+    const blocked = await this.releaseGate
+      .blockedReleases(projectId)
+      .catch(() => undefined);
+    return blocked && !blocked.has(release.id) ? release.id : undefined;
   }
 
   /**

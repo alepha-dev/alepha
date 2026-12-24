@@ -1,10 +1,10 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { RELEASE_TAG_MAX_LENGTH } from "@lore/core/schemas";
+import { RELEASE_TAG_MAX_LENGTH, formatReference } from "@lore/core/schemas";
 import type { LinkedCollection } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { useClient, useInject } from "alepha/react";
+import { useClient, useInject, useStore } from "alepha/react";
 import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   CalendarClock,
   FileText,
+  Link2,
   Save,
   Tag,
   Type,
@@ -20,6 +21,7 @@ import {
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
 import type { Release } from "../../../../../api/entities/releases.ts";
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
+import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import ReleaseDescriptionEditor from "./ReleaseDescriptionEditor.tsx";
 
 export interface ReleaseEditFormProps {
@@ -60,6 +62,16 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
 
   const savedTag = props.release.tag ?? "";
 
+  // What this release may depend on (#Q6321): the project's other OPEN
+  // releases, and the one it already names even once published. The server
+  // refuses a loop.
+  const [releases] = useStore(currentReleasesAtom);
+  const predecessors = (releases ?? []).filter(
+    (it) =>
+      it.id !== props.release.id &&
+      (!it.releasedAt || it.id === props.release.dependsOn),
+  );
+
   const form = useForm({
     id: "release-edit",
     schema: z.object({
@@ -70,6 +82,7 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
       // datetime so `ControlDate` parses and formats it locally; the handler
       // below widens it back to an instant.
       targetDate: z.date().nullable().optional(),
+      dependsOn: z.number().optional(),
       description: z.string().optional(),
     }),
     initialValues: {
@@ -81,6 +94,7 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
       targetDate: props.release.targetDate
         ? dt.of(props.release.targetDate).format("YYYY-MM-DD")
         : undefined,
+      dependsOn: props.release.dependsOn ?? undefined,
       description: props.release.description,
     },
     handler: async (input) => {
@@ -100,6 +114,8 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
           targetDate: input.targetDate
             ? dt.of(input.targetDate).startOf("day").toDate().toISOString()
             : null,
+          // `null` clears it; an absent key would leave the link alone.
+          dependsOn: input.dependsOn ?? null,
         },
       });
       props.onSubmit(updated);
@@ -194,6 +210,19 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
           input={form.input.targetDate}
           icon={CalendarClock}
           clearable
+        />
+
+        <Control
+          label={tr("release.edit.dependsOn")}
+          description={tr("release.edit.dependsOnHint")}
+          input={form.input.dependsOn}
+          icon={Link2}
+          clearable
+          clearLabel={tr("release.edit.dependsOn.none")}
+          items={predecessors.map((it) => ({
+            value: String(it.id),
+            label: it.tag ?? formatReference("release", it.number),
+          }))}
         />
 
         <Control

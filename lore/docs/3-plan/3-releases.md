@@ -32,8 +32,9 @@ release pauses.
    `demo-1`).
 3. Click **Create**.
 
-On the release's page, **Edit** adds a **Title**, a **Target date** and a
-**Description**. The target date is an estimate: nothing enforces it.
+On the release's page, **Edit** adds a **Title**, a **Target date**, the
+release it **Depends on** and a **Description**. The target date is an
+estimate: nothing enforces it.
 
 ⚠️ Changing a release's tag moves its URL, so links already shared stop
 working, and [artifacts](/lore/docs/ship-artifacts) built against the old tag
@@ -101,6 +102,38 @@ A quest can name a release itself, or follow its epic's:
 
 When an epic gains a release, every quest of it that named none moves with it.
 The ones that named their own keep it.
+
+## Chaining releases
+
+Releases do not wait for each other unless you say so. When the work of one
+must not start before another has shipped, open its page, click **Edit** and
+choose that release under **Depends on**. Choose **No release** to take the
+link away.
+
+**While the release it depends on is not published, no quest of the release can
+be accepted.** Finishing every quest of the first release is not enough: what
+frees the next one is **Publish**.
+
+> Cannot accept quest #Q12: release 1.2.0 depends on 1.1.0, which is not
+> published.
+
+The release's page says **waits for 1.1.0** until then, and **after 1.1.0**
+once it is published. A quest held back says **Waits for release** and names
+the release at the top of its page, its **Accept** button is off, and its card
+on the board wears the lock of a blocked quest. The prompts Lore ships that
+work quests leave it out too.
+
+What to know before you chain two releases:
+
+- **A quest's own release counts before its epic's.** A quest that names
+  `1.1.0`, inside an epic that ships in `1.2.0`, can start.
+- **Only the start is held back.** Work already in progress goes on, and you
+  can still assign, edit, hold or shelve a quest that waits.
+- **Nothing is read from the version numbers.** `1.2.0` does not wait for
+  `1.1.0` until you say it does.
+- **One release, in the same project.** Chain three by linking each to the one
+  before it. A chain that would come back to itself is refused.
+- **Deleting a release frees the ones that depended on it.**
 
 ## The release page
 
@@ -225,6 +258,10 @@ it that named none. A quest that was given its own release while the epic was
 still a draft keeps it. Marking an epic ready attaches nothing: nothing has
 started yet.
 
+An epic does not take a default that itself
+[waits for another release](#chaining-releases), since that would hold back the
+rest of its quests. It starts with no release.
+
 An epic started before the project had a default never gets one. Its quests
 then land in the default one by one as they complete, and show on that release
 as loose quests while the epic itself is in none. Attach the epic to a release
@@ -275,9 +312,13 @@ default included. What a delete costs:
 
 ```bash
 lore releases create --tag 0.31.0 --target-date 2026-12-01T00:00:00Z
+lore releases update --tag 0.31.0 --depends-on 0.30.0
 lore releases attach --tag 0.31.0 --epic 22
 lore releases publish --tag 0.31.0
 ```
+
+`--depends-on` [chains two releases](#chaining-releases), on `create` as on
+`update`, where an empty string takes the link away.
 
 `lore releases check` fails while the release still has unfinished quests,
 which makes it a gate in a release script. See
@@ -290,6 +331,10 @@ quest in one, `release_changelog` reads its changelog, and
 `release_set_default` moves the default (omitting the tag clears it).
 `release_list` and `release_get` say which release is the default, and
 `quest_complete` says so when the default caught the quest.
+
+`dependsOn_tag` on `release_create` and `release_update` chains two releases,
+and `release_list` and `release_get` say which one a release depends on.
+`quest_list` and `quest_get` carry `waitsForRelease` on a quest held back.
 
 The full list is in [MCP tools](/lore/docs/reference-mcp-tools).
 

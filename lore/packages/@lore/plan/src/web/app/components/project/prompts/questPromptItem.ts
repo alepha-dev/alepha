@@ -1,4 +1,5 @@
 import type { PinnedPromptItem } from "@lore/core/web";
+import type { I18nProvider } from "alepha/react/i18n";
 
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 
@@ -8,6 +9,9 @@ import type { QuestResource } from "../../../../../api/schemas/questResourceSche
  * whether a prompt whose arg does not accept it is offered. A draft reads
  * `draft` with the mapper's precedence (#E178), below `shelved` and above
  * `todo`, so the work prompts the server would refuse on it are not offered.
+ *
+ * A quest whose release waits for another (#Q6321) keeps `work-quest` in the
+ * list, marked blocked with the reason, as `epicPromptItem` does.
  */
 export const questPromptItem = (
   quest: Pick<
@@ -18,7 +22,8 @@ export const questPromptItem = (
     | "acceptedAt"
     | "shelvedAt"
     | "draftAt"
-  >,
+  > & { metadata?: Pick<QuestResource["metadata"], "waitsForRelease"> },
+  tr: I18nProvider["tr"],
 ): PinnedPromptItem => ({
   type: "quest",
   value: String(quest.shortId),
@@ -33,4 +38,13 @@ export const questPromptItem = (
           : quest.draftAt
             ? "draft"
             : "todo",
+  ...(quest.metadata?.waitsForRelease
+    ? {
+        blockedPrompts: {
+          "work-quest": tr("quest.view.accept.waitsForRelease", {
+            args: [quest.metadata.waitsForRelease.predecessor],
+          }),
+        },
+      }
+    : {}),
 });

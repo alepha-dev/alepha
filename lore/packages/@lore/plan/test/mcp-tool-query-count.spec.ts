@@ -182,7 +182,8 @@ describe("MCP tool query count", () => {
     // statement it does not need and every thread saves a round trip, which
     // is the dearer of the two on D1. Nine since #E212: the quest's usage
     // entries, read in the same parallel step, so no round trip more.
-    expect(ctx.totalReads()).toBeLessThanOrEqual(9);
+    // Ten since #Q6321: the open releases, which say whether it waits.
+    expect(ctx.totalReads()).toBeLessThanOrEqual(10);
 
     await ctx.alepha.stop();
   });

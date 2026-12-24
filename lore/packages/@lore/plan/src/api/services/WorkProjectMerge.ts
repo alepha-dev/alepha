@@ -38,8 +38,8 @@ import { releases } from "../entities/releases.ts";
  * - Quests, epics and feedback move whole; a short id or epic number taken
  *   in the target is renumbered (`ProjectMergeNumbers`).
  * - A release whose TAG the target already has is joined to the target's:
- *   its quests and epics point at the target's release, and the source row
- *   goes. `(project_id, tag)` is unique, and two `0.33.0` in one project is
+ *   its quests, its epics and the releases that depend on it point at the
+ *   target's release, and the source row goes. `(project_id, tag)` is unique, and two `0.33.0` in one project is
  *   not a state the release page can show. Any other release moves, its
  *   number renumbered on a collision, and loses its default mark when the
  *   target has a default of its own.
@@ -304,6 +304,14 @@ export class WorkProjectMerge {
         this.epics.updateStatement(
           { releaseId: { eq: row.id } },
           { releaseId: match.id },
+          projectMergeWrite,
+        ),
+        // A release waiting for the joined one waits for the target's
+        // (#Q6321); the delete would clear the link. No cycle: the target's
+        // releases depend on none of the source's.
+        this.releases.updateStatement(
+          { dependsOn: { eq: row.id } },
+          { dependsOn: match.id },
           projectMergeWrite,
         ),
         this.releases.deleteStatement({ id: { eq: row.id } }, { force: true }),

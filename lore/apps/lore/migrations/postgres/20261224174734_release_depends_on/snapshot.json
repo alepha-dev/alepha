@@ -1,0 +1,72 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "75e3a1bb-2ef9-451c-ab22-691ab9157224",
+  "prevIds": ["42981d8f-862a-4895-86df-e58a7334461d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "releases", "depends_on"],
+      "writes": [
+        "s|col|public.releases.depends_on",
+        "n|col|public.releases.depends_on",
+        "e|col|public.releases.depends_on"
+      ],
+      "reads": ["n|tbl|public.releases", "n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "releases"],
+      "writes": [
+        "s|fk|public.releases.releases_depends_on_releases_id_fkey",
+        "n|fk|public.releases.releases_depends_on_releases_id_fkey",
+        "e|fk|public.releases.releases_depends_on_releases_id_fkey",
+        "n|con|public.releases.releases_depends_on_releases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.releases",
+        "n|sch|public",
+        "n|tbl|public.releases",
+        "n|sch|public",
+        "n|col|public.releases.depends_on",
+        "n|col|public.releases.id",
+        "e|uniqueness|public.releases.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "releases",
+        "name": "depends_on",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "releases",
+        "name": "releases_depends_on_releases_id_fkey",
+        "nameExplicit": false,
+        "columns": ["depends_on"],
+        "schemaTo": "public",
+        "tableTo": "releases",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

@@ -155,7 +155,12 @@ class FakeLinkProvider extends LinkProvider {
       attachments: [],
       objectives: [],
       timerSessions: [],
-      metadata: { ...generated.metadata, status: "in_progress" },
+      // Nor waiting for a release (#Q6321).
+      metadata: {
+        ...generated.metadata,
+        waitsForRelease: undefined,
+        status: "in_progress",
+      },
     };
   }
 }
@@ -172,6 +177,16 @@ class Routes {
   quest = $page({
     name: "projectQuest",
     path: "/quests/:shortId",
+    component: () => null,
+  });
+  release = $page({
+    name: "projectRelease",
+    path: "/releases/:releaseTag",
+    component: () => null,
+  });
+  questGraph = $page({
+    name: "projectQuestGraph",
+    path: "/quests/:shortId/graph",
     component: () => null,
   });
   epic = $page({
@@ -733,6 +748,28 @@ describe("QuestView", () => {
       );
 
       await waitFor(() => expect(fake.calls).toEqual(["ready", "accept"]));
+    });
+
+    it("withholds Accept while the quest's release waits for another, and names it (#Q6321)", async () => {
+      await mount((fake) => {
+        const quest = fake.status("todo");
+        return {
+          ...quest,
+          metadata: {
+            ...quest.metadata,
+            waitsForRelease: { release: "1.2.0", predecessor: "1.1.0" },
+          },
+        };
+      });
+
+      const banner = await screen.findByTestId("quest-waits-for-release");
+      expect(banner.textContent).toContain("Waits for release1.1.0");
+      expect(banner.textContent).toContain("1.2.0 depends on it");
+      const accept = screen.getByRole("button", { name: "Accept the quest" });
+      expect((accept as HTMLButtonElement).disabled).toBe(true);
+      expect(accept.getAttribute("title")).toBe(
+        "Waits for release 1.1.0 to be published",
+      );
     });
 
     it("sends nothing when the Accept confirm is cancelled", async () => {

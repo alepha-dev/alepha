@@ -94,7 +94,7 @@ class FakeLinkProvider extends LinkProvider {
       attachments: [],
       objectives: [],
       timerSessions: [],
-      metadata: { ...generated.metadata, status },
+      metadata: { ...generated.metadata, waitsForRelease: undefined, status },
       ...over,
     };
   }

@@ -235,6 +235,11 @@ export class QuestCommand {
           fields: [
             quest.metadata.status,
             quest.area,
+            ...(quest.metadata.waitsForRelease
+              ? [
+                  `waits for release ${quest.metadata.waitsForRelease.predecessor}`,
+                ]
+              : []),
             // Its owner, started or not (#E196).
             ...(quest.acceptedBy && !quest.acceptedAt
               ? ["assigned, not started"]
@@ -346,6 +351,7 @@ export class QuestCommand {
           ["Area", quest.area],
           ["Tags", quest.tags.join(", ")],
           ["Ready", quest.readyAt],
+          ["Waits for release", quest.metadata.waitsForRelease?.predecessor],
           ["Accepted", quest.acceptedAt],
           ["Agent job", quest.agentJobId],
           ["Agent", quest.agentJobId ? quest.agentName : undefined],

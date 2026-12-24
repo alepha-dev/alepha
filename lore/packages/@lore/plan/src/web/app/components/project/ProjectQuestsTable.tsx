@@ -272,7 +272,7 @@ const ProjectQuestsTable = () => {
               });
             },
           },
-          ...pins.rowGroup<QuestResource>("quest", questPromptItem(quest)),
+          ...pins.rowGroup<QuestResource>("quest", questPromptItem(quest, tr)),
           ...(questApi.updateQuestById.can() &&
           releaseRowMenu(releases, quest.releaseId).options.length > 0
             ? [
@@ -328,8 +328,14 @@ const ProjectQuestsTable = () => {
             ? [
                 {
                   icon: Signature,
-                  label: tr("board.action.acceptQuest"),
-                  disabled: () => busy,
+                  // Refused while its release waits for another (#Q6321):
+                  // the entry says so instead.
+                  label: quest.metadata.waitsForRelease
+                    ? tr("quest.view.accept.waitsForRelease", {
+                        args: [quest.metadata.waitsForRelease.predecessor],
+                      })
+                    : tr("board.action.acceptQuest"),
+                  disabled: () => busy || !!quest.metadata.waitsForRelease,
                   onClick: (
                     _quest: QuestResource,
                     ctx: RowActionContext<QuestResource>,

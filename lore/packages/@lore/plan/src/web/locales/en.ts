@@ -180,6 +180,10 @@ export default {
   "quest.view.questline.unblocked": "Unblocked by",
   "quest.view.questline.unlocks": "Unlocks",
   "quest.view.questline.open": "Open the questline",
+  "quest.view.questline.waitsForRelease": "Waits for release",
+  "quest.view.questline.waitsForRelease.why":
+    "$1 depends on it, and it is not published",
+  "quest.view.accept.waitsForRelease": "Waits for release $1 to be published",
   "quest.discussion.title": "Discussion",
   "quest.discussion.composer.placeholder":
     "Leave a comment. Mention a member with @, link a folio with [[…]], or point at another quest with #Q1204.",
@@ -574,6 +578,8 @@ export default {
   "release.plate.frozen": "Frozen at publish",
   "release.meta.target": "target $1",
   "release.meta.released": "released $1",
+  "release.meta.after": "after $1",
+  "release.meta.waitsFor": "waits for $1",
   "release.meta.epics.one": "1 epic",
   "release.meta.epics.many": "$1 epics",
   "release.prompt.empty": "No quest in it",
@@ -626,6 +632,10 @@ export default {
     "An estimate. Nothing enforces it and no job reads it.",
   "release.edit.description": "Description",
   "release.edit.descriptionHint": "Markdown. Shown on the Overview tab.",
+  "release.edit.dependsOn": "Depends on",
+  "release.edit.dependsOn.none": "No release",
+  "release.edit.dependsOnHint":
+    "Until that release is published, no quest of this one can be accepted. Work already in progress goes on.",
   "kanban.column.todo": "To do",
   "kanban.column.draft": "Draft",
   "kanban.column.completed": "Completed",

@@ -173,8 +173,9 @@ describe("MCP read tools: sequential D1 trips", () => {
       shortId: ctx.quest.shortId,
     });
     // Membership, the quest, then predecessor + epic + thread + roster +
-    // files together. It was eight.
-    expect(byShortId.chain).toHaveLength(3);
+    // files together. It was eight. Four since #Q6321: whether the release of
+    // an unstarted quest waits for another, known from the quest's row.
+    expect(byShortId.chain).toHaveLength(4);
     expect(byShortId.result.dependsOn_shortId).toBe(ctx.before.shortId);
     expect(byShortId.result.epic?.number).toBe(ctx.epic.number);
     expect(byShortId.result.discussion.map((c: any) => c.body)).toEqual([
@@ -184,7 +185,7 @@ describe("MCP read tools: sequential D1 trips", () => {
 
     // By id the gate reads the quest, then the membership, then the rest.
     const byId = await ctx.measure("quest_get", { id: ctx.quest.id });
-    expect(byId.trips).toBeLessThanOrEqual(3);
+    expect(byId.trips).toBeLessThanOrEqual(4);
 
     await ctx.alepha.stop();
   }, 60_000);
@@ -231,8 +232,9 @@ describe("MCP read tools: sequential D1 trips", () => {
     const m = await ctx.measure("quest_list", ctx.p);
     // Membership, then the page (the draft gate is a subquery of it) with
     // the epic refs, then the page's comment stats with the rows' handles.
-    // It was five.
-    expect(m.trips).toBe(3);
+    // It was five. Four since #Q6321: the releases that wait for another,
+    // one read for the whole page, and only when a row can wait.
+    expect(m.trips).toBe(4);
     expect(
       m.result.quests.find((q: any) => q.title === "Before")?.assignee,
     ).toBe("owner");

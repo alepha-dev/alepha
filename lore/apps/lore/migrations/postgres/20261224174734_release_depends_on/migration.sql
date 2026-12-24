@@ -1,0 +1,2 @@
+ALTER TABLE "releases" ADD COLUMN "depends_on" integer;--> statement-breakpoint
+ALTER TABLE "releases" ADD CONSTRAINT "releases_depends_on_releases_id_fkey" FOREIGN KEY ("depends_on") REFERENCES "releases"("id") ON DELETE SET NULL;

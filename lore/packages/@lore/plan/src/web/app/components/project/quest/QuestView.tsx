@@ -222,7 +222,12 @@ const QuestView = (props: QuestViewProps) => {
       ? tr(QUEST_ACCEPT_GATE_LABEL_KEYS[withheldReason], {
           args: [String(questEpic.number)],
         })
-      : undefined;
+      : quest.metadata.waitsForRelease
+        ? // Its release depends on one that is not published (#Q6321).
+          tr("quest.view.accept.waitsForRelease", {
+            args: [quest.metadata.waitsForRelease.predecessor],
+          })
+        : undefined;
 
   const context: QuestViewContext = props.context ?? "page";
 
@@ -1044,7 +1049,7 @@ const QuestView = (props: QuestViewProps) => {
                   // status.
                   <PinnedPromptsButton
                     page="quest"
-                    item={questPromptItem(quest)}
+                    item={questPromptItem(quest, tr)}
                   />
                 )}
                 {/* Edit, in the rail, is on every mount; the lifecycle verb

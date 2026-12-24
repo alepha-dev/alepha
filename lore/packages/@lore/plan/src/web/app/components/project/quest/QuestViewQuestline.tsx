@@ -3,7 +3,7 @@ import { currentProjectAtom, formatReference } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { Link2, SquareCheck } from "lucide-react";
+import { Flag, Link2, SquareCheck } from "lucide-react";
 
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 
@@ -64,7 +64,9 @@ const QuestViewQuestline = (props: QuestViewQuestlineProps) => {
   const projectSlug = project?.slug ?? "";
 
   const { predecessor, dependents } = props.questline;
-  if (!predecessor && dependents.length === 0) {
+  // The release this quest's own waits for (#Q6321).
+  const wait = props.quest.metadata.waitsForRelease;
+  if (!predecessor && !wait && dependents.length === 0) {
     return null;
   }
 
@@ -122,6 +124,33 @@ const QuestViewQuestline = (props: QuestViewQuestlineProps) => {
 
   return (
     <div className="flex flex-col gap-2">
+      {wait && (
+        <div
+          data-testid="quest-waits-for-release"
+          className="flex w-full items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+        >
+          <Flag className="size-4 shrink-0 text-amber-500" aria-hidden />
+          <span className="shrink-0">
+            {tr("quest.view.questline.waitsForRelease")}
+          </span>
+          <Link
+            href={router.path("projectRelease", {
+              params: { projectSlug, releaseTag: wait.predecessor },
+            })}
+            className={cn(
+              textLinkUnderlineClassName,
+              "hover:text-foreground bg-background/40 shrink-0 rounded-sm px-1.5 py-0.5 font-mono text-xs",
+            )}
+          >
+            {wait.predecessor}
+          </Link>
+          <span className="text-muted-foreground min-w-0 truncate">
+            {tr("quest.view.questline.waitsForRelease.why", {
+              args: [wait.release],
+            })}
+          </span>
+        </div>
+      )}
       {predecessor &&
         row(
           done

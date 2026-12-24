@@ -111,6 +111,22 @@ export const releases = $entity({
      */
     defaultSince: z.datetime().optional(),
     /**
+     * The release that has to be PUBLISHED before a quest of this one can be
+     * accepted (#Q6321). One predecessor, of the same project, never closing a
+     * cycle (`ReleaseDependencyService`); what it refuses is
+     * `ReleaseGateService`'s.
+     *
+     * Opt-in: nothing is read from version numbers, so a hotfix beside a chain
+     * stays free.
+     *
+     * ⚠️ `SET NULL`: deleting a predecessor unblocks its dependents. Optional
+     * with NO `db.default`, so the migration is a plain additive
+     * `ALTER TABLE ADD COLUMN`, never a rebuild of a table with children.
+     */
+    dependsOn: db.ref(z.integer().optional(), () => releases.cols.id, {
+      onDelete: "set null",
+    }),
+    /**
      * Markdown snapshot rendered at publish time. While the release is open
      * the changelog is computed live from its contents.
      */

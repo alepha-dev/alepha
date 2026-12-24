@@ -94,6 +94,8 @@ import { QuestUsageService } from "./services/QuestUsageService.ts";
 import { RecentlyShippedMetric } from "./services/RecentlyShippedMetric.ts";
 import { ReleaseAttachmentService } from "./services/ReleaseAttachmentService.ts";
 import { ReleaseContentService } from "./services/ReleaseContentService.ts";
+import { ReleaseDependencyService } from "./services/ReleaseDependencyService.ts";
+import { ReleaseGateService } from "./services/ReleaseGateService.ts";
 import { ReleaseOutlookMetric } from "./services/ReleaseOutlookMetric.ts";
 import { ReleaseProgressMetric } from "./services/ReleaseProgressMetric.ts";
 import { ReleasePublishGuards } from "./services/ReleasePublishGuards.ts";
@@ -176,6 +178,8 @@ export const LorePlanApi = $module({
     WorkPlanDashboardMetrics,
     WorkYourDashboardMetrics,
     ReleaseAttachmentService,
+    ReleaseDependencyService,
+    ReleaseGateService,
     ReleasePublishGuards,
     ReleaseContentService,
     EpicDependencyService,

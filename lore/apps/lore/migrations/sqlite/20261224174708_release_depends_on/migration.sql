@@ -1,0 +1,1 @@
+ALTER TABLE `releases` ADD `depends_on` integer REFERENCES releases(id) ON DELETE SET NULL;

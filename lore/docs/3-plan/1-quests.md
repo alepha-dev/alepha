@@ -173,7 +173,9 @@ flowchart LR
   starts the quest's epic. Assigning an In progress quest hands it over.
 - **Accept** starts the quest: it moves to In progress, assigned to you if
   nobody owned it. It is refused while the quest it depends on is not
-  completed, and on a quest assigned to somebody else: to take that one
+  completed, while its release
+  [waits for another](/lore/docs/plan-releases#chaining-releases) to be
+  published, and on a quest assigned to somebody else: to take that one
   over, assign it to yourself first, then accept it. Accepting a shelved
   quest takes it off the shelf.
 - **Complete** asks for a short summary of what was done, which you may skip.

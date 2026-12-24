@@ -41,6 +41,7 @@ import {
   ReleaseContentService,
   type ReleaseQuestRow,
 } from "../services/ReleaseContentService.ts";
+import { ReleaseDependencyService } from "../services/ReleaseDependencyService.ts";
 import { ReleasePublishGuards } from "../services/ReleasePublishGuards.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
 
@@ -55,6 +56,7 @@ export class ReleaseController {
   protected readonly limits = $inject(ProjectLimits);
   protected readonly contents = $inject(ReleaseContentService);
   protected readonly defaults = $inject(DefaultReleaseService);
+  protected readonly dependencies = $inject(ReleaseDependencyService);
 
   /**
    * One project-layer audit row for something that happened to a release.
@@ -367,11 +369,21 @@ export class ReleaseController {
         title: z.string().min(1).max(100).optional(),
         description: z.string().meta({ size: "rich" }).optional(),
         targetDate: z.datetime().optional(),
+        /**
+         * The id of the release to publish before a quest of this one can be
+         * accepted (#Q6321).
+         */
+        dependsOn: z.integer().nullable().optional(),
       }),
       response: releases.schema,
     },
     handler: async ({ params, body, user }) => {
       const tag = this.assertTag(body.tag);
+      const dependsOn = await this.dependencies.resolve(
+        params.projectId,
+        undefined,
+        body.dependsOn ?? null,
+      );
 
       // There is deliberately no "one open at a time" guard: `0.28.0`,
       // `1.0.0` and `1.1.0` are meant to coexist, and a hotfix is a new
@@ -405,6 +417,7 @@ export class ReleaseController {
         title: body.title ?? tag,
         description: body.description ?? "",
         ...(body.targetDate ? { targetDate: body.targetDate } : {}),
+        ...(dependsOn != null ? { dependsOn } : {}),
       });
       await this.logRelease("create", release, user);
 
@@ -614,11 +627,24 @@ export class ReleaseController {
         title: z.string().min(1).max(100).optional(),
         description: z.string().meta({ size: "rich" }).optional(),
         targetDate: z.datetime().nullable().optional(),
+        /**
+         * The release to publish first, or `null` to clear it (#Q6321).
+         */
+        dependsOn: z.integer().nullable().optional(),
       }),
       response: releases.schema,
     },
     handler: async ({ params, body, user }) => {
-      this.assertOpen(this.owned.get<Release>());
+      const release = this.owned.get<Release>();
+      this.assertOpen(release);
+      const dependsOn =
+        body.dependsOn !== undefined
+          ? await this.dependencies.resolve(
+              release.projectId,
+              release.id,
+              body.dependsOn,
+            )
+          : undefined;
 
       const updated = await this.releases.updateById(params.id, {
         ...(body.tag !== undefined ? { tag: this.assertTag(body.tag) } : {}),
@@ -629,6 +655,7 @@ export class ReleaseController {
         ...(body.targetDate !== undefined
           ? { targetDate: body.targetDate ?? null }
           : {}),
+        ...(dependsOn !== undefined ? { dependsOn } : {}),
       });
       await this.logRelease("update", updated, user, {
         fields: Object.keys(body),

@@ -187,6 +187,10 @@ export default {
   "quest.view.questline.unblocked": "Débloquée par",
   "quest.view.questline.unlocks": "Débloque",
   "quest.view.questline.open": "Ouvrir la chaîne",
+  "quest.view.questline.waitsForRelease": "Attend la version",
+  "quest.view.questline.waitsForRelease.why":
+    "$1 en dépend, et elle n'est pas publiée",
+  "quest.view.accept.waitsForRelease": "Attend la publication de la version $1",
   "quest.discussion.title": "Discussion",
   "quest.discussion.composer.placeholder":
     "Laissez un commentaire. Mentionnez un membre avec @, liez un folio avec [[…]], ou pointez une autre quête avec #Q1204.",
@@ -585,6 +589,8 @@ export default {
   "release.plate.frozen": "Figé à la publication",
   "release.meta.target": "visée le $1",
   "release.meta.released": "publiée le $1",
+  "release.meta.after": "après $1",
+  "release.meta.waitsFor": "attend $1",
   "release.meta.epics.one": "1 épopée",
   "release.meta.epics.many": "$1 épopées",
   "release.prompt.empty": "Aucune quête dedans",
@@ -638,6 +644,10 @@ export default {
   "release.edit.description": "Description",
   "release.edit.descriptionHint":
     "Markdown. Affiché dans l'onglet Vue d'ensemble.",
+  "release.edit.dependsOn": "Dépend de",
+  "release.edit.dependsOn.none": "Aucune version",
+  "release.edit.dependsOnHint":
+    "Tant que cette version n'est pas publiée, aucune quête de celle-ci ne peut être acceptée. Le travail déjà en cours continue.",
   "kanban.column.todo": "À faire",
   "kanban.column.draft": "Brouillon",
   "kanban.column.completed": "Terminées",

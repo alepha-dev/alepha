@@ -26,6 +26,9 @@ interface FakeRelease {
   id: number;
   tag: string;
   releasedAt?: string;
+  number?: number;
+  title?: string;
+  dependsOn?: number;
   progress?: { completed: number; total: number };
 }
 
@@ -38,6 +41,8 @@ class FakeLinkProvider extends LinkProvider {
   public published: number[] = [];
   public slugLookups: string[] = [];
   public listCalls = 0;
+  public created: any[] = [];
+  public updated: any[] = [];
 
   override client(): any {
     return {
@@ -53,6 +58,14 @@ class FakeLinkProvider extends LinkProvider {
         }));
       },
       getReleaseContents: async () => this.contents,
+      createRelease: async (config: any) => {
+        this.created.push(config.body);
+        return { id: 99, ...config.body };
+      },
+      updateRelease: async (config: any) => {
+        this.updated.push({ id: config.params.id, ...config.body });
+        return this.releases.find((it) => it.id === config.params.id);
+      },
       publishRelease: async (config: any) => {
         this.published.push(config.params.id);
         const release = this.releases.find((it) => it.id === config.params.id);
@@ -302,5 +315,71 @@ describe("lore releases check", () => {
     await expect(
       ctx.cli.run(ctx.command.changelog, { argv: "--tag 0.31.0" }),
     ).rejects.toThrow("is 2/4 complete");
+  });
+});
+
+describe("--depends-on (#Q6321)", () => {
+  const setup = () => {
+    const alepha = Alepha.create({
+      env: {
+        LOG_LEVEL: "error",
+        LORE_API_KEY: "lore_secret",
+        LORE_PROJECT: "alepha",
+      },
+    })
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider })
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(ReleaseCommand);
+    const links = alepha.inject(FakeLinkProvider) as FakeLinkProvider;
+    links.releases = [
+      { id: 41, number: 1, tag: "1.1.0", title: "1.1.0" },
+      { id: 42, number: 2, tag: "1.2.0", title: "1.2.0", dependsOn: 41 },
+    ];
+    return {
+      cli: alepha.inject(CliProvider),
+      command: alepha.inject(ReleaseCommand),
+      links,
+    };
+  };
+
+  it("names the release by its tag on create and on update", async () => {
+    const ctx = setup();
+    await ctx.cli.run(ctx.command.create, {
+      argv: "--tag 1.3.0 --depends-on 1.2.0",
+    });
+    await ctx.cli.run(ctx.command.create, { argv: "--tag 2.0.0" });
+    await ctx.cli.run(ctx.command.update, {
+      argv: "--tag 1.1.0 --depends-on 1.2.0",
+    });
+
+    expect(ctx.links.created[0].dependsOn).toBe(42);
+    expect(ctx.links.created[1]).not.toHaveProperty("dependsOn");
+    expect(ctx.links.updated).toEqual([{ id: 41, dependsOn: 42 }]);
+  });
+
+  it("clears the link on an empty string, and leaves it alone when absent", async () => {
+    const ctx = setup();
+    await ctx.cli.run(ctx.command.update, {
+      argv: ["--tag", "1.2.0", "--depends-on="],
+    });
+    await ctx.cli.run(ctx.command.update, {
+      argv: "--tag 1.2.0 --title Next",
+    });
+
+    expect(ctx.links.updated).toEqual([
+      { id: 42, dependsOn: null },
+      { id: 42, title: "Next" },
+    ]);
+  });
+
+  it("refuses a tag no release carries, and writes nothing", async () => {
+    const ctx = setup();
+    await expect(
+      ctx.cli.run(ctx.command.update, {
+        argv: "--tag 1.2.0 --depends-on 9.9.9",
+      }),
+    ).rejects.toThrow("Release '9.9.9' not found in this project");
+    expect(ctx.links.updated).toEqual([]);
   });
 });

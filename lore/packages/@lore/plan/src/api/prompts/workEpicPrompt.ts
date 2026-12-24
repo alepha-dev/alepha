@@ -37,7 +37,7 @@ The epic: {{epic.url}}
 
 ## Each quest, one at a time
 
-An epic is worked whole: every quest of the epic is worked, whatever its tags, except a quest assigned to somebody else. Each row of \`quest_list\` carries its \`assignee\`: a quest with none, or assigned to the account this run acts as, is yours; a quest assigned to anybody else is theirs to start, so leave it to them and name it in your reply with its assignee. Never \`quest_assign\` it to yourself: Lore refuses \`quest_accept\` on it anyway. The epic completes when that person completes it, and the quests that depend on it wait, as the epic's order already says.
+An epic is worked whole: every quest of the epic is worked, whatever its tags, except a quest assigned to somebody else. Each row of \`quest_list\` carries its \`assignee\`: a quest with none, or assigned to the account this run acts as, is yours; a quest assigned to anybody else is theirs to start, so leave it to them and name it in your reply with its assignee. Never \`quest_assign\` it to yourself: Lore refuses \`quest_accept\` on it anyway. The epic completes when that person completes it, and the quests that depend on it wait, as the epic's order already says. A quest whose row carries \`waitsForRelease\` cannot start either: its release depends on one that is not published, and Lore refuses \`quest_accept\` on it. Leave it, and name it in your reply with the release it waits for.
 
 1. \`quest_accept\` it. Its objectives and its discussion are the contract.
 2. Do the work. Tick each objective with \`quest_objective_set\` as it is met, not at the end.

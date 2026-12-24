@@ -46,6 +46,18 @@ const releaseRowSchema = z.object({
       "When this release became the project's DEFAULT: where a completed quest that names no release, and inherits none from its epic, lands, and what an epic begun without a release takes. Absent on every other release. At most one release per project has it, and zero is a normal state. Not a third state - a default release is still open. Set it with release_set_default.",
     )
     .optional(),
+  dependsOn_tag: z
+    .string()
+    .describe(
+      "The release this one depends on: until it is PUBLISHED, no quest of this release can be accepted. A quest's own release counts before its epic's. Absent: it depends on none, whatever the version numbers say.",
+    )
+    .optional(),
+  dependsOn_releasedAt: z
+    .datetime()
+    .describe(
+      "When the release named by `dependsOn_tag` was published. Absent beside a `dependsOn_tag`: it is still open, and holds this release's quests back.",
+    )
+    .optional(),
   progress: z.object({
     completed: z.integer(),
     inProgress: z.integer(),
@@ -149,6 +161,12 @@ export const releaseCreateParamsSchema = projectParamsSchema.extend({
       "When this release is meant to ship. An estimate: nothing enforces it and no job reads it.",
     )
     .optional(),
+  dependsOn_tag: z
+    .string()
+    .describe(
+      "Tag of the release this one depends on, in the same project (see release_list). Until that one is published, quest_accept refuses this release's quests. Opt-in: nothing is inferred from the version numbers.",
+    )
+    .optional(),
 });
 
 export const releaseCreateResultSchema = releaseRowSchema;
@@ -169,6 +187,12 @@ export const releaseUpdateParamsSchema = releaseRefSchema.extend({
   targetDate: z
     .datetime()
     .describe("New target date. Pass an empty string to clear it.")
+    .optional(),
+  dependsOn_tag: z
+    .string()
+    .describe(
+      "Tag of the release this one depends on (see release_list): until that one is published, quest_accept refuses this release's quests; the ones already in progress go on. Pass an empty string to clear it. A release cannot depend on itself, even through others.",
+    )
     .optional(),
 });
 

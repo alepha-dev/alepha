@@ -5,16 +5,19 @@ import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
 import type { Quest } from "../entities/quests.ts";
+import type { QuestReleaseWait } from "../schemas/questReleaseWaitSchema.ts";
 import type {
   QuestResource,
   QuestStatus,
 } from "../schemas/questResourceSchema.ts";
+import { ReleaseGateService } from "./ReleaseGateService.ts";
 
 /**
  * Maps a quest entity to a quest resource with computed metadata.
  */
 export class QuestResourceMapper {
   protected readonly signatures = $inject(BotSignatures);
+  protected readonly releaseGate = $inject(ReleaseGateService);
 
   /**
    * Derive the lifecycle status from the timestamp columns.
@@ -87,13 +90,16 @@ export class QuestResourceMapper {
     quest: Quest,
     reader: UserAccountToken | undefined,
   ): Promise<QuestResource> {
-    const botOf = await this.signatures.resolve(quest.projectId, reader, [
-      quest.createdByBot,
-      quest.completedByBot,
-      quest.agentBot,
-      ...quest.history.map((entry) => entry.bot),
+    const [botOf, waitOf] = await Promise.all([
+      this.signatures.resolve(quest.projectId, reader, [
+        quest.createdByBot,
+        quest.completedByBot,
+        quest.agentBot,
+        ...quest.history.map((entry) => entry.bot),
+      ]),
+      this.releaseWaits(quest.projectId, [quest]),
     ]);
-    return this.resourceOf(quest, botOf, true);
+    return this.resourceOf(quest, botOf, true, waitOf(quest));
   }
 
   /**
@@ -106,18 +112,38 @@ export class QuestResourceMapper {
   ): Promise<QuestResource[]> {
     const projectId = rows[0]?.projectId;
     if (projectId === undefined) return [];
-    const botOf = await this.signatures.resolve(
-      projectId,
-      reader,
-      rows.map((quest) => quest.agentBot),
+    const [botOf, waitOf] = await Promise.all([
+      this.signatures.resolve(
+        projectId,
+        reader,
+        rows.map((quest) => quest.agentBot),
+      ),
+      this.releaseWaits(projectId, rows),
+    ]);
+    return rows.map((quest) =>
+      this.resourceOf(quest, botOf, false, waitOf(quest)),
     );
-    return rows.map((quest) => this.resourceOf(quest, botOf, false));
+  }
+
+  /**
+   * The release each unstarted quest waits for (#Q6321). A started, finished
+   * or shelved one waits for none, and a set without any reads nothing.
+   */
+  protected async releaseWaits(projectId: number, rows: readonly Quest[]) {
+    const unstarted = (quest: Quest) =>
+      !quest.acceptedAt && !quest.completedAt && !quest.shelvedAt;
+    const waitOf = await this.releaseGate.waitsOf(
+      projectId,
+      rows.filter(unstarted),
+    );
+    return (quest: Quest) => (unstarted(quest) ? waitOf(quest) : undefined);
   }
 
   protected resourceOf(
     row: Quest,
     botOf: SignedBotLookup,
     feed: boolean,
+    waitsForRelease: QuestReleaseWait | undefined,
   ): QuestResource {
     // The stored signatures stay here: each carries a job id.
     const { createdByBot, completedByBot, agentBot, history, ...quest } = row;
@@ -158,6 +184,7 @@ export class QuestResourceMapper {
           total: objectives.length,
         },
         totalTimeSpent,
+        ...(waitsForRelease ? { waitsForRelease } : {}),
         // The branch a job recorded (#Q5815), else a loose quest's own.
         ...(quest.branch
           ? { branch: quest.branch }

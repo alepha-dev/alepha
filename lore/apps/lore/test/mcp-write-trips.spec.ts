@@ -169,7 +169,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // No text changed, so no link sync: membership, the quest by shortId,
     // the gate's quest, the save, the audit's read and write.
     expect(renamed.chain.flat()).not.toContain("delete folio_links");
-    expect(renamed.trips).toBeLessThanOrEqual(6);
+    // Eight since #Q6321: the quest as read and as answered each say whether
+    // it waits for a release.
+    expect(renamed.trips).toBeLessThanOrEqual(8);
 
     const edited = await ctx.measure("quest_update", {
       ...q,
@@ -180,7 +182,8 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // Seven since #Q6002: the counter lets a trip's statements go together,
     // so the audit's write no longer starts late enough to queue behind that
     // transaction (SQLite's one writer, which D1's wire does not have).
-    expect(edited.trips, JSON.stringify(edited.chain)).toBe(7);
+    // Nine since #Q6321, for the reason above.
+    expect(edited.trips, JSON.stringify(edited.chain)).toBe(9);
 
     await ctx.alepha.stop();
   }, 60_000);
@@ -199,7 +202,9 @@ describe.skipIf(onPostgres)("MCP write tools: sequential D1 trips", () => {
     // one raw-SQL `atomicBatch`.
     // Twelve since #Q5804: the accept records `quest.status_changed` too,
     // its row and whether anyone is subscribed or a wake listens.
-    expect(accepted.trips).toBe(12);
+    // Thirteen since #Q6321: the quest as read says whether it waits for a
+    // release. The gate itself reads beside the epic.
+    expect(accepted.trips).toBe(13);
     expect(
       accepted.chain.flat().filter((t: string) => t === "epics"),
     ).toHaveLength(1);

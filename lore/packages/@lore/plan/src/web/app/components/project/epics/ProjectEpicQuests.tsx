@@ -310,7 +310,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 // quest filled in.
                 ...pins.rowGroup<QuestResource>(
                   "quest",
-                  questPromptItem(quest),
+                  questPromptItem(quest, tr),
                 ),
               ]}
             />

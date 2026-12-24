@@ -94,6 +94,25 @@ When `onClose` is provided, it's used instead of router navigation. When `onQues
 
 `QuestCreate` accepts an optional `onCreated` callback. When provided, it's called instead of the default `router.push("projectQuest", ...)` after creating a quest. Used by the header while the board is open, so creating a quest does not navigate off it.
 
+## Releases depend on releases (#Q6321)
+
+`releases.dependsOn` is a self-reference like `epics.dependsOn` (optional,
+`ON DELETE SET NULL`), set from the release's edit sheet, `--depends-on` and
+`dependsOn_tag`. `ReleaseDependencyService` refuses another project's release,
+a self-reference and a cycle on write.
+
+- **It gates the ACCEPT, until the predecessor is PUBLISHED** (`releasedAt`),
+  not until its quests are done. `ReleaseGateService` holds the rule, called by
+  `QuestLifecycleService.acceptQuest`: the direct predecessor alone, and a
+  quest's own release before its epic's. Assigning, holding, shelving, editing
+  and work in progress are never refused.
+- **`metadata.waitsForRelease`** on a quest nobody started says what it waits
+  for: the page, the board, MCP and the CLI all read that, never the rule again.
+- **The built-in work prompts leave a waiting quest out** (`PlanPrompts`), or a
+  trigger would start a run Lore then refuses.
+- **An epic that starts takes no default release that itself waits**
+  (`EpicWorkflowService.startableDefault`): its next quests would be refused.
+
 ## Epics depend on epics
 
 **The order between epics is recorded, not described.** `epics.dependsOn` is

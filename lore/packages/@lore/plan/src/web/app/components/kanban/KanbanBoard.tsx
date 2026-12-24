@@ -476,7 +476,8 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   /**
    * Quests whose predecessor is not complete, by the questline map's own
    * `waiting` rule: a `todo` quest whose `dependsOn` is unfinished, or is
-   * outside the set we can see — the blocker exists either way.
+   * outside the set we can see — the blocker exists either way. A quest
+   * whose release waits for another is blocked too (#Q6321).
    *
    * Derived from the UNFILTERED board, not `filteredQuests`: a tag filter
    * that happens to hide the blocker must not make a blocked card look
@@ -486,7 +487,12 @@ const KanbanBoard = (props: KanbanBoardProps) => {
     const byId = new Map(quests.map((q) => [q.id, q]));
     const blocked = new Set<number>();
     for (const quest of quests) {
-      if (quest.metadata.status !== "todo" || quest.dependsOn == null) continue;
+      if (quest.metadata.status !== "todo") continue;
+      if (quest.metadata.waitsForRelease) {
+        blocked.add(quest.id);
+        continue;
+      }
+      if (quest.dependsOn == null) continue;
       const parent = byId.get(quest.dependsOn);
       if (!parent || parent.metadata.status !== "completed") {
         blocked.add(quest.id);

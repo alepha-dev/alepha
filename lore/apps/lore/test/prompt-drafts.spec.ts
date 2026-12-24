@@ -1,7 +1,7 @@
-import type { ProjectEvent } from "@lore/core/api";
+import { type ProjectEvent, PromptRegistry } from "@lore/core/api";
 import { LoreMcpIdentity } from "@lore/core/mcp";
 import { createTestProject } from "@lore/core/testing";
-import { PlanPrompts } from "@lore/plan/api";
+import { PlanPrompts, ReleaseController } from "@lore/plan/api";
 import { QuestTools } from "@lore/plan/mcp";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
@@ -31,6 +31,7 @@ describe("prompts and drafts", () => {
   let questTools: QuestTools;
   let project: Awaited<ReturnType<typeof createTestProject>>;
   let owner: UserAccountToken;
+  let entities: TestEntityRepositories;
 
   beforeEach(async () => {
     alepha = Alepha.create({
@@ -43,7 +44,7 @@ describe("prompts and drafts", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(AlephaMcp);
     bootLore(alepha, ["api", "mcp"]);
-    alepha.inject(TestEntityRepositories);
+    entities = alepha.inject(TestEntityRepositories);
     prompts = alepha.inject(PromptController);
     plan = alepha.inject(PlanPrompts);
     questTools = alepha.inject(QuestTools);
@@ -137,6 +138,96 @@ describe("prompts and drafts", () => {
       expect(await plan.looseQuests(project.id)).toBe(false);
       expect(await plan.looseQuestEvent(event(planned.shortId))).toBe(false);
       expect(await plan.workableEpics(project.id)).toBe(false);
+    });
+  });
+
+  describe("a quest whose release waits for another (#Q6321)", () => {
+    it("plans no run of loose quests, of an epic nor of the quest, until the other is published", async ({
+      expect,
+    }) => {
+      const releases = alepha.inject(ReleaseController);
+      const create = (tag: string, dependsOn?: number) =>
+        releases.createRelease(
+          { params: { projectId: project.id }, body: { tag, dependsOn } },
+          { user: owner },
+        );
+      const first = await create("1.1.0");
+      const second = await create("1.2.0", first.id);
+      const loose = await createTestQuest(alepha, project, {
+        title: "Loose",
+        releaseId: second.id,
+      });
+      const epic = await createTestEpic(alepha, project, {
+        status: "ready",
+        releaseId: second.id,
+      });
+      await createTestQuest(alepha, project, {
+        title: "Under the epic",
+        epicId: epic.id,
+      });
+      const event = {
+        projectId: project.id,
+        subjectKind: "quest",
+        subjectId: String(loose.shortId),
+      } as ProjectEvent;
+      const refusal = (type: "quest" | "epic", value: string, prompt: string) =>
+        alepha.inject(PromptRegistry).arg(type)!.triggerRefusal!(
+          project.id,
+          value,
+          prompt,
+        );
+      const why = "release 1.2.0 depends on 1.1.0, which is not published";
+
+      expect(await plan.looseQuests(project.id)).toBe(false);
+      expect(await plan.looseQuestEvent(event)).toBe(false);
+      expect(await plan.workableEpics(project.id)).toBe(false);
+      expect(
+        await refusal("quest", String(loose.shortId), "work-quest"),
+      ).toContain(why);
+      // A prompt that does not accept the quest may still read it.
+      expect(
+        await refusal("quest", String(loose.shortId), "size-a-quest"),
+      ).toBeUndefined();
+      expect(await refusal("epic", String(epic.number), "work-epic")).toContain(
+        why,
+      );
+      expect(
+        await refusal("epic", String(epic.number), "review-epic"),
+      ).toBeUndefined();
+
+      // A quest of the epic that ships in the first release can be worked.
+      const early = await createTestQuest(alepha, project, {
+        title: "Early",
+        epicId: epic.id,
+        releaseId: first.id,
+      });
+      expect(await plan.workableEpics(project.id)).toBe(true);
+      expect(
+        await refusal("epic", String(epic.number), "work-epic"),
+      ).toBeUndefined();
+      await entities.quests.deleteById(early.id);
+
+      await releases.publishRelease(
+        { params: { id: first.id }, body: {} },
+        { user: owner },
+      );
+      expect(await plan.looseQuests(project.id)).toBe(true);
+      expect(await plan.looseQuestEvent(event)).toBe(true);
+      expect(await plan.workableEpics(project.id)).toBe(true);
+      expect(
+        await refusal("quest", String(loose.shortId), "work-quest"),
+      ).toBeUndefined();
+    });
+
+    it("tells the three work prompts to leave it out", async ({ expect }) => {
+      const quest = await createTestQuest(alepha, project, { title: "Work" });
+      const epic = await createTestEpic(alepha, project, { status: "ready" });
+      const texts = [
+        await render("work-loose-quests"),
+        await render("work-quest", { quest: `#Q${quest.shortId}` }),
+        await render("work-epic", { epic: `#E${epic.number}` }),
+      ];
+      for (const text of texts) expect(text).toContain("`waitsForRelease`");
     });
   });
 

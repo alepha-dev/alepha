@@ -8,6 +8,7 @@ import {
 import { z } from "alepha";
 
 import { questLiveCopySchema } from "../../api/schemas/questLiveCopySchema.ts";
+import { questReleaseWaitSchema } from "../../api/schemas/questReleaseWaitSchema.ts";
 import { questStatusSchema } from "../../api/schemas/questResourceSchema.ts";
 import { questUsageEntrySchema } from "../../api/schemas/questUsageEntrySchema.ts";
 import { questUsageTotalSchema } from "../../api/schemas/questUsageTotalSchema.ts";
@@ -20,6 +21,12 @@ import {
 } from "./questArtifactSchemas.ts";
 import { QUEST_READY_AT_DESCRIPTION } from "./questLifecycleSchemas.ts";
 import { questSizeSchema } from "./questSizeSchema.ts";
+
+/**
+ * `waitsForRelease` on `quest_list` and `quest_get` (#Q6321).
+ */
+const QUEST_WAITS_FOR_RELEASE_DESCRIPTION =
+  "Why nobody can accept this quest yet: its release (its own, else its epic's) is `release`, which depends on `predecessor`, and that one is not published. Absent once it is, on a quest already started, and on every quest whose release depends on nothing. Leave the quest until then.";
 
 /**
  * The epic a quest is filed under, carried on `quest_list` / `quest_get`
@@ -202,6 +209,9 @@ export const questListResultSchema = z.object({
         )
         .optional(),
       readyAt: z.datetime().describe(QUEST_READY_AT_DESCRIPTION).optional(),
+      waitsForRelease: questReleaseWaitSchema
+        .describe(QUEST_WAITS_FOR_RELEASE_DESCRIPTION)
+        .optional(),
       epic: questEpicRefSchema
         .describe(
           "The epic this quest is filed under, if any. Includes the epic's own status so a quest under a `draft` epic reads as parked rather than as unlabeled noise in this list.",
@@ -272,6 +282,9 @@ export const questGetResultSchema = z.object({
   completedAt: z.datetime().optional(),
   shelvedAt: z.datetime().optional(),
   heldAt: z.datetime().optional(),
+  waitsForRelease: questReleaseWaitSchema
+    .describe(QUEST_WAITS_FOR_RELEASE_DESCRIPTION)
+    .optional(),
   readyAt: z.datetime().describe(QUEST_READY_AT_DESCRIPTION).optional(),
   dueAt: z.datetime().optional(),
   completionMessage: z.string().optional(),

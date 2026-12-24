@@ -393,6 +393,8 @@ const ProjectRelease = () => {
         onOpenChange={setEditOpen}
         onSubmit={() => {
           setEditOpen(false);
+          // Its quests may now wait for another release, or no longer (#Q6321).
+          queries.invalidate(["quest", release.projectId]);
           void reload();
         }}
       />

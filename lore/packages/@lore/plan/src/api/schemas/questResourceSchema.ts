@@ -3,6 +3,7 @@ import { type Infer, z } from "alepha";
 
 import { quests } from "../entities/quests.ts";
 import { questLiveCopySchema } from "./questLiveCopySchema.ts";
+import { questReleaseWaitSchema } from "./questReleaseWaitSchema.ts";
 
 /**
  * Quest status derived from completedAt / landingAt / heldAt / acceptedAt /
@@ -64,6 +65,11 @@ const questMetadataSchema = z.object({
    * absent on epic quests which share `e/<epicNumber>` on their epic).
    */
   branch: z.string().optional(),
+  /**
+   * The release an unstarted quest waits for (#Q6321): accepting it is
+   * refused until that one is published. Absent when nothing holds it back.
+   */
+  waitsForRelease: questReleaseWaitSchema.optional(),
 });
 
 /**

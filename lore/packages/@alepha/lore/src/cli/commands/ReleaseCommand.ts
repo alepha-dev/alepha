@@ -462,18 +462,22 @@ export class ReleaseCommand {
 
       this.render.list(
         print,
-        sorted.map((release) => ({
-          handle: release.tag ?? `R${release.number}`,
-          title: release.title,
-          fields: [
-            `${release.progress.completed}/${release.progress.total}`,
-            release.releasedAt
-              ? `released ${release.releasedAt}`
-              : release.defaultSince
-                ? "open, default"
-                : "open",
-          ],
-        })),
+        sorted.map((release) => {
+          const predecessor = this.predecessorOf(release, releases);
+          return {
+            handle: release.tag ?? `R${release.number}`,
+            title: release.title,
+            fields: [
+              `${release.progress.completed}/${release.progress.total}`,
+              release.releasedAt
+                ? `released ${release.releasedAt}`
+                : release.defaultSince
+                  ? "open, default"
+                  : "open",
+              ...(predecessor ? [`depends on ${predecessor}`] : []),
+            ],
+          };
+        }),
         undefined,
         "This project has no releases.",
       );
@@ -489,7 +493,7 @@ export class ReleaseCommand {
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
-      const { release } = await this.byTag(flags.tag, flags.project);
+      const { release, releases } = await this.byTag(flags.tag, flags.project);
       const contents = await this.api.getReleaseContents({
         params: { id: release.id },
       });
@@ -508,6 +512,7 @@ export class ReleaseCommand {
             `${release.progress.completed}/${release.progress.total}`,
           ],
           ["Target", release.targetDate],
+          ["Depends on", this.predecessorOf(release, releases)],
           ["Released", release.releasedAt],
           ["Default since", release.defaultSince],
         ],
@@ -561,10 +566,23 @@ export class ReleaseCommand {
         .datetime()
         .describe("When it is meant to ship: an estimate nothing enforces.")
         .optional(),
+      "depends-on": z
+        .text({
+          description:
+            "The release, by tag, that must be published before a quest of this one can be accepted.",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
+      const link =
+        flags["depends-on"] === undefined
+          ? {}
+          : this.dependsOn(
+              flags["depends-on"],
+              await this.api.getReleases({ params: { projectId } }),
+            );
 
       const created = await this.api.createRelease({
         params: { projectId },
@@ -573,6 +591,7 @@ export class ReleaseCommand {
           title: flags.title,
           description: flags.description,
           targetDate: flags["target-date"],
+          ...link,
         },
       });
 
@@ -612,6 +631,12 @@ export class ReleaseCommand {
             "A new target date, ISO 8601. An empty string clears it.",
         })
         .optional(),
+      "depends-on": z
+        .text({
+          description:
+            "The release, by tag, that must be published before a quest of this one can be accepted. An empty string clears it.",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -624,17 +649,21 @@ export class ReleaseCommand {
           : { description: flags.description }),
         ...(date === undefined ? {} : { targetDate: date || null }),
       };
-      const changed = Object.keys(body);
+      const dependsOn = flags["depends-on"];
+      const changed = [
+        ...Object.keys(body),
+        ...(dependsOn === undefined ? [] : ["dependsOn"]),
+      ];
       if (changed.length === 0) {
         throw new UsageError(
-          "Nothing to update: pass at least one of --new-tag, --title, --description or --target-date.",
+          "Nothing to update: pass at least one of --new-tag, --title, --description, --target-date or --depends-on.",
         );
       }
 
-      const { release } = await this.byTag(flags.tag, flags.project);
+      const { release, releases } = await this.byTag(flags.tag, flags.project);
       const updated = await this.api.updateRelease({
         params: { id: release.id },
-        body,
+        body: { ...body, ...this.dependsOn(dependsOn, releases) },
       });
 
       this.render.written(
@@ -810,7 +839,45 @@ export class ReleaseCommand {
     if (!release) {
       throw new UsageError(`Release '${tag}' not found in this project`);
     }
-    return { projectId, release };
+    return { projectId, release, releases };
+  }
+
+  /**
+   * `--depends-on` as the API takes it: absent leaves the link alone, an
+   * empty string clears it.
+   */
+  protected dependsOn(
+    tag: string | undefined,
+    releases: Array<{ id: number; tag?: string }>,
+  ): { dependsOn?: number | null } {
+    if (tag === undefined) return {};
+    if (tag === "") return { dependsOn: null };
+    const release = releases.find((it) => it.tag === tag);
+    if (!release) {
+      throw new UsageError(`Release '${tag}' not found in this project`);
+    }
+    return { dependsOn: release.id };
+  }
+
+  /**
+   * The release this one depends on, as `1.1.0` or `1.1.0 (not published)`.
+   */
+  protected predecessorOf(
+    release: { dependsOn?: number },
+    releases: Array<{
+      id: number;
+      number: number;
+      tag?: string;
+      releasedAt?: string;
+    }>,
+  ): string | undefined {
+    const predecessor =
+      release.dependsOn != null
+        ? releases.find((it) => it.id === release.dependsOn)
+        : undefined;
+    if (!predecessor) return undefined;
+    const name = predecessor.tag ?? `R${predecessor.number}`;
+    return predecessor.releasedAt ? name : `${name} (not published)`;
   }
 
   /**

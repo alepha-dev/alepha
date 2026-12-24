@@ -379,7 +379,7 @@ export class QuestTools {
   quest_list = $tool({
     description:
       "List quests for the project. Can filter by status (draft, todo, in_progress, review, on_hold, landing, completed, shelved), search by title, filter by a single tag (use `quest_tags` to discover existing tag values), or by `assignee` (`me`, `none`, `agent`, or a member's handle). " +
-      "Each row carries its `assignee` handle. A `todo` quest with an assignee is assigned, not started: theirs to start, and `assignedAt` says since when. Take a quest that is unassigned or assigned to you; leave one assigned to somebody else to them. " +
+      "Each row carries its `assignee` handle. A `todo` quest with an assignee is assigned, not started: theirs to start, and `assignedAt` says since when. Take a quest that is unassigned or assigned to you; leave one assigned to somebody else to them. A row with `waitsForRelease` cannot be accepted yet: its release depends on one that is not published. " +
       'With no status this list is the set of quests that can be worked: drafts (specified, not ready to be taken: a loose quest marked draft, or a quest of a `draft` epic) and shelved quests (set aside as out of scope) are left out, and `status: "draft"` or `status: "shelved"` lists them. `epic:` (an epic\'s global id) reads one epic\'s quests, its drafts included, whatever its status; `epics:` takes several, and `loose: true` keeps only the quests under no epic. ' +
       "Rows carry `updatedAt`, `commentCount` and `lastCommentAt`, and the default order is newest-updated first: keep the timestamp of your last call, and any row whose `lastCommentAt` is later than it means someone spoke since. Read that quest with `quest_get` before writing back to it, or you will answer a conversation you have not seen. " +
       'Descriptions and objectives are NOT inlined by default; pass `detail: "full"` only when you mean to read them all, and `quest_get` when you want one quest in depth.',
@@ -485,6 +485,7 @@ export class QuestTools {
           shelvedAt: quest.shelvedAt,
           heldAt: quest.heldAt,
           readyAt: quest.readyAt,
+          waitsForRelease: quest.metadata.waitsForRelease,
           epic: quest.epicId != null ? epicRefs.get(quest.epicId) : undefined,
         })),
         total: result.page.totalElements ?? 0,
@@ -642,7 +643,7 @@ export class QuestTools {
    */
   quest_accept = $tool({
     description:
-      "Accept a quest to start working on it: it moves to 'in_progress'. An unassigned quest is assigned to you in the same step; a quest assigned to you starts; a quest assigned to somebody else is refused, naming them: theirs to start. Taking it over is quest_assign to yourself, then quest_accept; to hand a quest to someone else, quest_assign it. Refused while its predecessor (dependsOn) is not completed. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
+      "Accept a quest to start working on it: it moves to 'in_progress'. An unassigned quest is assigned to you in the same step; a quest assigned to you starts; a quest assigned to somebody else is refused, naming them: theirs to start. Taking it over is quest_assign to yourself, then quest_accept; to hand a quest to someone else, quest_assign it. Refused while its predecessor (dependsOn) is not completed, and while its release, or its epic's when it names none, depends on a release that is not published. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
     title: "Accept quest",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
@@ -1349,6 +1350,7 @@ export class QuestTools {
         shelvedAt: quest.shelvedAt,
         heldAt: quest.heldAt,
         readyAt: quest.readyAt,
+        waitsForRelease: quest.metadata.waitsForRelease,
         dueAt: quest.dueAt,
         completionMessage: quest.completionMessage,
         completionMessageUpdatedAt: quest.completionMessageUpdatedAt,

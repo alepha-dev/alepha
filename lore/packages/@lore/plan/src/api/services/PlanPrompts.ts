@@ -58,6 +58,7 @@ import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { FeedbackAgentService } from "./FeedbackAgentService.ts";
 import { QuestLandingService } from "./QuestLandingService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
+import { ReleaseGateService } from "./ReleaseGateService.ts";
 
 /**
  * Plan's built-in prompts and the items its args name (#E174, #Q4274).
@@ -105,6 +106,7 @@ export class PlanPrompts {
   protected readonly mapper = $inject(QuestResourceMapper);
   protected readonly feedbackAgent = $inject(FeedbackAgentService);
   protected readonly landing = $inject(QuestLandingService);
+  protected readonly releaseGate = $inject(ReleaseGateService);
   protected readonly repositories = $inject(ProjectRepositoryService);
 
   constructor() {
@@ -382,7 +384,10 @@ export class PlanPrompts {
           return `${formatReference("epic", epic.number)} is landing and waits on no fix: Lore lands it`;
         }
         if (promptName === "work-epic") {
-          return await this.epicDependencyBlocker(epic);
+          return (
+            (await this.epicDependencyBlocker(epic)) ??
+            (await this.epicReleaseBlocker(epic))
+          );
         }
         return undefined;
       },
@@ -393,7 +398,7 @@ export class PlanPrompts {
       resolve: (context) => this.questOf(context),
       // An event never fills a quest arg with a quest an agent should not
       // work alone, nor one born of outside text nobody confirmed (#Q4277).
-      triggerRefusal: async (projectId, value) => {
+      triggerRefusal: async (projectId, value, promptName) => {
         const quest = await this.quests.findOne({
           where: {
             projectId: { eq: projectId },
@@ -414,7 +419,10 @@ export class PlanPrompts {
         ) {
           return `${reference} is landing and waits on no fix: Lore lands it`;
         }
-        return undefined;
+        // Only the prompt that accepts it: another may still read it.
+        return promptName === "work-quest"
+          ? await this.questReleaseBlocker(quest)
+          : undefined;
       },
     });
     this.registry.registerArg({
@@ -586,7 +594,8 @@ export class PlanPrompts {
    * accepted by the time its event is delivered), assigned to nobody (a
    * quest assigned to somebody is theirs, and the run leaves it alone,
    * #E196), not tagged `needs-human`,
-   * and not outside text nobody confirmed. Any other event, yes. A draft
+   * not outside text nobody confirmed, and not waiting for a release
+   * (#Q6321). Any other event, yes. A draft
    * plans no run (#Q4381): the run lists `todo` and would find nothing.
    * ⚠️ Marking it ready emits no event (#E178 adds none), so a ready quest
    * waits for the next event or scheduled check to plan its run.
@@ -600,7 +609,7 @@ export class PlanPrompts {
       },
     });
     if (!quest) return false;
-    return (
+    const takeable =
       !quest.epicId &&
       !quest.draftAt &&
       !quest.acceptedAt &&
@@ -609,19 +618,31 @@ export class PlanPrompts {
       !quest.shelvedAt &&
       !quest.heldAt &&
       !(quest.tags ?? []).includes(PROMPT_NEEDS_HUMAN_TAG) &&
-      !(quest.untrusted && !quest.untrustedConfirmedAt)
-    );
+      !(quest.untrusted && !quest.untrustedConfirmedAt);
+    return takeable && !(await this.questReleaseBlocker(quest));
   }
 
   /**
    * A loose quest to do, assigned to nobody, not on hold, that a job key can read and an agent
    * may work alone: what `work-loose-quests` takes. Never a draft (#Q4381):
    * the run lists `todo`, which leaves drafts out, so a draft alone must not
-   * start a run that would find nothing.
+   * start a run that would find nothing. Nor one that waits for a release
+   * (#Q6321), which nothing can accept.
    */
   public async looseQuests(projectId: number): Promise<boolean> {
+    const blocked = await this.releaseGate.blockedReleases(projectId);
     const candidates = await this.quests.findMany({
       where: {
+        // In the query, not after it: the rows of a waiting release could
+        // fill the limit and hide a quest that can start.
+        ...(blocked.size
+          ? {
+              or: [
+                { releaseId: { isNull: true } },
+                { releaseId: { notInArray: [...blocked.keys()] } },
+              ],
+            }
+          : {}),
         projectId: { eq: projectId },
         epicId: { isNull: true },
         draftAt: { isNull: true },
@@ -644,7 +665,8 @@ export class PlanPrompts {
    * An epic ready or in progress that holds a quest to do, assigned to
    * nobody: the run leaves a person's quests to them (#E196). Ready epics
    * blocked by an incomplete `dependsOn` predecessor (including `landing`)
-   * are excluded (#Q5411).
+   * are excluded (#Q5411), and so are the quests that wait for a release
+   * (#Q6321).
    */
   public async workableEpics(projectId: number): Promise<boolean> {
     const open = await this.epics.findMany({
@@ -677,17 +699,27 @@ export class PlanPrompts {
       return !predecessor || predecessor.status === "completed";
     });
     if (!unblocked.length) return false;
-    const todo = await this.quests.findOne({
-      where: {
-        projectId: { eq: projectId },
-        epicId: { inArray: unblocked.map((epic) => epic.id) },
-        acceptedAt: { isNull: true },
-        acceptedBy: { isNull: true },
-        completedAt: { isNull: true },
-        shelvedAt: { isNull: true },
-      },
+    const where = {
+      projectId: { eq: projectId },
+      epicId: { inArray: unblocked.map((epic) => epic.id) },
+      acceptedAt: { isNull: true },
+      acceptedBy: { isNull: true },
+      completedAt: { isNull: true },
+      shelvedAt: { isNull: true },
+    };
+    const blocked = await this.releaseGate.blockedReleases(projectId);
+    if (!blocked.size) {
+      return Boolean(await this.quests.findOne({ where }));
+    }
+    const byId = new Map(unblocked.map((epic) => [epic.id, epic]));
+    const todo = await this.quests.findMany({
+      where,
+      columns: ["id", "epicId", "releaseId"],
     });
-    return Boolean(todo);
+    return todo.some(
+      (quest) =>
+        !this.releaseGate.waitOf(quest, byId.get(quest.epicId!), blocked),
+    );
   }
 
   /**
@@ -718,8 +750,8 @@ export class PlanPrompts {
    * Whether a `work-epic` run chains (#Q5818): it completed a quest, and
    * the epic of its arg is still ready or in progress, not blocked by its
    * predecessor, with a quest to do that a run may take: assigned to
-   * nobody, not on hold, not tagged `needs-human` or `needs-answer`, and
-   * not outside text nobody confirmed. The project-wide `epics` check is not
+   * nobody, not on hold, not tagged `needs-human` or `needs-answer`, not
+   * waiting for a release, and not outside text nobody confirmed. The project-wide `epics` check is not
    * enough: it would chain a run on a finished epic.
    */
   protected async chainEpic(context: {
@@ -749,8 +781,10 @@ export class PlanPrompts {
       },
       limit: 200,
     });
+    const blocked = await this.releaseGate.blockedReleases(context.projectId);
     return todo.some(
       (quest) =>
+        !this.releaseGate.waitOf(quest, epic, blocked) &&
         !(quest.tags ?? []).includes(PROMPT_NEEDS_HUMAN_TAG) &&
         !(quest.tags ?? []).includes(QUEST_NEEDS_ANSWER_TAG) &&
         !(quest.untrusted && !quest.untrustedConfirmedAt),
@@ -846,9 +880,59 @@ export class PlanPrompts {
   }
 
   /**
+   * Why a to-do quest cannot be worked yet because its release depends on one
+   * that is not published (#Q6321), or `undefined`. Work somebody accepted
+   * goes on.
+   */
+  protected async questReleaseBlocker(
+    quest: Pick<
+      Quest,
+      "projectId" | "shortId" | "releaseId" | "epicId" | "acceptedAt"
+    >,
+  ): Promise<string | undefined> {
+    if (quest.acceptedAt) return undefined;
+    const waitOf = await this.releaseGate.waitsOf(quest.projectId, [quest]);
+    const wait = waitOf(quest);
+    return wait
+      ? `Cannot work on quest ${formatReference("quest", quest.shortId)}: ${this.releaseGate.sentence(wait)}.`
+      : undefined;
+  }
+
+  /**
+   * Why an epic has nothing to work yet: every quest it has left to start
+   * waits for a release (#Q6321), and none is in progress. `undefined` when
+   * one can be worked.
+   */
+  protected async epicReleaseBlocker(
+    epic: Pick<Epic, "id" | "projectId" | "number" | "status" | "releaseId">,
+  ): Promise<string | undefined> {
+    if (epic.status === "landing") return undefined;
+    const blocked = await this.releaseGate.blockedReleases(epic.projectId);
+    if (!blocked.size) return undefined;
+    const open = await this.quests.findMany({
+      where: {
+        epicId: { eq: epic.id },
+        completedAt: { isNull: true },
+        shelvedAt: { isNull: true },
+      },
+      columns: ["id", "acceptedAt", "releaseId"],
+      limit: 1000,
+    });
+    const waits = open.map((quest) =>
+      quest.acceptedAt
+        ? undefined
+        : this.releaseGate.waitOf(quest, epic, blocked),
+    );
+    const [first] = waits;
+    if (!first || waits.some((wait) => !wait)) return undefined;
+    return `Cannot work on Epic ${formatReference("epic", epic.number)}: ${this.releaseGate.sentence(first)}.`;
+  }
+
+  /**
    * `work-epic`: the key pinned to the epic; refused while it holds a quest
-   * born of outside text nobody confirmed, or while its `dependsOn`
-   * predecessor is not completed (#Q5411).
+   * born of outside text nobody confirmed, while its `dependsOn`
+   * predecessor is not completed (#Q5411), or while every quest it has left
+   * waits for a release (#Q6321).
    */
   protected async prepareWorkEpic(
     context: PromptRunContext,
@@ -859,7 +943,9 @@ export class PlanPrompts {
       where: { projectId: { eq: context.projectId }, number: { eq: number } },
     });
     if (epic) {
-      const blocked = await this.epicDependencyBlocker(epic);
+      const blocked =
+        (await this.epicDependencyBlocker(epic)) ??
+        (await this.epicReleaseBlocker(epic));
       if (blocked) throw new BadRequestError(blocked);
     }
     // What the epic's page links as its job (#Q5888), a landing fix's run
@@ -943,7 +1029,11 @@ export class PlanPrompts {
         `Quest ${number} was born of feedback written outside the team: a member confirms its text before an agent works it`,
       );
     }
-    if (!quest?.landingAt) return { questNumber: number };
+    if (!quest?.landingAt) {
+      const blocked = quest && (await this.questReleaseBlocker(quest));
+      if (blocked) throw new BadRequestError(blocked);
+      return { questNumber: number };
+    }
     // A landing quest: fixed on the branch it was recorded on (#Q5820), else
     // its Quest Flow branch, `e/<n>` of its epic or `q/<id>`, never accepted
     // nor completed again (#Q5102, #E246).

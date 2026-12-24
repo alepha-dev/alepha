@@ -1,6 +1,6 @@
 import { useDialog, useToast } from "@alepha/ui";
 import { settleBulk, formatReference, useBulkReport } from "@lore/core/web";
-import { useAction, useClient, useStore } from "alepha/react";
+import { useAction, useClient, useQueryClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
@@ -59,6 +59,7 @@ export const useDeleteRelease = (): DeleteRelease => {
   const toaster = useToast();
   const reportBulk = useBulkReport();
   const [, setReleases] = useStore(currentReleasesAtom);
+  const queries = useQueryClient();
 
   const name = (release: ReleaseResource): string =>
     release.tag ?? formatReference("release", release.number);
@@ -74,10 +75,12 @@ export const useDeleteRelease = (): DeleteRelease => {
   const refetchAction = useAction<[projectId: number], void>(
     {
       handler: async (_ctx, projectId) => {
+        // A quest that waited for a deleted release no longer does (#Q6321).
+        queries.invalidate(["quest", projectId]);
         setReleases(await releaseApi.getReleases({ params: { projectId } }));
       },
     },
-    [releaseApi],
+    [releaseApi, queries],
   );
 
   // One `useAction` per verb (#E59 rule 1, #Q2326). A refused delete rejects

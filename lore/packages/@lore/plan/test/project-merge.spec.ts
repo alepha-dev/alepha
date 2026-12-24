@@ -310,6 +310,39 @@ describe("ProjectMergeService, Work's step", () => {
       );
     });
 
+    it("keeps a link to a joined release, on the target's own (#Q6321)", async ({
+      expect,
+    }) => {
+      const target = await createTestProject(ctx.alepha);
+      const source = await createTestProject(ctx.alepha);
+      const release = (
+        projectId: number,
+        number: number,
+        tag: string,
+        dependsOn?: number,
+      ) =>
+        ctx.repos.releases.create({
+          projectId,
+          number,
+          tag,
+          title: tag,
+          dependsOn,
+        });
+      const kept = await release(target.id, 1, "1.1.0");
+      const joined = await release(source.id, 1, "1.1.0");
+      const next = await release(source.id, 2, "1.2.0", joined.id);
+      const last = await release(source.id, 3, "1.3.0", next.id);
+
+      await ctx.merge.merge(source.id, target.id);
+
+      expect((await ctx.repos.releases.findById(next.id))!.dependsOn).toBe(
+        kept.id,
+      );
+      expect((await ctx.repos.releases.findById(last.id))!.dependsOn).toBe(
+        next.id,
+      );
+    });
+
     it("renumbers a moved release whose number is taken", async ({
       expect,
     }) => {

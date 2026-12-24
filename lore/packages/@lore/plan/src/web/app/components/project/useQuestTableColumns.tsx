@@ -267,7 +267,7 @@ export const useQuestTableColumns = (
       label: tr("board.table.linked"),
       defaultHidden: true,
       cell: (quest: QuestResource) =>
-        quest.dependsOn ? (
+        quest.dependsOn || quest.metadata.waitsForRelease ? (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -276,7 +276,13 @@ export const useQuestTableColumns = (
             >
               <Link2 className="size-3.5" />
             </TooltipTrigger>
-            <TooltipContent>{tr("board.table.linked.tooltip")}</TooltipContent>
+            <TooltipContent>
+              {quest.metadata.waitsForRelease
+                ? tr("quest.view.accept.waitsForRelease", {
+                    args: [quest.metadata.waitsForRelease.predecessor],
+                  })
+                : tr("board.table.linked.tooltip")}
+            </TooltipContent>
           </Tooltip>
         ) : (
           <span className="text-muted-foreground">-</span>

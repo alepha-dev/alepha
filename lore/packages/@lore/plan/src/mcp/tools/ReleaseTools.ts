@@ -1,5 +1,6 @@
 import { JobKeyService, ProjectController } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
+import { formatReference } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
 import { BadRequestError, NotFoundError } from "alepha/server";
@@ -78,22 +79,47 @@ export class ReleaseTools {
     project?: number;
     project_name?: string;
   }): Promise<ReleaseResource> {
-    const projectId = await this.resolveProjectId(
-      params.project,
-      params.project_name,
+    const releases = await this.releasesOf(
+      await this.resolveProjectId(params.project, params.project_name),
     );
-    const found = (
-      await this.releaseController.getReleases({ params: { projectId } })
-    ).find((release) => release.tag === params.tag);
+    return this.byTag(releases, params.tag);
+  }
+
+  protected async releasesOf(projectId: number): Promise<ReleaseResource[]> {
+    return await this.releaseController.getReleases({ params: { projectId } });
+  }
+
+  protected byTag(releases: ReleaseResource[], tag: string): ReleaseResource {
+    const found = releases.find((release) => release.tag === tag);
     if (!found) {
-      throw new NotFoundError(
-        `Release '${params.tag}' not found in this project`,
-      );
+      throw new NotFoundError(`Release '${tag}' not found in this project`);
     }
     return found;
   }
 
-  protected row(release: ReleaseResource) {
+  /**
+   * `dependsOn_tag` as the API takes it: absent leaves the link alone, an
+   * empty string clears it.
+   */
+  protected async dependsOn(
+    projectId: number,
+    tag: string | undefined,
+  ): Promise<{ dependsOn?: number | null }> {
+    if (tag === undefined) return {};
+    if (tag === "") return { dependsOn: null };
+    const release = this.byTag(await this.releasesOf(projectId), tag);
+    return { dependsOn: release.id };
+  }
+
+  /**
+   * @param releases the project's releases, which the predecessor is named
+   *   from.
+   */
+  protected row(release: ReleaseResource, releases: ReleaseResource[]) {
+    const predecessor =
+      release.dependsOn != null
+        ? releases.find((it) => it.id === release.dependsOn)
+        : undefined;
     return {
       number: release.number,
       tag: release.tag,
@@ -102,6 +128,10 @@ export class ReleaseTools {
       targetDate: release.targetDate,
       releasedAt: release.releasedAt,
       defaultSince: release.defaultSince,
+      dependsOn_tag: predecessor
+        ? (predecessor.tag ?? formatReference("release", predecessor.number))
+        : undefined,
+      dependsOn_releasedAt: predecessor?.releasedAt,
       progress: release.progress,
       createdAt: release.createdAt,
     };
@@ -111,22 +141,19 @@ export class ReleaseTools {
    * Re-read a release after a write, so the result carries the fresh rollup
    * rather than the row the mutation happened to return.
    */
-  protected async reread(
-    projectId: number,
-    id: number,
-  ): Promise<ReleaseResource> {
-    const found = (
-      await this.releaseController.getReleases({ params: { projectId } })
-    ).find((release) => release.id === id);
+  protected async reread(projectId: number, id: number) {
+    const releases = await this.releasesOf(projectId);
+    const found = releases.find((release) => release.id === id);
     if (!found) throw new NotFoundError("Release not found");
-    return found;
+    return this.row(found, releases);
   }
 
   release_list = $tool({
     description:
       "List every release in a project, open and published. A release HOLDS the epics and quests assigned to it: membership is an assignment, not a time window, and nothing is in a release because it happened to be finished while the release was open. " +
       "SEVERAL RELEASES ARE OPEN AT ONCE and that is the normal state - `0.28.0`, `1.0.0` and `1.1.0` coexist, and a hotfix is a new release beside the one it patches rather than a state on it. " +
-      "Sorted by release number ASCENDING, never by tag: `0.10.0` sorts before `0.9.0` as text. Each entry carries its tag, its target date, whether it has been published, the progress rollup, and `defaultSince` on the ONE release (if any) the project's unfiled work lands in.",
+      "Sorted by release number ASCENDING, never by tag: `0.10.0` sorts before `0.9.0` as text. Each entry carries its tag, its target date, whether it has been published, the progress rollup, and `defaultSince` on the ONE release (if any) the project's unfiled work lands in. " +
+      "A release may depend on another (`dependsOn_tag`): until that one is published (`dependsOn_releasedAt`), no quest of the release can be accepted.",
     title: "List releases",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
@@ -138,14 +165,12 @@ export class ReleaseTools {
         params.project,
         params.project_name,
       );
-      const releases = await this.releaseController.getReleases({
-        params: { projectId },
-      });
+      const releases = await this.releasesOf(projectId);
 
       return {
         releases: [...releases]
           .sort((a, b) => a.number - b.number)
-          .map((release) => this.row(release)),
+          .map((release) => this.row(release, releases)),
       };
     },
   });
@@ -154,7 +179,8 @@ export class ReleaseTools {
     description:
       "One release by tag, with the epics attached to it (each with its own progress inside this release) and the quests attached directly. This is what 'what is in 0.28.0' means. " +
       "A published release reports its FROZEN progress counts: they are what it shipped, not what its quests say today. " +
-      "`defaultSince` is present when this is the release a completed quest lands in when nobody said where it should go.",
+      "`defaultSince` is present when this is the release a completed quest lands in when nobody said where it should go. " +
+      "`dependsOn_tag` names the release it depends on, if any: while `dependsOn_releasedAt` is absent, none of its quests can be accepted.",
     title: "Get release",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
@@ -162,18 +188,21 @@ export class ReleaseTools {
       result: releaseGetResultSchema,
     },
     handler: async ({ params }) => {
-      const release = await this.resolveRelease(params);
+      const projectId = await this.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      const releases = await this.releasesOf(projectId);
+      const release = this.byTag(releases, params.tag);
       const contents = await this.releaseController.getReleaseContents({
         params: { id: release.id },
       });
       // No quest born of outside text nobody confirmed, under a job key
       // (#Q4287).
-      const hidden = await this.jobKeys.hiddenFor(
-        await this.resolveProjectId(params.project, params.project_name),
-      );
+      const hidden = await this.jobKeys.hiddenFor(projectId);
 
       return {
-        ...this.row(release),
+        ...this.row(release, releases),
         epics: contents.epics.map((epic) => ({
           number: epic.number,
           title: epic.title,
@@ -235,7 +264,8 @@ export class ReleaseTools {
   release_create = $tool({
     description:
       "Create a release. The tag is required and is the release's identity: `0.28.0`, `demo-1`, `v1.0.0-rc.1`. Title and description are optional and the title defaults to the tag. " +
-      "Any number of releases may be open at once, so this never has to wait for another one to be published.",
+      "Any number of releases may be open at once, so this never has to wait for another one to be published. " +
+      "To chain the work instead, `dependsOn_tag` names a release of the project that must be published before any quest of this one can be accepted.",
     title: "Create release",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -254,16 +284,17 @@ export class ReleaseTools {
           title: params.title,
           description: params.description,
           targetDate: params.targetDate,
+          ...(await this.dependsOn(projectId, params.dependsOn_tag)),
         },
       });
 
-      return this.row(await this.reread(projectId, created.id));
+      return await this.reread(projectId, created.id);
     },
   });
 
   release_update = $tool({
     description:
-      "Edit an OPEN release: its tag, title, description or target date. Refused once the release has been published - what a published release says is its record. " +
+      "Edit an OPEN release: its tag, title, description, target date or the release it depends on. Refused once the release has been published - what a published release says is its record. " +
       "⚠️ Changing the tag MOVES the release's URL (`/<project>/releases/<tag>`) and breaks every link already shared to it. There is no redirect and no tag history. The UI puts a confirmation in front of this; you have none, so only retag when that is what was actually asked for.",
     title: "Update release",
     annotations: { readOnlyHint: false, destructiveHint: false },
@@ -286,10 +317,11 @@ export class ReleaseTools {
           ...(params.targetDate !== undefined
             ? { targetDate: params.targetDate || null }
             : {}),
+          ...(await this.dependsOn(release.projectId, params.dependsOn_tag)),
         },
       });
 
-      return this.row(await this.reread(release.projectId, release.id));
+      return await this.reread(release.projectId, release.id);
     },
   });
 
@@ -312,7 +344,7 @@ export class ReleaseTools {
         body: { title: params.title },
       });
 
-      return this.row(await this.reread(release.projectId, release.id));
+      return await this.reread(release.projectId, release.id);
     },
   });
 
