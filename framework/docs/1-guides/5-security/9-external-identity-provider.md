@@ -245,9 +245,15 @@ and the return from the provider after a sign-in is exactly that: the
 session would look missing on the first page after every login. What
 `Strict` would add, refusing the cookie on a cross-site write, is done by
 the app instead: the cookie becomes a bearer token only for a request from
-the app's own origin, or for a method that writes nothing. A form posted from
-another site, or from a sibling subdomain that `Lax` lets through, stays
-anonymous and gets a 401.
+the app's own origin, or from one the app-wide CORS `origin` lists by name, or
+for a method that writes nothing. A form posted from any other site, or from a
+sibling subdomain that `Lax` lets through, stays anonymous and gets a 401.
+
+⚠️ Listing a sibling subdomain in CORS lets it in: a form or a script on it
+then writes as the signed-in user. List only origins you trust that far. `*`
+lists nobody by name. A write that carries neither `Sec-Fetch-Site` nor
+`Origin` keeps its cookie too: a browser sends at least one of them on every
+cross-site write, so such a request does not come from another site's page.
 
 ## Limits
 
