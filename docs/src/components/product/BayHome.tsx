@@ -1,11 +1,11 @@
-import { Segmented } from "@alepha/ui";
+import { cn, Segmented } from "@alepha/ui";
 import {
   IconArrowRight,
   IconBook,
   IconBrandGithub,
   IconShieldLock,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useSiteCopy } from "../../i18n/useSiteCopy.ts";
 import { BlogBlockView } from "../blog/BlogBlocks.tsx";
@@ -20,6 +20,84 @@ import CtaButton from "../shared/CtaButton.tsx";
 type BayViewKey = "status" | "backups" | "jobs";
 
 const VIEWS: BayViewKey[] = ["status", "backups", "jobs"];
+
+interface ConsoleCommand {
+  cmd: string;
+  /** The class that sizes the row's columns. */
+  columns: string;
+  rows: string[][];
+}
+
+/**
+ * What each command prints, as `bay/src/commands` writes it, with fewer lines:
+ * `AppsCommand`, `AppsBackupCommand` and `RunnersCommand`.
+ */
+const CONSOLE: Record<BayViewKey, ConsoleCommand[]> = {
+  status: [
+    {
+      cmd: "bay apps list",
+      columns: "is-apps",
+      rows: [
+        [
+          "acme/production",
+          "running",
+          "2026-12-20-091204.318",
+          "acme.example.com",
+        ],
+        [
+          "acme/staging",
+          "running",
+          "2026-12-23-164051.902",
+          "staging.example.com",
+        ],
+        [
+          "site/production",
+          "serving",
+          "2026-12-18-080733.145",
+          "www.example.com",
+        ],
+      ],
+    },
+  ],
+  backups: [
+    {
+      cmd: "bay apps backup acme/production",
+      columns: "is-fields",
+      rows: [
+        ["app", "acme/production"],
+        ["target", "s3://bay-backups/apps (ok)"],
+        [
+          "last",
+          "2026-12-24T03:00:02.417Z acme-production/db/20261224T030002Z/manifest.json",
+        ],
+        ["stored", "14 backup(s), 61236224 bytes"],
+      ],
+    },
+    {
+      cmd: "bay apps backup acme/production --verify",
+      columns: "is-line",
+      rows: [
+        [
+          "restore test passed on acme-production/db/20261224T030002Z/manifest.json",
+        ],
+      ],
+    },
+  ],
+  jobs: [
+    {
+      cmd: "bay runners workspaces",
+      columns: "is-workspaces",
+      rows: [
+        ["acme/.mirror", "mirror", "2026-12-24T09:41:17.206Z"],
+        ["acme/chat-5d2e81c4", "workspace", "2026-12-24T08:15:49.630Z"],
+        ["acme/job-91b7f03a", "worktree", "2026-12-24T09:41:22.874Z"],
+      ],
+    },
+  ],
+};
+
+/** The states drawn in green. */
+const LIVE = new Set(["running", "serving", "worktree"]);
 
 /** The stack the stacks section shows, from the Bay stacks guide. */
 const STACK_FILE = `services:
@@ -161,123 +239,36 @@ const BayHome = () => {
                 <span className="eco-tok-muted">npm package on bun</span>
               </div>
 
-              {view === "status" ? (
-                <div className="eco-structured-term">
-                  <div className="eco-term-cmd-line">
-                    <span className="eco-tok-prompt">$</span>
-                    <span className="eco-tok-bright">bay status</span>
-                  </div>
-                  <div className="eco-term-table">
-                    <div className="eco-term-row eco-term-head-row">
-                      <span>INSTANCE</span>
-                      <span>SLICE</span>
-                      <span>STATE</span>
-                      <span>MEM / CAP</span>
+              <div className="eco-structured-term">
+                {CONSOLE[view].map(({ cmd, columns, rows }) => (
+                  <Fragment key={cmd}>
+                    <div className="eco-term-cmd-line">
+                      <span className="eco-tok-prompt">$</span>
+                      <span className="eco-tok-bright">{cmd}</span>
                     </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">acme/production</span>
-                      <span>node 24</span>
-                      <span className="eco-tok-ok">● serving</span>
-                      <span>92M / 512M</span>
+                    <div className={cn("eco-term-table", columns)}>
+                      {rows.map((row) => (
+                        <div key={row[0]} className="eco-term-row">
+                          {row.map((cell, i) => (
+                            <span
+                              key={cell}
+                              className={
+                                row.length === 1 || LIVE.has(cell)
+                                  ? "eco-tok-ok"
+                                  : i === 0
+                                    ? "eco-tok-cyan"
+                                    : undefined
+                              }
+                            >
+                              {cell}
+                            </span>
+                          ))}
+                        </div>
+                      ))}
                     </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">acme/staging</span>
-                      <span>bun 1.3</span>
-                      <span className="eco-tok-ok">● serving</span>
-                      <span>64M / 512M</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">lore/production</span>
-                      <span>node 24</span>
-                      <span className="eco-tok-ok">● serving</span>
-                      <span>118M / 1G</span>
-                    </div>
-                  </div>
-                  <div className="eco-term-meta-line">
-                    {
-                      "TLS CertMagic valid · /run/bay/control.sock 0660 · 0 restarts"
-                    }
-                  </div>
-                </div>
-              ) : view === "backups" ? (
-                <div className="eco-structured-term">
-                  <div className="eco-term-cmd-line">
-                    <span className="eco-tok-prompt">$</span>
-                    <span className="eco-tok-bright">
-                      bay backup verify --all
-                    </span>
-                  </div>
-                  <div className="eco-term-table">
-                    <div className="eco-term-row eco-term-head-row">
-                      <span>INSTANCE</span>
-                      <span>DATABASES</span>
-                      <span>SHA-256</span>
-                      <span>SQLITE CHECK</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">acme/production</span>
-                      <span>2 files</span>
-                      <span className="eco-tok-ok">verified</span>
-                      <span>ok (48 tables)</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">acme/staging</span>
-                      <span>1 file</span>
-                      <span className="eco-tok-ok">verified</span>
-                      <span>ok (48 tables)</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">lore/production</span>
-                      <span>1 file</span>
-                      <span className="eco-tok-ok">verified</span>
-                      <span>ok (31 tables)</span>
-                    </div>
-                  </div>
-                  <div className="eco-term-meta-line">
-                    {
-                      "Streamed from S3 and opened cleanly without stopping apps"
-                    }
-                  </div>
-                </div>
-              ) : (
-                <div className="eco-structured-term">
-                  <div className="eco-term-cmd-line">
-                    <span className="eco-tok-prompt">$</span>
-                    <span className="eco-tok-bright">bay status --jobs</span>
-                  </div>
-                  <div className="eco-term-table">
-                    <div className="eco-term-row eco-term-head-row">
-                      <span>JOB</span>
-                      <span>USER</span>
-                      <span>ROOTFS</span>
-                      <span>RESULT</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">job_01j9x8k2</span>
-                      <span>uid 994</span>
-                      <span>read-only</span>
-                      <span className="eco-tok-ok">exit 0 (18.4s)</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">worker pool</span>
-                      <span>uid 994</span>
-                      <span>read-only</span>
-                      <span>3 idle slots</span>
-                    </div>
-                    <div className="eco-term-row">
-                      <span className="eco-tok-cyan">lore connector</span>
-                      <span>bay</span>
-                      <span>unix-only</span>
-                      <span className="eco-tok-ok">● connected</span>
-                    </div>
-                  </div>
-                  <div className="eco-term-meta-line">
-                    {
-                      "Isolated workspace · zero access to /run/bay/control.sock"
-                    }
-                  </div>
-                </div>
-              )}
+                  </Fragment>
+                ))}
+              </div>
             </div>
 
             <p className="admin-caption">{currentView.caption}</p>

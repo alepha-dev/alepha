@@ -221,7 +221,7 @@ export class AppRouter {
     head: () => ({
       title: "Bay. Your own VPS, without the yak shaving.",
       description:
-        "A self-hosted application server for apps and sandboxed AI jobs, with TLS, rollback, and verified backups handled for you.",
+        "A self-hosted application server for apps and AI jobs, with TLS, rollback, and verified backups handled for you.",
       link: [llmsLink("bay")],
     }),
   });

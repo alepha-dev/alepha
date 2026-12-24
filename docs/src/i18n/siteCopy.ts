@@ -254,22 +254,22 @@ export const siteCopy = {
     securityCta: "Security model",
     consoleTitle: "Inspect everything over SSH.",
     consoleSub:
-      "Every bay command talks to the same local control socket. Check live instances, verify S3 backups, and inspect sandboxed AI job workers without running a separate monitoring stack.",
+      "The bay commands talk to one local control socket. List the apps, restore-test their backups, and see the workspaces of the AI jobs, without running a separate monitoring stack.",
     views: {
       status: {
-        label: "bay status",
+        label: "bay apps list",
         caption:
-          "Container supervision, automatic Let's Encrypt TLS, memory limits, and blue/green restarts.",
+          "Every app with its state, its release and its domain. bay apps status shows one in full: its replicas, its memory limit, its last request.",
       },
       backups: {
-        label: "bay backup verify",
+        label: "bay apps backup",
         caption:
-          "Every SQLite database is snapshotted online with VACUUM INTO, streamed to S3, checksummed with SHA-256, and restore-tested.",
+          "Every SQLite database is snapshotted online with VACUUM INTO, uploaded to your bucket with its SHA-256, and restore-tested.",
       },
       jobs: {
-        label: "bay status --jobs",
+        label: "bay runners workspaces",
         caption:
-          "One-shot AI jobs run under a dedicated unprivileged Unix UID with a read-only rootfs and zero access to Bay's socket.",
+          "AI jobs run as a Unix user of their own, never root, each in a workspace Bay prepares. A job that changes code gets a git worktree to itself.",
       },
     },
     securityTitle: "No open admin port. No bearer token.",
