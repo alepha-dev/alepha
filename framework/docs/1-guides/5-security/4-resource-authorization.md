@@ -144,7 +144,9 @@ $owns({
 alepha.with({ provide: ResourceGrantsProvider, use: AppGrantsProvider });
 ```
 
-An implementation receives the **rows** the gate already read - the authority row and the membership row - and never their ids. That is the whole performance contract: it cannot go and query for the assignment, because it was handed nothing to query with, so the assignment has to be a column on a row the request already pays for. It answers `{ allowed: true }`, or `{ allowed: false, message }` - the message being its own to write, since it is the only party that knows which conjunct failed.
+Its `check()` receives the **rows** the gate already read - the authority row and the membership row - and never their ids. That is the whole performance contract: it cannot go and query for the assignment, because it was handed nothing to query with, so the assignment has to be a column on a row the request already pays for. It answers `{ allowed: true }`, or `{ allowed: false, message }` - the message being its own to write, since it is the only party that knows which conjunct failed.
+
+An implementation that also needs something read off the resource alone, such as a table of its ranks, can start that read early by overriding `prepare({ user, authority, resourceId })`. The gate calls it just before it reads the membership row, so the two reads run side by side. It decides nothing and must not throw: `check()` asks for the same data again, through a memo or a cache so that it is not read twice, and a failure surfaces there.
 
 ⚠️ **An owner reads the membership row when `requires` is set.** The owner check short-circuits before the join, which is exactly why the owner of a resource costs one read fewer than a plain member - and a permission set lives on that join row. A gate that named a permission and then skipped the read would hand the owner an empty grant.
 
@@ -377,6 +379,7 @@ That is the safe direction: the UI hides the action, and the API is what actuall
 | `owner`      | Column holding the owner's user id, on the authority row.                                                        |
 | `via`        | Membership join: `{ repository, resource, user, key? }`. At least one of `owner` and `via` is required.          |
 | `requires`   | Permission (or AND list) required in this resource, checked by `$secure` and by `ResourceGrantsProvider`.        |
+| `privileged` | Which unrestricted callers skip the owner, membership and grant checks: `"any"` (default) or `"identity"`.       |
 | `through`    | One `{ column, repository }` hop, or an array of them, leading to the authority row.                             |
 | `cache`      | Cache window for the authority read, passed to `Repository.findById`. Never applied to the membership read.      |
 | `message`    | Denial message for every 403 the gate raises. A `ResourceGrantsProvider` message wins over it for grant denials. |
