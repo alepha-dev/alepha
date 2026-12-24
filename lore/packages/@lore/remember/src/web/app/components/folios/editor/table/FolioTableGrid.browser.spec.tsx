@@ -14,6 +14,13 @@ import { RememberI18n } from "../../../../services/RememberI18n.ts";
 // as a lazy chunk, and a jsdom waitFor races a chunk still loading.
 import FolioTableGrid, { type FolioTableGridProps } from "./FolioTableGrid.tsx";
 
+// A date cell's control preloads the calendar, a lazy chunk, on focus. Left
+// to the date tests, it finished loading (react-day-picker and date-fns,
+// seconds on a busy machine) inside whichever later test awaited first, the
+// reference cell's (#Q6281). Here rather than in a hook, whose time is limited
+// as a test's is.
+await import("@alepha/ui/calendar");
+
 const columns: FolioColumnResource[] = [
   { id: "n", position: 0, name: "Name", type: "text", options: {} },
   { id: "d", position: 1, name: "Done", type: "checkbox", options: {} },
