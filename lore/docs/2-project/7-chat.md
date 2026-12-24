@@ -11,10 +11,11 @@ starts without it.
 Switch the sidebar to **Chat** using the **Project / Chat / Bots** mode
 switch at the top of the project sidebar. In Chat mode, the sidebar lists the
 project's rooms and your direct messages while the active conversation fills the
-page, with a collapsible right inspector showing the room's members. Switching
-back to **Project** or **Bots** remembers the last room you had open.
+page, with a collapsible right inspector showing the room's members, files and
+links. Switching back to **Project** or **Bots** remembers the last room you had
+open.
 
-![Chat mode with rooms and direct messages in the sidebar, the conversation, and the collapsible Members inspector](/screenshots/lore/chat-light.png)
+![Chat mode with rooms and direct messages in the sidebar, the conversation, and the collapsible inspector with its Members, Files and Links tabs](/screenshots/lore/chat-light.png)
 
 - Every project with Chat has **general**, created when Chat is turned on.
   It is the project's room: everyone in the project who reads chat is in it,
@@ -70,8 +71,12 @@ settings lists everybody you blocked.
 ## Members of a room
 
 The right inspector lists the room's members and the agents that answered in
-it. On wide screens it stays open beside the conversation and collapses to a
-narrow rail on the right edge; on narrower viewports it opens as a drawer:
+it, under **Members**. Its **Files** tab lists every file shared in the room, and
+**Links** the quests, epics, folios and other Lore items its messages refer to.
+On wide screens the inspector stays open beside the conversation and collapses
+to a narrow rail on the right edge; on narrower viewports it opens as a drawer.
+
+Under **Members**:
 
 - In a private room (not a direct message), its members **invite** other
   project members with the **+** button, and its creator or a rank with chat
@@ -81,8 +86,10 @@ The rest is elsewhere:
 
 - The room row's **...** menu in the sidebar (and in the conversation toolbar)
   holds **Join** (an open room, to follow it) and **Leave**, and, for the
-  room's creator or a rank with chat management, **Rename** and **Archive**. An
-  archived room stays readable and takes no new message.
+  room's creator or a rank with chat management, **Rename**, **Archive** and
+  **Delete**. An archived room stays readable and takes no new message, until
+  **Unarchive** opens it again. **Delete** removes the room and its messages for
+  good, for everyone.
 - The bell in the room's header, once you have joined, sets when you are
   notified: when you are mentioned (the default), or never.
 
@@ -98,7 +105,7 @@ the room as they are sent.
 - **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio. On
   wide screens, clicking one opens a read-only view of the item inside the
   right inspector without leaving the conversation, with a back arrow to return
-  to **Members** and **Open** to jump into Project mode. Cmd/Ctrl-click and
+  to the tab you were on and **Open** to jump into Project mode. Cmd/Ctrl-click and
   middle-click still open the page in a new tab.
 - **Files.** Attach with **+**, by pasting, or by dropping a file on the
   box: images show in the message, other files as a link. A private room's
@@ -199,11 +206,11 @@ project's rooms and direct messages you are in, muted rooms left out, and shows
 
 ## Ranks
 
-| Permission      | Lets a member                                                 |
-| --------------- | ------------------------------------------------------------- |
-| **Read chat**   | Read the open rooms and the private rooms they are in.        |
-| **Write chat**  | Write, create rooms, join open ones, invite to private ones.  |
-| **Manage chat** | Rename and archive any room, remove members, delete messages. |
+| Permission      | Lets a member                                                                    |
+| --------------- | -------------------------------------------------------------------------------- |
+| **Read chat**   | Read the open rooms and the private rooms they are in.                           |
+| **Write chat**  | Write, create rooms, join open ones, invite to private ones.                     |
+| **Manage chat** | Rename, archive, unarchive and delete any room, remove members, delete messages. |
 
 Viewers read; members write; admins manage. See
 [Members](/lore/docs/project-members).
