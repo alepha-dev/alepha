@@ -63,4 +63,4 @@ cd dist && APP_SECRET=... SERVER_HOST=127.0.0.1 ./my-app
 
 - Run it from the directory holding `migrations/`: the app reads them relative to where it starts.
 - Set `SERVER_HOST`: under Bun, `localhost` listens on IPv6 `::1` only.
-- Expect about 60 MB, almost all of it the Bun runtime. Windows is untested.
+- Expect about 60 MB, almost all of it the Bun runtime. On Windows, or with a `bun-windows-*` target, the file is `my-app.exe`, and Alepha's nightly run compiles an app there.

@@ -162,7 +162,7 @@ cd dist && APP_SECRET=... SERVER_HOST=127.0.0.1 ./myapp
 - Set `SERVER_HOST`: under Bun, `localhost` listens on IPv6 `::1` only.
 - The binary serves its assets from inside itself, ETag and precompressed brotli included, and ignores any `public/` directory next to it.
 - It targets the machine that builds it (`bun-darwin-arm64` on an Apple Silicon Mac). Cross-compile with `--target`, for example `alepha compile --target bun-linux-x64` for a Linux server built on a Mac. A Bun binary is not fully static: the triple also picks the libc, so a binary for an Alpine (musl) machine needs a `-musl` triple.
-- Expect about 60 MB, almost all of it the Bun runtime. Windows is untested.
+- Expect about 60 MB, almost all of it the Bun runtime. On Windows, or with a `bun-windows-*` target, the file is `myapp.exe`, and Alepha's nightly run compiles an app there.
 - `alepha compile --desktop` builds a [native macOS app](/docs/guides-deployment-desktop) instead, `dist/<Name>.app`, from a top-level `desktop: { name, identifier }` in `alepha.config.ts` and the `@alepha/desktop` package. Declaring `desktop` changes nothing else: only the flag reads it. Like an ordinary compile, it consumes `dist/`, but only once the app is complete; a failure leaves `dist/` as the build wrote it.
 
 Declare the slice in `alepha.config.ts` so the build needs no flag:
