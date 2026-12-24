@@ -20,6 +20,7 @@ import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import { agentSpecOf } from "../schemas/agentRegistry.ts";
 import { AgentTranscript } from "../schemas/AgentTranscript.ts";
 import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
+import type { HostJobInputRow } from "../schemas/hostJobInputSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import {
   HOST_JOB_TERMINAL,
@@ -437,9 +438,16 @@ export class HostJobService {
       machineId?: string;
       status?: HostJobStatus;
       ids?: string[];
+      brief?: boolean;
     },
   ): Promise<HostJob[]> {
     return this.state.listFor(projectId, limit, kind, endedSince, options);
+  }
+
+  public inputsWithoutPrompt(
+    ids: string[],
+  ): Promise<Map<string, HostJobInputRow>> {
+    return this.state.inputsWithoutPrompt(ids);
   }
 
   public listOn(machineId: string, limit = 100): Promise<HostJob[]> {

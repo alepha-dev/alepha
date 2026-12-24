@@ -128,6 +128,7 @@ export class HostJobController {
         query.kind,
         query.endedSince,
         {
+          ...(query.brief ? { brief: true } : {}),
           ...(query.excludeChat ? { excludeChat: true } : {}),
           ...(query.machineId ? { machineId: query.machineId } : {}),
           ...(query.status ? { status: query.status } : {}),
@@ -143,15 +144,7 @@ export class HostJobController {
       );
       const readableIds = await this.jobsPort.canReadJobs(rows, user?.id);
       const visible = rows.filter((row) => readableIds.has(row.id));
-      const items = await this.present(visible);
-      if (!query.brief) return { items, ...frozen };
-      return {
-        items: items.map(({ result: _result, input, ...job }) => {
-          const { prompt: _prompt, ...rest } = input;
-          return { ...job, input: rest };
-        }),
-        ...frozen,
-      };
+      return { items: await this.present(visible), ...frozen };
     },
   });
 

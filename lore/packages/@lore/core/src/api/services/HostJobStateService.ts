@@ -17,6 +17,10 @@ import { machineInventories } from "../entities/machineInventories.ts";
 import { type Machine, machines } from "../entities/machines.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
+import {
+  type HostJobInputRow,
+  hostJobInputSchema,
+} from "../schemas/hostJobInputSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import {
   HOST_JOB_CHANGED,
@@ -184,7 +188,8 @@ export class HostJobStateService {
   }
 
   /**
-   * A project's jobs, newest first.
+   * A project's jobs, newest first. With `brief`, neither the prompt's text
+   * nor the reply is read from the database (#Q6318).
    */
   public async listFor(
     projectId: number,
@@ -196,6 +201,7 @@ export class HostJobStateService {
       machineId?: string;
       status?: HostJobStatus;
       ids?: string[];
+      brief?: boolean;
     },
   ): Promise<HostJob[]> {
     if (options?.ids?.length === 0) return [];
@@ -231,15 +237,80 @@ export class HostJobStateService {
         ],
       });
     }
-    const rows = await this.jobs.findMany({
+    const query = {
       where: { and: conditions },
-      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      orderBy: [{ column: "queuedAt" as const, direction: "desc" as const }],
       limit,
-    });
+    };
+    const rows = options?.brief
+      ? await this.findBrief(query)
+      : await this.jobs.findMany(query);
     if (!excludeChat) return rows;
     return rows.filter(
       (row) => row.subjectType !== "chat_session" && row.input.lane !== "chat",
     );
+  }
+
+  /**
+   * Jobs without the two texts a list never shows (#Q6318): `result`, a
+   * column left out, and `input.prompt`, a key of the `input` JSON the
+   * database drops before it answers. Up to 32 and 128 KB a row, decoded in
+   * the server's process, they held the loop past 200 ms.
+   */
+  protected async findBrief(
+    query: Pick<
+      NonNullable<Parameters<typeof this.jobs.findMany>[0]>,
+      "where" | "orderBy" | "limit"
+    >,
+  ): Promise<HostJob[]> {
+    const columns = (
+      Object.keys(z.schema.shape(hostJobs.schema)) as (keyof HostJob)[]
+    ).filter((column) => column !== "input" && column !== "result");
+    const rows = await this.jobs.findMany({ ...query, columns });
+    const inputs = await this.inputsWithoutPrompt(rows.map((row) => row.id));
+    return rows.flatMap((row) => {
+      const input = inputs.get(row.id);
+      // Deleted between the two reads.
+      return input ? [{ ...row, input }] : [];
+    });
+  }
+
+  /**
+   * What these jobs run, by job id, without the prompt's text.
+   *
+   * On Postgres a row may hold its `input` as a JSON string of the object,
+   * as rows copied from another database did (#Q5127): the ORM reads it, and
+   * taking a key off it is an error, so it is unwrapped first.
+   */
+  public async inputsWithoutPrompt(
+    ids: string[],
+  ): Promise<Map<string, HostJobInputRow>> {
+    const inputs = new Map<string, HostJobInputRow>();
+    const { id, input } = this.jobs.table;
+    const rest =
+      this.databaseProvider.dialect === "postgresql"
+        ? sql`(CASE WHEN jsonb_typeof(${input}) = 'string'
+            THEN (${input} #>> '{}')::jsonb ELSE ${input} END) - 'prompt'`
+        : sql`json_remove(${input}, '$.prompt')`;
+    for (const batch of chunkList(ids)) {
+      const rows = await this.jobs.query(
+        // As text on both dialects: a raw read decodes no JSON column.
+        sql`SELECT ${id} AS id, CAST(${rest} AS TEXT) AS rest
+            FROM ${this.jobs.table}
+            WHERE ${id} IN (${sql.join(
+              batch.map((it) => sql`${it}`),
+              sql`, `,
+            )})`,
+        z.object({ id: z.string(), rest: z.string() }),
+      );
+      for (const row of rows) {
+        inputs.set(
+          row.id,
+          this.alepha.codec.decode(hostJobInputSchema, row.rest),
+        );
+      }
+    }
+    return inputs;
   }
 
   /**

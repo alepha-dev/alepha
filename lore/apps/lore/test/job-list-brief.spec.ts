@@ -1,11 +1,14 @@
 import { HostJobController, HostJobService } from "@lore/core/api";
 import { ApiKeyController } from "alepha/api/keys";
+import { sql } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
   type AutomationWorld,
   automationWorld,
 } from "./fixtures/automationWorld.ts";
+
+const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 /**
  * A list of jobs reads neither their prompts nor their replies (#Q5889):
@@ -110,4 +113,71 @@ describe("job lists without prompts and replies", () => {
     expect(wholeText).toContain("PROMPT-");
     expect(wholeText).toContain("REPLY-");
   });
+
+  it("answers a brief list as the whole one without the two texts, and reads neither from the database (#Q6318)", async ({
+    expect,
+  }) => {
+    await startJob("succeeded");
+    await startJob("running");
+    // A job whose prompt was pruned has nothing to leave out.
+    const pruned = await startJob("succeeded");
+    await w.repos.jobs.updateById(pruned.id, {
+      input: { timeoutSeconds: 60, about: { title: "Pruned", errors: 2 } },
+    });
+
+    const columns: Array<string[] | undefined> = [];
+    w.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName === "host_jobs") columns.push(query.columns);
+    });
+    const list = async (query: { brief?: boolean; excludeChat?: boolean }) =>
+      (
+        await w.alepha
+          .inject(HostJobController)
+          .listProjectJobs.run(
+            { params: { projectId: w.projectId }, query },
+            { user: w.owner },
+          )
+      ).items;
+
+    const brief = await list({ brief: true, excludeChat: true });
+    expect(columns.length).toBeGreaterThan(0);
+    for (const read of columns) {
+      expect(read).toBeDefined();
+      expect(read).not.toContain("input");
+      expect(read).not.toContain("result");
+    }
+
+    const whole = await list({});
+    expect(whole.filter((it) => it.input.prompt === prompt)).toHaveLength(2);
+    expect(whole.filter((it) => it.result === reply)).toHaveLength(2);
+    expect(brief).toEqual(
+      whole.map(({ result: _result, input, ...job }) => {
+        const { prompt: _prompt, ...rest } = input;
+        return { ...job, input: rest };
+      }),
+    );
+  });
+
+  it.skipIf(!onPostgres)(
+    "lists a job whose input was stored as a JSON string of the object (#Q6318)",
+    async ({ expect }) => {
+      const odd = await startJob("succeeded");
+      const plain = await startJob("succeeded");
+      await w.repos.jobs.query(
+        sql`UPDATE host_jobs SET input = to_jsonb(CAST(input AS TEXT)) WHERE id = ${odd.id}`,
+      );
+      const { items } = await w.alepha
+        .inject(HostJobController)
+        .listProjectJobs.run(
+          { params: { projectId: w.projectId }, query: { brief: true } },
+          { user: w.owner },
+        );
+      expect(items.map((it) => it.id).sort()).toEqual(
+        [odd.id, plain.id].sort(),
+      );
+      for (const item of items) {
+        expect(item.input).toEqual({ timeoutSeconds: 900, hostLogin: true });
+      }
+    },
+  );
 });

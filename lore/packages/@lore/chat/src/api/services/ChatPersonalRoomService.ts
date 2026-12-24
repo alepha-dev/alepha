@@ -64,6 +64,19 @@ export interface AssistantStatusResource {
   jobsAllowed?: boolean;
 }
 
+/**
+ * What a session's title is made of.
+ */
+export interface TitledJob extends Pick<HostJob, "prompt" | "args"> {
+  input: Pick<HostJob["input"], "about">;
+}
+
+/**
+ * A job as the list of sessions reads it, without its prompt or its reply.
+ */
+export interface ListedJob
+  extends TitledJob, Pick<HostJob, "id" | "kind" | "status"> {}
+
 export interface AssistantConversationResource {
   id: string;
   title?: string;
@@ -488,9 +501,7 @@ export class ChatPersonalRoomService {
     ];
     const answerIds = sessions.flatMap((it) => it.activeAnswerId ?? []);
     const [jobs, answers, waiting, edges] = await Promise.all([
-      jobIds.length
-        ? this.hostJobRows.findMany({ where: { id: { inArray: jobIds } } })
-        : [],
+      this.listedJobs(jobIds),
       answerIds.length
         ? this.messages.findMany({
             where: { id: { inArray: answerIds } },
@@ -555,6 +566,30 @@ export class ChatPersonalRoomService {
         },
       ];
     });
+  }
+
+  /**
+   * What the list reads of its sessions' jobs (#Q6318), and nothing else of
+   * their rows: the prompt's text and the reply are up to 160 KB a job,
+   * decoded in the server's process.
+   */
+  protected async listedJobs(jobIds: string[]): Promise<ListedJob[]> {
+    if (jobIds.length === 0) return [];
+    const [rows, inputs] = await Promise.all([
+      this.hostJobRows.findMany({
+        where: { id: { inArray: jobIds } },
+        columns: ["id", "kind", "status", "prompt", "args"],
+      }),
+      this.hostJobService.inputsWithoutPrompt(jobIds),
+    ]);
+    return rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      status: row.status,
+      prompt: row.prompt,
+      args: row.args,
+      input: { about: inputs.get(row.id)?.about },
+    }));
   }
 
   /**
@@ -1618,7 +1653,7 @@ export class ChatPersonalRoomService {
    * 1 error"). The title is the one the job recorded; an older job reads the
    * built-in's, and a prompt nobody can name shows its key.
    */
-  protected jobTitleOf(job: HostJob | undefined): string | undefined {
+  protected jobTitleOf(job: TitledJob | undefined): string | undefined {
     if (!job) return undefined;
     if (!job.prompt) return undefined;
     const about = job.input.about;

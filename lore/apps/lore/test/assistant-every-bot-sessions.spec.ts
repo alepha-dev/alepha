@@ -236,6 +236,74 @@ describe("every bot's sessions in one list (#Q5958)", () => {
     ).toBe(false);
   });
 
+  it("titles job sessions from their job, and reads neither its prompt's text nor its reply (#Q6318)", async ({
+    expect,
+  }) => {
+    const untitled = async (
+      over: Partial<Parameters<typeof w.repos.jobs.create>[0]>,
+    ) => {
+      const id = await job("", { cause: { kind: "hand" } });
+      const room = await w.repos.chatRooms.getById(id);
+      await w.repos.jobs.updateById(room.hostJobId!, {
+        result: "r".repeat(30_000),
+        ...over,
+      });
+    };
+    const text = "p".repeat(100_000);
+    await untitled({
+      prompt: "work-quest",
+      input: { prompt: text, timeoutSeconds: 60, about: { title: "Work it" } },
+      args: [{ name: "quest", type: "quest", value: "9", reference: "#Q12" }],
+    });
+    await untitled({
+      prompt: "triage",
+      status: "running",
+      input: {
+        prompt: text,
+        timeoutSeconds: 60,
+        about: { title: "Triage", feedback: 3, errors: 1 },
+      },
+    });
+    await untitled({
+      prompt: "my-own-prompt",
+      input: { prompt: text, timeoutSeconds: 60 },
+    });
+
+    const columns: Array<string[] | undefined> = [];
+    w.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName === "host_jobs") columns.push(query.columns);
+    });
+    const page = await list({ all: true });
+    expect(
+      page.items.map(({ title, prompt, jobStatus, warm }) => ({
+        title,
+        prompt,
+        jobStatus,
+        warm,
+      })),
+    ).toEqual([
+      {
+        title: "my-own-prompt",
+        prompt: "my-own-prompt",
+        jobStatus: "succeeded",
+        warm: false,
+      },
+      {
+        title: "Triage · 3 feedback, 1 error",
+        prompt: "triage",
+        jobStatus: "running",
+        warm: true,
+      },
+      {
+        title: "Work it · #Q12",
+        prompt: "work-quest",
+        jobStatus: "succeeded",
+        warm: false,
+      },
+    ]);
+    expect(columns).toEqual([["id", "kind", "status", "prompt", "args"]]);
+  });
+
   it("reads a full page in as many statements as a short one", async ({
     expect,
   }) => {
