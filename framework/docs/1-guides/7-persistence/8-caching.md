@@ -101,17 +101,18 @@ A cache is a no-op until the container has started, when it is `disabled`, or wh
 
 ## Options
 
-| Option     | Type                  | Default                    | Description                                             |
-| ---------- | --------------------- | -------------------------- | ------------------------------------------------------- |
-| `name`     | `string`              | `ClassName:propertyKey`    | Cache namespace (the container part of every key)       |
-| `handler`  | `Function`            | -                          | Function whose results are cached automatically         |
-| `ttl`      | `DurationLike`        | `[300, "seconds"]` (5 min) | Time-to-live. Set `0` to disable expiration             |
-| `key`      | `Function`            | `JSON.stringify(args)`     | Custom key generator from handler arguments             |
-| `provider` | `Class` or `"memory"` | Injected `CacheProvider`   | Override the cache backend                              |
-| `compress` | `boolean`             | `false`                    | Enable gzip compression (60-80% size reduction)         |
-| `disabled` | `boolean`             | `false`                    | Disable caching entirely                                |
-| `memory`   | `true` or options     | off                        | Add an in-process L1 memory tier in front of `provider` |
-| `stale`    | `DurationLike`        | off                        | Stale-while-revalidate window after `ttl` expires       |
+| Option     | Type                   | Default                    | Description                                                                                                                                                                                         |
+| ---------- | ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | `string`               | `ClassName:propertyKey`    | Cache namespace (the container part of every key)                                                                                                                                                   |
+| `handler`  | `Function`             | -                          | Function whose results are cached automatically                                                                                                                                                     |
+| `ttl`      | `DurationLike`         | `[300, "seconds"]` (5 min) | Time-to-live. Set `0` to disable expiration                                                                                                                                                         |
+| `key`      | `Function`             | `JSON.stringify(args)`     | Custom key generator from handler arguments                                                                                                                                                         |
+| `provider` | `Class` or `"memory"`  | Injected `CacheProvider`   | Override the cache backend                                                                                                                                                                          |
+| `compress` | `boolean`              | `false`                    | Enable gzip compression (60-80% size reduction)                                                                                                                                                     |
+| `disabled` | `boolean`              | `false`                    | Disable caching entirely                                                                                                                                                                            |
+| `memory`   | `true` or options      | off                        | Add an in-process L1 memory tier in front of `provider`                                                                                                                                             |
+| `stale`    | `DurationLike`         | off                        | Stale-while-revalidate window after `ttl` expires                                                                                                                                                   |
+| `rules`    | `RuntimeRuleOverrides` | -                          | Exceptions to the [runtime rules](/docs/guides-core-runtime-rules#an-exception-on-one-primitive), each with a required `reason`: how a cache that misses by design opts out of `cache.low-hit-rate` |
 
 ### L1 Memory Tier
 
