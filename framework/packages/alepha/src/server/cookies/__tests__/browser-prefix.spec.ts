@@ -216,6 +216,92 @@ describe("$cookie({ browserPrefix })", () => {
   });
 });
 
+/**
+ * `Secure` comes from `sameSite: "none"` alone here, outside production, and
+ * the prefix follows it (#Q6312).
+ */
+describe("$cookie({ browserPrefix, sameSite })", () => {
+  const boot = async (
+    declared: "none" | "lax",
+    written?: "none" | "lax" | "strict",
+  ) => {
+    class SameSiteApp {
+      cookie = $cookie({
+        name: "embed",
+        sameSite: declared,
+        browserPrefix: "__Host-",
+        schema: z.text(),
+      });
+      write = $route({
+        path: "/write",
+        handler: () => {
+          this.cookie.set("x", { sameSite: written });
+          return "ok";
+        },
+      });
+      read = $route({
+        path: "/read",
+        handler: () => this.cookie.get() ?? "",
+      });
+      drop = $route({
+        path: "/drop",
+        handler: () => {
+          this.cookie.del();
+          return "ok";
+        },
+      });
+    }
+    const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
+    alepha.with(SameSiteApp);
+    await alepha.start();
+    const hostname = alepha.inject(ServerProvider).hostname;
+    return async (path: string, cookie?: string) => {
+      const response = await fetch(`${hostname}${path}`, {
+        headers: {
+          "x-forwarded-proto": "https",
+          ...(cookie ? { cookie } : {}),
+        },
+      });
+      return {
+        body: await response.text(),
+        setCookie: response.headers.getSetCookie(),
+      };
+    };
+  };
+
+  const cases = [
+    { declared: "none", written: undefined, name: "__Host-app.embed" },
+    { declared: "none", written: "lax", name: "__Host-app.embed" },
+    { declared: "lax", written: "none", name: "app.embed" },
+  ] as const;
+
+  for (const { declared, written, name } of cases) {
+    it(`sets, reads and deletes ${name}, declared ${declared} and written ${written ?? "as declared"}`, async ({
+      expect,
+    }) => {
+      const call = await boot(declared, written);
+
+      const { setCookie } = await call("/write");
+      expect(setCookie).toHaveLength(1);
+      expect(setCookie[0]!.split("=")[0]).toBe(name);
+      // All three carry it: a browser drops the prefix, and `none`, without.
+      expect(setCookie[0]).toContain("Secure");
+      expect(setCookie[0]!.toLowerCase()).toContain(
+        `samesite=${written ?? declared}`,
+      );
+
+      const read = await call("/read", pairs(setCookie));
+      expect(read.body).toBe("x");
+      expect(read.setCookie).toEqual([]);
+
+      const dropped = await call("/drop", pairs(setCookie));
+      expect(dropped.setCookie).toHaveLength(1);
+      expect(dropped.setCookie[0]!.split("=")[0]).toBe(name);
+      expect(dropped.setCookie[0]).toContain("Max-Age=0");
+    });
+  }
+});
+
 describe("cookie names from APP_NAME", () => {
   it("replaces what is not a cookie-name character", async ({ expect }) => {
     const alepha = Alepha.create({

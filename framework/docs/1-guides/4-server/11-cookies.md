@@ -123,7 +123,8 @@ when `secure` is not off. Over plain http (a built app run on
 `http://localhost`, a proxy that does not send `x-forwarded-proto`) the cookie
 keeps its bare name, `shop.session`, unhardened. A read looks up the name that
 matches the request's scheme, and an https request that still carries the bare
-name has it expired.
+name has it expired. A `.set()` with a `sameSite` of its own does not change the
+name: `.get()` and `.del()` still find the cookie.
 
 A declaration the browser would reject is refused at start: `secure: false`, a
 `__Host-` form with `domain` or a `path` other than `/`, an `Http-` form

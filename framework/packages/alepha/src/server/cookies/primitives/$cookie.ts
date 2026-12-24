@@ -262,13 +262,10 @@ export class CookiePrimitive<T extends ZType>
   public set(value: Infer<T>, options?: CookieSetOptions): void {
     this.serverCookiesProvider.setCookie(
       this.name,
-      {
-        ...this.options,
-        ttl: options?.ttl ?? this.options.ttl,
-        sameSite: options?.sameSite ?? this.options.sameSite,
-      },
+      { ...this.options, ttl: options?.ttl ?? this.options.ttl },
       value,
       options?.cookies,
+      options?.sameSite,
     );
   }
 
@@ -300,6 +297,7 @@ export class CookiePrimitive<T extends ZType>
         domain: this.options.domain,
         browserPrefix: this.options.browserPrefix,
         secure: this.options.secure,
+        sameSite: this.options.sameSite,
       },
     );
   }

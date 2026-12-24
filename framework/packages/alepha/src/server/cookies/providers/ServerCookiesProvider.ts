@@ -144,13 +144,31 @@ export class ServerCookiesProvider {
   }
 
   /**
+   * Whether a cookie is written with `Secure` over https, as it is declared:
+   * `secure`, else on in production, and with `sameSite: "none"`, which a
+   * browser drops without it.
+   */
+  protected isSecure(options: {
+    secure?: boolean;
+    sameSite?: Cookie["sameSite"];
+  }): boolean {
+    return (
+      options.secure ??
+      (options.sameSite === "none" || this.alepha.isProduction())
+    );
+  }
+
+  /**
    * The name a cookie goes by on this request, and, when a browser prefix
    * applies, the bare name it would have had: a leftover of it is expired.
    *
-   * The prefix applies exactly when the response carries `Secure`: over
-   * https, with `secure` not off (see `CookieParser.cookieToString`). A
+   * The prefix applies over https, to a cookie declared to carry `Secure`
+   * there (see {@link isSecure} and `CookieParser.cookieToString`). A
    * browser drops a prefixed cookie without it, so deciding by production
    * alone would stop every sign-in on a built app served over plain http.
+   *
+   * `sameSite` is the declared policy, never the one of a single write: a read
+   * and a deletion know only the declaration, and must find the same name.
    */
   protected resolveName(
     name: string,
@@ -158,6 +176,7 @@ export class ServerCookiesProvider {
       prefix?: boolean;
       browserPrefix?: CookieBrowserPrefix;
       secure?: boolean;
+      sameSite?: Cookie["sameSite"];
     },
     cookies: Cookies,
   ): { name: string; bare?: string } {
@@ -165,8 +184,7 @@ export class ServerCookiesProvider {
     if (!options.browserPrefix) {
       return { name: base };
     }
-    const secure = options.secure ?? this.alepha.isProduction();
-    if (!secure || cookies.https === false) {
+    if (!this.isSecure(options) || cookies.https === false) {
       return { name: base };
     }
 
@@ -246,6 +264,7 @@ export class ServerCookiesProvider {
       domain: options.domain,
       browserPrefix: options.browserPrefix,
       secure: options.secure,
+      sameSite: options.sameSite,
     };
     this.expireBare(bare, cookies, scope);
     const jar = this.currentCookies(cookies);
@@ -301,11 +320,16 @@ export class ServerCookiesProvider {
     }
   }
 
+  /**
+   * `sameSite` is the policy of this write alone, over the one `options`
+   * declares. It never changes the cookie's name (see {@link resolveName}).
+   */
   public setCookie<T extends ZType>(
     name: string,
     options: CookiePrimitiveOptions<T>,
     data: Infer<T>,
     contextCookies?: Cookies,
+    sameSite: Cookie["sameSite"] = options.sameSite,
   ): void {
     const cookies = this.getCookiesFromContext(contextCookies);
     // A response that sets a cookie is about its visitor (#E78).
@@ -340,11 +364,10 @@ export class ServerCookiesProvider {
       // "lax" is correct here: "strict" would break OAuth flows because OAuth callbacks
       // are top-level redirects from the IdP, and strict cookies are not sent on cross-site
       // top-level navigations. "lax" is Chrome's own default and the industry standard.
-      sameSite: options.sameSite ?? "lax",
-      // A browser drops a `SameSite=None` cookie that has no `Secure`.
-      secure:
-        options.secure ??
-        (options.sameSite === "none" || this.alepha.isProduction()),
+      sameSite: sameSite ?? "lax",
+      // The policy of this write may ask for `Secure`, and never takes away
+      // the one the declaration gives: the prefixed name needs it.
+      secure: this.isSecure(options) || this.isSecure({ ...options, sameSite }),
       httpOnly: options.httpOnly,
       domain: options.domain,
     };
@@ -411,13 +434,19 @@ export class ServerCookiesProvider {
       domain?: string;
       browserPrefix?: CookieBrowserPrefix;
       secure?: boolean;
+      sameSite?: Cookie["sameSite"];
     },
   ): void {
     const cookies = this.getCookiesFromContext(contextCookies);
     this.alepha.store.recorder()?.personal({ kind: "set-cookie", key: name });
     const { name: cookieName, bare } = this.resolveName(
       name,
-      { prefix, browserPrefix: scope?.browserPrefix, secure: scope?.secure },
+      {
+        prefix,
+        browserPrefix: scope?.browserPrefix,
+        secure: scope?.secure,
+        sameSite: scope?.sameSite,
+      },
       cookies,
     );
     const chunks = prefix
