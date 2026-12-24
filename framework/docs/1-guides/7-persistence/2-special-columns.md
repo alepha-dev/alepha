@@ -72,7 +72,7 @@ Use `{ force: true }` in repository operations to bypass soft delete behavior.
 
 ## Version (Optimistic Locking)
 
-`db.version()` creates an integer column for optimistic concurrency control. It defaults to `0` and is incremented by every UPDATE the repository issues on the row: `save()`, `updateOne`/`updateById`, `updateMany`, the conflict branch of `upsert`/`upsertMany`, and a soft delete.
+`db.version()` creates an integer column for optimistic concurrency control. It defaults to `0` and is incremented by every UPDATE the repository issues on the row: `save()`, `updateOne`/`updateById`, `updateMany`, the conflict branch of `upsert`/`upsertMany`, and a soft delete. To leave it alone for one `save()` or update, pass `{ version: false }` (see [Leaving `version` alone](/docs/guides-persistence-repository#leaving-version-alone)).
 
 ```typescript
 version: db.version(),
