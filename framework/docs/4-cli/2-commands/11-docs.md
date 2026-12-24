@@ -36,6 +36,6 @@ The overview stays small enough for a prompt and a full section may not: measure
 
 ## Where the Pages Come From
 
-Each package carries its pages in `node_modules/<package>/docs/<slug>.md`, with a front matter giving the slug, title, summary, package and section. The command looks in the project's `node_modules`, then in each parent directory's, and stops at the one holding `alepha`, so a workspace app whose dependencies are hoisted still finds them.
+Each package carries its pages in `node_modules/<package>/docs/<slug>.md`, with a front matter giving the slug, title, summary, package and section. The command looks in the project's `node_modules`, then in each parent directory's, and stops at the one holding `alepha`, so a workspace app whose dependencies are hoisted still finds them. With none installed, it prints the pages of the `alepha` running the command, so `npx alepha docs` works in any folder.
 
 See [Docs for Agents](/docs/guides-docs-for-agents) for why the docs ship in the package, and how to tell an agent about the command.
