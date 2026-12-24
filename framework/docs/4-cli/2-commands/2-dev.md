@@ -12,11 +12,12 @@ That's it. Your app is running. Make changes and watch them appear instantly.
 
 ## Options
 
-| Flag           | Description                                                                                                               |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `--only`       | Run only specific apps in a monorepo (comma-separated: `--only api,web`)                                                  |
-| `--port`       | The port to serve on, ahead of `SERVER_PORT` and `dev.port`. `0` takes any free port. In a monorepo, the first app's port |
-| `--mode`, `-m` | Also load `.env.<mode>` and `.env.<mode>.local`. In workspace mode it is forwarded to every app                           |
+| Flag           | Description                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--only`       | Run only specific apps in a monorepo (comma-separated: `--only api,web`)                                                                                    |
+| `--port`       | The port to serve on, ahead of `SERVER_PORT` and `dev.port`. `0` takes any free port. In a monorepo, the first app's port                                   |
+| `--retry`      | Without a terminal, keep waiting for the edit that fixes a failed first boot instead of exiting with code 1. In workspace mode it is forwarded to every app |
+| `--mode`, `-m` | Also load `.env.<mode>` and `.env.<mode>.local`. In workspace mode it is forwarded to every app                                                             |
 
 ## What It Does
 
@@ -36,6 +37,8 @@ export default defineConfig({
   dev: { port: 3303 },
 });
 ```
+
+By default, the server listens on `localhost` only. Set `SERVER_HOST=0.0.0.0` to reach it from another device of your network.
 
 ### Without a terminal
 
@@ -82,7 +85,7 @@ alepha dev
 
 - Each app gets a port from its position in the `apps/` listing, starting at 5173, or at `--port` when given (`--port 0` gives every app a free port of its own). Ports are stable: `--only web` keeps `web` on the same port it has when all apps run, so OAuth redirect URIs and client configs stay valid.
 - Each app runs with `SERVER_PORT` set to that port and `APP_NAME` set to its name in upper case, which prefixes its log lines.
-- `--only api,web` filters which apps start, and `--mode` is forwarded to every app.
+- `--only api,web` filters which apps start, and `--mode` and `--retry` are forwarded to every app.
 - Scoped directories (`apps/@myorg/api`) are supported.
 
 ## Entry Point Detection
