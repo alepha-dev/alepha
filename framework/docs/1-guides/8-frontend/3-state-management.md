@@ -238,7 +238,7 @@ const alepha = Alepha.create().with(AlephaServerCookies);
 
 `alepha/server/cookies` resolves to the server adapter or the browser adapter automatically depending on the build target, so this single `.with(...)` call wires up both sides. `localStorage` and `sessionStorage` need no extra module - they're wired up automatically per atom.
 
-Corrupted or invalid stored values - a hand-edited cookie, a schema that changed since the value was written, `localStorage` filled with garbage - are discarded, and the atom's declared default is used instead. This happens silently; persistence never throws.
+Corrupted or invalid stored values - a hand-edited cookie, a schema that changed since the value was written, `localStorage` filled with garbage - are discarded, and the atom's declared default is used instead. Persistence never throws: the server logs a warning for a bad cookie, the browser says nothing.
 
 **Security:** `persist: "cookie"` atoms are unsigned, unencrypted, and can be overwritten by any client-side script or a hand-crafted request - never persist trust-bearing state (user ids, roles, entitlements) in one. If you need a signed, encrypted, or `httpOnly` cookie, use the `$cookie` primitive directly instead of `persist`.
 
@@ -286,7 +286,7 @@ alepha.store.get(cartTotal); // number
 
 Computed values are **read-only**: `alepha.store.set(cartTotal, ...)` throws. Change the atoms it depends on instead. They are also never stored, serialized into the SSR hydration payload, or persisted - the value is recomputed from its dependencies on every read, which is what keeps it correct for request-scoped state on the server (each request/fork gets its own derived value, never a stale one cached from a different request).
 
-Declare a `$computed` at module scope, next to the atoms it depends on, the same way you declare atoms. Constructing one inline inside a component body creates a new instance on every render, which forces `useComputed` to resubscribe unnecessarily.
+Declare a `$computed` at module scope, next to the atoms it depends on, the same way you declare atoms. Constructing one inline inside a component body creates a new instance on every render, and `useComputed` keeps the first one: anything its `get` captured from props or state goes stale.
 
 ## Event System
 
