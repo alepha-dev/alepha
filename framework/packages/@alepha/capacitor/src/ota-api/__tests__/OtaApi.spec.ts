@@ -572,6 +572,11 @@ describe.each(["sqlite", "postgres"] as const)("ota-api on %s", (dialect) => {
       expect(none.status).toBe(200);
       expect(await none.json()).toMatchObject({ kind: "blocked" });
 
+      // The refusal quotes the id, so it is longer than the longest one.
+      const unknown = await post("/ota/updates", ctx.device("a".repeat(255)));
+      expect(unknown.status).toBe(200);
+      expect(await unknown.json()).toMatchObject({ error: "unknown_app" });
+
       const stats = await post("/ota/stats", otaWireFixtures.statsBatch.body);
       expect(await stats.json()).toEqual({ status: "ok" });
       expect(
@@ -626,7 +631,12 @@ describe.each(["sqlite", "postgres"] as const)("ota-api on %s", (dialect) => {
       recorder.clear();
 
       const update = await post("/ota/updates", device);
-      expect(await update.json()).toMatchObject({ version: bundle.version });
+      expect(await update.json()).toEqual({
+        version: bundle.version,
+        url: expect.stringContaining("/ota/bundles/"),
+        session_key: bundle.sessionKey,
+        checksum: bundle.checksum,
+      });
       const stats = await post("/ota/stats", {
         ...otaWireFixtures.statsSingle.body,
         ...device,

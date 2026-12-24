@@ -12,7 +12,8 @@ import { type Infer, z } from "alepha";
  */
 export const otaUpdateErrorSchema = z.object({
   error: z.text({ maxLength: 64 }),
-  message: z.text(),
+  // Longer than the `app_id` it may quote, which is a caller's own text.
+  message: z.text({ maxLength: 1024 }),
   kind: z.enum(["blocked", "failed"]),
 });
 

@@ -19,6 +19,7 @@ import {
   SchemaValidationError,
   TimeoutError,
   type ZObject,
+  type ZType,
   z,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
@@ -935,20 +936,18 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
 
     if (responseKind === "json" && route.schema?.response) {
       headers["content-type"] = "application/json";
-      // In production the schema shapes and type-checks the response but
-      // skips its constraint checks, unless `serverResponseOptions` says
-      // `always`: a handler's own output is not untrusted input, and the
-      // checks were most of the cost of encoding it.
-      const checks =
-        this.responseOptions.checks === "always" || !this.alepha.isProduction();
-      reply.body = this.alepha.codec.encode(route.schema.response, reply.body, {
-        as: "string" as const,
-        ...(checks ? {} : { checks: false as const }),
-      });
+      reply.body = this.encodeResponse(route.schema.response, reply.body);
       return;
     }
 
-    if (responseKind === "file") {
+    // An optional or nullable file that is absent is no content, like any
+    // other absent response. A required one missing is refused below.
+    const absentFile =
+      responseKind === "file" &&
+      reply.body == null &&
+      z.schema.unwrap(route.schema?.response) !== route.schema?.response;
+
+    if (responseKind === "file" && !absentFile) {
       if (!isFileLike(reply.body)) {
         throw new HttpError(
           { status: 500 },
@@ -1006,15 +1005,36 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
       return;
     }
 
-    // Plain objects/arrays → auto-serialize as JSON
+    // Plain objects/arrays → auto-serialize as JSON. A declared response is
+    // encoded by its schema whatever its kind (optional, nullable, union,
+    // tuple...): this is where undeclared fields are dropped (#Q6305).
     if (typeof reply.body === "object") {
       headers["content-type"] ??= "application/json";
-      reply.body = JSON.stringify(reply.body);
+      reply.body = route.schema?.response
+        ? this.encodeResponse(route.schema.response, reply.body)
+        : JSON.stringify(reply.body);
       return;
     }
 
     headers["content-type"] ??= "text/plain";
     reply.body = String(reply.body);
+  }
+
+  /**
+   * The JSON text of a response body, shaped by its schema.
+   *
+   * In production the schema shapes and type-checks the response but skips
+   * its constraint checks, unless `serverResponseOptions` says `always`: a
+   * handler's own output is not untrusted input, and the checks were most of
+   * the cost of encoding it.
+   */
+  protected encodeResponse(schema: ZType, body: unknown): string {
+    const checks =
+      this.responseOptions.checks === "always" || !this.alepha.isProduction();
+    return this.alepha.codec.encode(schema, body, {
+      as: "string" as const,
+      ...(checks ? {} : { checks: false as const }),
+    });
   }
 
   /**
