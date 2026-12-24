@@ -92,7 +92,7 @@ When `onClose` is provided, it's used instead of router navigation. When `onQues
 
 ## QuestCreate Navigation
 
-`QuestCreate` accepts an optional `onCreated` callback. When provided, it's called instead of the default `router.push("projectQuest", ...)` after creating a quest. Used by the header while the board is open, so creating a quest does not navigate off it.
+`QuestCreate` accepts an optional `onCreated` callback. When provided, it's called instead of the default `router.push("projectQuest", ...)` after creating a quest. Used by the header while the board is open, so creating a quest does not navigate off it. The exception is "Create and accept" whose accept is refused: the form awaits `onCreated`, then opens the quest and says why, unless `onCreated` answered `false` because it did not keep the quest.
 
 ## Releases depend on releases (#Q6321)
 

@@ -608,9 +608,7 @@ const ProjectEpic = (props: ProjectEpicProps) => {
           busy={busy}
           onAttach={(questId) => void attachQuestAction.run(questId)}
           onDetach={(quest) => void detachQuestAction.run(quest)}
-          onCreated={async (quest) => {
-            await createdQuestAction.run(quest);
-          }}
+          onCreated={async (quest) => (await createdQuestAction.run(quest)).ok}
         />
       )}
 

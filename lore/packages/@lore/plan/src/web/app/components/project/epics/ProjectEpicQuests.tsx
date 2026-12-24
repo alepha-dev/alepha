@@ -58,9 +58,11 @@ export interface ProjectEpicQuestsProps {
   /**
    * A quest the create sheet just made, for the owner of this list to file
    * under the epic and reload. The sheet is told to stay put (`onCreated`),
-   * so the reader keeps the epic's page rather than landing on the quest's.
+   * so the reader keeps the epic's page rather than landing on the quest's,
+   * unless its accept was refused. Answers `false` when the quest could not
+   * be filed and was deleted.
    */
-  onCreated: (quest: QuestResource) => void | Promise<void>;
+  onCreated: (quest: QuestResource) => void | boolean | Promise<void | boolean>;
 }
 
 /**
@@ -335,7 +337,7 @@ const ProjectEpicQuests = (props: ProjectEpicQuestsProps) => {
                 project={project}
                 intoEpic
                 onSubmit={() => setCreating(false)}
-                onCreated={(quest) => void props.onCreated(quest)}
+                onCreated={(quest) => props.onCreated(quest)}
               />
             ) : null}
           </SheetContent>

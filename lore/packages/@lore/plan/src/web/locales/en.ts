@@ -127,6 +127,7 @@ export default {
   "quest.create.submit": "Create quest",
   "quest.create.submitAndAccept": "Create and accept",
   "quest.create.submitAsDraft": "Create as draft",
+  "quest.create.notAccepted": "Quest #Q$1 created, but not accepted",
   "quest.create.moreOptions": "More create options",
   "quest.create.update": "Update quest",
   "quest.create.priority": "Priority",

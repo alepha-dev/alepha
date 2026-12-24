@@ -130,6 +130,7 @@ export default {
   "quest.create.submit": "Créer la quête",
   "quest.create.submitAndAccept": "Créer et accepter",
   "quest.create.submitAsDraft": "Créer en brouillon",
+  "quest.create.notAccepted": "Quête #Q$1 créée, mais pas acceptée",
   "quest.create.moreOptions": "Plus d'options de création",
   "quest.create.update": "Modifier la quête",
   "quest.create.priority": "Priorité",

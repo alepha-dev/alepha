@@ -42,6 +42,8 @@ release, in one go.
 4. Click **Create quest**. The arrow beside it offers **Create and accept**,
    which also assigns the quest to you, and **Create as draft**, which files
    it as a [draft](#drafts) nobody can take yet.
+   When the quest cannot be accepted yet, for instance because it depends on
+   an unfinished one, it is created all the same, and opens with the reason.
 
 A new quest is **To do**, ready to be taken, unless you created it as a draft.
 

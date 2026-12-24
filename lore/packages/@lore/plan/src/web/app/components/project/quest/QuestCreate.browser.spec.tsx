@@ -1,12 +1,13 @@
+import { Toaster } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
 import { ElementReferenceRegistry, I18n } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
@@ -25,6 +26,13 @@ class FakeLinkProvider extends LinkProvider {
    */
   static created: Array<Record<string, unknown>> = [];
 
+  /**
+   * Why `acceptQuest` is refused, when it is.
+   */
+  static refusal: string | undefined;
+
+  static areasFail = false;
+
   // matches the real client's own loose virtual-action shape
   override client(): any {
     const action = (result: unknown) =>
@@ -38,12 +46,38 @@ class FakeLinkProvider extends LinkProvider {
         },
         { can: () => true },
       ),
-      acceptQuest: action({}),
+      acceptQuest: Object.assign(
+        async () => {
+          if (FakeLinkProvider.refusal) {
+            throw new AlephaError(FakeLinkProvider.refusal);
+          }
+          return { id: 1, shortId: 1 };
+        },
+        { can: () => true },
+      ),
       updateQuestById: action({}),
       listQuestTags: action([]),
       getQuests: action({ content: [] }),
-      getAreas: action([]),
+      getAreas: Object.assign(
+        async () => {
+          if (FakeLinkProvider.areasFail) throw new AlephaError("offline");
+          return [];
+        },
+        { can: () => true },
+      ),
     };
+  }
+}
+
+/**
+ * Records where the form navigates instead of going there.
+ */
+class RecordingRouter extends ReactRouter<any> {
+  static pushed: Array<{ to: string; params?: Record<string, unknown> }> = [];
+
+  // the real one is typed over every registered page
+  override async push(to: any, options?: any): Promise<void> {
+    RecordingRouter.pushed.push({ to, params: options?.params });
   }
 }
 
@@ -73,6 +107,9 @@ describe("QuestCreate", () => {
     await alepha?.stop();
     alepha = undefined;
     FakeLinkProvider.created = [];
+    FakeLinkProvider.refusal = undefined;
+    FakeLinkProvider.areasFail = false;
+    RecordingRouter.pushed = [];
   });
 
   const mount = async (
@@ -82,6 +119,7 @@ describe("QuestCreate", () => {
     // and a substitution after it is refused as too late.
     alepha = Alepha.create()
       .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with({ provide: ReactRouter, use: RecordingRouter })
       .with(AlephaLogger)
       .with(AlephaDateTime)
       .with(AlephaReact)
@@ -101,6 +139,7 @@ describe("QuestCreate", () => {
           onCreated={() => {}}
           {...extra}
         />
+        <Toaster />
       </AlephaContext.Provider>,
     );
   };
@@ -167,5 +206,101 @@ describe("QuestCreate", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create quest" }));
     await waitFor(() => expect(FakeLinkProvider.created).toHaveLength(2));
     expect(FakeLinkProvider.created[1]).not.toHaveProperty("draft");
+  });
+
+  /**
+   * The quest exists once created (#Q6324): a refused accept used to leave
+   * the form open, and submitting again filed the quest twice.
+   */
+  it("closes the form and opens the quest when its accept is refused, saying why", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.refusal = "Quest #7 must be completed first";
+    const calls: string[] = [];
+    const project = projectFixture();
+    await mount({
+      project,
+      quest: { title: "Blocked", area: "lore" },
+      onSubmit: () => calls.push("submit"),
+      onCreated: async () => {
+        await Promise.resolve();
+        calls.push("created");
+      },
+    });
+
+    await menuItems();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Create and accept" }),
+    );
+
+    await waitFor(() =>
+      expect(RecordingRouter.pushed).toEqual([
+        {
+          to: "projectQuest",
+          params: { projectSlug: project.slug, shortId: "1" },
+        },
+      ]),
+    );
+    expect(calls).toEqual(["submit", "created"]);
+    expect(FakeLinkProvider.created).toHaveLength(1);
+    await screen.findByText("Quest #Q1 created, but not accepted");
+    await screen.findByText("Quest #7 must be completed first");
+  });
+
+  it("opens nothing when onCreated did not keep the refused quest", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.refusal = "Quest #7 must be completed first";
+    const calls: string[] = [];
+    await mount({
+      quest: { title: "Dropped", area: "lore" },
+      onCreated: () => {
+        calls.push("created");
+        return false;
+      },
+    });
+
+    await menuItems();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Create and accept" }),
+    );
+    await waitFor(() => expect(calls).toEqual(["created"]));
+    expect(RecordingRouter.pushed).toEqual([]);
+  });
+
+  it("closes the form when only the refresh of a new area fails", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.areasFail = true;
+    const calls: string[] = [];
+    await mount({
+      quest: { title: "New area", area: "brand-new" },
+      onSubmit: () => calls.push("submit"),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create quest" }),
+    );
+    await waitFor(() => expect(calls).toEqual(["submit"]));
+    expect(FakeLinkProvider.created).toHaveLength(1);
+  });
+
+  it("leaves the page to onCreated when the accept went through", async ({
+    expect,
+  }) => {
+    const calls: string[] = [];
+    await mount({
+      quest: { title: "Free", area: "lore" },
+      onCreated: () => {
+        calls.push("created");
+      },
+    });
+
+    await menuItems();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Create and accept" }),
+    );
+    await waitFor(() => expect(calls).toEqual(["created"]));
+    expect(RecordingRouter.pushed).toEqual([]);
   });
 });

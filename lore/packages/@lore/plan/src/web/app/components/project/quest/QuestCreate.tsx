@@ -4,6 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { ProjectResource } from "@lore/core/schemas";
@@ -58,7 +59,14 @@ import { DEFAULT_QUEST_SIZE, QUEST_SIZE_OPTIONS } from "./questSize.ts";
 
 export interface QuestCreateProps {
   onSubmit: (quest: QuestResource) => void;
-  onCreated?: (quest: QuestResource) => void;
+  /**
+   * Takes the created quest in place of the form opening it. Awaited: after
+   * a refused accept the form still opens the quest, once this is done,
+   * unless it answers `false`: the quest was not kept.
+   */
+  onCreated?: (
+    quest: QuestResource,
+  ) => void | boolean | Promise<void | boolean>;
   quest?: Partial<QuestResource>;
   project: ProjectResource;
   /**
@@ -76,6 +84,7 @@ const QuestCreate = (props: QuestCreateProps) => {
   const alepha = useAlepha();
   const dt = useInject(DateTimeProvider);
   const router = useRouter();
+  const toaster = useToast();
   const { tr } = useI18n();
   const [currentAreas] = useStore(currentAreasAtom);
   const [releases] = useStore(currentReleasesAtom);
@@ -222,22 +231,38 @@ const QuestCreate = (props: QuestCreateProps) => {
           (a) => a.name === quest.area,
         )
       ) {
-        const refreshedAreas = await areaApi.getAreas({
-          params: { projectId: props.project.id },
-        });
-        alepha.store.set(currentAreasAtom, refreshedAreas);
+        // Best effort: the quest exists, and a failure here would leave the
+        // form open to file it a second time (#Q6324).
+        const refreshedAreas = await areaApi
+          .getAreas({ params: { projectId: props.project.id } })
+          .catch(() => undefined);
+        if (refreshedAreas) {
+          alepha.store.set(currentAreasAtom, refreshedAreas);
+        }
       }
 
+      // The quest exists from here on (#Q6324): a refused accept is said, and
+      // never leaves the form open to file the quest a second time.
+      let refused: { why?: string } | undefined;
       if (acceptAfterCreate.current) {
-        quest = await questApi.acceptQuest({ params: { id: quest.id } });
+        try {
+          quest = await questApi.acceptQuest({ params: { id: quest.id } });
+        } catch (error) {
+          refused = { why: error instanceof Error ? error.message : undefined };
+        }
       }
       acceptAfterCreate.current = false;
 
       props.onSubmit(quest);
+      const kept = (await props.onCreated?.(quest)) !== false;
 
-      if (props.onCreated) {
-        props.onCreated(quest);
-      } else {
+      if (refused && kept) {
+        toaster.warning(
+          tr("quest.create.notAccepted", { args: [String(quest.shortId)] }),
+          { description: refused.why },
+        );
+      }
+      if (!props.onCreated || (refused && kept)) {
         await router.push("projectQuest", {
           params: {
             projectSlug: props.project.slug,
