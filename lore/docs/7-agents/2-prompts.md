@@ -158,7 +158,9 @@ A prompt that works a quest, an epic or a feedback item never leaves the quest
 half done: it completes it, or, when it stops on a question for you, it says
 why in a comment, tags the quest **`needs-answer`** and hands it back, so it
 reads **To do** again. Answer in the quest's Discussion: the next run reads
-the thread of every `needs-answer` quest, and works the ones you answered.
+the thread of every `needs-answer` quest, and works the ones you answered. A run
+that asked you in its own session (below) hands nothing back: your answer there
+resumes it.
 
 A quest assigned to somebody is theirs to start. No built-in prompt takes,
 accepts or works a quest assigned to another member: **Work on loose quests**
@@ -620,11 +622,14 @@ run take it. Neither prompt takes a landing item that is not tagged so, and no
 trigger starts one on it.
 
 An agent never stops with a quest it accepted still open, unless it stopped
-on a question for you. A run is one-shot: nobody answers its chat, so it
-never ends on a question or on something waiting for you. A decision it needs
-is a comment on its quest, tagged `needs-answer`; a follow-up it will not take
-is a loose quest to do, tagged when it waits on you, which an epic's run may
-file too.
+on a question for you. A job started on a quest or an epic to change code can
+ask one: its run ends on the question, and your answer resumes it (see
+[Live steering and resuming a job session](/lore/docs/agents-jobs#live-steering-and-resuming-a-job-session)).
+Any other run (loose quests, feedback, a dependency update, triage, a review, a
+landing) cannot ask, and never ends on something waiting for you: a decision it
+needs is a comment on its quest, tagged `needs-answer`. A follow-up a run will
+not take is a loose quest to do, tagged when it waits on you, which an epic's
+run may file too.
 
 ## From the command line
 
