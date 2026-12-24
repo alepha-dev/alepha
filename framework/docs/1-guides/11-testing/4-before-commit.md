@@ -34,6 +34,8 @@ Each step is the `alepha` command of the same name, and the first one to fail st
 
 `check` is `alepha check`: it refuses the constructs that break what the framework promises, such as a `Date.now()` a test cannot move or a `vi.mock()` that bypasses the container. See [Conventions](/docs/guides-testing-conventions). `check: false` in `alepha.config.ts` removes the step.
 
+The `verify` key of `alepha.config.ts` skips any other step, adds tasks of your own such as an end-to-end suite, or replaces the sequence: see [Changing the pipeline](/docs/cli-commands-verify#changing-the-pipeline).
+
 The `test` step is skipped when the project has no tests, and `build` is skipped for Expo projects. `db migrations check` always runs: it returns cleanly when the app has no database, so a project with entities and no migrations fails here instead of in production - that is deliberate. This is the same pipeline you should use in CI. Run it before opening a pull request:
 
 ```bash

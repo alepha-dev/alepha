@@ -19,7 +19,30 @@ Without a project override, the framework runs these steps sequentially:
 7. Build, except for Expo projects.
 8. Clean generated build artifacts again.
 
-The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment, browser flow or SSR response. There are no verify flags; the one way to skip a step is `check: false` in `alepha.config.ts`, which removes the conventions check (see [Conventions](/docs/guides-testing-conventions)). Project CLI extensions can replace the command.
+The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment, browser flow or SSR response. There are no verify flags: the `verify` key of `alepha.config.ts` changes the pipeline. Project CLI extensions can replace the command.
+
+## Changing the pipeline
+
+```typescript
+import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  verify: {
+    migrations: false,
+    after: [{ name: "E2E", run: "playwright test" }],
+  },
+});
+```
+
+| Key                                                                  | Effect                                                                              |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `clean`, `lint`, `check`, `typecheck`, `test`, `migrations`, `build` | `false` skips that step. `clean: false` skips both cleans.                          |
+| `before`, `after`                                                    | Extra tasks run before the first step and after the last one.                       |
+| `steps`                                                              | Replaces the whole sequence: `before`, `after` and the keys above are then ignored. |
+
+A task is a command string, or `{ name, run }` to show it under a name. A task that fails stops the pipeline like a built-in step. The final clean runs before the `after` tasks, so one that needs the built `dist/` builds it itself, or the config sets `clean: false`.
+
+`check: false` at the top level of the config still removes the conventions check too (see [Conventions](/docs/guides-testing-conventions)).
 
 ## This repository's inner loop
 
