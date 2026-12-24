@@ -237,11 +237,19 @@ test.describe("table folios", () => {
     const other = await browser.newContext({ baseURL });
     const second = await other.newPage();
     await second.setViewportSize({ width: 1600, height: 900 });
+    // The second page never hears of the first one's writes: its live feed is
+    // held, answered here and never by the server. Told in time, it would read
+    // the row again before it writes, and there would be no conflict (#Q6262).
+    let heldFeeds = 0;
+    await second.routeWebSocket(/\/ws\/feed\?/, () => {
+      heldFeeds += 1;
+    });
     expect(await signIn(second, "chloe@acme.example", "Acme-Password-1")).toBe(
       true,
     );
     await second.goto(folioUrl);
     await expect(cell(second, 2, "Name")).toBeVisible();
+    await expect.poll(() => heldFeeds).toBeGreaterThan(0);
 
     const write = async (on: Page, row: number, text: string) => {
       await cell(on, row, "Name").dblclick();
