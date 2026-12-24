@@ -72,8 +72,8 @@ export interface CookiePrimitiveOptions<T extends ZType> {
   /**
    * If true, the cookie carries `Secure` on a response sent over https, as the
    * server sees it (`X-Forwarded-Proto` behind a proxy). Defaults to true in
-   * production. Over plain http the attribute is left out, or the browser
-   * would drop the cookie.
+   * production, or with `sameSite: "none"`. Over plain http the attribute is
+   * left out, or the browser would drop the cookie.
    */
   secure?: boolean;
 

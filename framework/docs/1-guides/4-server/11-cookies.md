@@ -43,11 +43,11 @@ class Preferences {
 }
 ```
 
-| Method        | What it does                                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `.get()`      | The decoded value, or `undefined` when the cookie is absent or invalid.                                                         |
-| `.set(value)` | Validates the value against the schema and adds a `Set-Cookie` to the response. `ttl` overrides the declared one for this call. |
-| `.del()`      | Deletes the cookie, with the path and domain it was declared with.                                                              |
+| Method        | What it does                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.get()`      | The decoded value, or `undefined` when the cookie is absent or invalid.                                                                        |
+| `.set(value)` | Validates the value against the schema and adds a `Set-Cookie` to the response. `ttl` and `sameSite` override the declared ones for this call. |
+| `.del()`      | Deletes the cookie, with the path and domain it was declared with.                                                                             |
 
 All three work during a request. Outside one they throw, unless you hand them a
 cookie jar with `{ cookies }`.
@@ -58,21 +58,21 @@ whatever the request carried.
 
 ## Options
 
-| Option          | Default                | What it does                                                                                                    |
-| --------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `schema`        |                        | Validates the value, and types it.                                                                              |
-| `name`          | the property key       | The cookie's name, before the prefix below.                                                                     |
-| `path`          | `/`                    | The path it applies to.                                                                                         |
-| `domain`        |                        | The domain it applies to.                                                                                       |
-| `ttl`           | none: a session cookie | Maps to `Max-Age`.                                                                                              |
-| `secure`        | `true` in production   | Adds `Secure`, on a request whose URL is `https`. Behind a proxy that means it sent `x-forwarded-proto: https`. |
-| `httpOnly`      | not set                | Hide it from client-side scripts.                                                                               |
-| `sameSite`      | `lax`                  | `strict`, `lax` or `none`.                                                                                      |
-| `sign`          | `false`                | Refuse a value that was tampered with.                                                                          |
-| `encrypt`       | `false`                | Hide the value from the browser.                                                                                |
-| `compress`      | `false`                | Deflate the value.                                                                                              |
-| `key`           |                        | Keep the cookie and the atom of that key in step.                                                               |
-| `browserPrefix` |                        | `__Host-`, `__Secure-`, `__Host-Http-` or `__Http-`: a name prefix the browser enforces, see below.             |
+| Option          | Default                                          | What it does                                                                                                    |
+| --------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `schema`        |                                                  | Validates the value, and types it.                                                                              |
+| `name`          | the property key                                 | The cookie's name, before the prefix below.                                                                     |
+| `path`          | `/`                                              | The path it applies to.                                                                                         |
+| `domain`        |                                                  | The domain it applies to.                                                                                       |
+| `ttl`           | none: a session cookie                           | Maps to `Max-Age`.                                                                                              |
+| `secure`        | `true` in production, or with `sameSite: "none"` | Adds `Secure`, on a request whose URL is `https`. Behind a proxy that means it sent `x-forwarded-proto: https`. |
+| `httpOnly`      | not set                                          | Hide it from client-side scripts.                                                                               |
+| `sameSite`      | `lax`                                            | `strict`, `lax` or `none`.                                                                                      |
+| `sign`          | `false`                                          | Refuse a value that was tampered with.                                                                          |
+| `encrypt`       | `false`                                          | Hide the value from the browser.                                                                                |
+| `compress`      | `false`                                          | Deflate the value.                                                                                              |
+| `key`           |                                                  | Keep the cookie and the atom of that key in step.                                                               |
+| `browserPrefix` |                                                  | `__Host-`, `__Secure-`, `__Host-Http-` or `__Http-`: a name prefix the browser enforces, see below.             |
 
 ⚠️ **`httpOnly` is off unless you set it.** A cookie holding anything sensitive
 should say `httpOnly: true`.
