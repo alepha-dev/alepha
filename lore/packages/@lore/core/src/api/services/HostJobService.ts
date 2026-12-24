@@ -251,7 +251,7 @@ export class HostJobService {
         });
         return job ? this.summary(job) : undefined;
       },
-      ofSubject: async (projectId, subjectType, subjectId) => {
+      ofSubject: async (projectId, subjectType, subjectId, limit) => {
         const rows = await this.jobs.findMany({
           where: {
             projectId: { eq: projectId },
@@ -259,7 +259,7 @@ export class HostJobService {
             subjectId: { eq: subjectId },
           },
           orderBy: [{ column: "queuedAt", direction: "desc" }],
-          limit: HostJobService.SUBJECT_JOBS,
+          limit: limit ?? HostJobService.SUBJECT_JOBS,
         });
         return rows.map((job) => this.summary(job));
       },

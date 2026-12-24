@@ -320,11 +320,13 @@ export interface HostJobQueue {
   /**
    * The project's newest jobs on a subject, whatever their status (#Q4471):
    * what an error's thread reads to show the runs that have not answered.
+   * `limit` reads fewer: a row holds its whole prompt and reply.
    */
   ofSubject(
     projectId: number,
     subjectType: string,
     subjectId: string,
+    limit?: number,
   ): Promise<HostJobSummary[]>;
   cancel(jobId: string, by?: string): Promise<HostJobSummary>;
   /** Whether the chain behind a job already holds a job of this kind. */
@@ -833,9 +835,11 @@ export class HostJobs {
     projectId: number,
     subjectType: string,
     subjectId: string,
+    limit?: number,
   ): Promise<HostJobSummary[]> {
     return (
-      (await this.queue?.ofSubject(projectId, subjectType, subjectId)) ?? []
+      (await this.queue?.ofSubject(projectId, subjectType, subjectId, limit)) ??
+      []
     );
   }
 

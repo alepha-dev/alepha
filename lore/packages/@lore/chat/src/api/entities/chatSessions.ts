@@ -38,8 +38,9 @@ export const chatSessions = $entity({
      */
     sessionId: z.uuid(),
     /**
-     * True once at least one job has started with `sessionId`, so later turns
-     * resume it instead of starting fresh.
+     * True once at least one job was launched with `sessionId`, so later turns
+     * resume it instead of starting fresh, unless that job never opened the
+     * conversation (`ChatSessionResume`, #Q6322).
      */
     started: db.default(z.boolean(), false),
     /**

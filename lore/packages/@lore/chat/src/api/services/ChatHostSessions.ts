@@ -38,6 +38,7 @@ import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatSessionResume } from "./ChatSessionResume.ts";
 import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 import {
   ChatStreamParser,
@@ -141,6 +142,7 @@ export class ChatHostSessions {
   protected readonly preamble = $inject(ChatHostPreamble);
   protected readonly streamParser = $inject(ChatStreamParser);
   protected readonly titles = $inject(ChatSessionTitle);
+  protected readonly resumes = $inject(ChatSessionResume);
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
@@ -263,18 +265,18 @@ export class ChatHostSessions {
             where: { sessionId: { eq: job.subjectId } },
           })
         : undefined);
-    if (!session) return false;
-    const room = await this.rooms.findOne({
-      where: { id: { eq: session.roomId } },
-    });
+    const roomId = session?.roomId ?? job.input.key?.chatRoomId;
+    if (!roomId) return false;
+    const room = await this.rooms.findOne({ where: { id: { eq: roomId } } });
     if (room?.personalOf === userId) return true;
-    return !(await this.credentials.heldIn(session.roomId));
+    return !(await this.credentials.heldIn(roomId));
   }
 
   /**
    * Batched privacy guard for `chat`-lane host jobs (#Q5493): passes non-chat
    * jobs through, batch-loads `chat_sessions` (by `jobId` then fallback
-   * `sessionId`), batch-loads `chat_rooms` (enforcing `room.projectId ===
+   * `sessionId`, then the room the job was launched for, since a session that
+   * started again names another job and id, #Q6322), batch-loads `chat_rooms` (enforcing `room.projectId ===
    * job.projectId`), and checks room readability once per distinct project.
    */
   public async canReadChatJobs(
@@ -332,9 +334,10 @@ export class ChatHostSessions {
         (job.subjectType === "chat_session" && job.subjectId
           ? sessionBySessionId.get(job.subjectId)
           : undefined);
-      if (!session) continue;
-      jobRoomId.set(job.id, session.roomId);
-      roomIds.add(session.roomId);
+      const roomId = session?.roomId ?? job.input.key?.chatRoomId;
+      if (!roomId) continue;
+      jobRoomId.set(job.id, roomId);
+      roomIds.add(roomId);
     }
     if (roomIds.size === 0) return allowed;
 
@@ -395,9 +398,10 @@ export class ChatHostSessions {
         where: { jobId: { eq: job.id } },
       });
     }
-    if (!session) return new Set();
+    const roomId = session?.roomId ?? job.input.key?.chatRoomId;
+    if (!roomId) return new Set();
     const room = await this.rooms.findOne({
-      where: { id: { eq: session.roomId }, projectId: { eq: job.projectId } },
+      where: { id: { eq: roomId }, projectId: { eq: job.projectId } },
     });
     if (!room) return new Set();
     const audience = new Set(await this.audience.of(room));
@@ -519,10 +523,20 @@ export class ChatHostSessions {
       });
 
       let session: ChatSession;
-      const needsReset =
-        !existing ||
-        existing.hostId !== resolved.host.id ||
-        existing.agentCli !== resolved.agent;
+      const moved =
+        !!existing &&
+        (existing.hostId !== resolved.host.id ||
+          existing.agentCli !== resolved.agent);
+      // Its last job was stopped, or failed, before the agent opened the
+      // conversation (#Q6322): a first turn again, under an id of its own
+      // since the agent may refuse one it has seen. What the bot never read
+      // comes back quoted, as a fresh session quotes the room.
+      const lost =
+        !!existing?.started &&
+        !moved &&
+        !existing.jobId &&
+        !(await this.resumes.canResume(existing));
+      const needsReset = !existing || moved || lost;
       const prevLastMessageId = needsReset
         ? undefined
         : existing?.lastMessageId;
@@ -559,7 +573,8 @@ export class ChatHostSessions {
             : {}),
         });
       } else if (needsReset) {
-        // Sessions live on the original host's disk and belong to one CLI.
+        // Sessions live on the original host's disk and belong to one CLI. A
+        // lost one keeps the model the member chose: its host and CLI are the same.
         const sessionId = randomUUID();
         session = await this.sessions.updateById(existing.id, {
           sessionId,
@@ -575,7 +590,9 @@ export class ChatHostSessions {
           pendingMessage: null as never,
           lastSpokeAt: now,
           model: null as never,
-          modelOverride: (initialModelOverride ?? null) as never,
+          ...(moved || options?.modelOverride !== undefined
+            ? { modelOverride: (initialModelOverride ?? null) as never }
+            : {}),
           ...(options?.sourceOverride !== undefined
             ? { sourceOverride: (initialSourceOverride ?? null) as never }
             : {}),

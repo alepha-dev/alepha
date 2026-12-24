@@ -411,6 +411,175 @@ describe("host-backed chat sessions (#Q4893)", () => {
     expect(s3.workspace).toBe(`chat-${s3.sessionId}`);
   });
 
+  /**
+   * A session whose agent never opened its conversation has nothing to
+   * resume (#Q6322).
+   */
+  describe("a conversation the agent never opened (#Q6322)", () => {
+    const RULES = "## Lore chat rules";
+    const INIT = { type: "system", subtype: "init", model: "claude-opus-5-5" };
+    const REFUSED = {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      startup_failure_reason: "resume_target_not_found",
+      errors: ["No conversation found with session ID: gone"],
+    };
+
+    const theSession = async () =>
+      (
+        await w.repos.chatSessions.findMany({
+          where: { roomId: { eq: generalRoomId } },
+        })
+      )[0]!;
+
+    const ask = async (body: string) => {
+      await sendMessage(generalRoomId, w.owner, `@lore ${body}`);
+      const session = await theSession();
+      return { session, job: await w.repos.jobs.getById(session.jobId!) };
+    };
+
+    const stop = async () => {
+      const room = await w.repos.chatRooms.getById(generalRoomId);
+      await w.alepha.inject(ChatHostSessions).stopTurn(room, w.owner.id);
+    };
+
+    it("starts again with the whole first prompt after a stop before the agent started", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const first = await ask("the stopped question");
+      await stop();
+      await endJob(first.job.id, "failed", "cancelled");
+
+      const second = await ask("the second question");
+      expect(second.session.sessionId).not.toBe(first.session.sessionId);
+      expect(second.job.input.session).toEqual({
+        id: second.session.sessionId,
+      });
+      expect(second.job.input.workspace).toBe(
+        `chat-${second.session.sessionId}`,
+      );
+      expect(second.job.input.prompt).toContain(RULES);
+      expect(second.job.input.prompt).toContain("the second question");
+      // What the bot never read comes back, quoted.
+      expect(second.job.input.prompt).toContain("the stopped question");
+
+      // The stopped answer still links its job, readable as the room is.
+      const { data } = await w.alepha
+        .inject(HostJobController)
+        .getJob.fetch({ params: { jobId: first.job.id } }, { user: w.owner });
+      expect(data.id).toBe(first.job.id);
+    });
+
+    it("starts again when the stopped job has not ended yet", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const first = await ask("stopped");
+      await stop();
+
+      const second = await ask("again");
+      expect(second.session.sessionId).not.toBe(first.session.sessionId);
+      expect(second.job.input.prompt).toContain(RULES);
+    });
+
+    it("starts again after a first job that failed before the agent started", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const first = await ask("first");
+      await endJob(first.job.id, "failed", "the workspace could not be made");
+
+      const second = await ask("second");
+      expect(second.job.input.session).toEqual({
+        id: second.session.sessionId,
+      });
+      expect(second.session.sessionId).not.toBe(first.session.sessionId);
+      expect(second.job.input.prompt).toContain(RULES);
+    });
+
+    it("resumes after a stop once the agent has started", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const first = await ask("first");
+      await pushStdout(first.job.id, [INIT]);
+      await stop();
+      await endJob(first.job.id, "failed", "cancelled");
+
+      const second = await ask("second");
+      expect(second.job.input.session).toEqual({
+        id: first.session.sessionId,
+        resume: true,
+      });
+      expect(second.job.input.prompt).not.toContain(RULES);
+
+      // A resumed job stopped or failed before its agent started says
+      // nothing of the conversation: it is still there.
+      await endJob(second.job.id, "failed", "no network");
+      const third = await ask("third");
+      expect(third.job.input.session).toEqual({
+        id: first.session.sessionId,
+        resume: true,
+      });
+    });
+
+    it("recovers a session whose resume was refused", async ({ expect }) => {
+      await addAccount("claude-main");
+      const first = await ask("first");
+      await pushStdout(first.job.id, [INIT]);
+      await stop();
+      await endJob(first.job.id, "failed", "cancelled");
+      const refused = await ask("refused");
+      await pushStdout(refused.job.id, [REFUSED]);
+      await endJob(refused.job.id, "failed", "exit 1");
+
+      const next = await ask("next");
+      expect(next.job.input.session).toEqual({ id: next.session.sessionId });
+      expect(next.session.sessionId).not.toBe(first.session.sessionId);
+      expect(next.job.input.prompt).toContain(RULES);
+    });
+
+    it("follows the same rule over ACP", async ({ expect }) => {
+      await addAccount("copilot-main", "github_token");
+      const first = await ask("first");
+      expect(first.session.agentCli).toBe("copilot");
+      // The agent named its session and refused the model: never prompted.
+      await pushStdout(first.job.id, [
+        { jsonrpc: "2.0", id: 2, method: "session/new", params: {} },
+        { jsonrpc: "2.0", id: 2, result: { sessionId: "copilot-own-id" } },
+      ]);
+      await endJob(first.job.id, "failed", "the agent refused the model");
+
+      const second = await ask("second");
+      expect(second.session.sessionId).not.toBe(first.session.sessionId);
+      expect(second.job.input.prompt).toContain(RULES);
+      await pushStdout(second.job.id, [
+        { jsonrpc: "2.0", id: 4, method: "session/prompt", params: {} },
+      ]);
+      await stop();
+      await endJob(second.job.id, "failed", "cancelled");
+
+      const third = await ask("third");
+      expect(third.job.input.session).toEqual({
+        id: second.session.sessionId,
+        resume: true,
+      });
+      await endJob(
+        third.job.id,
+        "failed",
+        "the agent could not load the session: not found",
+      );
+
+      const fourth = await ask("fourth");
+      expect(fourth.job.input.session).toEqual({
+        id: fourth.session.sessionId,
+      });
+      expect(fourth.job.input.prompt).toContain(RULES);
+    });
+  });
+
   it("gives concurrent members separate sessions and isolates private room chat jobs from unauthorized machine:read viewers and external pokes", async ({
     expect,
   }) => {
