@@ -585,7 +585,8 @@ export class ProjectDashboardController {
   /**
    * The values of the board {@link getProjectDashboard} laid out, streamed as
    * they resolve (#Q5144): the page paints at once, and one slow metric
-   * holds its own tiles rather than the page.
+   * holds its own tiles rather than the page (on a phone, those under it
+   * too, #Q6323).
    *
    * A stored board (or any dashboard but the first) sends one `values` event
    * per metric group as it settles. The computed board sends its `slots`

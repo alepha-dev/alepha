@@ -75,6 +75,17 @@ export interface DashboardGridProps {
  * own grid. At phone width the grid is one column and every tile one row:
  * the spans are applied from `sm` up only (see `DashboardCard`).
  *
+ * ## Loading on a phone (#Q6323)
+ *
+ * A row as tall as its tile (see `GRID_TEMPLATE`) grows when the tile's value
+ * arrives, and pushed everything under it down. So in one column the tiles
+ * show from the top, each once those above it have their value, with blocks
+ * standing in for the rest: nothing under a growing tile is on screen to
+ * move, at the price of a slow metric holding the tiles under its own. The
+ * rows keep to the top (`content-start`): left to stretch over the page, they
+ * gave their share back as others filled, and moved. In CSS only, since the server renders the board and knows no width;
+ * from `sm` up the rows are fixed and every tile shows at once.
+ *
  * ## The backdrop
  *
  * Behind each run of tiles sits a layer of slots laid out on the very same
@@ -134,6 +145,7 @@ const DashboardGrid = (props: DashboardGridProps) => {
     }
   });
   const pending = props.pending ?? 0;
+  const waiting = props.cards.findIndex((card) => !resolvedValue(card.id));
   if (runs.length === 0 && pending > 0) {
     runs.push({ start: 0, cards: [] });
   }
@@ -146,6 +158,7 @@ const DashboardGrid = (props: DashboardGridProps) => {
           className={cn(
             "flex flex-col gap-2.5",
             runIndex === runs.length - 1 && "flex-1",
+            waiting !== -1 && run.start > waiting && "max-sm:hidden",
           )}
           data-testid="dashboard-section"
         >
@@ -182,6 +195,11 @@ const DashboardGrid = (props: DashboardGridProps) => {
               return (
                 <DashboardCard
                   key={card.id}
+                  className={
+                    waiting !== -1 && index > waiting
+                      ? "max-sm:hidden"
+                      : undefined
+                  }
                   card={card}
                   value={resolvedValue(card.id)}
                   // A card whose metric this build does not know still
@@ -233,6 +251,23 @@ const DashboardGrid = (props: DashboardGridProps) => {
                 />
               );
             })}
+            {waiting >= run.start &&
+              waiting < run.start + run.cards.length &&
+              Array.from(
+                {
+                  length: Math.min(
+                    PHONE_PLACEHOLDERS,
+                    props.cards.length - waiting - 1,
+                  ),
+                },
+                (_, slot) => (
+                  <Skeleton
+                    key={`waiting-${waiting}-${slot}`}
+                    data-testid="dashboard-waiting-tile"
+                    className="h-full min-h-28 w-full rounded-xl sm:hidden"
+                  />
+                ),
+              )}
             {runIndex === runs.length - 1 &&
               Array.from({ length: pending }, (_, slot) => (
                 <Skeleton
@@ -254,7 +289,13 @@ const DashboardGrid = (props: DashboardGridProps) => {
  * tile (#Q6096): a fixed one was half empty under a figure and cut a list.
  */
 const GRID_TEMPLATE =
-  "grid auto-rows-[168px] max-sm:auto-rows-[minmax(min-content,auto)] grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]";
+  "grid auto-rows-[168px] max-sm:auto-rows-[minmax(min-content,auto)] max-sm:content-start grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(clamp(216px,15cqw,300px),1fr))]";
+
+/**
+ * How many blocks stand in for the tiles a phone does not show yet: with the
+ * one loading, about a screen.
+ */
+const PHONE_PLACEHOLDERS = 3;
 
 /**
  * Enough slots to cover a 2560px-wide, 1440px-tall board: eleven columns at

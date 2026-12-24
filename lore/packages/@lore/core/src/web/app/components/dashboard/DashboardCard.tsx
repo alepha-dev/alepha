@@ -27,6 +27,7 @@ import {
 import DashboardTileBody from "./tiles/DashboardTileBody.tsx";
 
 export interface DashboardCardProps {
+  className?: string;
   card: DashboardCardResource;
   /**
    * Absent until the first resolve returns.
@@ -447,6 +448,7 @@ const DashboardCard = (props: DashboardCardProps) => {
         // curator sees one.
         props.value?.empty === "noAccess" &&
           "border-border border border-dashed bg-transparent opacity-70 shadow-none hover:shadow-none",
+        props.className,
       )}
     >
       {/* A drag affordance, pointer-only by nature; the card it belongs to is reachable and actionable by keyboard on its own. */}

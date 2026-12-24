@@ -206,7 +206,7 @@ const ProjectDashboard = (props: ProjectDashboardProps) => {
   /**
    * The board: its layout, then its values streamed in as each metric
    * resolves (#Q5144), so one slow metric holds its own tiles and never the
-   * page. Stored cards, or the computed default when the project has none
+   * page (on a phone, the tiles under it too: see `DashboardGrid`). Stored cards, or the computed default when the project has none
    * (#Q2652), whose tiles arrive slot by slot.
    *
    * The layout is read here only when the route loader has not just laid
