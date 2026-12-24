@@ -632,12 +632,6 @@ export class ServerSwaggerProvider {
   ): Array<{ type?: string; schema?: ZType }> {
     const schema = z.schema.unwrap(source);
 
-    // Before the wrappers: the router serves an optional file as a file, and
-    // refuses to serve none.
-    if (isTypeFile(schema)) {
-      return [{ type: "application/octet-stream", schema }];
-    }
-
     if (this.isAbsentable(source)) {
       // The router answers `undefined` and `null` alike: a 204. What was
       // said of the wrapper (its title, its description) is said of the body.
@@ -665,7 +659,7 @@ export class ServerSwaggerProvider {
       return [{}];
     }
 
-    if (isTypeStream(schema)) {
+    if (isTypeFile(schema) || isTypeStream(schema)) {
       return [{ type: "application/octet-stream", schema: source }];
     }
 

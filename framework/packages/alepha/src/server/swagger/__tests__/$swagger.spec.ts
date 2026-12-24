@@ -591,16 +591,49 @@ describe("response types", () => {
     }
   });
 
-  it("documents an optional file as a file alone, since the router serves no 204 for it", async () => {
-    const { served, responses } = await answersOf(
+  it("documents an optional or a nullable file as the file and a 204, and a required one as the file alone", async () => {
+    const file = () =>
+      new File(["x"], "a.bin", { type: "application/octet-stream" });
+    const binary = { format: "binary" };
+    for (const wrapped of [
       z.file().optional(),
-      new File(["x"], "a.bin", { type: "application/octet-stream" }),
+      z.file().nullable(),
+      z.file().nullable().optional(),
+    ]) {
+      const { served, responses } = await answersOf(
+        wrapped,
+        file(),
+        undefined,
+        null,
+      );
+      expect(served).toEqual(["application/octet-stream", "204", "204"]);
+      expect(Object.keys(responses)).toEqual(["200", "204"]);
+      expect(responses["200"].content).toEqual({
+        "application/octet-stream": { schema: binary },
+      });
+      expect(responses["204"]).toEqual({ description: "No Content" });
+    }
+
+    // What the wrapper says of itself is said of the file, still binary.
+    const described = await answersOf(
+      z.file().optional().meta({ description: "The export" }),
     );
-    expect(served).toEqual(["application/octet-stream"]);
-    expect(Object.keys(responses)).toEqual(["200"]);
-    expect(Object.keys(responses["200"].content!)).toEqual([
+    expect(described.responses["200"].content).toEqual({
+      "application/octet-stream": {
+        schema: { ...binary, description: "The export" },
+      },
+    });
+
+    const required = await answersOf(z.file(), file(), undefined);
+    // The missing file is the router's 500, an error like any other.
+    expect(required.served).toEqual([
       "application/octet-stream",
+      "application/json",
     ]);
+    expect(Object.keys(required.responses)).toEqual(["200"]);
+    expect(required.responses["200"].content).toEqual({
+      "application/octet-stream": { schema: binary },
+    });
   });
 
   it("documents a stream as a binary application/octet-stream", async () => {
