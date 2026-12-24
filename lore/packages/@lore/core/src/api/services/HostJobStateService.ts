@@ -315,10 +315,11 @@ export class HostJobStateService {
 
   /**
    * A machine's jobs, newest first, whatever their project (#Q4524): what
-   * its console lists.
+   * its console lists. Neither the prompt's text nor the reply is read from
+   * the database (#Q6320).
    */
   public async listOn(machineId: string, limit = 100): Promise<HostJob[]> {
-    return this.jobs.findMany({
+    return this.findBrief({
       where: { machineId: { eq: machineId } },
       orderBy: [{ column: "queuedAt", direction: "desc" }],
       limit,

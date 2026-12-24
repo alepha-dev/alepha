@@ -1,5 +1,6 @@
 import {
   HostJobController,
+  HostJobService,
   MachineCommandTransport,
   ProjectMachineController,
   ProjectSecurityService,
@@ -264,6 +265,73 @@ describe("A machine's jobs, read from its console (#Q4524)", () => {
       subjectType: "prompt",
     });
     expect(items.find((it) => it.id === w.theirs.id)?.readable).toBe(false);
+  });
+
+  it("shows what a job's input says without reading its prompt's text or its reply (#Q6320)", async ({
+    expect,
+  }) => {
+    const text = "p".repeat(100_000);
+    const reply = "r".repeat(30_000);
+    await w.repos.jobs.updateById(w.ours.id, {
+      input: {
+        prompt: text,
+        timeoutSeconds: 120,
+        lane: "write",
+        agent: "claude",
+        agentAccount: {
+          id: "0193e3a0-0000-7000-8000-000000000001",
+          name: "Work",
+        },
+      },
+      result: reply,
+    });
+
+    const columns: Array<string[] | undefined> = [];
+    w.alepha.events.on("repository:read:before", ({ tableName, query }) => {
+      if (tableName === "host_jobs") columns.push(query.columns);
+    });
+    const { items } = await w.controller.listHostJobs(
+      { params: { machineId: w.machineId }, query: {} },
+      { user: w.bob },
+    );
+    expect(columns.length).toBeGreaterThan(0);
+    for (const read of columns) {
+      expect(read).toBeDefined();
+      expect(read).not.toContain("input");
+      expect(read).not.toContain("result");
+    }
+    const home = await w.repos.projects.getById(w.homeId);
+    expect(items.map((it) => it.id)).toEqual([w.theirs.id, w.ours.id]);
+    expect(items[1]).toEqual({
+      id: w.ours.id,
+      kind: "agent",
+      status: "succeeded",
+      queuedAt: "2026-11-26T10:00:00.000Z",
+      startedAt: "2026-11-26T10:00:01.000Z",
+      endedAt: "2026-11-26T10:00:09.000Z",
+      lane: "write",
+      project: {
+        id: w.homeId,
+        title: home.title,
+        ...(home.slug ? { slug: home.slug } : {}),
+      },
+      readable: true,
+      subjectType: "prompt",
+      subjectId: "triage",
+      agent: "claude",
+      agentAccount: "Work",
+    });
+
+    // The database dropped the text from the input it did answer.
+    const rows = await w.alepha.inject(HostJobService).listOn(w.machineId);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.input).not.toHaveProperty("prompt");
+      expect(row).not.toHaveProperty("result");
+    }
+    const kept = await w.repos.jobs.getById(w.ours.id);
+    expect(kept.input.prompt).toBe(text);
+    expect(kept.result).toBe(reply);
   });
 
   it("is refused to a member of a borrowing project alone", async ({
