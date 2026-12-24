@@ -172,9 +172,9 @@ await this.db.transactional(async () => {
   without waiting for a sweep.
 - **A rollback cancels both.** No execution row is left and the handler never
   runs.
-- **D1 has no transaction**, nor does a driver started with
-  `DATABASE_TRANSACTIONS=false`: each write stands alone, and the job is
-  dispatched as soon as it is pushed.
+- **D1 has no transaction**, nor does a spec run with
+  `DATABASE_TRANSACTIONS=false` (read only when `NODE_ENV` is `test`): each
+  write stands alone, and the job is dispatched as soon as it is pushed.
 - **A dispatch that fails after the commit is not thrown at you**: your
   transaction has already committed. It is logged, the row stays `pending`,
   and the sweep dispatches it.
@@ -567,12 +567,12 @@ one fail is not re-run by Retry.
 
 ### What steps are not
 
-| you may expect                                      | what you get                                                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| exactly-once steps                                  | at-least-once: a crash between a step finishing and its result being stored runs it again. Make the step idempotent, or pass an idempotency key to the service it calls |
-| parallel steps, child workflows, waiting for events | not provided. Push another job, or use `cancelByKey` and a re-check                                                                                                     |
-| compensation on failure                             | not provided. Write the undo as a step in a `catch` of your own, around `step.run` calls only                                                                           |
-| a workflow server                                   | none: the state is one column on a row in your own database, on every runtime                                                                                           |
+| you may expect                                                 | what you get                                                                                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| exactly-once steps                                             | at-least-once: a crash between a step finishing and its result being stored runs it again. Make the step idempotent, or pass an idempotency key to the service it calls |
+| parallel steps, child workflows, waiting for a broadcast event | not provided. Push another job, or use `cancelByKey` and a re-check. An answer addressed to one run is [`step.input`](#waiting-for-an-answer-stepinput)                 |
+| compensation on failure                                        | not provided. Write the undo as a step in a `catch` of your own, around `step.run` calls only                                                                           |
+| a workflow server                                              | none: the state is one column on a row in your own database, on every runtime                                                                                           |
 
 ### Testing
 
@@ -648,7 +648,8 @@ await myJob.push(payload, { inline: true }); // this one waits, and does not ret
 On a job that declares `retry`, a per-push `inline` means _this execution does
 not retry_: one attempt, terminal on failure, thrown to you. Declaring `inline`
 and `retry` together **on the job** is rejected at registration, as is `inline`
-with `cron` (a tick has no caller to block) and `inline` on `pushMany`.
+with `cron` (a tick has no caller to block), and `pushMany()` throws on a job
+that declares `inline`.
 
 Read the contract precisely:
 
@@ -912,15 +913,16 @@ so the retry policy would never end it.
 
 ### Sweeps owned by other modules
 
-Modules that ship their own crons expose them the same way. All default to
-`*/15 * * * *` so they collapse onto the jobs sweep's trigger instead of adding
-their own - which matters on Cloudflare, where each distinct expression costs a
-Cron Trigger.
+Some modules that ship their own crons expose them the same way. The frequent
+ones default to `*/15 * * * *` so they collapse onto the jobs sweep's trigger
+instead of adding their own - which matters on Cloudflare, where each distinct
+expression costs a Cron Trigger. Other modules have a fixed cron and no key.
 
-| Atom                                           | Key                      | Default        | Bounded by                                           |
-| ---------------------------------------------- | ------------------------ | -------------- | ---------------------------------------------------- |
-| `paymentsConfig` (`alepha/api/payments`)       | `expireStaleIntentsCron` | `*/15 * * * *` | The 30-minute intent cutoff                          |
-| `checkoutConfig` (`@alepha/commerce/checkout`) | `stockSweepCron`         | `*/15 * * * *` | Nothing - `reserved()` excludes holds by `expiresAt` |
+| Atom                                           | Key                      | Default        | Bounded by                                                                                  |
+| ---------------------------------------------- | ------------------------ | -------------- | ------------------------------------------------------------------------------------------- |
+| `paymentsConfig` (`alepha/api/payments`)       | `expireStaleIntentsCron` | `*/15 * * * *` | The 30-minute intent cutoff                                                                 |
+| `checkoutConfig` (`@alepha/commerce/checkout`) | `stockSweepCron`         | `*/15 * * * *` | Nothing - `reserved()` excludes holds by `expiresAt`                                        |
+| `checkoutConfig` (`@alepha/commerce/checkout`) | `cartSweepCron`          | `0 3 * * *`    | Nothing for expired carts, which no read returns; a stale checkout stays open until it runs |
 
 ## Multi-replica deployments
 
