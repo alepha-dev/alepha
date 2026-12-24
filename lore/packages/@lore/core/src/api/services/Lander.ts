@@ -452,7 +452,8 @@ export class Lander {
 
   /**
    * Starts `land` when a branch waits and no landing job is queued or
-   * running. By hand, a refused start is thrown.
+   * running. By hand, a refused start is thrown, and frozen jobs do not
+   * hold it back.
    */
   async land(
     projectId: number,
@@ -461,7 +462,11 @@ export class Lander {
     if (!options.byHand && (await this.policyOf(projectId)) === "review") {
       return { outcome: "nothing" };
     }
-    if (!(await this.hasBranches(projectId))) return { outcome: "nothing" };
+    if (
+      !(await this.hasBranches(projectId, {}, { frozenToo: options.byHand }))
+    ) {
+      return { outcome: "nothing" };
+    }
     if (await this.activeLandingJob(projectId)) return { outcome: "nothing" };
     const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
     if (!startedBy) return { outcome: "nothing" };
@@ -520,15 +525,22 @@ export class Lander {
     return job.input.source?.branch === Lander.LANDING_BRANCH;
   }
 
+  /**
+   * Whether a branch waits to land. Never while the project's jobs are
+   * frozen, unless `frozenToo`: a freeze stops what starts on its own, not a
+   * member's Land now (#Q4917).
+   */
   protected async hasBranches(
     projectId: number,
     options: QuestFlowDiscoverOptions = {},
+    when: { frozenToo?: boolean } = {},
   ): Promise<boolean> {
     if (!this.questFlowBranchDiscoverer) return false;
     const project = await this.projects.findOne({
       where: { id: { eq: projectId } },
     });
-    if (!project || project.jobsFrozenAt) return false;
+    if (!project) return false;
+    if (project.jobsFrozenAt && !when.frozenToo) return false;
     return (
       (await this.questFlowBranchDiscoverer(projectId, options)).length > 0
     );

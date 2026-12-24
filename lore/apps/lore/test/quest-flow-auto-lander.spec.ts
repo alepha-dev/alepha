@@ -33,9 +33,11 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     while (cleanups.length > 0) await cleanups.pop()!();
   });
 
-  it("arms Lander on quest_complete and starts land without PR rows, deduping concurrent runs", async ({
-    expect,
-  }) => {
+  /**
+   * A project with a machine, and one completed quest whose branch waits to
+   * land.
+   */
+  const landingProject = async () => {
     const alepha = Alepha.create({
       env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
     });
@@ -90,6 +92,13 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       { params: { id: quest.id }, body: {} },
       { user: owner },
     );
+    return { probe, projectId, lander, completed, owner };
+  };
+
+  it("arms Lander on quest_complete and starts land without PR rows, deduping concurrent runs", async ({
+    expect,
+  }) => {
+    const { probe, projectId, lander, completed } = await landingProject();
     expect(completed.metadata.status).toBe("landing");
 
     // Lander wait should now be armed automatically with zero PR rows.
@@ -128,5 +137,26 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       landingDueAt: null as never,
     });
     expect(await lander.arm(projectId)).toBe(true);
+  });
+
+  it("lands by hand while the jobs are frozen, and never on its own (#Q6297)", async ({
+    expect,
+  }) => {
+    const { probe, projectId, lander, owner } = await landingProject();
+    await probe.projects.updateById(projectId, {
+      jobsFrozenAt: "2020-01-01T00:00:00.000Z",
+      landingDueAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    // The automatic landing: neither the wait that ran out, nor a new one.
+    expect(await lander.landDue(projectId)).toBe("nothing");
+    expect((await lander.land(projectId)).outcome).toBe("nothing");
+    expect(await lander.arm(projectId)).toBe(false);
+    expect(await probe.jobs.count({ projectId: { eq: projectId } })).toBe(0);
+
+    const landed = await lander.landNow({ projectId, startedBy: owner.id });
+    expect(landed.outcome).toBe("landing");
+    const job = await probe.jobs.getById(landed.jobId!);
+    expect(job.input.source).toMatchObject({ branch: Lander.LANDING_BRANCH });
   });
 });

@@ -539,7 +539,8 @@ before they can land:
   `billing`, `breaking`, `compliance` or `risk` wait in **Review**.
 
 **Land now** skips the wait and lands what is waiting: the button beside the
-policy in Settings, `lore job land-now`, or the `job_landing_now` MCP tool. It
+policy in Settings, the one beside the waiting branches in the **Jobs** popover
+(see [A job's session](#a-jobs-session)), `lore job land-now`, or the `job_landing_now` MCP tool. It
 is refused while a landing job runs, when nothing waits to land, when the
 project has no Agent host, or when Prompts is off.
 
@@ -549,11 +550,11 @@ not land them, and merging one is a person's call on GitHub.
 ## A job's session
 
 On desktop, **Jobs** (the terminal button in the project footer status bar)
-follows the jobs you are waiting for from any page of the project: the count of
+follows the agent jobs you are waiting for from any page of the project: the count of
 jobs in flight (`0 jobs` when idle), and in its upward popover the jobs queued,
 running or ended in the last 15 minutes, a running one with its time and the
-last line of its transcript. A row opens the job: its session in **Bots**
-mode, or its run for a CI job. A middle or Ctrl/Cmd click opens it
+last line of its transcript. A row opens the job's session in **Bots**
+mode. A middle or Ctrl/Cmd click opens it
 in a new tab. **Move to…** and **Cancel** are in the session's toolbar. A right click on a
 queued or running job, or the bell at the end of its row, offers
 **[Notify me when it's done](/lore/docs/project-notifications)**: once, whatever
@@ -644,7 +645,7 @@ came from marked.
 **Run again**, in the job session toolbar, runs the same prompt on the
 same items. The **⋮** menu beside it holds the rest: **Download log** saves the
 whole raw log, stderr included, **Prompt** opens the rendered prompt the agent
-received, **Copy prompt** copies it (until the prompt is cleared, 14 days after
+received, **Copy prompt** copies it (until the prompt is cleared, 90 days after
 the job ends), and **Cancel** stops a running job. Existing `/jobs/<jobId>`
 links redirect automatically to the job session in **Bots** mode (or to
 the CI run page for CI jobs).
@@ -687,6 +688,14 @@ job session thread on the same machine, workspace, and branch, minting a
 fresh job key bounded by the replying member's rank. If the previous run failed
 because it hit the model's context-window limit, the reply automatically starts
 a fresh model conversation in that same workspace instead of overflowing again.
+
+A job that changes code for a quest or an epic can also ask you something, with
+the `ask` tool: a decision it should not take alone. The question shows in its
+session, a quest it was started on shows under **Asks**, and its run ends while
+it waits.
+**Answer and resume** starts it again with your answer, in the same workspace
+and on the same branch, and **Skip** lets it decide alone. A triage, review or
+landing run cannot ask.
 
 You rarely need to nudge a quiet job by hand: the machine pokes a job on its
 own once its agent has written nothing for twenty minutes, and stops it,
@@ -823,7 +832,7 @@ branch, tag, commit or `pull/<n>/head` the agent reads, `--timeout` its time in
 seconds, and `--idle` how long the agent may stay silent before it is poked,
 then stopped. The agent reads the project's repository and never writes to it.
 **Prompt**, in the **⋮** menu of the job's session, shows the words it ran, for
-14 days after the job ends: the rendered prompt is then cleared, and the entry
+90 days after the job ends: the rendered prompt is then cleared, and the entry
 goes from the menu.
 
 Free text skips the review a saved prompt gets, so running it needs
@@ -837,7 +846,9 @@ waiting branches. To release, or to upgrade Bay on a machine, freeze them first:
 the snowflake **Freeze jobs** button in the toolbar of
 **Settings ▸ Prompts ▸ Jobs**.
 
-- Every job waiting in the queue is cancelled.
+- Every agent job waiting in the queue is cancelled. CI jobs are not: those
+  waiting still run and new ones still start, so before you upgrade Bay on a
+  machine that runs CI, wait for its CI jobs to end too.
 - A running job is left to finish.
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
   prompt, `lore prompt run`, `lore agent run`, a chat message and Land now. Triggers and the landing job start nothing.
