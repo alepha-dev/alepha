@@ -20,8 +20,8 @@ project. A group folds with a click on its title.
 The counters at the top filter the list by **Last result**: **Passed**,
 **Failed**, **In development**, **Never run** and **Stale**. Each row shows
 the use case's actors, its status, how many quests of its epics are done
-(**Development**) and its last result. The **Persona** and **Status** filters
-start empty and show everything. The prompts button offers **Test every stale
+(**Development**) and its last result. **Persona** and **Status**, in the
+**Filter** menu, narrow the list. The prompts button offers **Test every stale
 use case**, one agent job over all of them (see
 [Tests and runs](/lore/docs/plan-verify)).
 
