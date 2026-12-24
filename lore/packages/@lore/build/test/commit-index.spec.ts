@@ -9,6 +9,8 @@ import {
   codeCommitPaths,
   codeCommits,
   GitRepositoryService,
+  type GitTreeEntry,
+  LocalGitBackend,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
@@ -21,6 +23,31 @@ class Tables {
   commits = $repository(codeCommits);
   paths = $repository(codeCommitPaths);
   parents = $repository(codeCommitParents);
+}
+
+/**
+ * Each tree listed once, in one git process. A chunk compares its commits all
+ * at once, so a commit and its child both list the tree they share, in two
+ * processes each time. For the chunk below, with its files in a folder, that
+ * was about 360 processes and most of its time on a busy host; with the files
+ * at the root and this, it is about 80 (#Q6304).
+ */
+class TreesReadOnce extends LocalGitBackend {
+  protected readonly trees = new Map<
+    string,
+    Promise<GitTreeEntry[] | undefined>
+  >();
+
+  public override readTree(
+    ref: string,
+    treeSha: string,
+  ): Promise<GitTreeEntry[] | undefined> {
+    const known = this.trees.get(treeSha);
+    if (known) return known;
+    const read = this.lsTree(ref, treeSha);
+    this.trees.set(treeSha, read);
+    return read;
+  }
 }
 
 const history = (ctx: CodeRepoContext) => {
@@ -244,13 +271,16 @@ describe("commit index", () => {
   it("indexes a chunk of a linear history with thousands of paths, repeating no query past its limit (#Q5940)", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables, RuntimeViolationRecorder] });
+    ctx = await bootCodeRepo({
+      providers: [{ provide: LocalGitBackend, use: TreesReadOnce }],
+      probes: [Tables, RuntimeViolationRecorder],
+    });
     const shas = ctx.history.commits(
       Array.from({ length: CodeCommitIndex.CHUNK }, (_, i) => ({
         message: `commit ${i}`,
         files: Object.fromEntries(
           Array.from({ length: 60 }, (_, j) => [
-            `d/${i}-${j}.txt`,
+            `${i}-${j}.txt`,
             `${i} ${j}\n`,
           ]),
         ),
@@ -261,19 +291,22 @@ describe("commit index", () => {
     ctx.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
     violations.clear();
 
-    await ctx.alepha.inject(CodeIndexJobs).indexRepository.trigger({
-      payload: { repositoryId: ctx.repository.id },
-    });
+    // Inline: the push resolves once the run has ended, with no wait of its
+    // own to outgrow, and rejects if it failed.
+    await ctx.alepha
+      .inject(CodeIndexJobs)
+      .indexRepository.push(
+        { repositoryId: ctx.repository.id },
+        { inline: true },
+      );
+    // The run was judged as the job's own, with the job's limits.
+    expect(
+      ctx.alepha.inject(RuntimeRulesProvider).takeEndedRuns(),
+    ).toContainEqual(expect.objectContaining({ route: "code.index" }));
+
     const tables = ctx.alepha.inject(Tables);
     const where = { repositoryId: { eq: ctx.repository.id } };
-    await expect
-      .poll(() => tables.commits.count(where), { timeout: 8000 })
-      .toBe(shas.length);
-    // The run is judged once it has ended.
-    await expect
-      .poll(() => ctx.alepha.inject(RuntimeRulesProvider).takeEndedRuns())
-      .toContainEqual(expect.objectContaining({ route: "code.index" }));
-
+    expect(await tables.commits.count(where)).toBe(shas.length);
     violations.expectNone("db.repeated-query");
     expect(await tables.paths.count(where)).toBe(shas.length * 60);
     const edges = await tables.parents.findMany({ where });
