@@ -8,7 +8,6 @@ import {
   type Infer,
   type Middleware,
   type MiddlewareProvides,
-  PipelineHandler,
   PipelinePrimitive,
   type PipelinePrimitiveOptions,
   RuntimeRulesProvider,
@@ -317,16 +316,14 @@ export class SsePrimitive<
   public static readonly ENTERED = Symbol("sse.entered");
 
   /**
-   * The handler composed with its `use` middlewares. The innermost layer
-   * reports its entry (see {@link ENTERED}) before running the user handler.
+   * Reports its entry (see {@link ENTERED}) before running the user handler.
    */
-  public override readonly handler = new PipelineHandler(
-    (context: Record<PropertyKey, any>) => {
+  protected override innermost(): (...args: any[]) => any {
+    return (context: Record<PropertyKey, any>) => {
       context[SsePrimitive.ENTERED]?.();
       return this.options.handler(context as any);
-    },
-    this.options.use,
-  );
+    };
+  }
 
   protected readonly log = $logger();
   protected readonly settings = $store(serverApiOptions);

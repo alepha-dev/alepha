@@ -59,7 +59,7 @@ A module is a group of ordinary classes, so an app changes one from its own code
 forking the package:
 
 - `primitive.override({ ... })` replaces options of a primitive the module declared: a page's
-  component or, from a subclass, an action's path, a job's schedule.
+  component, an action's handler or, from a subclass, its path and a job's schedule.
 - `alepha.with({ provide, use })` replaces one of its services, as above.
 - `alepha.set(atom, value)` changes a setting it exposes.
 

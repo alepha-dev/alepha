@@ -142,10 +142,22 @@ const alepha = Alepha.create()
 The same class changes a hook's event or `handler`, and an action's `path`,
 `method` or `schema`.
 
-⚠️ The `handler` and the `use` of a `$job` or an `$action` are not replaced by
-`override()`, not even there: they are captured when the primitive is built,
-and the package's own keep running. Override the method the handler calls, or
-[swap the service](#swap-a-service) behind it.
+The `handler` and the `use` of a `$job` or an `$action` are replaced from
+either place, after `with(CrmModule)` too: the route and the schedule stay, and
+what they run changes. A middleware such as `$secure()` is created inside a
+class, so put it in the subclass:
+
+```typescript
+class AcmeCrmController extends CrmController {
+  constructor() {
+    super();
+    this.exportClients.override({ use: [$secure({ roles: ["manager"] })] });
+  }
+}
+```
+
+⚠️ `use` is replaced whole, like any option: the package's own middlewares
+stop running, its `$secure()` included. List again those you want to keep.
 
 ## Add a page under one of the package's
 
@@ -257,7 +269,7 @@ page with `override()`, or to ask the package for a slot.
   its options while the app starts, so call it right after registering the
   module, or in a subclass constructor. A `$job`, a `$hook` or an `$action`
   reads them as soon as its class is created, so only the subclass constructor
-  is early enough: see
+  is early enough, except for the `handler` and `use` of a job or an action: see
   [Change a job, a hook or an action](#change-a-job-a-hook-or-an-action).
 - **`override()` is a shallow merge.** A nested option, such as a `$page`'s
   `schema`, is replaced whole, not merged field by field.

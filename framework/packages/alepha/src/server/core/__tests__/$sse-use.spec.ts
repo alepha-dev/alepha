@@ -93,4 +93,40 @@ describe("$sse use", () => {
       })(),
     ).rejects.toThrow("Authentication required");
   });
+
+  it("override() replaces use and handler, over HTTP too", async ({
+    expect,
+  }) => {
+    class Feed {
+      secure = $secure();
+      open = $sse({
+        path: "/open",
+        schema: { data: z.object({ id: z.text() }) },
+        handler: async ({ emit }) => {
+          emit({ id: "original" });
+        },
+      });
+    }
+
+    const alepha = Alepha.create()
+      .with({ provide: SecurityProvider, use: HeaderSecurityProvider })
+      .with(AlephaSecurity);
+    const feed = alepha.inject(Feed);
+    feed.open.override({
+      use: [feed.secure],
+      handler: async ({ emit }) => {
+        emit({ id: "mine" });
+      },
+    });
+    await alepha.start();
+
+    expect((await feed.open.fetch()).status).toBe(401);
+    const events = [];
+    for await (const event of await feed.open.fetch({
+      headers: { "x-user": "u7" },
+    })) {
+      events.push(event);
+    }
+    expect(events).toEqual([{ id: "mine" }]);
+  });
 });

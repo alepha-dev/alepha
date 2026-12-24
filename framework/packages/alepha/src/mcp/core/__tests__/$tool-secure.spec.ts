@@ -1,5 +1,10 @@
 import { $pipeline, Alepha, z } from "alepha";
-import { $secure, AlephaSecurity, currentUserAtom } from "alepha/security";
+import {
+  $role,
+  $secure,
+  AlephaSecurity,
+  currentUserAtom,
+} from "alepha/security";
 import { $action, ForbiddenError, UnauthorizedError } from "alepha/server";
 import { describe, expect, it } from "vitest";
 
@@ -140,5 +145,37 @@ describe("$tool with use: [$secure()]", () => {
 
     expect(required("tool")).toEqual(["report:read", "audit:list"]);
     expect(required("action")).toEqual(["report:list"]);
+  });
+
+  it("override({ use, handler }) gates the call and runs the new handler", async () => {
+    class Open {
+      reporter = $role({
+        name: "reporter",
+        permissions: [{ name: "report:read" }],
+      });
+      secure = $secure({ permissions: ["report:read"] });
+
+      report = $tool({
+        description: "A report",
+        schema: { result: z.text() },
+        handler: async () => "original",
+      });
+    }
+
+    const alepha = Alepha.create().with(AlephaSecurity).with(AlephaMcp);
+    const { report, secure } = alepha.inject(Open);
+    report.override({ use: [secure], handler: async () => "mine" });
+    await alepha.start();
+
+    expect(report.requiredPermissions).toEqual(["report:read"]);
+    await expect(alepha.context.run(() => report.execute({}))).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(
+      await alepha.context.run(() => {
+        alepha.store.set(currentUserAtom, { id: "u-1", roles: ["reporter"] });
+        return report.execute({});
+      }),
+    ).toBe("mine");
   });
 });

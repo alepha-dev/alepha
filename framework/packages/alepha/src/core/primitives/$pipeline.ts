@@ -53,9 +53,30 @@ export class PipelinePrimitive<
   public static override readonly side: PrimitiveSide = "inert";
 
   public readonly handler = new PipelineHandler(
-    this.options.handler,
+    this.innermost(),
     this.options.use,
   );
+
+  /**
+   * The function every middleware wraps, built from the options. Read when
+   * the primitive is built, and again by {@link override}. A host that wraps
+   * `options.handler` in something of its own overrides this, never the
+   * `handler` field alone.
+   */
+  protected innermost(): (...args: any[]) => any {
+    return this.options.handler;
+  }
+
+  /**
+   * Overrides the options, and what runs with them: a new `handler` or `use`
+   * goes into the {@link PipelineHandler} a route or a job registration
+   * already holds, so {@link middlewares} never lists one that does not run.
+   */
+  public override override(partial: Partial<TOptions>): this {
+    super.override(partial);
+    this.handler.replace(this.innermost(), this.options.use);
+    return this;
+  }
 
   public get middlewares(): MiddlewareMetadata[] {
     return (this.options.use ?? []).map(
@@ -180,7 +201,13 @@ export interface CreateMiddlewareOptions {
  */
 export class PipelineHandler {
   protected fn: (...args: any[]) => any;
-  protected middlewares: Middleware[];
+  protected middlewares: readonly Middleware[];
+
+  /**
+   * What `use()` added from outside (a router's global middleware), around
+   * the primitive's own. Apart, so {@link replace} keeps it.
+   */
+  protected readonly outer: Middleware[] = [];
 
   /**
    * Wraps the whole composed pipeline on every run, outside every
@@ -197,7 +224,6 @@ export class PipelineHandler {
     around?: (run: (...args: any[]) => any, args: any[]) => any,
   ) {
     this.fn = fn;
-    // A copy: `use()` prepends, and must not reach into the caller's array.
     this.middlewares = [...(middlewares ?? [])];
     this.around = around;
   }
@@ -205,8 +231,21 @@ export class PipelineHandler {
   protected wrapped?: (...args: any[]) => any;
 
   public use(...middleware: Middleware[]): void {
-    this.middlewares.unshift(...middleware);
+    this.outer.unshift(...middleware);
     this.wrapped = undefined; // reset wrapped function to apply new middleware
+  }
+
+  /**
+   * Replace the function and the middlewares of its own, keeping what
+   * {@link use} added around them.
+   */
+  public replace(
+    fn: (...args: any[]) => any,
+    middlewares?: readonly Middleware[],
+  ): void {
+    this.fn = fn;
+    this.middlewares = [...(middlewares ?? [])];
+    this.wrapped = undefined;
   }
 
   /**
@@ -219,7 +258,7 @@ export class PipelineHandler {
    * way to see what the route's own middleware was configured with.
    */
   public get metadata(): MiddlewareMetadata[] {
-    return this.middlewares
+    return [...this.outer, ...this.middlewares]
       .map((it) => it[OPTIONS])
       .filter((it): it is MiddlewareMetadata => it != null);
   }
@@ -227,8 +266,9 @@ export class PipelineHandler {
   public run(...args: any[]): any {
     if (!this.wrapped) {
       this.wrapped = this.fn;
-      for (let i = this.middlewares.length - 1; i >= 0; i--) {
-        this.wrapped = this.middlewares[i](this.wrapped);
+      const middlewares = [...this.outer, ...this.middlewares];
+      for (let i = middlewares.length - 1; i >= 0; i--) {
+        this.wrapped = middlewares[i](this.wrapped);
       }
     }
 

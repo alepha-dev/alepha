@@ -65,8 +65,10 @@ export abstract class Primitive<T extends object = {}> {
    *   the class holding it is created. Only the subclass form is early
    *   enough: on an instance, the schedule, the event and the route stay as
    *   declared, and nothing reports it.
-   * - The `handler` and `use` of a `$job` or an `$action` are captured when
-   *   the primitive is built, and are not replaced by either form.
+   * - The `handler` and `use` of a `$job`, an `$action` or any other
+   *   pipeline (`PipelinePrimitive`) are replaced by both forms, in the
+   *   route or the registration that already exists. `use` is replaced whole:
+   *   the middlewares it listed, a `$secure()` included, no longer run.
    *
    * Typical use case: customize a built-in primitive from a module without
    * forking the whole module.

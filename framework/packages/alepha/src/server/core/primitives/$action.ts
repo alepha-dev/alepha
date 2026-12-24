@@ -368,7 +368,7 @@ export class ActionPrimitive<
    * wrapper serves the HTTP call and the local `run()` call alike.
    */
   public readonly handler = new PipelineHandler(
-    this.filterDeclaredErrors(this.options.handler),
+    this.innermost(),
     this.options.use,
     (run, args) =>
       // One span per action call, HTTP or local `run()` alike, so a
@@ -488,6 +488,10 @@ export class ActionPrimitive<
       (args[0] as ServerRequest).signal = signal;
       return run(...args);
     }, timeout);
+  }
+
+  protected override innermost(): (...args: any[]) => any {
+    return this.filterDeclaredErrors(this.options.handler);
   }
 
   /**

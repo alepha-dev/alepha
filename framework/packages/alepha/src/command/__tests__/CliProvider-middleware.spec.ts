@@ -253,4 +253,32 @@ describe("$command middleware and flag-providing use:", () => {
       .map((l) => l.message);
     expect(errors).toContain("Translated refusal");
   });
+
+  it("override({ use }) runs the middleware and accepts its flags", async ({
+    expect,
+  }) => {
+    const seen: unknown[] = [];
+
+    class Commands {
+      project = $projectFlag();
+
+      list = $command({
+        name: "list",
+        description: "List items",
+        flags: z.object({ status: z.text().optional() }),
+        handler: async ({ flags }) => {
+          seen.push(flags);
+        },
+      });
+    }
+
+    const alepha = Alepha.create();
+    const commands = alepha.inject(Commands);
+    commands.list.override({ use: [commands.project] });
+
+    await alepha
+      .inject(CliProvider)
+      .run(commands.list, "--project acme --status open");
+    expect(seen).toEqual([{ project: "acme", status: "open" }]);
+  });
 });

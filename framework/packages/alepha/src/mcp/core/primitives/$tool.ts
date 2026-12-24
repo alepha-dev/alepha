@@ -441,15 +441,19 @@ export class ToolPrimitive<
    * The handler behind the tool's `use` middlewares.
    */
   public override readonly handler = new PipelineHandler(
-    (params: unknown, context?: McpContext) =>
+    this.innermost(),
+    this.options.use,
+    (run, args) => this.withDeadline(run, args),
+  );
+
+  protected override innermost(): (...args: any[]) => any {
+    return (params: unknown, context?: McpContext) =>
       this.options.handler({
         params,
         context,
         user: this.currentUser(),
-      } as never),
-    this.options.use,
-    (run, args) => this.withDeadline(run, args),
-  );
+      } as never);
+  }
 
   /**
    * The permissions this tool's `$secure` middlewares require, by name (`group:name` for an object permission).

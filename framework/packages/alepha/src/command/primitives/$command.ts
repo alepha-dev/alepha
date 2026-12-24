@@ -388,9 +388,28 @@ export class CommandPrimitive<
    */
   public static override readonly side: PrimitiveSide = "boot";
 
-  public readonly flags: ZObject = this.resolveFlags();
+  /**
+   * The command's own flags and those its middlewares declare.
+   */
+  public get flags(): ZObject {
+    return this.resolvedFlags;
+  }
+
+  protected resolvedFlags: ZObject = this.resolveFlags();
   public readonly env = this.options.env ?? z.object({});
   public readonly aliases = this.options.aliases ?? [];
+
+  /**
+   * A middleware may declare flags, so a new `use` (or `flags`) resolves them
+   * again.
+   */
+  public override override(
+    partial: Partial<CommandPrimitiveOptions<T, A, E, readonly Middleware[]>>,
+  ): this {
+    super.override(partial);
+    this.resolvedFlags = this.resolveFlags();
+    return this;
+  }
 
   protected resolveFlags(): ZObject {
     const middlewareFlags: ZObject[] = [];
