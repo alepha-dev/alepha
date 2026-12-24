@@ -309,6 +309,7 @@ jobs:
       # the two in step.
       - name: Start Mosquitto
         run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" eclipse-mosquitto:2.0.22
           docker run -d --name mosquitto -p 11883:1883 \
             -v "$PWD/scripts/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
             --health-cmd "mosquitto_pub -h 127.0.0.1 -t health -m ok" \
@@ -584,6 +585,7 @@ jobs:
       # by default; without `--shm-size` the server crashes mid-run.
       - name: Start Postgres
         run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" postgres
           docker run -d --name postgres -p 15432:5432 --shm-size=1g \
             -e POSTGRES_DB=postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
             postgres -c max_locks_per_transaction=1024 \
@@ -730,7 +732,9 @@ jobs:
         uses: ./.github/actions/setup
 
       - name: Start a registry on the runner
-        run: docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" registry:2
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
 
       # The image is amd64 and arm64 (`image.platforms`, #Q3858): the
       # Dockerfile's `RUN` line runs under emulation for arm64. Runner setup,
@@ -752,8 +756,12 @@ jobs:
       - name: Pull the image back
         run: docker pull 127.0.0.1:5000/alepha-dev/lore:ci
 
+      # The script's Postgres run needs its image from Docker Hub. The arm64
+      # smoke below skips that run.
       - name: Smoke test the image
-        run: bash scripts/docker-smoke.sh 127.0.0.1:5000/alepha-dev/lore:ci
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" postgres:17-alpine
+          bash scripts/docker-smoke.sh 127.0.0.1:5000/alepha-dev/lore:ci
 
       - name: Check the image size budget
         run: node scripts/docker-size.ts --image 127.0.0.1:5000/alepha-dev/lore:ci

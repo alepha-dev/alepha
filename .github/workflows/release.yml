@@ -462,7 +462,15 @@ jobs:
       # resume when `ghcr.io/alepha-dev/lore:<version>` already exists.
       - name: Start a registry on the runner
         if: inputs.resume_tag == '' || steps.resume_state.outputs.ghcr_image_exists != 'true'
-        run: docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
+        run: |
+          # `.github/scripts/docker-pull.sh`, inline: a resume checks out the
+          # release's tag, and an older one does not have the script (#Q6316).
+          for attempt in 1 2 3; do
+            if docker pull registry:2; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
 
       # amd64 and arm64 (`image.platforms`, #Q3858): the arm64 `RUN` line
       # needs the binfmt handlers. Runner setup, not a second build (#F1338).

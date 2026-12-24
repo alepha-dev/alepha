@@ -219,6 +219,7 @@ jobs:
 
       - name: Start Postgres
         run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/docker-pull.sh" postgres
           docker run -d --name postgres -p 15432:5432 --shm-size=1g \
             -e POSTGRES_DB=postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
             postgres -c max_locks_per_transaction=1024 \
