@@ -38,7 +38,7 @@ This is the one axis worth branching on because it is the one you cannot easily 
 3. **Configures your package manager**: Works with Yarn, pnpm, npm, or Bun
 4. **Installs dependencies**: Gets everything ready to run
 5. **Scaffolds the project**: `src/api/`, `src/web/`, both entry points, and a starter test
-6. **Initializes git**: Runs `git init` and writes a `.gitignore` if you're not already in a repo
+6. **Initializes git**: Writes a `.gitignore` when there is none, then runs `git init` if you're not already in a repo
 7. **Writes agent docs**: `AGENTS.md`, which coding agents read on their own, so they understand the project. It carries the conventions `alepha check` enforces, generated from the installed version's rule list. It also registers `alepha mcp` in `.mcp.json`, merged into an existing file rather than replacing it
 
 ## Options
@@ -117,7 +117,7 @@ Everything above, plus a working identity surface on first run:
 | the account dialog | Profile, security, sessions, API keys, connected apps, over the page                 |
 | `/admin/*`         | Users, sessions, keys, audit log - and any other console page whose module you mount |
 
-It adds one dependency, `@alepha/ui`, and four files' worth of difference:
+It adds one dependency, `@alepha/ui`, and changes these source files:
 
 ```txt
 src/
@@ -125,6 +125,7 @@ src/
 │   ├── Realm.ts                     # ← new: $realm + the admin:ui permission
 │   └── index.ts                     # + AlephaOrm, AlephaApiUsers
 ├── web/index.ts                     # + AuthRouter, AccountDialog, AdminRouter
+├── web/AppRouter.ts                 # + the layout page wrapping home
 ├── web/components/Layout.tsx        # ← new: DialogProvider, Toaster, ButtonUser
 └── main.css                         # @import "@alepha/ui/styles.css"
 ```
@@ -147,7 +148,9 @@ Admin and account pages follow the same rule automatically. Each one resolves it
 
 ### Database
 
-The preset mounts `AlephaOrm`, so `.env.example` carries a `DATABASE_URL` defaulting to a local sqlite file. In development `DATABASE_SYNC` defaults to `true`: your entities are pushed to the database on boot, and there is nothing to generate before the first `alepha dev`.
+The preset mounts `AlephaOrm`, so the app needs a database. In development, an unset `DATABASE_URL` means a local sqlite file under `node_modules/.alepha/`. Production refuses to start without the variable: `.env.example` documents it, commented out, with a Postgres URL as the example.
+
+In development `DATABASE_SYNC` defaults to `true`: your entities are pushed to the database on boot, and there is nothing to generate before the first `alepha dev`.
 
 `init` also freezes the schema it just mounted: it runs `alepha db migrations create --name=initial_schema`, so the project passes `alepha verify` (which always runs `db migrations check`) on commit zero, and a production boot finds migrations to apply. If that step fails, `init` warns and continues; run it yourself before your first `verify` or deploy. After changing an entity, generate the next one:
 

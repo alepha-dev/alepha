@@ -401,8 +401,9 @@ over the page, and an admin console at `/admin/*`, plus the `$realm` in
 `src/api/Realm.ts` that configures them and the `src/web/components/Layout.tsx` that
 frames the pages. Nothing moves; you get those two extra source files,
 longer `src/api/index.ts` and `src/web/index.ts` modules (the API one adds the ORM and
-the user API), an initial database migration under `migrations/`, and a gitignored
-`.env` carrying `ADMIN_EMAIL` (your `git config user.email`).
+the user API), a layout page around `home` in `src/web/AppRouter.ts`, a `src/main.css`
+that imports `@alepha/ui/styles.css` in place of Tailwind, an initial database migration
+under `migrations/`, and a gitignored `.env` carrying `ADMIN_EMAIL` (your `git config user.email`).
 
 Full details in the [init command reference](/docs/cli-commands-init).
 
