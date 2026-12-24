@@ -31,10 +31,10 @@ In the inbox:
   unread one has a dot and a heavier title.
 - Clicking a message marks it read and opens what it is about.
 - **Mark all read** marks every message the list shows.
-- The **Project** filter narrows the list to one project; cleared, it reads
-  **All projects**, the default.
-- The search box filters what is loaded on the page, by title and preview, and
-  **Load more** brings the next 25.
+- **Project**, in the **Filter** menu, narrows the list to one project; without
+  it, the list shows every project.
+- The search box filters what is loaded on the page, by title and preview.
+  Reaching the pager's last page loads the next 25.
 
 The count also shows on the browser tab, on every page of Lore: the tab's
 title starts with it, `(3) Acme`, and its icon carries a red dot. Both follow
