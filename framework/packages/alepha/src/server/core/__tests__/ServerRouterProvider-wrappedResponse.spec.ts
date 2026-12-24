@@ -1,5 +1,5 @@
 import { Alepha, type ZType, z } from "alepha";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, it, vi } from "vitest";
 
 import { $action, ServerProvider } from "../index.ts";
 
@@ -35,6 +35,8 @@ describe("Wrapped JSON responses", () => {
       env: { SERVER_PORT: 0, LOG_LEVEL: "silent", ...env },
     }).with(App);
     await alepha.start();
+    const app = alepha.inject(App);
+    local = async () => app.get.run({});
     const res = await fetch(
       `${alepha.inject(ServerProvider).hostname}/api/get`,
     );
@@ -44,6 +46,11 @@ describe("Wrapped JSON responses", () => {
       text: await res.text(),
     };
   };
+
+  /**
+   * What the last {@link answer}'s action returns to a call in its process.
+   */
+  let local: () => Promise<unknown>;
 
   const a = () => z.object({ a: z.text() });
   const b = () => z.object({ b: z.text() });
@@ -151,5 +158,99 @@ describe("Wrapped JSON responses", () => {
       new File(["bytes"], "a.csv", { type: "text/csv" }),
     );
     expect(file).toEqual({ status: 200, type: "text/csv", text: "bytes" });
+  });
+
+  /**
+   * `z.file()` and `z.stream()` accept any value, so a union would match one
+   * first (#Q6308).
+   */
+  describe("a union with a file", () => {
+    const file = () => new File(["bytes"], "a.csv", { type: "text/csv" });
+
+    const unions: Array<[string, () => ZType]> = [
+      ["a file first", () => z.union([z.file(), a()])],
+      ["a file last", () => z.union([a(), z.file()])],
+      ["a stream", () => z.union([z.stream(), a()])],
+      ["an optional union", () => z.union([z.file(), a()]).optional()],
+      ["a nested union", () => z.union([z.union([z.file(), a()]), b()])],
+      ["an optional file", () => z.union([z.file().optional(), a()])],
+    ];
+
+    for (const [name, schema] of unions) {
+      it(`drops an undeclared field of its object, over HTTP and in a local call (${name})`, async ({
+        expect,
+      }) => {
+        const value = { a: "x", zz: 1 };
+        for (const mode of ["test", "production"]) {
+          expect(await answer(schema(), value, { NODE_ENV: mode })).toEqual({
+            status: 200,
+            type: "application/json",
+            text: '{"a":"x"}',
+          });
+          expect(await local()).toEqual({ a: "x" });
+          await alepha?.stop();
+        }
+      });
+
+      it(`answers a returned file with its bytes, type and name (${name})`, async ({
+        expect,
+      }) => {
+        const sent = file();
+        expect(await answer(schema(), sent)).toEqual({
+          status: 200,
+          type: "text/csv",
+          text: "bytes",
+        });
+        const ended: boolean[] = [];
+        alepha!.events.on("server:response:end", (it) => {
+          ended.push(it.file);
+        });
+        const res = await fetch(
+          `${alepha!.inject(ServerProvider).hostname}/api/get`,
+        );
+        await res.arrayBuffer();
+        await vi.waitFor(() => expect(ended).toEqual([true]));
+        expect(res.headers.get("content-disposition")).toBe(
+          'attachment; filename="a.csv"',
+        );
+        expect(res.headers.get("content-length")).toBe("5");
+        expect(await local()).toBe(sent);
+      });
+    }
+
+    it("refuses an object none of its other members matches", async ({
+      expect,
+    }) => {
+      for (const schema of [
+        z.union([z.file(), a()]),
+        z.union([z.file(), z.stream()]),
+      ]) {
+        const res = await answer(schema, { b: "x", secret: "hash" });
+        expect(res.status).toBe(500);
+        expect(res.text).not.toContain("hash");
+        await expect(local()).rejects.toThrow();
+        await alepha?.stop();
+      }
+    });
+
+    it("still answers bytes, a stream, and nothing where it may", async ({
+      expect,
+    }) => {
+      const bytes = new TextEncoder().encode("bytes");
+      const sent = await answer(z.union([z.file(), a()]), bytes);
+      expect(sent.text).toBe("bytes");
+      expect(await local()).toBe(bytes);
+      await alepha?.stop();
+
+      const stream = await answer(
+        z.union([z.stream(), a()]),
+        new Blob(["bytes"]).stream(),
+      );
+      expect(stream.text).toBe("bytes");
+      await alepha?.stop();
+
+      const nothing = await answer(z.union([z.file(), a()]).optional(), null);
+      expect(nothing.status).toBe(204);
+    });
   });
 });

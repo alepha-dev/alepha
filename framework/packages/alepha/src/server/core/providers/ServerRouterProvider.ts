@@ -11,6 +11,7 @@ import {
   type FileLike,
   isFileLike,
   isTypeFile,
+  isTypeStream,
   type Middleware,
   PipelineHandler,
   type RequestMetrics,
@@ -705,7 +706,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
 
     payload.response = response;
     end.status = status;
-    end.file = responseKind === "file";
+    end.file = responseKind === "file" || this.fileReplies.has(reply);
     // Watched before the `server:response:after` hooks: the size is the
     // body's before compression, and a stream is wrapped once, under the
     // compressor, which reads it to its end.
@@ -954,11 +955,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
           { message: "Invalid response body - not a file" },
         );
       }
-      headers["content-type"] = reply.body.type;
-      headers["content-disposition"] = this.formatContentDisposition(
-        reply.body.name,
-      );
-      this.serializeFile(route, reply, reply.body, request);
+      this.replyWithFile(route, reply, reply.body, request);
       return;
     }
 
@@ -976,6 +973,16 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
     if (reply.body == null || responseKind === "void") {
       delete (headers as Record<string, unknown>)["content-type"];
       reply.body = undefined;
+      return;
+    }
+
+    // A file returned for a union that allows one (#Q6308).
+    if (
+      isFileLike(reply.body) &&
+      route.schema?.response &&
+      this.withoutBinary(route.schema.response) !== route.schema.response
+    ) {
+      this.replyWithFile(route, reply, reply.body, request);
       return;
     }
 
@@ -1021,6 +1028,110 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
   }
 
   /**
+   * The replies that answered a file, for `server:response:end`: a union
+   * tells it from an object only once the handler returned.
+   */
+  protected readonly fileReplies = new WeakSet<ServerReply>();
+
+  /**
+   * Answer a file: its type, its name, then its bytes.
+   */
+  protected replyWithFile(
+    route: ServerRoute,
+    reply: ServerReply,
+    file: FileLike,
+    request?: ServerRequest,
+  ): void {
+    this.fileReplies.add(reply);
+    reply.headers["content-type"] = file.type;
+    reply.headers["content-disposition"] = this.formatContentDisposition(
+      file.name,
+    );
+    this.serializeFile(route, reply, file, request);
+  }
+
+  /**
+   * What a handler returned, shaped by the action's response schema, for a
+   * caller in the same process: undeclared fields are dropped. A file, a
+   * stream or bytes pass as they are where the schema allows a file or a
+   * stream, since neither can be checked by a schema.
+   */
+  public validateResponse(schema: ZType, body: unknown): unknown {
+    if (isTypeFile(schema)) {
+      return body;
+    }
+    if (body == null || this.withoutBinary(schema) === schema) {
+      return this.alepha.codec.validate(schema, body);
+    }
+    return this.isBinary(body)
+      ? body
+      : this.alepha.codec.validate(this.objectShape(schema), body);
+  }
+
+  /**
+   * Whether a body is a file, a stream or bytes, which no JSON schema shapes.
+   */
+  protected isBinary(body: unknown): boolean {
+    return (
+      isFileLike(body) ||
+      body instanceof ArrayBuffer ||
+      ArrayBuffer.isView(body) ||
+      body instanceof NodeWebStream ||
+      body instanceof NodeStream
+    );
+  }
+
+  /**
+   * {@link withoutBinary}'s answers, by schema: a codec compiles a schema
+   * once, so the same one must come back for every request.
+   */
+  protected readonly shapes = new WeakMap<ZType, ZType | undefined>();
+
+  /**
+   * A union's schema without its file and stream members, at any depth: those
+   * accept any value, so the union would match one first and drop nothing from
+   * an object (#Q6308). The very same schema when it holds none, `undefined`
+   * when it holds nothing else.
+   */
+  protected withoutBinary(schema: ZType): ZType | undefined {
+    if (this.shapes.has(schema)) {
+      return this.shapes.get(schema);
+    }
+    let shape: ZType | undefined = schema;
+    const union = z.schema.unwrap(schema);
+    if (z.schema.isUnion(union)) {
+      const options = z.schema.options(union) as ZType[];
+      const kept = options
+        .filter((it) => !isTypeFile(it) && !isTypeStream(it))
+        .map((it) => this.withoutBinary(it))
+        .filter((it) => it !== undefined);
+      if (
+        kept.length !== options.length ||
+        kept.some((it, i) => it !== options[i])
+      ) {
+        shape = kept.length > 1 ? z.union(kept as [ZType, ZType]) : kept.at(0);
+      }
+    }
+    this.shapes.set(schema, shape);
+    return shape;
+  }
+
+  /**
+   * The schema that shapes an object answered under `schema`. An object where
+   * only a file or a stream may be is refused, as it is for `z.file()` alone.
+   */
+  protected objectShape(schema: ZType): ZType {
+    const shape = this.withoutBinary(schema);
+    if (!shape) {
+      throw new HttpError(
+        { status: 500 },
+        { message: "Invalid response body - not a file" },
+      );
+    }
+    return shape;
+  }
+
+  /**
    * The JSON text of a response body, shaped by its schema.
    *
    * In production the schema shapes and type-checks the response but skips
@@ -1031,7 +1142,7 @@ export class ServerRouterProvider extends RouterProvider<ServerRouteMatcher> {
   protected encodeResponse(schema: ZType, body: unknown): string {
     const checks =
       this.responseOptions.checks === "always" || !this.alepha.isProduction();
-    return this.alepha.codec.encode(schema, body, {
+    return this.alepha.codec.encode(this.objectShape(schema), body, {
       as: "string" as const,
       ...(checks ? {} : { checks: false as const }),
     });

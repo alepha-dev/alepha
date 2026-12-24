@@ -5,7 +5,6 @@ import {
   AlephaError,
   type Async,
   createPrimitive,
-  isTypeFile,
   type Middleware,
   type MiddlewareProvides,
   PipelineHandler,
@@ -730,12 +729,8 @@ export class ActionPrimitive<
       );
 
       // we validate response just to remove undeclared properties from response
-      if (
-        this.options.schema?.response &&
-        // skip validation if response is expected as file
-        !isTypeFile(this.options.schema.response)
-      ) {
-        response = this.alepha.codec.validate(
+      if (this.options.schema?.response) {
+        response = this.serverRouterProvider.validateResponse(
           this.options.schema.response,
           response,
         );
