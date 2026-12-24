@@ -1,5 +1,6 @@
 import { z } from "alepha";
 import { apiKeyEntity } from "alepha/api/keys";
+import { notificationDeviceEntity } from "alepha/api/notifications";
 import { oauthClientEntity } from "alepha/api/oauth";
 import { identities, sessions } from "alepha/api/users";
 import { verifications } from "alepha/api/verifications";
@@ -36,7 +37,8 @@ describe("EntityPrimitive.secretColumns", () => {
   });
 
   it("marks the framework's credential columns", ({ expect }) => {
-    expect(identities.secretColumns).toEqual(["password"]);
+    expect(identities.secretColumns).toEqual(["password", "providerData"]);
+    expect(notificationDeviceEntity.secretColumns).toEqual(["token"]);
     expect(sessions.secretColumns).toEqual(["refreshToken"]);
     expect(apiKeyEntity.secretColumns).toEqual(["tokenHash"]);
     expect(oauthClientEntity.secretColumns).toEqual(["clientSecretHash"]);

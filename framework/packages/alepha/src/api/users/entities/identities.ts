@@ -14,7 +14,8 @@ export const identities = $entity({
     password: z.text().meta({ secret: true }).optional(),
     provider: z.text(),
     providerUserId: z.text().optional(),
-    providerData: z.json().optional(),
+    // The encrypted TOTP secret and the recovery codes' hashes, for one.
+    providerData: z.json().meta({ secret: true }).optional(),
   }),
   indexes: [
     "userId",

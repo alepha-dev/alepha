@@ -30,7 +30,8 @@ export const notificationDeviceEntity = $entity({
     createdAt: db.createdAt(),
     updatedAt: db.updatedAt(),
     userId: z.uuid(),
-    token: z.text({ maxLength: 512 }),
+    // The address a push is sent to.
+    token: z.text({ maxLength: 512, secret: true }),
     platform: notificationDevicePlatformSchema,
     deviceId: z.text({ maxLength: 128 }).nullable().optional(),
     appVersion: z.text({ maxLength: 64 }).nullable().optional(),
