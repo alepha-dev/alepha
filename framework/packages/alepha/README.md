@@ -140,4 +140,4 @@ database, run it with `npx alepha dev`, and tell me how to deploy it.
 The framework writes the app. Two optional companions live in the same repository, and an Alepha app needs neither:
 
 - [Lore](https://alepha.dev/lore) manages the project: issues, specs, releases, errors and AI agents in one app.
-- [Bay](https://alepha.dev/bay) hosts it: one binary that turns a Linux server into a deploy target.
+- [Bay](https://alepha.dev/bay) hosts it: one npm package that turns a Linux server into a deploy target.
