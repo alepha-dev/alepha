@@ -1,0 +1,63 @@
+import { Alepha } from "alepha";
+import { CronProvider } from "alepha/scheduler";
+import { describe, it } from "vitest";
+
+import { $job } from "../index.ts";
+
+/**
+ * A job registers its schedule as soon as its class is created, so
+ * `override()` changes it from a subclass constructor alone, and never its
+ * `handler` (#Q6268).
+ */
+describe("$job override", () => {
+  class Jobs {
+    ran: string[] = [];
+
+    clean = $job({
+      name: "override.clean",
+      description: "Cleans.",
+      cron: "0 * * * *",
+      handler: () => {
+        this.ran.push("original");
+      },
+    });
+  }
+
+  class MyJobs extends Jobs {
+    constructor() {
+      super();
+      this.clean.override({
+        cron: "30 2 * * *",
+        handler: () => {
+          this.ran.push("mine");
+        },
+      });
+    }
+  }
+
+  const expression = (alepha: Alepha) =>
+    alepha
+      .inject(CronProvider)
+      .getCronJobs()
+      .find((it) => it.name === "override.clean")?.expression;
+
+  it("does not change the schedule after registration", ({ expect }) => {
+    const alepha = Alepha.create().with(Jobs);
+    alepha.inject(Jobs).clean.override({ cron: "30 2 * * *" });
+
+    expect(expression(alepha)).toBe("0 * * * *");
+  });
+
+  it("changes the schedule from a subclass constructor, and keeps the handler", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with({ provide: Jobs, use: MyJobs });
+    alepha.with(Jobs);
+    expect(expression(alepha)).toBe("30 2 * * *");
+
+    await alepha.start();
+    await alepha.inject(Jobs).clean.trigger();
+    expect(alepha.inject(Jobs).ran).toEqual(["original"]);
+    await alepha.stop();
+  });
+});

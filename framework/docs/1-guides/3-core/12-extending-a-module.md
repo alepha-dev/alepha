@@ -8,14 +8,15 @@ each carry their own differences.
 
 Three mechanisms do it, plus the module's own options:
 
-| You want to                                         | Use                                     | Where             |
-| --------------------------------------------------- | --------------------------------------- | ----------------- |
-| Replace a page's component, or any primitive option | `primitive.override({ ... })`           | before `start()`  |
-| Add a page of yours under a page of the package     | `parent: this.router.page` on your page | your router       |
-| Put the package's pages under a layout of yours     | `children: () => [...]` on your layout  | your router       |
-| Replace a service's behaviour                       | `alepha.with({ provide, use })`         | before the module |
-| Change a setting the package exposes                | `alepha.set(atom, value)` on its atom   | before `start()`  |
-| Replace one component inside a page                 | a slots service, swapped like a service | before the module |
+| You want to                                       | Use                                     | Where             |
+| ------------------------------------------------- | --------------------------------------- | ----------------- |
+| Replace a page's component, or any of its options | `page.override({ ... })`                | before `start()`  |
+| Change a job's schedule, a hook, an action's path | `override({ ... })`, in a subclass      | before the module |
+| Add a page of yours under a page of the package   | `parent: this.router.page` on your page | your router       |
+| Put the package's pages under a layout of yours   | `children: () => [...]` on your layout  | your router       |
+| Replace a service's behaviour                     | `alepha.with({ provide, use })`         | before the module |
+| Change a setting the package exposes              | `alepha.set(atom, value)` on its atom   | before `start()`  |
+| Replace one component inside a page               | a slots service, swapped like a service | before the module |
 
 The rest of this page is one example: a package, then an app that changes it
 in each of those ways.
@@ -115,8 +116,36 @@ const alepha = Alepha.create()
   .with(CrmModule);
 ```
 
-`override()` works on any primitive, not only pages: an `$action`'s options, a
-`$job`'s schedule, a `$hook`'s event.
+## Change a job, a hook or an action
+
+`override()` exists on every primitive, but a `$job`, a `$hook` and an
+`$action` read their options as soon as their class is created: the schedule,
+the subscription and the route are registered there. Overriding one after
+`with(CrmModule)` comes too late: the job keeps its schedule, the hook its
+event and the action its route, and nothing reports it.
+Override it in a subclass constructor, and substitute the class before the
+module. For a package class `CrmJobs` that declares a `cleanup` job:
+
+```typescript
+class AcmeCrmJobs extends CrmJobs {
+  constructor() {
+    super();
+    this.cleanup.override({ cron: "30 2 * * *" });
+  }
+}
+
+const alepha = Alepha.create()
+  .with({ provide: CrmJobs, use: AcmeCrmJobs })
+  .with(CrmModule);
+```
+
+The same class changes a hook's event or `handler`, and an action's `path`,
+`method` or `schema`.
+
+⚠️ The `handler` and the `use` of a `$job` or an `$action` are not replaced by
+`override()`, not even there: they are captured when the primitive is built,
+and the package's own keep running. Override the method the handler calls, or
+[swap the service](#swap-a-service) behind it.
 
 ## Add a page under one of the package's
 
@@ -223,10 +252,13 @@ page with `override()`, or to ask the package for a slot.
 
 ## Limits
 
-- **`override()` is for before `start()`.** Options are consumed while the app
-  starts (routes are registered, jobs scheduled), so after that it throws
-  `Cannot override primitive '...' after Alepha has started`. Call it right
-  after registering the module, or in a subclass constructor.
+- **`override()` is for before `start()`.** After that it throws
+  `Cannot override primitive '...' after Alepha has started`. A `$page` reads
+  its options while the app starts, so call it right after registering the
+  module, or in a subclass constructor. A `$job`, a `$hook` or an `$action`
+  reads them as soon as its class is created, so only the subclass constructor
+  is early enough: see
+  [Change a job, a hook or an action](#change-a-job-a-hook-or-an-action).
 - **`override()` is a shallow merge.** A nested option, such as a `$page`'s
   `schema`, is replaced whole, not merged field by field.
 - **A substitution comes before the module.** `alepha.with({ provide, use })`

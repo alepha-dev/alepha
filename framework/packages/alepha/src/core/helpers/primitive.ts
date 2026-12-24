@@ -55,9 +55,18 @@ export abstract class Primitive<T extends object = {}> {
    * Override (partially) the options of this primitive.
    *
    * Options are shallow-merged into the existing options: fields not present
-   * in `partial` are preserved. Must be called BEFORE `alepha.start()`;
-   * throws once the container has started because options are consumed during
-   * start-up (route registration, etc.) and later mutations would have no effect.
+   * in `partial` are preserved. Must be called BEFORE `alepha.start()`, and
+   * throws once the container has started.
+   *
+   * What matters is when the primitive reads its options:
+   *
+   * - A `$page` reads them during start-up, so both forms below work.
+   * - A `$job`, a `$hook` or an `$action` reads them in `onInit`, as soon as
+   *   the class holding it is created. Only the subclass form is early
+   *   enough: on an instance, the schedule, the event and the route stay as
+   *   declared, and nothing reports it.
+   * - The `handler` and `use` of a `$job` or an `$action` are captured when
+   *   the primitive is built, and are not replaced by either form.
    *
    * Typical use case: customize a built-in primitive from a module without
    * forking the whole module.

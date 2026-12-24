@@ -58,8 +58,8 @@ original. See [Swapping Implementations](/docs/guides-core-alepha-instance#swapp
 A module is a group of ordinary classes, so an app changes one from its own code, without
 forking the package:
 
-- `primitive.override({ ... })` replaces any option of a primitive the module declared: a
-  page's component, an action's handler, a job's schedule.
+- `primitive.override({ ... })` replaces options of a primitive the module declared: a page's
+  component or, from a subclass, an action's path, a job's schedule.
 - `alepha.with({ provide, use })` replaces one of its services, as above.
 - `alepha.set(atom, value)` changes a setting it exposes.
 

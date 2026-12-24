@@ -77,6 +77,45 @@ describe("Primitive.override", () => {
 
     expect(app.hook.options.on).toBe("configure");
   });
+
+  // A hook subscribes as soon as its class is created (#Q6268).
+  it("moves a hook to another event from a subclass constructor, not after registration", async ({
+    expect,
+  }) => {
+    class App {
+      ran: string[] = [];
+      hook = $hook({
+        on: "test:echoed" as HookEvent,
+        handler: () => {
+          this.ran.push("original");
+        },
+      });
+    }
+    class MyApp extends App {
+      constructor() {
+        super();
+        this.hook.override({
+          on: "ready",
+          handler: () => {
+            this.ran.push("mine");
+          },
+        });
+      }
+    }
+
+    const late = Alepha.create().with(App);
+    late.inject(App).hook.override({ on: "ready" });
+    await late.start();
+    expect(late.inject(App).ran).toEqual([]);
+    await late.events.emit("test:echoed", undefined);
+    expect(late.inject(App).ran).toEqual(["original"]);
+    await late.stop();
+
+    const early = Alepha.create().with({ provide: App, use: MyApp }).with(App);
+    await early.start();
+    expect(early.inject(App).ran).toEqual(["mine"]);
+    await early.stop();
+  });
 });
 
 declare module "alepha" {
