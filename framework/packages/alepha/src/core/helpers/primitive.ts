@@ -1,5 +1,4 @@
-import { KIND } from "alepha/internal";
-import { MODULE } from "alepha/internal";
+import { __alephaRef, KIND, MODULE } from "alepha/internal";
 
 import { Alepha } from "../Alepha.ts";
 import { AlephaError } from "../errors/AlephaError.ts";
@@ -56,7 +55,9 @@ export abstract class Primitive<T extends object = {}> {
    *
    * Options are shallow-merged into the existing options: fields not present
    * in `partial` are preserved. Must be called BEFORE `alepha.start()`, and
-   * throws once the container has started.
+   * throws once the container has started, except in the constructor of the
+   * class holding the primitive: a built app creates some classes on their
+   * first request.
    *
    * What matters is when the primitive reads its options:
    *
@@ -90,13 +91,29 @@ export abstract class Primitive<T extends object = {}> {
    * ```
    */
   public override(partial: Partial<T>): this {
-    if (this.alepha.isStarted()) {
+    if (this.alepha.isStarted() && !this.isOwnerUnderConstruction()) {
       throw new AlephaError(
         `Cannot override primitive '${this.config.propertyKey}' after Alepha has started. Call override() before alepha.start() / run().`,
       );
     }
     Object.assign(this.options, partial);
     return this;
+  }
+
+  /**
+   * Whether the class declaring this primitive is still in its constructor,
+   * so nothing has read the options yet. A pure controller of a built app
+   * gets there after start, on its first request (#Q6311).
+   *
+   * The container names the property, then calls `onInit`, once the
+   * constructor has returned: a name means the options may be in use.
+   */
+  protected isOwnerUnderConstruction(): boolean {
+    return (
+      this.config.propertyKey === "" &&
+      __alephaRef.alepha === this.alepha &&
+      __alephaRef.service === this.config.service
+    );
   }
 }
 

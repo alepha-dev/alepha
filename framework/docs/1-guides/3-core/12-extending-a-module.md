@@ -265,9 +265,11 @@ page with `override()`, or to ask the package for a slot.
 ## Limits
 
 - **`override()` is for before `start()`.** After that it throws
-  `Cannot override primitive '...' after Alepha has started`. A `$page` reads
-  its options while the app starts, so call it right after registering the
-  module, or in a subclass constructor. A `$job`, a `$hook` or an `$action`
+  `Cannot override primitive '...' after Alepha has started`, except in the
+  constructor of the class holding the primitive: a built app creates some
+  classes on their first request, and `override()` works there too. A `$page`
+  reads its options while the app starts, so call it right after registering
+  the module, or in a subclass constructor. A `$job`, a `$hook` or an `$action`
   reads them as soon as its class is created, so only the subclass constructor
   is early enough, except for the `handler` and `use` of a job or an action: see
   [Change a job, a hook or an action](#change-a-job-a-hook-or-an-action).

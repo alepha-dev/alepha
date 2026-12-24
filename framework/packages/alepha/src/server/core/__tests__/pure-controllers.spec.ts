@@ -166,4 +166,58 @@ describe("pure controllers created on first use", () => {
     expect(created).toBe(1);
     await eager.alepha.stop();
   });
+
+  // Created after start, so its constructor runs after start too (#Q6311).
+  it("answers a controller overriding its own action in its constructor", async ({
+    expect,
+  }) => {
+    class ExportApi {
+      clients = $action({
+        method: "GET",
+        path: "/clients",
+        schema: { response: z.text() },
+        handler: () => "clients",
+      });
+    }
+    class AcmeExportApi extends ExportApi {
+      constructor() {
+        super();
+        this.clients.override({ path: "/acme-clients" });
+      }
+    }
+
+    const key = "acme.export:AcmeExportApi";
+    const alepha = Alepha.create()
+      .useSurface({
+        ...surface,
+        classes: [{ key, pure: true }],
+        actions: [
+          {
+            name: "clients",
+            group: "AcmeExportApi",
+            method: "GET",
+            path: "/acme-clients",
+            class: key,
+          },
+        ],
+      })
+      .with(AlephaServerLinks)
+      .with($module({ name: "acme.export", services: [AcmeExportApi] }));
+    await alepha.start();
+    expect(alepha.isDeclared(AcmeExportApi)).toBe(true);
+
+    const { hostname } = alepha.inject(ServerProvider);
+    for (let i = 0; i < 2; i++) {
+      const res = await fetch(`${hostname}/api/acme-clients`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("clients");
+    }
+
+    const api = alepha.inject(AcmeExportApi);
+    expect(() => api.clients.override({ path: "/late" })).toThrow(
+      /Cannot override primitive 'clients' after Alepha has started/,
+    );
+    expect(api.clients.options.path).toBe("/acme-clients");
+    await alepha.stop();
+  });
 });
