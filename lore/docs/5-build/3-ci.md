@@ -58,9 +58,10 @@ optional and wins over the detection:
 ```
 
 - **`setup`** installs what the code needs. Every agent job with a checkout
-  runs it before the agent starts: a job that changes code, in its worktree
-  every time; a job that reads, once per commit, before the checkout is made
-  read-only. A failing setup fails the job, with its output in the job's log.
+  runs it before the agent starts, a chat session aside, which installs
+  nothing: a job that changes code, in its worktree every time; a job that
+  reads, once per commit, before the checkout is made read-only. A failing
+  setup fails the job, with its output in the job's log.
 - **`verify`** is the project's check. With one, Lore runs **Verify**, a
   built-in check with no pipeline to define: `setup`, then `verify`, with a
   30-minute limit, its status named `verify` on the commit.
@@ -126,9 +127,10 @@ verification steps or exfiltrate secrets by editing a workflow file.
 Pipelines are for custom steps; the project's check is Verify, above. The list
 shows each pipeline's triggers, its last run with its status and duration, and
 whether it is enabled; the run's number opens it. It searches by name, slug or
-job, filters by trigger and by state, and sorts. Each
-row's menu runs, edits, enables, disables or deletes the pipeline; select several
-to enable, disable or delete them together.
+job, filters by trigger and by state, and sorts. **Run** is a button on the row
+of a pipeline you can run by hand: an enabled one with a **Manual** trigger. The
+row's menu edits, enables, disables or deletes the pipeline; select several to
+enable, disable or delete them together.
 
 **+** (**New pipeline**) opens a page to create one from scratch or from a built-in
 preset (`/<project>/settings/pipelines/new`), and a pipeline's name opens the same
@@ -184,14 +186,18 @@ Every job in a branch's CI run writes its own commit status row onto the head
 commit (`<Pipeline> / <Job>`), linking directly to the in-app run and job log
 page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
 
-- While any job is queued or running, the branch's checks are pending.
+- For **Verify**, child runs (`ci_run`) and reruns, a job's check is pending
+  from the moment the run is created until the job ends. Any other run writes
+  each check as its job ends.
 - Once every job succeeds, the checks turn green: on `lore/land`, the landing
   job then fast-forwards the default branch (see
   [How work lands](/lore/docs/agents-jobs#how-work-lands)).
 - When all pipelines are skipped by `paths` filters, no status rows are
   written, so checks remain `none` and nothing is blocked.
-- Failed or timed-out runs on the default branch emit the project's
-  `workflow_run.failed` event so notifications and incident automations fire.
+- A run started by a push to the default branch that fails or times out emits
+  the project's `workflow_run.failed` event, so notifications and incident
+  automations fire. So does a rerun of such a run. A run started with **Run** or
+  `lore ci dispatch` emits nothing.
 
 ## Live step logs, cancel, and rerun
 
@@ -205,7 +211,7 @@ default branch and those started by hand. A filter can be set from the address
 Open any run (`/<project>/settings/pipelines/runs/<runId>`) to inspect its DAG jobs,
 the runner machine each job ran on, and its live step logs:
 
-- Each step is framed as a collapsible section showing its exit code and
+- Each step is framed as a collapsible section showing its status and
   duration; failing and running steps expand automatically.
 - While a run is queued or running, logs and job statuses refresh automatically
   while the tab is visible.
