@@ -50,7 +50,7 @@ Unknown means personal. A mistake costs a cache miss, never a leak.
 Outside production every page answers an `x-alepha-cache` header: `hit`, `miss`, `bypass`, `off` or `refused`. A page rendered with `stream: false` knows its verdict before its headers leave and says it there too: `miss; verdict=personal; read=atom:alepha.security.user`. A streamed page logs it when the stream ends, with the first personal read and the code that made it:
 
 ```text
-INFO Page verdict { name: "home", verdict: "personal", read: "atom:alepha.react.ui", source: "at useTheme (...)" }
+INFO Page verdict { name: "home", verdict: "personal", read: "atom:alepha.security.user", source: "at useAuth (...)" }
 ```
 
 ### Examples
@@ -67,7 +67,7 @@ INFO Page verdict { name: "home", verdict: "personal", read: "atom:alepha.react.
 A page needs no option to be cached. Its entries live:
 
 - **until the next deploy** when no layer of the page has a `loader`: its markup can only change with the code, and the build is part of every key, so a deploy misses every old entry with no purge;
-- **60 seconds** when the page or a parent layer has a `loader`.
+- **60 seconds** when the page or a parent layer has a `loader`. A `static` page is the exception: it lives until the next deploy even with a loader, unless its `cache.ttl` says otherwise.
 
 `$page({ cache })` changes that for one page:
 
@@ -107,6 +107,11 @@ Only the query parameters the page declares in `schema.query` count. A request c
 ### Never written
 
 Only a clean render is stored: status 200, no error page, no meta-refresh redirect, no layer error, no `Set-Cookie`. A 404 is never written, so random URLs cannot fill the cache.
+
+Two more renders are answered but not stored:
+
+- **One whose markup carries the request's CSP nonce.** The nonce is new for each request, so a stored copy would be blocked by the next visitor's policy. An app that writes its nonce into every page therefore caches nothing. A debug log names the page: `was not cached: its markup carries the request's CSP nonce`. See [Middlewares](/docs/guides-server-middlewares) for what carries one.
+- **One with a deferred loader value**, a promise the loader returned without awaiting it.
 
 ## `<Personal>`: the personal part of a shared page
 
@@ -166,7 +171,7 @@ alepha.store.mut(reactPageCacheOptions, (it) => ({
 
 ## Per runtime
 
-- **Node and Bun**: entries go to the app's `CacheProvider`. With the default in-memory provider the page cache keeps a bounded LRU (1000 entries, `reactPageCacheOptions.max`); with Redis, entries and invalidations span instances, and Redis's own eviction bounds them.
+- **Node and Bun**: entries go to the app's `CacheProvider`. With the default in-memory provider the page cache keeps a bounded LRU (1000 entries, `reactPageCacheOptions.max`); with Redis, entries and invalidations span instances, and each entry expires on its own, after 7 days for one that lives until the next deploy.
 - **Cloudflare Workers**: a bounded LRU per isolate, `caches.default` per data centre, and anonymous pages answered before the app boots. Entries live 60 seconds at most there, because `caches.default` and its deletes belong to one data centre. See [Cloudflare](/docs/guides-deployment-cloudflare#page-cache-at-the-edge).
 
 The browser's `Cache-Control` is unchanged: pages still leave with `no-store`. The cache is on the server, never in a shared proxy that cannot tell visitors apart.
