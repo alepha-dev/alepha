@@ -26,7 +26,7 @@ alepha gen env                  # print to stdout
 alepha gen env --output .env.example
 ```
 
-Each variable comes with its description, its default value, whether it's required, its allowed values, the other names it is also read from, and a `(public)` mark when it opted out of being a secret:
+Each variable comes with its description, its default value, whether it's required, its allowed values, the other names it is also read from, a `(public)` mark when it opted out of being a secret, and a `(browser: sent to every visitor)` mark when the browser receives it:
 
 ```bash
 # Port the HTTP server listens on
