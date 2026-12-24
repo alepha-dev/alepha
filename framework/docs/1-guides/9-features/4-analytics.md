@@ -457,12 +457,16 @@ value whatever its length, so D1's limit of 100 bound parameters never applies.
 On an app bound to Workers Analytics Engine, datasets go to Analytics Engine and event logs stay
 on the relational database: Analytics Engine samples, and an event log promises every row.
 
-### In the admin explorer
+### In the admin API and page
 
-`AlephaApiAnalyticsAdmin` lists every event log beside the datasets. Its columns are offered both
-as dimensions and as measures: `count(events)` counts rows, `distinct(<column>)` counts distinct
-values, and a numeric column also takes `sum`, `min` and `max`. It groups by `week` and `month` as
-well as `hour` and `day`.
+`AlephaApiAnalyticsAdmin` lists every event log beside the datasets.
+`POST /api/admin/analytics/datasets/:name/query` takes its columns both as dimensions and as
+measures: `count(events)` counts rows, `distinct(<column>)` counts distinct values, and a numeric
+column also takes `sum`, `min` and `max`. It groups by `week` and `month` as well as `hour` and
+`day`.
+
+The admin page has no picker for these: like a dataset, it shows an event log through its
+[`view`](#describing-a-dataset-view), declared or derived.
 
 ## Describing a dataset: `view`
 
@@ -870,27 +874,26 @@ backlog.
 
 ## Registering the module
 
-A real example, from [Lore](https://alepha.dev/lore):
+An example modelled on [Lore](https://alepha.dev/lore):
 
 ```typescript
 import { $module } from "alepha";
 import { AlephaApiAnalyticsRollup } from "alepha/api/analytics";
 
-import { LoreAnalytics } from "./entities/loreAnalytics.ts";
+import { DeployAnalytics } from "./entities/deployAnalytics.ts";
 
-export const LoreApi = $module({
-  name: "lore.api",
-  // `$analytics()` (used by `LoreAnalytics`) auto-wires `AlephaApiAnalytics` itself
+export const DeployApi = $module({
+  name: "deploy.api",
+  // `$analytics()` (used by `DeployAnalytics`) auto-wires `AlephaApiAnalytics` itself
   // the moment a dataset is injected - the same module-tagging mechanism
   // `$repository` uses for `AlephaOrm`. The retention sweep does not auto-wire:
   // it needs its own explicit import, or retention silently does nothing.
   imports: [AlephaApiAnalyticsRollup],
-  services: [LoreAnalytics /* ...the rest of the app's services */],
+  services: [DeployAnalytics /* ...the rest of the app's services */],
 });
 ```
 
-`LoreAnalytics` itself just declares two datasets - this is close to the real
-`entities/loreAnalytics.ts` in the Lore repository:
+`DeployAnalytics` itself only declares the datasets, one of them here:
 
 ```typescript
 import { z } from "alepha";
@@ -899,7 +902,7 @@ import { db } from "alepha/orm";
 
 import { sigils } from "./sigils.ts";
 
-export class LoreAnalytics {
+export class DeployAnalytics {
   public readonly views = $analytics({
     name: "sigil_views",
     index: "sigilId",
