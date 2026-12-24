@@ -342,17 +342,46 @@ test.describe("table folios", () => {
     await expect(cell(page, 2, "Name")).toHaveText("Mine");
 
     // The edited row itself deleted: the typed text is named, not written.
-    // Read afresh first: both pages are one member's, and a change that comes
-    // within 2 s of a page's own write is taken for the echo of it.
+    // Read afresh first, to drop the conflict. Both pages are one member's, and
+    // the second hears of the deletion right after a write of its own (#Q6282).
     await second.reload();
     await expect(cell(second, 2, "Name")).toHaveText("Mine");
+    await cell(second, 2, "Name").dblclick();
+    await second.keyboard.press("ControlOrMeta+A");
+    await second.keyboard.type("Again");
+    await second.keyboard.press("Enter");
+    await expect(cell(second, 2, "Name")).toHaveText("Again");
     await cell(second, 3, "Name").dblclick();
     await second.keyboard.type("Orphan");
     await remove(3);
     await expect(second.getByText(/was not saved: Orphan/)).toBeVisible();
     await second.reload();
-    await expect(cell(second, 2, "Name")).toHaveText("Mine");
+    await expect(cell(second, 2, "Name")).toHaveText("Again");
     await expect(grid(second).getByRole("row")).toHaveCount(2);
+
+    // Reverted by the other page: read again (#Q6282). Its first version is
+    // kept, so that the next write opens a second one.
+    const inspector = page.locator('[data-slot="folio-inspector"]');
+    const revision = async (action: string) => {
+      await inspector
+        .getByRole("button", { name: "Revision actions", exact: true })
+        .last()
+        .click();
+      await page.getByRole("menuitem", { name: action }).click();
+    };
+    await inspector.getByRole("radio", { name: "History" }).click();
+    await revision("Keep");
+    await expect(inspector.locator("svg.lucide-pin")).toBeVisible();
+    await cell(page, 2, "Name").dblclick();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Later");
+    await page.keyboard.press("Enter");
+    await expect(cell(second, 2, "Name")).toHaveText("Later");
+    await page.reload();
+    await inspector.getByRole("radio", { name: "History" }).click();
+    await revision("Revert to this");
+    await modal(page).getByRole("button", { name: "Confirm" }).click();
+    await expect(cell(second, 2, "Name")).toHaveText("Again");
     await other.close();
   });
 });

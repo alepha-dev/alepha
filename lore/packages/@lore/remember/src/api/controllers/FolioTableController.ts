@@ -11,6 +11,7 @@ import { folioColumnOperationSchema } from "../schemas/folioColumnOperationSchem
 import { folioColumnResourceSchema } from "../schemas/folioColumnResourceSchema.ts";
 import { folioColumnTypeSchema } from "../schemas/folioColumnTypeSchema.ts";
 import { folioIdParamsSchema } from "../schemas/folioIdParamsSchema.ts";
+import { folioPageMarkSchema } from "../schemas/folioPageMarkSchema.ts";
 import { folioRowFilterSchema } from "../schemas/folioRowFilterSchema.ts";
 import {
   type FolioRowResource,
@@ -186,12 +187,18 @@ export class FolioTableController {
           )
           .min(1)
           .max(100),
+        page: folioPageMarkSchema,
       }),
       response: this.rowsAnswerSchema,
     },
     handler: async ({ body, user }) => {
       const folio = this.owned.get<Folio>();
-      const rows = await this.tables.addRows(folio, body.rows, user.id);
+      const rows = await this.tables.addRows(
+        folio,
+        body.rows,
+        user.id,
+        body.page,
+      );
       await this.touch(folio);
       return { rows: await this.answered(folio, user, rows) };
     },
@@ -208,6 +215,7 @@ export class FolioTableController {
       body: z.object({
         cells: z.record(z.text(), z.any()),
         version: z.integer().min(0).optional(),
+        page: folioPageMarkSchema,
       }),
       response: z.object({
         row: folioRowResourceSchema,
@@ -223,6 +231,7 @@ export class FolioTableController {
         {
           version: body.version,
           userId: user.id,
+          page: body.page,
         },
       );
       await this.touch(folio);
@@ -241,6 +250,7 @@ export class FolioTableController {
       body: z.object({
         before: z.integer().min(1).optional(),
         after: z.integer().min(1).optional(),
+        page: folioPageMarkSchema,
       }),
       response: z.object({ row: folioRowResourceSchema }),
     },
@@ -249,8 +259,9 @@ export class FolioTableController {
       const row = await this.tables.moveRow(
         folio,
         params.number,
-        body,
+        { before: body.before, after: body.after },
         user.id,
+        body.page,
       );
       await this.touch(folio);
       const [answer] = await this.answered(folio, user, [row]);
@@ -268,6 +279,7 @@ export class FolioTableController {
       params: folioIdParamsSchema,
       body: z.object({
         numbers: z.array(z.integer().min(1)).min(1).max(100),
+        page: folioPageMarkSchema,
       }),
       response: z.object({ deleted: z.array(z.integer()) }),
     },
@@ -277,6 +289,7 @@ export class FolioTableController {
         folio,
         body.numbers,
         user.id,
+        body.page,
       );
       if (deleted.length) await this.touch(folio);
       return { deleted };
@@ -293,6 +306,7 @@ export class FolioTableController {
       params: folioIdParamsSchema,
       body: z.object({
         operations: z.array(folioColumnOperationSchema).min(1).max(50),
+        page: folioPageMarkSchema,
       }),
       response: z.object({ columns: z.array(folioColumnResourceSchema) }),
     },
@@ -302,6 +316,7 @@ export class FolioTableController {
         folio,
         body.operations,
         user.id,
+        body.page,
       );
       await this.touch(folio);
       return { columns };

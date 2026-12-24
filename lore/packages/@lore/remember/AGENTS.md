@@ -97,6 +97,7 @@ Every write of a folio, a row, a directory or a file calls `FolioLive.changed`, 
 
 - **A new writer has to call `FolioLive`.** Nothing derives it from the entity; a service that skips it leaves the open pages stale.
 - Pages listen with `useFolioChanged`. `useFolioLiveRefresh` reads a text again once nothing is left to save: a member mid-sentence keeps their text, their save is the last one, and **the last save wins**. There is no co-editing and no conflict dialog, on purpose.
+- An open table (`useFolioTable`) signs its writes with a random `page` mark, which the frame carries back: only that page drops the frame as its own echo. A write to a table that is unsigned (the CSV import, the CLI, MCP) is read again by every page. A frame with `updatedAt` is the folio's own row (a title) and leaves the rows alone, unless it says `rows: true`, as a table's revert does.
 - `FolioWriteSource` tells a tool call or the CLI from a person typing. It is the revision's `source` in History, and it keeps an agent's edits from folding into its owner's revision.
 
 ### File folios (#Q5961)

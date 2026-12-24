@@ -323,6 +323,7 @@ export class FolioRevisionService {
       projectId: updated.projectId,
       folioId: updated.id,
       updatedAt: updated.updatedAt,
+      rows: true,
       tree: title !== folio.title,
     });
     return stamped;

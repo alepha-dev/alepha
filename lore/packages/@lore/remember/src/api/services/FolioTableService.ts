@@ -161,12 +161,13 @@ export class FolioTableService {
     folio: FolioTableTarget,
     operations: FolioColumnOperation[],
     userId?: string,
+    page?: string,
   ): Promise<FolioColumnResource[]> {
     return this.recorded(
       folio,
       userId,
       () => this.columnService.writeApplyColumnOperations(folio, operations),
-      "always",
+      { links: "always", page },
     );
   }
 
@@ -174,9 +175,13 @@ export class FolioTableService {
     folio: FolioTableTarget,
     inputs: FolioRowInput[],
     userId?: string,
+    page?: string,
   ): Promise<FolioTableRow[]> {
-    return this.recorded(folio, userId, () =>
-      this.rowService.writeAddRows(folio, inputs, userId),
+    return this.recorded(
+      folio,
+      userId,
+      () => this.rowService.writeAddRows(folio, inputs, userId),
+      { page },
     );
   }
 
@@ -184,10 +189,13 @@ export class FolioTableService {
     folio: FolioTableTarget,
     number: number,
     cells: Record<string, unknown>,
-    opts: { version?: number; userId?: string } = {},
+    opts: { version?: number; userId?: string; page?: string } = {},
   ): Promise<{ row: FolioTableRow; replaced: string[] }> {
-    return this.recorded(folio, opts.userId, () =>
-      this.rowService.writeUpdateRow(folio, number, cells, opts),
+    return this.recorded(
+      folio,
+      opts.userId,
+      () => this.rowService.writeUpdateRow(folio, number, cells, opts),
+      { page: opts.page },
     );
   }
 
@@ -196,9 +204,13 @@ export class FolioTableService {
     number: number,
     to: { before?: number; after?: number },
     userId?: string,
+    page?: string,
   ): Promise<FolioTableRow> {
-    return this.recorded(folio, userId, () =>
-      this.rowService.writeMoveRow(folio, number, to, userId),
+    return this.recorded(
+      folio,
+      userId,
+      () => this.rowService.writeMoveRow(folio, number, to, userId),
+      { page },
     );
   }
 
@@ -206,9 +218,13 @@ export class FolioTableService {
     folio: FolioTableTarget,
     numbers: number[],
     userId?: string,
+    page?: string,
   ): Promise<number[]> {
-    return this.recorded(folio, userId, () =>
-      this.rowService.writeDeleteRows(folio, numbers),
+    return this.recorded(
+      folio,
+      userId,
+      () => this.rowService.writeDeleteRows(folio, numbers),
+      { page },
     );
   }
 
@@ -216,13 +232,14 @@ export class FolioTableService {
     folio: FolioTableTarget,
     userId: string | undefined,
     write: () => Promise<T>,
-    links: "always" | "ifReference" = "ifReference",
+    options: { links?: "always" | "ifReference"; page?: string } = {},
   ): Promise<T> {
+    const { links = "ifReference", page } = options;
     this.assertTable(folio);
     if (!userId || folio.title === undefined) {
       const result = await write();
       await this.syncReferenceLinks(folio, links);
-      if (userId) await this.announce(folio);
+      if (userId) await this.announce(folio, undefined, page);
       return result;
     }
     const plan = await this.history.prepareRevisionLazy(
@@ -241,20 +258,25 @@ export class FolioTableService {
       ),
       this.syncReferenceLinks(folio, links),
     ]);
-    await this.announce(folio, readers);
+    await this.announce(folio, readers, page);
     return result;
   }
 
   /**
    * Rows and columns are not the folio's own row, so the frame carries no
-   * `updatedAt`: the page tells its own writes by the member.
+   * `updatedAt`: the page tells its own writes by the mark it sent.
    */
   protected async announce(
     folio: FolioTableTarget,
     readers?: string[],
+    page?: string,
   ): Promise<void> {
     await this.live.changed(
-      { projectId: folio.projectId, folioId: folio.id },
+      {
+        projectId: folio.projectId,
+        folioId: folio.id,
+        ...(page ? { page } : {}),
+      },
       readers,
     );
   }

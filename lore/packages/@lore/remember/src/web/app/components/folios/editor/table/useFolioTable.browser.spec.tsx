@@ -4,10 +4,12 @@ import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
+import { currentUserAtom } from "alepha/security";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import type { FolioChangedFrame } from "../../../../../../api/schemas/folioChangedFrame.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
 import { useFolioTable, type UseFolioTableResult } from "./useFolioTable.ts";
 
@@ -24,6 +26,8 @@ class TableServer {
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "",
   };
+  reads = 0;
+  page?: string;
 
   write(cells: Record<string, unknown>): FolioRowResource {
     this.row = {
@@ -40,15 +44,23 @@ const server = { current: new TableServer() };
 class TableLinkProvider extends LinkProvider {
   override client(): any {
     return {
-      getFolioTable: async () => ({
-        columns: [],
-        rows: [server.current.row],
-        view: { kind: "grid" },
-      }),
+      getFolioTable: async () => {
+        server.current.reads += 1;
+        return {
+          columns: [],
+          rows: [server.current.row],
+          view: { kind: "grid" },
+        };
+      },
       moveFolioRow: async () => ({ row: server.current.write({}) }),
       updateFolioRow: async (config: {
-        body: { cells: Record<string, unknown>; version: number };
+        body: {
+          cells: Record<string, unknown>;
+          version: number;
+          page?: string;
+        };
       }) => {
+        server.current.page = config.body.page;
         if (config.body.version !== server.current.row.version) {
           throw Object.assign(new AlephaError("changed"), { status: 409 });
         }
@@ -58,7 +70,7 @@ class TableLinkProvider extends LinkProvider {
   }
 }
 
-describe("useFolioTable versions (#Q6263)", () => {
+describe("useFolioTable (#Q6263)", () => {
   beforeAll(() => {
     setupJsdomMocks();
   });
@@ -80,9 +92,10 @@ describe("useFolioTable versions (#Q6263)", () => {
       .with(AlephaReact);
     alepha.inject(MemberFeedHub);
     await alepha.start();
+    alepha.store.set(currentUserAtom, { id: "me" });
     const table: { current?: UseFolioTableResult } = {};
     const Probe = () => {
-      table.current = useFolioTable("f");
+      table.current = useFolioTable("f", 1);
       return null;
     };
     render(
@@ -171,5 +184,64 @@ describe("useFolioTable versions (#Q6263)", () => {
       result = await table().writeCell(table().rows[0], "a", "2");
     });
     expect(result).toBe("written");
+  });
+
+  /**
+   * A live frame of this table, then long enough for the gathered read it
+   * may ask for.
+   */
+  const push = async (frame: Partial<FolioChangedFrame> = {}) => {
+    await act(async () => {
+      alepha!.inject(MemberFeedHub).publish({
+        kind: "folio.changed",
+        data: { projectId: 1, folioId: "f", userId: "me", ...frame },
+      });
+    });
+    // Apart: the read is asked for by an effect, which runs as `act` ends.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+  };
+
+  const wroteOnce = async () => {
+    const table = await mount();
+    await act(async () => {
+      await table().writeCell(table().rows[0], "a", "1");
+    });
+    expect(server.current.reads).toBe(1);
+    return table;
+  };
+
+  it("does not read again for the echo of its own write (#Q6282)", async () => {
+    await wroteOnce();
+    expect(server.current.page).toBeTruthy();
+    await push({ page: server.current.page });
+    expect(server.current.reads).toBe(1);
+  });
+
+  it("shows a change made in another tab of the member right after its own write (#Q6282)", async () => {
+    const table = await wroteOnce();
+    server.current.write({ b: "Other tab" });
+    await push({ page: "another-page" });
+    expect(table().rows[0].cells).toEqual({ a: "1", b: "Other tab", c: "" });
+    // The CLI and an agent sign no page.
+    server.current.write({ b: "Agent" });
+    await push({ machine: true });
+    expect(table().rows[0].cells.b).toBe("Agent");
+  });
+
+  it("reads again on a mark of its own another member sent (#Q6282)", async () => {
+    await wroteOnce();
+    await push({ page: server.current.page, userId: "somebody" });
+    expect(server.current.reads).toBe(2);
+  });
+
+  it("reads again when the table is reverted, and not on a rename (#Q6282)", async () => {
+    await wroteOnce();
+    const updatedAt = "2026-12-03T00:00:00.000Z";
+    await push({ updatedAt, tree: true });
+    expect(server.current.reads).toBe(1);
+    await push({ updatedAt, rows: true });
+    expect(server.current.reads).toBe(2);
   });
 });

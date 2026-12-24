@@ -22,6 +22,17 @@ export interface FolioChangedFrame {
    */
   updatedAt?: string;
   /**
+   * True beside `updatedAt` when a table's rows and columns changed with the
+   * folio's own row: a revert (#Q6282).
+   */
+  rows?: boolean;
+  /**
+   * The mark of the page that wrote a table's rows or columns, as it sent it:
+   * that page alone takes the frame for its own echo, never another tab of the
+   * same member (#Q6282). Absent for a write no page signed.
+   */
+  page?: string;
+  /**
    * True when the tree must be read again: a folio or a directory created,
    * renamed, moved, deleted or restored.
    */
@@ -31,8 +42,7 @@ export interface FolioChangedFrame {
    */
   userId?: string;
   /**
-   * True when an agent or the CLI wrote it, not a page: the member's own
-   * page must not take the frame for its own echo.
+   * True when an agent or the CLI wrote it, not a page.
    */
   machine?: boolean;
 }

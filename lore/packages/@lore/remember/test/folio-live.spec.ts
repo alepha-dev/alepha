@@ -187,5 +187,68 @@ describe("the live folio frame", () => {
     expect(frames).toHaveLength(1);
     expect(frames[0]).toMatchObject({ folioId: table.id, userId: owner.id });
     expect(frames[0].updatedAt).toBeUndefined();
+    expect(frames[0].page).toBeUndefined();
+  });
+
+  it("names back the page that wrote a table, on every write", async ({
+    expect,
+  }) => {
+    const table = await create({ type: "table" });
+    const tables = alepha.inject(FolioTableController);
+    const params = { id: table.id };
+    const row = { id: table.id, number: 1 };
+    const page = "page-1";
+    feed.take();
+    await tables.addFolioRows.fetch(
+      { params, body: { rows: [{ cells: {} }, { cells: {} }], page } },
+      { user: owner },
+    );
+    await tables.updateFolioRow.fetch(
+      { params: row, body: { cells: { Name: "a" }, page } },
+      { user: owner },
+    );
+    await tables.moveFolioRow.fetch(
+      { params: row, body: { after: 2, page } },
+      { user: owner },
+    );
+    await tables.deleteFolioRows.fetch(
+      { params, body: { numbers: [2], page } },
+      { user: owner },
+    );
+    await tables.setFolioColumns.fetch(
+      {
+        params,
+        body: { operations: [{ op: "add", name: "B", type: "text" }], page },
+      },
+      { user: owner },
+    );
+    expect(feed.take().map((it) => it.page)).toEqual(Array(5).fill(page));
+  });
+
+  it("says a table's revert changed its rows", async ({ expect }) => {
+    for (const type of ["table", "calendar"] as const) {
+      const table = await create({ type, title: `A ${type}` });
+      await alepha
+        .inject(FolioTableController)
+        .addFolioRows.fetch(
+          { params: { id: table.id }, body: { rows: [{ cells: {} }] } },
+          { user: owner },
+        );
+      const revisions = await folios.listHistory.fetch(
+        { params: { id: table.id } },
+        { user: owner },
+      );
+      feed.take();
+      await folios.revertHistory.fetch(
+        {
+          params: { id: table.id, revisionId: revisions.data.at(-1)!.id },
+        },
+        { user: owner },
+      );
+      const frames = feed.take();
+      expect(frames).toHaveLength(1);
+      expect(frames[0]).toMatchObject({ folioId: table.id, rows: true });
+      expect(frames[0].updatedAt).toBeTruthy();
+    }
   });
 });

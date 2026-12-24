@@ -1,4 +1,4 @@
-import { DateTimeProvider } from "alepha/datetime";
+import { CryptoProvider } from "alepha/crypto";
 import {
   useAction,
   useClient,
@@ -17,12 +17,6 @@ import type { FolioRowResource } from "../../../../../../api/schemas/folioRowRes
 import type { FolioTableView } from "../../../../../../api/schemas/folioTableViewSchema.ts";
 import { useCoalescedRead } from "../../useCoalescedRead.ts";
 import { useFolioChanged } from "../../useFolioChanged.ts";
-
-/**
- * How long after its own write a frame of the same member is taken for the
- * echo of it, since a table's frame carries no version to compare.
- */
-const ECHO_MS = 2000;
 
 /**
  * A cell whose write was refused because its row changed since it was read
@@ -100,13 +94,15 @@ export const useFolioTable = (
   const [conflicts, setConflicts] = useState<FolioCellConflict[]>([]);
   const [view, setViewState] = useState<FolioTableView>({ kind: "grid" });
 
-  const dateTime = useInject(DateTimeProvider);
+  const cryptoProvider = useInject(CryptoProvider);
   const [me] = useStore(currentUserAtom);
+  // This page's own mark, sent with every write and named back by its live
+  // frame. `randomText` needs no secure context, as a self-hosted Lore over
+  // plain http has none.
+  const [page] = useState(() => cryptoProvider.randomText(16));
   const writes = useRef(0);
-  const wroteAt = useRef(0);
   const noteWrite = () => {
     writes.current += 1;
-    wroteAt.current = dateTime.nowMillis();
   };
 
   const query = useQuery(
@@ -195,7 +191,11 @@ export const useFolioTable = (
           const answer = await api.updateFolioRow(
             {
               params: { id: folioId, number: row.number },
-              body: { cells: { [columnId]: value }, version: row.version },
+              body: {
+                cells: { [columnId]: value },
+                version: row.version,
+                page,
+              },
             },
             {
               rules: {
@@ -267,7 +267,7 @@ export const useFolioTable = (
           const answer = await api.updateFolioRow(
             {
               params: { id: folioId, number: row.number },
-              body: { cells: edit.cells, version: row.version },
+              body: { cells: edit.cells, version: row.version, page },
             },
             {
               rules: {
@@ -297,7 +297,7 @@ export const useFolioTable = (
         noteWrite();
         const answer = await api.addFolioRows({
           params: { id: folioId },
-          body: { rows: input },
+          body: { rows: input, page },
         });
         merge(answer.rows);
         return answer.rows;
@@ -312,7 +312,7 @@ export const useFolioTable = (
         noteWrite();
         const answer = await api.deleteFolioRows({
           params: { id: folioId },
-          body: { numbers },
+          body: { numbers, page },
         });
         const gone = new Set(answer.deleted);
         setRows((current) => current.filter((row) => !gone.has(row.number)));
@@ -330,7 +330,7 @@ export const useFolioTable = (
         noteWrite();
         const answer = await api.moveFolioRow({
           params: { id: folioId, number },
-          body: to,
+          body: { ...to, page },
         });
         // A move bumps the version by one, from whatever the server held.
         wrote({ ...answer.row, version: answer.row.version - 1 }, answer.row);
@@ -349,7 +349,7 @@ export const useFolioTable = (
         noteWrite();
         const answer = await api.setFolioColumns({
           params: { id: folioId },
-          body: { operations },
+          body: { operations, page },
         });
         setColumnsState(answer.columns);
         // A retype, an addition or a removal changes how rows read and
@@ -392,19 +392,22 @@ export const useFolioTable = (
     setColumnsAction.loading;
 
   // Rows written elsewhere (#Q5959): read again once nothing of this tab's
-  // is in flight. A frame that answers this tab's own write is dropped.
+  // is in flight. A frame that answers this page's own write is dropped: it
+  // carries this page's mark, and another tab of the same member has its own.
+  // One about the folio's own row alone (a title) moved no row.
   const [behind, setBehind] = useState(false);
   const readAgain = useCoalescedRead(() => {
     setBehind(false);
     void query.refetch();
   });
   useFolioChanged(projectId, (frame) => {
-    if (frame && (frame.folioId !== folioId || frame.updatedAt)) return;
+    if (
+      frame &&
+      (frame.folioId !== folioId || (frame.updatedAt && !frame.rows))
+    )
+      return;
     const echo =
-      frame?.userId !== undefined &&
-      !frame.machine &&
-      frame.userId === me?.id &&
-      dateTime.nowMillis() - wroteAt.current < ECHO_MS;
+      frame !== undefined && frame.page === page && frame.userId === me?.id;
     if (!echo) setBehind(true);
   });
   useEffect(() => {
