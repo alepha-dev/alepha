@@ -98,7 +98,8 @@ describe("reporting a comment", () => {
     admin = alepha.inject(AdminReportController);
     await alepha.start();
     projectId = (await createTestProject(alepha)).id;
-    author = await person("ada");
+    // Names no random id can hold: "ada" is three hex digits (#Q6306).
+    author = await person("zoe");
     reader = await person("brook");
     outsider = await person("casey");
     boss = await person("dana", ["user", "admin"]);
@@ -273,7 +274,7 @@ describe("reporting a comment", () => {
     expect(mails().map((mail) => mail.to)).toEqual([boss.email]);
     const said = JSON.stringify([inbox, mails()]);
     expect(said).not.toContain("Unspeakable");
-    expect(said).not.toContain("ada");
+    expect(said).not.toContain("zoe");
     expect(said).not.toContain("brook");
   });
 
