@@ -1,6 +1,7 @@
 import {
   BotController,
   BotRunner,
+  ChatAssistantController,
   ChatHostSessions,
   ChatMessageController,
   ChatRoomController,
@@ -18,7 +19,11 @@ import {
   createTestMachine,
   setTestRunners,
 } from "@lore/core/testing/machines";
-import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import {
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import type { UserAccountToken } from "alepha/security";
 import { HttpError } from "alepha/server";
@@ -462,7 +467,7 @@ describe("host-backed chat sessions (#Q4893)", () => {
       );
       expect(second.job.input.prompt).toContain(RULES);
       expect(second.job.input.prompt).toContain("the second question");
-      // What the bot never read comes back, quoted.
+      // What the bot never read comes back.
       expect(second.job.input.prompt).toContain("the stopped question");
 
       // The stopped answer still links its job, readable as the room is.
@@ -604,6 +609,168 @@ describe("host-backed chat sessions (#Q4893)", () => {
       expect(next.session.sessionId).not.toBe(first.session.sessionId);
       expect(next.job.input.session).toEqual({ id: next.session.sessionId });
       expect(next.job.input.prompt).toContain(RULES);
+    });
+
+    /**
+     * The prompt's `<room-messages>`, and all of it but them.
+     */
+    const partsOf = (prompt = "") => {
+      const start = prompt.indexOf("<room-messages>\n");
+      const end = prompt.indexOf("\n</room-messages>");
+      return start < 0
+        ? { quoted: "", rest: prompt }
+        : {
+            quoted: prompt.slice(start, end),
+            rest: prompt.slice(0, start) + prompt.slice(end),
+          };
+    };
+
+    it("gives the stopped messages back whole, and other members' stay quoted (#Q6325)", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const long = `the long brief ${"x".repeat(3000)} its last words`;
+      const first = await ask(long);
+      // Lore's note that the bot is still answering is no answer.
+      await sendMessage(generalRoomId, w.owner, "@lore and this");
+      await stop();
+      await endJob(first.job.id, "failed", "cancelled");
+      const other = await w.entities.users.create({ roles: ["user"] });
+      await w.repos.chatMessages.create({
+        roomId: generalRoomId,
+        authorId: other.id,
+        body: "a word from somebody else",
+        references: [],
+      });
+      // A second stop: neither message was read.
+      const second = await ask("a second question");
+      expect(partsOf(second.job.input.prompt).rest).toContain(long);
+      await endJob(second.job.id, "failed", "the workspace could not be made");
+
+      const third = await ask("go on");
+      const { quoted, rest } = partsOf(third.job.input.prompt);
+      expect(rest).toContain(long);
+      expect(rest).toContain("a second question");
+      expect(rest.indexOf("its last words")).toBeLessThan(
+        rest.indexOf("a second question"),
+      );
+      expect(rest.indexOf("a second question")).toBeLessThan(
+        rest.indexOf("go on"),
+      );
+      expect(quoted).toContain("a word from somebody else");
+      expect(rest).not.toContain("a word from somebody else");
+      expect(quoted).not.toContain("the long brief");
+      expect(quoted).not.toContain("a second question");
+    });
+
+    it("gives a message back whole after a refused launch, and after a change of agent (#Q6325)", async ({
+      expect,
+    }) => {
+      const long = `the long brief ${"x".repeat(3000)} its last words`;
+      const account = await addAccount("copilot-main", "github_token");
+      const first = await ask(long);
+      await endJob(first.job.id, "failed", "the agent refused the model");
+
+      // The machine goes between the engine's answer and the launch.
+      const jobs = w.alepha.inject(ChatHostSessions) as unknown as {
+        agentJobs: { start: (...args: unknown[]) => Promise<unknown> };
+      };
+      const real = jobs.agentJobs;
+      jobs.agentJobs = {
+        start: async () => {
+          throw new AlephaError("the machine is gone");
+        },
+      };
+      await sendMessage(generalRoomId, w.owner, "@lore a refused launch");
+      jobs.agentJobs = real;
+      expect((await theSession()).started).toBe(false);
+
+      const third = await ask("third");
+      expect(partsOf(third.job.input.prompt).rest).toContain(long);
+      expect(partsOf(third.job.input.prompt).rest).toContain(
+        "a refused launch",
+      );
+      await endJob(third.job.id, "failed", "the agent refused the model");
+
+      await w.alepha
+        .inject(AgentAccountService)
+        .delete(w.projectId, account.id, w.owner);
+      await addAccount("claude-main");
+      const moved = await ask("go on");
+      expect(moved.session.agentCli).toBe("claude");
+      expect(partsOf(moved.job.input.prompt).rest).toContain(long);
+    });
+
+    it("names the files of a stopped image sent with no text (#Q6325)", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const image = await w.alepha
+        .inject(ChatMessageController)
+        .uploadChatAttachment.run(
+          {
+            params: { projectId: w.projectId },
+            body: {
+              file: new File([new Uint8Array([0x89, 0x50])], "screen.png", {
+                type: "image/png",
+              }),
+            },
+          },
+          { user: w.owner },
+        );
+      const send = async (body: {
+        roomId?: string;
+        body?: string;
+        attachments?: string[];
+      }) => {
+        const { roomId } = await w.alepha
+          .inject(ChatAssistantController)
+          .sendAssistantMessage.run(
+            { params: { projectId: w.projectId }, body },
+            { user: w.owner },
+          );
+        const [session] = await w.repos.chatSessions.findMany({
+          where: { roomId: { eq: roomId } },
+        });
+        return { roomId, job: await w.repos.jobs.getById(session!.jobId!) };
+      };
+      const first = await send({ attachments: [image.id] });
+      const room = await w.repos.chatRooms.getById(first.roomId);
+      await w.alepha.inject(ChatHostSessions).stopTurn(room, w.owner.id);
+      await endJob(first.job.id, "failed", "cancelled");
+
+      const { job } = await send({ roomId: first.roomId, body: "go on" });
+      const { rest } = partsOf(job.input.prompt);
+      expect(rest).toContain("got no answer");
+      expect(rest).toContain(`file \`${image.id}\``);
+      expect(rest.indexOf(image.id)).toBeLessThan(rest.indexOf("go on"));
+    });
+
+    it("leaves a message the bot answered quoted with the room (#Q6325)", async ({
+      expect,
+    }) => {
+      await addAccount("claude-main");
+      const first = await ask("the answered question");
+      await pushStdout(first.job.id, [
+        INIT,
+        {
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          result: "the answer",
+          num_turns: 1,
+        },
+      ]);
+      await endJob(first.job.id);
+      const refused = await ask("the refused question");
+      await pushStdout(refused.job.id, [REFUSED]);
+      await endJob(refused.job.id, "failed", "exit 1");
+
+      const next = await ask("next");
+      const { quoted, rest } = partsOf(next.job.input.prompt);
+      expect(quoted).toContain("the answered question");
+      expect(rest).not.toContain("the answered question");
+      expect(rest).toContain("the refused question");
     });
   });
 

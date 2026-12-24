@@ -1,6 +1,8 @@
 import { HostJobs, type HostJobSummary } from "@lore/core/api";
 import { $inject } from "alepha";
+import { $repository } from "alepha/orm";
 
+import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatSession } from "../entities/chatSessions.ts";
 
 /**
@@ -22,7 +24,19 @@ export class ChatSessionResume {
     "no record of the session to resume",
   ];
 
+  /**
+   * How many of the member's unread messages a new conversation is given
+   * whole: the ones before them stay quoted with the room.
+   */
+  public static readonly UNREAD = 5;
+
+  /**
+   * How many of the room's messages are looked through for them.
+   */
+  protected static readonly LOOKBACK = 20;
+
   protected readonly hostJobs = $inject(HostJobs);
+  protected readonly messages = $repository(chatMessages);
 
   /**
    * Reads the last job's log only when nothing cheaper answers: a job that
@@ -45,6 +59,80 @@ export class ChatSessionResume {
     if (session.turns) return true;
     if (session.agentCli === "claude" && session.model) return true;
     return this.opened(await this.stdoutOf(last), session.agentCli);
+  }
+
+  /**
+   * The member's last messages the bot said nothing to, oldest first
+   * (#Q6325), for a conversation that starts again: the one its last turn
+   * carried, and those before it. None once the bot answered.
+   */
+  public async unread(
+    session: ChatSession,
+    before: ChatMessage,
+    agent: string,
+  ): Promise<ChatMessage[]> {
+    if (!session.lastMessageId) return [];
+    const room = { roomId: { eq: session.roomId } };
+    const [upTo, after] = await Promise.all([
+      this.messages.findMany({
+        where: { ...room, id: { lte: session.lastMessageId } },
+        orderBy: [{ column: "id", direction: "desc" }],
+        limit: ChatSessionResume.LOOKBACK,
+      }),
+      this.messages.findMany({
+        where: { ...room, id: { gt: session.lastMessageId, lt: before.id } },
+        orderBy: [{ column: "id", direction: "asc" }],
+        limit: ChatSessionResume.LOOKBACK,
+      }),
+    ]);
+    const isAnswer = (it: ChatMessage) =>
+      it.agent === agent &&
+      it.agentRun?.mentionerId === session.userId &&
+      !this.isNote(it);
+    const isMembers = (it: ChatMessage) =>
+      !it.agent && it.authorId === session.userId;
+
+    const last = after.find(isAnswer);
+    if (last && !this.saidNothing(last)) return [];
+    if (upTo[0]?.id !== session.lastMessageId || !isMembers(upTo[0])) return [];
+
+    const unread: ChatMessage[] = [];
+    // An answer is created right after the message it answers.
+    let answered = true;
+    for (const it of upTo) {
+      if (unread.length === ChatSessionResume.UNREAD) break;
+      if (isAnswer(it)) {
+        if (!this.saidNothing(it)) break;
+        answered = true;
+      } else if (answered && isMembers(it)) {
+        if (!it.deletedAt) unread.unshift(it);
+        answered = false;
+      }
+    }
+    return unread;
+  }
+
+  /**
+   * Whether it is a line Lore posted for the bot ("I am still answering",
+   * no engine), which ran nothing and answers nothing.
+   */
+  protected isNote(message: ChatMessage): boolean {
+    const run = message.agentRun;
+    return run?.status === "failed" && !run.startedAt && !run.jobId;
+  }
+
+  /**
+   * Whether an answer ended with no text and no step of the bot's own: empty
+   * when stopped, and only Lore's note when it failed.
+   */
+  protected saidNothing(answer: ChatMessage): boolean {
+    if (answer.agentRun?.tools?.length || answer.cards?.length) return false;
+    const body = answer.body.trim();
+    return (
+      !body ||
+      (answer.agentRun?.status === "failed" &&
+        /^_[^\n]+ could not finish: /.test(body))
+    );
   }
 
   /**

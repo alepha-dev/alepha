@@ -529,17 +529,23 @@ export class ChatHostSessions {
           existing.agentCli !== resolved.agent);
       // Its last job was stopped, or failed, before the agent opened the
       // conversation (#Q6322): a first turn again, under an id of its own
-      // since the agent may refuse one it has seen. What the bot never read
-      // comes back quoted, as a fresh session quotes the room.
+      // since the agent may refuse one it has seen. What the member asked and
+      // the bot never read is part of this request (#Q6325); the rest comes
+      // back quoted, as a fresh session quotes the room.
       const lost =
         !!existing?.started &&
         !moved &&
         !existing.jobId &&
         !(await this.resumes.canResume(existing));
       const needsReset = !existing || moved || lost;
-      const prevLastMessageId = needsReset
-        ? undefined
-        : existing?.lastMessageId;
+      // An unstarted row's last launch was refused: nothing was read either.
+      const firstTurn = needsReset || !existing.started;
+      const prevLastMessageId = firstTurn ? undefined : existing.lastMessageId;
+      // Read before the row moves on to this turn's message.
+      const unread =
+        existing && firstTurn
+          ? await this.resumes.unread(existing, trigger, agentHandle)
+          : [];
 
       const initialModelOverride =
         typeof options?.modelOverride === "string" &&
@@ -645,6 +651,7 @@ export class ChatHostSessions {
         source: effective.source,
         firstTurn: !session.started,
         prevLastMessageId,
+        ...(unread.length ? { unread } : {}),
         pageContext: options?.pageContext,
         ...(options?.roster ? { roster: options.roster } : {}),
         ...(resolved.project ? { project: resolved.project } : {}),
