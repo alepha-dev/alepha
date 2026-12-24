@@ -59,10 +59,14 @@ export interface FolioTableGridProps {
    */
   onEditLost?: (text: string) => void;
   /**
-   * A pasted range, anchored at a cell: the document writes the rows it
+   * A pasted range, and the rows and columns it lands on, in order: the
+   * selected ones, then those after them. The document writes the ones it
    * covers and adds rows when it runs past the last.
    */
-  onPaste: (rowIndex: number, columnIndex: number, range: string[][]) => void;
+  onPaste: (
+    target: { rows: FolioRowResource[]; columnIds: string[] },
+    range: string[][],
+  ) => void;
   onClear: (
     cells: Array<{ row: FolioRowResource; columnIds: string[] }>,
   ) => void;
@@ -108,6 +112,27 @@ export interface FolioTableGridProps {
 interface CellPoint {
   r: number;
   c: number;
+}
+
+interface CellName {
+  rowNumber: number;
+  columnId: string;
+}
+
+/**
+ * The selected cells, by the numbers of their rows and the ids of their
+ * columns rather than by their place: the table reloads live, and rows and
+ * columns shift under the selection (#Q6278). Every row is named, not only
+ * the first and the last, so a row that lands between them is not selected.
+ */
+interface CellSelection {
+  focus: CellName;
+  /**
+   * Where the selection started, the corner Shift extends it from.
+   */
+  anchor: CellName;
+  rowNumbers: ReadonlySet<number>;
+  columnIds: ReadonlySet<string>;
 }
 
 /**
@@ -171,8 +196,9 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
   }, [props.fill]);
   const maxHeight = props.fill ? measured : (props.maxHeight ?? 640);
   const [scrollTop, setScrollTop] = useState(0);
-  const [focusAt, setFocus] = useState<CellPoint | undefined>(undefined);
-  const [anchor, setAnchor] = useState<CellPoint | undefined>(undefined);
+  const [selected, setSelected] = useState<CellSelection | undefined>(
+    undefined,
+  );
   const [editing, setEditing] = useState<CellEdit | undefined>(undefined);
   // What the open editor holds once the person typed in it.
   const draft = useRef<string | undefined>(undefined);
@@ -180,6 +206,26 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
 
   const rowCount = props.rows.length;
   const columnCount = props.columns.length;
+  /**
+   * Where a named cell is now, `undefined` once its row or column is gone.
+   */
+  const placeOf = (cell: CellName | undefined): CellPoint | undefined => {
+    if (!cell) return undefined;
+    const r = props.rows.findIndex((row) => row.number === cell.rowNumber);
+    const c = props.columns.findIndex((column) => column.id === cell.columnId);
+    return r < 0 || c < 0 ? undefined : { r, c };
+  };
+  // A selected row or column that left the grid takes the whole selection
+  // with it, for good rather than until it comes back: on the rows left, a
+  // paste would shift, and run on into rows nobody selected.
+  const selectionLost =
+    !!selected &&
+    (props.rows.filter((row) => selected.rowNumbers.has(row.number)).length <
+      selected.rowNumbers.size ||
+      props.columns.filter((column) => selected.columnIds.has(column.id))
+        .length < selected.columnIds.size);
+  if (selectionLost) setSelected(undefined);
+  const focusAt = selectionLost ? undefined : placeOf(selected?.focus);
   // Where the edited cell is now, whatever moved since it was opened.
   const editedAt: CellPoint | undefined = editing && {
     r: props.rows.findIndex((row) => row.number === editing.row.number),
@@ -218,29 +264,59 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
   // body scroll sideways together, inside the grid's own frame.
   const minWidth = `calc(3.5rem + ${Math.max(columnCount, 1)} * 9rem)`;
 
-  const selection = ():
-    | { top: number; bottom: number; left: number; right: number }
-    | undefined => {
-    if (!focus) return undefined;
-    const from = anchor ?? focus;
+  const selectedRows = (): FolioRowResource[] =>
+    focus
+      ? props.rows.filter((row) => selected?.rowNumbers.has(row.number))
+      : [];
+
+  const selectedColumns = (): FolioColumnResource[] =>
+    focus
+      ? props.columns.filter((column) => selected?.columnIds.has(column.id))
+      : [];
+
+  const isSelected = (
+    row: FolioRowResource,
+    column: FolioColumnResource,
+  ): boolean =>
+    !!focus &&
+    !!selected?.rowNumbers.has(row.number) &&
+    selected.columnIds.has(column.id);
+
+  /**
+   * The cells between two corners, `to` holding the keyboard.
+   */
+  const selectionOf = (
+    to: CellPoint,
+    from: CellPoint = to,
+  ): CellSelection | undefined => {
+    const nameOf = (point: CellPoint): CellName | undefined => {
+      const row = props.rows[point.r];
+      const column = props.columns[point.c];
+      return row && column
+        ? { rowNumber: row.number, columnId: column.id }
+        : undefined;
+    };
+    const next = nameOf(to);
+    const start = nameOf(from);
+    if (!next || !start) return undefined;
     return {
-      top: Math.min(from.r, focus.r),
-      bottom: Math.max(from.r, focus.r),
-      left: Math.min(from.c, focus.c),
-      right: Math.max(from.c, focus.c),
+      focus: next,
+      anchor: start,
+      rowNumbers: new Set(
+        props.rows
+          .slice(Math.min(from.r, to.r), Math.max(from.r, to.r) + 1)
+          .map((row) => row.number),
+      ),
+      columnIds: new Set(
+        props.columns
+          .slice(Math.min(from.c, to.c), Math.max(from.c, to.c) + 1)
+          .map((column) => column.id),
+      ),
     };
   };
 
-  const isSelected = (point: CellPoint): boolean => {
-    const range = selection();
-    return (
-      !!range &&
-      point.r >= range.top &&
-      point.r <= range.bottom &&
-      point.c >= range.left &&
-      point.c <= range.right
-    );
-  };
+  const select = (to: CellPoint, from?: CellPoint) =>
+    setSelected((current) => selectionOf(to, from) ?? current);
 
   const scrollIntoView = (r: number) => {
     const body = bodyRef.current;
@@ -257,9 +333,7 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       r: Math.max(0, Math.min(rowCount - 1, point.r)),
       c: Math.max(0, Math.min(columnCount - 1, point.c)),
     };
-    if (extend) setAnchor((current) => current ?? focus);
-    else setAnchor(undefined);
-    setFocus(next);
+    select(next, extend ? (placeOf(selected?.anchor) ?? focus) : next);
     scrollIntoView(next.r);
   };
 
@@ -302,8 +376,7 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
     setEditing(undefined);
     if (!editedAt || editLost) return undefined;
     if (editedAt.r !== focusAt?.r || editedAt.c !== focusAt?.c) {
-      setFocus(editedAt);
-      setAnchor(undefined);
+      select(editedAt);
     }
     return editedAt;
   };
@@ -328,7 +401,16 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (editing || rowCount === 0 || columnCount === 0) return;
-    const at = focus ?? { r: 0, c: 0 };
+    // Nothing is selected, as when a selected row was deleted elsewhere: a
+    // key takes the first cell and never writes in it.
+    if (!focus) {
+      if (/^(Arrow|Tab$|Enter$|F2$)/.test(event.key)) {
+        event.preventDefault();
+        moveTo({ r: 0, c: 0 });
+      }
+      return;
+    }
+    const at = focus;
     const extend = event.shiftKey;
     switch (event.key) {
       case "ArrowDown":
@@ -354,7 +436,6 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       case "Enter":
       case "F2":
         event.preventDefault();
-        if (!focus) moveTo(at);
         startEditing(at);
         return;
       case " ":
@@ -364,26 +445,14 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
         }
         return;
       case "Escape":
-        setAnchor(undefined);
+        select(at);
         return;
       case "Delete":
       case "Backspace": {
         if (props.readOnly) return;
         event.preventDefault();
-        const range = selection() ?? {
-          top: at.r,
-          bottom: at.r,
-          left: at.c,
-          right: at.c,
-        };
-        props.onClear(
-          props.rows.slice(range.top, range.bottom + 1).map((row) => ({
-            row,
-            columnIds: props.columns
-              .slice(range.left, range.right + 1)
-              .map((column) => column.id),
-          })),
-        );
+        const columnIds = selectedColumns().map((column) => column.id);
+        props.onClear(selectedRows().map((row) => ({ row, columnIds })));
         return;
       }
     }
@@ -397,7 +466,6 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       const column = props.columns[at.c];
       if (column && column.type !== "checkbox" && column.type !== "select") {
         event.preventDefault();
-        if (!focus) moveTo(at);
         // A date is picked, never typed: the key opens the picker on the
         // cell's value, since a picker handed "2" cannot read it as a date.
         startEditing(at, column.type === "date" ? undefined : event.key);
@@ -406,22 +474,17 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
   };
 
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
-    if (editing) return;
-    const range = selection();
-    if (!range) return;
+    if (editing || !focus) return;
+    const columns = selectedColumns();
     event.preventDefault();
     event.clipboardData.setData(
       "text/plain",
       folioRangeToTsv(
-        props.rows
-          .slice(range.top, range.bottom + 1)
-          .map((row) =>
-            props.columns
-              .slice(range.left, range.right + 1)
-              .map((column) =>
-                folioCellEditText(column, row.cells[column.id] ?? null),
-              ),
+        selectedRows().map((row) =>
+          columns.map((column) =>
+            folioCellEditText(column, row.cells[column.id] ?? null),
           ),
+        ),
       ),
     );
   };
@@ -431,8 +494,25 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
     const text = event.clipboardData.getData("text/plain");
     if (!text) return;
     event.preventDefault();
-    const range = selection() ?? { top: focus.r, left: focus.c };
-    props.onPaste(range.top, range.left, folioTsvToRange(text));
+    // The selected rows first, so one that landed between them is skipped,
+    // then those below, for a range taller than the selection. Columns alike.
+    const rows = selectedRows();
+    const columns = selectedColumns();
+    props.onPaste(
+      {
+        rows: [
+          ...rows,
+          ...props.rows.slice(props.rows.lastIndexOf(rows.at(-1)!) + 1),
+        ],
+        columnIds: [
+          ...columns,
+          ...props.columns.slice(
+            props.columns.lastIndexOf(columns.at(-1)!) + 1,
+          ),
+        ].map((column) => column.id),
+      },
+      folioTsvToRange(text),
+    );
   };
 
   const isEdited = (point: CellPoint): boolean =>
@@ -499,9 +579,10 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       onCopy={onCopy}
       onPaste={onPaste}
       onFocus={(event) => {
-        if (event.target === gridRef.current && !focus && rowCount > 0) {
-          setFocus({ r: 0, c: 0 });
-        }
+        if (event.target !== gridRef.current) return;
+        // The click that selects a cell gives the grid the focus before it is
+        // drawn again: what is selected by then is kept.
+        setSelected((current) => current ?? selectionOf({ r: 0, c: 0 }));
       }}
     >
       <div
@@ -616,12 +697,10 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
                         <DropdownMenuItem
                           variant="destructive"
                           onClick={() => {
-                            const range = selection();
-                            const chosen =
-                              range && range.top <= r && r <= range.bottom
-                                ? props.rows.slice(range.top, range.bottom + 1)
-                                : [row];
-                            props.onDeleteRows(chosen);
+                            const chosen = selectedRows();
+                            props.onDeleteRows(
+                              chosen.includes(row) ? chosen : [row],
+                            );
                           }}
                         >
                           {tr("folios.table.row.delete")}
@@ -641,12 +720,12 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
                       key={column.id}
                       role="gridcell"
                       tabIndex={-1}
-                      aria-selected={isSelected(point)}
+                      aria-selected={isSelected(row, column)}
                       aria-label={`${column.name}, ${tr("folios.table.row.label", { args: [String(row.number)] })}`}
                       data-column-id={column.id}
                       className={cn(
                         "border-border flex min-w-0 items-center truncate border-s px-2",
-                        isSelected(point) && "bg-primary/5",
+                        isSelected(row, column) && "bg-primary/5",
                         focused && "ring-primary ring-2 ring-inset",
                         conflict && "bg-warning/10",
                       )}

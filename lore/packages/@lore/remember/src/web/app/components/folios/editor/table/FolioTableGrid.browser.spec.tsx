@@ -56,7 +56,7 @@ describe("FolioTableGrid", () => {
 
     const calls = {
       write: [] as Array<[number, string, string]>,
-      paste: [] as Array<[number, number, string[][]]>,
+      paste: [] as Array<[number[], string[], string[][]]>,
       clear: [] as Array<Array<{ number: number; columnIds: string[] }>>,
       versions: [] as number[],
       lost: [] as string[],
@@ -75,7 +75,13 @@ describe("FolioTableGrid", () => {
             calls.versions.push(row.version);
           }}
           onEditLost={(text) => calls.lost.push(text)}
-          onPaste={(r, c, range) => calls.paste.push([r, c, range])}
+          onPaste={(target, range) =>
+            calls.paste.push([
+              target.rows.map((row) => row.number),
+              target.columnIds,
+              range,
+            ])
+          }
           onClear={(cells) =>
             calls.clear.push(
               cells.map((it) => ({
@@ -290,14 +296,126 @@ describe("FolioTableGrid", () => {
     });
     expect(calls.paste).toEqual([
       [
-        0,
-        0,
+        [1, 2, 3],
+        ["n", "d", "p"],
         [
           ["a", "b"],
           ["c", "d"],
         ],
       ],
     ]);
+  });
+
+  const selectedCells = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        "[role=gridcell][aria-selected=true]",
+      ),
+    ].map(
+      (cell) =>
+        `${cell.closest<HTMLElement>("[role=row]")?.dataset.rowNumber}${cell.dataset.columnId}`,
+    );
+
+  /**
+   * The rows 1 to `count` in the order given, any new number included.
+   */
+  const ordered = (...numbers: number[]) =>
+    numbers.map((number) => rowsOf(9)[number - 1]!);
+
+  it("keeps the selection on its rows when others are added, deleted or moved: Delete empties those only (#Q6278)", async () => {
+    const { grid, calls, reload } = await mount();
+    fireEvent.focus(grid);
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    expect(selectedCells()).toEqual(["2n", "3n"]);
+
+    // Row 1 deleted, row 9 added above, row 8 added between the two selected.
+    reload({ rows: ordered(9, 2, 8, 3) });
+    expect(selectedCells()).toEqual(["2n", "3n"]);
+    expect(focusedCell()?.textContent).toBe("Row 3");
+    fireEvent.keyDown(grid, { key: "Delete" });
+
+    // The two rows swapped: still the same two.
+    reload({ rows: ordered(3, 9, 2) });
+    fireEvent.keyDown(grid, { key: "Delete" });
+    const both = [
+      { number: 2, columnIds: ["n"] },
+      { number: 3, columnIds: ["n"] },
+    ];
+    expect(calls.clear).toEqual([both, both.toReversed()]);
+
+    // An arrow goes on from where the focused row is now.
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(focusedCell()?.textContent).toBe("Row 9");
+  });
+
+  it("pastes on the selected rows after others shifted, skipping one that landed between them (#Q6278)", async () => {
+    const { grid, calls, reload } = await mount();
+    fireEvent.focus(grid);
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    reload({
+      rows: ordered(9, 2, 8, 3, 7),
+      columns: [columns[2]!, columns[0]!, columns[1]!],
+    });
+    fireEvent.paste(grid, { clipboardData: { getData: () => "a\nb" } });
+    expect(calls.paste).toEqual([
+      [
+        [2, 3, 7],
+        ["n", "d"],
+        [["a"], ["b"]],
+      ],
+    ]);
+  });
+
+  it("selects the cell of the first click, not the first cell (#Q6278)", async () => {
+    const { grid, calls } = await mount();
+    fireEvent.click(screen.getByText("Row 3"));
+    expect(document.activeElement).toBe(grid);
+    expect(selectedCells()).toEqual(["3n"]);
+    fireEvent.keyDown(grid, { key: "Delete" });
+    expect(calls.clear).toEqual([[{ number: 3, columnIds: ["n"] }]]);
+  });
+
+  it("drops the selection once the focused row is gone, and then writes nowhere (#Q6278)", async () => {
+    const { grid, calls, reload } = await mount();
+    fireEvent.focus(grid);
+    fireEvent.keyDown(grid, { key: "ArrowRight" });
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    reload({ rows: ordered(1, 3) });
+    expect(selectedCells()).toEqual([]);
+
+    fireEvent.keyDown(grid, { key: "Delete" });
+    fireEvent.keyDown(grid, { key: " " });
+    fireEvent.keyDown(grid, { key: "x" });
+    fireEvent.paste(grid, { clipboardData: { getData: () => "a" } });
+    expect(calls).toMatchObject({ write: [], paste: [], clear: [] });
+    expect(screen.queryByTestId("folio-cell-editor")).toBeNull();
+
+    // It does not come back with its row, and an arrow starts over.
+    reload({ rows: rowsOf(3) });
+    expect(selectedCells()).toEqual([]);
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    expect(selectedCells()).toEqual(["1n"]);
+  });
+
+  it("drops the selection once any row or column of it is gone, so a paste as tall as it was reaches no other row (#Q6278)", async () => {
+    const { grid, calls, reload } = await mount();
+    fireEvent.focus(grid);
+    fireEvent.keyDown(grid, { key: "ArrowDown", shiftKey: true });
+    reload({ rows: ordered(2, 3) });
+    expect(selectedCells()).toEqual([]);
+    fireEvent.paste(grid, { clipboardData: { getData: () => "a\nb" } });
+
+    reload({});
+    fireEvent.keyDown(grid, { key: "ArrowDown" });
+    fireEvent.keyDown(grid, { key: "ArrowRight", shiftKey: true });
+    expect(selectedCells()).toEqual(["1n", "1d"]);
+    reload({ columns: columns.slice(1) });
+    expect(selectedCells()).toEqual([]);
+    fireEvent.paste(grid, { clipboardData: { getData: () => "a\tb" } });
+    fireEvent.keyDown(grid, { key: "Delete" });
+    expect(calls).toMatchObject({ write: [], paste: [], clear: [] });
   });
 
   it("draws only the rows in view of a 2,000 row table", async () => {

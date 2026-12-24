@@ -233,8 +233,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   };
 
   const paste = async (
-    rowIndex: number,
-    columnIndex: number,
+    target: { rows: FolioRowResource[]; columnIds: string[] },
     range: string[][],
   ) => {
     const edits: Array<{
@@ -245,10 +244,10 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     range.forEach((line, i) => {
       const cells: Record<string, string | null> = {};
       line.forEach((text, j) => {
-        const column = table.columns[columnIndex + j];
-        if (column) cells[column.id] = text === "" ? null : text;
+        const columnId = target.columnIds[j];
+        if (columnId) cells[columnId] = text === "" ? null : text;
       });
-      const row = rows[rowIndex + i];
+      const row = target.rows[i];
       if (row) edits.push({ row, cells: cells as Record<string, string> });
       else extra.push({ cells });
     });
@@ -470,7 +469,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
                 void writeGridCell(row, columnId, text)
               }
               onEditLost={editLost}
-              onPaste={(r, c, range) => void paste(r, c, range)}
+              onPaste={(target, range) => void paste(target, range)}
               onClear={(cells) =>
                 void table.writeCells(
                   cells.map((it) => ({
