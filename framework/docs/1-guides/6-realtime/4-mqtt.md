@@ -355,6 +355,32 @@ broker publishes the will, then the client reconnects and restores its
 subscriptions (unless `reconnectPeriod` is `0`). `broker.retainedMessage(topic)`
 reads what the broker has retained.
 
+A client in another process (a device agent written in another language, a
+CLI) needs a real socket. `listen()` opens the same broker on the loopback,
+for MQTT 3.1.1 and 5, with an optional login check:
+
+```typescript check
+import { AlephaMqtt, MemoryMqttBroker } from "@alepha/mqtt";
+import { Alepha } from "alepha";
+
+const app = Alepha.create().with(AlephaMqtt);
+const broker = app.inject(MemoryMqttBroker);
+
+const listener = await broker.listen({
+  authenticate: ({ username, password }) =>
+    username === "device-1" && password === "secret",
+});
+
+listener.url; // mqtt://127.0.0.1:53817, what the client connects to
+
+await listener.close();
+```
+
+It picks a free port unless you pass `port`, and speaks TLS with
+`tls: { cert, key }`. Without `authenticate` every client is accepted. It
+needs a Node runtime, and QoS 2 is served as QoS 1. `close()` drops the
+connected clients, and their wills are published.
+
 The memory broker keeps the semantics a real one has (wildcards, `$` topics,
 retained messages, the delivered QoS, shared groups round robin, the will
 read at connect), and the framework proves it: one contract suite runs on the
