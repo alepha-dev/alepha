@@ -215,6 +215,33 @@ describe("PhoneTabBar", () => {
     await waitFor(() => expect(tabs()).not.toBeNull());
   });
 
+  it("waits for the finger to lift before it comes back, so a tap clicks what it pressed (#Q6319)", async () => {
+    await start();
+    const field = screen.getByLabelText("field");
+    // Longer than the bar waits after a field is left.
+    const held = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+    // Pressed after the field was left, the bar already on its way back.
+    act(() => field.focus());
+    act(() => field.blur());
+    fireEvent.pointerDown(document.body);
+    await held();
+    expect(tabs()).toBeNull();
+    fireEvent.pointerUp(document.body);
+    expect(tabs()).toBeNull();
+    await waitFor(() => expect(tabs()).not.toBeNull());
+
+    // Left by the press itself, which then becomes a scroll.
+    act(() => field.focus());
+    fireEvent.pointerDown(document.body);
+    act(() => field.blur());
+    await held();
+    expect(tabs()).toBeNull();
+    fireEvent.pointerCancel(document.body);
+    await waitFor(() => expect(tabs()).not.toBeNull());
+  });
+
   it("comes back when the field left with its page, which no event says", async () => {
     const view = new EventTarget();
     vi.stubGlobal("visualViewport", view);
