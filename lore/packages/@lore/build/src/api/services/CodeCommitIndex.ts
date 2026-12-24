@@ -2,11 +2,7 @@ import { $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider, type SQL, sql } from "alepha/orm";
 
-import {
-  GitBackend,
-  type GitCommitDetail,
-  type GitTreeEntry,
-} from "../backends/GitBackend.ts";
+import { GitBackend, type GitCommitDetail } from "../backends/GitBackend.ts";
 import { codeCommitParents } from "../entities/codeCommitParents.ts";
 import {
   type CodeCommitPathRow,
@@ -19,7 +15,7 @@ import {
   codeCommitTypeSchema,
 } from "../schemas/codeCommitTypeSchema.ts";
 import { CodeBots } from "./CodeBots.ts";
-import { GitTreeDiff } from "./GitTreeDiff.ts";
+import { type GitTreeCache, GitTreeDiff } from "./GitTreeDiff.ts";
 
 /**
  * Whose commits a history keeps.
@@ -422,7 +418,7 @@ export class CodeCommitIndex {
   ): Promise<{ indexed: number; remaining: boolean }> {
     const ref = repository.backendRef;
     const details = new Map<string, GitCommitDetail>();
-    const trees = new Map<string, GitTreeEntry[]>();
+    const trees: GitTreeCache = new Map();
     const read = async (sha: string) => {
       const known = details.get(sha);
       if (known) return known;
@@ -492,7 +488,7 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     batch: GitCommitDetail[],
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: Map<string, GitTreeEntry[]>,
+    trees: GitTreeCache,
   ): Promise<number> {
     const prepared = await Promise.all(
       batch.map(async (detail) => ({
@@ -577,7 +573,7 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     detail: GitCommitDetail,
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: Map<string, GitTreeEntry[]>,
+    trees: GitTreeCache,
   ) {
     const ref = repository.backendRef;
     const first = detail.parents[0] ? await read(detail.parents[0]) : undefined;
@@ -615,7 +611,7 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     detail: GitCommitDetail,
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: Map<string, GitTreeEntry[]>,
+    trees: GitTreeCache,
   ): Promise<void> {
     const changes = await this.changesFor(repository, detail, read, trees);
 

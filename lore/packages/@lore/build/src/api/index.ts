@@ -350,6 +350,7 @@ export {
 export { GitRepositoryService } from "./services/GitRepositoryService.ts";
 export {
   type GitTreeChange,
+  type GitTreeCache,
   GitTreeDiff,
   type GitTreeDiffOptions,
   type GitTreeDiffResult,

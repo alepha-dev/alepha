@@ -1,4 +1,8 @@
-import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
+import {
+  AlephaError,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+} from "alepha";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -9,6 +13,8 @@ import {
   codeCommitPaths,
   codeCommits,
   GitRepositoryService,
+  type GitTreeCache,
+  GitTreeDiff,
   type GitTreeEntry,
   LocalGitBackend,
 } from "../src/api/index.ts";
@@ -26,27 +32,22 @@ class Tables {
 }
 
 /**
- * Each tree listed once, in one git process. A chunk compares its commits all
- * at once, so a commit and its child both list the tree they share, in two
- * processes each time. For the chunk below, with its files in a folder, that
- * was about 360 processes and most of its time on a busy host; with the files
- * at the root and this, it is about 80 (#Q6304).
+ * Counts the reads of each tree, and fails the first read of `failing`.
  */
-class TreesReadOnce extends LocalGitBackend {
-  protected readonly trees = new Map<
-    string,
-    Promise<GitTreeEntry[] | undefined>
-  >();
+class CountingTrees extends LocalGitBackend {
+  public readonly reads = new Map<string, number>();
+  public failing?: string;
 
-  public override readTree(
+  public override async readTree(
     ref: string,
     treeSha: string,
   ): Promise<GitTreeEntry[] | undefined> {
-    const known = this.trees.get(treeSha);
-    if (known) return known;
-    const read = this.lsTree(ref, treeSha);
-    this.trees.set(treeSha, read);
-    return read;
+    this.reads.set(treeSha, (this.reads.get(treeSha) ?? 0) + 1);
+    if (this.failing === treeSha) {
+      this.failing = undefined;
+      throw new AlephaError("the read failed");
+    }
+    return super.readTree(ref, treeSha);
   }
 }
 
@@ -272,7 +273,7 @@ describe("commit index", () => {
     expect,
   }) => {
     ctx = await bootCodeRepo({
-      providers: [{ provide: LocalGitBackend, use: TreesReadOnce }],
+      providers: [{ provide: LocalGitBackend, use: CountingTrees }],
       probes: [Tables, RuntimeViolationRecorder],
     });
     const shas = ctx.history.commits(
@@ -280,7 +281,7 @@ describe("commit index", () => {
         message: `commit ${i}`,
         files: Object.fromEntries(
           Array.from({ length: 60 }, (_, j) => [
-            `${i}-${j}.txt`,
+            `d/${i}-${j}.txt`,
             `${i} ${j}\n`,
           ]),
         ),
@@ -313,6 +314,47 @@ describe("commit index", () => {
     expect(new Map(edges.map((it) => [it.sha, it.parentSha]))).toEqual(
       new Map(shas.slice(1).map((sha, i) => [sha, shas[i]!])),
     );
+
+    // The chunk's commits are compared all at once, and a commit and its
+    // child need the tree they share: each root and each `d` is read once.
+    const { reads } = ctx.alepha.inject(CountingTrees);
+    expect(reads.size).toBe(shas.length * 2);
+    expect([...reads.values()].filter((count) => count > 1)).toEqual([]);
+  });
+
+  it("shares a tree read between diffs made at once, and keeps neither a failed nor an empty-handed one (#Q6315)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({
+      providers: [{ provide: LocalGitBackend, use: CountingTrees }],
+    });
+    const h = ctx.history;
+    h.commit("one", { "a.txt": "1\n" });
+    const from = h.git("rev-parse", "HEAD^{tree}");
+    h.commit("two", { "a.txt": "2\n" });
+    const to = h.git("rev-parse", "HEAD^{tree}");
+    h.push();
+    const backend = ctx.alepha.inject(CountingTrees);
+    const trees = ctx.alepha.inject(GitTreeDiff);
+    const cache: GitTreeCache = new Map();
+    const diff = (target = to) =>
+      trees.diff(ctx!.repository.backendRef, from, target, { cache });
+
+    backend.failing = to;
+    const failed = await Promise.allSettled([diff(), diff()]);
+    expect(failed.map((it) => it.status)).toEqual(["rejected", "rejected"]);
+    expect(backend.reads.get(to)).toBe(1);
+    expect(cache.has(to)).toBe(false);
+
+    const [first, second] = await Promise.all([diff(), diff()]);
+    expect(first.changes.map((it) => it.path)).toEqual(["a.txt"]);
+    expect(second).toEqual(first);
+    expect(backend.reads.get(to)).toBe(2);
+    expect(backend.reads.get(from)).toBe(1);
+
+    const missing = "0".repeat(39) + "1";
+    await diff(missing);
+    expect(cache.has(missing)).toBe(false);
   });
 
   it("serializes concurrent walks on the same repository so neither returns early with an unindexed tail", async ({

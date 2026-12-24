@@ -56,17 +56,27 @@ export class GitTreeDiff {
     sha: string | undefined,
   ): Promise<GitTreeEntry[]> {
     if (!sha) return [];
-    const cached = state.cache.get(sha);
-    if (cached) return cached;
+    const { cache } = state;
+    const cached = cache.get(sha);
+    if (cached) return (await cached) ?? [];
     if (state.reads >= state.maxReads) {
       state.partial = true;
       return [];
     }
     state.reads += 1;
-    const entries = (await this.backend.readTree(state.ref, sha)) ?? [];
-    if (state.cache.size > 5_000) state.cache.clear();
-    state.cache.set(sha, entries);
-    return entries;
+    // The read itself is kept, so a walk that needs the tree while it is
+    // being read waits for it instead of reading it again (#Q6315). One that
+    // fails or finds nothing is dropped: a later walk asks again.
+    const read = this.backend.readTree(state.ref, sha);
+    if (cache.size > 5_000) cache.clear();
+    cache.set(sha, read);
+    let entries: GitTreeEntry[] | undefined;
+    try {
+      entries = await read;
+    } finally {
+      if (!entries && cache.get(sha) === read) cache.delete(sha);
+    }
+    return entries ?? [];
   }
 
   protected async walk(
@@ -204,11 +214,14 @@ export interface GitTreeDiffOptions {
   maxChanges?: number;
   maxTreeReads?: number;
   /**
-   * Trees already read, by sha: a walk over many commits passes one, and
-   * a tree two neighbours share is read once.
+   * Trees read or being read, by sha: a walk over many commits passes one,
+   * and a tree two neighbours share is read once, even when both are
+   * compared at the same time.
    */
-  cache?: Map<string, GitTreeEntry[]>;
+  cache?: GitTreeCache;
 }
+
+export type GitTreeCache = Map<string, Promise<GitTreeEntry[] | undefined>>;
 
 export interface GitTreeDiffResult {
   changes: GitTreeChange[];
@@ -225,5 +238,5 @@ interface WalkState {
   partial: boolean;
   maxChanges: number;
   maxReads: number;
-  cache: Map<string, GitTreeEntry[]>;
+  cache: GitTreeCache;
 }
