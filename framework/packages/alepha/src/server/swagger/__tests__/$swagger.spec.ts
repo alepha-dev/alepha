@@ -489,6 +489,150 @@ describe("error responses", () => {
 // -------------------------------------------------------------------------------------------------------------------------
 
 describe("response types", () => {
+  /**
+   * The responses of an action, documented and as the router answers them.
+   */
+  const answersOf = async (response: any, ...values: unknown[]) => {
+    const app = Alepha.create({
+      env: { LOG_LEVEL: "error", SERVER_PORT: 0 },
+    });
+    class TestApp {
+      get = $action({
+        path: "/get",
+        method: "GET",
+        schema: { response },
+        handler: async () => values.shift() as any,
+      });
+    }
+    app.with(TestApp);
+    const json = doc(app);
+    await app.start();
+    const served: Array<string | null> = [];
+    const calls = values.length;
+    for (let i = 0; i < calls; i++) {
+      const res = await fetch(`${app.inject(ServerProvider).hostname}/api/get`);
+      await res.arrayBuffer();
+      served.push(res.status === 204 ? "204" : res.headers.get("content-type"));
+    }
+    await app.stop();
+    return { served, responses: json.paths["/api/get"].get.responses };
+  };
+
+  const item = () => z.object({ a: z.text() }).meta({ title: "Item" });
+  const itemRef = { $ref: "#/components/schemas/Item" };
+
+  it("documents an enum and a literal as text/plain", async () => {
+    const { served, responses } = await answersOf(z.enum(["a", "b"]), "a");
+    expect(served).toEqual(["text/plain"]);
+    expect(responses["200"].content).toEqual({
+      "text/plain": { schema: { type: "string", enum: ["a", "b"] } },
+    });
+
+    const literal = await answersOf(z.literal("on"), "on");
+    expect(literal.served).toEqual(["text/plain"]);
+    expect(Object.keys(literal.responses["200"].content!)).toEqual([
+      "text/plain",
+    ]);
+
+    const nothing = await answersOf(z.literal(null), null);
+    expect(nothing.served).toEqual(["204"]);
+    expect(Object.keys(nothing.responses)).toEqual(["204"]);
+  });
+
+  it("documents a union of objects as one application/json body", async () => {
+    const { served, responses } = await answersOf(
+      z.union([item(), z.object({ b: z.text() })]),
+      { a: "x" },
+    );
+    expect(served).toEqual(["application/json"]);
+    expect(Object.keys(responses)).toEqual(["200"]);
+    expect(
+      responses["200"].content!["application/json"].schema.anyOf,
+    ).toHaveLength(2);
+  });
+
+  it("documents a union of an object, a text and null under each answer it gives", async () => {
+    const { served, responses } = await answersOf(
+      z.union([item(), z.text(), z.null()]),
+      { a: "x" },
+      "x",
+      null,
+    );
+    expect(served).toEqual(["application/json", "text/plain", "204"]);
+    expect(responses["200"].content!["application/json"]).toEqual({
+      schema: itemRef,
+    });
+    expect(responses["200"].content!["text/plain"].schema.type).toBe("string");
+    expect(responses["204"]).toEqual({ description: "No Content" });
+  });
+
+  it("documents an optional or a nullable response as its body and a 204", async () => {
+    for (const wrapped of [
+      item().optional(),
+      item().nullable(),
+      z.object({ a: z.text() }).nullable().optional().meta({ title: "Item" }),
+      item()
+        .nullable()
+        .default(null as never),
+    ]) {
+      const { served, responses } = await answersOf(
+        wrapped,
+        { a: "x" },
+        undefined,
+      );
+      expect(served).toEqual(["application/json", "204"]);
+      expect(responses).toEqual({
+        "200": {
+          description: "OK",
+          content: { "application/json": { schema: itemRef } },
+        },
+        "204": { description: "No Content" },
+      });
+    }
+  });
+
+  it("documents an optional file as a file alone, since the router serves no 204 for it", async () => {
+    const { served, responses } = await answersOf(
+      z.file().optional(),
+      new File(["x"], "a.bin", { type: "application/octet-stream" }),
+    );
+    expect(served).toEqual(["application/octet-stream"]);
+    expect(Object.keys(responses)).toEqual(["200"]);
+    expect(Object.keys(responses["200"].content!)).toEqual([
+      "application/octet-stream",
+    ]);
+  });
+
+  it("documents a stream as a binary application/octet-stream", async () => {
+    const { served, responses } = await answersOf(
+      z.stream(),
+      new Blob(["x"]).stream(),
+    );
+    expect(served).toEqual(["application/octet-stream"]);
+    expect(responses["200"].content).toEqual({
+      "application/octet-stream": {
+        schema: { type: "string", format: "binary" },
+      },
+    });
+  });
+
+  it("documents a tuple as application/json, and z.any() as a generic body", async () => {
+    const tuple = await answersOf(z.tuple([z.text(), z.number()]), ["a", 1]);
+    expect(tuple.served).toEqual(["application/json"]);
+    expect(
+      tuple.responses["200"].content!["application/json"].schema.type,
+    ).toBe("array");
+
+    const any = await answersOf(z.any(), { a: 1 });
+    expect(any.served).toEqual(["application/json"]);
+    expect(any.responses).toEqual({
+      "200": {
+        description: "OK",
+        content: { "application/json": { schema: {} } },
+      },
+    });
+  });
+
   it("should handle object response as application/json", () => {
     class ObjApp {
       get = $action({

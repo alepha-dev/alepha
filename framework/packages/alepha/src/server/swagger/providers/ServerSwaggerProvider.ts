@@ -204,15 +204,21 @@ export class ServerSwaggerProvider {
       return json;
     };
 
+    /**
+     * A streamed response: bytes, as {@link multipartSchema} spells them.
+     */
+    const binarySchema = (source: ZType): any => ({
+      ...toJson(source),
+      type: "string",
+      format: "binary",
+    });
+
     for (const route of actions) {
       if (!route.options.schema) {
         continue;
       }
 
       const response = this.getResponseSchema(route);
-      if (!response) {
-        continue;
-      }
 
       // Either spelling: the group as declared (`admin:users`) or the tag as
       // the document prints it (`admin / users`).
@@ -231,19 +237,29 @@ export class ServerSwaggerProvider {
         description: route.options.description,
         deprecated: route.options.deprecated || undefined,
         tags: [tag],
-        responses: {
-          [response.status]: {
-            description: this.getStatusDescription(response.status),
-            content: response.type
-              ? {
-                  [response.type]: {
-                    schema: schema(response.schema),
-                  },
-                }
-              : undefined,
-          },
-        },
+        responses: {},
       };
+
+      if (response.content.length > 0) {
+        operation.responses["200"] = {
+          description: this.getStatusDescription(200),
+          content: Object.fromEntries(
+            response.content.map((it) => [
+              it.type,
+              {
+                schema: isTypeStream(it.schema)
+                  ? binarySchema(it.schema)
+                  : schema(it.schema),
+              },
+            ]),
+          ),
+        };
+      }
+      if (response.empty) {
+        operation.responses["204"] = {
+          description: this.getStatusDescription(204),
+        };
+      }
 
       // The capability flag, not the middleware's name: anything that turns
       // a visitor away for who they are is documented the same way.
@@ -567,66 +583,115 @@ export class ServerSwaggerProvider {
     });
   }
 
-  public getResponseSchema(route: ActionPrimitive<RequestConfigSchema>):
-    | {
-        type?: string;
-        schema?: any;
-        status: number;
+  /**
+   * What a successful call answers, as the router serves it: the bodies it may
+   * send, one per content type, and whether it may send none (a 204).
+   *
+   * Never nothing: an action whose response cannot be described still has its
+   * operation, with a generic body.
+   */
+  public getResponseSchema(route: ActionPrimitive<RequestConfigSchema>): {
+    content: Array<{ type: string; schema: ZType }>;
+    empty: boolean;
+  } {
+    const source: ZType | undefined = route.options.schema?.response;
+    if (!source) {
+      return { content: [], empty: true };
+    }
+
+    const bodies = this.getResponseBodies(source);
+    const byType = new Map<string, ZType[]>();
+    for (const { type, schema } of bodies) {
+      if (type && schema) {
+        byType.set(type, [...(byType.get(type) ?? []), schema]);
       }
-    | undefined {
-    const schema: any = route.options.schema?.response;
-    if (!schema) {
-      return {
-        status: 204,
-      };
     }
 
-    if (
-      z.schema.isObject(schema) ||
-      z.schema.isArray(schema) ||
-      z.schema.isRecord(schema)
-    ) {
-      return {
-        schema,
-        status: 200,
-        type: "application/json",
-      };
-    }
+    const whole = byType.size === 1 && bodies.every((it) => it.type);
+    return {
+      content: [...byType].map(([type, schemas]) => ({
+        type,
+        // A union served under one content type stays the schema it was
+        // declared as, title included.
+        schema: whole
+          ? source
+          : schemas.length === 1
+            ? schemas[0]
+            : (z.union(schemas as [ZType, ZType]) as ZType),
+      })),
+      empty: bodies.some((it) => !it.type),
+    };
+  }
 
-    if (z.schema.isVoid(schema)) {
-      return {
-        status: 204,
-      };
-    }
+  /**
+   * The bodies a response schema allows, each with its content type; one
+   * without a type is no body at all. A union has those of its members.
+   */
+  protected getResponseBodies(
+    source: ZType,
+  ): Array<{ type?: string; schema?: ZType }> {
+    const schema = z.schema.unwrap(source);
 
-    if (z.schema.isString(schema)) {
-      return {
-        schema,
-        status: 200,
-        type: "text/plain",
-      };
-    }
-
-    if (
-      z.schema.isNumber(schema) ||
-      z.schema.isInteger(schema) ||
-      z.schema.isBoolean(schema)
-    ) {
-      // The router serves scalar responses as text, not JSON.
-      return {
-        schema,
-        status: 200,
-        type: "text/plain",
-      };
-    }
-
+    // Before the wrappers: the router serves an optional file as a file, and
+    // refuses to serve none.
     if (isTypeFile(schema)) {
-      return {
-        schema,
-        status: 200,
-        type: "application/octet-stream",
-      };
+      return [{ type: "application/octet-stream", schema }];
     }
+
+    if (this.isAbsentable(source)) {
+      // The router answers `undefined` and `null` alike: a 204. What was
+      // said of the wrapper (its title, its description) is said of the body.
+      const meta = z.schema.meta(source);
+      return [
+        ...this.getResponseBodies(
+          Object.keys(meta).length > 0 ? schema.meta(meta) : schema,
+        ),
+        {},
+      ];
+    }
+
+    if (z.schema.isUnion(schema)) {
+      return z.schema
+        .options(schema)
+        .flatMap((option) => this.getResponseBodies(option));
+    }
+
+    if (
+      z.schema.isVoid(schema) ||
+      z.schema.isNull(schema) ||
+      z.schema.isUndefined(schema) ||
+      (z.schema.isLiteral(schema) && schema.value === null)
+    ) {
+      return [{}];
+    }
+
+    if (isTypeStream(schema)) {
+      return [{ type: "application/octet-stream", schema: source }];
+    }
+
+    // The router serves a scalar as text, not JSON.
+    if (z.schema.isScalar(schema)) {
+      return [{ type: "text/plain", schema: source }];
+    }
+
+    return [{ type: "application/json", schema: source }];
+  }
+
+  /**
+   * Whether a schema is optional or nullable, under any of its wrappers.
+   */
+  protected isAbsentable(source: ZType): boolean {
+    let current: any = source;
+    while (current) {
+      if (z.schema.isOptional(current) || z.schema.isNullable(current)) {
+        return true;
+      }
+      if (!z.schema.isDefault(current)) {
+        return false;
+      }
+      current = current.unwrap();
+    }
+    return false;
   }
 
   protected extractExample(schema: any): any {
