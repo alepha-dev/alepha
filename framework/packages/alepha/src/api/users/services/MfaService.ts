@@ -620,7 +620,9 @@ export class MfaService {
       return false;
     }
 
-    const step = this.totp.verify(await this.decryptSecret(data.secret), code);
+    const secret = await this.readableSecret(data.secret, userId);
+    const step =
+      secret === undefined ? undefined : this.totp.verify(secret, code);
 
     if (step !== undefined) {
       // A step is single use. Without this, a code stays replayable for the
@@ -763,5 +765,26 @@ export class MfaService {
 
   protected decryptSecret(secret: string): Promise<string> {
     return this.crypto.decrypt(secret, this.security.secretKey);
+  }
+
+  /**
+   * The TOTP secret in clear, or `undefined` when it does not decrypt, which
+   * means `APP_SECRET` changed since the enrollment. No authenticator code can
+   * match then, but a recovery code is hashed on its own and still has to: it
+   * is what the user is left with.
+   */
+  protected async readableSecret(
+    secret: string,
+    userId: string,
+  ): Promise<string | undefined> {
+    try {
+      return await this.decryptSecret(secret);
+    } catch (error) {
+      this.log.warn(
+        "TOTP secret does not decrypt with the current APP_SECRET, only a recovery code can pass",
+        { userId, error },
+      );
+      return undefined;
+    }
   }
 }

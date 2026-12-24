@@ -126,7 +126,12 @@ something injects it, so an app that signs nothing never needs one.
 - **Rotating it invalidates** every session token, signed cookie and signed
   link issued with the old value, and makes every webhook endpoint secret
   unreadable: those endpoints are disabled until their secret is rotated (see
-  the [webhooks guide](/docs/guides-features-webhooks#secrets)).
+  the [webhooks guide](/docs/guides-features-webhooks#secrets)). It makes every
+  authenticator app enrolment unreadable too: its codes are refused, and the
+  user signs in with a recovery code, turns two-factor authentication off with
+  another one, then enrols again. Without recovery codes, an administrator
+  resets their second factor (see
+  [two-factor authentication](/docs/guides-security-two-factor-authentication#recovery-codes)).
 
 `APP_SECRET_FILE` is what lets a self-hosted image start with a plain
 `docker run`: point it at a mounted volume and each install mints its own

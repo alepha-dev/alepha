@@ -1,4 +1,5 @@
 import { Alepha } from "alepha";
+import { SecretProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaOrmTestPostgres } from "alepha/orm";
 import { AlephaSecurity, CryptoProvider } from "alepha/security";
@@ -14,11 +15,21 @@ import {
 
 const PASSWORD = "Correct-Horse-Battery-1";
 
+/**
+ * An `APP_SECRET` that can change under a running container.
+ */
+class RotatingSecretProvider extends SecretProvider {
+  public rotate(secret: string): void {
+    this.resolvedSecret = secret;
+  }
+}
+
 const setup = async (
   username: string,
   mfa?: { totp?: string; emailCode?: string },
 ) => {
   const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
+  alepha.with({ provide: SecretProvider, use: RotatingSecretProvider });
   alepha.with(AlephaOrmTestPostgres);
   alepha.with(AlephaSecurity);
   alepha.with(AlephaApiUsers);
@@ -53,6 +64,7 @@ const setup = async (
   return {
     mfa: alepha.inject(MfaService),
     totp: alepha.inject(TotpService),
+    secrets: alepha.inject(RotatingSecretProvider),
     realmProvider,
     dateTime,
     user,
@@ -175,6 +187,41 @@ describe("alepha/api/users - MfaService", () => {
     expect(
       await ctx.mfa.verify(ctx.user.id, "totp", recoveryCodes[1]!, "users"),
     ).toBe(true);
+  });
+
+  it("should still take a recovery code once APP_SECRET was rotated", async ({
+    expect,
+  }) => {
+    const ctx = await setup("mfa-rotated");
+    const enrollment = await ctx.mfa.beginTotpEnrollment(ctx.user.id, "users");
+    const { recoveryCodes } = await ctx.mfa.activateTotp(
+      ctx.user.id,
+      ctx.totp.codeForCounter(enrollment.secret, ctx.totp.currentStep()),
+      "users",
+    );
+
+    ctx.secrets.rotate("another-application-secret");
+    await ctx.dateTime.travel(30, "seconds");
+
+    // The secret no longer decrypts: the authenticator's own code is refused,
+    // like any wrong code rather than by an error.
+    expect(
+      await ctx.mfa.verify(
+        ctx.user.id,
+        "totp",
+        ctx.totp.codeForCounter(enrollment.secret, ctx.totp.currentStep()),
+        "users",
+      ),
+    ).toBe(false);
+
+    // A recovery code needs no secret, and still works exactly once.
+    const recovery = recoveryCodes[0]!;
+    expect(await ctx.mfa.verify(ctx.user.id, "totp", recovery, "users")).toBe(
+      true,
+    );
+    expect(await ctx.mfa.verify(ctx.user.id, "totp", recovery, "users")).toBe(
+      false,
+    );
   });
 
   it("should stop requiring totp once it is disabled", async ({ expect }) => {

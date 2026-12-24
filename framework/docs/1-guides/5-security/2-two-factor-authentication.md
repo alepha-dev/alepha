@@ -162,7 +162,7 @@ A live session is not proof that the person at the keyboard still holds the seco
 
 ## Recovery codes
 
-Activation returns ten single-use codes, each sixteen symbols in four groups (`7k2m-9xqa-0fzt-h3wd`, 80 bits). Typed back, a code is accepted in any case, with or without its hyphens, or with spaces for them. Any of them is accepted wherever a TOTP code is (at sign-in, to disable, to regenerate), and each works exactly once. They are stored hashed, so that response is the only time they can ever be displayed, and a user who does not keep them has no way back in without an administrator.
+Activation returns ten single-use codes, each sixteen symbols in four groups (`7k2m-9xqa-0fzt-h3wd`, 80 bits). Typed back, a code is accepted in any case, with or without its hyphens, or with spaces for them. Any of them is accepted wherever a TOTP code is (at sign-in, to disable, to regenerate), and each works exactly once. They are stored hashed, so that response is the only time they can ever be displayed, and a user who does not keep them has no way back in without an administrator. They do not depend on the application secret: after a rotation of `APP_SECRET`, which makes the enrolment itself unreadable, a recovery code still signs its owner in.
 
 An administrator resets a locked-out user from the "Two-factor authentication" card on that user's Security tab in the admin UI. It is deliberately its own card rather than a row among the connected accounts: an authenticator app is not a way to sign in, and removing it does not take a way in away, it takes a check away.
 
