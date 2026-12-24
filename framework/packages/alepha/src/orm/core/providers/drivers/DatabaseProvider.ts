@@ -1163,7 +1163,8 @@ export abstract class DatabaseProvider {
       return this.measured(() => this.executeStatement(statement), site);
     }
     // One `query` span per raw statement (#E86), inside a trace only. The
-    // SQL text and its bound values are never recorded.
+    // SQL text and its bound values are never recorded, not even by a failure
+    // (`Span.recordException`).
     return this.tracer.startSpan(
       "query",
       {

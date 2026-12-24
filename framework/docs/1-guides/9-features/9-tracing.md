@@ -28,6 +28,10 @@ instrumented call.
 | `query`                      | a raw `DatabaseProvider.execute()`       | internal |
 | `cache get user-profile`     | a `$cache` read, write or invalidate     | internal |
 | `lock acquire`               | a `$lock` waiting for its lock           | internal |
+| `tools/call search`          | an MCP tool, prompt or resource call     | server   |
+
+The MCP spans are `tools/call <tool>`, `prompts/get <prompt>` and
+`resources/read`: see [tracing an MCP server](/docs/guides-ai-mcp#tracing).
 
 A request span ends when the response has been sent, so a streamed page counts
 its whole stream. A 5xx marks it failed; a 4xx does not. A thrown error is
@@ -37,8 +41,9 @@ One repository method can call another (`getById` reads through `findMany`),
 but each statement is one span, named by its SQL verb and table. Five
 `select order_items` spans under one parent is the shape of an N+1.
 
-Queries, cache operations and lock waits are only recorded inside a trace: a
-statement run at boot or by a poll loop opens no trace of its own.
+Queries, outbound calls, cache operations and lock waits are only recorded
+inside a trace: a statement run at boot or by a poll loop opens no trace of its
+own.
 
 ## Log lines carry their trace
 

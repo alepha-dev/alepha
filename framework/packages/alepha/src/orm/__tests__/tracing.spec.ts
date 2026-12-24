@@ -5,9 +5,11 @@ import { describe, it } from "vitest";
 
 import {
   $entity,
+  $relations,
   $repository,
   DatabaseProvider,
   db,
+  DbTableNotFoundError,
   sql,
 } from "../core/index.ts";
 
@@ -25,8 +27,24 @@ describe("ORM tracing", () => {
     }),
   });
 
+  const pets = $entity({
+    name: "tracing_pets",
+    schema: z.object({
+      id: db.primaryKey(z.integer()),
+      name: z.text(),
+      ownerId: db.ref(z.integer(), () => people.cols.id),
+    }),
+  });
+
+  const relations = $relations({ people, pets }, (r) => ({
+    pets: {
+      owner: r.one.people({ from: r.pets.ownerId, to: r.people.id }),
+    },
+  }));
+
   class App {
     people = $repository(people);
+    pets = $repository(relations, "pets");
   }
 
   const boot = async () => {
@@ -102,6 +120,58 @@ describe("ORM tracing", () => {
     const [query] = traces.children(traces.find("test")!);
     expect(query.name).toBe("query");
     expect(Object.values(query.attributes)).not.toContain("secret");
+  });
+
+  it("records a failed raw execute without its SQL or bound values, on every span it escapes", async ({
+    expect,
+  }) => {
+    const { alepha, traces, inTrace } = await boot();
+
+    const error = await inTrace(() =>
+      alepha
+        .inject(DatabaseProvider)
+        .execute(sql`select ${"secret-value"}::text::integer as v`),
+    ).catch((e: Error) => e);
+    // The caller still gets the raw error.
+    expect((error as Error).message).toContain("select ");
+
+    const root = traces.find("test")!;
+    const [query] = traces.children(root);
+    expect(query.name).toBe("query");
+    for (const span of [query, root]) {
+      expect(span.status).toBe("error");
+      expect(span.exception).toEqual({
+        type: "DrizzleQueryError",
+        message: "Failed query (22P02)",
+      });
+      expect(span.statusMessage).toBe("Failed query (22P02)");
+    }
+  });
+
+  it("records a failed relational read as the error its caller gets, without its SQL or bound values", async ({
+    expect,
+  }) => {
+    const { app, traces, inTrace } = await boot();
+    await app.people.query(sql`drop table ${sql.raw("tracing_pets")}`);
+
+    const error = (await inTrace(() =>
+      app.pets.findMany({
+        where: { name: { eq: "secret-value" } },
+        include: { owner: true },
+      }),
+    ).catch((e: unknown) => e)) as Error;
+    expect(error).toBeInstanceOf(DbTableNotFoundError);
+
+    const root = traces.find("test")!;
+    const [select] = traces.children(root);
+    expect(select.name).toBe("select tracing_pets");
+    for (const span of [select, root]) {
+      expect(span.exception).toEqual({
+        type: error.name,
+        message: error.message,
+      });
+      expect(span.exception?.message).not.toMatch(/params:|select |secret/i);
+    }
   });
 
   it("records nothing outside a trace", async ({ expect }) => {

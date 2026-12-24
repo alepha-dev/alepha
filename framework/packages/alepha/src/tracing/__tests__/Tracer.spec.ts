@@ -157,6 +157,25 @@ describe("Tracer", () => {
       expect(span.ended).toBe(true);
     });
 
+    it("keeps a SQL statement out of the message of an error that repeats its cause's", () => {
+      const { tracer, traces } = create();
+      const cause = new Error("Failed query: select 'secret'\nparams: secret", {
+        cause: Object.assign(new Error('bad "secret"'), { code: "22P02" }),
+      });
+      cause.name = "DrizzleQueryError";
+
+      expect(() =>
+        tracer.span("wrapped", () => {
+          throw new Error(`${cause.name}: ${cause.message}`, { cause });
+        }),
+      ).toThrow("secret");
+
+      expect(traces.find("wrapped")!.exception).toEqual({
+        type: "Error",
+        message: "DrizzleQueryError: Failed query (22P02)",
+      });
+    });
+
     it("records a rejection and rethrows it", async () => {
       const { tracer, traces } = create();
 

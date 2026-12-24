@@ -135,7 +135,8 @@ export class Span {
 
   /**
    * Mark the span failed by `error`. Records the error's name and message,
-   * never its stack.
+   * never its stack, and never the SQL a database error quotes
+   * ({@link messageOf}).
    */
   public recordException(error: unknown): this {
     if (!this.recording) {
@@ -149,7 +150,7 @@ export class Span {
           : typeof error;
     const message =
       error instanceof Error
-        ? error.message
+        ? this.messageOf(error)
         : typeof error === "string"
           ? error
           : "";
@@ -157,6 +158,50 @@ export class Span {
     this.status = "error";
     this.statusMessage = message || type;
     return this;
+  }
+
+  /**
+   * An error's message, without the SQL statement it or one of its causes
+   * quotes.
+   *
+   * Spans leave the process, and a statement carries values. Decided here and
+   * not where the query runs: an error nobody handles is recorded again by
+   * every span it escapes, up to the request's, and may be wrapped on the way
+   * by an error repeating its message.
+   */
+  protected messageOf(error: Error): string {
+    let message = error.message;
+    let current: unknown = error;
+    // Bounded, so a cause chain looping on itself cannot hang the error path.
+    for (let depth = 0; depth < 10 && current instanceof Error; depth++) {
+      const safe = this.statementFailure(current);
+      if (safe !== undefined && current.message) {
+        message = message.replaceAll(current.message, () => safe);
+      }
+      current = current.cause;
+    }
+    return message;
+  }
+
+  /**
+   * What stands for the message of an error that quotes its SQL statement,
+   * `undefined` for any other error.
+   *
+   * Drizzle builds `Failed query: <sql>\nparams: <values>`, and the driver's
+   * own message may quote a value too (`invalid input syntax for type
+   * integer: "..."`), so only the driver's code is kept.
+   */
+  protected statementFailure(error: Error): string | undefined {
+    if (error.name === "DB_RESULT_TOO_LARGE") {
+      return "Query result exceeded the maximum response size";
+    }
+    if (error.name !== "DrizzleQueryError") {
+      return undefined;
+    }
+    const code = (error.cause as { code?: unknown } | undefined)?.code;
+    return typeof code === "string" || typeof code === "number"
+      ? `Failed query (${code})`
+      : "Failed query";
   }
 
   public updateName(name: string): this {
