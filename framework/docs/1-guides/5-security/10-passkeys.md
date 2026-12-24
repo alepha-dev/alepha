@@ -73,7 +73,11 @@ A passkey sign-in with user verification (a fingerprint, a face, a device PIN) i
 
 ## Recovery, as it is
 
-A user who has a password and loses their passkey signs in with the password and adds a new one. A user with no password has no self-service recovery: password reset does nothing for an account with no password. What is left is another passkey, a synced one restored on a new device, or an administrator, who revokes the lost passkey from the user's Security tab and sets a password.
+A user who has a password and loses their passkey signs in with the password and adds a new one. For a user with no password, it depends on the realm:
+
+- **Password reset**, when `signIn` lists `"password"` and `resetPasswordAllowed` is on (it is off by default): the reset sends a code to their email and sets their first password. They sign in with it and add a new passkey.
+- **An email code**, when `signIn` lists `"code"`: they type their email, receive a one-time code and are signed in. That alone does not replace the passkey: the lost one still counts as held, so adding or removing one asks for a confirmation with it (see [the proof](#adding-or-removing-a-passkey-asks-for-proof)). They keep signing in by code until they set a password as above, or an administrator revokes the lost passkey.
+- **Neither**: there is no self-service recovery. What is left is another passkey, a synced one restored on a new device, or an administrator, who revokes the lost passkey from the user's Security tab and sets a password.
 
 Revoking a passkey, one or all of them, does not sign the user out: revoke their sessions for that.
 
@@ -89,7 +93,7 @@ Verification uses WebCrypto alone (ES256, RS256 and EdDSA) and runs on Node, Bun
 
 - Attestation is not verified: the realm asks for `attestation: "none"` and trusts no manufacturer chain.
 - A realm cannot require every account to enroll a passkey. `signIn: ["passkey"]` alone is refused at startup unless an OAuth provider can create the account, since nothing else could make the first one.
-- Native apps are not covered yet.
+- A passkey does not work inside a native app's WebView. Sign in through the phone's browser instead, where the website's own sign-in page works, passkeys included: see [Sign-in through the phone's browser](/docs/guides-deployment-capacitor#sign-in-through-the-phones-browser).
 
 ## Testing your own flows
 
