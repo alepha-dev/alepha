@@ -8,11 +8,12 @@ import {
   WebhookEndpointNotActiveError,
   webhookDeliveryEntity,
   webhookEndpointEntity,
+  webhookOptions,
 } from "alepha/api/webhooks";
 import { BackgroundTaskProvider } from "alepha/background";
 import { $repository, AlephaOrmTestPostgres } from "alepha/orm";
 import { $role, AlephaSecurity, type UserAccountToken } from "alepha/security";
-import { ForbiddenError, NotFoundError } from "alepha/server";
+import { ForbiddenError, NotFoundError, ServerProvider } from "alepha/server";
 import {
   $swagger,
   AlephaServerSwagger,
@@ -542,6 +543,34 @@ describe("AdminWebhookController", () => {
         type: "object",
         properties: { orderId: { type: "string" }, total: { type: "number" } },
       });
+    });
+
+    it("reads publicCatalog when the module is registered: set after, it opens nothing", async ({
+      expect,
+    }) => {
+      const publish = (alepha: Alepha) =>
+        alepha.store.set(webhookOptions, {
+          ...alepha.store.get(webhookOptions)!,
+          publicCatalog: true,
+        });
+      const statusOf = async (alepha: Alepha) => {
+        await alepha.start();
+        const { hostname } = alepha.inject(ServerProvider);
+        const res = await fetch(`${hostname}/api/webhooks/events`);
+        await alepha.stop();
+        return res.status;
+      };
+      const create = () =>
+        Alepha.create({ env: { SERVER_PORT: 0 } }).with(AlephaSecurity);
+
+      const before = create();
+      publish(before);
+      before.with(AlephaApiWebhooks);
+      expect(await statusOf(before)).toBe(200);
+
+      const after = create().with(AlephaApiWebhooks);
+      publish(after);
+      expect(await statusOf(after)).toBe(401);
     });
 
     it("the OpenAPI document stays 3.0.0 and lists the events under x-webhooks", async ({

@@ -90,6 +90,9 @@ group), behind `admin:webhook:read` and `admin:webhook:write`:
 - **Send test event**, which delivers a `webhook.test` event to one endpoint
   and shows the answer.
 
+The log keeps a delivery for **30 days**, whatever its outcome, then an hourly
+job deletes it. `webhookOptions.retentionDays` changes how long.
+
 **Pausing** stops new deliveries: events sent while an endpoint is paused are
 skipped, and the deliveries already in flight leave when it is resumed. The
 module **disables** an endpoint by itself when the receiver answers `410`,
@@ -225,12 +228,29 @@ not written by hand:
 
 - `GET /api/webhooks/events` lists every event, its description and the JSON
   Schema of its data (behind `admin:webhook:read`, unless
-  `webhookOptions.publicCatalog` is set before the app starts);
+  `webhookOptions.publicCatalog` is on, see below);
 - the OpenAPI document served by `$swagger` gains an `x-webhooks` section,
   one entry per event: a `POST` whose body is the envelope with the event's
   own `data` schema, and the three `webhook-*` headers. It is an extension
   key because the document is OpenAPI 3.0, where the `webhooks` field does
   not exist yet (it arrived with 3.1).
+
+To serve the catalog without authentication, set `publicCatalog` **before**
+`AlephaApiWebhooks` is registered. It is read once, when the route is created,
+and registering the module can create it: set after `with()`, the option does
+nothing and the catalog stays protected.
+
+```typescript check
+import { Alepha } from "alepha";
+import { AlephaApiWebhooks, webhookOptions } from "alepha/api/webhooks";
+
+const alepha = Alepha.create();
+alepha.store.set(webhookOptions, {
+  ...alepha.store.get(webhookOptions)!,
+  publicCatalog: true,
+});
+alepha.with(AlephaApiWebhooks);
+```
 
 ## Being told when an endpoint is disabled
 
