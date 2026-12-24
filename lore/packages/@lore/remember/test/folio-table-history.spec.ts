@@ -223,6 +223,42 @@ describe("table folio history", () => {
     expect(next.number).toBe(4);
   });
 
+  it("restores rows above the versions a page may still have open, so its write is refused (#Q6263)", async ({
+    expect,
+  }) => {
+    const { folio, userId } = await createTable();
+    const [row] = await tables().addRows(
+      folio,
+      [{ cells: { Host: "a" } }, { cells: { Host: "b" } }],
+      userId,
+    );
+    const [create] = await revisionsOf(folio.id);
+    await alepha
+      .inject(FolioController)
+      .revertHistory.fetch(
+        { params: { id: folio.id, revisionId: create.id } },
+        { user: member(userId) },
+      );
+
+    await expect(
+      tables().updateRow(
+        folio,
+        row.number,
+        { Host: "typed before the revert" },
+        { version: row.version, userId },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    const restored = await tables().listRows(folio);
+    expect(restored.rows[0].version).toBeGreaterThan(row.version);
+    const { row: written } = await tables().updateRow(
+      folio,
+      row.number,
+      { Host: "typed after it" },
+      { version: restored.rows[0].version, userId },
+    );
+    expect(written.version).toBe(restored.rows[0].version + 1);
+  });
+
   it("keeps a worst-case table's snapshot well under D1's 2 MB value limit", async ({
     expect,
   }) => {

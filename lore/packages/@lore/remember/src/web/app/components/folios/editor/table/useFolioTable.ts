@@ -35,6 +35,13 @@ export interface FolioCellConflict {
   value: string;
 }
 
+/**
+ * What became of a cell's write: `conflict` when its row changed since it
+ * was read (the typed value is in `conflicts`), `failed` for any other
+ * refusal, which the app's error toast reports.
+ */
+export type FolioCellWrite = "written" | "conflict" | "failed";
+
 export interface UseFolioTableResult {
   loading: boolean;
   columns: FolioColumnResource[];
@@ -54,7 +61,7 @@ export interface UseFolioTableResult {
     row: FolioRowResource,
     columnId: string,
     value: FolioCellValue | string,
-  ) => Promise<boolean>;
+  ) => Promise<FolioCellWrite>;
   writeCells: (
     edits: Array<{
       row: FolioRowResource;
@@ -131,12 +138,16 @@ export const useFolioTable = (
     setViewState(query.data.view);
   }
 
-  // What each row's version became after this tab wrote it, keyed by the
-  // version the write was based on. The grid can still hold that older copy
-  // when its next write is queued; sent as it is, it would be a conflict with
-  // the tab's own write. A row reloaded at any other version is sent as is,
-  // so a revert, which can lower a version, is never misread.
-  const versions = useRef(new Map<number, { from: number; to: number }>());
+  // What each version of a row became when this tab wrote over it. A cell is
+  // written against the row as it was when its editor opened, which this
+  // tab's own writes may have left behind since, one or several of them; sent
+  // as it is, it would be a conflict with the tab itself. Only this tab's
+  // writes are followed: one made elsewhere in between has no entry, so it
+  // stays a conflict. Keyed by `createdAt` too: a revert writes the rows anew,
+  // and theirs are other versions.
+  const versions = useRef(new Map<string, number>());
+  const versionKey = (row: FolioRowResource, version: number) =>
+    `${row.id}:${row.createdAt}:${version}`;
   // Cell writes run one after another: `useAction` refuses a run while one
   // is in flight, and a second cell committed before the first answered
   // would otherwise be dropped without a word.
@@ -147,16 +158,15 @@ export const useFolioTable = (
     return next;
   };
   const latest = (row: FolioRowResource): FolioRowResource => {
-    const known = versions.current.get(row.number);
-    return known && known.from === row.version
-      ? { ...row, version: known.to }
-      : row;
+    let version = row.version;
+    for (;;) {
+      const next = versions.current.get(versionKey(row, version));
+      if (next === undefined || next <= version) return { ...row, version };
+      version = next;
+    }
   };
-  const wrote = (base: FolioRowResource, answer: FolioRowResource) =>
-    versions.current.set(answer.number, {
-      from: base.version,
-      to: answer.version,
-    });
+  const wrote = (sent: FolioRowResource, answer: FolioRowResource) =>
+    versions.current.set(versionKey(sent, sent.version), answer.version);
 
   const merge = (written: FolioRowResource[]) => {
     setRows((current) => {
@@ -197,7 +207,7 @@ export const useFolioTable = (
               },
             },
           );
-          wrote(base, answer.row);
+          wrote(row, answer.row);
           merge([answer.row]);
           setConflicts((current) =>
             current.filter(
@@ -207,6 +217,8 @@ export const useFolioTable = (
           );
           return true;
         } catch (error) {
+          // The row or the column is gone: stop showing it.
+          if (status(error) === 404) void query.refetch();
           if (status(error) !== 409) throw error;
           // The row moved under us: reload it, keep what was typed.
           const table = await api.getFolioTable({
@@ -251,10 +263,11 @@ export const useFolioTable = (
         noteWrite();
         const written: FolioRowResource[] = [];
         for (const edit of edits) {
+          const row = latest(edit.row);
           const answer = await api.updateFolioRow(
             {
-              params: { id: folioId, number: edit.row.number },
-              body: { cells: edit.cells, version: latest(edit.row).version },
+              params: { id: folioId, number: row.number },
+              body: { cells: edit.cells, version: row.version },
             },
             {
               rules: {
@@ -266,7 +279,7 @@ export const useFolioTable = (
               },
             },
           );
-          wrote(edit.row, answer.row);
+          wrote(row, answer.row);
           written.push(answer.row);
         }
         merge(written);
@@ -319,6 +332,8 @@ export const useFolioTable = (
           params: { id: folioId, number },
           body: to,
         });
+        // A move bumps the version by one, from whatever the server held.
+        wrote({ ...answer.row, version: answer.row.version - 1 }, answer.row);
         merge([answer.row]);
       },
     },
@@ -407,7 +422,8 @@ export const useFolioTable = (
       const result = await enqueue(() =>
         writeCellAction.run(row, columnId, value),
       );
-      return result.ok ? result.value : false;
+      if (!result.ok) return "failed";
+      return result.value ? "written" : "conflict";
     },
     writeCells: async (edits) => {
       await enqueue(() => writeCellsAction.run(edits));

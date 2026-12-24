@@ -1,15 +1,21 @@
 import { Button } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
-import { Plus } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
 import { folioCellText } from "./folioTableModel.ts";
+import type { FolioCellConflict } from "./useFolioTable.ts";
 
 export interface FolioTableListProps {
   columns: FolioColumnResource[];
   rows: FolioRowResource[];
+  /**
+   * Values refused because their row changed elsewhere: the row is marked,
+   * and its sheet holds what was typed.
+   */
+  conflicts?: FolioCellConflict[];
   writing: boolean;
   onOpenRow: (row: FolioRowResource) => void;
   /**
@@ -80,6 +86,15 @@ const FolioTableList = (props: FolioTableListProps): ReactElement => {
                 </div>
               )}
             </div>
+            {props.conflicts?.some((it) => it.rowNumber === row.number) && (
+              <span
+                role="img"
+                aria-label={tr("folios.table.conflict-row")}
+                className="text-warning shrink-0"
+              >
+                <AlertTriangle className="size-4" />
+              </span>
+            )}
             {linked.length > 0 && (
               <div className="relative flex max-w-2/5 min-w-0 flex-col items-end text-sm">
                 {linked.map((column) => (

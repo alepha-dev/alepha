@@ -119,6 +119,10 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   const [openRowNumber, setOpenRowNumber] = useState<number | undefined>(
     undefined,
   );
+  // What is typed and not written yet in the open row's sheet.
+  const sheetDraft = useRef<{ columnId: string; text: string } | undefined>(
+    undefined,
+  );
 
   const [view, setView] = useQueryParams(
     z.object({
@@ -200,8 +204,32 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     columnId: string,
     text: string,
   ) => {
-    const ok = await table.writeCell(row, columnId, text === "" ? null : text);
-    if (!ok) toaster.warning(tr("folios.table.conflict-toast"));
+    const result = await table.writeCell(
+      row,
+      columnId,
+      text === "" ? null : text,
+    );
+    if (result === "conflict") {
+      toaster.warning(tr("folios.table.conflict-toast"));
+    }
+    return result;
+  };
+
+  const editLost = (text: string) =>
+    toaster.warning(tr("folios.table.edit-lost", { args: [text] }));
+
+  // The grid's editor closed on its commit: a write refused for another
+  // reason than a conflict, which the error toast gives, leaves the typed
+  // text nowhere else.
+  const writeGridCell = async (
+    row: FolioRowResource,
+    columnId: string,
+    text: string,
+  ) => {
+    const result = await writeCell(row, columnId, text);
+    if (result === "failed" && text !== "") {
+      toaster.warning(tr("folios.table.write-lost", { args: [text] }));
+    }
   };
 
   const paste = async (
@@ -247,7 +275,16 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
   const month = /^\d{4}-\d{2}$/.test(view.month ?? "")
     ? (view.month as string)
     : folioDayKey(new Date(dateTime.nowMillis())).slice(0, 7);
-  const openRow = rows.find((row) => row.number === openRowNumber);
+  // Among every row, not only those the filter keeps: a cell edited out of
+  // the filter must not close the sheet under the person.
+  const openRow = table.rows.find((row) => row.number === openRowNumber);
+  useEffect(() => {
+    const draft = sheetDraft.current;
+    if (!draft || openRowNumber === undefined) return;
+    if (openRow && table.columns.some((it) => it.id === draft.columnId)) return;
+    sheetDraft.current = undefined;
+    editLost(draft.text);
+  }, [openRow, openRowNumber, table.columns]);
 
   if (table.loading) {
     return (
@@ -346,6 +383,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
               <FolioTableCalendar
                 columns={table.columns}
                 rows={rows}
+                conflicts={table.conflicts}
                 dateColumnId={table.view.dateColumnId}
                 titleColumnId={table.view.titleColumnId}
                 readOnly={props.readOnly}
@@ -382,6 +420,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
             <FolioTableList
               columns={table.columns}
               rows={rows}
+              conflicts={table.conflicts}
               writing={table.writing}
               onOpenRow={(row) => setOpenRowNumber(row.number)}
               onAddRow={props.readOnly ? undefined : () => void addRow()}
@@ -428,8 +467,9 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
                 />
               )}
               onWriteCell={(row, columnId, text) =>
-                void writeCell(row, columnId, text)
+                void writeGridCell(row, columnId, text)
               }
+              onEditLost={editLost}
               onPaste={(r, c, range) => void paste(r, c, range)}
               onClear={(cells) =>
                 void table.writeCells(
@@ -456,10 +496,18 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
         referenceSuggestions={links.suggestions}
         row={openRow}
         readOnly={props.readOnly}
-        onClose={() => setOpenRowNumber(undefined)}
-        onWriteCell={(row, columnId, text) =>
-          void writeCell(row, columnId, text)
-        }
+        conflicts={table.conflicts}
+        onClose={() => {
+          sheetDraft.current = undefined;
+          setOpenRowNumber(undefined);
+        }}
+        onWriteCell={writeCell}
+        onDraft={(columnId, text) => {
+          if (text !== undefined) sheetDraft.current = { columnId, text };
+          else if (sheetDraft.current?.columnId === columnId) {
+            sheetDraft.current = undefined;
+          }
+        }}
         onDelete={phone ? (row) => void deleteRows([row]) : undefined}
       />
 

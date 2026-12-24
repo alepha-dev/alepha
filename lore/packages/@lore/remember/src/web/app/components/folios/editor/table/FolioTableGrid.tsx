@@ -47,7 +47,17 @@ export interface FolioTableGridProps {
    * document, which owns the column operations.
    */
   renderHeader: (column: FolioColumnResource) => ReactNode;
+  /**
+   * Write one cell. `row` is the row as the person saw it when they opened
+   * the cell, so its version tells the server what they were changing.
+   */
   onWriteCell: (row: FolioRowResource, columnId: string, text: string) => void;
+  /**
+   * The row or the column of the open editor left the grid (deleted
+   * elsewhere, or no longer matched by the filter): the editor closed and
+   * `text`, what the person had typed, was written nowhere.
+   */
+  onEditLost?: (text: string) => void;
   /**
    * A pasted range, anchored at a cell: the document writes the rows it
    * covers and adds rows when it runs past the last.
@@ -101,6 +111,30 @@ interface CellPoint {
 }
 
 /**
+ * The cell being edited, named by its row and its column rather than by its
+ * place: the table reloads live, and rows and columns shift under an open
+ * editor (#Q6263).
+ */
+interface CellEdit {
+  /**
+   * The row as it was when the editor opened, the version it is written
+   * against.
+   */
+  row: FolioRowResource;
+  columnId: string;
+  initial: string;
+  /**
+   * The cell's text when the editor opened: leaving it so writes nothing.
+   */
+  before: string;
+  /**
+   * The value refused earlier that the editor opened on, marked: Enter or Tab
+   * writes it again, leaving the cell does not.
+   */
+  refused?: string;
+}
+
+/**
  * A table folio as an editable grid (#Q3516).
  *
  * - **Cells** edit in place by type (`FolioTableCellEditor`); a checkbox
@@ -137,21 +171,48 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
   }, [props.fill]);
   const maxHeight = props.fill ? measured : (props.maxHeight ?? 640);
   const [scrollTop, setScrollTop] = useState(0);
-  const [focus, setFocus] = useState<CellPoint | undefined>(undefined);
+  const [focusAt, setFocus] = useState<CellPoint | undefined>(undefined);
   const [anchor, setAnchor] = useState<CellPoint | undefined>(undefined);
-  const [editing, setEditing] = useState<
-    { point: CellPoint; initial: string } | undefined
-  >(undefined);
+  const [editing, setEditing] = useState<CellEdit | undefined>(undefined);
+  // What the open editor holds once the person typed in it.
+  const draft = useRef<string | undefined>(undefined);
   const [dragging, setDragging] = useState<number | undefined>(undefined);
 
   const rowCount = props.rows.length;
   const columnCount = props.columns.length;
+  // Where the edited cell is now, whatever moved since it was opened.
+  const editedAt: CellPoint | undefined = editing && {
+    r: props.rows.findIndex((row) => row.number === editing.row.number),
+    c: props.columns.findIndex((column) => column.id === editing.columnId),
+  };
+  const editLost = !!editedAt && (editedAt.r < 0 || editedAt.c < 0);
+  const focus = editedAt && !editLost ? editedAt : focusAt;
+  useEffect(() => {
+    if (!editLost) return;
+    const typed = draft.current;
+    draft.current = undefined;
+    // The rows are the document's, and it reloads them on a live frame: no
+    // event of the grid says that the edited one left.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setEditing(undefined);
+    // The editor held the keyboard: give it back to the grid.
+    if (document.activeElement === document.body) gridRef.current?.focus();
+    if (typed !== undefined) props.onEditLost?.(typed);
+  }, [editLost]);
   const overscan = 8;
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
   const last = Math.min(
     rowCount,
     Math.ceil((scrollTop + maxHeight) / rowHeight) + overscan,
   );
+  const drawn = props.rows
+    .slice(first, last)
+    .map((row, offset) => ({ row, r: first + offset }));
+  // The edited row stays drawn wherever it moved: its editor holds what the
+  // person typed.
+  if (editedAt && !editLost && (editedAt.r < first || editedAt.r >= last)) {
+    drawn.push({ row: props.rows[editedAt.r], r: editedAt.r });
+  }
   const template = `3.5rem repeat(${Math.max(columnCount, 1)}, minmax(9rem, 1fr))`;
   // Wider than the pane when there are many columns: the header and the
   // body scroll sideways together, inside the grid's own frame.
@@ -221,29 +282,47 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       return;
     }
     const conflict = conflictOf(row, column);
+    const before = folioCellEditText(column, row.cells[column.id] ?? null);
+    draft.current = initial ?? conflict?.value;
     setEditing({
-      point,
-      initial:
-        initial ??
-        conflict?.value ??
-        folioCellEditText(column, row.cells[column.id] ?? null),
+      row,
+      columnId: column.id,
+      initial: initial ?? conflict?.value ?? before,
+      before,
+      refused: conflict?.value,
     });
+  };
+
+  /**
+   * Close the editor, leaving the focus on its cell where it is now, which
+   * is not where it was opened when rows or columns shifted.
+   */
+  const closeEditor = (): CellPoint | undefined => {
+    draft.current = undefined;
+    setEditing(undefined);
+    if (!editedAt || editLost) return undefined;
+    if (editedAt.r !== focusAt?.r || editedAt.c !== focusAt?.c) {
+      setFocus(editedAt);
+      setAnchor(undefined);
+    }
+    return editedAt;
   };
 
   const commit = (value: string, move: "down" | "right" | "none") => {
     if (!editing) return;
-    const row = props.rows[editing.point.r];
-    const column = props.columns[editing.point.c];
-    const point = editing.point;
-    setEditing(undefined);
-    if (row && column) {
-      const before = folioCellEditText(column, row.cells[column.id] ?? null);
-      if (value !== before || conflictOf(row, column)) {
-        props.onWriteCell(row, column.id, value);
-      }
+    const point = closeEditor();
+    // Against the row the person opened, never the one now in its place: a
+    // row changed since is then refused by its version, and the typed value
+    // is kept and marked.
+    const write =
+      editing.refused === undefined
+        ? value !== editing.before
+        : value !== editing.refused || move !== "none";
+    if (write) {
+      props.onWriteCell(editing.row, editing.columnId, value);
     }
-    if (move === "down") moveTo({ r: point.r + 1, c: point.c });
-    if (move === "right") moveTo({ r: point.r, c: point.c + 1 });
+    if (point && move === "down") moveTo({ r: point.r + 1, c: point.c });
+    if (point && move === "right") moveTo({ r: point.r, c: point.c + 1 });
     gridRef.current?.focus();
   };
 
@@ -356,20 +435,26 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
     props.onPaste(range.top, range.left, folioTsvToRange(text));
   };
 
+  const isEdited = (point: CellPoint): boolean =>
+    editedAt?.r === point.r && editedAt.c === point.c;
+
   const renderCell = (
     row: FolioRowResource,
     column: FolioColumnResource,
     point: CellPoint,
   ): ReactNode => {
-    if (editing && editing.point.r === point.r && editing.point.c === point.c) {
+    if (editing && isEdited(point)) {
       return (
         <FolioTableCellEditor
           column={column}
           initial={editing.initial}
           referenceSuggestions={props.referenceSuggestions}
+          onDraft={(value) => {
+            draft.current = value;
+          }}
           onCommit={commit}
           onCancel={() => {
-            setEditing(undefined);
+            closeEditor();
             gridRef.current?.focus();
           }}
         />
@@ -454,8 +539,7 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
       >
         {rowCount === 0 && props.empty}
         <div style={{ height: rowCount * rowHeight, position: "relative" }}>
-          {props.rows.slice(first, last).map((row, offset) => {
-            const r = first + offset;
+          {drawn.map(({ row, r }) => {
             return (
               <div
                 key={row.id}
@@ -567,6 +651,10 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
                         conflict && "bg-warning/10",
                       )}
                       onClick={(event) => {
+                        // A text editor closed on its blur. A select's, a
+                        // date's or a reference's is still open, with
+                        // nothing picked: its cell was left.
+                        if (editing && !isEdited(point)) closeEditor();
                         moveTo(point, event.shiftKey);
                         gridRef.current?.focus();
                       }}
@@ -580,8 +668,7 @@ const FolioTableGrid = (props: FolioTableGridProps): ReactElement => {
                           <AlertTriangle className="size-3.5" />
                         </span>
                       )}
-                      {conflict &&
-                      !(editing?.point.r === r && editing?.point.c === c)
+                      {conflict && !isEdited(point)
                         ? conflict.value
                         : renderCell(row, column, point)}
                     </div>

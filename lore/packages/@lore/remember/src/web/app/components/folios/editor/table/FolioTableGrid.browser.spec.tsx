@@ -58,18 +58,23 @@ describe("FolioTableGrid", () => {
       write: [] as Array<[number, string, string]>,
       paste: [] as Array<[number, number, string[][]]>,
       clear: [] as Array<Array<{ number: number; columnIds: string[] }>>,
+      versions: [] as number[],
+      lost: [] as string[],
     };
-    const view = render(
-      <AlephaContext.Provider value={alepha}>
+    const app = alepha;
+    const draw = (over: Partial<FolioTableGridProps> = {}) => (
+      <AlephaContext.Provider value={app}>
         <FolioTableGrid
           columns={columns}
           rows={rowsOf(3)}
           readOnly={false}
           conflicts={[]}
           renderHeader={(column) => <span>{column.name}</span>}
-          onWriteCell={(row, columnId, text) =>
-            calls.write.push([row.number, columnId, text])
-          }
+          onWriteCell={(row, columnId, text) => {
+            calls.write.push([row.number, columnId, text]);
+            calls.versions.push(row.version);
+          }}
+          onEditLost={(text) => calls.lost.push(text)}
           onPaste={(r, c, range) => calls.paste.push([r, c, range])}
           onClear={(cells) =>
             calls.clear.push(
@@ -83,11 +88,16 @@ describe("FolioTableGrid", () => {
           onDeleteRows={() => {}}
           onMoveRow={() => {}}
           {...props}
+          {...over}
         />
-      </AlephaContext.Provider>,
+      </AlephaContext.Provider>
     );
+    const view = render(draw());
     const grid = screen.getByRole("grid");
-    return { view, grid, calls };
+    // What a live reload does: the same grid, handed other rows or columns.
+    const reload = (over: Partial<FolioTableGridProps>) =>
+      view.rerender(draw(over));
+    return { view, grid, calls, reload };
   };
 
   const focusedCell = () =>
@@ -332,5 +342,150 @@ describe("FolioTableGrid", () => {
       await screen.findByRole("option", { name: "#Q12 Move the DNS" }),
     );
     await waitFor(() => expect(calls.write).toEqual([[1, "r", "#Q12"]]));
+  });
+
+  describe("a table reloaded under an open editor (#Q6263)", () => {
+    const editor = () =>
+      screen.getByTestId("folio-cell-editor") as HTMLInputElement;
+
+    const typeIn = (grid: HTMLElement, text: string) => {
+      fireEvent.focus(grid);
+      fireEvent.keyDown(grid, { key: "ArrowDown" });
+      fireEvent.keyDown(grid, { key: "Enter" });
+      fireEvent.change(editor(), { target: { value: text } });
+    };
+
+    it("writes a row changed elsewhere against the version that was opened", async () => {
+      const { grid, calls, reload } = await mount();
+      typeIn(grid, "Theirs");
+      reload({
+        rows: rowsOf(3).map((row) =>
+          row.number === 2
+            ? { ...row, version: 1, cells: { ...row.cells, n: "Mine" } }
+            : row,
+        ),
+      });
+      expect(editor().value).toBe("Theirs");
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([[2, "n", "Theirs"]]);
+      expect(calls.versions).toEqual([0]);
+    });
+
+    it("writes nothing for a cell left as it was opened, even one changed elsewhere", async () => {
+      const { grid, calls, reload } = await mount();
+      fireEvent.focus(grid);
+      fireEvent.keyDown(grid, { key: "Enter" });
+      reload({
+        rows: rowsOf(3).map((row) => ({
+          ...row,
+          version: 1,
+          cells: { ...row.cells, n: "Mine" },
+        })),
+      });
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([]);
+    });
+
+    it("follows its row when rows are added, deleted or moved above it", async () => {
+      const { grid, calls, reload } = await mount();
+      typeIn(grid, "Typed");
+      const [one, two, three] = rowsOf(3);
+      const four = { ...one, id: "added", number: 4 };
+      for (const rows of [
+        [four, one, two, three],
+        [two, three],
+        [three, one, two],
+      ]) {
+        reload({ rows });
+        expect(editor().value).toBe("Typed");
+        expect(
+          editor()
+            .closest("[data-row-number]")
+            ?.getAttribute("data-row-number"),
+        ).toBe("2");
+      }
+      reload({ rows: [two, three, one] });
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([[2, "n", "Typed"]]);
+      // The focus goes down from where the row is now.
+      expect(focusedCell()?.textContent).toBe("Row 3");
+    });
+
+    it("follows its column when columns shift", async () => {
+      const { grid, calls, reload } = await mount();
+      typeIn(grid, "Typed");
+      reload({ columns: [columns[2], columns[1], columns[0]] });
+      expect(editor().value).toBe("Typed");
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([[2, "n", "Typed"]]);
+    });
+
+    it("closes and says so when its row or its column is gone", async () => {
+      const { grid, calls, reload } = await mount();
+      typeIn(grid, "Typed");
+      reload({ rows: rowsOf(3).filter((row) => row.number !== 2) });
+      expect(screen.queryByTestId("folio-cell-editor")).toBeNull();
+      expect(calls.lost).toEqual(["Typed"]);
+
+      // The keyboard works again, on another cell.
+      reload({});
+      fireEvent.keyDown(grid, { key: "Enter" });
+      fireEvent.change(editor(), { target: { value: "Again" } });
+      reload({ columns: columns.slice(1) });
+      expect(screen.queryByTestId("folio-cell-editor")).toBeNull();
+      expect(calls.lost).toEqual(["Typed", "Again"]);
+      expect(calls.write).toEqual([]);
+    });
+
+    it("keeps the editor of a row pushed out of the rows drawn", async () => {
+      const { grid, calls, reload } = await mount();
+      typeIn(grid, "Typed");
+      const added = rowsOf(100).map((row) => ({
+        ...row,
+        id: `added-${row.number}`,
+        number: row.number + 100,
+      }));
+      reload({ rows: [...added, ...rowsOf(3)] });
+      expect(editor().value).toBe("Typed");
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([[2, "n", "Typed"]]);
+    });
+
+    it("writes a refused value again on Enter, never on leaving its cell", async () => {
+      const { grid, calls } = await mount({
+        conflicts: [{ rowNumber: 1, columnId: "n", value: "Theirs" }],
+      });
+      fireEvent.focus(grid);
+      fireEvent.keyDown(grid, { key: "Enter" });
+      expect(editor().value).toBe("Theirs");
+      fireEvent.blur(editor());
+      expect(calls.write).toEqual([]);
+      fireEvent.keyDown(grid, { key: "Enter" });
+      fireEvent.keyDown(editor(), { key: "Enter" });
+      expect(calls.write).toEqual([[1, "n", "Theirs"]]);
+    });
+
+    it("leaves an open select when another cell is clicked", async () => {
+      const { grid, calls } = await mount({
+        columns: [
+          columns[0],
+          {
+            id: "s",
+            position: 1,
+            name: "Owner",
+            type: "select",
+            options: { choices: [{ id: "a", label: "Ana" }] },
+          },
+        ],
+      });
+      fireEvent.focus(grid);
+      fireEvent.keyDown(grid, { key: "ArrowRight" });
+      fireEvent.keyDown(grid, { key: "Enter" });
+      expect(screen.getByTestId("folio-cell-editor")).toBeTruthy();
+      fireEvent.click(screen.getByRole("gridcell", { name: "Name, row 3" }));
+      expect(screen.queryByTestId("folio-cell-editor")).toBeNull();
+      expect(focusedCell()?.textContent).toBe("Row 3");
+      expect(calls.write).toEqual([]);
+    });
   });
 });

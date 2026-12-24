@@ -75,7 +75,8 @@ There is nothing to save: a cell is written when you leave it or press
 
 If someone else changed the same row while you were editing it, your value is
 not lost: the row is reloaded, and what you typed stays in the cell, marked,
-for you to write again.
+for you to write again. If the row or the column was deleted meanwhile, the cell
+closes and a message repeats what you typed.
 
 ## Find and sort
 
@@ -91,7 +92,8 @@ name opens it.
 
 On a phone a table is a list. Each row is named by its first text column, with
 its other cells under it, and tapping a row opens it to edit its cells. **Add
-row** adds one and opens it.
+row** adds one and opens it. A row holding a value you typed while someone else
+changed it is marked: open it to write the value again.
 
 ## Calendars
 

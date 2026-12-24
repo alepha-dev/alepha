@@ -186,6 +186,10 @@ export default {
     "This row changed elsewhere: your value is kept here. Press Enter on the cell to write it again.",
   "folios.table.conflict-toast":
     "This row changed elsewhere. It was reloaded, and what you typed is kept in the cell, marked.",
+  "folios.table.conflict-row": "Changed elsewhere: your value is kept",
+  "folios.table.write-lost": "What you typed was not saved: $1",
+  "folios.table.edit-lost":
+    "The cell you were editing is no longer shown. What you typed was not saved: $1",
   "folios.table.cell.none": "None",
   "folios.table.cell.reference-placeholder": "#Q12 or #F12",
   "folios.table.row.add": "Add row",

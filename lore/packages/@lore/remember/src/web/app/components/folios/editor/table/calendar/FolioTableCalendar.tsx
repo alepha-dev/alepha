@@ -9,7 +9,7 @@ import {
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactElement,
@@ -21,6 +21,7 @@ import {
 import type { FolioColumnResource } from "../../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../../api/schemas/folioRowResourceSchema.ts";
 import { folioCellText } from "../folioTableModel.ts";
+import type { FolioCellConflict } from "../useFolioTable.ts";
 import {
   folioCellTime,
   folioDayKey,
@@ -36,6 +37,11 @@ export interface FolioTableCalendarProps {
    * The rows to lay out, already filtered by the reader's find text.
    */
   rows: FolioRowResource[];
+  /**
+   * Values refused because their row changed elsewhere: the entry is marked,
+   * and its sheet holds what was typed.
+   */
+  conflicts?: FolioCellConflict[];
   dateColumnId: string;
   titleColumnId?: string;
   readOnly: boolean;
@@ -182,6 +188,13 @@ const FolioTableCalendar = (props: FolioTableCalendarProps): ReactElement => {
           <span className="text-muted-foreground shrink-0 tabular-nums">
             {time}
           </span>
+        )}
+        {props.conflicts?.some((it) => it.rowNumber === row.number) && (
+          <AlertTriangle
+            role="img"
+            aria-label={tr("folios.table.conflict-row")}
+            className="text-warning size-3 shrink-0"
+          />
         )}
         <span className="truncate">{titleOf(row)}</span>
       </button>

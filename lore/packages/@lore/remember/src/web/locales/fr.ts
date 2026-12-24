@@ -191,6 +191,10 @@ export default {
     "Cette ligne a changé ailleurs : votre valeur est gardée ici. Appuyez sur Entrée dans la cellule pour l'écrire à nouveau.",
   "folios.table.conflict-toast":
     "Cette ligne a changé ailleurs. Elle a été rechargée, et ce que vous avez saisi reste dans la cellule, signalé.",
+  "folios.table.conflict-row": "Modifiée ailleurs : votre valeur est gardée",
+  "folios.table.write-lost": "Votre saisie n'a pas été enregistrée : $1",
+  "folios.table.edit-lost":
+    "La cellule que vous modifiiez n'est plus affichée. Votre saisie n'a pas été enregistrée : $1",
   "folios.table.cell.none": "Aucun",
   "folios.table.cell.reference-placeholder": "#Q12 ou #F12",
   "folios.table.row.add": "Ajouter une ligne",

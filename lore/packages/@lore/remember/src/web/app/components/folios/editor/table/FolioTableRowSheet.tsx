@@ -1,6 +1,5 @@
 import {
   Button,
-  Checkbox,
   Sheet,
   SheetContent,
   SheetHeader,
@@ -13,8 +12,8 @@ import type { ReactElement } from "react";
 
 import type { FolioColumnResource } from "../../../../../../api/schemas/folioColumnResourceSchema.ts";
 import type { FolioRowResource } from "../../../../../../api/schemas/folioRowResourceSchema.ts";
-import FolioTableCellEditor from "./FolioTableCellEditor.tsx";
-import { folioCellEditText, folioCellText } from "./folioTableModel.ts";
+import FolioTableRowField from "./FolioTableRowField.tsx";
+import type { FolioCellConflict, FolioCellWrite } from "./useFolioTable.ts";
 
 export interface FolioTableRowSheetProps {
   columns: FolioColumnResource[];
@@ -27,8 +26,20 @@ export interface FolioTableRowSheetProps {
    */
   row?: FolioRowResource;
   readOnly: boolean;
+  /**
+   * Values refused because their row changed elsewhere, kept in their field.
+   */
+  conflicts?: FolioCellConflict[];
   onClose: () => void;
-  onWriteCell: (row: FolioRowResource, columnId: string, text: string) => void;
+  onWriteCell: (
+    row: FolioRowResource,
+    columnId: string,
+    text: string,
+  ) => Promise<FolioCellWrite>;
+  /**
+   * What a field holds that is not written yet, `undefined` once it is.
+   */
+  onDraft?: (columnId: string, text: string | undefined) => void;
   /**
    * Where the sheet is the only place a row is edited from: a phone.
    */
@@ -38,7 +49,8 @@ export interface FolioTableRowSheetProps {
 /**
  * One row, every cell editable, in a side sheet (#Q3518): what opens when an
  * entry of the calendar is clicked. The same editors as the grid, one per
- * column, each writing its cell with the row's version as it changes.
+ * column, each writing its cell with the row's version as it changes
+ * (`FolioTableRowField`).
  */
 const FolioTableRowSheet = (props: FolioTableRowSheetProps): ReactElement => {
   const { tr } = useI18n();
@@ -69,55 +81,21 @@ const FolioTableRowSheet = (props: FolioTableRowSheetProps): ReactElement => {
         </SheetHeader>
         {row && (
           <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-6">
-            {props.columns.map((column) => {
-              const value = row.cells[column.id] ?? null;
-              return (
-                <div
-                  key={`${row.id}:${row.version}:${column.id}`}
-                  className="flex flex-col gap-1"
-                >
-                  <span className="text-muted-foreground text-xs font-medium">
-                    {column.name}
-                  </span>
-                  {props.readOnly ? (
-                    <span className="text-sm">
-                      {column.type === "checkbox"
-                        ? value === true
-                          ? "✓"
-                          : ""
-                        : folioCellText(column, value)}
-                    </span>
-                  ) : column.type === "checkbox" ? (
-                    <Checkbox
-                      checked={value === true}
-                      aria-label={column.name}
-                      onCheckedChange={() =>
-                        props.onWriteCell(
-                          row,
-                          column.id,
-                          value === true ? "false" : "true",
-                        )
-                      }
-                    />
-                  ) : (
-                    <FolioTableCellEditor
-                      column={column}
-                      initial={folioCellEditText(column, value)}
-                      autoFocus={false}
-                      persistent
-                      framed
-                      referenceSuggestions={props.referenceSuggestions}
-                      onCommit={(text) => {
-                        if (text !== folioCellEditText(column, value)) {
-                          props.onWriteCell(row, column.id, text);
-                        }
-                      }}
-                      onCancel={() => {}}
-                    />
-                  )}
-                </div>
-              );
-            })}
+            {props.columns.map((column) => (
+              <FolioTableRowField
+                key={`${row.id}:${column.id}`}
+                column={column}
+                row={row}
+                readOnly={props.readOnly}
+                conflict={props.conflicts?.find(
+                  (it) =>
+                    it.rowNumber === row.number && it.columnId === column.id,
+                )}
+                referenceSuggestions={props.referenceSuggestions}
+                onWriteCell={props.onWriteCell}
+                onDraft={props.onDraft}
+              />
+            ))}
             {onDelete && !props.readOnly && (
               <Button
                 type="button"

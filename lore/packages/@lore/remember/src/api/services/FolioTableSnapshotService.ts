@@ -142,6 +142,16 @@ export class FolioTableSnapshotService {
       await this.cells.assertBudget(folio.id, total - weighs, weighs);
     const bot = userId ? await this.signatures.current() : undefined;
     await this.database.transactional(async () => {
+      // The rows are written anew, above every version the table held
+      // (#Q6263): started again from 0, a row restored would carry the version
+      // a page still has open, and that page's write would pass for current.
+      const [newest] = await this.rows.findMany({
+        where: { folioId: { eq: folio.id } },
+        columns: ["version"],
+        orderBy: [{ column: "version", direction: "desc" }],
+        limit: 1,
+      });
+      const version = (newest?.version ?? 0) + 1;
       await this.rows.deleteMany({ folioId: { eq: folio.id } });
       await this.columns.deleteMany({ folioId: { eq: folio.id } });
       if (columns.length > 0) {
@@ -164,6 +174,7 @@ export class FolioTableSnapshotService {
             folioId: folio.id,
             number: row.number,
             position: row.position,
+            version,
             cells: row.cells,
             searchText: this.cells.searchTextOf(stored, row.cells),
             bytes: sizes[index],

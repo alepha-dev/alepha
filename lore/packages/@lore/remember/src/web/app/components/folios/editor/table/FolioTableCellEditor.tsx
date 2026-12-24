@@ -25,6 +25,11 @@ export interface FolioTableCellEditorProps {
   onCommit: (value: string, move: "down" | "right" | "none") => void;
   onCancel: () => void;
   /**
+   * What the field holds, each time the person changes it, before any
+   * commit.
+   */
+  onDraft?: (value: string) => void;
+  /**
    * What a reference cell offers: the same entries the Markdown editor's
    * `[[#` picker lists (folios, quests, epics), each by its code.
    */
@@ -92,6 +97,7 @@ const FolioTableCellEditor = (
     handler: async () => {},
     onChange: (_key, next) => {
       latest.current = next === undefined || next === null ? "" : String(next);
+      props.onDraft?.(latest.current);
       // A pick from a list is the whole edit: write it at once.
       if (
         props.column.type === "select" ||

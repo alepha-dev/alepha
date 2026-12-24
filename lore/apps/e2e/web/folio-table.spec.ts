@@ -280,4 +280,79 @@ test.describe("table folios", () => {
     await expect(cell(second, 2, "Name")).toHaveText("Mine");
     await other.close();
   });
+
+  test("never overwrites a row changed, moved or deleted elsewhere while its cell is being edited", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await registerAndVerify(page, "dana@acme.example", "Acme-Password-1");
+    const project = await createProjectViaWizard(page, "Acme Live");
+    await page.goto(`/${project.slug}/folios`);
+    await page.getByTestId("folio-tree-new").click();
+    await page.getByRole("menuitem", { name: "Table", exact: true }).click();
+    const addRow = page.getByRole("button", { name: "Add row" });
+    for (const count of [2, 3, 4]) {
+      await expect(addRow).toBeEnabled();
+      await addRow.click();
+      await expect(grid(page).getByRole("row")).toHaveCount(count);
+    }
+
+    const other = await browser.newContext({ baseURL });
+    const second = await other.newPage();
+    await second.setViewportSize({ width: 1600, height: 900 });
+    expect(await signIn(second, "dana@acme.example", "Acme-Password-1")).toBe(
+      true,
+    );
+    await second.goto(page.url());
+    await expect(cell(second, 3, "Name")).toBeVisible();
+
+    const write = async (row: number, text: string) => {
+      await cell(page, row, "Name").dblclick();
+      await page.keyboard.type(text);
+      await page.keyboard.press("Enter");
+      await expect(cell(page, row, "Name")).toHaveText(text);
+    };
+    const remove = async (row: number) => {
+      await page
+        .getByRole("button", { name: `Row ${row}`, exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await modal(page).getByRole("button", { name: "Delete" }).click();
+      await expect(cell(page, row, "Name")).toHaveCount(0);
+    };
+
+    // The other rows of the second page show that its reload has come: row 1
+    // written, then deleted, both above the cell it is editing.
+    await cell(second, 2, "Name").dblclick();
+    await second.keyboard.type("Theirs");
+    await write(2, "Mine");
+    await write(1, "Above");
+    await expect(cell(second, 1, "Name")).toHaveText("Above");
+    await remove(1);
+    await expect(cell(second, 1, "Name")).toHaveCount(0);
+
+    await second.keyboard.press("Enter");
+    await expect(
+      second.getByText(/This row changed elsewhere/).first(),
+    ).toBeVisible();
+    await expect(cell(second, 2, "Name")).toContainText("Theirs");
+    await expect(cell(second, 3, "Name")).toBeEmpty();
+    await expect(cell(page, 2, "Name")).toHaveText("Mine");
+
+    // The edited row itself deleted: the typed text is named, not written.
+    // Read afresh first: both pages are one member's, and a change that comes
+    // within 2 s of a page's own write is taken for the echo of it.
+    await second.reload();
+    await expect(cell(second, 2, "Name")).toHaveText("Mine");
+    await cell(second, 3, "Name").dblclick();
+    await second.keyboard.type("Orphan");
+    await remove(3);
+    await expect(second.getByText(/was not saved: Orphan/)).toBeVisible();
+    await second.reload();
+    await expect(cell(second, 2, "Name")).toHaveText("Mine");
+    await expect(grid(second).getByRole("row")).toHaveCount(2);
+    await other.close();
+  });
 });
