@@ -137,6 +137,14 @@ class CountingHostJobLogService extends HostJobLogService {
    * How many times a log was read from the bucket (#Q5901).
    */
   public storedReads = 0;
+  /**
+   * How many times the archive of a log gave the event loop back (#Q5373).
+   */
+  public yields = 0;
+  protected override yieldLoop(): Promise<void> {
+    this.yields += 1;
+    return super.yieldLoop();
+  }
   protected override async readStored(
     ...args: Parameters<HostJobLogService["readStored"]>
   ): Promise<{ stdout: string; stderr: string }> {
@@ -1252,26 +1260,25 @@ describe("HostJobService", () => {
       data: expectedStderr,
     });
 
-    // Measure worst single-turn event-loop stall while archiving the 6 MB log.
-    let maxLagMs = 0;
-    let lastTick = performance.now();
-    const timer = setInterval(() => {
-      const now = performance.now();
-      maxLagMs = Math.max(maxLagMs, now - lastTick - 10);
-      lastTick = now;
-    }, 10);
-
+    const logs = w.alepha.inject(
+      HostJobLogService,
+    ) as CountingHostJobLogService;
+    logs.yields = 0;
     violations.clear();
-    try {
-      await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
-        ack(w, { id: command.id, status: "done" }),
-      );
-    } finally {
-      clearInterval(timer);
-    }
+    await rules.runUnit({ kind: "message", route: "/ws/machines" }, () =>
+      ack(w, { id: command.id, status: "done" }),
+    );
 
-    violations.expectNone();
-    expect(maxLagMs).toBeLessThan(200);
+    // The rules that measure time are left out: a busy machine or a garbage
+    // collection breaks them as well as the archive does (#Q6348).
+    expect(violations.violations.filter((it) => it.unit !== "ms")).toEqual([]);
+    // For the same reason the turns are counted, not timed. The archive walks
+    // the log three times (its rows, its unknown lines, its JSON), and each
+    // walk gives the loop back at least once every 300 KB: one walk done in a
+    // single turn is a third of the yields missing.
+    const perWalk = Math.floor(Buffer.byteLength(expectedStdout) / 300_000);
+    expect(perWalk).toBeGreaterThan(15);
+    expect(logs.yields).toBeGreaterThanOrEqual(3 * perWalk);
 
     const ended = await w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
     expect(ended.logFileId).toBeDefined();
