@@ -66,6 +66,7 @@ Any layer can throw them; a service needs no reference to the action that will a
 | `ForbiddenError`          | `FORBIDDEN`             | 403    |
 | `NotFoundError`           | `NOT_FOUND`             | 404    |
 | `ConflictError`           | `CONFLICT`              | 409    |
+| `PayloadTooLargeError`    | `PAYLOAD_TOO_LARGE`     | 413    |
 | `TooManyRequestsError`    | `TOO_MANY_REQUESTS`     | 429    |
 | `InternalServerError`     | `INTERNAL_SERVER_ERROR` | 500    |
 | `ServiceUnavailableError` | `SERVICE_UNAVAILABLE`   | 503    |
