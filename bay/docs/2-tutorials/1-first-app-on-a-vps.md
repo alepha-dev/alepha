@@ -158,9 +158,11 @@ Caddy asks for the domain's certificate when the app first answers on it, so
 give the first `curl` a few seconds. `/version` reports the app's name,
 version, build date and runtime.
 
-Secrets come from `.env.production` and `.env.production.local`, limited to the
-keys the app declares; migrations run when the app starts. Both are covered in
-[Bay Deployment](/docs/guides-deployment-bay#secrets).
+Secrets come from `.env.production`, limited to the keys the app declares, and
+from `.env.production.local`, whose keys are all sent, declared or not. Neither
+file sends a `VITE_*` key, nor one the platform decides, such as `DATABASE_URL`
+or `LOG_LEVEL`. Migrations run when the app starts.
+Both are covered in [Bay Deployment](/docs/guides-deployment-bay#secrets).
 
 ## 7. Watch it, then take it down
 
