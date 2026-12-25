@@ -1,5 +1,5 @@
 import type { Alepha, ZObject } from "alepha";
-import type { FormModel } from "alepha/react/form";
+import { type FormModel, useFormListener } from "alepha/react/form";
 import type { I18nProvider } from "alepha/react/i18n";
 import {
   type Dispatch,
@@ -154,7 +154,7 @@ export const useDataTableRefresh = <T>(
   // -- Form event subscriptions ---------------------------------------------
 
   // Refetch on explicit submit (manual Apply, programmatic submit, etc.).
-  useEffect(() => {
+  useFormListener(() => {
     if (!form) return;
     return alepha.events.on("form:submit:success", (event) => {
       if (event.id !== form.id) return;
@@ -166,7 +166,7 @@ export const useDataTableRefresh = <T>(
   // Refetch on change (debounced) when autoApplyFilters is on. Default
   // is on whenever DataTable owns the form (`filters` prop).
   const autoApply = props.autoApplyFilters ?? Boolean(props.filters);
-  useEffect(() => {
+  useFormListener(() => {
     if (!form || !autoApply) return;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const unsub = alepha.events.on("form:changed", (event) => {
@@ -185,7 +185,7 @@ export const useDataTableRefresh = <T>(
 
   // Persist filter values on change, to `persistenceStorage` (localStorage
   // by default).
-  useEffect(() => {
+  useFormListener(() => {
     if (!filtersKey || !form || !props.filters) return;
     const writeFilters = () => {
       writePersisted(

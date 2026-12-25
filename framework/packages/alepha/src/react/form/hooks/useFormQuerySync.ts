@@ -4,6 +4,7 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import { useEffect, useRef } from "react";
 
 import type { FormModel } from "../services/FormModel.ts";
+import { useFormListener } from "./useFormListener.ts";
 
 export interface UseFormQuerySyncOptions<TKey extends string> {
   /**
@@ -70,15 +71,34 @@ export const useFormQuerySync = <T extends ZObject, TKey extends string>(
   // the mount would clear the form's defaults, defeating the whole
   // "default lane" pattern.
   const initialized = useRef(false);
+  // The watched keys edited once the form was on screen and before the first
+  // run below, which reads a URL older than them: the edit wins.
+  const editedBefore = useRef(new Set<string>());
+  // The slice last read. `StrictMode` runs the effect a second time for the
+  // same one, which by then is older than what the first run left.
+  const readSig = useRef<string>(undefined);
   useEffect(() => {
+    if (readSig.current === querySig) return;
+    readSig.current = querySig;
     const isFirstRun = !initialized.current;
-    initialized.current = true;
+    // Copied before the loop: what its own `set` leads another field to
+    // write is not an edit, and the URL still has the last word on it.
+    const edited = new Set(isFirstRun ? editedBefore.current : []);
     const values = form.currentValues;
     const missingInitials: Record<string, string> = {};
+    const cleared: string[] = [];
     for (const key of keys) {
       const raw = state.query?.[key];
       const next = typeof raw === "string" && raw !== "" ? raw : undefined;
       const current = values[key];
+      if (edited.has(key)) {
+        if (current != null && current !== "") {
+          missingInitials[key] = String(current);
+        } else {
+          cleared.push(key);
+        }
+        continue;
+      }
       if (
         isFirstRun &&
         next === undefined &&
@@ -99,27 +119,38 @@ export const useFormQuerySync = <T extends ZObject, TKey extends string>(
         }
       }
     }
-    if (isFirstRun && Object.keys(missingInitials).length > 0) {
+    initialized.current = true;
+    if (Object.keys(missingInitials).length > 0 || cleared.length > 0) {
       // Merge with whatever URL params ARE present so we don't clobber
       // unrelated keys the page also uses: the updater form receives the
       // current query, so params this form doesn't own survive.
-      router.setQueryParams((current: Record<string, any>) => ({
-        ...current,
-        ...missingInitials,
-      }));
+      router.setQueryParams((current: Record<string, any>) => {
+        const next = { ...current, ...missingInitials };
+        for (const key of cleared) {
+          delete next[key];
+        }
+        return next;
+      });
     }
     // querySig is the meaningful trigger; form/keys/router are stable.
   }, [querySig]);
 
   // form → URL. Listen for changes on the watched keys only.
-  useEffect(() => {
+  useFormListener(() => {
     if (!alepha.isBrowser()) return;
-    const off = alepha.events.on("form:changed", (e: any) => {
+    return alepha.events.on("form:changed", (e: any) => {
       if (e.id !== form.id) return;
       // `FormModel` always slash-prefixes the path (`/status`), while `keys`
       // holds bare field names.
       const path = typeof e.path === "string" ? e.path.replace(/^\//, "") : "";
       if (!keys.includes(path as TKey)) return;
+
+      if (!initialized.current) {
+        // The first run above writes it, once it has read the other keys from
+        // the URL: written here, they would be taken off it as empty.
+        if (!e.initial) editedBefore.current.add(path);
+        return;
+      }
 
       const values = form.currentValues;
 
@@ -138,6 +169,5 @@ export const useFormQuerySync = <T extends ZObject, TKey extends string>(
         return next;
       });
     });
-    return off;
   }, [alepha, form, router]);
 };

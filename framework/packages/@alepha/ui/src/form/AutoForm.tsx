@@ -4,9 +4,13 @@ void React;
 
 import { type ZObject, type ZType, z } from "alepha";
 import { useAlepha } from "alepha/react";
-import { type FormModel, useFormState } from "alepha/react/form";
+import {
+  type FormModel,
+  useFormListener,
+  useFormState,
+} from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
 
 import type {
   ButtonIntent,
@@ -298,7 +302,12 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
     };
   }, [alepha, formId, props.form]);
 
-  useEffect(() => {
+  // Read through a ref: `fields` is often written inline, and listening again
+  // on each render of the parent would drop the save an edit scheduled.
+  const fieldOverrides = useRef({ fields: props.fields, groups: props.groups });
+  fieldOverrides.current = { fields: props.fields, groups: props.groups };
+
+  useFormListener(() => {
     if (!autoSaveEnabled) return;
     let handle: ReturnType<typeof setTimeout> | undefined;
     const off = alepha.events.on("form:changed", (ev) => {
@@ -310,8 +319,8 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
       const fieldSchema = z.schema.shape(schema)[top];
       const fieldConfig = resolveControlConfig(
         top,
-        props.fields as Record<string, unknown> | undefined,
-        props.groups,
+        fieldOverrides.current.fields as Record<string, unknown> | undefined,
+        fieldOverrides.current.groups,
       );
       // Text fields (incl. optional/nullable wrappers) should NOT auto-commit
       // on keystroke; they commit via Enter or the inline tick button.
@@ -346,15 +355,7 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
       off();
       if (handle) clearTimeout(handle);
     };
-  }, [
-    alepha,
-    autoSaveEnabled,
-    autoSaveDelay,
-    props.form,
-    props.fields,
-    props.groups,
-    schema,
-  ]);
+  }, [alepha, autoSaveEnabled, autoSaveDelay, props.form, schema]);
   const skipBottomBar = props.skipBottomBar ?? autoSaveEnabled;
 
   const resolvedGroups: AutoFormGroup[] = useMemo(() => {

@@ -1,7 +1,7 @@
 import type { ZObject } from "alepha";
 import { useAlepha } from "alepha/react";
-import type { FormModel } from "alepha/react/form";
-import { useEffect, useReducer } from "react";
+import { type FormModel, useFormListener } from "alepha/react/form";
+import { useReducer } from "react";
 
 /**
  * How many fields of a form hold an unsaved edit, kept current as they
@@ -14,7 +14,7 @@ export const useFormChanges = (
   const alepha = useAlepha();
   const [, refresh] = useReducer((n: number) => n + 1, 0);
 
-  useEffect(() => {
+  useFormListener(() => {
     if (!enabled) return;
     const changed = (event: { id: string }) => {
       if (event.id === form.id) refresh();

@@ -3,6 +3,7 @@ import * as React from "react";
 void React;
 
 import { ClientOnly, useAlepha } from "alepha/react";
+import { useFormListener } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -160,6 +161,9 @@ export const DataTable = <
     onFiltersChange.current?.({ ...form.currentValues });
     // No `setFilterValues` here: the state starts from the form's values,
     // and every change after that comes through the event below.
+  }, [form]);
+  useFormListener(() => {
+    if (!form) return;
     return alepha.events.on("form:changed", (event) => {
       if (event.id !== form.id) return;
       onFiltersChange.current?.({ ...form.currentValues });

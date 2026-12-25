@@ -8,6 +8,7 @@ import {
   type BaseInputField,
   parseField,
   useFieldValue,
+  useFormListener,
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -18,7 +19,6 @@ import {
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
-  useEffect,
   useState,
 } from "react";
 
@@ -1194,7 +1194,7 @@ export const useDynamicControlRefresh = (input: BaseInputField | undefined) => {
   const alepha = useAlepha();
   const [, bump] = useState(0);
   const isDynamic = typeof readSchemaControl(input) === "function";
-  useEffect(() => {
+  useFormListener(() => {
     if (!isDynamic || !input?.form) return;
     const formId = input.form.id;
     return alepha.events.on("form:changed", (e) => {

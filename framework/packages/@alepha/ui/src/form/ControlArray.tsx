@@ -8,6 +8,7 @@ import {
   type BaseInputField,
   parseField,
   unionVariants,
+  useFormListener,
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -186,16 +187,19 @@ const useArrayItems = (input: BaseInputField | undefined) => {
    * Only what actually differs is emitted: this event is how a row avoids
    * re-rendering when a sibling changes, and announcing every path on every
    * keystroke would give that up.
+   *
+   * `initial` is the array's own event's: new initial values are not an edit
+   * of its rows either, or an `autoSave` form would save what it just loaded.
    */
   const emitChanged = useCallback(
-    (prev: ArrayItem[], next: ArrayItem[]) => {
+    (prev: ArrayItem[], next: ArrayItem[], initial?: boolean) => {
       const form = input?.form;
       if (!form || !input) return;
 
       const emit = (path: string, value: unknown) =>
         void alepha.events.emit(
           "form:changed",
-          { id: form.id, path, value },
+          { id: form.id, path, value, initial },
           { catch: true },
         );
 
@@ -229,9 +233,9 @@ const useArrayItems = (input: BaseInputField | undefined) => {
   );
 
   const sync = useCallback(
-    (next: unknown[] | undefined) => {
+    (next: unknown[] | undefined, initial?: boolean) => {
       if (!Array.isArray(next)) {
-        emitChanged(itemsRef.current, []);
+        emitChanged(itemsRef.current, [], initial);
         setItemsState([]);
         return;
       }
@@ -245,18 +249,20 @@ const useArrayItems = (input: BaseInputField | undefined) => {
       const rebuilt = next.map((value) => ({ key: counter.current++, value }));
       // A reset or a `setInitialValues` writes the array whole, so the child
       // paths need telling here too - same reason as an edit.
-      emitChanged(itemsRef.current, rebuilt);
+      emitChanged(itemsRef.current, rebuilt, initial);
       setItemsState(rebuilt);
     },
     [emitChanged],
   );
 
-  useEffect(() => {
+  useFormListener(() => {
     if (!input?.form) return;
     const formId = input.form.id;
     const path = input.path;
     return alepha.events.on("form:changed", (e) => {
-      if (e.id === formId && e.path === path) sync(e.value as unknown[]);
+      if (e.id === formId && e.path === path) {
+        sync(e.value as unknown[], e.initial);
+      }
     });
   }, [alepha, input, sync]);
 

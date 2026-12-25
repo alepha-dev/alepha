@@ -8,6 +8,7 @@ export * from "./errors/FormValidationError.ts";
 export * from "./hooks/useActionForm.ts";
 export * from "./hooks/useFieldValue.ts";
 export * from "./hooks/useForm.ts";
+export * from "./hooks/useFormListener.ts";
 export * from "./hooks/useFormQuerySync.ts";
 export * from "./hooks/useFormState.ts";
 export * from "./hooks/useFormValues.ts";
