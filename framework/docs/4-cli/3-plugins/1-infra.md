@@ -160,7 +160,15 @@ if (process.env.EMAIL_HOST) alepha.with(AlephaEmailSmtp);
 
 ```ts filename=alepha.config.ts
 infra({
-  secrets: { extra: ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS"] },
+  secrets: {
+    extra: [
+      "EMAIL_HOST",
+      "EMAIL_PORT",
+      "EMAIL_USER",
+      "EMAIL_PASS",
+      "EMAIL_FROM",
+    ],
+  },
   environments: { production: bay({ host: "deploy@myapp.example.app" }) },
 });
 ```

@@ -56,8 +56,8 @@ export const infraOptions = $atom({
            * runner) while only ever pushing declared keys  -  ambient runner
            * vars (PATH, GITHUB_*, …) can never leak.
            *
-           * Set `keys` to override that auto-detected list (e.g. to narrow it,
-           * or to add a key read via `process.env` rather than `$env`). When
+           * Set `keys` to override that auto-detected list, to narrow it. It
+           * replaces the list: to add a key, use `extra`. When
            * neither this nor a manifest is present, the `.env.<env>` file is
            * itself the allowlist (legacy fallback).
            */
@@ -75,7 +75,7 @@ export const infraOptions = $atom({
            *
            * Unlike `keys`, this adds to the auto-detected list.
            *
-           * @example ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS"]
+           * @example ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS", "EMAIL_FROM"]
            */
           extra: z.array(z.text()).optional(),
         })

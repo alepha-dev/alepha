@@ -226,18 +226,34 @@ a whole, with `bay stacks destroy`. `BAY_STACK` overrides `stack`, like
 ## Secrets
 
 `alepha deploy` pushes them, and **which keys** it pushes is decided by what your app declares
-via `$env` - captured into `dist/manifest.json` at build time. That list is the allowlist. Each
-value then resolves from `.env.<env>` (and `.env.<env>.local`) first, and from `process.env` second.
+via `$env` - captured into `dist/manifest.json` at build time. That list is the allowlist, and every
+key of `.env.<env>.local` joins it. Each value then resolves from `.env.<env>` (and
+`.env.<env>.local`) first, and from `process.env` second.
+
+⚠️ **A key of `.env.<env>.local` is pushed even when no `$env` declares it.** That file is the
+per-deploy override layer, where a tool driving the deploy writes the values it injects, so its keys
+are taken as meant for the app. A credential of your own kept there travels to the host. Only the
+keys dropped below and `VITE_*` ones stay behind. `.env.<env>` itself adds nothing: the deploy does
+not push a key it sets that is not on the list, and warns about it (unless the key is one of the
+deploy's own, `BAY_*`, `LORE_*` or `CLOUDFLARE_*`). It is the list only when there is no manifest.
 
 That second step is what makes CI work: a runner checks out, builds, and holds the secrets in the job
 environment with no `.env` file on disk anywhere. It is also the step that has to be bounded, because
 the machine running a deploy has other people's credentials in its environment - `GITHUB_TOKEN`,
 `AWS_SECRET_ACCESS_KEY`, another project's Cloudflare key. The bound is that **the key set never
-comes from `process.env`**: an undeclared variable is never looked up, so it can never travel. With
+comes from `process.env`**: an unlisted variable is never looked up, so it can never travel. With
 no manifest and no `.env.<env>` file there is no allowlist at all, and nothing is pushed.
 
-`infra({ secrets: { keys: [...] } })` in `alepha.config.ts` overrides the allowlist outright - to
-narrow it, or to add a key the app reads through `process.env` rather than `$env`.
+Two options in `alepha.config.ts` change the list:
+
+- **`infra({ secrets: { extra: [...] } })` adds keys to it.** The build only sees the modules
+  registered while it runs, so it misses the keys of one registered under a condition, such as
+  `AlephaEmailSmtp` when `EMAIL_HOST` is set: name them here
+  (`extra: ["EMAIL_HOST", "EMAIL_PORT", "EMAIL_USER", "EMAIL_PASS", "EMAIL_FROM"]`). The same goes for a key the app
+  reads through `process.env` rather than `$env`.
+- **`infra({ secrets: { keys: [...] } })` replaces it**, to narrow it. Only the keys you name are
+  pushed, with those of `extra`: a declared key left out no longer travels, nor does one of
+  `.env.<env>.local`.
 
 **They travel with the deploy, not after it.** The values are staged to a 0600 file on the host and
 that file's path is handed to `bay apps deploy`:
@@ -282,7 +298,7 @@ To change a running app's configuration **without** redeploying it, use Bay's ow
 
 Bay backs up each app's SQLite databases (everything under its `data/`) to the host's S3 bucket by
 itself, and restores them on a fresh host. The bucket, its keys and the host-wide defaults are the
-host's (`bay config`); the app chooses only when and how many, with `backup`:
+host's (`bay set apps:backup:...`); the app chooses only when and how many, with `backup`:
 
 ```typescript
 bay({

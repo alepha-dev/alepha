@@ -80,7 +80,7 @@ export const bayEnvironmentOptionsSchema = environmentOptionsSchema.extend({
    * bucket by itself; this sets when and how many are kept, e.g.
    * `{ enabled: true, schedule: { every: "6h" }, onDeploy: true,
    * retention: { keep: 10, daily: 7, weekly: 4 } }`. Anything left out
-   * comes from the host's defaults (`bay config set apps.backup...`), and
+   * comes from the host's defaults (`bay set apps:backup:...`), and
    * an operator override (`bay apps backup --policy`, or Lore) still wins
    * over it. Refused for a static site, which has no database.
    */
