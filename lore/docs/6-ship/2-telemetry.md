@@ -154,8 +154,11 @@ See [Deploying an app](/lore/docs/ship-deploying).
   its log data: keys named `id` or `slug`, ending in `Id`, `_id`, `Slug` or
   `_slug`, or `status`, `kind`, `prompt` and `step`, with a value that is a
   number, a boolean or an id-like word (no space, `@`, `/`, `?`, `=` or `&`).
-  Nothing else leaves the app. Members reading the error see them under
-  **Context**, so put an id or slug there, never a secret.
+  Five more keys travel, as numbers only: `startHeapMb`, `endHeapMb`, `rssMb`,
+  `heapUsedMb` and `windows`, the memory figures of the server's heap growth
+  rule. An error carries at most 10 of these entries. Nothing else leaves the
+  app. Members reading the error see them under **Context**, so put an id or
+  slug there, never a secret.
 - **Feedback**, when the project also has **Plan** with its **Feedback** option on:
   a button the app shows by itself, or a link you place with
   `useFeedbackUrl()`. See [Feedback](/lore/docs/plan-feedback).
