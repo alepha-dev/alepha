@@ -59,8 +59,8 @@ volumes:
   socket only, before it creates `POSTGRES_DB`, so a socket check (`pg_isready` without `-h`)
   reports healthy while the database does not exist yet. The temporary server never listens on
   TCP.
-- **`x-lore.backup`** tells Bay how to dump Postgres, when you or Lore ask for a dump. See
-  [what backups cover](#what-backups-cover).
+- **`x-lore.backup`** tells Bay how to dump Postgres, on the service's backup schedule once one is
+  enabled, or when you or Lore ask for a dump. See [what backups cover](#what-backups-cover).
 - **`${POSTGRES_PASSWORD}`** comes from the stack environment's variables, below. A variable the
   file uses and the environment lacks is refused at deploy rather than left empty.
 
@@ -93,7 +93,7 @@ An app keeps `migrations/sqlite/` and `migrations/postgres/` unless `db.dialects
 `alepha.config.ts` lists one: `alepha db migrations create` writes every kept folder, with no
 database to connect to, and `alepha db migrations check` fails when one drifts. An app built
 with `db: { dialects: ["sqlite"] }` refuses to start on the stack's Postgres `DATABASE_URL`, so
-the release never passes `/ready`: list `"postgres"` before moving it onto a stack. An app that predates the second folder gets its first Postgres baseline with:
+the release never passes `/health`: list `"postgres"` before moving it onto a stack. An app that predates the second folder gets its first Postgres baseline with:
 
 ```bash
 alepha db baseline create --provider postgres
@@ -209,7 +209,9 @@ every app deploy.
 ## What backups cover
 
 - **Postgres** is dumped with `pg_dump` inside its container, because the file declares
-  `x-lore.backup`. Service dumps are not scheduled: Bay takes one when you, or Lore, ask for it, with
+  `x-lore.backup`. The dumps follow the service's backup policy, whose schedule is off by default:
+  turn it on for the service with `x-lore.backup.policy` (`policy: { enabled: true }`), or for the
+  whole machine, as [Bay backups](/bay/docs/guides-backups) describes. To take one now, run
   `bay stacks backup crm/production db` on the host. `bay stacks backups crm/production db` lists
   the dumps and `bay stacks restore crm/production db --backup <key>` restores one. The app
   service's own SQLite databases, if it has any, follow the apps' backup schedule and policy.
