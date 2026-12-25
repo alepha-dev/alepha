@@ -407,6 +407,31 @@ test.describe("Showcase, content wider than the pane", () => {
     await expect(action).toBeVisible();
     await expect(action).toBeInViewport({ ratio: 1 });
   });
+
+  test("a form in a narrow column draws one field per row, and two with room", async ({
+    page,
+  }) => {
+    // Between the sidebar and the aside, the form has 144px of a 768px window.
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto("/pages/admin/users");
+    await page.getByRole("link", { name: /@/ }).first().click();
+
+    const top = async (name: string) =>
+      (await page.getByLabel(name, { exact: true }).boundingBox())?.y ?? 0;
+    const sameRow = async () =>
+      Math.abs((await top("Username")) - (await top("Email"))) < 1;
+
+    await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+    await expect.poll(sameRow).toBe(false);
+
+    // Room for the select's value beside its clear button and its chevron.
+    const verified = page.getByLabel("Email verified", { exact: true });
+    const box = await verified.boundingBox();
+    expect(box?.width).toBeGreaterThan(100);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect.poll(sameRow).toBe(true);
+  });
 });
 
 test.describe("DataTable", () => {

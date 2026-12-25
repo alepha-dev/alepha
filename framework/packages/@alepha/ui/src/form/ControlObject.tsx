@@ -27,6 +27,7 @@ import {
 import { useFormFieldLayout } from "./FormFieldLayoutProvider.tsx";
 import { useFormFieldNote } from "./FormFieldNoteProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
+import { FormGrid } from "./FormGrid.tsx";
 import { spanClass, widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
@@ -205,7 +206,7 @@ export const ControlObject = (props: ControlObjectProps) => {
     />
   ));
   const grid = rowLayout ? null : (
-    <div className="grid grid-cols-12 gap-3">
+    <FormGrid className="grid-cols-12">
       {fields.map((it, i) => (
         <div
           key={it.name}
@@ -214,7 +215,7 @@ export const ControlObject = (props: ControlObjectProps) => {
           {rows[i]}
         </div>
       ))}
-    </div>
+    </FormGrid>
   );
 
   if (props.variant === "plain") return rowLayout ? <>{rows}</> : grid;

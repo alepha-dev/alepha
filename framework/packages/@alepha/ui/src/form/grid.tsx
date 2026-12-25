@@ -64,11 +64,9 @@ const isShortString = (schema: unknown): boolean => {
  * in, which is what a stacked form on mobile showed ("Name" at 180px beside
  * an empty two thirds).
  *
- * ⚠️ A viewport breakpoint, not a container query, although a container
- * query would also catch a narrow drawer on a desktop. `container-type:
- * inline-size` on the grid zeroes its intrinsic width, so a form inside a
- * shrink-to-fit parent (a `shrink-0` flex item, the showcase's knob panel)
- * would collapse to nothing.
+ * This is about the window alone. `FormGrid` stacks the fields of a grid that
+ * is itself narrow on a wide window, such as a column between a sidebar and an
+ * aside, and says why it is not a container query.
  */
 export const spanClass = (width: number): string => {
   if (width >= 100) return "col-span-12";

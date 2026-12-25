@@ -41,6 +41,7 @@ import {
 } from "./FormFieldLayoutProvider.tsx";
 import { useFormFieldNote } from "./FormFieldNoteProvider.tsx";
 import { FormFieldRequiredMark } from "./FormFieldRequiredMark.tsx";
+import { FormGrid } from "./FormGrid.tsx";
 import { widthFor } from "./grid.tsx";
 import { useFieldErrorText } from "./useFieldErrorText.ts";
 
@@ -81,9 +82,10 @@ export interface ControlArrayProps {
    */
   addLabel?: string;
   /**
-   * Number of grid columns for each item's inner fields. One on a phone,
-   * whatever this says. A field that needs the room (a nested object or list,
-   * a text area, one whose `width` is 100) takes the whole row.
+   * Number of grid columns for each item's inner fields. One on a phone
+   * and in a column too narrow for two, whatever this says. A field that
+   * needs the room (a nested object or list, a text area, one whose `width`
+   * is 100) takes the whole row.
    */
   columns?: 1 | 2 | 3 | 4;
   /**
@@ -642,7 +644,7 @@ export const ControlArray = (props: ControlArrayProps) => {
       ? Object.keys(z.schema.shape(itemObjectSchema))
       : [];
     return itemObjectSchema ? (
-      <div className={`grid gap-3 ${colsClass[columns]}`}>
+      <FormGrid className={colsClass[columns]}>
         {itemFieldNames.map((name) => {
           const fieldProps = {
             ...props.controlProps?.[name],
@@ -682,7 +684,7 @@ export const ControlArray = (props: ControlArrayProps) => {
             </div>
           );
         })}
-      </div>
+      </FormGrid>
     ) : (
       <Control
         input={buildItemInput(props.input, itemSchema, index, item.value, (v) =>

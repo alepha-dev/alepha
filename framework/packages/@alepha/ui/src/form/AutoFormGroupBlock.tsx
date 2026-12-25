@@ -18,6 +18,7 @@ import {
   FormFieldGeneratedProvider,
   useFormFieldGenerated,
 } from "./FormFieldGeneratedProvider.tsx";
+import { FormGrid } from "./FormGrid.tsx";
 import { iconFor } from "./iconHint.tsx";
 
 export interface AutoFormGroupBlockProps {
@@ -153,12 +154,12 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
   const boxed = titled && !framed;
 
   const grid = (
-    <div
+    <FormGrid
       className={cn(
-        "grid gap-3",
         props.gridClassName ?? "grid-cols-12",
         !isNaked && !framed && "p-3",
       )}
+      keepColumns={!!props.gridClassName}
     >
       {items.map((it) => (
         <AutoFormGroupGridField
@@ -178,7 +179,7 @@ export const AutoFormGroupBlock = (props: AutoFormGroupBlockProps) => {
           disabled={props.disabled}
         />
       ))}
-    </div>
+    </FormGrid>
   );
 
   return (
