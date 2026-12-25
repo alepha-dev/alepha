@@ -297,7 +297,7 @@ Without `proxy`, a remote is for your server's own code and nothing else: its ac
 
 A plain `$proxy` sends neither `Cookie` nor `Authorization` upstream unless its `forward` option names them ([Credentials stay home](/docs/guides-server-static-and-proxy#credentials-stay-home)). A `$remote` proxy forwards `authorization` by itself, never the cookie; `proxy: { forward: [] }` sends neither, and `proxy: { forward: ["cookie", "authorization"] }` sends both. A [batched](#batching) call to a proxied action carries the same credentials as the proxy route (`authorization` and `cookie`, as `forward` says; none of the request's other headers, which the route does pass on), and never the service account.
 
-`proxy` also accepts an object form - `proxy: { noInternal: true }` makes the remote reachable only through the proxy, not via internal `$client` calls - and `$remote` takes a `name` to label the link (defaults to the class member's name).
+`proxy` also accepts an object form - `proxy: { noInternal: true }` makes the remote reachable only through the proxy, not via internal `$client` calls (when its proxy also declares `beforeRequest`, `afterResponse` or `rewrite`, only by its route: a batched call would not run them, so it answers "not found") - and `$remote` takes a `name` to label the link (defaults to the class member's name).
 
 ## Browser Usage
 

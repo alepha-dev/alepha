@@ -1,8 +1,13 @@
 import { $hook, $inject, $store, Alepha, AlephaError } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
+import { DateTimeProvider, type DurationLike } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import type { ServiceAccountPrimitive } from "alepha/security";
-import { HttpClient, serverApiOptions } from "alepha/server";
+import {
+  HttpClient,
+  isHttpError,
+  serverApiOptions,
+  ServiceUnavailableError,
+} from "alepha/server";
 import {
   type ProxyForwardedCredential,
   ServerProxyProvider,
@@ -37,7 +42,7 @@ export class RemotePrimitiveProvider {
    * remote: the proxy route exists for these remotes only, the registry
    * (`/api/_links`) lists the actions of these remotes only, and the batch
    * route (`/api/_batch`) follows a remote action only through
-   * {@link publishedRemote}. A remote declared without `proxy` is for this
+   * {@link publishedLink}. A remote declared without `proxy` is for this
    * server's own code.
    */
   public getPublishedRemotes(): ServerRemote[] {
@@ -45,16 +50,131 @@ export class RemotePrimitiveProvider {
   }
 
   /**
-   * The published remote a link belongs to, or nothing when the link is
-   * local or its remote is not published.
+   * Where a published remote has an action, for a call made on behalf of a
+   * caller, or nothing when none has it.
+   *
+   * Read from the registries the remotes already answered. A `noInternal`
+   * remote is not read at start, so a name still unknown is looked up on
+   * those, with the credentials they are forwarded: once and briefly, since a
+   * caller is waiting.
    */
-  public publishedRemote(link: HttpClientLink): ServerRemote | undefined {
-    if (!link.host) {
-      return undefined;
+  public async publishedLink(
+    name: string,
+    headers: Record<string, unknown>,
+  ): Promise<PublishedLink | undefined> {
+    const known = this.knownPublishedLink(name);
+    if (known) {
+      return known;
     }
-    return this.getPublishedRemotes().find(
-      (it) => it.name === link.service && it.url === link.host,
+
+    const remotes = this.batchedRemotes().filter((it) => !it.internal);
+    const reads = remotes.map(async (remote): Promise<unknown> => {
+      const { authorization } = this.forwardedCredentials(remote, headers);
+      try {
+        const url = `${remote.url}${LinkProvider.path.apiLinks}`;
+        this.learn(
+          remote,
+          await this.fetchLinksOnce({
+            url,
+            authorization,
+            timeout: [5, "seconds"],
+          }),
+        );
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    });
+
+    let failure: { remote: ServerRemote; error: unknown } | undefined;
+    for (const [i, remote] of remotes.entries()) {
+      const error = await reads[i];
+      const link = remote.actions.get(name);
+      if (link) {
+        return { remote, link };
+      }
+      if (error) {
+        failure ??= { remote, error };
+      }
+    }
+    if (failure) {
+      // A remote that did not answer may be the one that has the action:
+      // saying "not found" would be a guess. One that refused the caller (an
+      // expired token) is quoted, as its proxy route would.
+      const cause = (failure.error as Error).cause;
+      if (isHttpError(cause) && cause.status < 500) {
+        throw cause;
+      }
+      throw new ServiceUnavailableError(
+        `Remote '${failure.remote.name}' does not answer`,
+        { cause: failure.error },
+      );
+    }
+    return undefined;
+  }
+
+  /**
+   * {@link publishedLink} without asking any remote.
+   */
+  public knownPublishedLink(name: string): PublishedLink | undefined {
+    for (const remote of this.batchedRemotes()) {
+      const link = remote.actions.get(name);
+      if (link) {
+        return { remote, link };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * The published remotes a batched call reaches, last declared first: when
+   * two share a name, `/api/_links` publishes the last one's.
+   *
+   * A `noInternal` remote whose proxy has code of its own around the request
+   * is left out: a batched call does not run it, and an access check in
+   * `beforeRequest` must not be stepped over. It answers on its route alone.
+   */
+  protected batchedRemotes(): ServerRemote[] {
+    return this.getPublishedRemotes()
+      .filter((it) => it.internal || !it.intercepted)
+      .toReversed();
+  }
+
+  /**
+   * Keep where a remote's actions are, from an answer of its registry.
+   *
+   * An answer lists only what the identity that asked may call, so answers
+   * add up: a path is the same for everyone, and the remote itself decides
+   * who may call it, as it does on the proxy route.
+   */
+  protected learn(
+    remote: ServerRemote,
+    registry: ApiRegistryResponse,
+  ): HttpClientLink[] {
+    if (registry.prefix != null) {
+      remote.prefix = registry.prefix; // monkey patch the prefix, not ideal but works
+    }
+
+    // Not validated on the way in: something else may answer at that URL.
+    const links = Object.entries(registry.actions ?? {}).map(
+      ([name, action]): HttpClientLink => {
+        const path = action.path.replace(remote.prefix, "");
+        return {
+          name,
+          path: action.service ? `/${action.service}${path}` : path,
+          method: action.method ?? undefined,
+          contentType: action.contentType,
+          prefix: remote.prefix,
+          host: remote.url,
+          service: remote.name,
+          serviceAccount: remote.serviceAccount,
+        };
+      },
     );
+    for (const link of links) {
+      remote.actions.set(link.name, link);
+    }
+    return links;
   }
 
   /**
@@ -101,22 +221,8 @@ export class RemotePrimitiveProvider {
             : undefined,
         });
 
-        for (const [name, action] of Object.entries(registry.actions)) {
-          let path = action.path.replace(remote.prefix, "");
-          if (action.service) {
-            path = `/${action.service}${path}`;
-          }
-
-          this.linkProvider.registerLink({
-            name,
-            path,
-            method: action.method ?? undefined,
-            contentType: action.contentType,
-            prefix: remote.prefix,
-            host: remote.url,
-            service: remote.name,
-            serviceAccount: remote.serviceAccount,
-          });
+        for (const link of this.learn(remote, registry)) {
+          this.linkProvider.registerLink(link);
         }
 
         this.log.info(`Remote '${remote.name}' OK`, {
@@ -145,6 +251,12 @@ export class RemotePrimitiveProvider {
       // `$proxy` default sends none). `proxy: { forward }` overrides it.
       forward: proxy.forward ?? ["authorization"],
       internal: !proxy.noInternal,
+      intercepted: !!(
+        proxy.beforeRequest ||
+        proxy.afterResponse ||
+        proxy.rewrite
+      ),
+      actions: new Map(),
       links: async (opts) => {
         const { authorization } = opts;
         const remoteApi = await this.fetchLinks({
@@ -152,9 +264,7 @@ export class RemotePrimitiveProvider {
           authorization,
         });
 
-        if (remoteApi.prefix != null) {
-          remote.prefix = remoteApi.prefix; // monkey patch the prefix, not ideal but works
-        }
+        this.learn(remote, remoteApi);
 
         return remoteApi;
       },
@@ -212,12 +322,13 @@ export class RemotePrimitiveProvider {
   protected async fetchLinksOnce(
     opts: FetchLinksOptions,
   ): Promise<ApiRegistryResponse> {
-    const { url, authorization } = opts;
+    const { url, authorization, timeout } = opts;
     try {
       const { data } = await this.httpClient.fetch(url, {
         method: "GET",
         headers: new Headers(authorization ? { authorization } : {}),
         schema: { response: apiRegistryResponseSchema },
+        ...(timeout ? { timeout } : {}),
       });
       return data;
     } catch (cause) {
@@ -238,6 +349,23 @@ export interface FetchLinksOptions {
    * Authorization header containing access token.
    */
   authorization?: string;
+
+  /**
+   * How long one read may take, the HTTP client's own default otherwise.
+   */
+  timeout?: DurationLike;
+}
+
+export interface PublishedLink {
+  /**
+   * The remote that has the action.
+   */
+  remote: ServerRemote;
+
+  /**
+   * Where the action is on it.
+   */
+  link: HttpClientLink;
 }
 
 export interface ServerRemote {
@@ -266,6 +394,17 @@ export interface ServerRemote {
    * It's only used inside the application.
    */
   internal: boolean;
+
+  /**
+   * Its proxy runs code of its own around a request (`beforeRequest`,
+   * `afterResponse`, `rewrite`).
+   */
+  intercepted: boolean;
+
+  /**
+   * Where each of its actions is, by name, from the registries it answered.
+   */
+  actions: Map<string, HttpClientLink>;
 
   /**
    * Links fetcher.

@@ -201,6 +201,25 @@ export class LinkProvider {
   }
 
   /**
+   * Where this process serves its own actions, when it serves any. See
+   * {@link setOwnServer}.
+   */
+  protected ownServer?: OwnServer;
+
+  /**
+   * Say where this process listens, so an HTTP call to one of its own
+   * actions (`action.fetch()`) has an address to go to.
+   *
+   * Installed by `ServerLinksProvider`, the half that serves: a process that
+   * only calls (a CLI, a script) has no address of its own, and must not
+   * bind one to find out. Its fields are read per call, never copied: a port
+   * `0` is known only once the server listens.
+   */
+  public setOwnServer(server: OwnServer): void {
+    this.ownServer = server;
+  }
+
+  /**
    * The default credential, resolved for one request to the default origin.
    */
   protected async resolveDefaultAuthorization(): Promise<string | undefined> {
@@ -1159,7 +1178,19 @@ export class LinkProvider {
     delete forwarded.service;
     forwarded.request = { ...options.request, headers };
 
-    return { action, host: link.host ?? origin, forwarded };
+    let host = link.host ?? origin;
+    if (!host) {
+      // A local action called over HTTP on the server that hosts it: to its
+      // own address, as `$action.fetch()` does. A relative URL is refused by
+      // `fetch` outside a browser.
+      const unix = this.ownServer?.unix;
+      host = unix ? "http://localhost" : this.ownServer?.hostname;
+      if (unix) {
+        forwarded.unix ??= unix;
+      }
+    }
+
+    return { action, host, forwarded };
   }
 
   protected async followRemote(
@@ -1343,6 +1374,22 @@ export interface ClientScope {
    * ambiguous.
    */
   headers?: Record<string, string>;
+}
+
+/**
+ * The address of the server this process runs: the same two fields as
+ * `ServerProvider`, which is what gives them.
+ */
+export interface OwnServer {
+  /**
+   * Its origin, empty in serverless mode, where nothing listens.
+   */
+  hostname: string;
+
+  /**
+   * The Unix socket it listens on instead of a port.
+   */
+  unix?: string;
 }
 
 /**

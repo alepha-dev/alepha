@@ -1,5 +1,5 @@
 import { Alepha, z } from "alepha";
-import { $action, ServerProvider } from "alepha/server";
+import { $action, ForbiddenError, ServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
 
 import {
@@ -160,6 +160,138 @@ describe("POST /api/_batch and $remote", () => {
       "authorization=Bearer caller cookie=session=caller",
     );
     expect(await seen(Unset)).toBe("authorization=Bearer caller cookie=none");
+  });
+
+  it("reaches a $remote declared noInternal as its proxy route does, and no internal client reaches it", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    class Default {
+      svc = $remote({ url: internalUrl, proxy: { noInternal: true } });
+    }
+    class Nothing {
+      svc = $remote({
+        url: internalUrl,
+        proxy: { noInternal: true, forward: [] },
+      });
+    }
+    class Both {
+      svc = $remote({
+        url: internalUrl,
+        proxy: { noInternal: true, forward: ["cookie", "authorization"] },
+      });
+    }
+
+    const seen: unknown[] = [];
+    for (const Front of [Default, Nothing, Both]) {
+      const alepha = Alepha.create({ env }).with(AlephaServerLinks).with(Front);
+      await alepha.start();
+      const front = alepha.inject(ServerProvider).hostname;
+
+      const direct = await fetch(`${front}/api/svc/secret`, {
+        headers: credentials,
+      }).then((it) => it.text());
+      // Nothing read `/api/_links` here: the batch finds the action alone.
+      const [first, unknown, second] = await batch(front, [
+        "secret",
+        "noSuchAction",
+        "secret",
+      ]);
+
+      const entry = { action: "secret", status: 200, data: direct };
+      expect(first).toStrictEqual(entry);
+      expect(second).toStrictEqual(entry);
+      expect(unknown.status).toBe(401);
+      expect(unknown.error).toBe("Action noSuchAction not found.");
+      await expect(
+        alepha.context.run(() => alepha.inject(LinkProvider).follow("secret")),
+      ).rejects.toThrow("Action secret not found.");
+      seen.push(direct);
+    }
+    expect(seen).toEqual([
+      "authorization=Bearer caller cookie=none",
+      "authorization=none cookie=none",
+      "authorization=Bearer caller cookie=session=caller",
+    ]);
+  });
+
+  it("says the remote did not answer rather than that its action does not exist", async ({
+    expect,
+  }) => {
+    class Front {
+      svc = $remote({
+        url: "http://127.0.0.1:1",
+        proxy: { noInternal: true },
+      });
+      ping = $action({
+        path: "/ping",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => "pong",
+      });
+    }
+    const [secret, ping] = await batch(await startFront(Front), [
+      "secret",
+      "ping",
+    ]);
+
+    expect(secret.status).toBe(503);
+    expect(secret.error).toBe("Remote 'svc' does not answer");
+    expect(ping.data).toBe("pong");
+  });
+
+  it("does not step over the code a noInternal remote's proxy runs", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    class Front {
+      svc = $remote({
+        url: internalUrl,
+        proxy: {
+          noInternal: true,
+          beforeRequest: () => {
+            throw new ForbiddenError("Not for you");
+          },
+        },
+      });
+    }
+    const front = await startFront(Front);
+
+    expect((await fetch(`${front}/api/svc/secret`)).status).toBe(403);
+    const [secret] = await batch(front, ["secret"]);
+
+    expect(secret.status).toBe(401);
+    expect(secret.error).toBe("Action secret not found.");
+  });
+
+  it("reaches the remote /api/_links names when two share an action", async ({
+    expect,
+  }) => {
+    class Other {
+      secret = $action({
+        path: "/secret",
+        method: "GET",
+        schema: { response: z.text() },
+        handler: () => "other",
+      });
+    }
+    const other = Alepha.create({ env }).with(AlephaServerLinks).with(Other);
+    await other.start();
+    const internalUrl = await startInternal();
+    class Front {
+      a = $remote({ url: internalUrl, proxy: true });
+      b = $remote({
+        url: other.inject(ServerProvider).hostname,
+        proxy: { noInternal: true },
+      });
+    }
+    const front = await startFront(Front);
+
+    const registry = await fetch(`${front}/api/_links`).then((it) => it.json());
+    const [secret] = await batch(front, ["secret"]);
+
+    expect(registry.actions.secret.service).toBe("b");
+    expect(secret.data).toBe("other");
   });
 
   it("answers with the local action when a remote exposes one of the same name", async ({

@@ -30,6 +30,7 @@ import {
   HttpError,
   type ClientRequestOptions,
   type RequestConfigSchema,
+  ServerProvider,
   type ServerRequest,
   ServerSurfaceProvider,
   ServerTimingProvider,
@@ -55,6 +56,7 @@ export class ServerLinksProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly linkProvider = $inject(LinkProvider);
   protected readonly remoteProvider = $inject(RemotePrimitiveProvider);
+  protected readonly serverProvider = $inject(ServerProvider);
   protected readonly serverTimingProvider = $inject(ServerTimingProvider);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly runtimeRules = $inject(RuntimeRulesProvider);
@@ -161,6 +163,7 @@ export class ServerLinksProvider {
     // action name still fails at start: that check is cheap, the links are
     // not.
     handler: () => {
+      this.linkProvider.setOwnServer(this.serverProvider);
       const names = new Set<string>();
       for (const action of this.alepha.primitives($action)) {
         if (names.has(action.name)) {
@@ -553,10 +556,11 @@ export class ServerLinksProvider {
         const remote: Array<[number, (typeof body)[number]]> = [];
         for (const [i, entry] of body.entries()) {
           const link = links.find((it) => it.name === entry.action);
-          if (link?.host) {
-            remote.push([i, entry]);
-          } else {
+          // No link here: a published remote's action, or nobody's.
+          if (link && !link.host) {
             local.push([i, entry]);
+          } else {
+            remote.push([i, entry]);
           }
         }
         await Promise.all([
@@ -951,9 +955,11 @@ export class ServerLinksProvider {
    * proxy route forwards (see
    * {@link RemotePrimitiveProvider.getPublishedRemotes}).
    *
-   * The link map also holds the actions of every `$remote` declared without
-   * `proxy`, for this server's own code to call. Such a name is answered as
-   * one that does not exist.
+   * The link map is what this server's own code may call, which is not the
+   * same set. It holds the actions of every `$remote` declared without
+   * `proxy`: such a name is answered as one that does not exist. And it lacks
+   * those of a published remote declared `noInternal`, which are looked up
+   * on the remote ({@link RemotePrimitiveProvider.publishedLink}).
    */
   protected async followEntry(
     request: ServerRequest,
@@ -973,19 +979,26 @@ export class ServerLinksProvider {
       .getServerLinks()
       .find((it) => it.name === entry.action);
 
-    if (!link?.host) {
+    if (link && !link.host) {
       return this.linkProvider.follow(entry.action, config);
     }
 
-    const remote = this.remoteProvider.publishedRemote(link);
-    if (!remote) {
-      throw new ActionNotFoundError({ action: entry.action });
+    const target = await this.remoteProvider.publishedLink(
+      entry.action,
+      request.headers,
+    );
+    if (!target) {
+      if (link) {
+        throw new ActionNotFoundError({ action: entry.action });
+      }
+      // Nobody's: refused as any unknown name is.
+      return this.linkProvider.follow(entry.action, config);
     }
 
     return this.linkProvider.followProxied(
-      link,
+      target.link,
       config,
-      this.remoteProvider.forwardedCredentials(remote, request.headers),
+      this.remoteProvider.forwardedCredentials(target.remote, request.headers),
     );
   }
 
@@ -1080,7 +1093,9 @@ export class ServerLinksProvider {
    * which is a poorer label but a truthful one.
    */
   protected actionRoute(action: string): { path: string; method?: string } {
-    const link = this.linkProvider.links.find((it) => it.name === action);
+    const link =
+      this.linkProvider.links.find((it) => it.name === action) ??
+      this.remoteProvider.knownPublishedLink(action)?.link;
     if (!link) return { path: action };
     return {
       path: `${link.prefix ?? "/api"}${link.path}`,
