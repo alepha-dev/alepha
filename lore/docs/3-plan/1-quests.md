@@ -174,8 +174,8 @@ flowchart LR
   back to To do. It is allowed whatever the quest depends on, and it never
   starts the quest's epic. Assigning an In progress quest hands it over.
 - **Accept** starts the quest: it moves to In progress, assigned to you if
-  nobody owned it. It is refused while the quest it depends on is not
-  completed, while its release
+  nobody owned it. It is refused while the quest it depends on is neither
+  completed nor landing, while its release
   [waits for another](/lore/docs/plan-releases#chaining-releases) to be
   published, and on a quest assigned to somebody else: to take that one
   over, assign it to yourself first, then accept it. Accepting a shelved
