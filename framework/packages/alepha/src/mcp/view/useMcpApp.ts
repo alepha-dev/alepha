@@ -12,10 +12,12 @@ import { McpView } from "./McpView.ts";
  * ```tsx
  * const SalesChart = () => {
  *   const app = useMcpApp();
- *   const total = app.result?.structuredContent?.total;
+ *   const sales = app.result?.structuredContent as
+ *     | { total: number }
+ *     | undefined;
  *   return (
  *     <button onClick={() => app.callTool("refresh_sales")}>
- *       {total ?? "Loading"}
+ *       {sales?.total ?? "Loading"}
  *     </button>
  *   );
  * };

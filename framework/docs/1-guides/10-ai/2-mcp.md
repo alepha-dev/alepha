@@ -182,19 +182,22 @@ class TaskTools {
 
 **Options:**
 
-| Option          | Type                    | Description                                                                                  |
-| --------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
-| `description`   | `string`                | Required. Tells the AI what the tool does.                                                   |
-| `schema.params` | `ZObject`               | Zod schema for input parameters.                                                             |
-| `schema.result` | `ZType`                 | Zod schema for the return value.                                                             |
-| `handler`       | `function`              | Receives `{ params, context, user }`. Returns the result.                                    |
-| `name`          | `string`                | Override the tool name. Defaults to the property key.                                        |
-| `title`         | `string`                | Human-friendly display name for client tool pickers.                                         |
-| `annotations`   | `object`                | Behavior hints, see below.                                                                   |
-| `icons`         | `array`                 | Icons shown in client tool palettes.                                                         |
-| `_meta`         | `object`                | Arbitrary metadata passed through on the descriptor.                                         |
-| `use`           | `Middleware[]`          | Middlewares run around the handler, e.g. `$secure()`. See [Authentication](#authentication). |
-| `timeout`       | `DurationLike \| false` | Abort the call after this long. See [Timeouts](#timeouts).                                   |
+| Option          | Type                    | Description                                                                                                                          |
+| --------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `description`   | `string`                | Required. Tells the AI what the tool does.                                                                                           |
+| `schema.params` | `ZObject`               | Zod schema for input parameters.                                                                                                     |
+| `schema.result` | `ZType`                 | Zod schema for the return value.                                                                                                     |
+| `handler`       | `function`              | Receives `{ params, context, user }`. Returns the result.                                                                            |
+| `name`          | `string`                | Override the tool name. Defaults to the property key.                                                                                |
+| `title`         | `string`                | Human-friendly display name for client tool pickers.                                                                                 |
+| `annotations`   | `object`                | Behavior hints, see below.                                                                                                           |
+| `icons`         | `array`                 | Icons shown in client tool palettes.                                                                                                 |
+| `_meta`         | `object`                | Arbitrary metadata passed through on the descriptor.                                                                                 |
+| `use`           | `Middleware[]`          | Middlewares run around the handler, e.g. `$secure()`. See [Authentication](#authentication).                                         |
+| `timeout`       | `DurationLike \| false` | Abort the call after this long. See [Timeouts](#timeouts).                                                                           |
+| `rules`         | `object`                | This tool's exceptions to the runtime rules, each with a `reason`: `{ "response.too-large": { limit: 16_000_000, reason: "..." } }`. |
+| `ui`            | `object`                | The interactive view its result is shown in. See [MCP Apps](#mcp-apps-interactive-views).                                            |
+| `task`          | `boolean \| { ttlMs }`  | Answer at once with a task the client polls. See [Tasks](#tasks-long-running-tools).                                                 |
 
 `annotations` are hints for the client, not guarantees: `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint` (and a `title`). A client may ask for confirmation before running a tool marked `destructiveHint: true`.
 
@@ -319,16 +322,16 @@ matches.
 
 **Options:**
 
-| Option                                            | Type       | Description                                                                                           |
-| ------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `uriTemplate`                                     | `string`   | Required. The RFC 6570 pattern.                                                                       |
-| `variables`                                       | `ZObject`  | Validates the extracted values. A failure is `-32602`, so a malformed URI never reaches the handler.  |
-| `handler`                                         | `function` | Receives `{ variables, uri, context }`. Returns `{ text }`, `{ blob }`, or `undefined` for not found. |
-| `description`                                     | `string`   | What this family of resources contains.                                                               |
-| `mimeType`                                        | `string`   | Content type. Defaults to `text/plain`.                                                               |
-| `name`                                            | `string`   | Display name. Defaults to the property key.                                                           |
-| `complete`                                        | `function` | Suggests values for a variable, see argument completion below.                                        |
-| `title`, `icons`, `annotations`, `_meta`, `cache` |            | Same as on `$resource`.                                                                               |
+| Option                                                    | Type       | Description                                                                                           |
+| --------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| `uriTemplate`                                             | `string`   | Required. The RFC 6570 pattern.                                                                       |
+| `variables`                                               | `ZObject`  | Validates the extracted values. A failure is `-32602`, so a malformed URI never reaches the handler.  |
+| `handler`                                                 | `function` | Receives `{ variables, uri, context }`. Returns `{ text }`, `{ blob }`, or `undefined` for not found. |
+| `description`                                             | `string`   | What this family of resources contains.                                                               |
+| `mimeType`                                                | `string`   | Content type. Defaults to `text/plain`.                                                               |
+| `name`                                                    | `string`   | Display name. Defaults to the property key.                                                           |
+| `complete`                                                | `function` | Suggests values for a variable, see argument completion below.                                        |
+| `title`, `icons`, `annotations`, `_meta`, `size`, `cache` |            | Same as on `$resource`.                                                                               |
 
 A template must contain at least one variable (a fixed URI is a `$resource`), and a variable may appear only once. Both mistakes throw when the primitive is wired up, like an unsupported operator.
 
@@ -453,7 +456,9 @@ class McpIdentity {
 }
 ```
 
-`serverInfo` (the schema's `Implementation`: `name`, `version`, and optionally `title`, `description`, `icons`, `websiteUrl`) is sent on `initialize` and in every modern result's `_meta`. `instructions` is sent on `server/discover` and `initialize`, and omitted when empty. Keep it short: a client may inject it into every conversation. Without either, the server introduces itself as `alepha-mcp` `1.0.0`.
+`serverInfo` (the schema's `Implementation`: `name`, `version`, and optionally `title`, `description`, `icons`, `websiteUrl`) is sent on `initialize` and in every modern result's `_meta`. `instructions` is sent on `server/discover` and `initialize`, and omitted when empty. Keep it short: a client may inject it into every conversation.
+
+An app that sets no `serverInfo` introduces itself as itself: its name, a title made from that name (`my-app` becomes "My App") and its version, all three recorded by `alepha build` and `alepha dev`, plus `websiteUrl` and the favicon as an icon when `PUBLIC_URL` is set. What you assign replaces all of it; nothing derived is merged in. Only code no build named (Vitest, `tsx`) answers `alepha-mcp` `1.0.0`.
 
 ## Using DI in Tools
 
@@ -616,7 +621,7 @@ class DeployTools {
       const answer = await context!.elicit!({
         message: `Roll ${params.app} back to its previous deploy?`,
         schema: z.object({
-          confirm: z.boolean({ title: "Roll back" }),
+          confirm: z.boolean().meta({ title: "Roll back" }),
           reason: z.text({ title: "Why" }).optional(),
         }),
       });
@@ -672,12 +677,17 @@ message as text) so the model can read it and self-correct. An `McpError`
 subclass is a **JSON-RPC protocol error** instead, carrying its code - use one
 when the caller cannot fix the problem by changing its arguments.
 
-The server logs every tool execution error, at a level set by the error's
+The server logs a tool execution error at a level set by the error's
 `status`. A refusal, anything with a status below 500 such as the
 `NotFoundError` above, is logged at `warn` as `MCP tool "<name>" refused the
 call`, with the status, the class name and the message. Anything else, a 5xx or
 an error with no status at all, is logged at `error` with its full chain. So an
 agent correcting itself does not bury the tool that actually broke.
+
+Arguments that `schema.params` refuses are the exception: they are an answer to
+the model, and nothing is logged. To count them, subscribe to
+`mcp:tool:call:end`, which announces such a call `refused` (see
+[Observing tool calls](#observing-tool-calls)).
 
 Available error classes:
 
@@ -888,7 +898,7 @@ Override them where you know better:
 
 ```typescript
 const mcp = alepha.inject(McpServerProvider);
-mcp.listCache = { ttlMs: 60_000, cacheScope: "private" }; // lists filtered per user
+mcp.listCache = { ttlMs: 60_000, cacheScope: "private" }; // lists filtered per caller, see "Tools per caller"
 mcp.discoverCache = { ttlMs: 3_600_000, cacheScope: "public" };
 
 changelog = $resource({
@@ -1075,10 +1085,11 @@ import { useMcpApp } from "alepha/mcp/view";
 
 const SalesChart = () => {
   const app = useMcpApp();
-  const total = app.result?.structuredContent?.total;
+  // `unknown`: the host passes on what the tool answered.
+  const sales = app.result?.structuredContent as { total: number } | undefined;
   return (
     <button onClick={() => app.callTool("sales_report", { quarter: "Q2" })}>
-      {String(total ?? "Loading")}
+      {String(sales?.total ?? "Loading")}
     </button>
   );
 };
@@ -1190,6 +1201,70 @@ the request's `params._meta`:
 
 A malformed `traceparent` is ignored, never an error. `_meta.tracestate` and
 `_meta.baggage` are ignored: the tracer carries neither.
+
+### Tools per caller
+
+`$secure` in a tool's `use` answers who may call that tool. To bound a
+credential to a set of tools from one place, an API key that only reads for
+instance, subscribe to two hooks:
+
+```typescript check
+import { $hook, $inject } from "alepha";
+import { type McpContext, McpServerProvider } from "alepha/mcp";
+import { ForbiddenError } from "alepha/server";
+
+class ReadOnlyKeys {
+  protected readonly mcp = $inject(McpServerProvider);
+
+  setup = $hook({
+    on: "configure",
+    handler: () => {
+      this.mcp.listCache = { ttlMs: 60_000, cacheScope: "private" };
+    },
+  });
+
+  // The hint: the model is not shown what it may not call.
+  list = $hook({
+    on: "mcp:tool:list:before",
+    handler: (event) => {
+      if (this.isReadOnly(event.context)) {
+        event.tools = event.tools.filter((it) => it.annotations?.readOnlyHint);
+      }
+    },
+  });
+
+  // The guard: a throw refuses the call.
+  gate = $hook({
+    on: "mcp:tool:call:begin",
+    handler: ({ name, annotations, context }) => {
+      if (this.isReadOnly(context) && !annotations?.readOnlyHint) {
+        throw new ForbiddenError(`This key does not reach ${name}`);
+      }
+    },
+  });
+
+  protected isReadOnly(context?: McpContext): boolean {
+    const data = context?.data as { readOnly?: boolean } | undefined;
+    return data?.readOnly === true;
+  }
+}
+```
+
+- **`mcp:tool:list:before`** receives `{ tools, context }`: replace or narrow
+  `tools`, the descriptors `tools/list` is about to page through. ⚠️ The list
+  then differs per caller, so set `listCache.cacheScope` to `"private"`, or a
+  shared cache may hand one caller's list to another.
+- **`mcp:tool:call:begin`** receives `{ name, args, context, annotations }`,
+  `args` as the client sent them, not validated yet. A subscriber that throws an
+  `HttpError` refuses the call: the tool does not run, the model reads the
+  error's message, and `mcp:tool:call:end` announces it `refused`.
+
+⚠️ **Filtering the list protects nothing.** It is a hint for the model: a client
+can call a tool it was never shown. `mcp:tool:call:begin` is what refuses the
+call.
+
+Both cover the tools of `$action({ mcp: true })` too. They are awaited in front
+of the answer, so a subscriber must be quick.
 
 ### Observing tool calls
 
