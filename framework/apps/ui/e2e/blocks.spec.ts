@@ -87,8 +87,15 @@ test.describe("shell", () => {
   }) => {
     await page.goto("/blocks/data-table/basic");
 
-    await page.keyboard.press("ControlOrMeta+k");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    // Retried: a key pressed before the page has hydrated does nothing. Never
+    // while the dialog is there, since the shortcut also closes it.
+    const dialog = page.getByRole("dialog");
+    await expect(async () => {
+      if (!(await dialog.isVisible())) {
+        await page.keyboard.press("ControlOrMeta+k");
+      }
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
 
     await page.keyboard.type("audit");
     await page.keyboard.press("Enter");
