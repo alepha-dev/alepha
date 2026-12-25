@@ -49,7 +49,7 @@ Flags: `--name <name>` names the file, `--custom` writes an empty migration for 
 alepha db migrations check
 ```
 
-Fails if your entity schemas have changed since the last migration was generated (a project with entities and no migration yet counts as drift), or if any migration on disk holds an unexcused `DROP TABLE` (see [Cloudflare D1](#cloudflare-d1-sqlite)). `alepha verify` runs this unconditionally (it returns cleanly when the app has no database), so a forgotten migration fails CI instead of production.
+Fails if your entity schemas have changed since the last migration was generated (a project with entities and no migration yet counts as drift), or if any migration on disk holds an unexcused `DROP TABLE` (see [Cloudflare D1](#cloudflare-d1-sqlite)). An app that keeps both dialects has two more reasons to fail, which the [Db Command](/docs/cli-commands-db) reference lists with what settles each. `alepha verify` runs this unconditionally (it returns cleanly when the app has no database), so a forgotten migration fails CI instead of production.
 
 ### Apply Migrations
 

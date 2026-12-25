@@ -28,13 +28,24 @@ Every subcommand except `doctor` also takes `--mode` (`-m`), which loads `.env.<
 
 ### migrations check
 
-Compare the last migration snapshot against your current `$entity` schemas. Fails (exit code 1) if the schema has drifted, printing the SQL statements a new migration would contain.
+Compare the last migration snapshot against your current `$entity` schemas, and read the migration files themselves.
 
 ```bash
 alepha db migrations check
 ```
 
-Drift is reported across **all** providers before failing, so a clean Postgres never masks a drifted SQLite migration set. This is the check that `alepha verify` always runs - it returns cleanly when the app has no database.
+It fails (exit code 1) for any of four reasons:
+
+| Reason                                                                                                                        | What settles it                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The schema has drifted: the check prints the SQL statements a new migration would contain                                     | `alepha db migrations create`                                                                                                                          |
+| The app keeps both dialects, and one folder has no migration while the other has some                                         | `alepha db baseline create --provider <name>`, or list only the other dialect in `db.dialects` if the app never runs this one                          |
+| The app keeps both dialects, and a custom migration (`migrations create --custom`) has SQL in one folder and not in the other | Write the other dialect's SQL in its twin, or say in either file why it needs none: `-- alepha-sqlite-only: <why>` or `-- alepha-postgres-only: <why>` |
+| A migration holds a `DROP TABLE`, which on Cloudflare D1 silently wipes the child rows that cascade from it                   | If the drop is intended, `-- alepha-allow-drop-table: <why>` on the line above it. One marker excuses one statement                                    |
+
+A marker without a reason after the colon does not count. The custom migrations are compared only when the check covers both folders, so not with `--provider`.
+
+Every reason is reported across **all** providers before failing, so a clean Postgres never masks a drifted SQLite migration set. This is the check that `alepha verify` always runs - it returns cleanly when the app has no database.
 
 Alias: `alepha db m check`.
 
