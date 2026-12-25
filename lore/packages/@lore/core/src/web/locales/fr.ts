@@ -500,7 +500,7 @@ export default {
   "project.repository.connectDialog.addAccount": "Ajouter un compte",
   "project.repository.connectDialog.submit": "Connecter",
   "project.repository.webhook.manual":
-    "Le jeton du compte ne peut pas écrire de webhook. Ajoutez celui-ci dans Paramètres, Webhooks du projet GitLab, avec les événements push et merge request. Le secret n'est affiché qu'une fois.",
+    "Le jeton du compte ne peut pas écrire de webhook. Ajoutez celui-ci dans Paramètres, Webhooks du projet GitLab, avec les événements push. Le secret n'est affiché qu'une fois.",
   "project.repository.webhook.url": "URL du webhook",
   "project.repository.webhook.secret": "Jeton secret",
   "project.repository.webhook.done": "Terminé",

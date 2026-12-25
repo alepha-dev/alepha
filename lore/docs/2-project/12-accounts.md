@@ -125,7 +125,7 @@ Prefer a **project access token**, made in the GitLab project under
 
 A token with only `read_repository` and `write_repository` is saved as
 **Invalid** and serves nothing until it is rotated: Git over https alone
-cannot list projects or read merge requests. Writing the webhook
+cannot list projects or read members. Writing the webhook
 takes the **Maintainer** role; with **Developer**, Lore hands you the webhook's
 address and secret once, to add under the project's **Settings ▸ Webhooks**
 yourself.

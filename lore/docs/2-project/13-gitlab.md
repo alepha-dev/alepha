@@ -1,9 +1,9 @@
 # GitLab
 
 Connecting a project to a GitLab repository, on gitlab.com or on your own
-GitLab, lets Lore follow its work: the commits and merge requests that name a
-quest attach themselves to it, a merge request's state and approval show
-beside the quest, and agent jobs clone and push with the project's token.
+GitLab, lets Lore follow its work: the commits that reach the default branch
+attach themselves to the quests they name, and agent jobs clone and push with
+the project's token.
 
 Lore reaches GitLab through a **GitLab account**: an access token the project
 holds, or one another project lends it. See [Accounts](/lore/docs/project-accounts)
@@ -21,16 +21,15 @@ project is connected to. Connecting needs the `project:update` permission.
 3. Press **Connect**.
 
 Lore writes a webhook on the GitLab project, with its own address and secret,
-for its push and merge request events. Writing a webhook takes the Maintainer
-role: with a Developer token, the dialog shows the webhook's **Webhook URL** and
-**Secret token** once. Add it by hand in the GitLab project's **Settings ▸
-Webhooks**, with **Push events** and **Merge request events** ticked. Lore keeps
-only a hash of the secret, so copy it before you close the dialog; connecting
-again gives a new one.
+for its push events. Writing a webhook takes the Maintainer role: with a
+Developer token, the dialog shows the webhook's **Webhook URL** and **Secret
+token** once. Add it by hand in the GitLab project's **Settings ▸ Webhooks**,
+with **Push events** ticked. Lore keeps only a hash of the secret, so copy it
+before you close the dialog; connecting again gives a new one.
 
 A project holds one repository, and a repository belongs to one project.
 Disconnecting removes Lore's webhook from GitLab, and keeps the commits and
-merge requests already on quests.
+merge requests recorded on quests before.
 
 ## Your own GitLab
 
@@ -76,16 +75,16 @@ and asked for again within the hour: a revoked or unlent account stops there.
 The job's commits are authored as the token's own user.
 
 ⚠️ The job receives the account's token itself, not a short-lived one made for
-it: as its git credential and as `GITLAB_TOKEN`. Unlending or revoking the
-account in Lore stops the next request for it, and takes nothing back from a
-job that already ran. The token stays valid at GitLab, with everything it
-reaches, until it expires or is revoked there. Prefer a project access token,
-with the shortest expiry your team can live with.
+it, as its git credential. Unlending or revoking the account in Lore stops the
+next request for it, and takes nothing back from a job that already ran. The
+token stays valid at GitLab, with everything it reaches, until it expires or is
+revoked there. Prefer a project access token, with the shortest expiry your team
+can live with.
 
 ## What Lore does not do on GitLab yet
 
 - It runs no GitLab CI pipeline from Lore: **Workflows** are GitHub's.
-- It does not land a job's merge request: landing is GitHub's.
+- It lands no branch: a member merges a job's branch on GitLab.
 
 ## From the command line
 

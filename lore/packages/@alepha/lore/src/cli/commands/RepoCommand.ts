@@ -157,7 +157,7 @@ export class RepoCommand {
       if (webhook && !webhook.installed) {
         print("");
         print(
-          "The account's token may not write webhooks. Add this one in the project's Settings > Webhooks, with push and merge request events:",
+          "The account's token may not write webhooks. Add this one in the project's Settings > Webhooks, with push events:",
         );
         print(`URL: ${webhook.url}`);
         print(`Secret token: ${webhook.secret ?? ""}`);

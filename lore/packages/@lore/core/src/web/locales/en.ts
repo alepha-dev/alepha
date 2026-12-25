@@ -490,7 +490,7 @@ export default {
   "project.repository.connectDialog.addAccount": "Add an account",
   "project.repository.connectDialog.submit": "Connect",
   "project.repository.webhook.manual":
-    "The account's token may not write webhooks. Add this one in the GitLab project's Settings, Webhooks, with push and merge request events. The secret is shown this once.",
+    "The account's token may not write webhooks. Add this one in the GitLab project's Settings, Webhooks, with push events. The secret is shown this once.",
   "project.repository.webhook.url": "Webhook URL",
   "project.repository.webhook.secret": "Secret token",
   "project.repository.webhook.done": "Done",

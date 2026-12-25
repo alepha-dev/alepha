@@ -607,8 +607,8 @@ describe("gitlab repositories", () => {
     expect(hook).toMatchObject({
       url: result.webhook!.url,
       push_events: true,
-      merge_requests_events: true,
     });
+    expect(hook).not.toHaveProperty("merge_requests_events");
     expect(row.webhookSecretHash).toBe(
       await GitLabCodeForgeProvider.hash(hook.token),
     );

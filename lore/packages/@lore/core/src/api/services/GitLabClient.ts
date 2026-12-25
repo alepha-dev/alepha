@@ -279,8 +279,8 @@ export class GitLabClient {
   }
 
   /**
-   * Adds Lore's webhook to a project: pushes and merge requests, with the
-   * secret GitLab sends back in `X-Gitlab-Token`.
+   * Adds Lore's webhook to a project: pushes only, with the secret GitLab
+   * sends back in `X-Gitlab-Token`.
    */
   async createHook(
     baseUrl: string,
@@ -298,7 +298,6 @@ export class GitLabClient {
           url: hook.url,
           token: hook.secret,
           push_events: true,
-          merge_requests_events: true,
           enable_ssl_verification: true,
         },
       },
