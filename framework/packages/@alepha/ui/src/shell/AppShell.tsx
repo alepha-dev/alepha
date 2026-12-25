@@ -600,7 +600,7 @@ export const AppShell = (props: AppShellProps) => {
           </div>
         </Sidebar>
         {headerOutside ? (
-          <div className="bg-sidebar flex flex-1 flex-col">
+          <div className="bg-sidebar flex min-w-0 flex-1 flex-col">
             {headerNode}
             <div className="bg-background m-2 mt-0 flex flex-1 flex-col overflow-hidden rounded-xl border shadow-sm">
               {mainNode}

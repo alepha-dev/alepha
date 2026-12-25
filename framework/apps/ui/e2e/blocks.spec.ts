@@ -343,6 +343,72 @@ test.describe("Showcase", () => {
   });
 });
 
+test.describe("Showcase, content wider than the pane", () => {
+  test("the shell keeps to the window, and the preview scrolls in its own pane", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/blocks/buttons");
+
+    const buttons = page
+      .getByTestId("showcase-preview")
+      .getByRole("button", { name: /Hello knob/ });
+    await page.getByLabel("Label").fill("Hello knob, longer than its column");
+    await expect(buttons.first()).toBeVisible();
+    // The click is what scrolled the shell sideways, once it had grown past
+    // the window.
+    await page.getByRole("switch", { name: "loading" }).click();
+    await expect(buttons.first()).toHaveAttribute("aria-busy", "true");
+
+    // The element that scrolled is `overflow-hidden` and shows no scrollbar,
+    // so every ancestor of the page is asked for its offset.
+    const shell = () =>
+      page.evaluate(() => {
+        const wrapper = document.querySelector("[data-slot=sidebar-wrapper]")!;
+        let scrolledBy = 0;
+        for (let el: Element | null = wrapper; el; el = el.parentElement) {
+          scrolledBy += Math.abs(el.scrollLeft);
+        }
+        return {
+          scrolledBy,
+          overflow: wrapper.scrollWidth - wrapper.clientWidth,
+        };
+      });
+    const whole = async () => {
+      expect(await shell()).toEqual({ scrolledBy: 0, overflow: 0 });
+      for (const part of [
+        page.locator("[data-slot=sidebar-container]").first(),
+        page.locator("[data-slot=app-shell-topbar]").getByRole("button").last(),
+        page.locator(".showcase-props"),
+      ]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+    };
+    await whole();
+
+    // The end of the widest row is out of the pane, and scrolling to it moves
+    // the preview alone.
+    const last = buttons.nth(4);
+    await expect(last).toHaveCount(1);
+    await expect(last).not.toBeInViewport();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await whole();
+  });
+
+  test("a detail page keeps its actions whole on a tablet, sidebar open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto("/pages/admin/users");
+    await page.getByRole("link", { name: /@/ }).first().click();
+
+    const action = page.getByRole("button", { name: "Delete user" });
+    await expect(action).toBeVisible();
+    await expect(action).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test.describe("DataTable", () => {
   test("the summary counts the filtered set, and stays collapsed once closed", async ({
     page,

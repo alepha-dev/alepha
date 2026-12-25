@@ -270,7 +270,11 @@ const SidebarPage = () => {
                   <SidebarTrigger />
                   <span className="text-sm font-medium">The page</span>
                 </header>
-                <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+                <div
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1)
+                  tabIndex={0}
+                  className="min-h-0 flex-1 space-y-4 overflow-auto p-4"
+                >
                   <p className="text-sm">
                     The trigger and the drag edge both call{" "}
                     <code className="bg-muted rounded px-1">toggleSidebar</code>
@@ -293,7 +297,11 @@ const SidebarPage = () => {
                     takes a <code className="bg-muted rounded px-1">nav</code>{" "}
                     array and renders exactly what is beside this text:
                   </p>
-                  <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">
+                  <pre
+                    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1)
+                    tabIndex={0}
+                    className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs"
+                  >
                     {`{
   label: "Operations",
   items: [

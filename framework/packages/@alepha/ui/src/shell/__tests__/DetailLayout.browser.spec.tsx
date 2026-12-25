@@ -238,11 +238,12 @@ describe("DetailLayout", () => {
     expect(menu?.className).toContain("md:hidden");
     expect(menu?.textContent).toContain("Overview");
     expect(menu?.textContent).not.toContain("Stock");
-    // The bar wraps only below the breakpoint.
+    // The bar wraps up to `lg`: beside the sidebar and the aside, a tablet's
+    // column is no wider than a phone's (#Q6352).
     const bar = strip?.parentElement?.parentElement;
     expect(bar?.className).toContain("flex-wrap");
-    expect(bar?.className).toContain("md:flex-nowrap");
-    expect(bar?.className).toContain("md:h-14");
+    expect(bar?.className).toContain("lg:flex-nowrap");
+    expect(bar?.className).toContain("lg:h-14");
   });
 
   it("wires tab icons through Segmented so constrained toolbars collapse to icon-only", async () => {

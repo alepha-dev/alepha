@@ -167,11 +167,13 @@ export const DetailLayout = (props: DetailLayoutProps) => {
           the column is 3160px and `scrollWidth === clientWidth`; with it the
           column is 988px and the body scrolls 2172px. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Below `md` the bar may wrap (`min-h-14`, `flex-wrap`, `py-2`): the
-            tab menu and the actions share one line when they fit, and the
-            actions drop to a second one when they do not. From `md` up the
-            classes resolve to the single 56px line this always was. */}
-        <div className="bg-background flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 md:h-14 md:flex-nowrap md:py-0">
+        {/* Below `lg` the bar may wrap (`min-h-14`, `flex-wrap`, `py-2`): the
+            tabs and the actions share one line when they fit, and the actions
+            drop to a second one when they do not. A tablet needs it as much
+            as a phone: at 768px the sidebar and the aside leave this column
+            224px (#Q6352). From `lg` up the classes resolve to the single
+            56px line this always was. */}
+        <div className="bg-background flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 lg:h-14 lg:flex-nowrap lg:py-0">
           {/* `lg` (h-9), not the `sm` (h-7) this started on. The toolbar is
               `h-14`, so at 28px the control filled exactly half of it and
               read as a small thing floating in a tall bar.
@@ -231,11 +233,11 @@ export const DetailLayout = (props: DetailLayoutProps) => {
             tab={props.tab}
             onTabChange={props.onTabChange}
           />
-          {/* `max-md:max-w-full max-md:flex-wrap`: on a phone the actions
-              may be wider than the screen on their own, and then wrap
-              inside their line rather than run past its edge. */}
+          {/* `max-lg:max-w-full max-lg:flex-wrap`: on a phone or a tablet the
+              actions may be wider than the column on their own, and then
+              wrap inside their line rather than run past its edge. */}
           {props.actions ? (
-            <div className="ms-auto flex shrink-0 items-center gap-2 max-md:max-w-full max-md:flex-wrap max-md:justify-end">
+            <div className="ms-auto flex shrink-0 items-center gap-2 max-lg:max-w-full max-lg:flex-wrap max-lg:justify-end">
               {props.actions}
             </div>
           ) : null}

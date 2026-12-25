@@ -356,8 +356,12 @@ const SidebarInset = (props: SidebarInsetProps) => {
       // icons, the icon column already sits there with its own padding, and
       // a margin on top of it left a wide empty band between the icons and
       // the content.
+      //
+      // `min-w-0`: a flex item is never narrower than its content by default,
+      // so wide content pushed the page past the window instead of scrolling
+      // in its own box (#Q6352).
       className={cn(
-        "bg-background relative flex w-full flex-1 flex-col md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[collapsible=offcanvas]:ms-2",
+        "bg-background relative flex w-full min-w-0 flex-1 flex-col md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[collapsible=offcanvas]:ms-2",
         className,
       )}
       {...rest}
