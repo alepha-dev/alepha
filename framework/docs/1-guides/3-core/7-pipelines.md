@@ -1,20 +1,29 @@
 # Pipelines
 
-Every primitive with a `handler` in Alepha is a pipeline: a handler with a list
-of middleware wrapped around it. `$action`, `$job`, `$route`, `$sse` and
-`$subscriber` all extend the same base, which is why they all take a `use`
-array, and `$pipeline` is that base exposed on its own for the functions that
-are not any of those. `$page` takes the same `use` array and composes it the
-same way, without extending that base.
+Most primitives with a `handler` in Alepha are pipelines: a handler with a list
+of middleware wrapped around it. `$action`, `$job`, `$route`, `$sse`,
+`$subscriber`, `$command` and MCP's `$tool` all extend the same base, which is
+why they all take a `use` array, and `$pipeline` is that base exposed on its own
+for the functions that are not any of those. `$page` takes the same `use` array
+and composes it the same way, without extending that base.
+
+The others run their handler as it is and take no `use`: `$hook`, `$interval`,
+`$topic`, `$websocket`, a standalone `$cache`, and MCP's `$prompt`, `$resource`
+and `$resourceTemplate`. To put a middleware there, call a `$pipeline` from the
+handler.
 
 ```typescript check
 import { $pipeline } from "alepha";
 ```
 
 That shared shape is what makes a middleware one topic instead of one per
-primitive: each works anywhere a `use` array does. The one exception is
-`$cache` on a `$page`, which is refused at startup: a page is cached
-automatically, and its `cache` option sets the lifetime.
+primitive: most work anywhere a `use` array does. The exceptions throw:
+
+- `$cache` on a `$page`, at startup: a page is cached automatically, and its
+  `cache` option sets the lifetime.
+- `$cors` and `$basicAuth` outside a request, when the handler is called: they
+  read the request's headers, so they have no place in a `$job`.
+- `$scope()` where a scope already exists (see [`$scope`](#scope)).
 
 ## `$pipeline`
 
