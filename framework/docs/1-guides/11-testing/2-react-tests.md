@@ -82,7 +82,7 @@ describe("Greeting", () => {
 });
 ```
 
-`renderWithAlepha` creates an Alepha instance (`Alepha.create().with(AlephaLogger)`), starts it, and wraps the component in `AlephaContext.Provider`. It returns the standard `@testing-library/react` render result plus the `alepha` instance. Its options are the `@testing-library/react` render options plus `alepha` (a pre-configured instance), `autoStart` (default `true`; `false` for `renderWithAlephaSync`) and `wrapper`.
+`renderWithAlepha` creates an Alepha instance (`Alepha.create().with(AlephaLogger)`), starts it, and wraps the component in `AlephaContext.Provider`. It returns the standard `@testing-library/react` render result plus the `alepha` instance and `violations`, the recorder of every runtime rule that instance broke: `violations.expectNone()` at the end of a spec asserts that none fired. Its options are the `@testing-library/react` render options plus `alepha` (a pre-configured instance), `autoStart` (default `true`; `false` for `renderWithAlephaSync`) and `wrapper`.
 
 ## Custom Alepha Configuration
 
