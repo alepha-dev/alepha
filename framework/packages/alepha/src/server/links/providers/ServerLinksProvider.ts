@@ -995,11 +995,7 @@ export class ServerLinksProvider {
       return this.linkProvider.follow(entry.action, config);
     }
 
-    return this.linkProvider.followProxied(
-      target.link,
-      config,
-      this.remoteProvider.forwardedCredentials(target.remote, request.headers),
-    );
+    return this.remoteProvider.followPublished(target, config, request);
   }
 
   /**

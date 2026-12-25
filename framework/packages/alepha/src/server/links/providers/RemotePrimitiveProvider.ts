@@ -1,15 +1,23 @@
-import { $hook, $inject, $store, Alepha, AlephaError } from "alepha";
+import { $hook, $inject, $store, Alepha, AlephaError, z } from "alepha";
 import { DateTimeProvider, type DurationLike } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import type { ServiceAccountPrimitive } from "alepha/security";
 import {
+  BadRequestError,
   HttpClient,
   isHttpError,
   serverApiOptions,
+  type ServerHandler,
+  ServerReply,
+  type ServerRequest,
+  type ServerRequestConfigEntry,
+  type ServerRoute,
+  ServerRouterProvider,
   ServiceUnavailableError,
 } from "alepha/server";
 import {
   type ProxyForwardedCredential,
+  type ProxyPrimitiveOptions,
   ServerProxyProvider,
 } from "alepha/server/proxy";
 
@@ -25,10 +33,29 @@ export class RemotePrimitiveProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly proxyProvider = $inject(ServerProxyProvider);
+  protected readonly routerProvider = $inject(ServerRouterProvider);
   protected readonly linkProvider = $inject(LinkProvider);
   protected readonly httpClient = $inject(HttpClient);
   protected readonly remotes: Array<ServerRemote> = [];
   protected readonly log = $logger();
+
+  /**
+   * The headers of a batch request that say nothing of its entries: they
+   * describe its own body, or what its own answer may be.
+   */
+  protected readonly batchHeaders: readonly string[] = [
+    "content-type",
+    "content-length",
+    "content-encoding",
+    "transfer-encoding",
+    "upgrade",
+    "range",
+    "if-range",
+    "if-match",
+    "if-none-match",
+    "if-modified-since",
+    "if-unmodified-since",
+  ];
 
   public getRemotes(): ServerRemote[] {
     return this.remotes;
@@ -129,15 +156,9 @@ export class RemotePrimitiveProvider {
   /**
    * The published remotes a batched call reaches, last declared first: when
    * two share a name, `/api/_links` publishes the last one's.
-   *
-   * A `noInternal` remote whose proxy has code of its own around the request
-   * is left out: a batched call does not run it, and an access check in
-   * `beforeRequest` must not be stepped over. It answers on its route alone.
    */
   protected batchedRemotes(): ServerRemote[] {
-    return this.getPublishedRemotes()
-      .filter((it) => it.internal || !it.intercepted)
-      .toReversed();
+    return this.getPublishedRemotes().toReversed();
   }
 
   /**
@@ -175,6 +196,148 @@ export class RemotePrimitiveProvider {
       remote.actions.set(link.name, link);
     }
     return links;
+  }
+
+  /**
+   * Call a published remote's action on behalf of this server's caller, as
+   * one entry of a batch. It gets there as a direct call to the proxy route
+   * would: through the proxy's own handler when the proxy changes anything
+   * of the request ({@link ServerRemote.intercept}), an access check in its
+   * `beforeRequest` included.
+   */
+  public async followPublished(
+    target: PublishedLink,
+    config: Partial<ServerRequestConfigEntry>,
+    request: ServerRequest,
+  ): Promise<unknown> {
+    const { remote, link } = target;
+    // No URL can carry a "." or ".." segment: it is resolved on the way, so
+    // the call would leave the remote's prefix, or be judged by a
+    // `beforeRequest` on another path than the action's. No direct call to
+    // the route can name one either.
+    const path = this.httpClient.pathVariables(link.path, {}, config);
+    if (path.split("/").some((it) => it === "." || it === "..")) {
+      throw new BadRequestError(
+        `Action '${link.name}' cannot take "." or ".." as a path parameter`,
+      );
+    }
+
+    if (!remote.intercept) {
+      return this.linkProvider.followProxied(
+        link,
+        config,
+        this.forwardedCredentials(remote, request.headers),
+      );
+    }
+
+    const entry = await this.entryRequest(target, config, request);
+    // The code around the proxy reads the ambient request too.
+    await this.alepha.context.overlay("alepha.http.request", entry, () =>
+      remote.intercept?.(entry),
+    );
+    return this.readReply(entry, request);
+  }
+
+  /**
+   * The request a direct call to the proxy route would have been, for one
+   * entry of the batch `request`: the caller, its headers and its address
+   * are the batch's, and what is asked is the entry's.
+   */
+  protected async entryRequest(
+    { remote, link }: PublishedLink,
+    config: Partial<ServerRequestConfigEntry>,
+    request: ServerRequest,
+  ): Promise<ServerRequest> {
+    const base = `${this.serverApi.prefix}/${remote.name}`;
+    const encoded = await this.httpClient.createRequest({
+      host: request.url.origin,
+      action: {
+        method: link.method,
+        prefix: base,
+        path: link.path,
+        contentType: link.contentType,
+        schema: { body: z.any() },
+      },
+      config,
+    });
+
+    const headers = { ...request.headers };
+    for (const name of this.batchHeaders) {
+      delete headers[name];
+    }
+    let bytes: ArrayBuffer | undefined;
+    if (encoded.body) {
+      bytes = await encoded.arrayBuffer();
+      headers["content-type"] = encoded.headers.get("content-type") ?? "";
+      headers["content-length"] = String(bytes.byteLength);
+    }
+    // The caller's headers here too, and Cloudflare's `cf`: a hook may read
+    // the raw request.
+    const web = new Request(encoded.url, {
+      method: encoded.method,
+      headers,
+      body: bytes,
+    });
+    const cf = (request.raw.web?.req as { cf?: unknown } | undefined)?.cf;
+    if (cf) {
+      Object.defineProperty(web, "cf", { value: cf });
+    }
+
+    const url = new URL(encoded.url);
+    // A copy with its own prototype and accessors, not a spread: what is
+    // derived from the connection (`ip`, `geo`) lives there.
+    const entry: ServerRequest = Object.defineProperties(
+      Object.create(Object.getPrototypeOf(request)),
+      Object.getOwnPropertyDescriptors(request),
+    );
+    return Object.assign(entry, {
+      method: encoded.method as ServerRequest["method"],
+      url,
+      headers,
+      params: { "*": decodeURIComponent(url.pathname.slice(base.length + 1)) },
+      query: Object.fromEntries(url.searchParams),
+      body: null,
+      metadata: {
+        ...request.metadata,
+        routePath: `${base}/*`,
+        routeMethod: encoded.method,
+      },
+      reply: new ServerReply(),
+      raw: { web: { req: web, ip: request.ip } },
+    });
+  }
+
+  /**
+   * What the proxy left on an entry's reply, read as a client reads the
+   * route's response: its data, or its error, thrown. Its cookies go on the
+   * batch's own reply, since a browser gets no other response.
+   */
+  protected async readReply(
+    entry: ServerRequest,
+    request: ServerRequest,
+  ): Promise<unknown> {
+    const { reply } = entry;
+    // `afterResponse` may have replaced the body with any value a handler
+    // may return.
+    this.routerProvider.serializeResponse(
+      { path: entry.metadata.routePath } as ServerRoute,
+      reply,
+      "any",
+      entry,
+    );
+
+    const { "set-cookie": cookies, ...headers } = reply.headers;
+    if (cookies?.length) {
+      const own = request.reply.headers["set-cookie"] ?? [];
+      request.reply.headers["set-cookie"] = [own, cookies].flat();
+    }
+
+    const status = reply.status ?? (reply.body == null ? 204 : 200);
+    const bodyless = [101, 204, 205, 304].includes(status);
+    return this.httpClient.readResponse(
+      new Response(bodyless ? null : reply.body, { status, headers }),
+      { method: entry.method, url: entry.url.toString() },
+    );
   }
 
   /**
@@ -251,11 +414,6 @@ export class RemotePrimitiveProvider {
       // `$proxy` default sends none). `proxy: { forward }` overrides it.
       forward: proxy.forward ?? ["authorization"],
       internal: !proxy.noInternal,
-      intercepted: !!(
-        proxy.beforeRequest ||
-        proxy.afterResponse ||
-        proxy.rewrite
-      ),
       actions: new Map(),
       links: async (opts) => {
         const { authorization } = opts;
@@ -273,7 +431,7 @@ export class RemotePrimitiveProvider {
     this.remotes.push(remote);
 
     if (remote.proxy) {
-      this.proxyProvider.createProxy({
+      const route: ProxyPrimitiveOptions = {
         path: `${this.serverApi.prefix}/${name}/*`,
         target: url,
         rewrite: (url) => {
@@ -286,7 +444,20 @@ export class RemotePrimitiveProvider {
         // After the spread: the route and the batch read the one list, also
         // when `proxy` spells `forward: undefined`.
         forward: [...remote.forward],
-      });
+      };
+      this.proxyProvider.createProxy(route);
+      if (
+        proxy.beforeRequest ||
+        proxy.afterResponse ||
+        proxy.rewrite ||
+        proxy.target ||
+        proxy.timeout
+      ) {
+        remote.intercept = this.proxyProvider.createProxyHandler(
+          route.target,
+          route,
+        );
+      }
     }
   }
 
@@ -396,10 +567,11 @@ export interface ServerRemote {
   internal: boolean;
 
   /**
-   * Its proxy runs code of its own around a request (`beforeRequest`,
-   * `afterResponse`, `rewrite`).
+   * The handler of its proxy route, when the proxy declares something a
+   * plain call to the remote would step over: `beforeRequest`,
+   * `afterResponse`, `rewrite`, `target` or `timeout`.
    */
-  intercepted: boolean;
+  intercept?: ServerHandler;
 
   /**
    * Where each of its actions is, by name, from the registries it answered.

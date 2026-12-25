@@ -240,28 +240,317 @@ describe("POST /api/_batch and $remote", () => {
     expect(ping.data).toBe("pong");
   });
 
-  it("does not step over the code a noInternal remote's proxy runs", async ({
+  it("is refused by the beforeRequest that refuses the proxy route, with the same status", async ({
     expect,
   }) => {
     const internalUrl = await startInternal();
+    for (const noInternal of [false, true]) {
+      class Front {
+        svc = $remote({
+          url: internalUrl,
+          proxy: {
+            noInternal,
+            beforeRequest: () => {
+              throw new ForbiddenError("Not for you");
+            },
+          },
+        });
+      }
+      const front = await startFront(Front);
+
+      expect((await fetch(`${front}/api/svc/secret`)).status).toBe(403);
+      const [secret] = await batch(front, ["secret"]);
+
+      expect(secret.status).toBe(403);
+      expect(secret.error).toBe("Not for you");
+      expect(secret.data).toBeUndefined();
+    }
+  });
+
+  it("gives beforeRequest, rewrite and afterResponse what the proxy route gives them", async ({
+    expect,
+  }) => {
+    class Orders {
+      update = $action({
+        method: "PUT",
+        path: "/orders/:id",
+        schema: {
+          params: z.object({ id: z.text() }),
+          query: z.object({ dry: z.text().optional() }),
+          body: z.object({ label: z.text() }),
+          response: z.record(z.text(), z.any()),
+        },
+        handler: ({ params, query, body, headers }) => ({
+          id: params.id,
+          dry: query.dry,
+          label: body.label,
+          version: headers["x-version"],
+          token: headers["x-token"],
+          authorization: headers.authorization ?? "none",
+          cookie: headers.cookie ?? "none",
+        }),
+      });
+    }
+    const orders = Alepha.create({ env }).with(AlephaServerLinks).with(Orders);
+    await orders.start();
+    const url = orders.inject(ServerProvider).hostname;
+
+    for (const noInternal of [false, true]) {
+      const seen: unknown[] = [];
+      class Front {
+        orders = $remote({
+          url,
+          proxy: {
+            noInternal,
+            rewrite: (target) => {
+              seen.push(["rewrite", target.pathname, target.search]);
+              target.pathname = target.pathname.replace("/api/orders", "/api");
+            },
+            beforeRequest: (request, proxied) => {
+              seen.push([
+                "before",
+                request.method,
+                request.url.pathname,
+                request.url.search,
+                request.params,
+                request.query,
+                request.headers["content-type"],
+                request.headers["content-length"],
+                request.headers["x-version"],
+                request.metadata.routePath,
+                request.metadata.routeMethod,
+              ]);
+              proxied.headers = new Headers(proxied.headers);
+              proxied.headers.set("x-token", "mine");
+            },
+            afterResponse: (request, response) => {
+              seen.push(["after", response.status]);
+              request.reply.headers["set-cookie"] = ["seen=1"];
+            },
+          },
+        });
+      }
+      const front = await startFront(Front);
+      const headers = {
+        "content-type": "application/json",
+        "x-version": "7",
+        ...credentials,
+      };
+
+      const direct = await fetch(`${front}/api/orders/orders/a%2Fb?dry=yes`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ label: "é" }),
+      });
+      const routed = seen.splice(0);
+      const batched = await fetch(`${front}/api/_batch`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify([
+          {
+            action: "update",
+            params: { id: "a/b" },
+            query: { dry: "yes" },
+            body: { label: "é" },
+          },
+        ]),
+      });
+      const [entry] = await batched.json();
+
+      expect(seen).toEqual(routed);
+      expect(routed).toHaveLength(3);
+      expect(entry).toEqual({
+        action: "update",
+        status: 200,
+        data: await direct.json(),
+      });
+      expect(entry.data).toEqual({
+        id: "a/b",
+        dry: "yes",
+        label: "é",
+        version: "7",
+        token: "mine",
+        authorization: "Bearer caller",
+        cookie: "none",
+      });
+      expect(direct.headers.getSetCookie()).toEqual(["seen=1"]);
+      expect(batched.headers.getSetCookie()).toEqual(["seen=1"]);
+    }
+  });
+
+  it("keeps the entries of one batch apart, and follows target and timeout", async ({
+    expect,
+  }) => {
+    class Slow {
+      echo = $action({
+        method: "GET",
+        path: "/echo/:id",
+        schema: {
+          params: z.object({ id: z.text() }),
+          response: z.text(),
+        },
+        handler: async ({ params }) => {
+          if (params.id === "slow") {
+            await new Promise((resolve) => setTimeout(resolve, 2_000));
+          }
+          return `slow:${params.id}`;
+        },
+      });
+    }
+    class Listed {
+      echo = $action({
+        method: "GET",
+        path: "/echo/:id",
+        schema: {
+          params: z.object({ id: z.text() }),
+          response: z.text(),
+        },
+        handler: () => "listed",
+      });
+    }
+    const slow = Alepha.create({ env }).with(AlephaServerLinks).with(Slow);
+    const listed = Alepha.create({ env }).with(AlephaServerLinks).with(Listed);
+    await slow.start();
+    await listed.start();
+    class Front {
+      svc = $remote({
+        url: listed.inject(ServerProvider).hostname,
+        proxy: {
+          target: slow.inject(ServerProvider).hostname,
+          timeout: [300, "milliseconds"],
+        },
+      });
+    }
+    const front = await startFront(Front);
+
+    const response = await fetch(`${front}/api/_batch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(
+        ["a", "slow", "b"].map((id) => ({ action: "echo", params: { id } })),
+      ),
+    });
+    const [a, late, b] = await response.json();
+
+    expect((await fetch(`${front}/api/svc/echo/slow`)).status).toBe(503);
+    expect(a.data).toBe("slow:a");
+    expect(late.status).toBe(503);
+    expect(b.data).toBe("slow:b");
+  });
+
+  it("refuses a path parameter that would leave the action's own path", async ({
+    expect,
+  }) => {
+    class Shop {
+      admin = $action({
+        method: "GET",
+        path: "/items/:id",
+        schema: { params: z.object({ id: z.text() }), response: z.text() },
+        handler: ({ params }) => `admin ${params.id}`,
+      });
+      tenant = $action({
+        method: "GET",
+        path: "/:tenant/items/:id",
+        schema: {
+          params: z.object({ tenant: z.text(), id: z.text() }),
+          response: z.text(),
+        },
+        handler: ({ params }) => `tenant ${params.tenant} ${params.id}`,
+      });
+    }
+    const shop = Alepha.create({ env }).with(AlephaServerLinks).with(Shop);
+    await shop.start();
+    const url = shop.inject(ServerProvider).hostname;
+    class Guarded {
+      svc = $remote({
+        url,
+        proxy: {
+          beforeRequest: (request) => {
+            if (request.url.pathname.startsWith("/api/svc/items/")) {
+              throw new ForbiddenError("Not for you");
+            }
+          },
+        },
+      });
+    }
+    class Plain {
+      svc = $remote({ url, proxy: true });
+    }
+
+    for (const Front of [Guarded, Plain]) {
+      const front = await startFront(Front);
+      const response = await fetch(`${front}/api/_batch`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          { action: "tenant", params: { tenant: "..", id: "9" } },
+          { action: "tenant", params: { tenant: ".", id: "9" } },
+          { action: "tenant", params: { tenant: "a..b", id: "9" } },
+          { action: "admin", params: { id: "9" } },
+        ]),
+      });
+      const [up, here, dotted, admin] = await response.json();
+
+      expect(up.status).toBe(400);
+      expect(here.status).toBe(400);
+      expect(dotted.data).toBe("tenant a..b 9");
+      expect(admin.status).toBe(Front === Guarded ? 403 : 200);
+    }
+  });
+
+  it("gives beforeRequest the caller's headers on the raw request too", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    let raw: Request | undefined;
     class Front {
       svc = $remote({
         url: internalUrl,
         proxy: {
-          noInternal: true,
-          beforeRequest: () => {
-            throw new ForbiddenError("Not for you");
+          beforeRequest: (request) => {
+            raw = request.raw.web?.req;
           },
         },
       });
     }
     const front = await startFront(Front);
 
-    expect((await fetch(`${front}/api/svc/secret`)).status).toBe(403);
     const [secret] = await batch(front, ["secret"]);
 
-    expect(secret.status).toBe(401);
-    expect(secret.error).toBe("Action secret not found.");
+    expect(secret.status).toBe(200);
+    expect(raw?.method).toBe("GET");
+    expect(new URL(raw!.url).pathname).toBe("/api/svc/secret");
+    expect(raw?.headers.get("cookie")).toBe("session=caller");
+  });
+
+  it("answers an intercepted remote's own refusal as the remote gave it", async ({
+    expect,
+  }) => {
+    class Refusing {
+      refuse = $action({
+        method: "GET",
+        path: "/refuse",
+        schema: { response: z.text() },
+        handler: () => {
+          throw new ForbiddenError("Said the remote");
+        },
+      });
+    }
+    const remote = Alepha.create({ env })
+      .with(AlephaServerLinks)
+      .with(Refusing);
+    await remote.start();
+    class Front {
+      svc = $remote({
+        url: remote.inject(ServerProvider).hostname,
+        proxy: { beforeRequest: () => {} },
+      });
+    }
+    const [refused] = await batch(await startFront(Front), ["refuse"]);
+
+    expect(refused.status).toBe(403);
+    expect(refused.name).toBe("FORBIDDEN");
+    expect(refused.error).toBe("Said the remote");
   });
 
   it("reaches the remote /api/_links names when two share an action", async ({

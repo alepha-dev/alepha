@@ -1482,6 +1482,33 @@ export class HttpClient {
     return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   }
 
+  /**
+   * The request {@link fetchAction} would send for `args.action`, encoded
+   * and not sent: for a caller with its own way of sending it. Runs no hook.
+   */
+  public async createRequest(args: FetchActionArgs): Promise<Request> {
+    const config = args.config ?? {};
+    const headers: Record<string, string> = {};
+    const init: RequestInit = { method: args.action.method ?? "GET" };
+    await this.body(init, headers, args.action, config);
+    return new Request(this.url(args.host ?? "", args.action, config), {
+      ...init,
+      headers,
+    });
+  }
+
+  /**
+   * Read a response as {@link fetchAction} does: its decoded data, or the
+   * typed error of a 4xx/5xx, thrown. `request` names the call in an error
+   * whose body carries no message.
+   */
+  public readResponse(
+    response: Response,
+    request?: { method?: string; url?: string },
+  ): Promise<any> {
+    return this.responseData(response, {}, undefined, request);
+  }
+
   protected url(
     host: string,
     action: HttpAction,
