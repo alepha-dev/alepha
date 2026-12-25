@@ -139,25 +139,28 @@ const svc = alepha.inject(PaymentService);
 
 Alepha ships memory implementations for all I/O-bound services. These run in-process with no external dependencies and include test assertion helpers.
 
-| Provider                    | Import                | Replaces                                                                                       |
-| --------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
-| `MemoryFileSystemProvider`  | `alepha/system`       | File system                                                                                    |
-| `MemoryShellProvider`       | `alepha/system`       | Shell commands                                                                                 |
-| `MemoryQueueProvider`       | `alepha/queue`        | Job queues                                                                                     |
-| `MemoryTopicProvider`       | `alepha/topic`        | Pub/sub topics                                                                                 |
-| `MemoryLockProvider`        | `alepha/lock`         | Distributed locks                                                                              |
-| `MemoryCacheProvider`       | `alepha/cache`        | Caching layer                                                                                  |
-| `MemoryFileStorageProvider` | `alepha/bucket`       | File storage (S3, R2, etc.)                                                                    |
-| `MemoryEmailProvider`       | `alepha/email`        | Email sending                                                                                  |
-| `MemorySmsProvider`         | `alepha/sms`          | SMS sending                                                                                    |
-| `MemoryCaptchaProvider`     | `alepha/captcha`      | Captcha verification                                                                           |
-| `MemoryPaymentProvider`     | `alepha/api/payments` | Payment service provider (see [Payments](/docs/guides-features-payments#local-development))    |
-| `MemoryHttpClient`          | `alepha/server`       | Calls to external APIs made through `HttpClient` (see [External APIs](#example-external-apis)) |
+| Provider                    | Import                     | Replaces                                                                                       |
+| --------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `MemoryFileSystemProvider`  | `alepha/system`            | File system                                                                                    |
+| `MemoryShellProvider`       | `alepha/system`            | Shell commands                                                                                 |
+| `MemoryQueueProvider`       | `alepha/queue`             | Job queues                                                                                     |
+| `MemoryTopicProvider`       | `alepha/topic`             | Pub/sub topics                                                                                 |
+| `MemoryLockProvider`        | `alepha/lock`              | Distributed locks                                                                              |
+| `MemoryCacheProvider`       | `alepha/cache`             | Caching layer                                                                                  |
+| `MemoryFileStorageProvider` | `alepha/bucket`            | File storage (S3, R2, etc.)                                                                    |
+| `MemoryEmailProvider`       | `alepha/email`             | Email sending                                                                                  |
+| `MemorySmsProvider`         | `alepha/sms`               | SMS sending                                                                                    |
+| `MemoryCaptchaProvider`     | `alepha/captcha`           | Captcha verification                                                                           |
+| `MemoryPaymentProvider`     | `alepha/api/payments`      | Payment service provider (see [Payments](/docs/guides-features-payments#local-development))    |
+| `MemoryHttpClient`          | `alepha/server`            | Calls to external APIs made through `HttpClient` (see [External APIs](#example-external-apis)) |
+| `MemoryAiProvider`          | `alepha/ai`                | AI model calls (see [Testing](/docs/guides-ai-assistant#testing))                              |
+| `MemoryPushProvider`        | `alepha/api/notifications` | Push notifications                                                                             |
+| `MemoryWebhookTransport`    | `alepha/api/webhooks`      | Outgoing webhooks                                                                              |
 
 In test environments, `FileSystemProvider` and `ShellProvider` both default to
-their memory implementations automatically (so do email, SMS and captcha) - file
-writes and shell commands stay inside the container unless a test opts back into
-the real thing:
+their memory implementations automatically (so do email, SMS, captcha, push
+notifications and webhooks) - file writes and shell commands stay inside the
+container unless a test opts back into the real thing:
 
 ```typescript
 import { FileSystemProvider, NodeFileSystemProvider } from "alepha/system";
