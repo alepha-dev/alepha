@@ -29,7 +29,7 @@ __metadata:
     age-encryption: "npm:^0.3.1"
     alepha: "workspace:*"
     cron-schedule: "npm:^8.0.1"
-    re2js: "npm:^2.12.0"
+    re2js: "npm:^2.13.0"
     s3mini: "npm:^1.0.3"
     typescript: "npm:^7.1.2"
   bin:
@@ -58,7 +58,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.5.1"
@@ -118,7 +118,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.11"
     typescript: "npm:^7.1.2"
@@ -331,7 +331,7 @@ __metadata:
     highlight.js: "npm:^11.13.0"
     input-otp: "npm:^1.5.0"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
@@ -2501,7 +2501,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.5"
@@ -2521,7 +2521,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.5"
@@ -2552,7 +2552,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2578,7 +2578,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.5"
@@ -2600,7 +2600,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2622,7 +2622,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.5"
@@ -2644,7 +2644,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.5"
@@ -2667,7 +2667,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.1"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -4663,7 +4663,7 @@ __metadata:
     drizzle-orm: "npm:1.0.0-rc.6"
     jose: "npm:^6.3.1"
     jsdom: "npm:^31.3.0"
-    magic-string: "npm:^1.5.2"
+    magic-string: "npm:^1.5.3"
     miniflare: "npm:^5.20261217.1"
     openid-client: "npm:^6.9.1"
     oxfmt: "npm:^0.83.0"
@@ -7765,7 +7765,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7803,16 +7803,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.95.0":
-  version: 1.95.0
-  resolution: "lucide-react@npm:1.95.0"
+"lucide-react@npm:^1.96.0":
+  version: 1.96.0
+  resolution: "lucide-react@npm:1.96.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/41d5f4e799ec4b5700cc751985a7235f49e7ba07421335aee4d1d07dc30bbcae662fc9d1dafada39998d88ec1acee3a08e815c8519fafccf563be5e076cedc80
+  checksum: 10c0/91c6a502faab2f5c74516feab32cbc6caecb6bafb2b9a53d0366dfb0b8ed02170d9c237c8270f136eaf7ccfe56754c6354c115b7ede9a22e6b0e76d0ebb30374
   languageName: node
   linkType: hard
 
@@ -7834,12 +7834,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5, magic-string@npm:^1.5.2":
-  version: 1.5.2
-  resolution: "magic-string@npm:1.5.2"
+"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5, magic-string@npm:^1.5.3":
+  version: 1.5.3
+  resolution: "magic-string@npm:1.5.3"
   dependencies:
     "@jridgewell/sourcemap-codec": "npm:^1.6.0"
-  checksum: 10c0/3c0ca03f2ca1ad49f40add403bb8d378d6a79e8f1587575cfd7ab0701a55283b4e830ef6d4f00ab505992704acfa0a580c4263a2c5c001c1b5ed670d248e6a8c
+  checksum: 10c0/7c43a8fdd2c94741d97819e4b314b0062b797e232fffa0b899125609f56e969c6644980ad086838f581f2bafa7b87b601dac92978b1f78513febf782de5effe5
   languageName: node
   linkType: hard
 
@@ -9527,10 +9527,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"re2js@npm:^2.12.0":
-  version: 2.12.0
-  resolution: "re2js@npm:2.12.0"
-  checksum: 10c0/6f85a0cf183f931f075a70f8116f0db6fa32ba839a3edd9a51cb06ca4c12fd39d47017784370f0cae344ba5b1bf195e2b87f75d94988514f9fd86cb75b8edd50
+"re2js@npm:^2.13.0":
+  version: 2.13.0
+  resolution: "re2js@npm:2.13.0"
+  checksum: 10c0/9726b7b32e1e8aa87c36c13818c6a7f6d264366d806c332d54bbc3c26bbe3124d1cbfdd5155b2b293262234cbbadd6b5e8a91bfcf6b7e353dfe1838f2a2cf58f
   languageName: node
   linkType: hard
 
@@ -10021,11 +10021,11 @@ __metadata:
   linkType: hard
 
 "rrweb-snapshot@npm:^2.4.0":
-  version: 2.4.1
-  resolution: "rrweb-snapshot@npm:2.4.1"
+  version: 2.4.2
+  resolution: "rrweb-snapshot@npm:2.4.2"
   dependencies:
     postcss: "npm:^8.5.32"
-  checksum: 10c0/5cfe10225fd66cd89bdb8b0b3c5b65dea529c18d6b808ac8b98b9f7a52974d74588d280f5c2e25f3a6d9e50fb94f2c00e267adf9aa0603aae9c47a7cb2d38270
+  checksum: 10c0/860b11683b24ab7cb776adea89825e3124df40529b4b83602870c2ef3926114db15162b09e6e0e43227816f5ebc6dcc0f59e5ac81c693165e00173a1f9f61f0d
   languageName: node
   linkType: hard
 
@@ -10374,7 +10374,7 @@ __metadata:
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -10720,9 +10720,9 @@ __metadata:
   linkType: hard
 
 "tar@npm:^8.0.2":
-  version: 8.1.12
-  resolution: "tar@npm:8.1.12"
-  checksum: 10c0/1468caaa2414da3e98290f83872dc4c45823a0c930a8509938ef5a836e43f2f267488ad319f5dc641615c555b93970fc77ad6dd23710d92238e1df0bf011febf
+  version: 8.2.0
+  resolution: "tar@npm:8.2.0"
+  checksum: 10c0/3889ebf129a4fdddc324007fa6e4414dfb859f29b54970f523adc5c96cd72052a14d8bf541adbbf7347e467ab101f6e6e6eaa6bf662338cd5586c200514d50d6
   languageName: node
   linkType: hard
 
@@ -10854,7 +10854,7 @@ __metadata:
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -11194,7 +11194,7 @@ __metadata:
     "@tailwindcss/vite": "npm:^4.3.5"
     "@types/react": "npm:^19.3.4"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.95.0"
+    lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"

@@ -1097,7 +1097,7 @@
     "@redis/client": "^6.4.0",
     "@vitejs/plugin-react": "^6.4.0",
     "drizzle-orm": "1.0.0-rc.6",
-    "magic-string": "^1.5.2",
+    "magic-string": "^1.5.3",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",

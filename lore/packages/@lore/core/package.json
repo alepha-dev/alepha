@@ -34,7 +34,7 @@
     "@lezer/highlight": "^1.2.5",
     "@react-email/components": "^1.0.12",
     "alepha": "workspace:*",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",
