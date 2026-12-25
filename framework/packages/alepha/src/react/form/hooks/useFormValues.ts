@@ -1,8 +1,9 @@
 import type { ZObject } from "alepha";
 import { useAlepha } from "alepha/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { FormModel } from "../services/FormModel.ts";
+import { useFormListener } from "./useFormListener.ts";
 
 /**
  * Hook to subscribe to all form values.
@@ -33,7 +34,7 @@ export const useFormValues = <T extends ZObject>(
     setState({ form, values: form.currentValues });
   }
 
-  useEffect(() => {
+  useFormListener(() => {
     if (!alepha.isBrowser()) {
       return;
     }

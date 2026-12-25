@@ -1,9 +1,10 @@
 import type { ZObject } from "alepha";
 import { useAlepha } from "alepha/react";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useMemo, useReducer, useState } from "react";
 
 import { FormValidationError } from "../errors/FormValidationError.ts";
 import type { FormModel } from "../services/FormModel.ts";
+import { useFormListener } from "./useFormListener.ts";
 
 export interface UseFormStateReturn {
   loading: boolean;
@@ -74,7 +75,7 @@ export const useFormState = <
     setValues(hasValues ? form.currentValues : undefined);
   }
 
-  useEffect(() => {
+  useFormListener(() => {
     const listeners: Function[] = [];
 
     if (hasErrors || hasValues || hasDirty) {

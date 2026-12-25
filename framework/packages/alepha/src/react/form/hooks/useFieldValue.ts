@@ -1,7 +1,8 @@
 import { useAlepha } from "alepha/react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { BaseInputField } from "../services/FormModel.ts";
+import { useFormListener } from "./useFormListener.ts";
 
 /**
  * Hook to subscribe to a single form field's value.
@@ -22,7 +23,7 @@ export const useFieldValue = (
   // path is its INDEX, so removing a sibling moves every row below it: a
   // subscription taken at mount then listened to the path of whichever row
   // used to sit there.
-  useEffect(() => {
+  useFormListener(() => {
     if (!input?.form || !alepha.isBrowser()) {
       return;
     }
@@ -42,15 +43,15 @@ export const useFieldValue = (
   // Same for a model rebuilt through `useForm`'s `deps`: it keeps the path,
   // and the id unless the caller changes it, and a new model emits nothing,
   // so its identity is the only sign that this value belongs to another form.
+  //
+  // During render, not in an effect: an edit made before the effect ran was
+  // overwritten by the value the render had read.
   const form = input?.form;
-  const seeded = useRef({ path, form });
-  useEffect(() => {
-    if (seeded.current.path === path && seeded.current.form === form) {
-      return;
-    }
-    seeded.current = { path, form };
+  const [seeded, setSeeded] = useState({ path, form });
+  if (seeded.path !== path || seeded.form !== form) {
+    setSeeded({ path, form });
     setValue(input?.initialValue);
-  }, [path, form, input?.initialValue]);
+  }
 
   const setFieldValue = (newValue: any) => {
     input.set(newValue);
