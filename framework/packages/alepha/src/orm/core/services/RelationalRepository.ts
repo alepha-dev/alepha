@@ -94,8 +94,8 @@ export class RelationalRepository<
   /**
    * Every match, with relations resolved.
    *
-   * `options` takes `tx`, `force` and `now`, as `Repository` does; `for` and
-   * `cache` are not offered on a relational read (see
+   * `options` takes `tx`, `force` and `now`, as `Repository` does; its other
+   * options are not offered on a relational read (see
    * {@link RelationalReadOptions}).
    */
   public async findMany<

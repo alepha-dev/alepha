@@ -198,7 +198,8 @@ export interface RelationalQueryArgs<
  * an outer join, and `include` builds outer joins. Lock the root through the
  * plain `Repository` instead. `cache` is not offered either: invalidation is
  * per table, so a write to an included table would leave a cached graph
- * stale.
+ * stale. Nor are `signal` and `timeout`: the ambient signal and
+ * `DATABASE_TIMEOUT` bound the statement, as they do a plain read.
  */
 export interface RelationalReadOptions {
   /**
@@ -208,7 +209,8 @@ export interface RelationalReadOptions {
   tx?: DbTransaction | null;
   /**
    * Read rows the repository would normally hide (soft-deleted ones), at the
-   * root level. A relation takes its own `force` in its include arguments.
+   * root level only. A relation takes its own `force` in its include
+   * arguments, and a relation filter never matches through a hidden row.
    */
   force?: boolean;
   /**

@@ -183,7 +183,10 @@ describe("MCP tool query count", () => {
     // is the dearer of the two on D1. Nine since #E212: the quest's usage
     // entries, read in the same parallel step, so no round trip more.
     // Ten since #Q6321: the open releases, which say whether it waits.
-    expect(ctx.totalReads()).toBeLessThanOrEqual(10);
+    // Eleven since #Q6343, for the same statements: the roster's read crosses
+    // `organization_members`, and a relational read now announces the junction
+    // it crosses as well.
+    expect(ctx.totalReads()).toBeLessThanOrEqual(11);
 
     await ctx.alepha.stop();
   });

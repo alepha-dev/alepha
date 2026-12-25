@@ -301,7 +301,8 @@ export class RqbExecutor {
    *
    * The nested predicate goes through the target's own repository, so a
    * filter on a relation will not match rows that entity hides: a
-   * soft-deleted author does not make its quest match.
+   * soft-deleted author does not make its quest match. `force` un-hides the
+   * rows of its own level only, so it stops here.
    */
   protected toWhere(
     relations: RelationsPrimitive<EntitySchema, RelationMapFor<EntitySchema>>,
@@ -359,7 +360,7 @@ export class RqbExecutor {
       // `{}` still filters: the join condition alone makes it "has at least
       // one", scoped by whatever the target hides.
       out[name] =
-        this.toWhere(relations, relation.target, provider, value, force) ?? {};
+        this.toWhere(relations, relation.target, provider, value) ?? {};
     }
 
     return Object.keys(out).length > 0 ? out : undefined;
@@ -516,7 +517,8 @@ export class RqbExecutor {
   }
 
   /**
-   * Every table this query reads, root first.
+   * Every table this query reads, root first: the relations it includes, the
+   * relations its `where` filters on, and the junction either one crosses.
    */
   protected tablesRead(
     relations: RelationsPrimitive<EntitySchema, RelationMapFor<EntitySchema>>,
@@ -529,17 +531,23 @@ export class RqbExecutor {
     const out = [repository.tableName];
 
     const declared = this.declared(relations, entityKey);
+    const reach = (name: string, nested: RqbQuery) => {
+      const relation = declared[name];
+      // A column of the `where`, or a mistake the translation refuses.
+      if (!relation) return;
+      if (relation.through) {
+        const junction = relations.schema[relation.through.entity];
+        out.push((junction as EntityPrimitive).name);
+      }
+      out.push(...this.tablesRead(relations, relation.target, nested));
+    };
+
     for (const [name, arg] of Object.entries(query.include ?? {})) {
       if (arg === undefined || arg === false) continue;
-      const relation = declared[name];
-      if (!relation) continue;
-      out.push(
-        ...this.tablesRead(
-          relations,
-          relation.target,
-          arg === true ? {} : (arg as RqbQuery),
-        ),
-      );
+      reach(name, arg === true ? {} : (arg as RqbQuery));
+    }
+    for (const [name, where] of Object.entries(query.where ?? {})) {
+      reach(name, { where });
     }
 
     return [...new Set(out)];

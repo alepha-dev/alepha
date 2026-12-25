@@ -250,6 +250,8 @@ It applies to the level that asked for it, so a forced parent does not quietly u
 await repos.teams.findMany({ include: { players: true } }, { force: true });
 ```
 
+A relation filter follows the same rule: `{ where: { players: {...} } }` never matches a team through a soft-deleted player, with `force` on the root or without.
+
 ## Statement options
 
 `findMany`, `findOne`, `getOne`, `findById`, `getById` and `paginate` take a last `options` argument with the plain repository's names: `tx` (an explicit transaction, or `null` for none), `force` and `now`. `count` takes `tx` and `force`.
@@ -263,10 +265,11 @@ await repos.teams.transaction(async (tx) => {
 });
 ```
 
-Two plain options are not offered on a relational read:
+Four plain options are not offered on a relational read:
 
 - **`for`** (row locks): Postgres refuses `FOR UPDATE` on the nullable side of an outer join, and `include` builds outer joins. Lock the root rows through `.base` instead.
 - **`cache`**: the cache is invalidated per table, so a write to an included table would leave a cached tree stale.
+- **`signal`** and **`timeout`**: a relational read takes no limit of its own. The two that apply to every statement still do outside a transaction: the ambient signal (a client that left, a job past its deadline) and `DATABASE_TIMEOUT`.
 
 `paginate` follows the plain repository's rules: the page comes from the `PageQuery` alone (`limit` and `offset` in the query are refused), `size` is held to `[1, 100]`, and `pagination.sort` wins over the query's `orderBy`, which is the default order.
 
@@ -330,7 +333,7 @@ await repos.teams.count({ where: { name: { like: "R%" } } });
 await repos.teams.aggregate({ select: { id: { count: true } } });
 ```
 
-`findById(id, { include })`, `getById`, `getOne`, `updateById(id, data)`, `deleteById(id, { force })`, `save(entity)`, `query`, `transaction` and `paginate(page, query, { count })` keep their plain shapes. `.base` is the fully typed plain repository, for the statement options a relational read does not take (`for`, `cache`).
+`findById(id, { include })`, `getById`, `getOne`, `updateById(id, data)`, `deleteById(id, { force })`, `save(entity)`, `query`, `transaction` and `paginate(page, query, { count })` keep their plain shapes. `.base` is the fully typed plain repository, for the statement options a relational read does not take (`for`, `cache`, `signal`, `timeout`).
 
 ## What it costs
 
@@ -353,7 +356,7 @@ const { sql, params } = repos.teams.toSQL({
 
 It needs a query with relations - without them the read goes through the plain repository and there is no gap to inspect.
 
-Every table a read touched is announced on `repository:read:before`, root first, so a cache keyed per table sees the whole tree rather than only its root.
+Every table a read touched is announced on `repository:read:before`, root first - included relations, relations the `where` filters on, and the junction table of a many-to-many - so a cache keyed per table sees the whole tree rather than only its root.
 
 ## Limitations
 
