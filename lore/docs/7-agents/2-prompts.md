@@ -481,9 +481,20 @@ the command line takes, as text:
 spends nothing: pending feedback, errors, loose quests or epics to work.
 
 A triggered run is its owner's, the member who set the trigger last, whoever
-caused the event. It skips, saying why in the **Last run** column, an item its
-arg does not accept, a quest tagged **`needs-human`**, and the events its own
-jobs raised: an event a run's own work raises starts no run.
+caused the event. An event a run's own work raises starts no run of that
+prompt. A triggered run also skips, saying why in the **Last run** column:
+
+- an item its arg does not accept;
+- a quest tagged **`needs-human`**;
+- a quest or a feedback item written outside the team, until a member confirms
+  the quest or trusts the feedback, and an error no member trusted yet;
+- a quest or an epic that is landing, unless it waits on a fix: Lore lands it;
+- for **Work on quest**, a quest whose release
+  [waits for another](/lore/docs/plan-releases#chaining-releases) to be
+  published;
+- for **Work on epic**, an epic whose predecessor is not completed, whose open
+  quests all wait for a release, or that holds a quest born of outside text no
+  member confirmed.
 
 ### A project that works on its own
 
@@ -501,9 +512,13 @@ These events let the built-ins hand work to each other:
 - `epic.ready` is an epic marked ready. Its run works that epic: one run per
   epic.
 - **Work on loose quests** hears `quest.created` only for a quest it would
-  take: under no epic, not a draft and not tagged **`needs-human`**. Any other
+  take: under no epic, still to do (not a draft, on hold or shelved), assigned
+  to nobody, not tagged **`needs-human`**, not born of outside text no member
+  confirmed, and not in a release that
+  [waits for another](/lore/docs/plan-releases#chaining-releases). Any other
   quest starts nothing and records no skip. Marking a draft ready starts no
-  run either: the quest waits for the next one.
+  run either, nor does publishing the release others wait for: the quests it
+  frees wait for the next run.
 
 Feedback then starts a triage, the quest that triage files starts one run on
 loose quests, and no event that run raises starts another.
