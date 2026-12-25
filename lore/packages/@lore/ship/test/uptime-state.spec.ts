@@ -397,7 +397,14 @@ describe("The uptime tick and state machine", () => {
     });
     const monitor = await ctx.repos.monitors.updateById(
       (await ctx.seed("API", 2)).id,
-      { graceHost: machine.slug, graceUnit: "api", graceSecs: 900 },
+      {
+        graceHost: machine.slug,
+        graceUnit: "api",
+        graceSecs: 900,
+        // Never due: the travel below also runs the cron tick, whose probe
+        // would write this row between two of the test's own `apply` (#Q6357).
+        nextCheckAt: ctx.clock.now().add(1, "day").toISOString(),
+      },
     );
     const state = ctx.alepha.inject(UptimeStateService);
     await ctx.repos.machineEvents.create({
