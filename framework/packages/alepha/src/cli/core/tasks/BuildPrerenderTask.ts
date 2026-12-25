@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 
-import { $inject, AlephaError } from "alepha";
+import { $inject, type Alepha, AlephaError } from "alepha";
 import { FileSystemProvider } from "alepha/system";
 
 import { BuildTask, type BuildTaskContext } from "./BuildTask.ts";
@@ -35,6 +35,19 @@ import { BuildTask, type BuildTaskContext } from "./BuildTask.ts";
  * to databases, runs migrations and arms cron jobs, on a machine that has none
  * of them. Anything a prerendered page reads from the store is set on
  * `configure`.
+ *
+ * ## Every page has a store layer of its own
+ *
+ * All of them render in the one container, so each render, and each route's
+ * body, runs in its own context, as a request does on a running server. What
+ * `configure` put in the store is read through it, and what a render writes (a
+ * `useStore` default, an atom set by a loader) stays out of the files written
+ * after it. Without that, ui.alepha.dev's dashboard was built greeting the demo
+ * user another page had seeded, and failed hydration on every load (#Q6355).
+ *
+ * A page's own file carries the shared atoms it wrote, for the browser to
+ * hydrate with, and never the personal ones: the file is every visitor's, and
+ * a seeded preference in it would overwrite the visitor's cookie.
  */
 export class BuildPrerenderTask extends BuildTask {
   protected readonly fs = $inject(FileSystemProvider);
@@ -71,10 +84,10 @@ export class BuildPrerenderTask extends BuildTask {
           await ctx.alepha.events.emit("configure", ctx.alepha);
         }
         if (pages.length > 0) {
-          await this.prerenderFromAlepha(pages, dist);
+          await this.prerenderFromAlepha(ctx.alepha, pages, dist);
         }
         if (routes.length > 0) {
-          await this.prerenderRoutes(routes, dist);
+          await this.prerenderRoutes(ctx.alepha, routes, dist);
         }
       },
     });
@@ -136,6 +149,7 @@ export class BuildPrerenderTask extends BuildTask {
   }
 
   protected async prerenderFromAlepha(
+    alepha: Alepha,
     pages: any[],
     dist: string,
   ): Promise<number> {
@@ -147,14 +161,14 @@ export class BuildPrerenderTask extends BuildTask {
 
       if (!options.schema?.params) {
         count += 1;
-        await this.renderFile(page, {}, dist);
+        await this.renderFile(alepha, page, {}, dist);
         continue;
       }
 
       if (config.entries) {
         for (const entry of config.entries) {
           count += 1;
-          await this.renderFile(page, entry, dist);
+          await this.renderFile(alepha, page, entry, dist);
         }
       }
     }
@@ -163,11 +177,14 @@ export class BuildPrerenderTask extends BuildTask {
   }
 
   protected async prerenderRoutes(
+    alepha: Alepha,
     primitives: any[],
     dist: string,
   ): Promise<void> {
     for (const primitive of primitives) {
-      const rendered = await primitive.prerender();
+      const rendered = await alepha.context.run(async () =>
+        primitive.prerender(),
+      );
       const files: Array<{ path: string; body: string }> = Array.isArray(
         rendered,
       )
@@ -182,14 +199,15 @@ export class BuildPrerenderTask extends BuildTask {
   }
 
   protected async renderFile(
+    alepha: Alepha,
     page: any,
     options: any,
     dist: string,
   ): Promise<void> {
-    const { html, state } = await page.render({
-      html: true,
-      ...options,
-    });
+    const { html, state } = await alepha.context.run(
+      async () => page.render({ html: true, ...options }),
+      { "alepha.react.router.prerender": true },
+    );
 
     const filepath = `${dist}${this.fileName(state.url.pathname)}`;
 

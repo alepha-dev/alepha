@@ -74,6 +74,12 @@ declare module "alepha" {
      */
     "alepha.react.router.privateAlways"?: boolean;
     /**
+     * Whether the page is being written to a static file by the build. Such a
+     * file is every visitor's, so it carries no personal state: a value the
+     * page seeded would replace the visitor's own, cookie included.
+     */
+    "alepha.react.router.prerender"?: boolean;
+    /**
      * Whether the page being rendered on the server streams its deferred
      * values (`DeferredScript`), or settles them first and ships them in the
      * payload (`stream: false`, a prerender, a client-rendered page).

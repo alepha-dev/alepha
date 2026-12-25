@@ -475,8 +475,13 @@ export class ReactServerTemplateProvider {
    * but the language). Who the page is for, written to its own
    * `<script id="__ssr_private">` and rebuilt for every request, so a cached
    * page never carries it. See `AtomOptions.personal`.
+   *
+   * Empty for a page the build prerenders, which is nobody's.
    */
   public buildPrivateData(): Record<string, unknown> {
+    if (this.alepha.store.getUntracked("alepha.react.router.prerender")) {
+      return {};
+    }
     return this.alepha.store.exportAtoms("current", { personal: true });
   }
 

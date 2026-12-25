@@ -11,7 +11,7 @@ alepha build --runtime=static
 `static` anywhere in `build.runtime` makes the whole build static, whatever else the list names. The build process:
 
 1. Builds the client. No server bundle is built: the build analyzes the app in-process instead, to learn its pages.
-2. Prerenders every `static: true` page, every `$route({ static: true })` and every `$sitemap` not set to `static: false`, as an SSR build does.
+2. Prerenders every `static: true` page, every `$route({ static: true })` and every `$sitemap` not set to `static: false`, as an SSR build does. Each one starts from the state the `configure` hooks set: what one page writes to the store never reaches another. The file is the same for every visitor, so it carries no personal atom the page wrote (the user, a cookie-bound preference).
 3. Writes `index.html`. A `/` page prerendered in step 2 keeps its HTML; otherwise the `$page` at `/` (one declaring `path: "/"` or leaving `path` out, and with no children) is rendered and stripped to an empty `<div id="root"></div>`, and an app with none fails here.
 4. Writes `404.html` and `200.html`, SPA shells of `index.html`, and a `CNAME` file for Surge. Each is written only if your `public/` did not already provide it.
    When the app declares a [`browser: true` env key](/docs/guides-core-configurations#reading-a-variable-in-the-browser), it also writes `config.js` with their values at build time, and every emitted HTML file loads it before the entry.
