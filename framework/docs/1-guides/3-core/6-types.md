@@ -215,8 +215,10 @@ z.e164(); // validates E.164 format, e.g. "+1234567890"
 ### Language Tag (BCP 47)
 
 ```typescript
-z.bcp47(); // validates BCP 47 tags, e.g. "en", "en-US", "fr-CA"
+z.bcp47(); // a language, or a language and a two-letter region, e.g. "en", "en-US", "fr-CA"
 ```
+
+Not every BCP 47 tag: script and numeric-region subtags (`zh-Hant`, `es-419`) are refused, and so is any other casing (`en-us`).
 
 ### Date and Time
 
