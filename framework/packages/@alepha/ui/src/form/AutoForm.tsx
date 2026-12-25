@@ -10,7 +10,7 @@ import {
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef } from "react";
 
 import type {
   ButtonIntent,
@@ -277,7 +277,7 @@ export const AutoForm = <T extends ZObject>(props: AutoFormProps<T>) => {
   // `ControlObject` opens itself when the error is inside, so the control may
   // mount a frame later: a few short retries cover that.
   const formId = props.form.id;
-  useEffect(() => {
+  useFormListener(() => {
     const timers: Array<ReturnType<typeof setTimeout>> = [];
     const off = alepha.events.on("form:submit:error", (event) => {
       if (event.id !== formId) return;

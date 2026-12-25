@@ -20,7 +20,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { Button } from "../core/Button.tsx";
 import {
@@ -473,7 +473,7 @@ export const ControlArray = (props: ControlArrayProps) => {
   // the item on screen already does.
   const formId = props.input?.form?.id;
   const path = props.input?.path;
-  useEffect(() => {
+  useFormListener(() => {
     if (!formId || !path) return;
     return alepha.events.on("form:errors:changed", (event) => {
       if (event.id !== formId) return;

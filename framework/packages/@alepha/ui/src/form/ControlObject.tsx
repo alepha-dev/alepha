@@ -9,6 +9,7 @@ import {
   type ObjectInputField,
   parseField,
   useFieldValue,
+  useFormListener,
   useFormState,
 } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -101,7 +102,7 @@ export const ControlObject = (props: ControlObjectProps) => {
   // `AutoForm` can bring it into view).
   const formId = props.input?.form?.id;
   const path = props.input?.path;
-  useEffect(() => {
+  useFormListener(() => {
     if (!formId || !path) return;
     return alepha.events.on("form:errors:changed", (event) => {
       if (

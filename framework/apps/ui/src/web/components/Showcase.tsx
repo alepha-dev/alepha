@@ -2,7 +2,7 @@ import { Button, Segmented, cn } from "@alepha/ui";
 import { AutoForm } from "@alepha/ui/form";
 import { type Infer, type ZObject, z } from "alepha";
 import { useAlepha } from "alepha/react";
-import { useForm } from "alepha/react/form";
+import { useForm, useFormListener } from "alepha/react/form";
 import { useRouterState } from "alepha/react/router";
 import {
   Monitor,
@@ -152,7 +152,7 @@ export const Showcase = <T extends ZObject>(props: ShowcaseProps<T>) => {
    * does commit.
    */
   const alepha = useAlepha();
-  useEffect(() => {
+  useFormListener(() => {
     if (bare || !props.schema) return;
     const off = alepha.events.on("form:changed", (ev: any) => {
       if (ev.id !== form.id || ev.initial) return;
