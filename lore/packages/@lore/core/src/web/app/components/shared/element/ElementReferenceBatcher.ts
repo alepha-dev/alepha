@@ -13,6 +13,11 @@ import type { ElementReference } from "./wikiLinkResolver.ts";
  * references fires 7+ parallel `GET /api/projects/:projectId/{quests,folios}/refs`
  * requests within 2 seconds and trips `ui.repeated-action`.
  *
+ * Lookups that come one after the other are grouped too: an answer revealed
+ * word by word names its references one at a time (#Q6356). The first lookup
+ * is sent at once, and the ones that follow wait for {@link SPACING_MS} to
+ * have passed since it.
+ *
  * Container-scoped (not module-global) so tests and SSR requests stay isolated.
  */
 export class ElementReferenceBatcher {
@@ -26,6 +31,13 @@ export class ElementReferenceBatcher {
    * server's `MAX_REF_NUMBERS = 500`).
    */
   public static readonly MAX_BATCH_IDS = 200;
+
+  /**
+   * Least time between two batches of one bucket. At most five leave in the
+   * 2 seconds `ui.repeated-action` counts over, one short of its limit of 6,
+   * which leaves room for the picker's own list.
+   */
+  public static readonly SPACING_MS = 500;
 
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -49,9 +61,14 @@ export class ElementReferenceBatcher {
   >();
 
   /**
-   * Pending macrotask batch per bucket.
+   * The batch being filled per bucket, sent by its timer.
    */
   protected readonly pending = new Map<string, PendingBatch>();
+
+  /**
+   * When the last batch of each bucket was sent.
+   */
+  protected readonly sentAt = new Map<string, number>();
 
   protected readonly onStop = $hook({
     on: "stop",
@@ -79,9 +96,32 @@ export class ElementReferenceBatcher {
   }
 
   /**
+   * The references of `shortIds` already resolved, without asking for any.
+   *
+   * What a body still being written shows meanwhile: each reference it adds
+   * makes its hook wait on a new list, and the titles that came back for the
+   * previous one would otherwise wait with it.
+   */
+  public resolved(
+    bucketKey: string,
+    shortIds: ReadonlyArray<number>,
+  ): ElementReference[] {
+    const store = this.cache.get(bucketKey);
+    if (!store) return [];
+    const now = this.dateTime.nowMillis();
+    const refs: ElementReference[] = [];
+    for (const id of shortIds) {
+      const hit = store.get(id);
+      if (hit?.ref && hit.expiresAt > now) refs.push(hit.ref);
+    }
+    return refs;
+  }
+
+  /**
    * Resolve `shortIds` for `bucketKey`, serving fresh cached entries immediately,
    * joining any in-flight fetch for the same ID, and coalescing remaining
-   * misses in the current turn into one `fetcher(ids)` call.
+   * misses into one `fetcher(ids)` call: those of the current turn, or those
+   * of the next {@link SPACING_MS} when a batch has just been sent.
    */
   public async load(
     bucketKey: string,
@@ -165,7 +205,7 @@ export class ElementReferenceBatcher {
         waiters: [],
         timer: setTimeout(() => {
           void this.flush(bucketKey);
-        }, 0),
+        }, this.waitOf(bucketKey)),
       };
       this.pending.set(bucketKey, batch);
     } else {
@@ -181,10 +221,22 @@ export class ElementReferenceBatcher {
     });
   }
 
+  /**
+   * How long the next batch of `bucketKey` waits: not at all when none was
+   * sent lately. Bounded, for a clock set back since the last one.
+   */
+  protected waitOf(bucketKey: string): number {
+    const last = this.sentAt.get(bucketKey);
+    if (last === undefined) return 0;
+    const elapsed = Math.max(0, this.dateTime.nowMillis() - last);
+    return Math.max(0, ElementReferenceBatcher.SPACING_MS - elapsed);
+  }
+
   protected async flush(bucketKey: string): Promise<void> {
     const batch = this.pending.get(bucketKey);
     if (!batch) return;
     this.pending.delete(bucketKey);
+    this.sentAt.set(bucketKey, this.dateTime.nowMillis());
 
     const allIds = [...batch.ids].sort((a, b) => a - b);
     const flight = this.bucketOf(this.inFlight, bucketKey);

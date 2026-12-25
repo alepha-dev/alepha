@@ -96,6 +96,14 @@ export const useQuestReferences = (
       refs: [
         ...(quests ?? []).map((q) => ({ number: q.shortId, title: q.title })),
         ...(namedQuests ?? []),
+        // While the list above is asked for again with one more number, the
+        // titles that came back since (#Q6356).
+        ...(loading
+          ? batcher.resolved(
+              `quest:${projectId}`,
+              namedQuestIds.split(",").map(Number),
+            )
+          : []),
       ],
       pending: loading,
       suggestions: (quests ?? []).map((q) => {
@@ -109,7 +117,7 @@ export const useQuestReferences = (
         };
       }),
     }),
-    [quests, namedQuests, loading],
+    [quests, namedQuests, loading, batcher, projectId, namedQuestIds],
   );
 };
 

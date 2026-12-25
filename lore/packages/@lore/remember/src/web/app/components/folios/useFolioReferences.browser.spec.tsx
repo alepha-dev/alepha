@@ -1,5 +1,5 @@
 import { ElementReferenceRegistry, I18n, LoreViewer } from "@lore/core/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Alepha, RuntimeViolationRecorder, z } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -26,9 +26,7 @@ describe("useFolioReferences coalescing (#Q5625)", () => {
     alepha = undefined;
   });
 
-  it("coalesces 8 concurrent LoreViewer folio ref lookups into one listFolioRefs call with zero ui.repeated-action violations", async ({
-    expect,
-  }) => {
+  const boot = async (latencyMs = 0) => {
     const calls: Array<{ projectId: number; shortIds?: string }> = [];
 
     class HttpBackedLinkProvider extends LinkProvider {
@@ -84,7 +82,8 @@ describe("useFolioReferences coalescing (#Q5625)", () => {
     http.on(
       "GET",
       "http://localhost/api/projects/:projectId/folios/refs",
-      (req) => {
+      async (req) => {
+        await new Promise((resolve) => setTimeout(resolve, latencyMs));
         const url = new URL(req.url);
         const ids = (url.searchParams.get("shortIds") ?? "")
           .split(",")
@@ -111,9 +110,17 @@ describe("useFolioReferences coalescing (#Q5625)", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
+    return { alepha, calls, recorder };
+  };
+
+  it("coalesces 8 concurrent LoreViewer folio ref lookups into one listFolioRefs call with zero ui.repeated-action violations", async ({
+    expect,
+  }) => {
+    const { alepha: app, calls, recorder } = await boot();
+
     const ids = [1, 2, 3, 4, 5, 6, 7, 8];
     render(
-      <AlephaContext.Provider value={alepha}>
+      <AlephaContext.Provider value={app}>
         <div>
           {ids.map((n) => (
             <LoreViewer
@@ -143,5 +150,45 @@ describe("useFolioReferences coalescing (#Q5625)", () => {
       shortIds: "1,2,3,4,5,6,7,8",
     });
     expect(recorder.of("ui.repeated-action")).toHaveLength(0);
+  });
+
+  it("groups the references an answer reveals one after the other (#Q6356)", async ({
+    expect,
+  }) => {
+    const { alepha: app, calls, recorder } = await boot(250);
+    const show = (count: number) => (
+      <AlephaContext.Provider value={app}>
+        <LoreViewer
+          element={{
+            kind: "chat",
+            projectId: 1,
+            projectSlug: "acme",
+            id: "msg-1",
+          }}
+          content={Array.from(
+            { length: count },
+            (_, index) => `- read [[#F${index + 1}]]`,
+          ).join("\n")}
+        />
+      </AlephaContext.Provider>
+    );
+
+    const view = render(show(1));
+    let shownBeforeTheEnd = 0;
+    for (let count = 2; count <= 10; count++) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+      shownBeforeTheEnd = screen.queryAllByText(/^Folio \d+$/).length;
+      view.rerender(show(count));
+    }
+    await waitFor(
+      () => {
+        expect(screen.getAllByText(/^Folio \d+$/)).toHaveLength(10);
+      },
+      { timeout: 5000 },
+    );
+
+    expect(calls[0].shortIds).toBe("1");
+    expect(recorder.of("ui.repeated-action")).toHaveLength(0);
+    expect(shownBeforeTheEnd).toBeGreaterThan(1);
   });
 });

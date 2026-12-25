@@ -164,6 +164,14 @@ export const useFolioReferences = (
           file: f.file,
         })),
         ...(namedFolios ?? []),
+        // While the list above is asked for again with one more number, the
+        // titles that came back since (#Q6356).
+        ...(namedLoading
+          ? batcher.resolved(
+              `folio:${projectId}`,
+              missingFolioIds.split(",").map(Number),
+            )
+          : []),
       ],
       pending: namedLoading,
       // Attachments are not offered: a file is embedded as
@@ -193,6 +201,9 @@ export const useFolioReferences = (
       folios,
       namedFolios,
       namedLoading,
+      batcher,
+      projectId,
+      missingFolioIds,
       inFolioWorkspace,
       atomAttachments,
       fetchedAttachments,
