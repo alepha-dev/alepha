@@ -67,7 +67,7 @@ export default defineConfig({
 
 ## check
 
-Check the source against the framework's conventions: no `Date.now()`, no bare `Error`, no error class, no `zod` import, no `vi.mock()`, no test case outside a `describe`, no code beside a service class, no browser dialog. The [Conventions guide](/docs/guides-testing-conventions) explains each rule; the [reference](/docs/reference-conventions) lists them.
+Check the source against the framework's conventions: no `Date.now()`, no bare `Error`, no error class, no `zod` import, no `vi.mock()`, no test case outside a `describe`, no `toThrowError()` (a deprecated alias of `toThrow()`), no code beside a service class, no browser dialog, and a `$job` name that is a literal `<domain>.<action>` in lowercase kebab-case. The [Conventions guide](/docs/guides-testing-conventions) explains each rule; the [reference](/docs/reference-conventions) lists them.
 
 ```bash
 alepha check                     # every rule, the whole project
