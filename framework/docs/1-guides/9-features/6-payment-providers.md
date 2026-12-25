@@ -38,19 +38,16 @@ Every `options?` above is `ProviderAccountOptions`, `{ stripeAccount?, idempoten
 
 `PaymentService` and `PaymentMethodService` call these methods; you never call them directly. The one exception is `chargeOffSession`, which no framework service wraps: inject `PaymentProvider` to charge a saved card off-session. It answers `succeeded`, `failed`, or `requires_action` when the bank wants the payer back (3-D Secure).
 
-One implementation ships with the framework, `@alepha/payments-stripe`. It composes with `AlephaApiPayments` like this:
+One implementation ships with the framework, `@alepha/payments-stripe`. Register its module, which imports `AlephaApiPayments` itself:
 
 ```typescript
 import { AlephaPaymentsStripe } from "@alepha/payments-stripe";
 import { Alepha } from "alepha";
-import { AlephaApiPayments } from "alepha/api/payments";
 
-const alepha = Alepha.create()
-  .with(AlephaApiPayments)
-  .with(AlephaPaymentsStripe);
+const alepha = Alepha.create().with(AlephaPaymentsStripe);
 ```
 
-`AlephaPaymentsStripe` imports `AlephaApiPayments` itself, and its `register` calls `alepha.with({ provide: PaymentProvider, use: StripePaymentProvider })`, so the `MemoryPaymentProvider` default is replaced automatically.
+⚠️ **Register it before any module that brings `AlephaApiPayments`**, your own API module included. Its `register` calls `alepha.with({ provide: PaymentProvider, use: StripePaymentProvider })`, and `AlephaApiPayments` registers `MemoryPaymentProvider` only when nothing has claimed `PaymentProvider` yet. Stripe first, the memory default steps aside; in the other order the memory provider is already in place, and the app fails at startup with `TOO_LATE_SUBSTITUTION` ("Service already substituted").
 
 ```mermaid
 flowchart LR
