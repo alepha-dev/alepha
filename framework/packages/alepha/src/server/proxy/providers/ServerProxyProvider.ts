@@ -2,10 +2,18 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { ReadableStream as WebStream } from "node:stream/web";
 
-import { $hook, $inject, Alepha, AlephaError, TimeoutError } from "alepha";
+import {
+  $hook,
+  $inject,
+  Alepha,
+  AlephaError,
+  PipelineHandler,
+  TimeoutError,
+} from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import {
+  type RouteMethod,
   routeMethods,
   type ServerHandler,
   type ServerRequest,
@@ -115,9 +123,17 @@ export class ServerProxyProvider {
     },
   });
 
-  public createProxy(options: ProxyPrimitiveOptions): void {
+  /**
+   * Create the routes of a proxy, one per HTTP method. Returns the handler of
+   * each, the one the router runs: a `$middleware` on the proxy's path is
+   * added to it, whenever it is registered. Empty for a disabled proxy.
+   */
+  public createProxy(
+    options: ProxyPrimitiveOptions,
+  ): ReadonlyMap<RouteMethod, PipelineHandler> {
+    const handlers = new Map<RouteMethod, PipelineHandler>();
     if (options.disabled) {
-      return;
+      return handlers;
     }
 
     const path = options.path;
@@ -139,10 +155,12 @@ export class ServerProxyProvider {
     const handler = this.createProxyHandler(options.target, options);
 
     for (const method of routeMethods) {
+      const pipeline = new PipelineHandler(handler);
+      handlers.set(method, pipeline);
       this.routerProvider.createRoute({
         method,
         path,
-        handler,
+        handler: pipeline,
       });
     }
 
@@ -151,6 +169,8 @@ export class ServerProxyProvider {
       target:
         typeof options.target === "function" ? "<dynamic>" : options.target,
     });
+
+    return handlers;
   }
 
   public createProxyHandler(

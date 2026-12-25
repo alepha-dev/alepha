@@ -263,6 +263,15 @@ export class PipelineHandler {
       .filter((it): it is MiddlewareMetadata => it != null);
   }
 
+  /**
+   * Whether any middleware wraps the function now, those {@link use} added
+   * included. Not the same as a non-empty {@link metadata}: a plain function
+   * is a middleware too, and declares nothing.
+   */
+  public get hasMiddleware(): boolean {
+    return this.outer.length > 0 || this.middlewares.length > 0;
+  }
+
   public run(...args: any[]): any {
     if (!this.wrapped) {
       this.wrapped = this.fn;

@@ -1,5 +1,13 @@
-import { Alepha, z } from "alepha";
-import { $action, ForbiddenError, ServerProvider } from "alepha/server";
+import { $hook, $inject, Alepha, type Middleware, z } from "alepha";
+import { currentUserAtom, SecurityProvider } from "alepha/security";
+import {
+  $action,
+  $middleware,
+  ForbiddenError,
+  type ServerRequest,
+  ServerProvider,
+  ServerRouterProvider,
+} from "alepha/server";
 import { describe, it } from "vitest";
 
 import {
@@ -376,6 +384,205 @@ describe("POST /api/_batch and $remote", () => {
       expect(direct.headers.getSetCookie()).toEqual(["seen=1"]);
       expect(batched.headers.getSetCookie()).toEqual(["seen=1"]);
     }
+  });
+
+  it("is refused by the $middleware that refuses the proxy route, with the same status", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    const guard: Middleware = () => {
+      return (() => {
+        throw new ForbiddenError("Not for you");
+      }) as never;
+    };
+    for (const noInternal of [false, true]) {
+      for (const hooks of [{}, { beforeRequest: () => {} }]) {
+        class Front {
+          svc = $remote({ url: internalUrl, proxy: { noInternal, ...hooks } });
+          guard = $middleware({ path: "/api/svc", use: [guard] });
+        }
+        const front = await startFront(Front);
+
+        expect((await fetch(`${front}/api/svc/secret`)).status).toBe(403);
+        const [secret] = await batch(front, ["secret"]);
+
+        expect(secret.status).toBe(403);
+        expect(secret.error).toBe("Not for you");
+        expect(secret.data).toBeUndefined();
+      }
+    }
+  });
+
+  it("runs a $middleware of the proxy's path only where it covers the action's route, one registered later included", async ({
+    expect,
+  }) => {
+    class Items {
+      read = $action({
+        method: "GET",
+        path: "/items",
+        schema: { response: z.text() },
+        handler: () => "read",
+      });
+      write = $action({
+        method: "POST",
+        path: "/items/write",
+        schema: { response: z.text() },
+        handler: () => "written",
+      });
+    }
+    const items = Alepha.create({ env }).with(AlephaServerLinks).with(Items);
+    await items.start();
+    const url = items.inject(ServerProvider).hostname;
+
+    const seen: string[] = [];
+    const trace =
+      (label: string): Middleware =>
+      (next) =>
+        ((request: ServerRequest) => {
+          seen.push(`${label} ${request.method} ${request.url.pathname}`);
+          return next(request);
+        }) as never;
+    class Front {
+      router = $inject(ServerRouterProvider);
+      svc = $remote({ url, proxy: true });
+      posts = $middleware({
+        path: "/api/svc",
+        method: "POST",
+        use: [trace("posts")],
+      });
+      excluded = $middleware({
+        path: "/api",
+        exclude: ["/api/svc", "/api/_batch"],
+        use: [trace("excluded")],
+      });
+      other = $middleware({ path: "/api/other", use: [trace("other")] });
+      late = $hook({
+        on: "ready",
+        handler: () => {
+          this.router.pushMiddleware("/api/svc/*", [trace("late")], {
+            method: "GET",
+          });
+        },
+      });
+    }
+    const front = await startFront(Front);
+
+    await fetch(`${front}/api/svc/items`);
+    await fetch(`${front}/api/svc/items/write`, { method: "POST" });
+    const routed = seen.splice(0);
+    const entries = await batch(front, ["read", "write"]);
+
+    expect(routed).toEqual([
+      "late GET /api/svc/items",
+      "posts POST /api/svc/items/write",
+    ]);
+    expect(seen.toSorted()).toEqual(routed.toSorted());
+    expect(entries.map((it) => it.data)).toEqual(["read", "written"]);
+  });
+
+  it("answers with what a $middleware of the proxy's path answers by itself", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    const answer: Middleware = () => (() => ({ from: "middleware" })) as never;
+    class Front {
+      svc = $remote({ url: internalUrl, proxy: true });
+      answer = $middleware({ path: "/api/svc", use: [answer] });
+    }
+    const front = await startFront(Front);
+
+    const direct = await fetch(`${front}/api/svc/secret`);
+    const [secret] = await batch(front, ["secret"]);
+
+    expect(await direct.json()).toEqual({ from: "middleware" });
+    expect(secret).toEqual({
+      action: "secret",
+      status: 200,
+      data: { from: "middleware" },
+    });
+  });
+
+  it("keeps what a $middleware of the proxy's path puts in the context, a user included, from the other entries", async ({
+    expect,
+  }) => {
+    class Slow {
+      slow = $action({
+        method: "GET",
+        path: "/slow",
+        schema: { response: z.text() },
+        handler: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          return "slow";
+        },
+      });
+    }
+    const slow = Alepha.create({ env }).with(AlephaServerLinks).with(Slow);
+    await slow.start();
+    const url = slow.inject(ServerProvider).hostname;
+
+    const system = { id: "system", roles: ["admin"] };
+    const later = () => new Promise((resolve) => setTimeout(resolve, 50));
+    class Front {
+      alepha = $inject(Alepha);
+      security = $inject(SecurityProvider);
+      svc = $remote({ url, proxy: true });
+      seen: unknown[] = [];
+      asSystem = $middleware({
+        path: "/api/svc",
+        use: [
+          ((next) => (request: ServerRequest) =>
+            this.security.runAs(system, async () => {
+              const result = await next(request);
+              this.seen.push(this.alepha.store.get(currentUserAtom)?.id);
+              return result;
+            })) as Middleware,
+        ],
+      });
+      who = $action({
+        method: "GET",
+        path: "/who",
+        schema: { response: z.text() },
+        handler: async () => {
+          await later();
+          return this.alepha.store.get(currentUserAtom)?.id ?? "nobody";
+        },
+      });
+    }
+    const alepha = Alepha.create({ env }).with(AlephaServerLinks).with(Front);
+    await alepha.start();
+    const front = alepha.inject(ServerProvider).hostname;
+
+    const entries = await batch(front, ["slow", "who", "slow"]);
+
+    expect(entries.map((it) => it.data)).toEqual(["slow", "nobody", "slow"]);
+    expect(alepha.inject(Front).seen).toEqual(["system", "system"]);
+  });
+
+  it("sends the cookies a $middleware of the proxy's path set before it refused", async ({
+    expect,
+  }) => {
+    const internalUrl = await startInternal();
+    const refuse: Middleware = () =>
+      ((request: ServerRequest) => {
+        request.reply.headers["set-cookie"] = ["seen=1"];
+        throw new ForbiddenError("Not for you");
+      }) as never;
+    class Front {
+      svc = $remote({ url: internalUrl, proxy: true });
+      refuse = $middleware({ path: "/api/svc", use: [refuse] });
+    }
+    const front = await startFront(Front);
+
+    const direct = await fetch(`${front}/api/svc/secret`);
+    const batched = await fetch(`${front}/api/_batch`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify([{ action: "secret" }]),
+    });
+
+    expect((await batched.json())[0].status).toBe(403);
+    expect(direct.headers.getSetCookie()).toEqual(["seen=1"]);
+    expect(batched.headers.getSetCookie()).toEqual(["seen=1"]);
   });
 
   it("keeps the entries of one batch apart, and follows target and timeout", async ({
