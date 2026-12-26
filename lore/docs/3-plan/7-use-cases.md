@@ -32,7 +32,8 @@ use case**, one agent job over all of them (see
 - **Title**, **Priority** and **Preconditions**.
 - **Actors**: the personas who play it, one **Primary**, others
   **Beneficiary** or **System**.
-- **Steps**: numbered, each played by an actor or by the system.
+- **Steps**: numbered, each played by an actor or by the system. A step can
+  cite another use case with `[[#U7]]` instead of copying its scenario.
 - **Alternatives**: what happens otherwise, keyed `4a`, `4b`.
 - **Acceptance criteria**: `C1`, `C2`, each a sentence or **Given**, **When**,
   **Then**, and how it is checked (**Agent**, **Manual** or end-to-end). A
@@ -49,7 +50,15 @@ The page shows the scenario as **Steps** or **Lanes** (one lane per actor),
 its acceptance criteria and the requirement each one verifies. **Export as
 Gherkin** copies it as a feature file. The prompts button offers its
 [prompts](/lore/docs/plan-verify): **Test a use case**, **Write the
-end-to-end spec** and **Prepare a demo**. The other tabs:
+end-to-end spec** and **Prepare a demo**.
+
+In **Steps**, a click on a use case a step cites unfolds its scenario in
+place, and the use cases that one cites unfold in turn, three levels deep at
+most; Ctrl or Cmd + click opens its page instead. **Open all** and **Close
+all**, above the steps, act on every one. A use case already open above in the
+same branch does not unfold again.
+
+The other tabs:
 
 - **Coverage**: the epics covering the use case and their quests. An epic
   covers a use case when it delivers it; **Development** is how many of
