@@ -1,7 +1,12 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import { ActionErrorToaster } from "@alepha/ui/shell";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n, PinnedPromptsSlot } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  PinnedPromptsSlot,
+  UserPreferenceChanges,
+} from "@lore/core/web";
 import {
   fireEvent,
   render,
@@ -119,7 +124,7 @@ class FakeLinkProvider extends LinkProvider {
    */
   static preferences: Record<string, Record<string, unknown>> = {};
   /**
-   * Every `setMyPreference` asked, as `[key, value]`.
+   * Every `changeMyPreference` asked, as `[key, change]`.
    */
   savedPreferences: Array<[string, Record<string, unknown>]> = [];
 
@@ -144,14 +149,19 @@ class FakeLinkProvider extends LinkProvider {
             value: FakeLinkProvider.preferences[config.params.key] ?? null,
           }),
         ),
-        setMyPreference: action(
+        changeMyPreference: action(
           async (config: {
             params: { key: string };
-            body: { value: Record<string, unknown> };
+            body: Record<string, unknown>;
           }) => {
-            this.savedPreferences.push([config.params.key, config.body.value]);
-            FakeLinkProvider.preferences[config.params.key] = config.body.value;
-            return { key: config.params.key, value: config.body.value };
+            const { key } = config.params;
+            this.savedPreferences.push([key, config.body]);
+            const value = UserPreferenceChanges.apply(
+              FakeLinkProvider.preferences[key] ?? {},
+              config.body,
+            );
+            FakeLinkProvider.preferences[key] = value;
+            return { key, value };
           },
         ),
         // The presets' badges, counted from the fake's own list the way the
@@ -1420,9 +1430,9 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
         () =>
           expect(
             links.savedPreferences.some(
-              ([, value]) =>
-                (value as { filters?: { assignee?: string } }).filters
-                  ?.assignee === ana,
+              ([, change]) =>
+                (change as { set?: { filters?: { assignee?: string } } }).set
+                  ?.filters?.assignee === ana,
             ),
           ).toBe(true),
         { timeout: 3000 },
@@ -1473,8 +1483,8 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
         filters: { search: "before" },
       };
       window.localStorage.setItem(
-        "lor.board.1.unsaved",
-        JSON.stringify({ filters: { search: "after" } }),
+        "lor.board.1.unsavedChange.closed",
+        JSON.stringify({ set: { filters: { search: "after" } } }),
       );
       const { links } = await mount();
 
@@ -1482,12 +1492,130 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       await waitFor(() =>
         expect(links.savedPreferences[0]).toEqual([
           "lor.board.1",
-          { filters: { search: "after" } },
+          { set: { filters: { search: "after" } } },
         ]),
       );
       await waitFor(() =>
-        expect(window.localStorage.getItem("lor.board.1.unsaved")).toBeNull(),
+        expect(
+          window.localStorage.getItem("lor.board.1.unsavedChange.closed"),
+        ).toBeNull(),
       );
+    });
+
+    it("opens on the whole state an earlier Lore never got to save, and keeps the sets it lacks", async () => {
+      FakeLinkProvider.preferences["lor.board.1"] = {
+        filters: { search: "before" },
+        sort: { field: "title", direction: "desc" },
+        savedFilters: [{ name: "Theirs", values: { assignee: "me" } }],
+      };
+      window.localStorage.setItem(
+        "lor.board.1.unsaved",
+        JSON.stringify({ filters: { search: "after" } }),
+      );
+      const { links } = await mount();
+
+      expect(links.queries[0]?.search).toBe("after");
+      await waitFor(() =>
+        expect(FakeLinkProvider.preferences["lor.board.1"]).toEqual({
+          filters: { search: "after" },
+          savedFilters: [{ name: "Theirs", values: { assignee: "me" } }],
+        }),
+      );
+      expect(window.localStorage.getItem("lor.board.1.unsaved")).toBeNull();
+    });
+
+    describe("with the list open in another tab (#Q6381)", () => {
+      const theirs = { name: "Theirs", values: { assignee: "me" } };
+
+      const filterMenu = async (view: ReturnType<typeof render>) => {
+        fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
+          key: "ArrowDown",
+        });
+        await view.findByRole("menuitem", { name: "Save filters" });
+      };
+
+      const saveAs = async (view: ReturnType<typeof render>, name: string) => {
+        await filterMenu(view);
+        fireEvent.click(view.getByRole("menuitem", { name: "Save filters" }));
+        const dialog = await view.findByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("textbox"), {
+          target: { value: name },
+        });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      };
+
+      const filterOnAgent = async (view: ReturnType<typeof render>) => {
+        await filterMenu(view);
+        fireEvent.click(
+          await view.findByRole("menuitem", { name: /Assignee/ }),
+        );
+        fireEvent.click(await view.findByRole("option", { name: /An agent/ }));
+      };
+
+      it("keeps the set the other tab saved when this one changes a filter", async () => {
+        const { view } = await mount();
+        // Saved by the other tab, after this one read its state.
+        FakeLinkProvider.preferences["lor.board.1"] = {
+          savedFilters: [theirs],
+        };
+        await filterOnAgent(view);
+
+        await waitFor(
+          () =>
+            expect(FakeLinkProvider.preferences["lor.board.1"]).toEqual({
+              filters: { assignee: "agent" },
+              savedFilters: [theirs],
+            }),
+          { timeout: 3000 },
+        );
+      });
+
+      it("adds its own set to the other tab's, and leaves a set removed there removed", async () => {
+        const old = { name: "Old", values: { assignee: "none" } };
+        FakeLinkProvider.preferences["lor.board.1"] = {
+          filters: { assignee: "agent" },
+          savedFilters: [old],
+        };
+        const { view } = await mount();
+        // The other tab removed "Old" and saved a set of its own.
+        FakeLinkProvider.preferences["lor.board.1"] = {
+          filters: { assignee: "agent" },
+          savedFilters: [theirs],
+        };
+        await saveAs(view, "Ours");
+
+        await waitFor(
+          () =>
+            expect(
+              FakeLinkProvider.preferences["lor.board.1"]?.savedFilters,
+            ).toEqual([
+              theirs,
+              { name: "Ours", values: { assignee: "agent" } },
+            ]),
+          { timeout: 3000 },
+        );
+      });
+
+      it("saves a set again under its name after the other tab removed it", async () => {
+        const mine = { name: "Mine", values: { assignee: "agent" } };
+        FakeLinkProvider.preferences["lor.board.1"] = {
+          filters: { assignee: "agent" },
+          savedFilters: [mine],
+        };
+        const { view } = await mount();
+        FakeLinkProvider.preferences["lor.board.1"] = {
+          filters: { assignee: "agent" },
+        };
+        await saveAs(view, "Mine");
+
+        await waitFor(
+          () =>
+            expect(
+              FakeLinkProvider.preferences["lor.board.1"]?.savedFilters,
+            ).toEqual([mine]),
+          { timeout: 3000 },
+        );
+      });
     });
 
     it("drops what this browser kept once the server holds the key, and opens on the server's", async () => {
@@ -1520,7 +1648,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
         () =>
           expect(links.savedPreferences.at(-1)).toEqual([
             "lor.board.1",
-            { filters: { assignee: "agent" } },
+            { set: { filters: { assignee: "agent" } } },
           ]),
         { timeout: 3000 },
       );
@@ -1538,7 +1666,7 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       await waitFor(() =>
         expect(links.savedPreferences[0]).toEqual([
           "lor.board.1",
-          { filters: { search: "kept locally" } },
+          { set: { filters: { search: "kept locally" } } },
         ]),
       );
       // Moved, not copied: the browser no longer holds it.

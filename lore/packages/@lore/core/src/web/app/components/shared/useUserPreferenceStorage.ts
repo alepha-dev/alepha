@@ -7,40 +7,26 @@ import { useClient, useQuery } from "alepha/react";
 import { useEffect, useRef } from "react";
 
 import type { UserPreferenceController } from "../../../../api/controllers/UserPreferenceController.ts";
+import { UserPreferenceChanges } from "../../../../api/schemas/UserPreferenceChanges.ts";
+import type { UserPreferenceChange } from "../../../../api/schemas/userPreferenceChangeSchema.ts";
 import type { UserPreferenceResource } from "../../../../api/schemas/userPreferenceSchema.ts";
+import {
+  type UnsavedCopy,
+  UserPreferenceOutbox,
+} from "./UserPreferenceOutbox.ts";
 
 /**
- * How long a burst of writes (typing in the search, dragging a column) waits
- * before it is saved, as one request carrying the last state.
+ * The facets that are a list of named entries: a write of one says which
+ * names it adds, replaces or removes, so two tabs that each save a set of
+ * filters keep both (#Q6381).
  */
-const SAVE_DELAY_MS = 500;
+const NAMED_LISTS: ReadonlySet<string> = new Set(["savedFilters"]);
 
 /**
- * How long a failed save waits before its one retry.
+ * Where an earlier Lore kept the state it had not saved yet, whole. Read once
+ * by a browser that still holds one.
  */
-const RETRY_DELAY_MS = 5_000;
-
-/**
- * The last save sent for each key, settled or not.
- *
- * Every save of a key chains on this one, so two saves of the same key land
- * in the order they were made; and a read of the key waits for it, so a table
- * mounted again right after it unmounted (its flush still in flight) reads
- * what it just wrote rather than the state before.
- */
-const savesInFlight = new Map<string, Promise<void>>();
-
-/**
- * Where a state not yet saved waits in this browser, beside the table's own
- * facets in `localStorage` (and not one of them, so it is never carried over
- * as one).
- *
- * A save is debounced and a page that navigates away, reloads or closes
- * cancels the request it was flushing; without this copy the change would be
- * lost and the next visit would open on the state before it. It is cleared
- * once the server holds it, and a mount that finds it saves it first.
- */
-const UNSAVED_SUFFIX = "unsaved";
+const UNSAVED_VALUE_SUFFIX = "unsaved";
 
 /**
  * A DataTable storage over one user preference (#Q4417): the table's facets
@@ -49,13 +35,15 @@ const UNSAVED_SUFFIX = "unsaved";
  *
  * Synchronous, as `DataTablePersistenceStorage` must be: it answers from
  * `values`, loaded before the table mounts, and every write changes them at
- * once and hands the whole object to `save`. A key other than its own goes
- * to `localStorage`, as it would without this storage.
+ * once and hands what changed to `save`, never the whole object: another tab
+ * may have saved the rest since (#Q6381). A write that changes nothing saves
+ * nothing. A key other than its own goes to `localStorage`, as it would
+ * without this storage.
  */
 export const createUserPreferenceStorage = (
   key: string,
   initial: Record<string, unknown>,
-  save: (value: Record<string, unknown>) => void,
+  save: (change: UserPreferenceChange) => void,
 ): DataTablePersistenceStorage => {
   let values = { ...initial };
   return {
@@ -68,13 +56,60 @@ export const createUserPreferenceStorage = (
         localStorageDataTableStorage.write(writeKey, suffix, value);
         return;
       }
+      const change = facetChange(suffix, values[suffix], value);
       const next = { ...values };
       if (value === undefined) delete next[suffix];
       else next[suffix] = value;
       values = next;
-      save(values);
+      if (change) save(change);
     },
   };
+};
+
+const facetChange = (
+  suffix: string,
+  before: unknown,
+  after: unknown,
+): UserPreferenceChange | undefined => {
+  if (NAMED_LISTS.has(suffix)) {
+    const entries = UserPreferenceChanges.betweenEntries(
+      Array.isArray(before) ? before : [],
+      Array.isArray(after) ? after : [],
+    );
+    return entries && { entries: { [suffix]: entries } };
+  }
+  if (JSON.stringify(before) === JSON.stringify(after)) return undefined;
+  return after === undefined
+    ? { unset: [suffix] }
+    : { set: { [suffix]: after } };
+};
+
+/**
+ * A whole table state as a change over what the server holds. A named list is
+ * added to the server's: what it lacks may have been saved elsewhere since.
+ */
+const wholeStateChange = (
+  state: Record<string, unknown>,
+  saved: Record<string, unknown> = {},
+): UserPreferenceChange | undefined =>
+  DATA_TABLE_PERSISTED_SUFFIXES.reduce<UserPreferenceChange | undefined>(
+    (change, suffix) =>
+      UserPreferenceChanges.merge(
+        change,
+        facetChange(
+          suffix,
+          NAMED_LISTS.has(suffix) ? undefined : saved[suffix],
+          state[suffix],
+        ),
+      ),
+    undefined,
+  );
+
+const readUnsavedValue = (key: string): Record<string, unknown> | undefined => {
+  const value = localStorageDataTableStorage.read(key, UNSAVED_VALUE_SUFFIX);
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 };
 
 /**
@@ -123,12 +158,13 @@ export interface UserPreferenceStorage {
  *   its defaults. No shared query cache: every mount reads the server, which
  *   is what picks up a change made on another device, and a cached copy
  *   could not come back over a newer write.
- * - **Writes** are saved after {@link SAVE_DELAY_MS} of quiet, the whole
- *   object at once, one key's saves in order, and flushed when the table goes
- *   away or the page is hidden. Until the server holds a change, a copy of it
- *   waits in this browser ({@link UNSAVED_SUFFIX}), so a reload or a closed
- *   tab that cancelled the save does not lose it: the next mount opens on it
- *   and saves it. A failed save is retried once.
+ * - **Writes** send what changed and leave the rest to the server, so a tab
+ *   opened earlier never undoes what another one saved (#Q6381). They go
+ *   through the key's {@link UserPreferenceOutbox}: after a short quiet, one
+ *   at a time, and at once when the table goes away or the page is hidden.
+ *   Until the server holds a change, a copy of it waits in this browser, so a
+ *   reload or a closed tab that cancelled the save does not lose it: the next
+ *   mount opens on it and saves it.
  * - **Carried over once.** A key never written on the server takes what this
  *   browser kept in `localStorage` under it and saves it. Whatever this
  *   browser kept is removed once the server holds the key, so it is never
@@ -152,7 +188,7 @@ export const useUserPreferenceStorage = (
       refetchOnFocus: false,
       handler: async () => {
         // The save this browser just made, so the read sees it.
-        await savesInFlight.get(key as string);
+        await UserPreferenceOutbox.settled(key as string);
         return api.getMyPreference({ params: { key: key as string } });
       },
       // A failed read falls back to `localStorage`, below: nothing to toast.
@@ -160,78 +196,6 @@ export const useUserPreferenceStorage = (
     },
     [api, key],
   );
-
-  // The last state waiting to be saved, with the key it belongs to: a flush
-  // that runs after the key changed still saves it where it was written.
-  const pending = useRef<
-    { key: string; value: Record<string, unknown> } | undefined
-  >(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  /**
-   * A plain client call, not a `useAction`, on purpose: a save has to outlive
-   * the table (the flush on unmount and on a hidden page), and one key's
-   * saves are chained so they land in order, where `useAction` drops a run
-   * while another is in flight and aborts it on unmount. A failure is
-   * retried once and never toasted: the table keeps working on what it holds.
-   */
-  const send = useRef(
-    (
-      _key: string,
-      _value: Record<string, unknown>,
-      _retry: boolean,
-    ): Promise<boolean> => Promise.resolve(false),
-  );
-  send.current = (saveKey, value, retry) => {
-    const previous = savesInFlight.get(saveKey) ?? Promise.resolve();
-    const settled = previous
-      .then(() =>
-        api.setMyPreference({ params: { key: saveKey }, body: { value } }),
-      )
-      .then(
-        () => true,
-        () => {
-          // Not retried when a newer state is already waiting: that one
-          // carries this one's change with it.
-          if (retry && pending.current?.key !== saveKey) {
-            setTimeout(
-              () => void send.current(saveKey, value, false),
-              RETRY_DELAY_MS,
-            );
-          }
-          return false;
-        },
-      );
-    // Saved: the copy waiting in this browser goes, unless a newer state
-    // replaced it meanwhile.
-    void settled.then((ok) => {
-      if (
-        ok &&
-        JSON.stringify(
-          localStorageDataTableStorage.read(saveKey, UNSAVED_SUFFIX),
-        ) === JSON.stringify(value)
-      ) {
-        localStorageDataTableStorage.write(saveKey, UNSAVED_SUFFIX, undefined);
-      }
-      return ok;
-    });
-    const done = settled.then(() => undefined);
-    savesInFlight.set(saveKey, done);
-    void done.then(() => {
-      if (savesInFlight.get(saveKey) === done) savesInFlight.delete(saveKey);
-      return undefined;
-    });
-    return settled;
-  };
-
-  const flush = useRef(() => {});
-  flush.current = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = undefined;
-    const next = pending.current;
-    pending.current = undefined;
-    if (next) void send.current(next.key, next.value, true);
-  };
 
   const loaded =
     key !== undefined && query.data !== undefined && query.data.key === key;
@@ -244,84 +208,100 @@ export const useUserPreferenceStorage = (
     | {
         key: string;
         storage: DataTablePersistenceStorage;
-        carry?: Record<string, unknown>;
+        outbox?: UserPreferenceOutbox;
+        carry?: UserPreferenceChange;
+        copies?: UnsavedCopy[];
         legacy: boolean;
       }
     | undefined
   >(undefined);
   if (built.current && built.current.key !== key) built.current = undefined;
-  if (!built.current && key !== undefined && (loaded || failed)) {
-    const saveKey = key;
-    const save = (value: Record<string, unknown>) => {
-      pending.current = { key: saveKey, value };
-      localStorageDataTableStorage.write(saveKey, UNSAVED_SUFFIX, value);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => flush.current(), SAVE_DELAY_MS);
+  if (!built.current && failed) {
+    built.current = {
+      key,
+      storage: localStorageDataTableStorage,
+      legacy: false,
     };
-    const saved = loaded ? query.data?.value : undefined;
-    const legacy = loaded ? legacyTableState(key) : undefined;
-    // A change this browser made and never got saved (the page went away
-    // first): newer than anything the server holds.
-    const unsavedValue = loaded
-      ? localStorageDataTableStorage.read(key, UNSAVED_SUFFIX)
-      : undefined;
-    const unsaved =
-      unsavedValue !== null &&
-      typeof unsavedValue === "object" &&
-      !Array.isArray(unsavedValue)
-        ? (unsavedValue as Record<string, unknown>)
-        : undefined;
-    built.current = !loaded
-      ? { key, storage: localStorageDataTableStorage, legacy: false }
-      : {
-          key,
-          storage: createUserPreferenceStorage(
-            key,
-            unsaved ?? saved ?? legacy ?? {},
-            save,
-          ),
-          // What the server lacks goes there: the unsaved change, or, for a
-          // key never written, what this browser kept.
-          carry: unsaved ?? (saved ? undefined : legacy),
-          legacy: legacy !== undefined,
-        };
+  }
+  if (!built.current && loaded) {
+    const saved = query.data?.value ?? undefined;
+    const legacy = legacyTableState(key);
+    const outbox = UserPreferenceOutbox.of(key, (change) =>
+      api.changeMyPreference({ params: { key }, body: change }),
+    );
+    // What the server lacks: a change this browser made and never got saved
+    // (the page went away first), or, for a key never written, what this
+    // browser kept.
+    const unsavedValue = readUnsavedValue(key);
+    const copies = UserPreferenceOutbox.readUnsaved(key);
+    const unsaved = [
+      unsavedValue && wholeStateChange(unsavedValue, saved),
+      ...copies.map((copy) => copy.change),
+      outbox.unsaved(),
+    ].reduce<UserPreferenceChange | undefined>(
+      (older, newer) => UserPreferenceChanges.merge(older, newer),
+      undefined,
+    );
+    const carry =
+      unsaved ?? (saved || !legacy ? undefined : wholeStateChange(legacy));
+    built.current = {
+      key,
+      storage: createUserPreferenceStorage(
+        key,
+        UserPreferenceChanges.apply(saved ?? {}, carry ?? {}),
+        (change) => outbox.record(change),
+      ),
+      outbox,
+      carry,
+      copies,
+      legacy: legacy !== undefined,
+    };
   }
   const current = built.current;
 
-  // The carry-over, once per key, after the render that read it. Through
-  // `send`, so it is ordered before any save the table makes after.
+  // The carry-over, once per key, after the render that read it, and before
+  // any change the table makes after.
   const carried = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!current || carried.current === current.key) return;
     carried.current = current.key;
-    const legacyKey = current.key;
-    if (current.carry) {
+    const { key: carriedKey, outbox, carry, copies = [], legacy } = current;
+    if (outbox && carry) {
+      outbox.adopt(carry, copies);
+      // Its place is taken by the copy the outbox keeps.
+      localStorageDataTableStorage.write(
+        carriedKey,
+        UNSAVED_VALUE_SUFFIX,
+        undefined,
+      );
       // Forgotten once the server holds it: a failed carry leaves it for
       // the next visit.
-      void send.current(legacyKey, current.carry, true).then((ok) => {
-        if (ok && current.legacy) forgetLegacyTableState(legacyKey);
+      void outbox.flush().then((ok) => {
+        if (ok && legacy) forgetLegacyTableState(carriedKey);
         return ok;
       });
-    } else if (current.legacy) {
+    } else if (legacy) {
       // The server already held the key: what this browser kept is a
       // leftover from before, never read again.
-      forgetLegacyTableState(legacyKey);
+      forgetLegacyTableState(carriedKey);
     }
   }, [current]);
 
+  const outbox = current?.outbox;
   useEffect(() => {
-    const onHide = () => flush.current();
+    if (!outbox) return;
+    const onHide = () => void outbox.flush();
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush.current();
+      if (document.visibilityState === "hidden") void outbox.flush();
     };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
-      flush.current();
+      void outbox.flush();
     };
-  }, [key]);
+  }, [outbox]);
 
   return {
     storage: current?.storage ?? localStorageDataTableStorage,

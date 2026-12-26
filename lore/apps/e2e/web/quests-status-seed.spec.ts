@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./_fixtures.ts";
 import {
   apiPost,
@@ -200,6 +202,46 @@ test.describe("Quests — the URL seeds the filters", () => {
         timeout: 15_000,
       });
       await expect(table.getByText(newTitle)).toHaveCount(1);
+    });
+
+    await test.step("two tabs that each save a set keep both (#Q6381)", async () => {
+      const save = async (tab: Page, name: string) => {
+        await tab.getByRole("button", { name: "Filter", exact: true }).click();
+        await tab.getByRole("menuitem", { name: "Save filters" }).click();
+        const box = tab.getByRole("alertdialog").getByRole("textbox");
+        await box.fill(name);
+        const kept = tab.waitForResponse((response) =>
+          /preference/i.test(response.url()),
+        );
+        await box.press("Enter");
+        expect((await kept).ok()).toBe(true);
+      };
+      const url = `/${slug}/quests?status=todo`;
+      const other = await page.context().newPage();
+      for (const tab of [page, other]) {
+        await tab.goto(url);
+        await expect(tab.getByText(newTitle)).toHaveCount(1, {
+          timeout: 15_000,
+        });
+      }
+      await save(page, "From the first tab");
+      await save(other, "From the second tab");
+      await other.close();
+
+      await page.goto(url);
+      await expect(table.getByText(newTitle)).toHaveCount(1, {
+        timeout: 15_000,
+      });
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Load filters" }).click();
+      for (const name of [
+        "Mine to start",
+        "From the first tab",
+        "From the second tab",
+      ]) {
+        await expect(page.getByRole("menuitem", { name })).toBeVisible();
+      }
+      await page.goto(url);
     });
 
     await test.step("?epic= takes several epics and the no-epic sentinel", async () => {

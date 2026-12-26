@@ -27,7 +27,3 @@ export const userPreferenceSchema = userPreferenceParamsSchema.extend({
 });
 
 export type UserPreferenceResource = Infer<typeof userPreferenceSchema>;
-
-export const userPreferenceWriteSchema = userPreferences.schema.pick({
-  value: true,
-});

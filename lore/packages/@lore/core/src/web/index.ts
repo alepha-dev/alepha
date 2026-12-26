@@ -538,6 +538,7 @@ export {
   type ProjectUser,
   useProjectUsers,
 } from "./app/components/shared/useProjectUsers.ts";
+export { UserPreferenceChanges } from "../api/schemas/UserPreferenceChanges.ts";
 export {
   createUserPreferenceStorage,
   legacyTableState,

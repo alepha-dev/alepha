@@ -2,10 +2,10 @@ import { $inject } from "alepha";
 import { $secure } from "alepha/security";
 import { $action } from "alepha/server";
 
+import { userPreferenceChangeSchema } from "../schemas/userPreferenceChangeSchema.ts";
 import {
   userPreferenceParamsSchema,
   userPreferenceSchema,
-  userPreferenceWriteSchema,
 } from "../schemas/userPreferenceSchema.ts";
 import { UserPreferenceService } from "../services/UserPreferenceService.ts";
 
@@ -38,19 +38,20 @@ export class UserPreferenceController {
     }),
   });
 
-  setMyPreference = $action({
-    method: "PUT",
+  changeMyPreference = $action({
+    method: "PATCH",
     path: "/users/me/preferences/:key",
     use: [$secure({ sessionOnly: true })],
-    description: "Replace one of the caller's preferences",
+    description:
+      "Change some fields of one of the caller's preferences, or some named entries of a list in it; the rest is left as it is",
     schema: {
       params: userPreferenceParamsSchema,
-      body: userPreferenceWriteSchema,
+      body: userPreferenceChangeSchema,
       response: userPreferenceSchema,
     },
     handler: async ({ params, body, user }) => ({
       key: params.key,
-      value: await this.preferences.set(user.id, params.key, body.value),
+      value: await this.preferences.change(user.id, params.key, body),
     }),
   });
 }
