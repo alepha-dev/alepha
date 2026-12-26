@@ -676,4 +676,107 @@ test.describe("Kanban", () => {
       ),
     ).toHaveCount(1, { timeout: 15_000 });
   });
+
+  /**
+   * #Q6377. The bar's search box was as wide as its font made it: with the web
+   * font late, it grew when the font arrived, the bar wrapped and the columns
+   * dropped a line. And the skeleton has to wrap where the board does.
+   */
+  test("the filter bar keeps its lines when the font arrives, and the skeleton has as many", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const t = Date.now();
+    await registerAndVerify(page, `kbfont${t}@example.com`, "KanbanFnt123!");
+    const { id: projectId, slug } = await createProjectViaWizard(
+      page,
+      `KF${t}`.slice(0, 20),
+      {},
+    );
+    for (let index = 0; index < 6; index += 1) {
+      await apiPost(page, "createQuest", {
+        projectId,
+        title: `Card ${index}`,
+        description: "",
+        area: "Main",
+        priority: "medium",
+        tags: ["bug"],
+        objectives: [],
+        attachments: [],
+      });
+    }
+    await openBoard(page, slug);
+
+    await page.addInitScript(() => {
+      const held = window as unknown as { shifted: number };
+      held.shifted = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          held.shifted += (entry as unknown as { value: number }).value;
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    let fonts = 0;
+    await page.route(/\.woff2/, async (route) => {
+      fonts += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await route.continue();
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/_batch.*getBoard/, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    const board = page.getByTestId("kanban-board");
+    const skeleton = page.getByTestId("kanban-board-skeleton");
+    const heightOf = async (root: typeof board) =>
+      (await root.locator(".chrome").first().boundingBox())!.height;
+    const WIDTHS = [
+      1000, 1200, 1280, 1440, 1600, 1680, 1700, 1720, 1728, 1740, 1760, 1800,
+      1920,
+    ];
+    const heights = async (root: typeof board) => {
+      const found: Record<number, number> = {};
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 903 });
+        await page.evaluate(
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+        );
+        found[width] = Math.round(await heightOf(root));
+      }
+      return found;
+    };
+
+    await page.setViewportSize({ width: 1728, height: 903 });
+    await page.reload();
+    await expect(skeleton).toBeVisible();
+    const placeholder = await heights(skeleton);
+    release();
+    await expect(board).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await heights(board)).toEqual(placeholder);
+
+    await page.setViewportSize({ width: 1728, height: 903 });
+    fonts = 0;
+    await page.reload();
+    await expect(board).toBeVisible();
+    const before = await heightOf(board);
+    await expect(page.getByText("Card 3")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(500);
+    expect(fonts).toBeGreaterThan(0);
+    expect(await heightOf(board)).toBe(before);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { shifted: number }).shifted,
+      ),
+    ).toBeLessThan(0.05);
+  });
 });

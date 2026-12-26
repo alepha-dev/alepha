@@ -1,4 +1,5 @@
-import { Skeleton } from "@alepha/ui";
+import { FilterSlot, Skeleton } from "@alepha/ui";
+import { useI18n } from "alepha/react/i18n";
 
 /**
  * The board's shape while its first read is in flight: the chrome filter bar
@@ -27,6 +28,7 @@ export interface KanbanBoardSkeletonProps {
 
 const KanbanBoardSkeleton = (props: KanbanBoardSkeletonProps) => {
   const { canManageColumns = false, filterSlots = 3 } = props;
+  const { tr } = useI18n();
   return (
     <div
       data-testid="kanban-board-skeleton"
@@ -34,19 +36,24 @@ const KanbanBoardSkeleton = (props: KanbanBoardSkeletonProps) => {
       className="flex flex-1 flex-col overflow-hidden"
     >
       {/* The board's filter bar, slot for slot (#Q4606): the same two
-        `flex-wrap` groups, a `FilterSlot` floor per filter and the selects'
-        own widths, so the placeholders wrap to a second row exactly where
-        the real controls do and the column headers stay put when the board
-        replaces them. */}
+        `flex-wrap` groups, a `FilterSlot` per filter (the first as wide as
+        the search placeholder) and the selects' own widths, so the
+        placeholders wrap to a second row exactly where the real controls do
+        and the column headers stay put when the board replaces them. */}
       <div className="border-border chrome flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           {Array.from({ length: filterSlots }, (_, slot) => (
-            <div key={slot} className="max-w-full min-w-[13.2rem]">
+            <FilterSlot
+              key={slot}
+              fits={slot === 0 ? tr("kanban.filter.search") : undefined}
+            >
               <Skeleton className="h-7 w-full" />
-            </div>
+            </FilterSlot>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Due, assignee and lanes, then the card style. */}
+          <Skeleton className="h-7 w-40" />
           <Skeleton className="h-7 w-40" />
           <Skeleton className="h-7 w-40" />
           <Skeleton className="h-7 w-32" />

@@ -685,7 +685,11 @@ const KanbanBoard = (props: KanbanBoardProps) => {
           {...filterForm.props}
           className="flex flex-1 flex-wrap items-center gap-2"
         >
-          <FilterSlot>
+          {/* The slot decides the width, from the placeholder, and the input
+              fills it: its own width follows the font, so the bar wrapped
+              when the web font arrived (#Q6377). `KanbanBoardSkeleton` draws
+              the same slot. */}
+          <FilterSlot fits={tr("kanban.filter.search")}>
             <Control
               input={filterForm.input.search}
               label=""
@@ -693,8 +697,9 @@ const KanbanBoard = (props: KanbanBoardProps) => {
               placeholder={tr("kanban.filter.search")}
               inputProps={{
                 // The small height the selects get from `size="sm"`, so the
-                // whole bar is one row of h-7 controls.
-                className: "h-7 text-sm",
+                // whole bar is one row of h-7 controls. `w-0 min-w-full`: as
+                // wide as the slot, and asking for nothing of its own.
+                className: "h-7 w-0 min-w-full text-sm",
                 "aria-label": tr("kanban.filter.search"),
                 "data-testid": "kanban-search",
               }}
