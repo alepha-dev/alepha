@@ -709,5 +709,124 @@ describe("a draft release", () => {
         ),
       ).rejects.toThrow(HELD_BACK);
     });
+
+    /**
+     * What a `quest_update` writes: the row, and an audit row.
+     */
+    const traceOf = async (id: number) => ({
+      row: await quest(id),
+      audits: (await audits.find({ type: "quest", size: 50 })).content.length,
+    });
+    const update = (params: Record<string, unknown> & { id: number }) =>
+      call(() => alepha.inject(QuestTools).quest_update.execute(params));
+
+    it("refuses a ready epic with a draft or published release, writing nothing (#Q6389)", async ({
+      expect,
+    }) => {
+      const working = await createTestEpic(alepha, project, {
+        status: "ready",
+      });
+      await create("2.0.0", true);
+      await publish((await create("1.0.0")).id);
+      const loose = await createQuest();
+      const before = await traceOf(loose.id);
+
+      for (const token of [{}, { expectedUpdatedAt: before.row.updatedAt }]) {
+        const both = {
+          id: loose.id,
+          title: "Moved",
+          epic_number: working.number,
+          ...token,
+        };
+        await expect(update({ ...both, release_tag: "2.0.0" })).rejects.toThrow(
+          ONLY_DRAFTS,
+        );
+        await expect(update({ ...both, release_tag: "1.0.0" })).rejects.toThrow(
+          "it has been published",
+        );
+        expect(await traceOf(loose.id)).toEqual(before);
+      }
+    });
+
+    it("moves a quest of a draft release to a ready epic and an open release in one call (#Q6389)", async ({
+      expect,
+    }) => {
+      const later = await create("2.0.0", true);
+      const open = await create("1.0.0");
+      const other = await create("1.1.0");
+      const working = await createTestEpic(alepha, project, {
+        status: "ready",
+        releaseId: other.id,
+      });
+
+      for (const withToken of [false, true]) {
+        const mine = await createQuest({ releaseId: later.id });
+        const answer = await update({
+          id: mine.id,
+          epic_number: working.number,
+          release_tag: "1.0.0",
+          ...(withToken
+            ? { expectedUpdatedAt: (await quest(mine.id)).updatedAt }
+            : {}),
+        });
+        const after = await quest(mine.id);
+        expect(answer.status).toBe("todo");
+        expect(answer.updatedAt).toBe(after.updatedAt);
+        expect(after.epicId).toBe(working.id);
+        // The release given, not the epic's.
+        expect(after.releaseId).toBe(open.id);
+        expect(after.draftAt).toBeUndefined();
+      }
+
+      // Out of the draft release, it ships with its epic.
+      const follower = await createQuest({ releaseId: later.id });
+      await update({
+        id: follower.id,
+        epic_number: working.number,
+        release_tag: "",
+      });
+      expect((await quest(follower.id)).releaseId).toBe(other.id);
+      expect((await quest(follower.id)).draftAt).toBeUndefined();
+    });
+
+    it("takes a quest out of a ready epic and into a draft release in one call (#Q6389)", async ({
+      expect,
+    }) => {
+      const later = await create("2.0.0", true);
+      const working = await createTestEpic(alepha, project, {
+        status: "ready",
+      });
+      const mine = await createQuest({ epicId: working.id });
+
+      const answer = await update({
+        id: mine.id,
+        epic_number: 0,
+        release_tag: "2.0.0",
+      });
+
+      expect(answer.status).toBe("draft");
+      expect((await quest(mine.id)).epicId).toBeUndefined();
+      expect((await quest(mine.id)).releaseId).toBe(later.id);
+    });
+
+    it("writes no field when the epic refuses the quest (#Q6389)", async ({
+      expect,
+    }) => {
+      const frozen = await createTestEpic(alepha, project, {
+        status: "in_progress",
+      });
+      const loose = await createQuest();
+      const before = await traceOf(loose.id);
+      await expect(
+        update({
+          id: loose.id,
+          title: "Moved",
+          area: "elsewhere",
+          epic_number: frozen.number,
+          expectedUpdatedAt: before.row.updatedAt,
+        }),
+      ).rejects.toThrow("in progress");
+      expect(await traceOf(loose.id)).toEqual(before);
+    });
   });
 });

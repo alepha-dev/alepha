@@ -103,6 +103,10 @@ When `onClose` is provided, it's used instead of router navigation. When `onQues
   and `attachQuest` ask it before writing; `ReleaseAttachmentService.resolveTarget`
   hands them the draft release, so a move to an open one reads nothing more. A
   new path that sets a `releaseId` must ask too.
+- **An epic and a release given together are judged on the end state**
+  (#Q6389): `updateQuestById` takes `epicId`, judges the release with that epic,
+  saves the fields, then moves the epic, in one transaction. Never move a
+  quest's epic in a second call beside an update.
 - **Nothing in it is readied or accepted**: `readyQuest`, `acceptQuest` and
   `setEpicStatus` refuse first, naming the release, before a refusal naming the
   quest or the epic would send the reader to a step the release refuses.

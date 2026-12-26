@@ -211,7 +211,7 @@ export const questUpdateParamsSchema = entityRefSchema.extend({
   release_tag: z
     .string()
     .describe(
-      "Move the quest into the release with this tag, e.g. `0.28.0` (see release_list). Pass an empty string to take it out of its current release. Refused when either the release it is leaving or the one it is joining has already been published - a published release's contents are its record. Moved into a DRAFT release the quest becomes a draft, and one started, completed, on hold or of an epic that is not a draft is refused.",
+      "Move the quest into the release with this tag, e.g. `0.28.0` (see release_list). Pass an empty string to take it out of its current release; with `epic_number`, the quest then takes that epic's release. Refused when either the release it is leaving or the one it is joining has already been published - a published release's contents are its record. Moved into a DRAFT release the quest becomes a draft, and one started, completed, on hold or of an epic that is not a draft is refused.",
     )
     .optional(),
   expectedUpdatedAt: z

@@ -273,6 +273,7 @@ On `lore quest update`, a flag replaces what was there:
 - `--epic 0` takes the quest out of its epic, `--depends-on 0` clears the
   dependency and `--feedback 0` unlinks the feedback item.
 - An empty string clears `--due-at`, `--completion-message` and `--release`.
+  With `--epic`, a quest whose release is cleared takes the epic's.
 - `--expected-updated-at` takes the `updatedAt` of your last read: an edit
   that landed since is refused rather than overwritten.
 

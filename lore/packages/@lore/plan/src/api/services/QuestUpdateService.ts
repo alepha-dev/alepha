@@ -288,39 +288,60 @@ export class QuestUpdateService {
   }
 
   /**
-   * Update a gate-loaded quest, saving through `save()` on the gate's row to
-   * preserve optimistic-locking (`db.version()`) 409 semantics.
+   * Update a gate-loaded quest, its epic included (#Q6389).
+   *
+   * A change of epic comes with the other fields and is judged on where the
+   * quest ends: the release given goes with the epic given. All of it is one
+   * transaction, so a refusal of either writes nothing. The fields are saved
+   * first, since that save is what the concurrency token guards, then the
+   * epic moves through `EpicController`, which reads the quest again with its
+   * new release. An epic alone, without a token, is only that move.
    */
   public async updateQuest(
     quest: Quest,
     project: Project,
-    body: {
-      title?: string;
-      description?: string;
-      area?: string;
-      priority?: Quest["priority"];
-      size?: Quest["size"];
-      objectives?: Array<{
-        id?: number;
-        title: string;
-        completed: boolean;
-        waivedReason?: string;
-        waivedBy?: string;
-        waivedAt?: string;
-      }>;
-      attachments?: string[];
-      completionMessage?: string;
-      tags?: string[];
-      dependsOn?: number | null;
-      releaseId?: number | null;
-      feedbackId?: number | null;
-      estimateMinutes?: number | null;
-      dueAt?: string | null;
-      expectedUpdatedAt?: string;
-      expectedVersion?: number;
-    },
+    body: QuestUpdateInput & { epicId?: number | null },
     user: UserAccountToken,
+    moves: {
+      attachEpic: (epicId: number, questId: number) => Promise<void>;
+      detachEpic: (epicId: number, questId: number) => Promise<void>;
+    },
   ): Promise<QuestResource> {
+    const { epicId, ...fields } = body;
+    if (epicId === undefined) {
+      return this.questMapper.mapQuestToResource(
+        await this.updateFields(quest, project, fields, user),
+        user,
+      );
+    }
+
+    const from = quest.epicId ?? null;
+    const updated = await this.database.transactional(async () => {
+      const written = Object.values(fields).some((it) => it !== undefined)
+        ? await this.updateFields(quest, project, fields, user, epicId)
+        : quest;
+      if (epicId === from) return written;
+      if (epicId !== null) await moves.attachEpic(epicId, quest.id);
+      else if (from !== null) await moves.detachEpic(from, quest.id);
+      return await this.quests.getById(quest.id);
+    });
+    return this.questMapper.mapQuestToResource(updated, user);
+  }
+
+  /**
+   * Write the fields of a gate-loaded quest, saving through `save()` on the
+   * gate's row to preserve optimistic-locking (`db.version()`) 409 semantics.
+   *
+   * @param epicId the epic the quest is about to be in, `null` for none: what
+   *   a release is judged with. Absent when its epic does not change.
+   */
+  protected async updateFields(
+    quest: Quest,
+    project: Project,
+    body: QuestUpdateInput,
+    user: UserAccountToken,
+    epicId: number | null | undefined = quest.epicId,
+  ): Promise<Quest> {
     await this.editAccess.assert(quest, project, user);
     if (
       body.expectedVersion !== undefined &&
@@ -450,7 +471,7 @@ export class QuestUpdateService {
       const leaves = target.releaseId === null && quest.releaseId != null;
       const epic =
         target.draft || leaves
-          ? await this.epicWorkflow.epicOf(quest)
+          ? await this.epicWorkflow.epicOf({ epicId: epicId ?? undefined })
           : undefined;
       // Out of its own release, it ships with its epic: that one counts too.
       const draftRelease = leaves
@@ -523,8 +544,10 @@ export class QuestUpdateService {
       updated.completionMessage !== quest.completionMessage;
     await Promise.all([
       textChanged
-        ? this.bestEffort.run("updateQuestById: link sync failed", () =>
-            this.syncQuestLinks(updated),
+        ? this.database.afterCommit(() =>
+            this.bestEffort.run("updateQuestById: link sync failed", () =>
+              this.syncQuestLinks(updated),
+            ),
           )
         : undefined,
       this.logQuest("update", updated, user, {
@@ -532,7 +555,7 @@ export class QuestUpdateService {
       }),
     ]);
 
-    return this.questMapper.mapQuestToResource(updated, user);
+    return updated;
   }
 
   /**
@@ -888,4 +911,34 @@ export class QuestUpdateService {
       .catch(() => []);
     return new Map(rows.map((row) => [row.id, row.tag ?? String(row.number)]));
   }
+}
+
+/**
+ * The fields `updateQuest` writes on the quest itself, and its two
+ * concurrency tokens.
+ */
+export interface QuestUpdateInput {
+  title?: string;
+  description?: string;
+  area?: string;
+  priority?: Quest["priority"];
+  size?: Quest["size"];
+  objectives?: Array<{
+    id?: number;
+    title: string;
+    completed: boolean;
+    waivedReason?: string;
+    waivedBy?: string;
+    waivedAt?: string;
+  }>;
+  attachments?: string[];
+  completionMessage?: string;
+  tags?: string[];
+  dependsOn?: number | null;
+  releaseId?: number | null;
+  feedbackId?: number | null;
+  estimateMinutes?: number | null;
+  dueAt?: string | null;
+  expectedUpdatedAt?: string;
+  expectedVersion?: number;
 }

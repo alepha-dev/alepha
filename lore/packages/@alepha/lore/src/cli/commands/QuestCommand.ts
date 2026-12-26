@@ -709,7 +709,7 @@ export class QuestCommand {
       release: z
         .text({
           description:
-            "Move it into the release with this tag. An empty string takes it out.",
+            "Move it into the release with this tag. An empty string takes it out; with --epic, it then ships in that epic's release.",
         })
         .optional(),
       "expected-updated-at": z
@@ -763,55 +763,22 @@ export class QuestCommand {
       const feedbackId = await this.feedbackId(projectId, flags.feedback);
       const releaseId = await this.releaseId(projectId, flags.release);
 
-      const moveEpic = async () => {
-        if (flags.epic === "0") {
-          if (quest.epicId != null) {
-            await this.epicApi.detachQuest({
-              params: { id: quest.epicId, questId: quest.id },
-            });
-          }
-        } else if (flags.epic !== undefined) {
-          const epic = await this.epicApi.getEpicByNumber({
-            params: { projectId, number: this.refs.epic(flags.epic) },
-          });
-          await this.epicApi.attachQuest({
-            params: { id: epic.id },
-            body: { questId: quest.id },
-          });
-        }
-      };
+      const epicId = await this.epicId(projectId, flags.epic);
 
-      // The epic first, as `quest_update` does: it is a separate call that
-      // can be refused on its own, and a refusal here writes nothing else.
-      // ⚠️ Except with --expected-updated-at: a stale write has to be
-      // refused before anything lands, and only the update checks it.
+      // One call for all of it, as `quest_update` does (#Q6389): the epic and
+      // the release are judged together, and a refusal writes nothing.
       const token = flags["expected-updated-at"];
-      if (token === undefined) {
-        await moveEpic();
-      }
-
-      const body = {
-        ...fields,
-        ...(dependsOn !== undefined ? { dependsOn } : {}),
-        ...(feedbackId !== undefined ? { feedbackId } : {}),
-        ...(releaseId !== undefined ? { releaseId } : {}),
-      };
-      let updated = Object.keys(body).length
-        ? await this.questApi.updateQuestById({
-            params: { id: quest.id },
-            body: {
-              ...body,
-              ...(token !== undefined ? { expectedUpdatedAt: token } : {}),
-            },
-          })
-        : await this.questApi.getQuestById({ params: { id: quest.id } });
-
-      if (token !== undefined) {
-        await moveEpic();
-        updated = await this.questApi.getQuestById({
-          params: { id: quest.id },
-        });
-      }
+      const updated = await this.questApi.updateQuestById({
+        params: { id: quest.id },
+        body: {
+          ...fields,
+          ...(dependsOn !== undefined ? { dependsOn } : {}),
+          ...(feedbackId !== undefined ? { feedbackId } : {}),
+          ...(epicId !== undefined ? { epicId } : {}),
+          ...(releaseId !== undefined ? { releaseId } : {}),
+          ...(token !== undefined ? { expectedUpdatedAt: token } : {}),
+        },
+      });
 
       this.printWrite(
         print,
@@ -1969,6 +1936,22 @@ export class QuestCommand {
     if (ref === "0") return null;
     const { id } = await this.feedbackApi.getFeedbackByShortId({
       params: { projectId, shortId: this.refs.feedback(ref) },
+    });
+    return id;
+  }
+
+  /**
+   * `--epic` as `epicId` takes it: absent leaves it alone, `0` takes the quest
+   * out of its epic, and a number is read first, so a wrong one writes nothing.
+   */
+  protected async epicId(
+    projectId: number,
+    ref: string | undefined,
+  ): Promise<number | null | undefined> {
+    if (ref === undefined) return undefined;
+    if (ref === "0") return null;
+    const { id } = await this.epicApi.getEpicByNumber({
+      params: { projectId, number: this.refs.epic(ref) },
     });
     return id;
   }

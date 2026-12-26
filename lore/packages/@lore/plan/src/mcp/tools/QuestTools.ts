@@ -1565,7 +1565,7 @@ export class QuestTools {
    */
   quest_update = $tool({
     description:
-      "Update a quest's properties. Non-completed quests accept any field. A COMPLETED quest freezes its BODY - title, description, objectives - as an audit record of what was closed, and accepts everything that is not the body: `completionMessage`, `release_tag`, `feedback_shortId`, `area`, `tags` and `epic_number`. Which feedback the work turned out to resolve, and how it should be classified for reporting, are usually only settled afterwards, so freezing them made the history less accurate rather than more. `epic_number` has one more gate, the epic's own: a quest enters or leaves an epic only while that epic is 'draft' or 'ready', whatever the quest's status. A completed quest cannot be re-filed into an in-progress or completed epic after the fact; that was allowed until epic #31 and was deliberately closed with the plan freeze. Filing a quest into an epic also puts it in that epic's release, unless the quest already names one of its own - a quest may deliberately ship later than its epic. Refused on a completed quest: `priority`, `size`, `estimateMinutes`, `dueAt` and `dependsOn_shortId`, which record what was planned at the time. Omitted fields stay unchanged. " +
+      "Update a quest's properties. Non-completed quests accept any field. A COMPLETED quest freezes its BODY - title, description, objectives - as an audit record of what was closed, and accepts everything that is not the body: `completionMessage`, `release_tag`, `feedback_shortId`, `area`, `tags` and `epic_number`. Which feedback the work turned out to resolve, and how it should be classified for reporting, are usually only settled afterwards, so freezing them made the history less accurate rather than more. `epic_number` has one more gate, the epic's own: a quest enters or leaves an epic only while that epic is 'draft' or 'ready', whatever the quest's status. A completed quest cannot be re-filed into an in-progress or completed epic after the fact; that was allowed until epic #31 and was deliberately closed with the plan freeze. Filing a quest into an epic also puts it in that epic's release, unless the quest already names one of its own - a quest may deliberately ship later than its epic. `epic_number` and `release_tag` given together are one change, judged on where the quest ends up, and a refusal of either writes nothing. Refused on a completed quest: `priority`, `size`, `estimateMinutes`, `dueAt` and `dependsOn_shortId`, which record what was planned at the time. Omitted fields stay unchanged. " +
       "Passing `objectives` REPLACES the entire array, so fetch the quest first and pass back the full list, each surviving item carrying the `id` it already had. That path is for rewording, reordering, adding or removing objectives; to tick or untick one, call `quest_objective_set` instead of resending everything. " +
       "Nothing here stops you overwriting an edit someone made while you were working: pass `expectedUpdatedAt` from your last `quest_get` and a 409 will tell you to re-read instead.",
     title: "Update quest",
@@ -1578,25 +1578,13 @@ export class QuestTools {
       const id = await this.resolveQuestId(params);
       // `dependsOn_shortId` / `feedback_shortId` / `epic_number` all resolve
       // against the quest's OWN project; fetch it once if any is supplied.
-      // `epic_number === 0` needs it too (unlike the other two) — clearing
-      // the epic link means detaching from the quest's CURRENT epic, and
-      // `current.epicId` is the only place that id comes from.
       const needsProject =
         (params.dependsOn_shortId != null && params.dependsOn_shortId !== 0) ||
         (params.feedback_shortId != null && params.feedback_shortId !== 0) ||
-        params.epic_number != null ||
+        (params.epic_number != null && params.epic_number !== 0) ||
         // A non-empty tag needs the project to resolve against. An empty one
         // clears, which `updateQuestById` does from `null` alone.
         !!params.release_tag;
-      // An epic move is a write of its own (`attachQuest` sets `epicId`,
-      // which stamps `updatedAt`). The concurrency token is checked by the
-      // controller only, whose write is version-guarded (#Q2546): a check
-      // here, before the epic move, left a window no version closed. So
-      // when a token comes with an epic move, the field update (and its
-      // check) runs first and the epic move after it; without a token the
-      // epic move stays first, for the reason given below.
-      const epicMove = params.epic_number != null;
-      const tokenFirst = epicMove && params.expectedUpdatedAt != null;
       const current = needsProject
         ? await this.questController.getQuestById({ params: { id } })
         : undefined;
@@ -1628,29 +1616,22 @@ export class QuestTools {
         );
       }
 
-      // Translate `epic_number`: 0 = detach from the quest's current epic
-      // (a no-op if it has none), integer = resolve to a global epic id
-      // within the quest's project and attach. Unlike `dependsOn` /
-      // `feedbackId` above, this mutation goes through `EpicController`
-      // rather than this action's own body — it has no `epicId` field.
-      let epicAttachId: number | undefined;
-      let epicDetachId: number | undefined;
+      // Translate `epic_number`: 0 = out of its epic (a no-op if it has
+      // none), integer = resolve to a global epic id within the quest's
+      // project.
+      let epicId: number | null | undefined;
       if (params.epic_number === 0) {
-        if (current?.epicId != null) {
-          epicDetachId = current.epicId;
-        }
+        epicId = null;
       } else if (params.epic_number != null && current) {
         const epic = await this.alepha.inject(EpicController).getEpicByNumber({
           params: { projectId: current.projectId, number: params.epic_number },
         });
-        epicAttachId = epic.id;
+        epicId = epic.id;
       }
 
       // Translate `release_tag`: "" = detach, a tag = resolve to a global
-      // release id in the quest's project. Unlike the epic move above this
-      // is a plain field on `updateQuestById`, so it needs no second call
-      // and no compensation - and the refusal on a published release (in
-      // either direction) is applied there, by the shared service.
+      // release id in the quest's project. The refusal on a published
+      // release (in either direction) is applied by `updateQuestById`.
       let releaseId: number | null | undefined;
       if (params.release_tag === "") {
         releaseId = null;
@@ -1660,36 +1641,10 @@ export class QuestTools {
         ).id;
       }
 
-      // Apply the epic mutation BEFORE the general field update, not after.
-      // It is a separate call to a separate controller and can fail on its
-      // own; doing it first means such a failure throws before any other
-      // field is written, so there is no window where some fields land and
-      // the epic link silently does not. (The refusal originally in view
-      // was the owner gate on `attachQuest`/`detachQuest`, which is now
-      // membership like `updateQuestById`'s — the ordering argument does
-      // not depend on which failure it is.)
-      //
-      // ⚠️ Except with a token (`tokenFirst`): a stale write must be refused
-      // before anything lands, and the controller's version-guarded check is
-      // the only one that holds. Then an epic refusal arrives after the
-      // fields were written, which is the cost of that order.
-      const moveEpic = async () => {
-        if (epicAttachId != null) {
-          await this.alepha.inject(EpicController).attachQuest({
-            params: { id: epicAttachId },
-            body: { questId: id },
-          });
-        } else if (epicDetachId != null) {
-          await this.alepha.inject(EpicController).detachQuest({
-            params: { id: epicDetachId, questId: id },
-          });
-        }
-      };
-      if (!tokenFirst) {
-        await moveEpic();
-      }
-
-      const written = await this.questController.updateQuestById({
+      // One call for all of it (#Q6389): the epic and the release are judged
+      // together, on where the quest ends, and a refusal of anything, a stale
+      // token included, writes nothing.
+      const quest = await this.questController.updateQuestById({
         params: { id },
         body: {
           title: params.title,
@@ -1703,18 +1658,11 @@ export class QuestTools {
           tags: params.tags,
           dependsOn,
           feedbackId,
+          epicId,
           releaseId,
           expectedUpdatedAt: params.expectedUpdatedAt,
         },
       });
-
-      let quest = written;
-      if (tokenFirst) {
-        await moveEpic();
-        // The epic move stamped the row again: answer the token that is
-        // current now, so a follow-up write does not refuse itself.
-        quest = await this.questController.getQuestById({ params: { id } });
-      }
 
       return {
         id: quest.id,

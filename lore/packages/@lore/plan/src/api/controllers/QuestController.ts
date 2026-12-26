@@ -701,6 +701,7 @@ export class QuestController {
             .optional(),
           dependsOn: z.integer().nullable().optional(),
           releaseId: z.integer().nullable().optional(),
+          epicId: z.integer().nullable().optional(),
           feedbackId: z.integer().nullable().optional(),
           estimateMinutes: z.integer().min(1).nullable().optional(),
           dueAt: z.datetime().nullable().optional(),
@@ -716,6 +717,21 @@ export class QuestController {
         this.owned.authority<Project>(),
         body,
         user,
+        {
+          attachEpic: async (epicId, questId) => {
+            await this.alepha
+              .inject(EpicController)
+              .attachQuest(
+                { params: { id: epicId }, body: { questId } },
+                { user },
+              );
+          },
+          detachEpic: async (epicId, questId) => {
+            await this.alepha
+              .inject(EpicController)
+              .detachQuest({ params: { id: epicId, questId } }, { user });
+          },
+        },
       ),
   });
 
