@@ -18,10 +18,13 @@ describe("HttpClient ambient signal", () => {
 
   /**
    * An upstream route that holds its response until its own client leaves,
-   * and reports when that happens.
+   * and reports when it is entered (`reached`) and when that happens (`left`).
+   * Wait for `reached` before aborting: a call aborted earlier never enters
+   * the route, and `left` never comes.
    */
   const upstream = (method: "GET" | "POST" = "GET") => {
     const hits: string[] = [];
+    const reached = deferred();
     const left = deferred();
     let release: () => void = () => {};
     const released = new Promise<void>((r) => {
@@ -34,6 +37,7 @@ describe("HttpClient ambient signal", () => {
         handler: async ({ signal, query }) => {
           hits.push(String(query.who ?? "?"));
           signal.addEventListener("abort", () => left.resolve());
+          reached.resolve();
           await Promise.race([
             released,
             new Promise((r) => signal.addEventListener("abort", r)),
@@ -42,13 +46,13 @@ describe("HttpClient ambient signal", () => {
         },
       });
     }
-    return { Upstream, hits, left, release: () => release() };
+    return { Upstream, hits, reached, left, release: () => release() };
   };
 
   it("aborts the outbound fetch when the inbound client disconnects", async ({
     expect,
   }) => {
-    const { Upstream, left } = upstream("POST");
+    const { Upstream, reached, left } = upstream("POST");
     const started = deferred();
     let outcome: unknown;
 
@@ -84,7 +88,7 @@ describe("HttpClient ambient signal", () => {
     const response = fetch(`${hostname}/front`, { signal: client.signal });
     await started.promise;
     // Let the outbound call reach the upstream first.
-    await new Promise((r) => setTimeout(r, 50));
+    await reached.promise;
     client.abort();
     await response.catch(() => undefined);
 
@@ -131,7 +135,7 @@ describe("HttpClient ambient signal", () => {
   it("serves a deduplicated GET to the caller that stayed when the other one leaves", async ({
     expect,
   }) => {
-    const { Upstream, hits, left, release } = upstream();
+    const { Upstream, hits, reached, left, release } = upstream();
     const alepha = Alepha.create().with(Upstream).with(AlephaServer);
     await alepha.start();
     const http = alepha.inject(HttpClient);
@@ -145,7 +149,7 @@ describe("HttpClient ambient signal", () => {
     const second = alepha.context.run(() => http.fetch(url), {
       signal: stayer.signal,
     });
-    await new Promise((r) => setTimeout(r, 50));
+    await reached.promise;
     expect(hits).toEqual(["shared"]);
 
     leaver.abort(new AbortedError("first visitor left"));
@@ -154,6 +158,8 @@ describe("HttpClient ambient signal", () => {
     release();
     const answer = await second;
     expect(answer.data).toBe("upstream answer");
+    // One call served both: a second would have been answered by now.
+    expect(hits).toEqual(["shared"]);
     // The shared fetch was never cut short.
     let upstreamLeft = false;
     void left.promise.then(() => {
@@ -166,7 +172,7 @@ describe("HttpClient ambient signal", () => {
   it("aborts a deduplicated GET once its last caller has left", async ({
     expect,
   }) => {
-    const { Upstream, left } = upstream();
+    const { Upstream, reached, left } = upstream();
     const alepha = Alepha.create().with(Upstream).with(AlephaServer);
     await alepha.start();
     const http = alepha.inject(HttpClient);
@@ -180,7 +186,7 @@ describe("HttpClient ambient signal", () => {
     const second = alepha.context.run(() => http.fetch(url), {
       signal: b.signal,
     });
-    await new Promise((r) => setTimeout(r, 50));
+    await reached.promise;
 
     a.abort(new AbortedError("a left"));
     b.abort(new AbortedError("b left"));
