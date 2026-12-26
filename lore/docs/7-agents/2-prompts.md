@@ -121,18 +121,18 @@ reaches that one error, and no agent runs on an error no member trusted.
 
 With **Requirements** on, ten more:
 
-| Prompt                               | Takes                                 | Code       | What it does                                                            |
-| ------------------------------------ | ------------------------------------- | ---------- | ----------------------------------------------------------------------- |
-| **Test a use case**                  | a use case, draft, ready or validated | read-only  | plays it as its personas, fixing nothing, and records one run           |
-| **Test a persona's use cases**       | a persona                             | read-only  | plays every use case the persona acts in, one run each                  |
-| **Test a persona's stale use cases** | a persona                             | read-only  | the same, for its stale use cases only                                  |
-| **Test every stale use case**        | nothing                               | read-only  | plays every stale use case of the project, one run each                 |
-| **Write the end-to-end spec**        | a use case, draft, ready or validated | read-write | one test per criterion, on the branch `u/<n>`, recorded on the use case |
-| **Prepare a demo**                   | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio          |
-| **Explore as a persona**             | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona  |
-| **Import a specification**           | a folio                               | none       | turns every requirement the folio states into a requirement             |
-| **Draft use cases**                  | a requirement                         | none       | drafts the use cases that would verify it, left in draft                |
-| **Draft an epic's use cases**        | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                   |
+| Prompt                               | Takes                                 | Code       | What it does                                                                            |
+| ------------------------------------ | ------------------------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| **Test a use case**                  | a use case, draft, ready or validated | read-only  | plays it as its personas, fixing nothing, and records one run                           |
+| **Test a persona's use cases**       | a persona                             | read-only  | plays every use case the persona acts in, one run each                                  |
+| **Test a persona's stale use cases** | a persona                             | read-only  | the same, for its stale use cases only                                                  |
+| **Test every stale use case**        | nothing                               | read-only  | plays every stale use case of the project, one run each                                 |
+| **Write the end-to-end spec**        | a use case, draft, ready or validated | read-write | files a quest, writes one test per criterion on its `b/<job>`, recorded on the use case |
+| **Prepare a demo**                   | a use case, ready or validated        | read-only  | writes the demo script and the data it needs, filed as a folio                          |
+| **Explore as a persona**             | a persona                             | read-only  | uses the app in their shoes and comments every friction on the persona                  |
+| **Import a specification**           | a folio                               | none       | turns every requirement the folio states into a requirement                             |
+| **Draft use cases**                  | a requirement                         | none       | drafts the use cases that would verify it, left in draft                                |
+| **Draft an epic's use cases**        | an epic, draft, ready or in progress  | none       | drafts the use cases the epic delivers, left in draft                                   |
 
 Lore never holds a password, and nobody answers a run. So the tests and
 **Explore as a persona** never play a deployed copy: the agent builds the app
@@ -569,13 +569,14 @@ land, with no pull request (see
 [How work lands](/lore/docs/agents-jobs#how-work-lands)). Which branch depends
 on how the work was handed over:
 
-| Handed over as           | Branch                                      |
-| ------------------------ | ------------------------------------------- |
-| **Work on epic**         | `e/<n>`, one for the whole epic             |
-| **Work on quest**        | `q/<id>`, the quest's own                   |
-| **Work on loose quests** | `b/<job>`, one for the run, one commit each |
-| **Work on feedback**     | `b/<job>`, for the quest it files           |
-| **Dependency update**    | `b/<job>`, for the quest it files           |
+| Handed over as                | Branch                                      |
+| ----------------------------- | ------------------------------------------- |
+| **Work on epic**              | `e/<n>`, one for the whole epic             |
+| **Work on quest**             | `q/<id>`, the quest's own                   |
+| **Work on loose quests**      | `b/<job>`, one for the run, one commit each |
+| **Work on feedback**          | `b/<job>`, for the quest it files           |
+| **Dependency update**         | `b/<job>`, for the quest it files           |
+| **Write the end-to-end spec** | `b/<job>`, for the quest it files           |
 
 `b/<job>` is the first eight characters of the job's id (`b/28ae8ade`). Each
 quest the run accepts keeps the branch, so Lore knows where to land it from.

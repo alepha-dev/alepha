@@ -364,13 +364,13 @@ never clones, fetches or resets. Each job has a **source**:
   up to the machine's read limit.
 - **write**: a git worktree on a branch Lore names, `q/<number>` for a job on
   one quest and `e/<number>` for one on an epic. **Work on loose quests**,
-  **Work on feedback** and **Dependency update** work on one branch for the
-  run, `b/<job>` (the first eight characters of the job's id), one commit per
-  quest: each quest the run accepts keeps it, and Lore lands them from there.
+  **Work on feedback**, **Write the end-to-end spec** and **Dependency update**
+  work on one branch for the run, `b/<job>` (the first eight characters of the
+  job's id), one commit per quest: each quest the run accepts keeps it, and Lore lands them from there.
   Any other job on no single quest starts on a local `scratch/job-<id>` branch
   it never pushes. When the branch is already on the remote the worktree continues it, so a follow-up on a quest (a CI fix, review
   comments) finds its work again. Working a quest, an epic or a feedback item,
-  and a dependency update, write.
+  writing an end-to-end spec, and a dependency update, write.
 - **none**: an empty workspace, for a project with no repository. Its jobs
   work from Lore alone.
 
