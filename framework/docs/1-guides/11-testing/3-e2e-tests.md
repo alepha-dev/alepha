@@ -126,6 +126,23 @@ Options: `disable` (rule ids switched off for this call), `include` and `exclude
 
 A pass is a floor: axe finds roughly half of real issues by its own figure, and it has no rule for non-text contrast (a field's border, a focus ring).
 
+## Failing on what the page reports
+
+`CspGuard` from `alepha/testing/playwright` fails a test when its page violates the app's Content-Security-Policy, naming the directive and what was blocked. Wrap Playwright's `test` once, in a fixtures file:
+
+```typescript check
+// e2e/fixtures.ts
+import { test as base } from "@playwright/test";
+import { CspGuard } from "alepha/testing/playwright";
+
+export * from "@playwright/test";
+export const test = CspGuard.extend(base);
+```
+
+Every spec then imports `test` from `./fixtures.ts` instead of `@playwright/test`, and a new inline script anywhere in the app fails the suite that reaches it.
+
+`RuntimeViolationGuard.extend(test, { ignore })` wraps it the same way, and fails a test when a [browser runtime rule](/docs/guides-core-runtime-rules) fired on its page.
+
 ## With Bun
 
 If your production server runs on Bun, build the Bun slice (`alepha build --runtime bun`) and adjust the `webServer` command:
