@@ -1,10 +1,13 @@
 import { JobSessionService } from "@lore/chat/api";
+import { sql } from "alepha/orm";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
   type AutomationWorld,
   automationWorld,
 } from "./fixtures/automationWorld.ts";
+
+const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
 const QUESTION = {
   questions: [
@@ -161,6 +164,68 @@ describe("JobSessionService.waitingRooms (#Q5796)", () => {
       .waitingRooms([asked.id, silent.id]);
     expect([...rooms]).toEqual([asked.id]);
   });
+
+  it("reads the answers' room only, never their tool trace (#Q6390)", async ({
+    expect,
+  }) => {
+    const asked = await room("asked");
+    await answer(asked.id, { decided: false });
+    const columns: Array<string[] | undefined> = [];
+    const off = w.alepha.events.on(
+      "repository:read:before",
+      ({ tableName, query }) => {
+        if (tableName === "chat_messages") columns.push(query.columns);
+      },
+    );
+    const sessions = w.alepha.inject(JobSessionService);
+    const rooms = await sessions.waitingRooms([asked.id]);
+    off();
+
+    expect([...rooms]).toEqual([asked.id]);
+    expect(columns).toEqual([["roomId"]]);
+  });
+
+  it("says where each run stands, from its status alone (#Q6390)", async ({
+    expect,
+  }) => {
+    const asked = await room("asked");
+    const paused = await answer(asked.id, { decided: false });
+    const done = await answer(asked.id);
+    const said = await w.repos.chatMessages.create({
+      id: nextId(),
+      roomId: asked.id,
+      authorId: w.owner.id,
+      body: "Any news?",
+    });
+    const sessions = w.alepha.inject(JobSessionService);
+
+    expect(
+      Object.fromEntries(
+        await sessions.runStatusesOf([paused.id, done.id, said.id, done.id]),
+      ),
+    ).toEqual({ [paused.id]: "paused", [done.id]: "done" });
+    expect((await sessions.runStatusesOf([])).size).toBe(0);
+  });
+
+  it.skipIf(!onPostgres)(
+    "finds a question whose run was stored as a JSON string of the object (#Q6390)",
+    async ({ expect }) => {
+      const open = await room("open");
+      const decided = await room("decided");
+      const odd = await answer(open.id, { decided: false });
+      await answer(decided.id, { decided: true });
+      await w.repos.chatMessages.query(
+        sql`UPDATE chat_messages SET agent_run = to_jsonb(CAST(agent_run AS TEXT))`,
+      );
+      const sessions = w.alepha.inject(JobSessionService);
+      expect([...(await sessions.waitingRooms([open.id, decided.id]))]).toEqual(
+        [open.id],
+      );
+      expect((await sessions.runStatusesOf([odd.id])).get(odd.id)).toBe(
+        "paused",
+      );
+    },
+  );
 
   it("reads the same number of statements for 2 rooms as for 30", async ({
     expect,

@@ -493,8 +493,7 @@ export class ChatPersonalRoomService {
       )
       AND NOT EXISTS (
         SELECT 1 FROM ${messages}
-        WHERE ${messages.agentRun} ->> 'pending' IS NOT NULL
-          AND (${messages.agentRun} -> 'pending') ->> 'decidedAt' IS NULL
+        WHERE ${this.jobSessionService.openQuestion()}
           AND ${messages.id} = (
             SELECT latest.id FROM ${messages} AS latest
             WHERE latest.room_id = ${rooms.id}
@@ -538,19 +537,13 @@ export class ChatPersonalRoomService {
       ),
     ];
     const answerIds = sessions.flatMap((it) => it.activeAnswerId ?? []);
-    const [jobs, answers, waiting, edges] = await Promise.all([
+    const [jobs, runStatusOf, waiting, edges] = await Promise.all([
       this.listedJobs(jobIds),
-      answerIds.length
-        ? this.messages.findMany({
-            where: { id: { inArray: answerIds } },
-            columns: ["id", "agentRun"],
-          })
-        : [],
+      this.jobSessionService.runStatusesOf(answerIds),
       this.waitingJobRooms(shared.map((room) => room.id)),
       this.edgesOf(rooms),
     ]);
     const jobOf = new Map(jobs.map((job) => [job.id, job]));
-    const answerOf = new Map(answers.map((it) => [it.id, it]));
 
     return rooms.flatMap((room): AssistantConversationResource[] => {
       const { opening, lastAt } = edges.get(room.id) ?? {};
@@ -569,7 +562,7 @@ export class ChatPersonalRoomService {
         const session = sessionOf.get(`${room.id}:${agent}`);
         const title = this.titleOf(room) ?? firstLine;
         const run = session?.activeAnswerId
-          ? answerOf.get(session.activeAnswerId)?.agentRun?.status
+          ? runStatusOf.get(session.activeAnswerId)
           : undefined;
         return [
           {

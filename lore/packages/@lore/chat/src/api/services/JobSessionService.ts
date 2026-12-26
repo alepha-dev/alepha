@@ -18,7 +18,7 @@ import {
 import { $hook, $inject, Alepha, z } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, sql } from "alepha/orm";
+import { $repository, DatabaseProvider, type SQL, sql } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -29,6 +29,8 @@ import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatStreamParser, type TurnStreamState } from "./ChatStreamParser.ts";
+
+type AgentRunStatus = NonNullable<ChatMessage["agentRun"]>["status"];
 
 interface JobStreamTracker {
   roomId: string;
@@ -71,6 +73,7 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly live = $inject(ChatLive);
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly databaseProvider = $inject(DatabaseProvider);
 
   protected static readonly MAX_TRACKERS = 200;
 
@@ -392,6 +395,8 @@ export class JobSessionService implements JobSessionHandler {
    * number (#Q5796): each room's latest job-mode bot answer id
    * ({@link latestAnswers}), then those answers. Each room's own latest
    * answer counts, so a busy room's answers never hide another's question.
+   * The database says which hold an open question: `agentRun` carries the
+   * turn's whole tool trace, tens of KB an answer to learn one field (#Q6390).
    */
   public async waitingRooms(roomIds: string[]): Promise<Set<string>> {
     const out = new Set<string>();
@@ -404,15 +409,64 @@ export class JobSessionService implements JobSessionHandler {
       const ids = await this.latestAnswers(chunk, handles);
       if (ids.length === 0) continue;
       const answers = await this.messages.findMany({
-        where: { id: { inArray: ids } },
-        columns: ["roomId", "agentRun"],
+        where: { and: [{ id: { inArray: ids } }, this.openQuestion()] },
+        columns: ["roomId"],
       });
-      for (const answer of answers) {
-        const pending = answer.agentRun?.pending;
-        if (pending && !pending.decidedAt) out.add(answer.roomId);
+      for (const answer of answers) out.add(answer.roomId);
+    }
+    return out;
+  }
+
+  /**
+   * Whether a message of `chat_messages` holds a question nobody decided, as
+   * a condition of the statement. `->>` reads a JSON key the same way on
+   * SQLite and Postgres.
+   */
+  public openQuestion(): SQL {
+    const run = this.agentRunObject();
+    return sql`(${run} ->> 'pending' IS NOT NULL
+      AND (${run} -> 'pending') ->> 'decidedAt' IS NULL)`;
+  }
+
+  /**
+   * Where each of these answers' runs stands, by message id, one without a run
+   * left out. Read as one key, for the reason `waitingRooms` gives (#Q6390).
+   */
+  public async runStatusesOf(
+    messageIds: string[],
+  ): Promise<Map<string, AgentRunStatus>> {
+    const out = new Map<string, AgentRunStatus>();
+    const { id } = this.messages.table;
+    const unique = [...new Set(messageIds)];
+    for (let i = 0; i < unique.length; i += JobSessionService.ROOM_CHUNK) {
+      const chunk = unique.slice(i, i + JobSessionService.ROOM_CHUNK);
+      const rows = await this.messages.query(
+        sql`SELECT ${id} AS id, ${this.agentRunObject()} ->> 'status' AS status
+            FROM ${this.messages.table}
+            WHERE ${id} IN (${sql.join(
+              chunk.map((it) => sql`${it}`),
+              sql`, `,
+            )})`,
+        z.object({ id: z.uuid(), status: z.text().nullish() }),
+      );
+      for (const row of rows) {
+        if (row.status) out.set(row.id, row.status as AgentRunStatus);
       }
     }
     return out;
+  }
+
+  /**
+   * `agentRun` as an object the JSON operators read. On Postgres a row may
+   * hold it as a JSON string of the object, as rows copied from another
+   * database did (#Q5127): the ORM reads those, and `->>` answers NULL.
+   */
+  protected agentRunObject(): SQL {
+    const { agentRun } = this.messages.table;
+    return this.databaseProvider.dialect === "postgresql"
+      ? sql`(CASE WHEN jsonb_typeof(${agentRun}) = 'string'
+          THEN (${agentRun} #>> '{}')::jsonb ELSE ${agentRun} END)`
+      : sql`${agentRun}`;
   }
 
   /**
