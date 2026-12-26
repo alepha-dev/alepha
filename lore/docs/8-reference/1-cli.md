@@ -317,16 +317,16 @@ refuses a published or incomplete release.
 
 The others manage the release's own record:
 
-| Command                     | What it does                                                                             | Flags                                                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `lore releases list`        | Every release, open and published.                                                       |                                                                                                                    |
-| `lore releases get`         | One release, with the epics and quests attached to it.                                   | `--tag` (required)                                                                                                 |
-| `lore releases create`      | Create a release. Several can be open at once, and a new one is never the default.       | `--tag` (required), `--title`, `--description`, `--target-date`, `--depends-on`                                    |
-| `lore releases update`      | Edit an open release.                                                                    | `--tag` (required), `--new-tag`, `--title`, `--description`, `--target-date`, `--depends-on` (empty clears either) |
-| `lore releases attach`      | Put an epic or a quest in a release. An epic carries its quests.                         | `--tag` (required), `--epic` or `--quest`                                                                          |
-| `lore releases detach`      | Take an epic or a quest out. An epic takes the quests that followed it.                  | `--tag` (required), `--epic` or `--quest`                                                                          |
-| `lore releases set default` | Choose the release that work filed without one lands in. A published release is refused. | `--tag`, or `--clear`                                                                                              |
-| `lore releases delete`      | Delete a release. What is in it is detached, never deleted.                              | `--tag`, `--yes` (both required)                                                                                   |
+| Command                     | What it does                                                                             | Flags                                                                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lore releases list`        | Every release: draft, open and published.                                                |                                                                                                                                              |
+| `lore releases get`         | One release, with the epics and quests attached to it.                                   | `--tag` (required)                                                                                                                           |
+| `lore releases create`      | Create a release. Several can be open at once, and a new one is never the default.       | `--tag` (required), `--title`, `--description`, `--target-date`, `--depends-on`, `--draft`                                                   |
+| `lore releases update`      | Edit, open or draft a release.                                                           | `--tag` (required), `--new-tag`, `--title`, `--description`, `--target-date`, `--depends-on` (empty clears either), `--draft` / `--no-draft` |
+| `lore releases attach`      | Put an epic or a quest in a release. An epic carries its quests.                         | `--tag` (required), `--epic` or `--quest`                                                                                                    |
+| `lore releases detach`      | Take an epic or a quest out. An epic takes the quests that followed it.                  | `--tag` (required), `--epic` or `--quest`                                                                                                    |
+| `lore releases set default` | Choose the release that work filed without one lands in. A published release is refused. | `--tag`, or `--clear`                                                                                                                        |
+| `lore releases delete`      | Delete a release. What is in it is detached, never deleted.                              | `--tag`, `--yes` (both required)                                                                                                             |
 
 Two of these lose something:
 

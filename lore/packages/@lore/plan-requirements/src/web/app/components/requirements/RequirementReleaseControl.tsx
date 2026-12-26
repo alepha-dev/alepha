@@ -1,6 +1,7 @@
 import { useDialog } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { formatReference } from "@lore/core/web";
+import { useReleaseLabel } from "@lore/plan/web";
 import { z } from "alepha";
 import { useAction, useClient } from "alepha/react";
 import { useForm } from "alepha/react/form";
@@ -12,7 +13,12 @@ import type { RequirementResource } from "../../../../api/schemas/requirementRes
 
 export interface RequirementReleaseControlProps {
   requirement: RequirementResource;
-  releases: Array<{ id: number; tag?: string; title?: string }>;
+  releases: Array<{
+    id: number;
+    tag?: string;
+    title?: string;
+    draftAt?: string;
+  }>;
   disabled?: boolean;
   onChange: (requirement: RequirementResource) => void;
 }
@@ -25,6 +31,7 @@ export interface RequirementReleaseControlProps {
  */
 const RequirementReleaseControl = (props: RequirementReleaseControlProps) => {
   const { tr } = useI18n();
+  const releaseLabel = useReleaseLabel();
   const dialog = useDialog();
   const api = useClient<RequirementController>();
   const it = props.requirement;
@@ -119,7 +126,7 @@ const RequirementReleaseControl = (props: RequirementReleaseControlProps) => {
         disabled={props.disabled || setRelease.loading}
         items={props.releases.map((r) => ({
           value: String(r.id),
-          label: r.tag ?? r.title ?? String(r.id),
+          label: releaseLabel(r),
         }))}
       />
       {it.targetRelease ? (

@@ -19,7 +19,16 @@ import { type Page, z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { CircleDot, Flag, Inbox, Plus, Trash2, X } from "lucide-react";
+import {
+  CircleDashed,
+  CircleDot,
+  Flag,
+  Inbox,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { ReleaseController } from "../../../../../api/controllers/ReleaseController.ts";
@@ -32,12 +41,14 @@ import ReleaseCreateDialog from "./ReleaseCreateDialog.tsx";
 import ReleaseDefaultBadge from "./ReleaseDefaultBadge.tsx";
 import ReleaseProgress from "./ReleaseProgress.tsx";
 import {
+  type ReleaseState,
   releaseState,
   STATE_ICONS,
   STATE_LABEL_KEYS,
   STATE_TONE,
 } from "./releaseState.ts";
 import { useDeleteRelease } from "./useDeleteRelease.ts";
+import { useReleaseDraft } from "./useReleaseDraft.ts";
 import { useSetDefaultRelease } from "./useSetDefaultRelease.ts";
 
 /**
@@ -67,13 +78,13 @@ import { useSetDefaultRelease } from "./useSetDefaultRelease.ts";
  *
  * The two headings could not survive the move: a table is one flat list, and
  * faking sections inside it would give up the sorting that is the reason to
- * be here. The state became a derived two-value filter instead, and
+ * be here. The state became a derived filter instead, and
  * `releaseState.ts` carries why it is derived rather than stored.
  *
  * **The property the headings encoded is preserved, not lost.** "There is no
- * active state because nothing pauses" is a deliberate fact about this model,
- * and the filter has exactly two values because of it. What is given up is
- * seeing both groups labelled at once; what is gained is sorting either of
+ * active state because nothing pauses" is a deliberate fact about this model:
+ * the filter has the draft, open and released states and no other. What is
+ * given up is seeing the groups labelled at once; what is gained is sorting any of
  * them by target date or by progress.
  *
  * ⚠️ Ordered by `number`, **never by `tag`**. Semver does not sort as text:
@@ -95,6 +106,7 @@ const ProjectReleases = () => {
   const [, setReleases] = useStore(currentReleasesAtom);
   const releaseApi = useClient<ReleaseController>();
   const defaultRelease = useSetDefaultRelease();
+  const releaseDraft = useReleaseDraft();
   const deleteRelease = useDeleteRelease();
   // The prompts pinned on the Release view, on each row (#Q6101).
   const pins = usePinnedPrompts();
@@ -152,7 +164,7 @@ const ProjectReleases = () => {
 
   // Page-wide: the row menu's writes and the bulk delete wait while any of
   // them runs. The bulk bar has no disabled state, so it hides.
-  const busy = defaultRelease.busy || deleteRelease.busy;
+  const busy = defaultRelease.busy || releaseDraft.busy || deleteRelease.busy;
 
   if (!project) return null;
 
@@ -211,10 +223,9 @@ const ProjectReleases = () => {
      * in, and a multi-select was the only arity that had no such row.
      *
      * #2098 removed the row from `control-select` itself, which took the only
-     * reason with it. What is left is two values that are exhaustive and
-     * mutually exclusive - a release either has a `releasedAt` or does not -
-     * so selecting both was the same query as selecting neither, and the
-     * trigger said "2 states" for what meant "no filter". Apps' `reporting`
+     * reason with it. What is left is values that are exhaustive and
+     * mutually exclusive - see `releaseState.ts` - so selecting all was the same query as selecting neither, and the
+     * trigger counted states for what meant "no filter". Apps' `reporting`
      * filter is the identical shape and stayed a scalar throughout; #1816
      * flagged the two disagreeing and named this as the fix.
      *
@@ -223,11 +234,12 @@ const ProjectReleases = () => {
      * wants a scalar and finds an array.
      */
     state: {
-      schema: z.enum(["open", "released"]),
+      schema: z.enum(["draft", "open", "released"]),
       // What the Open and Released sections became (#Q4451).
       label: tr("release.filter.state"),
       icon: CircleDot,
       items: [
+        { label: tr("release.group.draft"), value: "draft" },
         { label: tr("release.group.open"), value: "open" },
         { label: tr("release.group.released"), value: "released" },
       ],
@@ -457,6 +469,37 @@ const ProjectReleases = () => {
                     },
               ]
             : []),
+          // A draft opens; an open one goes back to draft, never the default,
+          // which is open by definition (#Q6382).
+          ...(releaseDraft.can && release.draftAt
+            ? [
+                {
+                  icon: Play,
+                  label: tr("release.draft.open"),
+                  disabled: () => busy,
+                  onClick: (row: ReleaseResource) =>
+                    void releaseDraft
+                      .set(row, false)
+                      .then((done) => done && setReload((n) => n + 1)),
+                },
+              ]
+            : []),
+          ...(releaseDraft.can &&
+          !release.draftAt &&
+          !release.releasedAt &&
+          !release.defaultSince
+            ? [
+                {
+                  icon: CircleDashed,
+                  label: tr("release.draft.back"),
+                  disabled: () => busy,
+                  onClick: (row: ReleaseResource) =>
+                    void releaseDraft
+                      .set(row, true)
+                      .then((done) => done && setReload((n) => n + 1)),
+                },
+              ]
+            : []),
           // Last, and on every row, published included. The confirm inside
           // the hook is where a published release's frozen record and the
           // default are named, since neither shows on the row.
@@ -490,7 +533,7 @@ const ProjectReleases = () => {
               const state = releaseState(release);
               const Icon = STATE_ICONS[state];
               return (
-                // One chip, and never one with three values: see
+                // One chip, and the default is never a value of it: see
                 // `ReleaseDefaultBadge`. The default marker used to be a
                 // second chip here and wrapped underneath, making the row
                 // twice as tall as its neighbours; it is a glyph beside the
@@ -625,9 +668,10 @@ const sortReleases = (
   const rows = [...items];
   rows.sort((a, b) => {
     if (field === "state") {
-      // Open before released ascending, which walks the lifecycle the way
+      // Draft, open, released ascending, which walks the lifecycle the way
       // the epic status sort does rather than sorting the two words.
-      const rank = (release: ReleaseResource) => (release.releasedAt ? 1 : 0);
+      const rank = (release: ReleaseResource) =>
+        STATE_ORDER[releaseState(release)];
       return (rank(a) - rank(b)) * dir || a.number - b.number;
     }
     if (field === "targetDate") {
@@ -654,6 +698,12 @@ const sortReleases = (
     return a.number - b.number;
   });
   return rows;
+};
+
+const STATE_ORDER: Record<ReleaseState, number> = {
+  draft: 0,
+  open: 1,
+  released: 2,
 };
 
 export default ProjectReleases;

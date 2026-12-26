@@ -27,6 +27,7 @@ import { QuestUsageController } from "../../api/controllers/QuestUsageController
 import { ReleaseController } from "../../api/controllers/ReleaseController.ts";
 import { QUEST_EPIC_NONE } from "../../api/schemas/questEpicFilter.ts";
 import type { QuestStatus } from "../../api/schemas/questResourceSchema.ts";
+import type { ReleaseResource } from "../../api/schemas/releaseResourceSchema.ts";
 import { FeedbackTriageService } from "../../api/services/FeedbackTriageService.ts";
 import { PlanLiveQuests } from "../../api/services/PlanLiveQuests.ts";
 import { QuestAssignedAt } from "../../api/services/QuestAssignedAt.ts";
@@ -226,16 +227,16 @@ export class QuestTools {
   }
 
   /**
-   * Resolve a release tag to its global id, within one project.
+   * Resolve a release tag to the release, within one project.
    *
    * By tag rather than by number, everywhere in this surface: an agent writes
    * `0.28.0`, not `3`. Case-sensitive, because a tag's case is preserved so
    * it can match `artifacts.tag` byte for byte - see `releaseTagSchema`.
    */
-  protected async resolveReleaseId(
+  protected async resolveRelease(
     projectId: number,
     tag: string,
-  ): Promise<number> {
+  ): Promise<ReleaseResource> {
     const found = (
       await this.alepha
         .inject(ReleaseController)
@@ -244,7 +245,7 @@ export class QuestTools {
     if (!found) {
       throw new NotFoundError(`Release '${tag}' not found in this project`);
     }
-    return found.id;
+    return found;
   }
 
   /**
@@ -501,7 +502,7 @@ export class QuestTools {
     description:
       "Create a new quest in the project. Pass `accept: true` to also accept it (assign it to yourself) in the same call — skips a separate quest_accept round-trip. Pass `assignee` to assign it to a member as it is created: it stays `todo`, theirs to start. " +
       "Work you found and do not intend to take now is filed as a quest to do, without `draft`: tag it `needs-answer` when it waits on a decision only the owner can take, or `needs-human` when it needs a person's hand. `draft: true` is for a quest a person marks not ready to be taken: it is left out of `quest_list`'s default, and nobody can accept it until it is marked ready (quest_ready). " +
-      "⚠️ `epic_number` alone puts the quest in that epic's release. `epic_number` WITH `release_tag` keeps the tag you named: a quest may deliberately ship later than its epic, so an explicit release is never overruled.",
+      "⚠️ `epic_number` alone puts the quest in that epic's release. `epic_number` WITH `release_tag` keeps the tag you named: a quest may deliberately ship later than its epic, so an explicit release is never overruled. In a DRAFT release the quest is born a draft, and `accept: true` is refused.",
     title: "Create quest",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -567,7 +568,16 @@ export class QuestTools {
       // `createQuest` calls: this only turns a name into an id.
       let releaseId: number | undefined;
       if (params.release_tag) {
-        releaseId = await this.resolveReleaseId(projectId, params.release_tag);
+        const release = await this.resolveRelease(
+          projectId,
+          params.release_tag,
+        );
+        // In a draft release the quest is a draft (#Q6382).
+        this.drafts.assertCreatable({
+          accept: params.accept,
+          draftRelease: release.draftAt ? params.release_tag : undefined,
+        });
+        releaseId = release.id;
       }
       // Create, attach to the epic, and assign atomically inside
       // `QuestController.createQuest` (#Q5474), shared with `lore quest create`.
@@ -643,7 +653,7 @@ export class QuestTools {
    */
   quest_accept = $tool({
     description:
-      "Accept a quest to start working on it: it moves to 'in_progress'. An unassigned quest is assigned to you in the same step; a quest assigned to you starts; a quest assigned to somebody else is refused, naming them: theirs to start. Taking it over is quest_assign to yourself, then quest_accept; to hand a quest to someone else, quest_assign it. Refused while its predecessor (dependsOn) is not completed, and while its release, or its epic's when it names none, depends on a release that is not published. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
+      "Accept a quest to start working on it: it moves to 'in_progress'. An unassigned quest is assigned to you in the same step; a quest assigned to you starts; a quest assigned to somebody else is refused, naming them: theirs to start. Taking it over is quest_assign to yourself, then quest_accept; to hand a quest to someone else, quest_assign it. Refused while its predecessor (dependsOn) is not completed, and while its release, or its epic's when it names none, is a draft (open it first) or depends on a release that is not published. A quest filed under an epic can be accepted only while that epic is 'ready' or 'in_progress'. Accepting the first quest of a 'ready' epic STARTS the epic: it moves to 'in_progress' and its quest set freezes, so anything discovered from then on is an objective on a quest already in it, or a new epic. It is refused while the epic's predecessor (dependsOn_number) is not completed. Under a 'draft' epic the answer is that it is not ready for development: that is the owner's call, so report it rather than marking the epic ready yourself. Under a 'completed' epic the answer is 'File this in a new epic'. A loose quest, which is most of them, is unaffected by its epic, and refused only while it is a draft: the refusal says to mark it ready first (quest_ready), which is yours to do when the work is in fact ready to be taken.",
     title: "Accept quest",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: {
@@ -1645,10 +1655,9 @@ export class QuestTools {
       if (params.release_tag === "") {
         releaseId = null;
       } else if (params.release_tag != null && current) {
-        releaseId = await this.resolveReleaseId(
-          current.projectId,
-          params.release_tag,
-        );
+        releaseId = (
+          await this.resolveRelease(current.projectId, params.release_tag)
+        ).id;
       }
 
       // Apply the epic mutation BEFORE the general field update, not after.

@@ -45,6 +45,19 @@ describe("releasePromptItem", () => {
     ).toEqual({ type: "release", value: "1.2.0", status: "published" });
   });
 
+  it("says a draft release is one (#Q6382)", ({ expect }) => {
+    expect(
+      releasePromptItem(
+        {
+          tag: "2.0.0",
+          draftAt: "2026-12-22T10:00:00.000Z",
+          progress: progress(0, 1),
+        },
+        tr,
+      ),
+    ).toMatchObject({ value: "2.0.0", status: "draft" });
+  });
+
   it("gives nothing for a release with no tag", ({ expect }) => {
     expect(releasePromptItem({ progress: progress(1, 1) }, tr)).toBeUndefined();
   });

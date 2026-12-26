@@ -40,6 +40,7 @@ import { questPromptItem } from "./prompts/questPromptItem.ts";
 import QuestCreate from "./quest/QuestCreate.tsx";
 import { NO_TAGS } from "./questTablePresets.ts";
 import { releaseRowMenu } from "./releaseRowMenu.ts";
+import { useReleaseLabel } from "./releases/useReleaseLabel.ts";
 import { useQuestTableActions } from "./useQuestTableActions.ts";
 import { useQuestTableColumns } from "./useQuestTableColumns.tsx";
 import { useQuestTableFilters } from "./useQuestTableFilters.ts";
@@ -53,6 +54,7 @@ const ProjectQuestsTable = () => {
   const [project] = useStore(currentProjectAtom);
   const [currentAreas] = useStore(currentAreasAtom);
   const [releases] = useStore(currentReleasesAtom);
+  const releaseLabel = useReleaseLabel();
   const [epics] = useStore(currentEpicsAtom);
   const pins = usePinnedPrompts();
   const questApi = useClient<QuestController>();
@@ -283,7 +285,7 @@ const ProjectQuestsTable = () => {
                     ...releaseRowMenu(releases, quest.releaseId).options.map(
                       (release) => ({
                         icon: Flag,
-                        label: release.tag ?? release.title,
+                        label: releaseLabel(release),
                         checked: (row: QuestResource) =>
                           row.releaseId === release.id,
                         disabled: () =>

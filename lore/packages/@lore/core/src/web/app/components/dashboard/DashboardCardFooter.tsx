@@ -122,8 +122,8 @@ const DashboardCardFooter = (props: DashboardCardFooterProps) => {
       });
     }
     if (props.metric === "releaseProgress") {
-      // ⚠️ Two states, and no third: a release is `open` or `published`, and
-      // `releases` has no status column because a status column would let a
+      // A draft release is counted here like an open one: neither is
+      // published. `releases` has no status column because a status column would let a
       // row claim one thing while `releasedAt` says the other. A published
       // release is finished by definition, so the card reports the date
       // rather than a ratio nobody is going to move.

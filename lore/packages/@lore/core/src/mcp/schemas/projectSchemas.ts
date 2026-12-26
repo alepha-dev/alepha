@@ -223,7 +223,8 @@ export const projectContextResultSchema = z.object({
     )
     .optional(),
   /**
-   * The releases still OPEN in this project, by number ascending.
+   * The releases not published in this project, drafts included and marked,
+   * by number ascending.
    *
    * Published ones are omitted: this index exists so an agent opens a session
    * already knowing what `0.28.0` is meant to contain, and a shipped release
@@ -248,6 +249,11 @@ export const projectContextResultSchema = z.object({
          * the date. `release_list` and `release_get` carry the timestamp.
          */
         default: z.boolean().optional(),
+        /**
+         * True on a draft release (#Q6382): planned for later, and nothing in
+         * it can be marked ready or accepted until it is opened.
+         */
+        draft: z.boolean().optional(),
       }),
     )
     .optional(),

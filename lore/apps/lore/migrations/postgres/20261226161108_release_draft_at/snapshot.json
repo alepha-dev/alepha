@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ff0ecfa0-8fce-4440-a056-60dee4e2345f",
+  "prevIds": ["75e3a1bb-2ef9-451c-ab22-691ab9157224"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "releases", "draft_at"],
+      "writes": [
+        "s|col|public.releases.draft_at",
+        "n|col|public.releases.draft_at",
+        "e|col|public.releases.draft_at"
+      ],
+      "reads": ["n|tbl|public.releases", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "releases",
+        "name": "draft_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

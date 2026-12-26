@@ -42,6 +42,10 @@ import {
   type ReleaseQuestRow,
 } from "../services/ReleaseContentService.ts";
 import { ReleaseDependencyService } from "../services/ReleaseDependencyService.ts";
+import {
+  ReleaseDraftService,
+  type ReleaseEdits,
+} from "../services/ReleaseDraftService.ts";
 import { ReleasePublishGuards } from "../services/ReleasePublishGuards.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
 
@@ -57,6 +61,7 @@ export class ReleaseController {
   protected readonly contents = $inject(ReleaseContentService);
   protected readonly defaults = $inject(DefaultReleaseService);
   protected readonly dependencies = $inject(ReleaseDependencyService);
+  protected readonly drafts = $inject(ReleaseDraftService);
 
   /**
    * One project-layer audit row for something that happened to a release.
@@ -113,15 +118,17 @@ export class ReleaseController {
       const next = await this.defaults.successor(published);
       if (!next) return;
 
-      await this.defaults.set(
+      const swapped = await this.defaults.set(
         published.projectId,
         next.id,
         this.dt.nowISOString(),
       );
+      if (!swapped) return;
       await this.logRelease("default", next, user, {
         from: published.tag ?? published.number,
         reason: "publish",
       });
+      await this.logOpenedByDefault(next, user);
     } catch (error) {
       this.log.warn("Could not hand the default release on after a publish", {
         projectId: published.projectId,
@@ -129,6 +136,18 @@ export class ReleaseController {
         error,
       });
     }
+  }
+
+  /**
+   * A draft release that just became the default opened with it (#Q6382):
+   * its activity says so, and why.
+   */
+  protected async logOpenedByDefault(
+    release: Release,
+    user: UserAccountToken,
+  ): Promise<void> {
+    if (!release.draftAt) return;
+    await this.logRelease("open", release, user, { reason: "default" });
   }
 
   /**
@@ -265,6 +284,7 @@ export class ReleaseController {
             title: true,
             targetDate: true,
             defaultSince: true,
+            draftAt: true,
           })
           .extend({ completed: z.integer(), total: z.integer() }),
       ),
@@ -278,6 +298,7 @@ export class ReleaseController {
           title: release.title,
           targetDate: release.targetDate,
           defaultSince: release.defaultSince,
+          draftAt: release.draftAt,
           completed,
           total,
         }))
@@ -374,6 +395,11 @@ export class ReleaseController {
          * accepted (#Q6321).
          */
         dependsOn: z.integer().nullable().optional(),
+        /**
+         * Create it as a draft (#Q6382): it holds only drafts until it is
+         * opened, by hand or by becoming the default.
+         */
+        draft: z.boolean().optional(),
       }),
       response: releases.schema,
     },
@@ -418,6 +444,7 @@ export class ReleaseController {
         description: body.description ?? "",
         ...(body.targetDate ? { targetDate: body.targetDate } : {}),
         ...(dependsOn != null ? { dependsOn } : {}),
+        ...(body.draft ? { draftAt: this.dt.nowISOString() } : {}),
       });
       await this.logRelease("create", release, user);
 
@@ -452,6 +479,11 @@ export class ReleaseController {
     handler: async ({ body, user }) => {
       const release = this.owned.get<Release>();
       this.assertOpen(release);
+      if (release.draftAt) {
+        throw new BadRequestError(
+          `Cannot publish: ${this.drafts.sentence(release)}.`,
+        );
+      }
       // What a package building on Plan refuses (#E153: a failing Must
       // requirement, when the project turns that on). Before anything is
       // read or frozen; a guard throws to refuse.
@@ -540,6 +572,9 @@ export class ReleaseController {
    *
    * `deleteRelease` needs nothing: the flag lives on the row that goes.
    *
+   * A DRAFT release is not refused: it opens in the same statement (#Q6382),
+   * and its quests and epics stay drafts.
+   *
    * The response is the project's whole release list, the same payload
    * `getReleases` answers, because the caller's next move is always to
    * repaint it: the chip moves off one row and onto another, and a second
@@ -604,6 +639,7 @@ export class ReleaseController {
             user,
             previous ? { from: previous.tag ?? previous.number } : {},
           );
+          await this.logOpenedByDefault(target, user);
         }
       } else if (previous) {
         await this.defaults.set(params.projectId, null, this.dt.nowISOString());
@@ -631,6 +667,13 @@ export class ReleaseController {
          * The release to publish first, or `null` to clear it (#Q6321).
          */
         dependsOn: z.integer().nullable().optional(),
+        /**
+         * `false` opens a draft release, its quests and epics staying drafts;
+         * `true` puts an open one back to draft, refused while it is the
+         * default or holds anything but drafts (#Q6382). The state it already
+         * has is a no-op.
+         */
+        draft: z.boolean().optional(),
       }),
       response: releases.schema,
     },
@@ -646,7 +689,9 @@ export class ReleaseController {
             )
           : undefined;
 
-      const updated = await this.releases.updateById(params.id, {
+      const { draft, ...edited } = body;
+      const fields = Object.keys(edited);
+      const edits: ReleaseEdits = {
         ...(body.tag !== undefined ? { tag: this.assertTag(body.tag) } : {}),
         ...(body.title !== undefined ? { title: body.title } : {}),
         ...(body.description !== undefined
@@ -656,10 +701,28 @@ export class ReleaseController {
           ? { targetDate: body.targetDate ?? null }
           : {}),
         ...(dependsOn !== undefined ? { dependsOn } : {}),
-      });
-      await this.logRelease("update", updated, user, {
-        fields: Object.keys(body),
-      });
+      };
+
+      // The state and the edits in one statement: a tag already taken, or
+      // work in the way of a draft, leaves nothing written (#Q6382).
+      const moved =
+        draft === undefined
+          ? false
+          : draft
+            ? await this.drafts.draft(release, edits)
+            : await this.drafts.open(release, edits);
+      if (!moved && fields.length === 0) {
+        return await this.releases.getById(params.id);
+      }
+      const updated = moved
+        ? await this.releases.getById(params.id)
+        : await this.releases.updateById(params.id, edits);
+      if (moved) {
+        await this.logRelease(draft ? "draft" : "open", updated, user);
+      }
+      if (fields.length > 0) {
+        await this.logRelease("update", updated, user, { fields });
+      }
 
       return updated;
     },

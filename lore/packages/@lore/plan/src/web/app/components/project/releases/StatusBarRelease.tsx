@@ -34,7 +34,10 @@ const StatusBarRelease = () => {
     return null;
   }
 
-  const openReleases = (releases ?? []).filter((it) => !it.releasedAt);
+  // A draft is planned for later (#Q6382): never the active release.
+  const openReleases = (releases ?? []).filter(
+    (it) => !it.releasedAt && !it.draftAt,
+  );
   if (openReleases.length === 0) {
     return null;
   }

@@ -39,6 +39,7 @@ import type { QuestController } from "../../../../api/controllers/QuestControlle
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
 import type { ReleaseResource } from "../../../../api/schemas/releaseResourceSchema.ts";
 import { useQuestMutations } from "../shared/useQuestMutations.ts";
+import { useReleaseLabel } from "./releases/useReleaseLabel.ts";
 
 export interface UseQuestTableActionsInput {
   project?: ProjectResource;
@@ -67,6 +68,7 @@ export const useQuestTableActions = (input: UseQuestTableActionsInput) => {
   const dialog = useDialog();
 
   const { project, releases, users, refreshPresets, bumpReload } = input;
+  const releaseLabel = useReleaseLabel();
 
   const setReleaseAction = useAction<
     [quest: QuestResource, releaseId: number | null, refresh: () => void],
@@ -407,7 +409,7 @@ export const useQuestTableActions = (input: UseQuestTableActionsInput) => {
         (releases ?? [])
           .filter((release) => !release.releasedAt)
           .map((release) => ({
-            label: release.tag ?? release.title,
+            label: releaseLabel(release),
             onClick: (selected, ctx) =>
               void attachToReleaseAction.run(release, selected, ctx),
           })),

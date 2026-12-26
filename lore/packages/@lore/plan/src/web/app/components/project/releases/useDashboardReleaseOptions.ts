@@ -32,7 +32,9 @@ export const useDashboardReleaseOptions = (
         detail: tr(
           release.releasedAt
             ? "dashboard.scope.releasePublished"
-            : "dashboard.scope.releaseOpen",
+            : release.draftAt
+              ? "dashboard.scope.releaseDraft"
+              : "dashboard.scope.releaseOpen",
         ),
       })),
     [releases, tr],

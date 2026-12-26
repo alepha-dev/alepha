@@ -382,4 +382,19 @@ describe("--depends-on (#Q6321)", () => {
     ).rejects.toThrow("Release '9.9.9' not found in this project");
     expect(ctx.links.updated).toEqual([]);
   });
+
+  it("creates a draft, opens one and puts one back to draft (#Q6382)", async () => {
+    const ctx = setup();
+    await ctx.cli.run(ctx.command.create, { argv: "--tag 2.0.0 --draft" });
+    await ctx.cli.run(ctx.command.create, { argv: "--tag 3.0.0" });
+    await ctx.cli.run(ctx.command.update, { argv: "--tag 1.1.0 --no-draft" });
+    await ctx.cli.run(ctx.command.update, { argv: "--tag 1.2.0 --draft" });
+
+    expect(ctx.links.created[0].draft).toBe(true);
+    expect(ctx.links.created[1]).not.toHaveProperty("draft");
+    expect(ctx.links.updated).toEqual([
+      { id: 41, draft: false },
+      { id: 42, draft: true },
+    ]);
+  });
 });

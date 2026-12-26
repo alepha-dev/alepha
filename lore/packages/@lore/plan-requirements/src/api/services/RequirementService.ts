@@ -1,5 +1,5 @@
 import { collectKeysetPages, ResourceLinkService } from "@lore/core/api";
-import { EpicController } from "@lore/plan/api";
+import { EpicController, ReleaseDraftService } from "@lore/plan/api";
 import { compareReleaseTags, epics, releases } from "@lore/plan/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -298,13 +298,19 @@ export class RequirementService {
 
   /**
    * Move epics into a release through Plan's own action, so the release's
-   * cascade and refusals stay Plan's.
+   * cascade and refusals stay Plan's. What a draft release refuses is asked
+   * for every epic first, so a refusal moves none.
    */
   public async moveEpics(
     epicIds: number[],
     releaseId: number | null,
   ): Promise<void> {
     const controller = this.alepha.inject(EpicController);
+    if (releaseId !== null) {
+      await this.alepha
+        .inject(ReleaseDraftService)
+        .assertEpicsEnter(releaseId, epicIds);
+    }
     for (const id of epicIds) {
       await controller.updateEpic({ params: { id }, body: { releaseId } });
     }

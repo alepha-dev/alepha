@@ -5,6 +5,7 @@ export default {
     "No feedback item matches this reference.",
   "folios.wikilink.broken.releaseNotFound":
     "No release matches this reference.",
+  "folios.wikilink.release.draft": "draft",
   "folios.wikilink.release.open": "open",
   "folios.wikilink.release.released": "released",
   "folios.wikilink.quest.objectives": "$1/$2 objectives",
@@ -390,6 +391,7 @@ export default {
   "reports.releases.epics": "Epics",
   "reports.releases.epicsCompleted": "Epics completed",
   "reports.releases.epicMedian": "Median $1 from start to done",
+  "reports.releases.draft": "Draft",
   "reports.releases.open": "Open",
   "reports.releases.openFor": "Open for",
   "project.reports.nav.feedback": "Feedback",
@@ -479,6 +481,16 @@ export default {
   "release.create.tag": "Tag",
   "release.create.tag.help":
     "Its name and its URL, so keep it short: 0.1.0, demo-1.",
+  "release.group.draft": "Draft",
+  "release.option.draft": "$1 (draft)",
+  "release.draft.open": "Open release",
+  "release.draft.back": "Back to draft",
+  "release.draft.opened":
+    "$1 is open. Its quests and epics stay drafts until each is marked ready.",
+  "release.draft.drafted": "$1 is a draft again",
+  "release.create.draft": "Create as a draft",
+  "release.create.draft.help":
+    "For later work: it holds only drafts, and none can be marked ready until the release is opened.",
   "release.group.open": "Open",
   "release.group.released": "Released",
   "release.list.column.state": "State",
@@ -501,6 +513,8 @@ export default {
   "release.default.confirm.title": "Make $1 the default release?",
   "release.default.confirm.description":
     "Finished quests that name no release will land in $1, and an epic begun without one will ship in it. Everything can still be filed by hand. Publishing $1 hands the default on to the next open release, the next minor or else the next major, and clears it if there is none.",
+  "release.default.confirm.draft":
+    "$1 is a draft: it opens now, and its quests and epics stay drafts.",
   "release.default.cleared": "$1 is no longer the default release",
   "release.bump.create": "Create $1",
   "release.bump.group": "Create release",
@@ -1191,6 +1205,7 @@ export default {
     "the last completions, with their message",
   "dashboard.scope.noEpics": "This project has no epic yet.",
   "dashboard.scope.noReleases": "This project has no release yet.",
+  "dashboard.scope.releaseDraft": "Draft",
   "dashboard.scope.releaseOpen": "Open",
   "dashboard.scope.releasePublished": "Published",
   "dashboard.metric.activeQuests": "Active quests",

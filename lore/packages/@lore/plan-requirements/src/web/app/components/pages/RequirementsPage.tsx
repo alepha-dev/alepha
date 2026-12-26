@@ -13,6 +13,7 @@ import {
   formatReference,
   PinnedPromptsButton,
 } from "@lore/core/web";
+import { useReleaseLabel } from "@lore/plan/web";
 import { z } from "alepha";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -78,6 +79,7 @@ import TraceabilityMatrix from "../traceability/TraceabilityMatrix.tsx";
  */
 const RequirementsPage = () => {
   const { tr } = useI18n();
+  const releaseLabel = useReleaseLabel();
   const [project] = useStore(currentProjectAtom);
   const api = useClient<RequirementController>();
   const queries = useQueryClient();
@@ -106,7 +108,7 @@ const RequirementsPage = () => {
     [api, projectId],
   );
   const releases = useQuery<
-    Array<{ id: number; tag?: string; title?: string }>
+    Array<{ id: number; tag?: string; title?: string; draftAt?: string }>
   >(
     {
       key: ["requirements-releases", projectId],
@@ -236,7 +238,7 @@ const RequirementsPage = () => {
       icon: Flag,
       items: (releases.data ?? []).map((r) => ({
         value: String(r.id),
-        label: r.tag ?? r.title ?? "",
+        label: releaseLabel(r),
       })),
       control: {
         clearLabel: tr("requirements.requirement.filter.allReleases"),

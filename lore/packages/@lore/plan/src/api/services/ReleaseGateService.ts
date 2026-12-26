@@ -33,9 +33,20 @@ export class ReleaseGateService {
   public async blockedReleases(
     projectId: number,
   ): Promise<Map<number, QuestReleaseWait>> {
+    return (await this.startGates(projectId)).blocked;
+  }
+
+  /**
+   * {@link blockedReleases} with the project's draft releases (#Q6382), by
+   * id, from the same query: everything about a release that refuses a start.
+   */
+  public async startGates(projectId: number): Promise<{
+    blocked: Map<number, QuestReleaseWait>;
+    drafts: Map<number, Pick<Release, "id" | "number" | "tag">>;
+  }> {
     const open = await this.releases.findMany({
       where: { projectId: { eq: projectId }, releasedAt: { isNull: true } },
-      columns: ["id", "number", "tag", "dependsOn"],
+      columns: ["id", "number", "tag", "dependsOn", "draftAt"],
     });
     const byId = new Map(open.map((release) => [release.id, release]));
     const blocked = new Map<number, QuestReleaseWait>();
@@ -48,7 +59,10 @@ export class ReleaseGateService {
         predecessor: this.nameOf(predecessor),
       });
     }
-    return blocked;
+    const drafts = new Map(
+      open.filter((it) => it.draftAt).map((it) => [it.id, it]),
+    );
+    return { blocked, drafts };
   }
 
   /**

@@ -599,7 +599,7 @@ export class ProjectCommand {
                   lines: work.openReleases?.length
                     ? work.openReleases.map(
                         (release) =>
-                          `${release.tag}  ${release.completed}/${release.total}${release.defaultSince ? "  default" : ""}`,
+                          `${release.tag}  ${release.completed}/${release.total}${release.defaultSince ? "  default" : ""}${release.draftAt ? "  draft" : ""}`,
                       )
                     : ["(none)"],
                 },

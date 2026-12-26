@@ -117,6 +117,7 @@ export class WorkProjectContext {
             // Omitted rather than `false` on every other release: an
             // orientation payload pays for every key on every row.
             ...(release.defaultSince ? { default: true } : {}),
+            ...(release.draftAt ? { draft: true } : {}),
           })),
         };
       },

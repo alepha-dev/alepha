@@ -58,9 +58,15 @@ export const useSetDefaultRelease = (): SetDefaultRelease => {
         const label = name(release);
         const ok = await dialog.confirm({
           title: tr("release.default.confirm.title", { args: [label] }),
-          description: tr("release.default.confirm.description", {
-            args: [label],
-          }),
+          description: [
+            // A draft opens as it becomes the default (#Q6382).
+            release.draftAt
+              ? tr("release.default.confirm.draft", { args: [label] })
+              : undefined,
+            tr("release.default.confirm.description", { args: [label] }),
+          ]
+            .filter(Boolean)
+            .join(" "),
           confirmLabel: tr("release.default.set"),
           cancelLabel: tr("common.cancel"),
         });

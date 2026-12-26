@@ -105,7 +105,7 @@ export const questCreateParamsSchema = projectParamsSchema.extend({
   release_tag: z
     .string()
     .describe(
-      "Tag of the release this quest ships in, e.g. `0.28.0` (see release_list). A release HOLDS the quests assigned to it, so this is what puts the quest in one. ⚠️ Naming it here is not the only way in: if the project has a DEFAULT release (see release_set_default), a quest completed without one, and inheriting none from its epic, lands there. Refused if that release has already been published.",
+      "Tag of the release this quest ships in, e.g. `0.28.0` (see release_list). A release HOLDS the quests assigned to it, so this is what puts the quest in one. ⚠️ Naming it here is not the only way in: if the project has a DEFAULT release (see release_set_default), a quest completed without one, and inheriting none from its epic, lands there. Refused if that release has already been published. In a DRAFT release the quest is born a draft.",
     )
     .optional(),
   draft: z
@@ -211,7 +211,7 @@ export const questUpdateParamsSchema = entityRefSchema.extend({
   release_tag: z
     .string()
     .describe(
-      "Move the quest into the release with this tag, e.g. `0.28.0` (see release_list). Pass an empty string to take it out of its current release. Refused when either the release it is leaving or the one it is joining has already been published - a published release's contents are its record.",
+      "Move the quest into the release with this tag, e.g. `0.28.0` (see release_list). Pass an empty string to take it out of its current release. Refused when either the release it is leaving or the one it is joining has already been published - a published release's contents are its record. Moved into a DRAFT release the quest becomes a draft, and one started, completed, on hold or of an epic that is not a draft is refused.",
     )
     .optional(),
   expectedUpdatedAt: z

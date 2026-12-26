@@ -12,8 +12,9 @@ import { compareReleaseTags, parseReleaseTag } from "../releaseOrder.ts";
  * A quality-of-life fallback, not a lifecycle stage. N releases stay open, a
  * hotfix is still a release created beside the one it patches, and
  * `ReleaseController`'s deliberate absence of a one-open-at-a-time guard is
- * untouched. A default release is still `open`, which is why `ReleaseState`
- * keeps exactly two values.
+ * untouched. A default release is always `open`, never a draft: a draft that
+ * becomes the default opens in the same statement (#Q6382), its quests and
+ * epics staying drafts.
  *
  * Zero defaults is a normal, supported state. Creating the first release of a
  * project does NOT make it the default: pointing intake somewhere is an
@@ -109,6 +110,8 @@ export class DefaultReleaseService {
    * - **A tag that is not a version** (`demo-2`). It has no place in the
    *   sequence, and a named `published` (`demo-1`) has no "next" at all.
    *
+   * A draft release is picked like any other, and opens as it takes intake.
+   *
    * Ordered by the parsed tag, never by `number`: a release's `number` is
    * creation order, and planning `1.0.0` before `0.30.0` is ordinary.
    */
@@ -202,6 +205,9 @@ export class DefaultReleaseService {
       },
       {
         defaultSince: sql`CASE WHEN ${t.id} = ${releaseId} THEN ${since} ELSE NULL END`,
+        // A draft opens as it becomes the default (#Q6382). On both rows,
+        // since the one intake leaves is never a draft.
+        draftAt: null,
       },
       { touch: false },
     );

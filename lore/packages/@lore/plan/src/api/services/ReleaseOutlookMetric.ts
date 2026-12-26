@@ -19,7 +19,8 @@ import { ReleaseContentService } from "./ReleaseContentService.ts";
  * The release the project is working towards, and whether it will make it
  * (#Q2654): the headline of the computed board.
  *
- * The DEFAULT release when one is open, else the nearest open release with
+ * The DEFAULT release when one is open, else the nearest open release, never
+ * a draft (#Q6382), with
  * work left (earliest target date first, then the newest). Done, in
  * progress and to do as segments, counted by `ReleaseContentService` like
  * every other release figure. With a target date, the pace: what is left
@@ -150,7 +151,7 @@ export class ReleaseOutlookMetric implements DashboardMetricResolver {
         ? await reads.once(`openProgressOf:${projectId}`, readOpen)
         : await readOpen()
     )
-      .filter((it) => it.total > it.completed)
+      .filter((it) => it.total > it.completed && !it.release.draftAt)
       .map((it) => it.release);
     const at = (release: Release) =>
       release.targetDate

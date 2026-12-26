@@ -444,7 +444,7 @@ export class ReleaseCommand {
 
   public readonly list = $command({
     name: "list",
-    description: "List every release in a project, open and published",
+    description: "List every release in a project: draft, open and published",
     use: [$projectFlag()],
     flags: z.object({
       ...LoreOutput.FLAGS,
@@ -471,9 +471,11 @@ export class ReleaseCommand {
               `${release.progress.completed}/${release.progress.total}`,
               release.releasedAt
                 ? `released ${release.releasedAt}`
-                : release.defaultSince
-                  ? "open, default"
-                  : "open",
+                : release.draftAt
+                  ? "draft"
+                  : release.defaultSince
+                    ? "open, default"
+                    : "open",
               ...(predecessor ? [`depends on ${predecessor}`] : []),
             ],
           };
@@ -514,6 +516,7 @@ export class ReleaseCommand {
           ["Target", release.targetDate],
           ["Depends on", this.predecessorOf(release, releases)],
           ["Released", release.releasedAt],
+          ["Draft since", release.draftAt],
           ["Default since", release.defaultSince],
         ],
         body: release.description ?? undefined,
@@ -572,6 +575,12 @@ export class ReleaseCommand {
             "The release, by tag, that must be published before a quest of this one can be accepted.",
         })
         .optional(),
+      draft: z
+        .boolean()
+        .describe(
+          "Create it as a draft: it holds only drafts, none of which can be marked ready or accepted, until it is opened.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -592,6 +601,7 @@ export class ReleaseCommand {
           description: flags.description,
           targetDate: flags["target-date"],
           ...link,
+          ...(flags.draft ? { draft: true } : {}),
         },
       });
 
@@ -599,7 +609,7 @@ export class ReleaseCommand {
         print,
         flags.output,
         created,
-        `Created release ${created.tag}`,
+        `Created release ${created.tag}${created.draftAt ? ", a draft" : ""}`,
       );
     },
   });
@@ -607,7 +617,7 @@ export class ReleaseCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Edit an open release. --new-tag moves its URL and breaks every shared link",
+      "Edit an open or draft release. --new-tag moves its URL and breaks every shared link",
     use: [$projectFlag()],
     flags: z.object({
       ...ReleaseCommand.TAG_FLAG,
@@ -637,6 +647,12 @@ export class ReleaseCommand {
             "The release, by tag, that must be published before a quest of this one can be accepted. An empty string clears it.",
         })
         .optional(),
+      draft: z
+        .boolean()
+        .describe(
+          "--draft puts an open release back to draft, refused while it is the default or holds anything but drafts. --no-draft opens a draft one, whose quests and epics stay drafts.",
+        )
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
@@ -648,6 +664,7 @@ export class ReleaseCommand {
           ? {}
           : { description: flags.description }),
         ...(date === undefined ? {} : { targetDate: date || null }),
+        ...(flags.draft === undefined ? {} : { draft: flags.draft }),
       };
       const dependsOn = flags["depends-on"];
       const changed = [
@@ -656,7 +673,7 @@ export class ReleaseCommand {
       ];
       if (changed.length === 0) {
         throw new UsageError(
-          "Nothing to update: pass at least one of --new-tag, --title, --description, --target-date or --depends-on.",
+          "Nothing to update: pass at least one of --new-tag, --title, --description, --target-date, --depends-on or --draft.",
         );
       }
 
@@ -756,7 +773,7 @@ export class ReleaseCommand {
   public readonly setDefault = $command({
     name: "default",
     description:
-      "Point the project's intake at a release, or --clear it. A published one is refused",
+      "Point the project's intake at a release, or --clear it. A draft one opens, a published one is refused",
     use: [$projectFlag()],
     flags: z.object({
       tag: ReleaseCommand.TAG_FLAG.tag.optional(),

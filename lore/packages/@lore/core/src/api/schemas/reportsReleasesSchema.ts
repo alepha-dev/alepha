@@ -13,6 +13,10 @@ const release = {
    */
   name: z.text(),
   releasedAt: z.datetime().optional(),
+  /**
+   * Set on a draft: planned for later, neither open nor published.
+   */
+  draft: z.boolean().optional(),
   done: z.integer(),
   total: z.integer(),
 };

@@ -275,7 +275,7 @@ there too.
 
 A release with no quest, or with quests still open, is offered with **Run job**
 greyed out and the reason beside it. A prompt whose release arg accepts `open`
-only is not offered on a published release.
+only is not offered on a draft or published release.
 
 ## Running a prompt
 
@@ -400,8 +400,8 @@ built-in included; the copy no longer follows the built-in.
 
 An arg has a name, a type (epic, quest, feedback item, member, use case, persona, requirement, folio, error, release, room or choice) and, for
 an epic, a quest, a feedback item, a use case, an error or a release, the
-statuses it accepts. A release is given by its tag (`0.31.0`), and is `open` or
-`published`. A **choice**
+statuses it accepts. A release is given by its tag (`0.31.0`), and is `draft`,
+`open` or `published`. A **choice**
 takes no item: its list is its options instead, at least two, each lowercase
 letters, digits and dashes (`minor, patch, major`, or
 `--arg bump:choice:minor|patch|major` from the command line). **Copy** and

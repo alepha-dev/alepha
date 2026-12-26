@@ -125,6 +125,27 @@ describe("StatusBarRelease", () => {
     expect(popoverText).toContain("1 shelved");
   });
 
+  it("never shows a draft release, alone or among the others (#Q6382)", async ({
+    expect,
+  }) => {
+    const draft = makeRelease({
+      id: 1,
+      tag: "2.0.0",
+      draftAt: "2026-12-10T00:00:00.000Z",
+    });
+    await mount([draft]);
+    expect(screen.queryByTestId("status-bar-release")).toBeNull();
+
+    cleanup();
+    await alepha?.stop();
+    await mount([draft, makeRelease({ id: 2, tag: "3.0.0" })]);
+    const button = screen.getByTestId("status-bar-release");
+    expect(button.textContent).toContain("3.0.0");
+    fireEvent.click(button);
+    const popover = await screen.findByTestId("status-bar-release-popover");
+    expect(popover.textContent).not.toContain("2.0.0");
+  });
+
   it("returns null when plan.releases is disabled", async ({ expect }) => {
     await mount([makeRelease({ id: 1, tag: "1.0.0" })], false);
     expect(screen.queryByTestId("status-bar-release")).toBeNull();

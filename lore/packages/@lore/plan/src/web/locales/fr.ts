@@ -7,6 +7,7 @@ export default {
     "Aucun retour ne correspond à cette référence.",
   "folios.wikilink.broken.releaseNotFound":
     "Aucune release ne correspond à cette référence.",
+  "folios.wikilink.release.draft": "brouillon",
   "folios.wikilink.release.open": "ouverte",
   "folios.wikilink.release.released": "publiée",
   "folios.wikilink.quest.objectives": "$1/$2 objectifs",
@@ -400,6 +401,7 @@ export default {
   "reports.releases.epics": "Épopées",
   "reports.releases.epicsCompleted": "Épopées terminées",
   "reports.releases.epicMedian": "Médiane de $1 du début à la fin",
+  "reports.releases.draft": "Brouillon",
   "reports.releases.open": "Ouverte",
   "reports.releases.openFor": "Ouverte pendant",
   "project.reports.nav.feedback": "Retours",
@@ -489,6 +491,16 @@ export default {
   "release.create.tag": "Version",
   "release.create.tag.help":
     "Son nom et son URL, donc restez court : 0.1.0, demo-1.",
+  "release.group.draft": "Brouillon",
+  "release.option.draft": "$1 (brouillon)",
+  "release.draft.open": "Ouvrir la version",
+  "release.draft.back": "Repasser en brouillon",
+  "release.draft.opened":
+    "$1 est ouverte. Ses quêtes et ses épopées restent des brouillons tant qu'on ne les marque pas prêtes.",
+  "release.draft.drafted": "$1 est de nouveau un brouillon",
+  "release.create.draft": "Créer en brouillon",
+  "release.create.draft.help":
+    "Pour plus tard : elle ne contient que des brouillons, et aucun ne peut être marqué prêt avant son ouverture.",
   "release.group.open": "Ouvertes",
   "release.group.released": "Publiées",
   "release.list.column.state": "État",
@@ -511,6 +523,8 @@ export default {
   "release.default.confirm.title": "Faire de $1 la version par défaut ?",
   "release.default.confirm.description":
     "Les quêtes terminées qui ne nomment aucune version iront dans $1, et une épopée commencée sans version sera livrée dedans. Tout reste rattachable à la main, et publier $1 retire ce statut.",
+  "release.default.confirm.draft":
+    "$1 est un brouillon : elle s'ouvre maintenant, et ses quêtes et ses épopées restent des brouillons.",
   "release.default.cleared": "$1 n'est plus la version par défaut",
   "release.bump.create": "Créer $1",
   "release.bump.group": "Créer une version",
@@ -1218,6 +1232,7 @@ export default {
     "les dernières quêtes terminées, avec leur message",
   "dashboard.scope.noEpics": "Ce projet n'a pas encore d'epopee.",
   "dashboard.scope.noReleases": "Ce projet n'a pas encore de version.",
+  "dashboard.scope.releaseDraft": "Brouillon",
   "dashboard.scope.releaseOpen": "Ouverte",
   "dashboard.scope.releasePublished": "Publiee",
   "dashboard.metric.activeQuests": "Quetes actives",

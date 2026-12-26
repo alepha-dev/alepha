@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -59,12 +60,13 @@ export interface ReleaseCreateDialogProps {
  * list, which was the one thing in Lore that created something without
  * opening anything.
  *
- * ## One field, and it stays one field
+ * ## One text field, and it stays one text field
  *
  * `title` is NOT NULL at the column and defaults to the tag server-side, so
  * a release called `0.28.0` reads as `0.28.0` and the form never has to ask
  * twice. A title box that silently duplicates the tag for everyone who
- * leaves it alone is worse than no title box.
+ * leaves it alone is worse than no title box. The checkbox under it creates
+ * the release as a draft (#Q6382), off on every open.
  *
  * ## A dialog, not a sheet, and why this is not the inconsistency it looks
  *
@@ -107,6 +109,7 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
   const releaseApi = useClient<ReleaseController>();
 
   const [tag, setTag] = useState(props.open ? (props.initialTag ?? "") : "");
+  const [draft, setDraft] = useState(false);
   const [error, setError] = useState<string>();
 
   const [wasOpen, setWasOpen] = useState(props.open);
@@ -114,6 +117,7 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
     setWasOpen(props.open);
     if (props.open) {
       setTag(props.initialTag ?? "");
+      setDraft(false);
       setError(undefined);
     }
   }
@@ -135,14 +139,21 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
         setError(undefined);
         const created = await releaseApi.createRelease({
           params: { projectId: props.projectId },
-          body: { tag: trimmed },
+          body: { tag: trimmed, ...(draft ? { draft: true } : {}) },
         });
         props.onCreated(created);
         close();
       },
       onError: (err) => setError(err.message),
     },
-    [releaseApi, tag, props.projectId, props.onCreated, props.onOpenChange],
+    [
+      releaseApi,
+      tag,
+      draft,
+      props.projectId,
+      props.onCreated,
+      props.onOpenChange,
+    ],
   );
   const submitting = submitAction.loading;
   const submit = submitAction.run;
@@ -188,6 +199,20 @@ const ReleaseCreateDialog = (props: ReleaseCreateDialogProps) => {
             </DialogDescription>
           )}
         </div>
+
+        <label className="flex items-start gap-2.5 text-sm">
+          <Checkbox
+            className="mt-0.5"
+            checked={draft}
+            onCheckedChange={(next) => setDraft(next === true)}
+          />
+          <span className="flex flex-col gap-0.5">
+            {tr("release.create.draft")}
+            <span className="text-muted-foreground text-[13px]">
+              {tr("release.create.draft.help")}
+            </span>
+          </span>
+        </label>
 
         <DialogFooter>
           <Button variant="minimal" onClick={close} disabled={submitting}>

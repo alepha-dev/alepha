@@ -8,6 +8,7 @@ import { Flag } from "lucide-react";
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { useReleaseLabel } from "../releases/useReleaseLabel.ts";
 
 /**
  * One optional number. "No release" is the field being empty, which is what
@@ -29,7 +30,7 @@ export interface QuestReleaseControlProps {
  * This is the loose-work half of the model: a hotfix, a doc pass, one chore
  * that must be in `0.28.0` without deserving an epic of its own.
  *
- * **Only open releases are offered**, plus the quest's own current one so a
+ * **Only releases not published are offered**, a draft one marked as such, plus the quest's own current one so a
  * published attachment still shows itself rather than reading as lost. The
  * server refuses either direction on a published release
  * (`ReleaseAttachmentService`) - this is the affordance, not the guard.
@@ -38,6 +39,7 @@ const QuestReleaseControl = (props: QuestReleaseControlProps) => {
   const { tr } = useI18n();
   const questApi = useClient<QuestController>();
   const [releases] = useStore(currentReleasesAtom);
+  const releaseLabel = useReleaseLabel();
 
   const current = releases?.find((r) => r.id === props.quest.releaseId);
   const options = (releases ?? []).filter(
@@ -87,7 +89,7 @@ const QuestReleaseControl = (props: QuestReleaseControlProps) => {
       }
       items={options.map((release) => ({
         value: String(release.id),
-        label: release.tag ?? release.title,
+        label: releaseLabel(release),
       }))}
     />
   );

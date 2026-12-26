@@ -42,6 +42,7 @@ import { QuestShelvingService } from "./QuestShelvingService.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { QuestUpdateService } from "./QuestUpdateService.ts";
 import { QuestUsageService } from "./QuestUsageService.ts";
+import { ReleaseDraftService } from "./ReleaseDraftService.ts";
 import { ReleaseGateService } from "./ReleaseGateService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
@@ -69,6 +70,7 @@ export class QuestLifecycleService {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly epicWorkflow = $inject(EpicWorkflowService);
   protected readonly releaseGate = $inject(ReleaseGateService);
+  protected readonly releaseDrafts = $inject(ReleaseDraftService);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly questEvents = $inject(QuestEventSources);
   protected readonly questMapper = $inject(QuestResourceMapper);
@@ -382,11 +384,13 @@ export class QuestLifecycleService {
     quest: Quest,
     user: UserAccountToken,
   ): Promise<QuestResource> {
-    this.drafts.assertLoose(
-      quest,
-      await this.epicWorkflow.epicOf(quest),
-      "ready",
-    );
+    const epic = await this.epicWorkflow.epicOf(quest);
+    // Before the epic's refusal, which would send the reader to mark ready an
+    // epic the same release holds back (#Q6382).
+    if (quest.draftAt) {
+      await this.releaseDrafts.assertQuestReadiable(quest, epic);
+    }
+    this.drafts.assertLoose(quest, epic, "ready");
     const status = this.questMapper.questStatus(quest);
     if (status !== "draft") {
       if (status === "todo" && !quest.draftAt) {
@@ -434,15 +438,25 @@ export class QuestLifecycleService {
       );
     }
 
-    const [epic, predecessor, blockedReleases] = await Promise.all([
+    const [epic, predecessor, gates] = await Promise.all([
       this.epicWorkflow.epicOf(quest),
       quest.dependsOn != null
         ? this.quests.findOne({ where: { id: { eq: quest.dependsOn } } })
         : undefined,
       quest.releaseId != null || quest.epicId != null
-        ? this.releaseGate.blockedReleases(quest.projectId)
-        : new Map(),
+        ? this.releaseGate.startGates(quest.projectId)
+        : undefined,
     ]);
+    // First: what a draft release holds is a draft too, and naming the quest
+    // or its epic would send the reader to a step the release refuses.
+    const releaseId = quest.releaseId ?? epic?.releaseId;
+    const draftRelease =
+      releaseId != null ? gates?.drafts.get(releaseId) : undefined;
+    if (draftRelease) {
+      throw new BadRequestError(
+        `Cannot accept quest ${formatReference("quest", quest.shortId)}: ${this.releaseDrafts.sentence(draftRelease)}.`,
+      );
+    }
     await this.epicWorkflow.assertQuestWorkable(quest, "accept", epic ?? null);
     this.drafts.assertNotDraft(quest, epic, "accept");
 
@@ -459,7 +473,7 @@ export class QuestLifecycleService {
         );
       }
     }
-    this.releaseGate.assertStartable(quest, epic, blockedReleases);
+    if (gates) this.releaseGate.assertStartable(quest, epic, gates.blocked);
 
     quest.acceptedAt = this.dt.nowISOString();
     quest.acceptedBy = user.id;

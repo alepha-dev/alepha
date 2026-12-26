@@ -554,7 +554,7 @@ export class PlanPrompts {
   protected async releaseOptions(projectId: number, accepts?: string[]) {
     const rows = await this.releases.findMany({
       where: { projectId: { eq: projectId } },
-      columns: ["number", "tag", "title", "releasedAt"],
+      columns: ["number", "tag", "title", "releasedAt", "draftAt"],
       orderBy: [{ column: "number", direction: "desc" }],
       limit: 200,
     });
@@ -570,8 +570,12 @@ export class PlanPrompts {
     );
   }
 
-  protected releaseStatus(release: { releasedAt?: string | null }) {
-    return release.releasedAt ? "published" : "open";
+  protected releaseStatus(release: {
+    releasedAt?: string | null;
+    draftAt?: string | null;
+  }) {
+    if (release.releasedAt) return "published";
+    return release.draftAt ? "draft" : "open";
   }
 
   /**

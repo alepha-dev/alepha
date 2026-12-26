@@ -49,6 +49,7 @@ import { QuestShelvingService } from "../services/QuestShelvingService.ts";
 import { QuestStatusEvents } from "../services/QuestStatusEvents.ts";
 import { ReleaseAttachmentService } from "../services/ReleaseAttachmentService.ts";
 import { ReleaseCascadeService } from "../services/ReleaseCascadeService.ts";
+import { ReleaseDraftService } from "../services/ReleaseDraftService.ts";
 import { WorkEventSources } from "../services/WorkEventSources.ts";
 
 /**
@@ -91,6 +92,7 @@ export class EpicController {
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly attachment = $inject(ReleaseAttachmentService);
+  protected readonly releaseDrafts = $inject(ReleaseDraftService);
   protected readonly cascade = $inject(ReleaseCascadeService);
   protected readonly dependencies = $inject(EpicDependencyService);
   /**
@@ -516,14 +518,23 @@ export class EpicController {
     handler: async ({ params, body, user }) => {
       const epic = this.owned.get<Epic>();
 
-      const releaseId =
+      const target =
         body.releaseId !== undefined
-          ? await this.attachment.resolve(
+          ? await this.attachment.resolveTarget(
               epic.projectId,
               epic.releaseId,
               body.releaseId,
             )
           : undefined;
+      // A draft release holds only drafts (#Q6382).
+      if (target?.draft) {
+        await this.releaseDrafts.assertEpicEnters(
+          target.draft,
+          epic,
+          epic.releaseId ?? null,
+        );
+      }
+      const releaseId = target?.releaseId;
 
       const dependsOn =
         body.dependsOn !== undefined
@@ -619,6 +630,9 @@ export class EpicController {
         return await this.buildEpicResource(epic);
       }
       this.workflow.assertManualEdge(epic, body.status);
+      if (body.status === "ready") {
+        await this.releaseDrafts.assertEpicReadiable(epic);
+      }
 
       // `epic.ready` when marked ready (#Q4276).
       const updated = await this.eventSources.setEpicStatus(
@@ -915,6 +929,16 @@ export class EpicController {
               quest,
             });
           }
+        }
+
+        // In a draft release after the move, by its own release or by the
+        // epic's it inherits, it must be able to be a draft (#Q6382).
+        const draftRelease = await this.releaseDrafts.draftReleaseOf(
+          quest,
+          epic,
+        );
+        if (draftRelease) {
+          this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
         }
 
         await this.quests.updateById(quest.id, { epicId: epic.id });

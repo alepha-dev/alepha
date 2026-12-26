@@ -22,7 +22,7 @@ import {
   useQuery,
   useStore,
 } from "alepha/react";
-import { useForm, useFormState } from "alepha/react/form";
+import { useFieldValue, useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import {
@@ -51,6 +51,7 @@ import type { QuestResource } from "../../../../../api/schemas/questResourceSche
 import { currentAreasAtom } from "../../../atoms/currentAreasAtom.ts";
 import { currentAssignedQuestsAtom } from "../../../atoms/currentAssignedQuestsAtom.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
+import { useReleaseLabel } from "../releases/useReleaseLabel.ts";
 import QuestAttachments from "./QuestAttachments.tsx";
 import QuestCreateObjectives from "./QuestCreateObjectives.tsx";
 import QuestDependencyPicker from "./QuestDependencyPicker.tsx";
@@ -88,6 +89,7 @@ const QuestCreate = (props: QuestCreateProps) => {
   const { tr } = useI18n();
   const [currentAreas] = useStore(currentAreasAtom);
   const [releases] = useStore(currentReleasesAtom);
+  const releaseLabel = useReleaseLabel();
 
   const questEstimateEnabled = capabilityOption(
     props.project,
@@ -274,6 +276,7 @@ const QuestCreate = (props: QuestCreateProps) => {
   });
 
   const { loading: submitting } = useFormState(form, ["loading"]);
+  const [pickedRelease] = useFieldValue(form.input.releaseId);
 
   // Bound once so the editor keeps its identity across the form's renders —
   // see `useLoreEditorControl`, which exists for exactly that.
@@ -321,7 +324,12 @@ const QuestCreate = (props: QuestCreateProps) => {
   const releasesEnabled = capabilityOption(props.project, "plan", "releases");
   const releaseOptions = (releases ?? [])
     .filter((r) => !r.releasedAt || r.id === props.quest?.releaseId)
-    .map((r) => ({ value: String(r.id), label: r.tag ?? r.title }));
+    .map((r) => ({ value: String(r.id), label: releaseLabel(r) }));
+  // In a draft release the quest is a draft, and nobody can accept one
+  // (#Q6382).
+  const inDraftRelease = (releases ?? []).some(
+    (r) => r.draftAt && String(r.id) === String(pickedRelease ?? ""),
+  );
 
   return (
     <form {...form.props} className="flex min-h-0 flex-1 flex-col">
@@ -494,7 +502,7 @@ const QuestCreate = (props: QuestCreateProps) => {
             </div>
 
             {/* Which release this ships in. Optional, and offered only when the
-            module is on. Only OPEN releases are listed, plus the quest's own
+            module is on. Only releases not published are listed, plus the quest's own
             current one so editing a quest that already shipped does not read
             as though its release were lost. `clearable` is what puts the
             quest back outside every release.
@@ -558,7 +566,8 @@ const QuestCreate = (props: QuestCreateProps) => {
                     disabled={
                       submitting ||
                       !questApi.createQuest.can() ||
-                      (!questApi.acceptQuest.can() && !offerDraft)
+                      ((!questApi.acceptQuest.can() || inDraftRelease) &&
+                        !offerDraft)
                     }
                     aria-label={tr("quest.create.moreOptions")}
                     className="border-primary-foreground/20 -ml-px rounded-l-none border-l px-2"
@@ -568,7 +577,7 @@ const QuestCreate = (props: QuestCreateProps) => {
                 <ChevronDown className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {questApi.acceptQuest.can() && (
+                {questApi.acceptQuest.can() && !inDraftRelease && (
                   <DropdownMenuItem
                     onClick={() => {
                       acceptAfterCreate.current = true;

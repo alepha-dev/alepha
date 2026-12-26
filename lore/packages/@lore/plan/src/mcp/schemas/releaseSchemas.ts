@@ -38,12 +38,18 @@ const releaseRowSchema = z.object({
     .optional(),
   releasedAt: z
     .datetime()
-    .describe("Absent while the release is open. Present means published.")
+    .describe("Present means published. Absent while it is open or a draft.")
+    .optional(),
+  draftAt: z
+    .datetime()
+    .describe(
+      "Present while the release is a DRAFT, planned for later: everything in it is a draft, and nothing in it can be marked ready or accepted until it is opened. Absent on an open or published release.",
+    )
     .optional(),
   defaultSince: z
     .datetime()
     .describe(
-      "When this release became the project's DEFAULT: where a completed quest that names no release, and inherits none from its epic, lands, and what an epic begun without a release takes. Absent on every other release. At most one release per project has it, and zero is a normal state. Not a third state - a default release is still open. Set it with release_set_default.",
+      "When this release became the project's DEFAULT: where a completed quest that names no release, and inherits none from its epic, lands, and what an epic begun without a release takes. Absent on every other release. At most one release per project has it, and zero is a normal state. Not a state of its own: a default release is open, and a draft opens as it becomes the default. Set it with release_set_default.",
     )
     .optional(),
   dependsOn_tag: z
@@ -167,6 +173,12 @@ export const releaseCreateParamsSchema = projectParamsSchema.extend({
       "Tag of the release this one depends on, in the same project (see release_list). Until that one is published, quest_accept refuses this release's quests. Opt-in: nothing is inferred from the version numbers.",
     )
     .optional(),
+  draft: z
+    .boolean()
+    .describe(
+      "Create it as a draft: it holds only drafts, none of which can be marked ready or accepted, until it is opened. Defaults to false: a release is born open.",
+    )
+    .optional(),
 });
 
 export const releaseCreateResultSchema = releaseRowSchema;
@@ -192,6 +204,12 @@ export const releaseUpdateParamsSchema = releaseRefSchema.extend({
     .string()
     .describe(
       "Tag of the release this one depends on (see release_list): until that one is published, quest_accept refuses this release's quests; the ones already in progress go on. Pass an empty string to clear it. A release cannot depend on itself, even through others.",
+    )
+    .optional(),
+  draft: z
+    .boolean()
+    .describe(
+      "`false` opens a draft release; `true` puts an open one back to draft, refused while it is the default or holds anything but drafts. Omit to leave it as it is.",
     )
     .optional(),
 });

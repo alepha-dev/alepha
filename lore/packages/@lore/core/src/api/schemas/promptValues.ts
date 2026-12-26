@@ -57,8 +57,8 @@ export const PROMPT_ARG_STATUSES: Record<PromptArgType, readonly string[]> = {
   folio: [],
   // `forwarded` stands for a `quest:<id>` status.
   error: ["open", "resolved", "forwarded"],
-  // Derived from `releasedAt`: a release has no status column.
-  release: ["open", "published"],
+  // Derived from `releasedAt` and `draftAt`: a release has no status column.
+  release: ["draft", "open", "published"],
   // A choice's list is its options, not statuses: see `PROMPT_CHOICE_OPTION`.
   choice: [],
   room: [],

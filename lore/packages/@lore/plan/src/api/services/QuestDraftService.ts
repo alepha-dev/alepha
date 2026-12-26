@@ -11,6 +11,7 @@ import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
 import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
+import { ReleaseDraftService } from "./ReleaseDraftService.ts";
 
 /**
  * The one writer of `quests.draftAt` and `quests.readyAt` (#E178, folio
@@ -22,6 +23,9 @@ import { QuestStatusEvents } from "./QuestStatusEvents.ts";
  * ready (`readyQuest`). A quest filed under an epic is one when its epic is
  * `draft`: the epic's status writes its quests, and the per-quest verbs are
  * refused with a sentence naming the epic.
+ *
+ * One exception: a quest moved into a draft release is stamped `draftAt` by
+ * `QuestUpdateService`, in the write that moves it (#Q6382).
  *
  * Nothing else writes either column. A write path that changed a quest's
  * draft state on its own would let it drift from its epic's status, so
@@ -38,6 +42,7 @@ export class QuestDraftService {
   protected readonly audits = $inject(PlanAudits);
   protected readonly statusEvents = $inject(QuestStatusEvents);
   protected readonly entries = $inject(QuestHistoryEntries);
+  protected readonly releaseDrafts = $inject(ReleaseDraftService);
 
   /**
    * The columns a new quest starts with: `draftAt` when it is born a draft,
@@ -53,7 +58,20 @@ export class QuestDraftService {
    * callers that chain one onto it (`quest_create`, `lore quest create`)
    * call this first, so the sentence is written once.
    */
-  assertCreatable(options: { draft?: boolean; accept?: boolean }): void {
+  assertCreatable(options: {
+    draft?: boolean;
+    accept?: boolean;
+    /**
+     * The release it is about to be created in, when that one is a draft
+     * (#Q6382): the quest is then born a draft, whatever was asked.
+     */
+    draftRelease?: string;
+  }): void {
+    if (options.accept && options.draftRelease) {
+      throw new BadRequestError(
+        `Cannot create a quest in release ${options.draftRelease} and accept it: release ${options.draftRelease} is a draft, open it first. Nothing was written.`,
+      );
+    }
     if (options.draft && options.accept) {
       throw new BadRequestError(
         "Cannot create a quest as a draft and accept it: a draft is not ready to be taken. Nothing was written. Drop one of draft and accept.",
@@ -260,9 +278,13 @@ export class QuestDraftService {
    * back to do when its hold lifts. A shelved draft keeps it, and is found
    * under Shelved. A write that moved its status records
    * `quest.status_changed` (#Q5832).
+   *
+   * One in a draft release keeps it, held or not (#Q6382): nothing in such a
+   * release becomes to do before it is open.
    */
   async onDetach(quest: Quest, actorId?: string): Promise<boolean> {
     if (!quest.draftAt || !quest.heldAt) return false;
+    if (await this.releaseDrafts.draftReleaseOf(quest, undefined)) return false;
     await this.statusEvents.trackMany([quest], actorId, () =>
       this.quests.updateById(quest.id, { draftAt: null }),
     );

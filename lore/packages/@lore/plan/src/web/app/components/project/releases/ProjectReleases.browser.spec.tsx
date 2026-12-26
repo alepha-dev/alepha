@@ -37,7 +37,7 @@ const RELEASED = "2026-09-03T10:00:00.000Z";
 const releaseOf = (
   number: number,
   tag: string,
-  options: { released?: boolean; default?: boolean } = {},
+  options: { released?: boolean; default?: boolean; draft?: boolean } = {},
 ): ReleaseResource => ({
   id: number,
   number,
@@ -47,6 +47,7 @@ const releaseOf = (
   description: "",
   releasedAt: options.released ? RELEASED : undefined,
   defaultSince: options.default ? RELEASED : undefined,
+  draftAt: options.draft ? RELEASED : undefined,
   createdAt: "2026-08-26T10:00:00.000Z",
   updatedAt: "2026-08-26T10:00:00.000Z",
   progress: { completed: 0, inProgress: 0, shelved: 0, total: 0 },
@@ -421,6 +422,75 @@ describe("ProjectReleases - the row menu and the deletes", () => {
         (item) => item.textContent ?? "",
       );
       expect(labels).not.toContain("Delete");
+    });
+  });
+
+  describe("a draft release (#Q6382)", () => {
+    const WITH_DRAFT = [
+      releaseOf(1, "0.29.0", { released: true }),
+      releaseOf(2, "0.30.0", { default: true }),
+      releaseOf(3, "0.31.0"),
+      releaseOf(4, "2.0.0", { draft: true }),
+    ];
+    const labels = async (tag: string) =>
+      (await openRowMenu(tag)).map((item) => item.textContent ?? "");
+
+    it("wears its own state, and its row opens it", async () => {
+      const fake = await mount({ releases: WITH_DRAFT });
+      expect(rowOf("2.0.0").textContent).toContain("Draft");
+      expect(rowOf("0.31.0").textContent).toContain("Open");
+
+      const menu = await openRowMenu("2.0.0");
+      expect(menu.map((item) => item.textContent)).not.toContain(
+        "Back to draft",
+      );
+      fireEvent.click(
+        menu.find((item) => item.textContent === "Open release")!,
+      );
+      await waitFor(() =>
+        expect(
+          fake.calls.find((call) => call.name === "updateRelease")?.args[0],
+        ).toEqual({ params: { id: 4 }, body: { draft: false } }),
+      );
+    });
+
+    it("offers an open release its way back to draft", async () => {
+      await mount({ releases: WITH_DRAFT });
+      expect(await labels("0.31.0")).toContain("Back to draft");
+    });
+
+    it("does not offer it to the default", async () => {
+      await mount({ releases: WITH_DRAFT });
+      const one = await labels("0.30.0");
+      expect(one).toContain("Clear default");
+      expect(one).not.toContain("Back to draft");
+    });
+
+    it("offers a published one neither", async () => {
+      await mount({ releases: WITH_DRAFT });
+      const one = await labels("0.29.0");
+      expect(one).toContain("Delete");
+      expect(one).not.toContain("Back to draft");
+      expect(one).not.toContain("Open release");
+    });
+
+    it("is created from the dialog's checkbox, off by default", async () => {
+      const fake = await mount({ releases: WITH_DRAFT });
+      fireEvent.click(screen.getByRole("button", { name: "New Release" }));
+      const field = await screen.findByLabelText("Tag");
+      const box = screen.getByRole("checkbox", { name: /Create as a draft/ });
+      expect(box.getAttribute("aria-checked")).toBe("false");
+      fireEvent.change(field, { target: { value: "3.0.0" } });
+      fireEvent.click(box);
+      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+      await waitFor(() =>
+        expect(
+          fake.calls.find((call) => call.name === "createRelease")?.args[0],
+        ).toEqual({
+          params: { projectId: 1 },
+          body: { tag: "3.0.0", draft: true },
+        }),
+      );
     });
   });
 

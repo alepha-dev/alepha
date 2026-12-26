@@ -37,7 +37,9 @@ const ReleaseReferencePreview = (props: ReleaseReferencePreviewProps) => {
           {tr(
             release.releasedAt != null
               ? "folios.wikilink.release.released"
-              : "folios.wikilink.release.open",
+              : release.draftAt != null
+                ? "folios.wikilink.release.draft"
+                : "folios.wikilink.release.open",
           )}
         </span>
       </div>

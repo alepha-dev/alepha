@@ -127,6 +127,7 @@ export class ReleaseTools {
       description: release.description,
       targetDate: release.targetDate,
       releasedAt: release.releasedAt,
+      draftAt: release.draftAt,
       defaultSince: release.defaultSince,
       dependsOn_tag: predecessor
         ? (predecessor.tag ?? formatReference("release", predecessor.number))
@@ -150,10 +151,11 @@ export class ReleaseTools {
 
   release_list = $tool({
     description:
-      "List every release in a project, open and published. A release HOLDS the epics and quests assigned to it: membership is an assignment, not a time window, and nothing is in a release because it happened to be finished while the release was open. " +
+      "List every release in a project: draft, open and published. A release HOLDS the epics and quests assigned to it: membership is an assignment, not a time window, and nothing is in a release because it happened to be finished while the release was open. " +
       "SEVERAL RELEASES ARE OPEN AT ONCE and that is the normal state - `0.28.0`, `1.0.0` and `1.1.0` coexist, and a hotfix is a new release beside the one it patches rather than a state on it. " +
       "Sorted by release number ASCENDING, never by tag: `0.10.0` sorts before `0.9.0` as text. Each entry carries its tag, its target date, whether it has been published, the progress rollup, and `defaultSince` on the ONE release (if any) the project's unfiled work lands in. " +
-      "A release may depend on another (`dependsOn_tag`): until that one is published (`dependsOn_releasedAt`), no quest of the release can be accepted.",
+      "A release may depend on another (`dependsOn_tag`): until that one is published (`dependsOn_releasedAt`), no quest of the release can be accepted. " +
+      "`draftAt` marks a DRAFT release, planned for later: it holds only draft epics and quests, and none can be marked ready or accepted until it is opened (release_update with `draft: false`).",
     title: "List releases",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
@@ -180,7 +182,8 @@ export class ReleaseTools {
       "One release by tag, with the epics attached to it (each with its own progress inside this release) and the quests attached directly. This is what 'what is in 0.28.0' means. " +
       "A published release reports its FROZEN progress counts: they are what it shipped, not what its quests say today. " +
       "`defaultSince` is present when this is the release a completed quest lands in when nobody said where it should go. " +
-      "`dependsOn_tag` names the release it depends on, if any: while `dependsOn_releasedAt` is absent, none of its quests can be accepted.",
+      "`dependsOn_tag` names the release it depends on, if any: while `dependsOn_releasedAt` is absent, none of its quests can be accepted. " +
+      "`draftAt` present: the release is a draft, and nothing in it can be marked ready or accepted until it is opened.",
     title: "Get release",
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: {
@@ -232,6 +235,7 @@ export class ReleaseTools {
       "Point this project's intake at a release: from then on, a quest completed WITHOUT a release of its own, and inheriting none from its epic, lands in it, and an epic begun without a release takes it and carries it down to its own release-less quests. " +
       "⚠️ **Omit `tag` to CLEAR the default**, leaving the project with none - a normal state, and where every project starts. Exactly one release per project may be the default, and setting one clears the previous in the same write. " +
       "A quality-of-life fallback, never a plan: everything can still be attached by hand with release_attach and quest_update's `release_tag`, and a hotfix is still a release beside the one it patches. " +
+      "A DRAFT release opens as it becomes the default, by this call or handed on by a publish; its quests and epics stay drafts, each marked ready as usual. " +
       "A PUBLISHED release is refused. Publishing the default hands it on to the next open release (the lowest one above it whose patch is 0: the next minor, else the next major; never a patch, a prerelease or a named tag), or clears it when there is none, because a published release cannot accept anything. " +
       "Creating a release never makes it the default, and a project with no default never gets one on its own: only this call starts one.",
     title: "Set the default release",
@@ -265,7 +269,8 @@ export class ReleaseTools {
     description:
       "Create a release. The tag is required and is the release's identity: `0.28.0`, `demo-1`, `v1.0.0-rc.1`. Title and description are optional and the title defaults to the tag. " +
       "Any number of releases may be open at once, so this never has to wait for another one to be published. " +
-      "To chain the work instead, `dependsOn_tag` names a release of the project that must be published before any quest of this one can be accepted.",
+      "To chain the work instead, `dependsOn_tag` names a release of the project that must be published before any quest of this one can be accepted. " +
+      "`draft: true` creates it as a draft, for work nobody should start yet: what is put in it is a draft and stays one until the release is opened.",
     title: "Create release",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
@@ -285,6 +290,7 @@ export class ReleaseTools {
           description: params.description,
           targetDate: params.targetDate,
           ...(await this.dependsOn(projectId, params.dependsOn_tag)),
+          draft: params.draft,
         },
       });
 
@@ -294,7 +300,7 @@ export class ReleaseTools {
 
   release_update = $tool({
     description:
-      "Edit an OPEN release: its tag, title, description, target date or the release it depends on. Refused once the release has been published - what a published release says is its record. " +
+      "Edit a release that is not published: its tag, title, description, target date, the release it depends on, or whether it is a draft. `draft: false` opens a draft release, whose quests and epics stay drafts, each then marked ready as usual; `draft: true` puts an open one back to draft, refused while it is the default or holds anything but drafts, naming what is in the way. Refused once the release has been published - what a published release says is its record. " +
       "⚠️ Changing the tag MOVES the release's URL (`/<project>/releases/<tag>`) and breaks every link already shared to it. There is no redirect and no tag history. The UI puts a confirmation in front of this; you have none, so only retag when that is what was actually asked for.",
     title: "Update release",
     annotations: { readOnlyHint: false, destructiveHint: false },
@@ -318,6 +324,7 @@ export class ReleaseTools {
             ? { targetDate: params.targetDate || null }
             : {}),
           ...(await this.dependsOn(release.projectId, params.dependsOn_tag)),
+          ...(params.draft !== undefined ? { draft: params.draft } : {}),
         },
       });
 
@@ -328,6 +335,7 @@ export class ReleaseTools {
   release_publish = $tool({
     description:
       "Publish a release: stamps its release date and FREEZES both its changelog and its four progress counts onto the row. " +
+      "A DRAFT release is refused: open it first (release_update with `draft: false`). " +
       "ONE-WAY. Afterwards nothing can be attached or detached, the release cannot be edited, and the counts are never recomputed - so completing a quest next month does not rewrite what this release shipped. There is no way back. " +
       "If this release is the project's DEFAULT, the default moves to the next open release (the next minor, else the next major; never a patch, a prerelease or a named tag), or is cleared when there is none; `release_list` shows where it went. Publishing any other release leaves the default alone. " +
       "To ship a fix, create the next release beside this one and publish that.",
@@ -352,6 +360,7 @@ export class ReleaseTools {
     description:
       "Put an epic or a quest in a release. Pass `epic_number` for an epic or `quest_shortId` for loose work; each is named by its own per-project number, only the release is named by tag. " +
       "An epic belongs to at most one release, so attaching it here takes it out of whichever release it was in. Refused when the release has been published. " +
+      "A DRAFT release holds only drafts: a to-do quest put in it becomes a draft, and a quest started, completed or on hold, or an epic that is not a draft, is refused. " +
       "⚠️ An epic carries its QUESTS with it: every quest in the epic that has no release of its own, or that was in the epic's previous one, is put in this release, and a quest filed into the epic later inherits it too. A quest that NAMES a different release keeps it - a quest may deliberately ship later than its epic - and the result counts those under `kept` so the disagreement is visible.",
     title: "Attach to release",
     annotations: { readOnlyHint: false, destructiveHint: false },

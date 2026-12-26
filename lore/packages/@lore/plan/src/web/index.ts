@@ -78,6 +78,7 @@ export const LorePlanWeb = $module({
 export { PlanI18n } from "./app/services/PlanI18n.ts";
 export { WorkRouter } from "./app/WorkRouter.ts";
 export { currentReleasesAtom } from "./app/atoms/currentReleasesAtom.ts";
+export { useReleaseLabel } from "./app/components/project/releases/useReleaseLabel.ts";
 export { WorkAccountSections } from "./app/components/account/feedback/WorkAccountSections.ts";
 export { buildQuestDiscussionEntries } from "./app/components/project/quest/questDiscussionEntries.ts";
 export {

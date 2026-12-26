@@ -1,0 +1,1 @@
+ALTER TABLE "releases" ADD COLUMN "draft_at" timestamp with time zone;

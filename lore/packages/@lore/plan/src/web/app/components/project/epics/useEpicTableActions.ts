@@ -16,6 +16,7 @@ import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
 import { useQuestMutations } from "../../shared/useQuestMutations.ts";
 import { useReleaseCascadeToast } from "../releases/useReleaseCascadeToast.ts";
+import { useReleaseLabel } from "../releases/useReleaseLabel.ts";
 import { isDeletable, openQuestsOf } from "./epicStatus.ts";
 import { isShelvable } from "./projectEpicsModel.ts";
 import { useConfirmEpicDelete } from "./useConfirmEpicDelete.ts";
@@ -43,6 +44,7 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
   const reportCascade = useReleaseCascadeToast();
 
   const { project, releases, hidesShelved } = input;
+  const releaseLabel = useReleaseLabel();
 
   const setReleaseAction = useAction<
     [epic: EpicResource, releaseId: number | null, refresh: () => void],
@@ -344,7 +346,7 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
         (releases ?? [])
           .filter((release) => !release.releasedAt)
           .map((release) => ({
-            label: release.tag ?? release.title,
+            label: releaseLabel(release),
             onClick: (selected, ctx) =>
               void bulkReleaseAction.run(release, selected, ctx),
           })),

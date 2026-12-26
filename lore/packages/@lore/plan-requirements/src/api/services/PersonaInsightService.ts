@@ -92,7 +92,15 @@ export class PersonaInsightService {
     return orderReleases(
       await this.releases.findMany({
         where: { projectId: { eq: projectId } },
-        columns: ["id", "number", "tag", "title", "releasedAt", "defaultSince"],
+        columns: [
+          "id",
+          "number",
+          "tag",
+          "title",
+          "releasedAt",
+          "defaultSince",
+          "draftAt",
+        ],
       }),
     );
   }

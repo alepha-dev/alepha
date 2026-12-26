@@ -42,6 +42,7 @@ import type { ReleaseResource } from "../../../../api/schemas/releaseResourceSch
 import { assigneeFilterItems } from "../shared/assigneeFilterItems.tsx";
 import { QUEST_STATUS_LABEL_KEYS } from "./quest/questChips.ts";
 import { QUEST_TABLE_PRESETS, questPresetValues } from "./questTablePresets.ts";
+import { useReleaseLabel } from "./releases/useReleaseLabel.ts";
 
 export interface UseQuestTableFiltersInput {
   project?: Infer<typeof currentProjectAtom.options.schema>;
@@ -60,6 +61,7 @@ export interface UseQuestTableFiltersInput {
  */
 export const useQuestTableFilters = (input: UseQuestTableFiltersInput) => {
   const { tr } = useI18n();
+  const releaseLabel = useReleaseLabel();
   const router = useRouter();
   const {
     project,
@@ -84,7 +86,7 @@ export const useQuestTableFilters = (input: UseQuestTableFiltersInput) => {
     },
     ...(releases ?? []).map((r) => ({
       value: String(r.id),
-      label: r.tag ?? r.title,
+      label: releaseLabel(r),
     })),
   ];
 

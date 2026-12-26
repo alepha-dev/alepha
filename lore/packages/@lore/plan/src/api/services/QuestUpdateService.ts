@@ -39,7 +39,9 @@ import { QuestEditAccess } from "./QuestEditAccess.ts";
 import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestService } from "./QuestService.ts";
+import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { ReleaseAttachmentService } from "./ReleaseAttachmentService.ts";
+import { ReleaseDraftService } from "./ReleaseDraftService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
 
 /**
@@ -79,6 +81,8 @@ export class QuestUpdateService {
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly areaService = $inject(AreaService);
   protected readonly releaseAttachment = $inject(ReleaseAttachmentService);
+  protected readonly releaseDrafts = $inject(ReleaseDraftService);
+  protected readonly statusEvents = $inject(QuestStatusEvents);
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly attachments = $inject(QuestAttachmentService);
@@ -194,14 +198,15 @@ export class QuestUpdateService {
       }
     }
 
-    const releaseId =
+    const target =
       body.releaseId != null
-        ? ((await this.releaseAttachment.resolve(
+        ? await this.releaseAttachment.resolveTarget(
             body.projectId,
             undefined,
             body.releaseId,
-          )) ?? undefined)
+          )
         : undefined;
+    const releaseId = target?.releaseId ?? undefined;
 
     // Validate draft compatibility before writing when filing into an epic
     // (#E178, #Q5474). Existence, project ownership, `epic:write`, and plan
@@ -216,6 +221,9 @@ export class QuestUpdateService {
       });
       if (epic) {
         this.drafts.assertDraftableInto(epic, body.draft);
+        if (target?.draft) {
+          this.releaseDrafts.assertCreatableIn(target.draft, epic);
+        }
       }
     }
 
@@ -250,7 +258,8 @@ export class QuestUpdateService {
         tags: body.tags,
         dependsOn: body.dependsOn,
         feedbackId: body.feedbackId,
-        draft: body.draft,
+        // Born a draft in a draft release, asked or not (#Q6382).
+        draft: body.draft || target?.draft !== undefined,
         createdBy: user.id,
       });
 
@@ -428,12 +437,32 @@ export class QuestUpdateService {
         }
       }
     }
+    // Into a draft release a to-do quest becomes a draft, as into a draft
+    // epic; one that cannot be is refused (#Q6382).
+    let draftedAt: string | undefined;
     if (body.releaseId !== undefined) {
-      patch.releaseId = await this.releaseAttachment.resolve(
+      const target = await this.releaseAttachment.resolveTarget(
         quest.projectId,
         quest.releaseId,
         body.releaseId,
       );
+      patch.releaseId = target.releaseId;
+      const leaves = target.releaseId === null && quest.releaseId != null;
+      const epic =
+        target.draft || leaves
+          ? await this.epicWorkflow.epicOf(quest)
+          : undefined;
+      // Out of its own release, it ships with its epic: that one counts too.
+      const draftRelease = leaves
+        ? await this.releaseDrafts.draftReleaseOf({}, epic)
+        : target.draft;
+      if (draftRelease) {
+        this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
+        if (!quest.draftAt) {
+          draftedAt = this.dt.nowISOString();
+          patch.draftAt = draftedAt;
+        }
+      }
     }
     if (
       body.completionMessage !== undefined &&
@@ -460,6 +489,15 @@ export class QuestUpdateService {
           action: "updated",
           changes,
         }),
+        ...(draftedAt
+          ? [
+              await this.entries.signed({
+                at: draftedAt,
+                by: user.id,
+                action: "drafted",
+              }),
+            ]
+          : []),
       ];
     }
 
@@ -470,6 +508,15 @@ export class QuestUpdateService {
       }
     }
     await this.quests.save(updated);
+    if (draftedAt) {
+      await this.statusEvents.changed(
+        updated,
+        this.questMapper.questStatus(quest),
+        this.questMapper.questStatus(updated),
+        user.id,
+        project,
+      );
+    }
 
     const textChanged =
       updated.description !== quest.description ||

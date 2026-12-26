@@ -154,18 +154,18 @@ See [Epics](/lore/docs/plan-epics).
 
 See [Releases](/lore/docs/plan-releases).
 
-| Tool                  | What it does                                                             |
-| --------------------- | ------------------------------------------------------------------------ |
-| `release_list`        | Every release, open and published.                                       |
-| `release_get`         | One release with what is attached to it.                                 |
-| `release_create`      | Create a release, optionally one that waits for another to be published. |
-| `release_update`      | Edit an open release. Changing the tag moves its URL.                    |
-| `release_attach`      | Put an epic or a quest in a release.                                     |
-| `release_detach`      | Take one out.                                                            |
-| `release_set_default` | Set the release unfiled work lands in, or clear it by omitting `tag`.    |
-| `release_changelog`   | The changelog as Markdown, completed quests only.                        |
-| `release_publish`     | Publish, which freezes its changelog and progress.                       |
-| `release_delete`      | Delete a release. What is in it is detached, never deleted.              |
+| Tool                  | What it does                                                          |
+| --------------------- | --------------------------------------------------------------------- |
+| `release_list`        | Every release: draft, open and published.                             |
+| `release_get`         | One release with what is attached to it.                              |
+| `release_create`      | Create a release, as a draft or waiting for another one if you ask.   |
+| `release_update`      | Edit, open or draft a release. Changing the tag moves its URL.        |
+| `release_attach`      | Put an epic or a quest in a release.                                  |
+| `release_detach`      | Take one out.                                                         |
+| `release_set_default` | Set the release unfiled work lands in, or clear it by omitting `tag`. |
+| `release_changelog`   | The changelog as Markdown, completed quests only.                     |
+| `release_publish`     | Publish, which freezes its changelog and progress.                    |
+| `release_delete`      | Delete a release. What is in it is detached, never deleted.           |
 
 ## Folios and directories
 

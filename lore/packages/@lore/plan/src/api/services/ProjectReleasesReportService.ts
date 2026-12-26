@@ -56,6 +56,7 @@ export class ProjectReleasesReportService {
         name: row.tag ?? row.title,
         createdAt: row.createdAt,
         releasedAt: row.releasedAt,
+        draft: !!row.draftAt,
         isDefault: !!row.defaultSince,
         done: row.releasedAt ? (row.completed ?? tally.done) : tally.done,
         total: row.releasedAt ? (row.total ?? tally.total) : tally.total,
@@ -77,10 +78,14 @@ export class ProjectReleasesReportService {
     const open = rows
       .filter((row) => !row.releasedAt)
       .toSorted(
-        (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.id - b.id,
+        (a, b) =>
+          Number(b.isDefault) - Number(a.isDefault) ||
+          Number(a.draft) - Number(b.draft) ||
+          a.id - b.id,
       );
     const picked = rows.find((row) => row.id === query.releaseId);
-    const current = picked ?? open[0];
+    // A draft is planned for later, never the one being worked on (#Q6382).
+    const current = picked ?? open.find((row) => !row.draft);
     const listed = picked
       ? [picked]
       : [...open, ...inPeriod, ...before].slice(0, this.top);
@@ -115,6 +120,7 @@ export class ProjectReleasesReportService {
       id: row.id,
       name: row.name,
       ...(row.releasedAt ? { releasedAt: row.releasedAt } : {}),
+      ...(row.draft ? { draft: true } : {}),
       done: row.done,
       total: row.total,
     });
@@ -181,7 +187,11 @@ export class ProjectReleasesReportService {
     projectId: number,
   ): Promise<{ name: string; done: number; total: number } | undefined> {
     const [release] = await this.releases.findMany({
-      where: { projectId: { eq: projectId }, releasedAt: { isNull: true } },
+      where: {
+        projectId: { eq: projectId },
+        releasedAt: { isNull: true },
+        draftAt: { isNull: true },
+      },
       columns: ["id", "tag", "title"],
       orderBy: [
         { column: "defaultSince", direction: "asc" },
@@ -290,6 +300,7 @@ export class ProjectReleasesReportService {
           "title",
           "createdAt",
           "releasedAt",
+          "draftAt",
           "defaultSince",
           "completed",
           "total",

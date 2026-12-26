@@ -179,6 +179,8 @@ export class QuestQueryService {
       where: {
         projectId: { eq: projectId },
         releasedAt: { isNull: true },
+        // Never one planned for later (#Q6382).
+        draftAt: { isNull: true },
       },
       orderBy: [{ column: "number", direction: "asc" }],
       limit: 1,

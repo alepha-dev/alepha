@@ -9,7 +9,8 @@ import type { ReleaseResource } from "../../../../api/schemas/releaseResourceSch
  * second copy of the filter is how one of them ends up offering a release
  * the other refuses.
  *
- * - **Only OPEN releases are offered.** A published release's contents are
+ * - **Only releases not published are offered**, a draft one marked as such
+ *   (`useReleaseLabel`). A published release's contents are
  *   its record and its counts are frozen, so attaching to one would make the
  *   row disagree with itself. `ReleaseAttachmentService` refuses it too - the
  *   menu is the affordance, not the guard.

@@ -218,13 +218,16 @@ it is left out of what is open: the Quests page's default view, the counts in
 the sidebar and on the [dashboard](/lore/docs/project-dashboard), and the
 open figures of the [reports](/lore/docs/project-reports).
 
-A quest becomes a draft in one of three ways:
+A quest becomes a draft in one of four ways:
 
 - **Create as draft**, under the arrow of **Create quest**, or **Add a card**
   in the board's **Draft** column;
 - **Mark as draft** on the page of a quest still to do that is in no epic;
 - its [epic](/lore/docs/plan-epics) is a draft: every quest of a draft epic
-  that nobody has taken is one.
+  that nobody has taken is one;
+- it is created in, or moved to, a
+  [draft release](/lore/docs/plan-releases#draft-releases). It cannot be marked
+  ready until that release is open.
 
 **Mark as ready** on a draft's page makes it **To do**, open to anyone. Neither
 button asks first, since each undoes the other. To mark several at once, tick

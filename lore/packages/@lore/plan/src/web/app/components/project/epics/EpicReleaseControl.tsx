@@ -9,6 +9,7 @@ import type { EpicController } from "../../../../../api/controllers/EpicControll
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import { useReleaseCascadeToast } from "../releases/useReleaseCascadeToast.ts";
+import { useReleaseLabel } from "../releases/useReleaseLabel.ts";
 
 /**
  * One optional number. "No release" is the field being empty, which is what
@@ -27,7 +28,7 @@ export interface EpicReleaseControlProps {
 /**
  * Which release this epic ships in, as one control on the epic's own page.
  *
- * **Only open releases are offered.** A published release's contents are its
+ * **Only releases not published are offered**, a draft one marked as such. A published release's contents are its
  * record and its progress counts are frozen on the row, so attaching to one
  * would make the row disagree with itself. The server refuses too
  * (`ReleaseAttachmentService`) - this is the affordance, not the guard.
@@ -40,6 +41,7 @@ const EpicReleaseControl = (props: EpicReleaseControlProps) => {
   const { tr } = useI18n();
   const epicApi = useClient<EpicController>();
   const [releases] = useStore(currentReleasesAtom);
+  const releaseLabel = useReleaseLabel();
   // The write moves the epic's quests too (#Q2111), and a row the
   // reader did not name must not move without a word.
   const reportCascade = useReleaseCascadeToast();
@@ -89,7 +91,7 @@ const EpicReleaseControl = (props: EpicReleaseControlProps) => {
       disabled={submitting || !!current?.releasedAt}
       items={options.map((release) => ({
         value: String(release.id),
-        label: release.tag ?? release.title,
+        label: releaseLabel(release),
       }))}
     />
   );

@@ -15,10 +15,12 @@ import { useAction, useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import {
   CalendarCheck,
+  CircleDashed,
   Inbox,
   Layers,
   Link2,
   Pencil,
+  Play,
   Send,
   SquareCheckBig,
   Target,
@@ -39,6 +41,7 @@ import {
   STATE_TONE,
 } from "./releaseState.ts";
 import { useCountLabel } from "./useCountLabel.ts";
+import { useReleaseDraft } from "./useReleaseDraft.ts";
 import { useSetDefaultRelease } from "./useSetDefaultRelease.ts";
 
 export interface ReleasePlateProps {
@@ -83,6 +86,7 @@ const ReleasePlate = (props: ReleasePlateProps) => {
   // Three counts on one line: "(s)" would be the loudest thing on it.
   const count = useCountLabel();
   const defaultRelease = useSetDefaultRelease();
+  const releaseDraft = useReleaseDraft();
   const [releases] = useStore(currentReleasesAtom);
   // The release this one depends on (#Q6321): until it is published, no
   // quest of this one can be accepted.
@@ -133,7 +137,8 @@ const ReleasePlate = (props: ReleasePlateProps) => {
   );
 
   // Page-wide across the plate's writes.
-  const submitting = publishAction.loading || defaultRelease.busy;
+  const submitting =
+    publishAction.loading || defaultRelease.busy || releaseDraft.busy;
 
   const meta: Array<{ icon: LucideIcon; text: string; divide?: boolean }> = [
     {
@@ -205,13 +210,16 @@ const ReleasePlate = (props: ReleasePlateProps) => {
 
   return (
     <div className="flex flex-wrap items-start gap-5 px-6 pt-[22px] pb-3">
-      {/* ⚠️ A 16rem basis, not `flex-1`'s 0 (#Q4576). A row wraps on each
+      {/* ⚠️ A 13rem basis, not `flex-1`'s 0 (#Q4576). A row wraps on each
           item's basis: at 0 this column never asked for a line of its own,
           so on a phone it shrank to a sliver beside the progress card, the
           tag ran under the card and the facts wrapped one word per line.
           With a basis it takes the row alone once the card no longer fits
-          beside it, and grows as before on a wide screen. */}
-      <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-2.5">
+          beside it, and grows as before on a wide screen. 13rem and not
+          more: at 1280px the card and the widest set of buttons leave this
+          column 16rem, so a wider basis wrapped the buttons with the fallback
+          font and moved the page when the web font arrived (#Q6382). */}
+      <div className="flex min-w-0 flex-[1_1_13rem] flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-3">
           {/* The tag is the release's identity AND the join key to its
               artifacts, so it gets display weight rather than the small
@@ -317,6 +325,34 @@ const ReleasePlate = (props: ReleasePlateProps) => {
               : tr("release.default.set")}
           </Button>
         )}
+        {/* Back to draft (#Q6382). Never on
+            the default release, which is open by definition; the server says
+            what is in the way when the release holds more than drafts. */}
+        {state === "open" && !release.defaultSince && releaseDraft.can && (
+          // Icon only, like the pencil: a rare act, and its words would push
+          // every open release's buttons onto a second row.
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="minimal"
+                  size="icon-lg"
+                  aria-label={tr("release.draft.back")}
+                  disabled={submitting}
+                  loading={releaseDraft.busy}
+                  onClick={() =>
+                    void releaseDraft
+                      .set(release, true)
+                      .then((done) => done && props.onChanged())
+                  }
+                />
+              }
+            >
+              <CircleDashed className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent>{tr("release.draft.back")}</TooltipContent>
+          </Tooltip>
+        )}
         {!published && releaseApi.updateRelease.can() && (
           // Icon only and minimal, like the epic header's (#Q4509, #Q5840):
           // the pencil says what it does, the tooltip and the label name it.
@@ -345,7 +381,24 @@ const ReleasePlate = (props: ReleasePlateProps) => {
             content, so it does not. */}
         {/* Publishing is final (#Q3836): a published release offers no
             way back, so the button goes with the publication. */}
-        {!releaseApi.publishRelease.can() || published ? null : (
+        {/* A draft release opens before anything else (#Q6382): the server
+            refuses to publish one, so Open takes Publish's place. */}
+        {state === "draft" && releaseDraft.can && (
+          <Button
+            size="lg"
+            disabled={submitting}
+            loading={releaseDraft.busy}
+            onClick={() =>
+              void releaseDraft
+                .set(release, false)
+                .then((done) => done && props.onChanged())
+            }
+          >
+            <Play className="size-4" />
+            {tr("release.draft.open")}
+          </Button>
+        )}
+        {!releaseApi.publishRelease.can() || state !== "open" ? null : (
           <Button
             size="lg"
             disabled={submitting}

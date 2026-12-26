@@ -1,6 +1,6 @@
 import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { RELEASE_TAG_MAX_LENGTH, formatReference } from "@lore/core/schemas";
+import { RELEASE_TAG_MAX_LENGTH } from "@lore/core/schemas";
 import type { LinkedCollection } from "@lore/core/web";
 import { z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -23,6 +23,7 @@ import type { Release } from "../../../../../api/entities/releases.ts";
 import type { ReleaseResource } from "../../../../../api/schemas/releaseResourceSchema.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import ReleaseDescriptionEditor from "./ReleaseDescriptionEditor.tsx";
+import { useReleaseLabel } from "./useReleaseLabel.ts";
 
 export interface ReleaseEditFormProps {
   release: ReleaseResource;
@@ -60,10 +61,12 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
   const router = useRouter();
   const dt = useInject(DateTimeProvider);
 
+  const releaseLabel = useReleaseLabel();
+
   const savedTag = props.release.tag ?? "";
 
-  // What this release may depend on (#Q6321): the project's other OPEN
-  // releases, and the one it already names even once published. The server
+  // What this release may depend on (#Q6321): the project's other releases
+  // not published yet, and the one it already names even once published. The server
   // refuses a loop.
   const [releases] = useStore(currentReleasesAtom);
   const predecessors = (releases ?? []).filter(
@@ -221,7 +224,7 @@ const ReleaseEditForm = (props: ReleaseEditFormProps) => {
           clearLabel={tr("release.edit.dependsOn.none")}
           items={predecessors.map((it) => ({
             value: String(it.id),
-            label: it.tag ?? formatReference("release", it.number),
+            label: releaseLabel(it),
           }))}
         />
 

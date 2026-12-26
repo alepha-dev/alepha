@@ -264,7 +264,7 @@ export class WorkProjectMerge {
         await this.releases.findMany(
           {
             where: { projectId: { eq: projectId } },
-            columns: ["id", "number", "tag", "defaultSince"],
+            columns: ["id", "number", "tag", "defaultSince", "draftAt"],
             orderBy: [{ column: "id", direction: "asc" }],
           },
           { force: true },
@@ -274,6 +274,7 @@ export class WorkProjectMerge {
         number: row.number,
         tag: row.tag ?? undefined,
         isDefault: row.defaultSince != null,
+        draft: row.draftAt != null,
       }));
     const source = await read(context.sourceProjectId);
     const target = await read(context.targetProjectId);
@@ -316,6 +317,17 @@ export class WorkProjectMerge {
         ),
         this.releases.deleteStatement({ id: { eq: row.id } }, { force: true }),
       );
+      // A draft holds only drafts (#Q6382), and what the source's open
+      // release brings may be to do or done: the joined one opens.
+      if (match.draft && !row.draft) {
+        statements.push(
+          this.releases.updateStatement(
+            { id: { eq: match.id } },
+            { draftAt: null },
+            projectMergeWrite,
+          ),
+        );
+      }
     }
     // One default per project: the target's stays when it has one.
     if (target.some((row) => row.isDefault)) {

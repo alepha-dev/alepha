@@ -86,6 +86,10 @@ export class PlanAudits {
       "reopen",
       "default",
       "undefault",
+      // A release put back to draft or opened (#Q6382), by hand or, with
+      // `reason: "default"`, as it became the default.
+      "draft",
+      "open",
     ],
     coalesce: { actions: ["update"], window: "5m" },
   });

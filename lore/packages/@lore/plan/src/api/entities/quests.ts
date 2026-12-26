@@ -204,7 +204,8 @@ export const quests = $entity({
      * creation, or `draftQuest`); a quest filed under an epic is one when its
      * epic is `draft`, and the epic's status writes it on its quests.
      * `QuestDraftService` is the only writer, of this column and of
-     * `readyAt`.
+     * `readyAt`, but for a quest moved into a draft release, stamped here by
+     * the write that moves it (`QuestUpdateService`, #Q6382).
      *
      * ⚠️ Optional with NO `db.default(...)`, so the migration is a plain
      * additive `ALTER TABLE ADD COLUMN`, for the reason `heldAt` gives.

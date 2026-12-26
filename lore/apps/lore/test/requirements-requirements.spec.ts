@@ -261,6 +261,43 @@ describe("requirements", () => {
     expect((await read(s2.number)).targetRelease?.tag).toBe("2.4.0");
   });
 
+  it("moves no epic into a draft release when one of them cannot enter it (#Q6382)", async ({
+    expect,
+  }) => {
+    const later = await release("3.0.0");
+    await releases.updateRelease.fetch(
+      { params: { id: later.id }, body: { draft: true } },
+      as(),
+    );
+    const first = await epic("Expiry");
+    const second = await epic("Cart");
+    const req = await requirement("Codes expire");
+    await verifiedBy(req.number, first.number);
+    await verifiedBy(req.number, second.number);
+    await epics.setEpicStatus.fetch(
+      { params: { id: second.id }, body: { status: "ready" } },
+      as(),
+    );
+    const set = () =>
+      requirements.setRequirementRelease.fetch(
+        {
+          params: { id: req.id },
+          body: { releaseId: later.id, confirm: true },
+        },
+        as(),
+      );
+
+    await expect(set()).rejects.toThrow("holds only drafts");
+    expect((await read(req.number)).targetRelease).toBeUndefined();
+
+    await epics.setEpicStatus.fetch(
+      { params: { id: second.id }, body: { status: "draft" } },
+      as(),
+    );
+    await set();
+    expect((await read(req.number)).targetRelease?.tag).toBe("3.0.0");
+  });
+
   it("is read by a viewer, refused a write, and written over MCP", async ({
     expect,
   }) => {

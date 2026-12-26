@@ -7,17 +7,16 @@ import { releaseChangelogGroupSchema } from "../schemas/releaseChangelogGroupSch
 /**
  * A named goal that holds the epics and quests due to ship in it.
  *
- * **Two states, and no `status` column.** `open` is `releasedAt IS NULL` and
- * `released` is `releasedAt IS NOT NULL`. A status column would let a row claim
- * to be open while carrying a release date, a bug that cannot exist if the
- * column does not; `quests` already works this way with
- * `acceptedAt` / `completedAt` / `shelvedAt`. A third state later is a plain
- * additive `ADD COLUMN`, added knowing what it is for.
+ * **Three states, and no `status` column.** `released` is `releasedAt IS NOT
+ * NULL`, `draft` is `draftAt IS NOT NULL` (#Q6382), and `open` is neither. A
+ * status column would let a row claim to be open while carrying a release
+ * date, a bug that cannot exist if the column does not; `quests` already works
+ * this way with `acceptedAt` / `completedAt` / `shelvedAt` / `draftAt`.
  *
- * **`defaultSince` is that additive column, and it is NOT a third state.** A
- * default release is still open: it is the project's intake point for finished
- * work nobody filed anywhere, orthogonal to `releasedAt` rather than a value
- * beside it. The two states stay two, and `releaseState.ts` stays right.
+ * **`defaultSince` is NOT a state.** A default release is open: it is the
+ * project's intake point for finished work nobody filed anywhere, and a draft
+ * that becomes the default opens in the same statement. `releaseState.ts`
+ * reads the three.
  *
  * **A hotfix is not a state.** It is a new release: `0.28.1` created beside
  * `1.0.0`, quests attached, published, and `1.0.0` untouched. That is why
@@ -77,18 +76,32 @@ export const releases = $entity({
      */
     targetDate: z.datetime().optional(),
     /**
-     * Null means open. Publishing is a one-way door: it stamps this, freezes
+     * Null means not published. Publishing is a one-way door: it stamps this, freezes
      * `changelog` and the four counts below, and `updateRelease` / attach /
      * detach all refuse afterwards. There is no way back (#Q3836).
      */
     releasedAt: z.datetime().optional(),
     /**
+     * Set while the release is a DRAFT (#Q6382): planned for later, it holds
+     * only draft epics and quests, none of which can be marked ready or
+     * accepted, and it cannot be published. What it refuses is
+     * `ReleaseDraftService`'s; null is an open release, or a published one.
+     *
+     * Never set beside `releasedAt` or `defaultSince`: publishing refuses a
+     * draft, and `DefaultReleaseService.set` clears this as it sets the
+     * default.
+     *
+     * Optional with NO `db.default`, so the migration is a plain additive
+     * `ALTER TABLE ADD COLUMN` and every existing release stays open.
+     */
+    draftAt: z.datetime().optional(),
+    /**
      * When this release became the project's DEFAULT: where a completed quest
      * that names no release, and inherits none from its epic, lands. Null for
      * every other release, and zero defaults is a normal, supported state.
      *
-     * ⚠️ Not a third state. A default release is still open, and
-     * `releaseState.ts` still has exactly two values. This is orthogonal to
+     * ⚠️ Not a state. A default release is open, and `releaseState.ts` has no
+     * value for it. This is orthogonal to
      * `releasedAt` the way `projects.defaultEnv` is orthogonal to what
      * environments exist: it says which one a bare reference resolves to.
      *

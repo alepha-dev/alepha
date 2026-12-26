@@ -89,6 +89,12 @@ describe("lore quest create atomic action (#Q5474)", () => {
           throw new AlephaError("attachQuest should not be called separately");
         }),
       },
+      releaseApi: {
+        getReleases: record("getReleases", () => [
+          { id: 71, tag: "1.0.0" },
+          { id: 72, tag: "2.0.0", draftAt: "2026-12-01T00:00:00.000Z" },
+        ]),
+      },
       questApi: {
         createQuest: record(
           "createQuest",
@@ -181,5 +187,21 @@ describe("lore quest create atomic action (#Q5474)", () => {
     expect(printed.join("\n")).toContain(
       "Created Q9 Atomic quest, filed into E2",
     );
+  });
+
+  it("refuses --accept in a draft release before creating anything, and says the quest is a draft without it (#Q6382)", async ({
+    expect,
+  }) => {
+    const { run, sent } = create();
+    const flags = '--title "Later" --area core --priority high';
+
+    await expect(run(`${flags} --release 2.0.0 --accept`)).rejects.toThrow(
+      "release 2.0.0 is a draft",
+    );
+    expect(sent.map(([name]) => name)).toEqual(["getReleases"]);
+
+    const made = await run(`${flags} --release 2.0.0`);
+    expect(made.out).toContain("as a draft");
+    expect((await run(`${flags} --release 1.0.0`)).out).not.toContain("draft");
   });
 });

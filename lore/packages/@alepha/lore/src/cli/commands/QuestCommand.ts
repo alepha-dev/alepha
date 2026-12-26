@@ -524,7 +524,7 @@ export class QuestCommand {
       release: z
         .text({
           description:
-            "The tag of the release it ships in. A published one is refused.",
+            "The tag of the release it ships in. A published one is refused, and in a draft one the quest is a draft.",
         })
         .optional(),
       ...LoreOutput.FLAGS,
@@ -560,14 +560,21 @@ export class QuestCommand {
       }
       const dependsOn = await this.dependsOn(projectId, flags["depends-on"]);
       const feedbackId = await this.feedbackId(projectId, flags.feedback);
-      const releaseId = await this.releaseId(projectId, flags.release);
+      const release = flags.release
+        ? await this.release(projectId, flags.release)
+        : undefined;
+      if (release?.draftAt && flags.accept) {
+        throw new UsageError(
+          `Nothing written: release ${flags.release} is a draft, so a quest created in it is one too and cannot be accepted. Open the release first (lore releases update --no-draft), or drop --accept.`,
+        );
+      }
 
       const created = await this.questApi.createQuest({
         body: {
           projectId,
           ...(dependsOn != null ? { dependsOn } : {}),
           ...(feedbackId != null ? { feedbackId } : {}),
-          ...(releaseId != null ? { releaseId } : {}),
+          ...(release ? { releaseId: release.id } : {}),
           ...(flags["due-at"] ? { dueAt: flags["due-at"] } : {}),
           ...(epic ? { epicId: epic.id } : {}),
           ...(assignee ? { assigneeId: assignee.id } : {}),
@@ -587,7 +594,7 @@ export class QuestCommand {
       const handle = `Q${created.shortId}`;
 
       const done: string[] = [
-        ...(flags.draft ? ["as a draft"] : []),
+        ...(flags.draft || release?.draftAt ? ["as a draft"] : []),
         ...(epic ? [`filed into E${epic.number}`] : []),
         ...(assignee
           ? [`assigned to ${assignee.username ?? assignee.id}`]
@@ -1976,6 +1983,13 @@ export class QuestCommand {
   ): Promise<number | null | undefined> {
     if (tag === undefined) return undefined;
     if (tag === "") return null;
+    return (await this.release(projectId, tag)).id;
+  }
+
+  /**
+   * The release a tag names, or a refusal.
+   */
+  protected async release(projectId: number, tag: string) {
     const releases = await this.releaseApi.getReleases({
       params: { projectId },
     });
@@ -1983,7 +1997,7 @@ export class QuestCommand {
     if (!release) {
       throw new UsageError(`Release '${tag}' not found in this project`);
     }
-    return release.id;
+    return release;
   }
 
   /**

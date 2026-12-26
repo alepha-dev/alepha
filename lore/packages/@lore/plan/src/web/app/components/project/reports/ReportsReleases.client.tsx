@@ -254,7 +254,13 @@ const ReportsReleases = (props: ReportsReleasesProps) => {
               row.releasedAt ? (
                 format.date(row.releasedAt)
               ) : (
-                <Badge variant="secondary">{tr("reports.releases.open")}</Badge>
+                <Badge variant="secondary">
+                  {tr(
+                    row.draft
+                      ? "reports.releases.draft"
+                      : "reports.releases.open",
+                  )}
+                </Badge>
               ),
               row.releasedAt
                 ? count(row.done)

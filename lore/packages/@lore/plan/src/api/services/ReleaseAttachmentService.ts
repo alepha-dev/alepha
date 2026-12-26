@@ -47,11 +47,25 @@ export class ReleaseAttachmentService {
     current: number | undefined,
     next: number | null,
   ): Promise<number | null> {
+    return (await this.resolveTarget(projectId, current, next)).releaseId;
+  }
+
+  /**
+   * {@link resolve}, with the DRAFT release the entity is about to enter, if
+   * it is one (#Q6382): the caller holds the quest or the epic, and asks
+   * `ReleaseDraftService` whether it may. Absent on a move that changes
+   * nothing.
+   */
+  async resolveTarget(
+    projectId: number,
+    current: number | undefined,
+    next: number | null,
+  ): Promise<{ releaseId: number | null; draft?: Release }> {
     // A no-op update must not be refused just because the release it names is
     // published: renaming an epic that shipped in `0.28.0` resends the same
     // `releaseId`, and that changes nothing about what `0.28.0` contains.
     if ((current ?? null) === next) {
-      return next;
+      return { releaseId: next };
     }
 
     if (current != null) {
@@ -69,9 +83,10 @@ export class ReleaseAttachmentService {
         throw new NotFoundError(`Release ${next} not found in this project.`);
       }
       this.assertOpen(to, "attach to");
+      if (to.draftAt) return { releaseId: next, draft: to };
     }
 
-    return next;
+    return { releaseId: next };
   }
 
   protected assertOpen(release: Release, verb: string): void {

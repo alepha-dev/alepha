@@ -61,4 +61,16 @@ describe("runReleases", () => {
     ]);
     expect([...retainedReleaseIds(list)]).toEqual([3, 4, 5]);
   });
+
+  it("never reads a draft release as the current one, nor counts it (#Q6382)", () => {
+    const list = orderReleases([
+      r(1, "0.1.0", "2026-01-01T00:00:00.000Z"),
+      r(2, "0.2.0", "2026-01-02T00:00:00.000Z"),
+      { ...r(3, "0.3.0"), draftAt: "2026-01-03T00:00:00.000Z" },
+      r(4, "0.4.0"),
+    ]);
+    expect(currentReleaseOf(list)?.id).toBe(4);
+    expect([...retainedReleaseIds(list, 2)]).toEqual([1, 2, 4]);
+    expect(currentReleaseOf(list.filter((it) => it.id !== 4))).toBeUndefined();
+  });
 });

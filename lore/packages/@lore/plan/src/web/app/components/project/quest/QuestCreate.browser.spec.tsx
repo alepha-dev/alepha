@@ -1,7 +1,13 @@
 import { Toaster } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
 import { ElementReferenceRegistry, I18n } from "@lore/core/web";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -11,6 +17,7 @@ import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
+import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import { PlanI18n } from "../../../services/PlanI18n.ts";
 import QuestCreate from "./QuestCreate.tsx";
 
@@ -191,6 +198,39 @@ describe("QuestCreate", () => {
     await mount({ intoEpic: true });
 
     expect(await menuItems()).toEqual(["Create and accept"]);
+  });
+
+  it("does not offer 'Create and accept' in a draft release, which its picker marks (#Q6382)", async ({
+    expect,
+  }) => {
+    const release = (id: number, tag: string, draftAt?: string) => ({
+      id,
+      number: id,
+      projectId: 1,
+      tag,
+      title: tag,
+      description: "",
+      draftAt,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      progress: { completed: 0, inProgress: 0, shelved: 0, total: 0 },
+    });
+    await mount({
+      project: projectFixture({
+        capabilities: ["plan"],
+        options: { plan: { releases: true } },
+      }),
+      quest: { releaseId: 2 },
+    });
+    await act(async () => {
+      alepha!.store.set(currentReleasesAtom, [
+        release(1, "1.0.0"),
+        release(2, "2.0.0", "2026-12-02T00:00:00.000Z"),
+      ]);
+    });
+
+    expect(await menuItems()).toEqual(["Create as draft"]);
+    expect(document.body.textContent).toContain("2.0.0 (draft)");
   });
 
   it("sends draft: true from 'Create as draft', and nothing from 'Create quest'", async ({

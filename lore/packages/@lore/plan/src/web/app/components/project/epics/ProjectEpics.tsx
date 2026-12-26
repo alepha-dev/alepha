@@ -41,6 +41,7 @@ import { currentEpicCountAtom } from "../../../atoms/currentEpicCountAtom.ts";
 import { currentReleasesAtom } from "../../../atoms/currentReleasesAtom.ts";
 import { epicPromptItem } from "../prompts/epicPromptItem.ts";
 import { releaseRowMenu } from "../releaseRowMenu.ts";
+import { useReleaseLabel } from "../releases/useReleaseLabel.ts";
 import EpicCreateSheet from "./EpicCreateSheet.tsx";
 import {
   epicStatusChip,
@@ -69,6 +70,7 @@ const ProjectEpics = () => {
   const epicApi = useClient<EpicController>();
   const [project] = useStore(currentProjectAtom);
   const [releases] = useStore(currentReleasesAtom);
+  const releaseLabel = useReleaseLabel();
   const pins = usePinnedPrompts();
   const alepha = useAlepha();
 
@@ -106,7 +108,7 @@ const ProjectEpics = () => {
     },
     ...(releases ?? []).map((release) => ({
       value: String(release.id),
-      label: release.tag ?? release.title,
+      label: releaseLabel(release),
     })),
   ];
 
@@ -516,7 +518,7 @@ const ProjectEpics = () => {
                     ...releaseRowMenu(releases, epic.releaseId).options.map(
                       (release) => ({
                         icon: Flag,
-                        label: release.tag ?? release.title,
+                        label: releaseLabel(release),
                         checked: (row: EpicResource) =>
                           row.releaseId === release.id,
                         disabled: () =>

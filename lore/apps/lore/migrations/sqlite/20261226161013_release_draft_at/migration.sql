@@ -1,0 +1,1 @@
+ALTER TABLE `releases` ADD `draft_at` integer;
