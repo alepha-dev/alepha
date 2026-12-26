@@ -259,7 +259,7 @@ class SyncCommands {
 | ---- | ------------------------------------------------------------- |
 | 0    | Success                                                       |
 | 1    | Generic failure: the default when a `CommandError` names none |
-| 2    | Reserved: `alepha i18n check` found drift                     |
+| 2    | Reserved: `alepha i18n check` found no translation key        |
 | 3    | Not authenticated, or the credential was not accepted         |
 | 4    | Forbidden                                                     |
 
