@@ -19,7 +19,7 @@ import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AppI18n } from "@/web/AppI18n.ts";
 
@@ -222,5 +222,154 @@ describe("the wiki-link hover card", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(card()).not.toBeNull();
+  });
+});
+
+/**
+ * A pointer crossing a list with a card open (#Q6376): the card moves only to
+ * a link the pointer rests on, so a sweep does not read every quest it meets.
+ */
+describe("the wiki-link hover card, over a list of references", () => {
+  const LINKS = 12;
+  let alepha: Alepha | undefined;
+  let reads: number[] = [];
+
+  class CountingLinkProvider extends LinkProvider {
+    // matches the real client's own loose virtual-action shape
+    override client(): any {
+      return virtualClientFake({
+        getQuestByShortId: async (request: { params: { shortId: number } }) => {
+          reads.push(performance.now());
+          return {
+            shortId: request.params.shortId,
+            title: `Quest ${request.params.shortId}`,
+            metadata: {
+              status: "todo",
+              objectivesProgress: { completed: 0, waived: 0, total: 0 },
+            },
+          };
+        },
+      });
+    }
+  }
+
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  afterEach(async () => {
+    await alepha?.stop();
+    alepha = undefined;
+    reads = [];
+  });
+
+  const wait = (ms: number) =>
+    act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  const setup = async () => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with({ provide: LinkProvider, use: CountingLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(PlanI18n);
+    alepha.inject(WorkShell);
+    await alepha.start();
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <WikiLinkHoverProvider
+          projectId={1}
+          projectSlug="acme"
+          attachments={[]}
+        >
+          <ul>
+            {Array.from({ length: LINKS }, (_, index) => (
+              <li key={index}>
+                <a
+                  data-testid={`link-${index}`}
+                  href={`/acme/quests/${index + 1}`}
+                >
+                  #Q{index + 1}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </WikiLinkHoverProvider>
+      </AlephaContext.Provider>,
+    );
+    const link = (index: number) => view.getByTestId(`link-${index}`);
+    for (let index = 0; index < LINKS; index += 1) {
+      link(index).getBoundingClientRect = () =>
+        rectOf(100 + index * 20, 120 + index * 20, 160);
+    }
+    const card = () =>
+      document.querySelector<HTMLElement>('[data-slot="wiki-link-hover-card"]');
+    const move = (from: number, to: number) => {
+      fireEvent.mouseOut(link(from), { relatedTarget: link(to) });
+      fireEvent.mouseOver(link(to), { relatedTarget: link(from) });
+    };
+    // The card opens on the last link.
+    fireEvent.mouseOver(link(LINKS - 1));
+    await waitFor(() =>
+      expect(card()?.textContent).toContain(`Quest ${LINKS}`),
+    );
+    return { link, card, move };
+  };
+
+  /**
+   * The most reads in any two seconds, as `ui.repeated-action` counts them.
+   */
+  const busiest = () =>
+    Math.max(
+      ...reads.map(
+        (start) =>
+          reads.filter((at) => at >= start && at < start + 2_000).length,
+      ),
+    );
+
+  it.each([120, 200, 280])(
+    "stays within the limit of repeated reads at %i ms a link",
+    async (pause) => {
+      const { card, move } = await setup();
+
+      for (let index = LINKS - 1; index > 0; index -= 1) {
+        move(index, index - 1);
+        await wait(pause);
+        expect(card()).not.toBeNull();
+      }
+
+      expect(busiest()).toBeLessThanOrEqual(6);
+      // And the link it stops on is the one shown.
+      await waitFor(() => expect(card()?.textContent).toMatch(/Quest 1(?!\d)/));
+    },
+  );
+
+  it("shows the preview of a neighbour it rests on, without closing in between", async () => {
+    const { card, move } = await setup();
+    let closed = false;
+    const observer = new MutationObserver(() => {
+      if (!card()) closed = true;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    move(LINKS - 1, LINKS - 2);
+    await waitFor(() => expect(card()?.textContent).toContain("Quest 11"));
+    observer.disconnect();
+
+    expect(closed).toBe(false);
+    expect(reads).toHaveLength(2);
+  });
+
+  it("keeps the card it has when the pointer comes back to its link", async () => {
+    const { card, move } = await setup();
+
+    move(LINKS - 1, LINKS - 2);
+    await wait(100);
+    move(LINKS - 2, LINKS - 1);
+    await wait(500);
+
+    expect(card()?.textContent).toContain("Quest 12");
+    expect(reads).toHaveLength(1);
   });
 });

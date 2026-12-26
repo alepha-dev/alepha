@@ -168,6 +168,17 @@ export const brokenReasonKey = (
 const HOVER_OPEN_DELAY_MS = 400;
 
 /**
+ * How long the pointer must rest on another link before the card already open
+ * moves to it. The card stays where it is meanwhile, so nothing flickers.
+ *
+ * It moved at once, and a pointer going up a list of references read every
+ * quest it crossed (#Q6376). At 350ms, no pointer however steady makes more
+ * than 6 reads in 2 seconds, the limit of `ui.repeated-action`: a shorter
+ * wait only holds for a pointer faster than it.
+ */
+const HOVER_SWITCH_DELAY_MS = 350;
+
+/**
  * How long after a touch a `mouseover` is the browser's emulation of it,
  * not a pointer: generous, since the emulated events follow the touch's
  * end, which comes later on a slow tap.
@@ -281,17 +292,9 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
       if (!t) return;
       cancelClose();
 
-      // A card is already showing: move to this one immediately. Re-waiting
-      // between adjacent links would read as the preview flickering off and
-      // on while the pointer travels along a sentence, and the delay has
-      // already done its job - the user has demonstrably stopped scanning.
-      if (hoverRef.current) {
+      // Back on the link whose card is showing.
+      if (hoverRef.current?.anchorEl === anchor) {
         cancelOpen();
-        setHover((prev) =>
-          prev && prev.anchorEl === anchor
-            ? prev
-            : { target: t, anchorEl: anchor },
-        );
         return;
       }
 
@@ -303,11 +306,14 @@ const WikiLinkHoverProvider = (props: WikiLinkHoverProviderProps) => {
 
       cancelOpen();
       pendingAnchor.current = anchor;
-      openTimer.current = setTimeout(() => {
-        openTimer.current = null;
-        pendingAnchor.current = null;
-        setHover({ target: t, anchorEl: anchor });
-      }, HOVER_OPEN_DELAY_MS);
+      openTimer.current = setTimeout(
+        () => {
+          openTimer.current = null;
+          pendingAnchor.current = null;
+          setHover({ target: t, anchorEl: anchor });
+        },
+        hoverRef.current ? HOVER_SWITCH_DELAY_MS : HOVER_OPEN_DELAY_MS,
+      );
     },
     [projectId, cancelClose, cancelOpen],
   );
