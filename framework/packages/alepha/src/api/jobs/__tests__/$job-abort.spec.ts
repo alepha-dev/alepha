@@ -1,6 +1,11 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { $hook, Alepha, TimeoutError, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, AlephaOrmTestPostgres } from "alepha/orm";
+import { queueWorkerOptions } from "alepha/queue";
 import { describe, it } from "vitest";
 
 import {
@@ -9,13 +14,15 @@ import {
   AlephaApiJobsQueue,
   jobConfig,
   jobExecutionEntity,
+  JobProvider,
 } from "../index.ts";
 
 /**
  * An aborted run is an outcome, not a failure (#E85): a run the framework
- * aborts (the drain deadline at stop, `cancel()`) is recorded `cancelled`,
- * never `error`, and never retried. A timeout stays a failure, recorded
- * with its `TimeoutError` (#E87).
+ * aborts is never recorded `error`. `cancel()` leaves it `cancelled`; the drain
+ * deadline at stop gives it back to be retried while the job has attempts
+ * left, and leaves it `cancelled` otherwise (#Q6397). A timeout stays a
+ * failure, recorded with its `TimeoutError` (#E87).
  */
 describe("$job aborted runs", () => {
   const makeApp = () => {
@@ -47,7 +54,7 @@ describe("$job aborted runs", () => {
       });
     });
 
-  it("records a queue run aborted at the drain deadline as cancelled, and does not retry it", async ({
+  it("records a queue run with no attempt left, aborted at the drain deadline, as cancelled", async ({
     expect,
   }) => {
     const alepha = makeApp();
@@ -61,7 +68,6 @@ describe("$job aborted runs", () => {
         name: "abort.slow",
         description: "A job under test.",
         schema: z.object({ v: z.integer() }),
-        retry: { retries: 2 },
         handler: async ({ signal }) => {
           attempts++;
           await untilAborted(signal);
@@ -95,6 +101,277 @@ describe("$job aborted runs", () => {
     expect(events).toEqual(["cancel"]);
     expect(statusAtCancel).toBe("cancelled");
     expect(attempts).toBe(1);
+  });
+
+  /**
+   * The row as the database has it once the job module's stop hook is over,
+   * read before the ORM closes.
+   */
+  const makeInterruptedApp = (
+    alepha: Alepha,
+    handlers: Record<string, (signal: AbortSignal) => Promise<void>>,
+    retry?: { retries: number; when?: (error: Error) => boolean },
+  ) => {
+    const events: string[] = [];
+    const rows: Record<
+      string,
+      { status: string; error?: string; attempt: number }
+    > = {};
+    const attempts: Record<string, number> = {};
+    const logs: string[] = [];
+    let last = "";
+    class App {
+      executions = $repository(jobExecutionEntity);
+      work = $job({
+        name: "abort.interrupted",
+        description: "A job under test.",
+        schema: z.object({ kind: z.text() }),
+        retry,
+        handler: async ({ signal, payload, attempt }) => {
+          attempts[payload.kind] = attempt;
+          await handlers[payload.kind]!(signal);
+        },
+      });
+      onCancel = $hook({
+        on: "job:cancel",
+        handler: () => void events.push("cancel"),
+      });
+      onError = $hook({
+        on: "job:error",
+        handler: () => void events.push("error"),
+      });
+      onSuccess = $hook({
+        on: "job:success",
+        handler: () => void events.push("success"),
+      });
+      onLog = $hook({
+        on: "log:entry",
+        handler: ({ entry }) => void logs.push(entry.message),
+      });
+      // After the jobs' stop hook, before the database's.
+      onStop = $hook({
+        on: "stop",
+        priority: "first",
+        after: alepha.inject(JobProvider),
+        handler: async () => {
+          last = "stop";
+          for (const row of await this.executions.findMany({
+            where: { jobName: { eq: "abort.interrupted" } },
+          })) {
+            rows[(row.payload as { kind: string }).kind] = {
+              status: row.status,
+              error: row.error,
+              attempt: row.attempt,
+            };
+          }
+        },
+      });
+    }
+    const app = alepha.inject(App);
+    return { app, events, rows, attempts, logs, last: () => last };
+  };
+
+  it("stops within its time on the default settings, with the outcome of a long run recorded", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with(AlephaOrmTestPostgres)
+      .with(AlephaApiJobs);
+    const { app, events, rows, attempts, last } = makeInterruptedApp(
+      alepha,
+      {
+        // Never looks at its signal, and outlives the stop.
+        deaf: () => new Promise((resolve) => setTimeout(resolve, 12_000)),
+      },
+      { retries: 3 },
+    );
+    await alepha.start();
+    await app.work.push({ kind: "deaf" });
+    await waitFor(() => attempts.deaf === 1);
+
+    await alepha.stop();
+
+    expect(last()).toBe("stop");
+    expect(rows.deaf?.status).toBe("scheduled");
+    expect(rows.deaf?.error).toContain("job drain timeout reached");
+    expect(events).toEqual([]);
+  }, 20_000);
+
+  it("runs an interrupted job again at the next start, its `retry.when` not asked", async ({
+    expect,
+  }) => {
+    // One file, two containers: the app, then the one that replaces it.
+    const dir = await mkdtemp(join(tmpdir(), "alepha-job-abort-"));
+    let asked = 0;
+    let restarted = false;
+    const boot = (sync: boolean) => {
+      const alepha = Alepha.create({
+        env: {
+          DATABASE_URL: `sqlite://${join(dir, "app.db")}`,
+          DATABASE_SYNC: sync,
+        },
+      }).with(AlephaApiJobs);
+      alepha.store.mut(jobConfig, (c) => ({ ...c, drainTimeout: 50 }));
+      return {
+        alepha,
+        ...makeInterruptedApp(
+          alepha,
+          {
+            again: (signal) =>
+              restarted ? Promise.resolve() : untilAborted(signal),
+          },
+          {
+            retries: 1,
+            when: () => {
+              asked++;
+              return false;
+            },
+          },
+        ),
+      };
+    };
+
+    const first = boot(true);
+    await first.alepha.start();
+    await first.app.work.push({ kind: "again" });
+    await waitFor(() => first.attempts.again === 1);
+    await first.alepha.stop();
+    expect(first.rows.again?.status).toBe("scheduled");
+    expect(first.events).toEqual([]);
+
+    restarted = true;
+    const second = boot(false);
+    await second.alepha.start();
+    await waitFor(() => second.events.length > 0);
+    expect(second.events).toEqual(["success"]);
+    expect(second.attempts.again).toBe(2);
+    expect(asked).toBe(0);
+    await second.alepha.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the outcome of a handler that finishes on its signal", async ({
+    expect,
+  }) => {
+    const alepha = makeApp();
+    const { app, events, attempts } = makeInterruptedApp(
+      alepha,
+      { saves: (signal) => untilAborted(signal).catch(() => undefined) },
+      { retries: 3 },
+    );
+    await alepha.start();
+    await app.work.push({ kind: "saves" });
+    await waitFor(() => attempts.saves === 1);
+    await alepha.stop();
+
+    expect(events).toEqual(["success"]);
+  });
+
+  describe("a claim still being written when the drain ends", () => {
+    class SlowClaimJobProvider extends JobProvider {
+      public claiming = 0;
+      public claimMs = 0;
+      protected override async claim(executionId: string) {
+        this.claiming++;
+        await new Promise((r) => setTimeout(r, this.claimMs));
+        return await super.claim(executionId);
+      }
+    }
+    const makeSlowApp = (
+      drainTimeout: number,
+      handlers: Parameters<typeof makeInterruptedApp>[1],
+    ) => {
+      const alepha = Alepha.create()
+        .with({ provide: JobProvider, use: SlowClaimJobProvider })
+        .with(AlephaOrmTestPostgres)
+        .with(AlephaApiJobs)
+        .with(AlephaApiJobsQueue);
+      alepha.store.mut(jobConfig, (c) => ({ ...c, drainTimeout }));
+      alepha.store.mut(queueWorkerOptions, (c) => ({ ...c, concurrency: 2 }));
+      const jobs = alepha.inject(JobProvider) as SlowClaimJobProvider;
+      return { alepha, jobs, ...makeInterruptedApp(alepha, handlers) };
+    };
+
+    it("gives the run back unstarted, its attempt not counted, when the time is up", async ({
+      expect,
+    }) => {
+      const { alepha, jobs, app, rows, attempts, events } = makeSlowApp(50, {
+        late: () => Promise.resolve(),
+      });
+      await alepha.start();
+      jobs.claimMs = 300;
+      const id = await app.work.push({ kind: "late" });
+      await waitFor(() => jobs.claiming === 1);
+      await alepha.stop();
+
+      expect(id).toBeDefined();
+      expect(attempts.late).toBeUndefined();
+      expect(rows.late?.status).toBe("scheduled");
+      expect(rows.late?.attempt).toBe(0);
+      expect(events).toEqual([]);
+    });
+
+    it("waits for it when the other runs end first", async ({ expect }) => {
+      let release = () => {};
+      const { alepha, jobs, app, attempts, events } = makeSlowApp(3000, {
+        first: () => new Promise<void>((resolve) => (release = resolve)),
+        second: () => Promise.resolve(),
+      });
+      await alepha.start();
+      await app.work.push({ kind: "first" });
+      await waitFor(() => attempts.first === 1);
+      jobs.claimMs = 300;
+      await app.work.push({ kind: "second" });
+      await waitFor(() => jobs.claiming === 2);
+      const stopped = alepha.stop();
+      release();
+      await stopped;
+
+      expect(attempts.second).toBe(1);
+      expect(events).toEqual(["success", "success"]);
+    });
+
+    it("takes no message from the queue once stop began", async ({
+      expect,
+    }) => {
+      let release = () => {};
+      const { alepha, app, attempts, rows } = makeSlowApp(3000, {
+        first: () => new Promise<void>((resolve) => (release = resolve)),
+        next: () => Promise.resolve(),
+      });
+      alepha.store.mut(queueWorkerOptions, (c) => ({ ...c, concurrency: 1 }));
+      await alepha.start();
+      await app.work.push({ kind: "first" });
+      await waitFor(() => attempts.first === 1);
+      await app.work.push({ kind: "next" });
+      const stopped = alepha.stop();
+      await new Promise((r) => setTimeout(r, 50));
+      release();
+      await stopped;
+
+      expect(attempts.next).toBeUndefined();
+      expect(rows.next?.status).toBe("pending");
+    });
+  });
+
+  it("shortens a drainTimeout stop() has no time for, and says so at start", async ({
+    expect,
+  }) => {
+    const alepha = makeApp();
+    alepha.store.mut(jobConfig, (c) => ({ ...c, drainTimeout: 30_000 }));
+    const { logs } = makeInterruptedApp(alepha, {});
+    await alepha.start();
+    expect(logs.filter((it) => it.includes("drainTimeout"))).toEqual([
+      "jobConfig.drainTimeout is 30000ms, but the app stops within 8000ms: in-flight jobs are given 5500ms",
+    ]);
+    await alepha.stop();
+
+    const quiet = makeApp();
+    quiet.store.mut(jobConfig, (c) => ({ ...c, drainTimeout: 5_000 }));
+    const other = makeInterruptedApp(quiet, {});
+    await quiet.start();
+    expect(other.logs.filter((it) => it.includes("drainTimeout"))).toEqual([]);
+    await quiet.stop();
   });
 
   it("records a cron tick aborted at the drain deadline as cancelled", async ({

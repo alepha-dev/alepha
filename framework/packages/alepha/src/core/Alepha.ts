@@ -1128,6 +1128,16 @@ export class Alepha {
   protected static readonly STOP_TIMEOUT: number = 8_000;
 
   /**
+   * How long (ms) `stop()` gives all its hooks together before it rejects.
+   *
+   * A hook that waits for work in progress has to fit in it, the hooks after
+   * it included.
+   */
+  public get stopTimeout(): number {
+    return (this.constructor as typeof Alepha).STOP_TIMEOUT;
+  }
+
+  /**
    * Incremented by every reset of the startup state. A boot remembers the
    * value it started under, and once it differs, the boot was reset while it
    * was suspended (a stale serverless boot resuming): it may no longer emit
@@ -1386,7 +1396,7 @@ export class Alepha {
     // so `run()`'s SIGTERM trap exited without cleaning up. Bounded too,
     // since one hook awaiting forever (a background flush) would otherwise
     // hold the process until the orchestrator kills it.
-    const stopTimeout = (this.constructor as typeof Alepha).STOP_TIMEOUT;
+    const stopTimeout = this.stopTimeout;
     const report: EmitReport = { completed: [], failed: [] };
     const callers = this.events.callers("stop");
     let timer: ReturnType<typeof setTimeout> | undefined;

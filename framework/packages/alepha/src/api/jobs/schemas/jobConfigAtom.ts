@@ -81,7 +81,9 @@ export const jobConfig = $atom({
       ),
     drainTimeout: z
       .integer()
-      .describe("Max time (ms) to wait for in-flight jobs during shutdown."),
+      .describe(
+        "Max time (ms) stop waits for in-flight jobs before aborting them. It has to fit in the 8 s `stop()` gives every hook, with room for the aborted runs to be recorded and for the hooks after: a longer value is shortened to what fits, with a warning at start.",
+      ),
     directMaxConcurrency: z
       .integer()
       .min(1)
@@ -102,7 +104,7 @@ export const jobConfig = $atom({
     logMaxEntries: 100,
     stepResultMaxBytes: 64 * 1024,
     stepsMaxBytes: 512 * 1024,
-    drainTimeout: 30_000,
+    drainTimeout: 5_000,
     directMaxConcurrency: 10,
   },
   serverOnly: true,

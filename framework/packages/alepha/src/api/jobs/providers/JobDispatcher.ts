@@ -65,6 +65,12 @@ export abstract class JobDispatcher {
       await this.dispatch(item.jobName, item.executionId, options);
     }
   }
+
+  /**
+   * Called when the app begins to stop: take no further message from the
+   * broker. Nothing to do for a dispatcher that has none.
+   */
+  public stopReceiving(): void {}
 }
 
 /**

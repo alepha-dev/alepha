@@ -272,6 +272,18 @@ export class JobProvider {
   protected readonly sweeper = $inject(JobSweeper);
   protected stopping = false;
 
+  /**
+   * What the runs the drain left are aborted with, from that moment until the
+   * next start. Its identity tells such a run from one a person cancelled.
+   */
+  protected drainAbort?: AbortedError;
+
+  /**
+   * Fires when the runs aborted by the drain have had their grace: the ones
+   * whose handler ignores its signal end there (see `underRunSignal`).
+   */
+  protected drainCut = new AbortController();
+
   protected readonly onCronOverlap = $hook({
     on: "scheduler:cron:overlapped",
     handler: ({ name, expression }) => {
@@ -1957,6 +1969,10 @@ export class JobProvider {
       });
       return;
     }
+    // A message a worker had popped before stop began can still arrive. Past
+    // the drain, a run claimed now would be closed on with its row `running`:
+    // left `pending`, the sweep re-dispatches it.
+    if (this.drainAbort) return;
     // Both `queue` and cron-with-retry execute through the outbox path,
     // the DB-level `claim()` is the actual concurrency guard.
     if (registration.kind !== "queue" && !registration.options.retry) {
@@ -2003,14 +2019,22 @@ export class JobProvider {
 
     const contextId = this.alepha.context.createContextId();
 
-    const abortController = new AbortController();
-    this.abortControllers.set(executionId, abortController);
     // The claim this run holds. Every write it makes after this point is
     // fenced on it (see `fenceWhere`).
     const fence: JobClaimFence = {
       attempt: execution.attempt,
       startedAt: execution.startedAt,
     };
+    // The drain ended while the claim was being written: the abort went to the
+    // runs registered then, so this one would start in an app that is closing.
+    if (this.drainAbort && !inline) {
+      await this.releaseUnstarted(jobName, executionId, fence);
+      return;
+    }
+    const abortController = new AbortController();
+    this.abortControllers.set(executionId, abortController);
+    // An inline run has a caller to tell: it goes through the abort.
+    if (this.drainAbort) abortController.abort(this.drainAbort);
     // What this activation knows about its steps. `attempt` and the fence
     // move when a step completes (the retry budget is per step).
     const run: JobStepRun = {
@@ -2184,13 +2208,24 @@ export class JobProvider {
 
             if (abortController.signal.aborted) {
               let current = await this.executions.findById(executionId);
-              // Aborted by the framework without a cancel() (the drain
-              // deadline at stop): recorded cancelled, never retried as a
-              // failure. Fenced like every write of this claim.
-              if (
+              // Aborted by the framework without a cancel(): the drain
+              // deadline at stop. Nobody asked for this work to end, so it
+              // goes back to be retried while the job has attempts left, and
+              // is recorded cancelled otherwise. Fenced like every write of
+              // this claim.
+              const aborted =
                 current?.status === "running" &&
-                this.isCancelled(abortController.signal, error)
+                this.isCancelled(abortController.signal, error);
+              if (
+                aborted &&
+                !inline &&
+                abortController.signal.reason === this.drainAbort &&
+                run.attempt <= (opts.retry?.retries ?? 0)
               ) {
+                await this.releaseForRetry(jobName, executionId, err, fence);
+                return;
+              }
+              if (aborted) {
                 await this.guardedUpdate(
                   executionId,
                   ["running"],
@@ -2537,6 +2572,62 @@ export class JobProvider {
   }
 
   /**
+   * Give back a run the shutdown interrupted: `scheduled`, due now, for the
+   * first sweep that sees it (another replica's, or the one the next start
+   * runs). The interrupted attempt counts, as a crashed one does. `retry.when`
+   * is not asked, since the handler did not fail, and there is no backoff, for
+   * the same reason. Not dispatched from here: this process is stopping.
+   */
+  protected async releaseForRetry(
+    jobName: string,
+    executionId: string,
+    error: Error,
+    fence: JobClaimFence,
+  ): Promise<void> {
+    this.log.info(`Job '${jobName}' interrupted by the shutdown, will retry`, {
+      executionId,
+    });
+    await this.guardedUpdate(
+      executionId,
+      ["running"],
+      {
+        status: "scheduled",
+        error: this.rowError(error.message),
+        scheduledAt: this.dt.nowISOString(),
+        logs: this.logBuffer.snapshot(),
+      },
+      "interrupted",
+      fence,
+    );
+  }
+
+  /**
+   * Give back a run claimed as the drain ended, before its handler started:
+   * `scheduled`, due now, and the attempt the claim counted is taken back, so
+   * a job with no retry runs too.
+   */
+  protected async releaseUnstarted(
+    jobName: string,
+    executionId: string,
+    fence: JobClaimFence,
+  ): Promise<void> {
+    this.log.info(`Job '${jobName}' not started: the app is stopping`, {
+      executionId,
+    });
+    await this.guardedUpdate(
+      executionId,
+      ["running"],
+      {
+        status: "scheduled",
+        scheduledAt: this.dt.nowISOString(),
+        attempt: fence.attempt - 1,
+      },
+      "not started",
+      fence,
+    );
+  }
+
+  /**
    * Judge `job.retry-storm` when a queued execution succeeds only after more
    * than `limit` attempts (identical on VPS and `workerd`).
    */
@@ -2806,6 +2897,13 @@ export class JobProvider {
     on: "start",
     handler: async () => {
       this.stopping = false;
+      this.drainAbort = undefined;
+      this.drainCut = new AbortController();
+      if (this.config.drainTimeout > this.drainMs()) {
+        this.log.warn(
+          `jobConfig.drainTimeout is ${this.config.drainTimeout}ms, but the app stops within ${this.alepha.stopTimeout}ms: in-flight jobs are given ${this.drainMs()}ms`,
+        );
+      }
       // Summarize effective modes once at start so operators can see at a
       // glance what each job will do. No validation is needed here: queue
       // jobs gracefully fall back to direct mode when AlephaApiJobsQueue
@@ -2846,40 +2944,81 @@ export class JobProvider {
     priority: "first",
     handler: async () => {
       this.stopping = true;
+      // The broker's workers stop after this module: without this, they keep
+      // popping messages into an app that no longer has the time to run them.
+      this.dispatcher.stopReceiving();
       if (this.inFlight.size > 0) {
         this.log.info(`Draining ${this.inFlight.size} in-flight job(s)...`);
-        await Promise.race([
-          Promise.allSettled(this.inFlight),
-          this.dt.wait([this.config.drainTimeout, "millisecond"]),
-        ]);
+        await this.settleWithin(this.drainMs());
       }
-      if (this.abortControllers.size > 0) {
+      // Set even when nothing is left: a message already popped may still come.
+      this.drainAbort = new AbortedError(
+        "App stopping: job drain timeout reached",
+      );
+      if (this.inFlight.size > 0) {
         this.log.warn(
-          `Aborting ${this.abortControllers.size} remaining job(s) after drain timeout`,
+          `Aborting ${this.inFlight.size} remaining job(s) after drain timeout`,
         );
         for (const controller of this.abortControllers.values()) {
-          controller.abort(
-            new AbortedError("App stopping: job drain timeout reached"),
-          );
+          controller.abort(this.drainAbort);
         }
-        // A short grace for the aborted runs to record themselves
-        // `cancelled` while the database is still open; past it, the sweep's
-        // lease recovery is the backstop.
-        if (this.inFlight.size > 0) {
-          await Promise.race([
-            Promise.allSettled(this.inFlight),
-            this.dt.wait([this.abortGraceMs, "millisecond"]),
-          ]);
-        }
+        // A short grace for the aborted handlers to return, then a shorter one
+        // for the runs whose handler ignored its signal, ended without it: all
+        // record their outcome while the database is still open. Past it, the
+        // sweep's lease recovery is the backstop.
+        await this.settleWithin(this.abortGraceMs);
+        this.drainCut.abort(this.drainAbort);
+        await this.settleWithin(this.cutGraceMs);
       }
     },
   });
 
   /**
-   * How long stop waits, after aborting the runs the drain left, for them to
-   * record their outcome.
+   * How long stop waits, after aborting the runs the drain left, for their
+   * handlers to return and their outcome to be recorded.
    */
   protected readonly abortGraceMs = 1_000;
+
+  /**
+   * How long stop then waits for the outcome of the runs whose handler did not
+   * return, once they are ended without it.
+   */
+  protected readonly cutGraceMs = 500;
+
+  /**
+   * What the drain leaves of `stop()`'s time to the hooks that come after it:
+   * the HTTP server, the queue workers, the database.
+   */
+  protected readonly stopReserveMs = 1_000;
+
+  /**
+   * The drain's length: `drainTimeout`, shortened to what fits in
+   * `alepha.stopTimeout`.
+   */
+  protected drainMs(): number {
+    const room =
+      this.alepha.stopTimeout -
+      this.abortGraceMs -
+      this.cutGraceMs -
+      this.stopReserveMs;
+    return Math.max(0, Math.min(this.config.drainTimeout, room));
+  }
+
+  /**
+   * Wait for the runs in flight to settle, those that join meanwhile included,
+   * `ms` at most.
+   */
+  protected async settleWithin(ms: number): Promise<void> {
+    if (this.inFlight.size === 0) return;
+    let over = false;
+    const deadline = this.dt.wait([ms, "millisecond"]).then(() => {
+      over = true;
+      return over;
+    });
+    while (!over && this.inFlight.size > 0) {
+      await Promise.race([Promise.allSettled(this.inFlight), deadline]);
+    }
+  }
 
   // --- Helpers -------------------------------------------------------------------------------------------------
 
@@ -2892,12 +3031,32 @@ export class JobProvider {
    * execution's context: the bookkeeping around the handler (the terminal
    * row, the `cancelled` check after an abort, the hooks) runs outside it,
    * so an aborted run can still record what happened to it.
+   *
+   * A handler that ignores its signal does not hold the shutdown: once
+   * `drainCut` fires, the run ends with the abort, whatever the handler does.
    */
-  protected underRunSignal<R>(signal: AbortSignal, fn: () => R): R {
-    return this.alepha.context.nest(() => {
-      this.alepha.context.set("signal", signal);
-      return fn();
+  protected async underRunSignal<R>(
+    signal: AbortSignal,
+    fn: () => Promise<R>,
+  ): Promise<R> {
+    const cut = this.drainCut.signal;
+    let onCut: () => void = () => {};
+    const ended = new Promise<never>((_, reject) => {
+      onCut = () => reject(signal.reason ?? cut.reason);
+      if (cut.aborted) onCut();
+      else cut.addEventListener("abort", onCut, { once: true });
     });
+    try {
+      return await Promise.race([
+        this.alepha.context.nest(() => {
+          this.alepha.context.set("signal", signal);
+          return fn();
+        }),
+        ended,
+      ]);
+    } finally {
+      cut.removeEventListener("abort", onCut);
+    }
   }
 
   /**

@@ -168,8 +168,10 @@ the framework never reports it as one:
 - A request aborted by its client skips `server:request:error` and the
   response hooks, writes nothing to the dead socket, and logs one debug line
   with the status it would have had, 499.
-- A job execution aborted by a cancel or the drain is recorded `cancelled`,
-  never `error`, and is not retried.
+- A job execution aborted by a cancel is recorded `cancelled`, never `error`,
+  and is not retried. One aborted by the drain at stop is
+  [retried](/docs/guides-features-background-jobs#when-the-app-stops) while the
+  job has attempts left, and is `cancelled` otherwise.
 - An aborted outbound call or child process is logged at debug.
 
 Classify an error the same way in your own code with `isAbortError`:

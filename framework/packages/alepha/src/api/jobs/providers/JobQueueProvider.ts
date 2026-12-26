@@ -69,6 +69,10 @@ export class JobQueueProvider extends JobDispatcher {
     },
   });
 
+  public override stopReceiving(): void {
+    this.workerProvider.stopPolling();
+  }
+
   public async dispatch(
     jobName: string,
     executionId: string,

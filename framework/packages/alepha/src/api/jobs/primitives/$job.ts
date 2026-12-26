@@ -45,8 +45,10 @@ export interface JobHandlerArgs<T extends ZType = ZType> {
    *
    * The same object as `alepha.context.signal` inside the handler, so what
    * the handler calls inherits it without being handed it: an `HttpClient`
-   * call, an ORM read, a child process. An execution aborted by a cancel or
-   * the drain is recorded `cancelled`, never `error`, and is not retried.
+   * call, an ORM read, a child process. An execution aborted by a cancel is
+   * recorded `cancelled`, never `error`, and is not retried. One aborted by
+   * the drain runs again while the job has retries left, and is recorded
+   * `cancelled` otherwise.
    * See the cancellation guide.
    */
   signal: AbortSignal;

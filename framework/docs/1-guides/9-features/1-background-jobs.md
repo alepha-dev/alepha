@@ -696,9 +696,31 @@ report = $job({
 
 `await job.cancel(executionId)` cancels a pending, scheduled or running
 execution; pass `{ cancelledBy, cancelledByName }` to say who did, the admin
-shows it. A running handler sees its `signal` abort. A run aborted by a cancel,
-or by the shutdown drain (`drainTimeout`), is recorded `cancelled`, never
-`error`, and is not retried.
+shows it. A running handler sees its `signal` abort. A cancelled run is recorded
+`cancelled`, never `error`, and is not retried.
+
+### When the app stops
+
+On `stop()`, runs in progress have `drainTimeout` (5 seconds by default) to
+finish. Then their `signal` aborts, and one second later a handler that ignored
+it is ended without waiting for it. What the row says next depends on the job:
+
+- **with retries left**, the run goes back to `scheduled`, due at once, and runs
+  again at the next sweep: another replica's, or the one the next start makes.
+  The interrupted attempt counts against `retries`; `retry.when` and the backoff
+  do not apply, since the handler did not fail.
+- **with none left**, or none declared, it is recorded `cancelled` and does not
+  run again. Give a job longer than the drain a `retry`, or cut it into
+  [steps](#steps), so that a deploy does not lose it. A cron without
+  `retry` runs at its next tick, and an `inline` push rejects for its caller.
+
+Nothing new starts meanwhile: with a queue, the workers take no further message
+once `stop()` begins, and what is waiting is left to the other replicas, or to the next start.
+
+`stop()` gives every hook of the app 8 seconds in all, because `docker stop`
+kills the process after 10. The drain has to leave room for the aborted runs to
+be recorded and for the server and the database to close, so it is 5.5 seconds
+at most: a longer `drainTimeout` is shortened to that, with a warning at start.
 
 `await job.cancelByKey(key)` cancels the execution parked under a `key` and
 returns its id, or `null` when nothing is parked. It is the disarm half of a
@@ -886,7 +908,7 @@ Inside a `$module`, the `register()` hook runs before `imports[]` and
 | `runTimeout`           | `1800000`      | Time (ms) a `running` row may go without a lease renewal before a crash is assumed; twice the job's own `timeout` if it has one |
 | `retention.errorDays`  | `30`           | Days of failures a job keeps when it declares no `retention.error`                                                              |
 | `retention.maxRows`    | `1000`         | Cap on rows one status keeps under a default rule; a declared rule is never capped                                              |
-| `drainTimeout`         | `30000`        | Time (ms) to wait for in-flight jobs on shutdown                                                                                |
+| `drainTimeout`         | `5000`         | Time (ms) in-flight jobs have to finish on shutdown before they are aborted; `5500` at most, see "When the app stops"           |
 | `logMaxEntries`        | `100`          | Log lines captured per run                                                                                                      |
 | `directMaxConcurrency` | `10`           | Concurrent handlers in direct mode - what keeps a `pushMany` of thousands from exhausting the DB pool                           |
 

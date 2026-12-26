@@ -74,9 +74,8 @@ export class DirectJobDispatcher extends JobDispatcher {
    * Set once the app starts stopping, cleared when it starts again.
    *
    * Owned here, not read off `alepha.isStopping()`: `Alepha.stop()` resets
-   * that in its `finally`, timed out or not, and its timeout is shorter than
-   * the job drain, so a long run outlived the stop and the worker then
-   * started the next run on a stopped app. Not `!isStarted()` either, which
+   * that in its `finally`, timed out or not, so when a run outlived the stop
+   * the worker then started the next run on a stopped app. Not `!isStarted()` either, which
    * would strand what the start sweep dispatches before `started` is set.
    */
   protected stopping = false;

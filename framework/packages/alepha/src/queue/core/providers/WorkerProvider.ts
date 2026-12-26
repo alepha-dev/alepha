@@ -259,16 +259,24 @@ export class WorkerProvider {
   }
 
   /**
-   * Stop the workers.
-   *
-   * This method will stop the workers and wait for them to finish processing.
+   * Take no further message: each worker ends after the one it is processing.
+   * Waits for nothing; the stop hook does.
    */
-  protected async stopWorkers() {
+  public stopPolling(): void {
     this.polling = false;
     this.workersRunning = 0;
 
     this.log.trace("Stopping workers...");
     this.abortController?.abort(new AbortedError("Queue workers stopping"));
+  }
+
+  /**
+   * Stop the workers.
+   *
+   * This method will stop the workers and wait for them to finish processing.
+   */
+  protected async stopWorkers() {
+    this.stopPolling();
 
     this.log.trace("Waiting for workers to finish...");
     // Cancelled once the workers are done, so a quick stop leaves no timer.

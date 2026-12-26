@@ -143,8 +143,7 @@ describe("DirectJobDispatcher", () => {
 
   it("starts no new run after a stop that timed out", async () => {
     // `Alepha.stop()` resets `isStopping()` in its `finally`, timed out or
-    // not, and its timeout (8 s) is shorter than the job drain (30 s): a long
-    // run outlived the stop, and the worker then started the next one on a
+    // not: a run that outlived the stop left the pool alive, and the worker then started the next one on a
     // stopped app.
     const started: string[] = [];
     const statics = Alepha as unknown as { STOP_TIMEOUT: number };
