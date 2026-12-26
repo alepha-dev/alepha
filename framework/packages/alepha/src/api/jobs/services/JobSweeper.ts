@@ -56,6 +56,14 @@ export interface JobSweeperHost {
     executionId: string,
     options?: JobDispatchOptions,
   ) => Promise<void>;
+  /**
+   * How a dispatch travels, see `JobDispatcher.kind`.
+   */
+  dispatchKind: () => "queue" | "direct";
+  /**
+   * Whether this process holds the execution, waiting for a free slot.
+   */
+  holds: (executionId: string) => boolean;
 }
 
 // -----------------------------------------------------------------------------------------------------------------
@@ -93,6 +101,40 @@ export class JobSweeper {
     "redispatchCount",
   ] as const;
 
+  /**
+   * The last delivery this process claimed, and the latest dispatch time
+   * among all of them, in epoch ms. What {@link isQueueBehind} reads.
+   */
+  protected lastDelivery?: { claimedAt: number; dispatchedAt: number };
+  protected newestDispatchDelivered = 0;
+
+  /**
+   * Note a delivery that led to a claim.
+   */
+  public delivered(
+    exec: Pick<JobExecutionEntity, "createdAt" | "scheduledAt">,
+  ): void {
+    const dispatchedAt = this.dispatchedAt(exec);
+    this.lastDelivery = { claimedAt: this.dt.nowMillis(), dispatchedAt };
+    this.newestDispatchDelivered = Math.max(
+      this.newestDispatchDelivered,
+      dispatchedAt,
+    );
+  }
+
+  /**
+   * When a row was first handed to the dispatcher, in epoch ms: when it fell
+   * due for one that was delayed or is retrying, at its creation otherwise.
+   */
+  protected dispatchedAt(
+    exec: Pick<JobExecutionEntity, "createdAt" | "scheduledAt">,
+  ): number {
+    return Math.max(
+      Date.parse(exec.createdAt),
+      exec.scheduledAt ? Date.parse(exec.scheduledAt) : 0,
+    );
+  }
+
   public async sweep(host: JobSweeperHost): Promise<void> {
     if (host.isStopping()) return;
     this.log.trace("Starting job sweep");
@@ -122,6 +164,11 @@ export class JobSweeper {
    *   heartbeat renews, never `createdAt`.
    */
   public sweepTable(host: JobSweeperHost): SweepEntry[] {
+    // Read at most once per sweep, and only when a stale row asks for it.
+    let oldestRunning: Promise<number | undefined> | undefined;
+    const readOldestRunning = () =>
+      (oldestRunning ??= this.oldestRunningDispatch(host));
+
     return [
       {
         label: "promote-due",
@@ -140,7 +187,9 @@ export class JobSweeper {
         // Longest untouched first, the same clock the phase measures
         // staleness with, and the ordering `recover-crashed` already uses.
         orderBy: { column: "updatedAt", direction: "asc" },
-        // Pending and untouched for `staleThreshold`: the delivery was lost.
+        // Pending and untouched for `staleThreshold`: the delivery was lost,
+        // or a queue is that far behind (see `isQueueBehind`). A row waiting
+        // for a slot in direct mode is renewed by the process that holds it.
         // `updatedAt` is the clock, and the (status, updatedAt) index serves
         // both the bound and the order.
         where: (where, now) => {
@@ -150,7 +199,11 @@ export class JobSweeper {
               .toISOString(),
           };
         },
-        act: (exec) => this.redispatchStale(host, exec),
+        claims: (exec) => !host.holds(exec.id),
+        act: async (exec) =>
+          this.redispatchStale(host, exec, {
+            waiting: await this.isQueueBehind(host, exec, readOldestRunning),
+          }),
       },
       {
         label: "recover-crashed",
@@ -226,15 +279,81 @@ export class JobSweeper {
   }
 
   /**
+   * Whether the queue has not reached this row yet, rather than lost it.
+   *
+   * No broker says which messages it still holds, so this reads what comes
+   * out of it: a queue serves its messages in order, so while it still serves
+   * ones dispatched before this row's last dispatch, the row is behind them.
+   * Once it has delivered a later one, it has passed the row.
+   *
+   * Always `false` in direct mode, where nothing sits between the dispatcher
+   * and the claim, and on an idle queue: nothing is ahead of the row there.
+   */
+  protected async isQueueBehind(
+    host: JobSweeperHost,
+    exec: JobExecutionEntity,
+    oldestRunning: () => Promise<number | undefined>,
+  ): Promise<boolean> {
+    if (host.dispatchKind() !== "queue") {
+      return false;
+    }
+    const lastDispatch = Date.parse(exec.updatedAt);
+    if (this.newestDispatchDelivered > lastDispatch) {
+      return false;
+    }
+    if (this.lastDelivery && this.lastDelivery.claimedAt >= lastDispatch) {
+      return true;
+    }
+    const oldest = await oldestRunning();
+    return oldest !== undefined && oldest <= lastDispatch;
+  }
+
+  /**
+   * The earliest dispatch among the queue jobs running now, on any replica,
+   * with a lease still alive.
+   */
+  protected async oldestRunningDispatch(
+    host: JobSweeperHost,
+  ): Promise<number | undefined> {
+    const rows = (await host.getExecutions().findMany({
+      where: { status: { eq: "running" } },
+      orderBy: { column: "createdAt", direction: "asc" },
+      limit: Math.max(1, this.config.sweepBatchSize),
+      columns: ["id", "jobName", "createdAt", "updatedAt", "scheduledAt"],
+    })) as JobExecutionEntity[];
+
+    const now = this.dt.nowMillis();
+    let oldest: number | undefined;
+    for (const row of rows) {
+      const registration = host.getJobs().get(row.jobName);
+      if (registration?.kind !== "queue") continue;
+      const idleMs = now - Date.parse(row.updatedAt);
+      if (idleMs > host.crashThresholdMs(registration)) continue;
+      const dispatchedAt = this.dispatchedAt(row);
+      oldest = Math.min(oldest ?? dispatchedAt, dispatchedAt);
+    }
+    return oldest;
+  }
+
+  /**
    * Sweep action for `redispatch-stale`: a `pending` row nobody claimed, so
    * the dispatch was lost. Re-dispatch it, but count the attempts.
+   *
+   * `waiting` says the queue is still busy with earlier messages: the row is
+   * dispatched again all the same, since its message may be lost too, but the
+   * attempt is not counted, or a long backlog would end rows it had yet to
+   * reach. A second message for a row costs one failed claim.
    */
   public async redispatchStale(
     host: JobSweeperHost,
     exec: JobExecutionEntity,
+    options: { waiting?: boolean } = {},
   ): Promise<void> {
     const count = exec.redispatchCount ?? 0;
-    if (count >= this.config.maxRedispatch) {
+    if (options.waiting && this.config.maxRedispatch === 0) {
+      return;
+    }
+    if (!options.waiting && count >= this.config.maxRedispatch) {
       this.log.warn(
         `Job '${exec.jobName}' (${exec.id}) was never claimed after ${count} re-dispatch(es), marking it errored`,
       );
@@ -290,7 +409,7 @@ export class JobSweeper {
       .getExecutions()
       .updateMany(
         { id: { eq: exec.id }, status: { eq: "pending" } },
-        { redispatchCount: count + 1 },
+        { redispatchCount: options.waiting ? count : count + 1 },
       );
     if (bumped.length === 0) {
       this.log.trace(

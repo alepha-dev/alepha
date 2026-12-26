@@ -1,5 +1,6 @@
 import { $hook, $inject, Alepha } from "alepha";
 import { BackgroundTaskProvider } from "alepha/background";
+import { DateTimeProvider, type Interval } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import { jobConfig } from "../schemas/jobConfigAtom.ts";
@@ -26,6 +27,7 @@ export class DirectJobDispatcher extends JobDispatcher {
 
   protected readonly alepha = $inject(Alepha);
   protected readonly background = $inject(BackgroundTaskProvider);
+  protected readonly dt = $inject(DateTimeProvider);
   protected readonly log = $logger();
 
   // Lazy: resolved on first dispatch to break the JobProvider ↔ Dispatcher
@@ -50,6 +52,18 @@ export class DirectJobDispatcher extends JobDispatcher {
    */
   protected readonly pending: Array<[jobName: string, executionId: string]> =
     [];
+
+  /**
+   * The ids in {@link pending}, so a dispatch of an execution already waiting
+   * (the sweep of another replica, a start sweep) adds no second entry.
+   */
+  protected readonly pendingIds = new Set<string>();
+
+  /**
+   * Keeps the rows in {@link pending} fresh while a worker runs. See
+   * {@link renewPending}.
+   */
+  protected renewal?: Interval;
 
   /**
    * Workers currently pulling from {@link pending}.
@@ -111,8 +125,66 @@ export class DirectJobDispatcher extends JobDispatcher {
       );
       return;
     }
-    this.pending.push([jobName, executionId]);
+    if (!this.pendingIds.has(executionId)) {
+      this.pendingIds.add(executionId);
+      this.pending.push([jobName, executionId]);
+    }
     this.ensureWorkers();
+  }
+
+  /**
+   * Only while a worker is there to reach it: what a stop left in the list is
+   * for the sweep to dispatch again.
+   */
+  public override holds(executionId: string): boolean {
+    return this.active > 0 && this.pendingIds.has(executionId);
+  }
+
+  /**
+   * Tell the other replicas that the rows waiting here are not lost.
+   *
+   * Their sweep sees only the database, where a `pending` row untouched for
+   * `staleThreshold` reads as a lost delivery: it was dispatched again on
+   * each tick, then ended as never claimed, after an hour of waiting behind
+   * longer jobs. This process's own sweep asks {@link holds} instead.
+   */
+  protected async renewPending(): Promise<void> {
+    if (this.stopping || this.pending.length === 0) {
+      return;
+    }
+    try {
+      await this.getJobProvider().renewPending(
+        this.pending.map(([, executionId]) => executionId),
+      );
+    } catch (error) {
+      this.log.warn(
+        "Failed to renew the executions waiting for a slot, will retry next tick",
+        { error },
+      );
+    }
+  }
+
+  /**
+   * Three renewals per `staleThreshold`, so one that fails is not enough for
+   * a row to read as lost.
+   */
+  protected startRenewal(): void {
+    if (this.renewal) {
+      return;
+    }
+    const { staleThreshold } = this.alepha.store.get(jobConfig);
+    this.renewal = this.dt.createInterval(
+      () => this.renewPending(),
+      [Math.max(250, Math.floor(staleThreshold / 3)), "millisecond"],
+      true,
+    );
+  }
+
+  protected stopRenewal(): void {
+    if (this.renewal) {
+      this.dt.clearInterval(this.renewal);
+      this.renewal = undefined;
+    }
   }
 
   /**
@@ -141,6 +213,7 @@ export class DirectJobDispatcher extends JobDispatcher {
    * Pulls until the queue is empty. Never rejects, a failed run is logged.
    */
   protected async worker(): Promise<void> {
+    this.startRenewal();
     try {
       for (;;) {
         // Not once stop began: the drain awaits the runs already in flight,
@@ -154,6 +227,7 @@ export class DirectJobDispatcher extends JobDispatcher {
           return;
         }
         const [jobName, executionId] = next;
+        this.pendingIds.delete(executionId);
         try {
           await this.getJobProvider().processExecution(jobName, executionId);
         } catch (err) {
@@ -165,6 +239,9 @@ export class DirectJobDispatcher extends JobDispatcher {
       }
     } finally {
       this.active--;
+      if (this.active === 0) {
+        this.stopRenewal();
+      }
       // A dispatch that landed between this worker's last empty `shift()` and
       // here would otherwise wait for the next unrelated dispatch to revive
       // the pool.

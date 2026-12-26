@@ -911,6 +911,20 @@ A `pending` row whose delivery is lost is re-dispatched at most
 that kills the process between dispatch and claim never increments `attempt`,
 so the retry policy would never end it.
 
+A delivery counts as lost when the row stays `pending`, untouched for
+`staleThreshold`, and nothing explains the wait. Waiting for its turn is not a
+loss, however long it lasts:
+
+- **In direct mode**, a job waits in the memory of the process that accepted it
+  until one of the `directMaxConcurrency` slots is free. That process keeps the
+  row fresh, so no replica's sweep takes it for lost. If the process dies, the
+  row goes stale and is re-dispatched.
+- **With a queue**, no broker says which messages it still holds. As long as the
+  queue is serving jobs dispatched before the row, the row is behind them: it
+  is re-dispatched, in case its message is gone, but not counted. Once the
+  queue has delivered a later job, or has nothing left to serve, the
+  re-dispatches count.
+
 ### Sweeps owned by other modules
 
 Some modules that ship their own crons expose them the same way. The frequent
