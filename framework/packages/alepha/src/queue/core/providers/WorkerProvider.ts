@@ -40,6 +40,12 @@ export class WorkerProvider {
    */
   protected polling = false;
   /**
+   * Which run of the app the workers belong to, moved on when they are told to
+   * stop. A worker stop gave up waiting for ends when its handler returns,
+   * even in an app started again meanwhile.
+   */
+  protected generation = 0;
+  /**
    * Cuts a poll wait short (`wakeUp()`, stop). Never a handler's signal:
    * `wakeUp()` aborts it whenever a message arrives.
    */
@@ -76,6 +82,12 @@ export class WorkerProvider {
     handler: () => {
       if (this.consumers.length > 0) {
         this.polling = true;
+        const drain = this.drainMs(this.alepha.stopTimeout);
+        if (this.drainTimeout > drain) {
+          this.log.warn(
+            `queueWorkerOptions.drainTimeout is ${this.drainTimeout}ms, but the app stops within ${this.alepha.stopTimeout}ms: in-flight messages are given ${drain}ms`,
+          );
+        }
         this.startWorkers();
         this.log.debug(
           `Watching for ${this.consumers.length} queue${this.consumers.length > 1 ? "s" : ""} with ${this.options.concurrency} worker${
@@ -97,13 +109,14 @@ export class WorkerProvider {
   protected startWorkers(): void {
     this.abortController ??= new AbortController();
     const workerToStart = this.options.concurrency - this.workersRunning;
+    const generation = this.generation;
 
     for (let i = 0; i < workerToStart; i++) {
       this.workersRunning += 1;
       this.log.debug(`Starting worker n-${i}`);
 
       const workerLoop = async () => {
-        while (this.workersRunning > 0) {
+        while (this.workersRunning > 0 && generation === this.generation) {
           this.log.trace(`Worker n-${i} is checking for new messages`);
 
           // A backend blip must not end the loop. `getNextMessage` talks to
@@ -141,8 +154,9 @@ export class WorkerProvider {
           }
         }
         this.log.info(`Worker n-${i} has stopped`);
-        // Only decrement if we're not already at 0 (shutdown case)
-        if (this.workersRunning > 0) {
+        // Only decrement if we're not already at 0 (shutdown case), and never
+        // the count of a later run.
+        if (this.workersRunning > 0 && generation === this.generation) {
           this.workersRunning -= 1;
         }
       };
@@ -151,7 +165,9 @@ export class WorkerProvider {
         workerLoop().catch((e) => {
           this.log.error(`Worker n-${i} has crashed`, e);
           // Always decrement on crash, regardless of shutdown state
-          this.workersRunning = Math.max(0, this.workersRunning - 1);
+          if (generation === this.generation) {
+            this.workersRunning = Math.max(0, this.workersRunning - 1);
+          }
         }),
       );
     }
@@ -265,40 +281,87 @@ export class WorkerProvider {
   public stopPolling(): void {
     this.polling = false;
     this.workersRunning = 0;
+    this.generation += 1;
 
     this.log.trace("Stopping workers...");
     this.abortController?.abort(new AbortedError("Queue workers stopping"));
   }
 
   /**
+   * How long stop waits, after aborting the messages the drain left, for their
+   * handlers to return.
+   */
+  protected readonly abortGraceMs: number = 1_000;
+
+  /**
+   * What the workers leave of `stop()`'s time to the hooks that come after
+   * them.
+   */
+  protected readonly stopReserveMs = 500;
+
+  /**
+   * `drainTimeout` as configured.
+   */
+  protected get drainTimeout(): number {
+    return this.options.drainTimeout ?? 5_000;
+  }
+
+  /**
+   * How long to wait for the messages in progress before aborting them, when
+   * `stop()` has `left` ms left.
+   *
+   * `drainTimeout` counts from the moment `stop()` began, not from this hook:
+   * the jobs drain first, and the messages had that time too. So the two waits
+   * overlap instead of adding up past what `stop()` has.
+   */
+  protected drainMs(left: number): number {
+    const elapsed = this.alepha.stopTimeout - left;
+    return Math.max(
+      0,
+      Math.min(
+        this.drainTimeout - elapsed,
+        left - this.abortGraceMs - this.stopReserveMs,
+      ),
+    );
+  }
+
+  /**
    * Stop the workers.
    *
-   * This method will stop the workers and wait for them to finish processing.
+   * Waits for the messages in progress, aborts those left at the end of the
+   * drain, then gives their handlers a short grace. A handler that ignores its
+   * signal is not waited for: its worker ends when it returns.
    */
   protected async stopWorkers() {
     this.stopPolling();
 
     this.log.trace("Waiting for workers to finish...");
-    // Cancelled once the workers are done, so a quick stop leaves no timer.
-    const deadline = new AbortController();
-    const drained = await Promise.race([
-      Promise.all(this.workerPromises).then(() => true),
-      this.dateTimeProvider
-        .wait(this.options.drainTimeout ?? 30_000, { signal: deadline.signal })
-        .then(() => false),
-    ]);
-    deadline.abort(new AbortedError("Queue workers drained"));
-    if (!drained && this.messageControllers.size > 0) {
-      this.log.warn(
-        `Aborting ${this.messageControllers.size} in-flight message(s) after drain timeout`,
-      );
+    const drained = await this.workersEndWithin(
+      this.drainMs(this.alepha.stopTimeLeft),
+    );
+    if (!drained) {
+      if (this.messageControllers.size > 0) {
+        this.log.warn(
+          `Aborting ${this.messageControllers.size} in-flight message(s) after drain timeout`,
+        );
+      }
       for (const controller of this.messageControllers) {
         controller.abort(
           new AbortedError("Queue workers stopping: drain timeout reached"),
         );
       }
+      const left = this.alepha.stopTimeLeft - this.stopReserveMs;
+      const ended = await this.workersEndWithin(
+        Math.max(0, Math.min(this.abortGraceMs, left)),
+      );
+      if (!ended) {
+        this.log.warn(
+          this.messageControllers.size > 0
+            ? `${this.messageControllers.size} message(s) ignored the abort, stopping without them`
+            : "A worker is still waiting on the queue, stopping without it",
+        );
+      }
     }
-    await Promise.all(this.workerPromises);
 
     // Leave nothing from this run behind: `startWorkers()` only creates a
     // controller when none exists, so the aborted one used to survive into
@@ -307,6 +370,22 @@ export class WorkerProvider {
     this.abortController = undefined;
     this.workerPromises = [];
     this.workerIntervals = {};
+  }
+
+  /**
+   * Whether every worker ended within `ms`.
+   */
+  protected async workersEndWithin(ms: number): Promise<boolean> {
+    // Cancelled once the workers are done, so a quick stop leaves no timer.
+    const deadline = new AbortController();
+    const ended = await Promise.race([
+      Promise.all(this.workerPromises).then(() => true),
+      this.dateTimeProvider
+        .wait(ms, { signal: deadline.signal })
+        .then(() => false),
+    ]);
+    deadline.abort(new AbortedError("Queue workers drained"));
+    return ended;
   }
 
   /**

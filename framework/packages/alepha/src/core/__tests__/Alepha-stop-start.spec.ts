@@ -74,6 +74,43 @@ describe("Alepha#stop", () => {
     expect(alepha.isStarted()).toBe(false);
     release();
   });
+
+  it("tells a stop hook how much time the ones before it left", async ({
+    expect,
+  }) => {
+    const alepha = new QuickAlepha();
+    let left = Number.NaN;
+
+    class Slow {
+      onStop = $hook({
+        on: "stop",
+        priority: "first",
+        handler: async () => {
+          await sleep(50);
+        },
+      });
+    }
+    class Reader {
+      onStop = $hook({
+        on: "stop",
+        handler: () => {
+          left = alepha.stopTimeLeft;
+        },
+      });
+    }
+
+    alepha.with(Slow).with(Reader);
+    await alepha.start();
+    expect(alepha.stopTimeLeft).toBe(alepha.stopTimeout);
+
+    await alepha.stop();
+    expect(left).toBeLessThan(alepha.stopTimeout - 40);
+    expect(left).toBeGreaterThanOrEqual(0);
+
+    await alepha.start();
+    expect(alepha.stopTimeLeft).toBe(alepha.stopTimeout);
+    await alepha.stop();
+  });
 });
 
 describe("Alepha#start", () => {

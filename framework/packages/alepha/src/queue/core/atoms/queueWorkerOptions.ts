@@ -27,7 +27,7 @@ export const queueWorkerOptions = $atom({
     drainTimeout: z
       .integer()
       .describe(
-        "Milliseconds stop waits for in-flight messages before aborting their signal. Default 30000.",
+        "Milliseconds in-flight messages have, from the moment stop begins, before their signal aborts. Default 5000. It has to fit in the 8 s `stop()` gives every hook: a longer value is shortened to what fits, with a warning at start.",
       )
       .optional(),
   }),
@@ -35,7 +35,7 @@ export const queueWorkerOptions = $atom({
     interval: 1000,
     maxInterval: 32000,
     concurrency: 1,
-    drainTimeout: 30_000,
+    drainTimeout: 5_000,
   },
   serverOnly: true,
 });

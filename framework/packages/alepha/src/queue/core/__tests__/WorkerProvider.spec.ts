@@ -19,6 +19,10 @@ class TestWorkerProvider extends WorkerProvider {
   public workersRunning = 0;
   public workerIntervals: Record<number, number> = {};
   public abortController = new AbortController();
+  protected override abortGraceMs: number = 1_000;
+  public shortenGrace(): void {
+    this.abortGraceMs = 10;
+  }
   public waitForNextMessage(n: number): Promise<void> {
     return super.waitForNextMessage(n);
   }
@@ -297,6 +301,156 @@ describe("WorkerProvider", () => {
 
       await app.stop();
     }, 10_000);
+  });
+
+  describe("Stopping with a message in progress", () => {
+    /**
+     * A queue whose handler reports its signal, then does `run`.
+     */
+    const startLong = async (
+      app: Alepha,
+      run: (signal: AbortSignal) => Promise<void>,
+    ) => {
+      let started: (signal: AbortSignal) => void = () => {};
+      const running = new Promise<AbortSignal>((resolve) => {
+        started = resolve;
+      });
+      app.with(
+        consumerService("long", payloadSchema, async () => {
+          const signal = app.context.signal;
+          started(signal);
+          await run(signal);
+        }),
+      );
+      const push = producerFor(app);
+      await app.start();
+      await push("long", payloadSchema, { id: "a", count: 1 });
+      return { signal: await running, push };
+    };
+
+    // Longer than what `stop()` has.
+    const outlivesStop = () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 20_000).unref();
+      });
+
+    const untilAborted = (signal: AbortSignal) =>
+      new Promise<void>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+
+    // The default settings: the real 8 seconds of `stop()`.
+    test("should stop in time, whether or not the handler looks at its signal", async () => {
+      const defaults = async () => {
+        const app = await createTestApp();
+        app.store.mut(queueWorkerOptions, (it) => ({
+          ...it,
+          drainTimeout: queueWorkerOptions.options.default.drainTimeout,
+        }));
+        return app;
+      };
+      const [polite, deaf] = [await defaults(), await defaults()];
+      const { signal: politeSignal } = await startLong(polite, untilAborted);
+      const { signal: deafSignal } = await startLong(deaf, outlivesStop);
+
+      await Promise.all([polite.stop(), deaf.stop()]);
+
+      expect(politeSignal.aborted).toBe(true);
+      expect(deafSignal.aborted).toBe(true);
+    }, 15_000);
+
+    test("should count the time other stop hooks took as drain", async () => {
+      class SlowStop {
+        protected readonly onStop = $hook({
+          on: "stop",
+          priority: "first",
+          handler: () => new Promise<void>((r) => setTimeout(r, 300)),
+        });
+      }
+      const app = await createTestApp({ workerDrainTimeout: 300 });
+      app.with(SlowStop);
+      let abortedAt = 0;
+      const { signal } = await startLong(app, untilAborted);
+      signal.addEventListener("abort", () => {
+        abortedAt = performance.now();
+      });
+
+      const from = performance.now();
+      let hooksOver = 0;
+      app.events.on("stop", {
+        priority: "first",
+        callback: () => {
+          hooksOver = performance.now();
+        },
+      });
+      await app.stop();
+
+      // Right after the slow hook, not 300 ms later.
+      expect(hooksOver - from).toBeGreaterThan(250);
+      expect(abortedAt - hooksOver).toBeLessThan(250);
+    });
+
+    test("should not let a message it gave up on work for the next start", async () => {
+      const app = await createTestApp({ workerDrainTimeout: 10 });
+      const workerProvider = app.inject(TestWorkerProvider);
+      workerProvider.shortenGrace();
+      let release: () => void = () => {};
+      let inFlight = 0;
+      let peak = 0;
+      const { push } = await startLong(app, async () => {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        inFlight--;
+      });
+
+      const releaseFirst = release;
+      await app.stop();
+      await app.start();
+      try {
+        expect(workerProvider.workersRunning).toBe(1);
+        releaseFirst();
+        await expect.poll(() => inFlight).toBe(0);
+        await new Promise((r) => setTimeout(r, 20));
+
+        // The abandoned worker has ended: one worker, one message at a time.
+        expect(workerProvider.workersRunning).toBe(1);
+        peak = 0;
+        await push("long", payloadSchema, { id: "b", count: 1 });
+        await push("long", payloadSchema, { id: "c", count: 1 });
+        await expect.poll(() => inFlight).toBe(1);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(peak).toBe(1);
+      } finally {
+        await app.stop();
+      }
+    });
+
+    test("should say at start that a drainTimeout does not fit in the stop", async () => {
+      const app = await createTestApp({ workerDrainTimeout: 30_000 });
+      app.with(consumerService("test", payloadSchema, async () => {}));
+      const logs = captureLogs(app);
+      await app.start();
+      await app.stop();
+      expect(messagesAt(logs, "WARN")).toContain(
+        "queueWorkerOptions.drainTimeout is 30000ms, but the app stops within 8000ms: in-flight messages are given 6500ms",
+      );
+
+      const quiet = await createTestApp();
+      quiet.with(consumerService("test", payloadSchema, async () => {}));
+      const quietLogs = captureLogs(quiet);
+      await quiet.start();
+      await quiet.stop();
+      expect(
+        messagesAt(quietLogs, "WARN").filter((it) =>
+          it.includes("drainTimeout"),
+        ),
+      ).toEqual([]);
+    });
   });
 
   describe("Message Processing", () => {

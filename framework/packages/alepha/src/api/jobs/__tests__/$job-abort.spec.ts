@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { $hook, Alepha, TimeoutError, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository, AlephaOrmTestPostgres } from "alepha/orm";
-import { queueWorkerOptions } from "alepha/queue";
+import {
+  QueueCodec,
+  QueueProvider,
+  queueWorkerOptions,
+  WorkerProvider,
+} from "alepha/queue";
 import { describe, it } from "vitest";
 
 import {
@@ -195,6 +200,58 @@ describe("$job aborted runs", () => {
     expect(rows.deaf?.status).toBe("scheduled");
     expect(rows.deaf?.error).toContain("job drain timeout reached");
     expect(events).toEqual([]);
+  }, 20_000);
+
+  it("stops within its time with a long queue message beside a long job", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create()
+      .with(AlephaOrmTestPostgres)
+      .with(AlephaApiJobs)
+      .with(AlephaApiJobsQueue);
+    alepha.store.mut(queueWorkerOptions, (it) => ({ ...it, concurrency: 2 }));
+    const { app, rows, attempts, last } = makeInterruptedApp(
+      alepha,
+      { deaf: () => new Promise((resolve) => setTimeout(resolve, 12_000)) },
+      { retries: 3 },
+    );
+    const schema = z.object({ v: z.integer() });
+    let message: AbortSignal | undefined;
+    class Consumer {
+      queue = alepha.inject(QueueProvider);
+      codec = alepha.inject(QueueCodec);
+      worker = alepha.inject(WorkerProvider);
+      onStart = $hook({
+        on: "start",
+        handler: () => {
+          this.worker.register({
+            name: "beside",
+            schema,
+            provider: this.queue,
+            // Never looks at its signal either.
+            handler: async () => {
+              message = alepha.context.signal;
+              await new Promise((resolve) => setTimeout(resolve, 12_000));
+            },
+          });
+        },
+      });
+      push = async () => {
+        await this.queue.push("beside", this.codec.encode(schema, { v: 1 }));
+        this.worker.wakeUp();
+      };
+    }
+    const consumer = alepha.inject(Consumer);
+    await alepha.start();
+    await app.work.push({ kind: "deaf" });
+    await consumer.push();
+    await waitFor(() => attempts.deaf === 1 && message !== undefined);
+
+    await alepha.stop();
+
+    expect(last()).toBe("stop");
+    expect(rows.deaf?.status).toBe("scheduled");
+    expect(message?.aborted).toBe(true);
   }, 20_000);
 
   it("runs an interrupted job again at the next start, its `retry.when` not asked", async ({

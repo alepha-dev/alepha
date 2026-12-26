@@ -40,7 +40,7 @@ the app signal, which aborts when `alepha.stop()` begins.
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
 | An HTTP request       | the client disconnects before the response is complete, or its `$action` times out (`ServerRequest.signal`) |
 | A `$job` execution    | it is cancelled, or still running when stop's drain deadline passes, or times out                           |
-| A queue message       | still being processed when the workers' `drainTimeout` passes at stop                                       |
+| A queue message       | still being processed when the workers' `drainTimeout` (5 s) passes at stop, see below                      |
 | A cron tick           | its task stops                                                                                              |
 | An MCP tool call      | the client cancels it (`notifications/cancelled`), its HTTP request disconnects, or its `$tool` times out   |
 | A `$sse` handler      | the stream ends: the client leaves, `close()` is called, or the handler finishes                            |
@@ -59,6 +59,25 @@ the same object as `alepha.context.signal` inside that handler.
 
 A unit of work does not abort when stop begins. The server, jobs and queue
 workers drain first, and abort what is still running at their own deadline.
+
+`stop()` gives every hook of the app 8 seconds in all, so these waits overlap.
+The jobs come first, with [their own drain](/docs/guides-features-background-jobs#when-the-app-stops).
+The `drainTimeout` of `queueWorkerOptions` counts from the moment `stop()`
+began, 6.5 seconds at most: a longer value is shortened to that, with a warning
+at start. Beside long jobs, a message is aborted once their drain is over, when
+that comes later. A handler that ignores its signal is not waited for.
+
+What becomes of a message cut this way depends on the queue provider:
+
+- **memory** and **Redis**: it left the queue when a worker took it, so it is
+  not delivered again. A `$job` execution is not lost with it: its row in the
+  database says what happens next.
+- **Cloudflare Queues**: there are no workers to drain. Cloudflare delivers a
+  message again when its handler did not finish, up to the queue's
+  `max_retries`.
+
+A hook of your own that waits for something at stop reads the time left in
+`alepha.stopTimeLeft`, in milliseconds.
 
 A local `action.run()` is not a unit of work of its own. Its
 `ServerRequest.signal` is its caller's, narrowed by the action's `timeout` if it

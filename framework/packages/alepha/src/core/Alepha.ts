@@ -361,6 +361,13 @@ export class Alepha {
   protected startedAt = 0;
 
   /**
+   * Timestamp (performance.now) when the last stop() began, 0 since the last
+   * start. Kept once the stop is over, timed out or not: a hook it abandoned
+   * still reads that no time is left.
+   */
+  protected stopStartedAt = 0;
+
+  /**
    * During the instantiation process, we keep a list of pending instantiations.
    * > It allows us to detect circular dependencies.
    */
@@ -1138,6 +1145,19 @@ export class Alepha {
   }
 
   /**
+   * How much of {@link stopTimeout} is left (ms), for a stop hook that waits:
+   * the hooks before it have used some. All of it while the app is not
+   * stopping.
+   */
+  public get stopTimeLeft(): number {
+    if (this.stopStartedAt === 0) {
+      return this.stopTimeout;
+    }
+    const elapsed = performance.now() - this.stopStartedAt;
+    return Math.max(0, this.stopTimeout - elapsed);
+  }
+
+  /**
    * Incremented by every reset of the startup state. A boot remembers the
    * value it started under, and once it differs, the boot was reset while it
    * was suspended (a stale serverless boot resuming): it may no longer emit
@@ -1186,6 +1206,7 @@ export class Alepha {
     }
 
     this.startedAt = performance.now();
+    this.stopStartedAt = 0;
     const promise = this.boot();
     this.startPromise = promise;
     // boot() can fail before its first await (a substituted service whose
@@ -1389,6 +1410,7 @@ export class Alepha {
     // The app signal aborts as stop begins (#E85). Units of work do not
     // compose with it: their owners drain, then abort at their own deadline.
     this.stopping = true;
+    this.stopStartedAt = performance.now();
     this.context.abortApp(new AbortedError("App stopping"));
 
     // Every stop hook runs, even after one throws: stopping at the first
