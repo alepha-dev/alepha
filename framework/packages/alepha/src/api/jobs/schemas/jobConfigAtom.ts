@@ -22,7 +22,7 @@ export const jobConfig = $atom({
       .integer()
       .min(0)
       .describe(
-        "How many times the sweep re-dispatches a `pending` row whose delivery was lost before giving up and marking it errored. Counted separately from `attempt`, which only moves once a worker actually claims the row: a payload that kills the isolate between dispatch and claim never increments `attempt`, so without this it would loop forever with no terminal state. Set 0 to never re-dispatch.",
+        "How many times the sweep re-dispatches a `pending` row whose delivery was lost before giving up and marking it errored. A row still waiting for a free slot, or behind the messages a queue is serving, is not lost and is not counted. Counted separately from `attempt`, which only moves once a worker actually claims the row: a payload that kills the isolate between dispatch and claim never increments `attempt`, so without this it would loop forever with no terminal state. Set 0 to never re-dispatch.",
       ),
     retryBackoffBase: z
       .integer()
@@ -38,7 +38,9 @@ export const jobConfig = $atom({
       ),
     staleThreshold: z
       .integer()
-      .describe("Pending age (ms) before the sweep re-dispatches it."),
+      .describe(
+        "How long (ms) a `pending` row goes untouched before the sweep takes its delivery for lost and re-dispatches it. In direct mode, the process holding a row that waits for a free slot renews it, so it never gets that old.",
+      ),
     runTimeout: z
       .integer()
       .describe(

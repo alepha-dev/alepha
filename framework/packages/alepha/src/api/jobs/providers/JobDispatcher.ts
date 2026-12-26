@@ -40,6 +40,16 @@ export abstract class JobDispatcher {
   ): Promise<void>;
 
   /**
+   * Whether this process still holds the execution, accepted and waiting for
+   * its turn. The sweep leaves such a row alone: its delivery is late, not
+   * lost. A dispatcher that hands its work to a broker cannot tell, and
+   * answers `false`.
+   */
+  public holds(_executionId: string): boolean {
+    return false;
+  }
+
+  /**
    * Optional batch dispatch. The default implementation loops, but
    * dispatchers backed by a real queue should override this to use the
    * provider's batch send (e.g. Cloudflare Queues `sendBatch`).

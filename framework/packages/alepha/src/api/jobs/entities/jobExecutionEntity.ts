@@ -50,7 +50,8 @@ export const jobExecutionEntity = $entity({
      * attempts that actually *ran*. They cannot share a column: a queue that
      * is merely slower than `staleThreshold` produces re-dispatches without
      * producing failures, and spending the retry budget on those would kill
-     * jobs that were going to succeed.
+     * jobs that were going to succeed. A re-dispatch made while the queue is
+     * still serving earlier messages is not counted at all.
      *
      * Bounded by `jobConfig.maxRedispatch`; past it the row goes terminal.
      */

@@ -310,6 +310,8 @@ export class JobProvider {
       ),
     dispatch: (jobName, executionId, options) =>
       this.dispatch(jobName, executionId, options),
+    dispatchKind: () => this.dispatcher.kind,
+    holds: (executionId) => this.dispatcher.holds(executionId),
   };
 
   constructor() {
@@ -1318,6 +1320,28 @@ export class JobProvider {
   }
 
   /**
+   * How many rows one {@link renewPending} statement touches: an update
+   * returns the rows it wrote, payloads included.
+   */
+  protected readonly renewBatchSize = 200;
+
+  /**
+   * Bump `updatedAt` on rows still `pending`, for a dispatcher that holds
+   * them: the sweep measures a lost delivery by that column.
+   */
+  public async renewPending(executionIds: string[]): Promise<void> {
+    for (let i = 0; i < executionIds.length; i += this.renewBatchSize) {
+      await this.executions.updateMany(
+        {
+          id: { inArray: executionIds.slice(i, i + this.renewBatchSize) },
+          status: { eq: "pending" },
+        },
+        { status: "pending" },
+      );
+    }
+  }
+
+  /**
    * Whether a failed lease renewal means the heartbeat should stop.
    *
    * Only when the row is gone or no longer `running` (cancelled, completed
@@ -1969,6 +1993,12 @@ export class JobProvider {
     if (!execution) {
       this.log.debug(`Execution ${executionId} already claimed, skipping`);
       return;
+    }
+
+    // An inline run came from its caller, so it says nothing of how far
+    // the queue is.
+    if (!inline) {
+      this.sweeper.delivered(execution);
     }
 
     const contextId = this.alepha.context.createContextId();
