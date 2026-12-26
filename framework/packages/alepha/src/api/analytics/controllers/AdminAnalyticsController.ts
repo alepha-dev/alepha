@@ -55,6 +55,13 @@ export class AdminAnalyticsController {
     use: [$secure({ permissions: ["admin:analytics:read"] })],
     description:
       "Read the figures, the series, the named lists and the alert of one dataset's view",
+    rules: {
+      "db.repeated-query": {
+        limit: 30,
+        reason:
+          "A query or two per dimension the view lists, and one more per dimension filtered: the view's declaration bounds both",
+      },
+    },
     schema: {
       params: z.object({ name: z.text() }),
       body: adminAnalyticsViewQuerySchema,

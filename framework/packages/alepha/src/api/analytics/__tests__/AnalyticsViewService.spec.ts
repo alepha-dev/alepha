@@ -13,12 +13,16 @@ import { describe, expect, it } from "vitest";
 import {
   $analytics,
   $eventLog,
+  AdminAnalyticsService,
   AnalyticsProvider,
   AnalyticsViewService,
   EventLogProvider,
   OrmAnalyticsProvider,
   OrmEventLogProvider,
 } from "../index.ts";
+import type { AdminAnalyticsQuery } from "../schemas/adminAnalyticsQuerySchema.ts";
+import type { AnalyticsResult } from "../schemas/analyticsQuerySchema.ts";
+import type { AdminAnalyticsScope } from "../services/AdminAnalyticsService.ts";
 
 /**
  * A Wednesday, 18:30 UTC.
@@ -33,6 +37,23 @@ class Names {
     this.asked.push(ids);
     if (this.fails) throw new Error("no names today");
     return { m1: "Site", m2: "<b>Shop</b>" };
+  }
+}
+
+/**
+ * Every query a view sends, with what it was answered.
+ */
+class CountingAdminService extends AdminAnalyticsService {
+  public queries: Array<{ query: AdminAnalyticsQuery; rows: number }> = [];
+
+  public override async queryDataset(
+    name: string,
+    query: AdminAnalyticsQuery,
+    scope?: AdminAnalyticsScope,
+  ): Promise<AnalyticsResult> {
+    const result = await super.queryDataset(name, query, scope);
+    this.queries.push({ query, rows: result.rows.length });
+    return result;
   }
 }
 
@@ -102,6 +123,46 @@ class Datasets {
     slots: { dimensions: ["shop", "page"], measures: ["count"] },
   });
 
+  /**
+   * Three shares, each of two filters.
+   */
+  public readonly speeds = $analytics({
+    name: "speeds",
+    index: "path",
+    dimensions: z.object({
+      path: z.text(),
+      metric: z.text(),
+      bucket: z.number(),
+    }),
+    measures: z.object({ samples: z.number() }),
+    slots: {
+      dimensions: ["path", "metric", "bucket"],
+      measures: ["samples"],
+    },
+    view: {
+      title: "Page speed",
+      metrics: Object.fromEntries(
+        [
+          { metric: "lcp", good: [0, 1] },
+          { metric: "inp", good: [0] },
+          { metric: "cls", good: [0, 1, 2] },
+        ].map(({ metric, good }) => [
+          metric,
+          {
+            label: metric,
+            value: {
+              measure: "samples",
+              where: { metric, bucket: { inArray: good } },
+            },
+            per: { measure: "samples", where: { metric } },
+            format: "percent" as const,
+          },
+        ]),
+      ),
+      dimensions: { path: { label: "Page" } },
+    },
+  });
+
   public readonly visits = $eventLog({
     name: "visits",
     index: "app",
@@ -152,6 +213,7 @@ for (const [backend, create] of [
 ] as const) {
   const boot = async () => {
     const alepha = create();
+    alepha.with({ provide: AdminAnalyticsService, use: CountingAdminService });
     const datasets = alepha.inject(Datasets);
     const service = alepha.inject(AnalyticsViewService);
     const names = alepha.inject(Names);
@@ -576,6 +638,91 @@ for (const [backend, create] of [
         metrics: ["visitors"],
       });
       expect(members.metrics[0].value).toBe(1);
+    });
+
+    it("reads the filters over the same dimensions in one query, with the same figures", async () => {
+      const { alepha, datasets, service } = await boot();
+      const rows = ["12-10", "12-14", "12-21", "12-23"].flatMap((day, d) =>
+        ["lcp", "inp", "cls", "ttfb"].flatMap((metric, m) =>
+          ["/", "/a"].flatMap((path, p) =>
+            [0, 1, 2, 3, 4].map((bucket) => ({
+              at: at(day),
+              path,
+              metric,
+              bucket,
+              samples: 1 + ((d * 7 + m * 5 + p * 3 + bucket * 2) % 9),
+            })),
+          ),
+        ),
+      );
+      await datasets.speeds.recordMany(rows);
+      const share = (metric: string, good: number[], path?: string) => {
+        const read = rows.filter(
+          (row) =>
+            row.at >= at("12-17", 0) &&
+            row.metric === metric &&
+            (path === undefined || row.path === path),
+        );
+        const sum = (of: typeof rows) =>
+          of.reduce((total, row) => total + row.samples, 0);
+        return sum(read.filter((row) => good.includes(row.bucket))) / sum(read);
+      };
+      const admin = alepha.inject(CountingAdminService);
+      admin.queries = [];
+
+      const result = await service.read("speeds", {
+        range: "7d",
+        metrics: ["lcp", "inp", "cls"],
+        series: "lcp",
+        lists: [
+          { by: "path", metric: "lcp", metrics: ["inp", "cls"], limit: 8 },
+        ],
+      });
+
+      expect(result.metrics.map((it) => it.value)).toEqual([
+        share("lcp", [0, 1]),
+        share("inp", [0]),
+        share("cls", [0, 1, 2]),
+      ]);
+      expect(result.series?.values.filter((it) => it !== null)).toHaveLength(2);
+      for (const row of result.lists[0].rows) {
+        const path = String(row.key);
+        expect(row.value).toBe(share("lcp", [0, 1], path));
+        expect(row.values).toEqual({
+          inp: share("inp", [0], path),
+          cls: share("cls", [0, 1, 2], path),
+        });
+      }
+      expect(result.lists[0].rows).toHaveLength(2);
+      // What was recorded, then for the figures and for the list one query
+      // for the parts and one for the wholes, and the list's ranking. One per
+      // filter made fourteen.
+      expect(admin.queries).toHaveLength(6);
+      expect(
+        admin.queries.every(({ query }) => query.coarsened === false),
+      ).toBe(true);
+    });
+
+    it("never splits a list by a dimension one of its terms leaves free", async () => {
+      const { alepha, datasets, service } = await boot();
+      await datasets.speeds.recordMany(
+        Array.from({ length: 40 }, (_, bucket) => ({
+          at: at("12-22"),
+          path: "/",
+          metric: "lcp",
+          bucket,
+          samples: 1,
+        })),
+      );
+      const admin = alepha.inject(CountingAdminService);
+      admin.queries = [];
+      const result = await service.read("speeds", {
+        range: "7d",
+        lists: [{ by: "path", metric: "lcp", limit: 8 }],
+      });
+
+      expect(result.lists[0].rows[0].value).toBe(2 / 40);
+      expect(Math.max(...admin.queries.map((it) => it.rows))).toBe(1);
     });
 
     it("holds the scope's pin, and refuses an unknown name", async () => {

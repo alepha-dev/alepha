@@ -62,6 +62,11 @@ export const adminAnalyticsQuerySchema = z.object({
     .object({ key: z.text(), direction: z.enum(["asc", "desc"]) })
     .optional(),
   limit: z.number().int().min(1).max(1000).optional(),
+  /**
+   * `false` when the caller does not read `coarsened`, which saves the lookup
+   * behind it. See `AnalyticsQuery.coarsened`.
+   */
+  coarsened: z.literal(false).optional(),
 });
 
 export type AdminAnalyticsQuery = Infer<typeof adminAnalyticsQuerySchema>;

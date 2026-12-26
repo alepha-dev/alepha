@@ -2,12 +2,19 @@ import { ProjectAnalytics } from "@lore/core/api";
 import { machines, type Project } from "@lore/core/schemas";
 import { DeployAnalytics } from "@lore/ship/api";
 import { monitors, sigilErrorGroups, sigils } from "@lore/ship/schemas";
-import { Alepha } from "alepha";
+import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import {
+  AdminAnalyticsController,
+  AdminAnalyticsService,
   type AdminAnalyticsViewQuery,
+  AnalyticsProvider,
   AnalyticsViewService,
+  EventLogProvider,
+  OrmAnalyticsProvider,
+  OrmEventLogProvider,
 } from "alepha/api/analytics";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
@@ -35,16 +42,22 @@ describe("Lore admin analytics views", () => {
   let alepha: Alepha;
   let repos: Repositories;
   let project: Project;
+  let violations: RuntimeViolationRecorder;
 
   beforeEach(async () => {
     alepha = Alepha.create({ env: { DATABASE_URL: ":memory:" } });
     alepha.with(AlephaOrm);
+    // The tables production reads; a test reads memory by default.
+    alepha.with({ provide: AnalyticsProvider, use: OrmAnalyticsProvider });
+    alepha.with({ provide: EventLogProvider, use: OrmEventLogProvider });
     alepha.with(AlephaServer);
     alepha.with(AlephaSecurity);
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     bootLore(alepha);
     alepha.inject(TestEntityRepositories);
+    violations = alepha.inject(RuntimeViolationRecorder);
+    alepha.inject(RuntimeRulesProvider).options.coldStart = false;
     repos = alepha.inject(Repositories);
     await alepha.start();
     project = await createTestProject(alepha, { title: "Acme" });
@@ -248,4 +261,153 @@ describe("Lore admin analytics views", () => {
     });
     expect(requests.metrics.map((it) => it.value)).toEqual([8, 0.75, 0.25, 0]);
   });
+
+  /**
+   * The request `AnalyticsTopicView` sends when the page of a dataset opens
+   * (#Q6380): Page speed read its tables 17 times, Errors 11, Uptime 10 and a
+   * probe. Those three hold to the default limit, the others to the action's:
+   * Visitors lists nine dimensions, a query each.
+   */
+  const recordBothPeriods = async () => {
+    const { id: sigilId } = await repos.sigils.create({
+      projectId: project.id,
+      name: "web/production",
+      tokenHash: "hash",
+      tokenPrefix: "sg_test",
+      kinds: ["errors", "beacon", "vitals"],
+      createdBy: project.createdBy,
+    });
+    const { id: monitorId } = await repos.monitors.create({
+      projectId: project.id,
+      name: "Site",
+      kind: "http",
+      target: "https://acme.example",
+      statusSince: "2026-12-01T00:00:00.000Z",
+      nextCheckAt: "2026-12-01T00:00:00.000Z",
+    });
+    const ship = alepha.inject(DeployAnalytics);
+    // Mid-afternoon: just after midnight UTC, no hour of the day is over yet
+    // and "today" compares with nothing.
+    const time = alepha.inject(DateTimeProvider);
+    const now = Date.parse("2026-12-23T18:30:00.000Z");
+    time.pause();
+    await time.travel(now - time.nowMillis());
+    // Every hour of three days, so no hole keeps the hourly page from
+    // comparing, then every day back to before the longest comparison.
+    const instants = [
+      ...Array.from({ length: 72 }, (_, hour) => now - hour * 3_600_000),
+      ...Array.from({ length: 190 }, (_, day) => now - day * 86_400_000),
+    ];
+    // By bucket: a reading dated past the hot window would be dropped.
+    const hours = [
+      ...new Set(instants.map((at) => new Date(at).toISOString().slice(0, 13))),
+    ];
+    await ship.vitals.recordMany(
+      hours.map((hour) => ({
+        hour,
+        sigilId,
+        metric: "lcp",
+        path: "/",
+        bucket: 1,
+        samples: 1,
+      })),
+    );
+    await ship.errors.recordMany(
+      hours.map((hour) => ({
+        hour,
+        sigilId,
+        origin: "server",
+        fingerprint: "f1",
+        count: 1,
+      })),
+    );
+    await ship.probes.recordMany(
+      hours.map((hour) => ({
+        hour,
+        monitorId,
+        result: "up",
+        count: 1,
+        up: 1,
+        latencyMs: 9,
+      })),
+    );
+    await ship.pageviews.append(
+      instants.map((at) => ({
+        at,
+        sigilId,
+        sessionId: crypto.randomUUID(),
+        visitId: crypto.randomUUID(),
+        path: "/",
+        country: "FR",
+        device: "desktop",
+        browser: "chrome",
+        os: "macos",
+        referrer: "direct",
+        campaign: "none",
+        traffic: "human",
+        auth: "anon",
+        views: 1,
+        engaged: 1,
+      })),
+    );
+  };
+
+  it.each(["today", "7d", "30d", "90d"] as const)(
+    "opens the page of every dataset with no repeated query: %s",
+    async (range) => {
+      await recordBothPeriods();
+      const rules = alepha.inject(RuntimeRulesProvider);
+      const { rules: overrides } = alepha.inject(AdminAnalyticsController)
+        .readView.options;
+      const strict = ["sigil_vitals", "sigil_errors", "uptime_probes"];
+      const opened: string[] = [];
+      for (const dataset of alepha
+        .inject(AdminAnalyticsService)
+        .listDatasets()) {
+        const { view } = dataset;
+        if (!view) continue;
+        const metrics = view.metrics.map((metric) => metric.key);
+        for (const charted of metrics) {
+          const answer = await rules.runUnit(
+            {
+              kind: "request",
+              route: `POST /view/${dataset.name}`,
+              overrides: strict.includes(dataset.name) ? undefined : overrides,
+            },
+            () =>
+              alepha.inject(AnalyticsViewService).read(dataset.name, {
+                range,
+                metrics,
+                series: charted,
+                lists: [
+                  ...view.dimensions
+                    .filter((it) => it.table)
+                    .map((it) => ({
+                      by: it.key,
+                      metric: metrics[0],
+                      metrics: metrics.slice(1),
+                      trend: true,
+                      limit: 100,
+                    })),
+                  ...view.dimensions
+                    .filter((it) => !it.table)
+                    .map((it) => ({ by: it.key, metric: charted, limit: 8 })),
+                ],
+                alert: view.alert !== undefined,
+              }),
+          );
+          if (strict.includes(dataset.name)) {
+            expect(answer.compared).toBe(true);
+            if (charted === metrics[0]) {
+              expect(answer.lists[0].rows).toHaveLength(1);
+            }
+          }
+        }
+        opened.push(dataset.name);
+      }
+
+      expect(opened).toEqual(expect.arrayContaining(strict));
+      violations.expectNone("db.repeated-query");
+    },
+  );
 });

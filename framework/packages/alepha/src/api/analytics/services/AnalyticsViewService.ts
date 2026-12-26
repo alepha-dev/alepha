@@ -55,6 +55,29 @@ interface Reading {
   estimated: boolean;
 }
 
+/**
+ * Terms read under one filter.
+ */
+interface Filter {
+  where: AnalyticsViewWhere;
+  terms: AnalyticsPlannedTerm[];
+}
+
+/**
+ * Filters answered by one query.
+ */
+interface Batch {
+  filters: Filter[];
+  /**
+   * Every value any of the filters names.
+   */
+  where: AnalyticsViewWhere;
+  /**
+   * The dimensions the filters differ on, which the query also groups by.
+   */
+  apart: string[];
+}
+
 interface ReadOptions {
   bounds: AnalyticsViewBounds;
   where?: AnalyticsViewWhere;
@@ -332,15 +355,9 @@ export class AnalyticsViewService {
           );
     return (term) => {
       if (!this.adds(term)) return groups[0]?.terms(term) ?? null;
-      const fold =
-        term.fold === "min" || term.fold === "max" ? term.fold : "sum";
       return keys.reduce<Figure>(
         (total, bucket) =>
-          AnalyticsFolds.combine(
-            fold,
-            total,
-            buckets?.get(bucket)?.(term) ?? null,
-          ),
+          this.add(term, total, buckets?.get(bucket)?.(term) ?? null),
         null,
       );
     };
@@ -360,30 +377,41 @@ export class AnalyticsViewService {
     const leading =
       metric.per && metric.rank !== "count" ? metric.per : metric.value;
 
-    const candidates = await this.groups(reading, [leading], {
+    // What the ranking is read with comes in the same query as the ranking.
+    const terms = [metric, ...others].flatMap((it) => this.terms(it));
+    const filter = JSON.stringify(leading.where);
+    const beside = terms.filter((it) => JSON.stringify(it.where) === filter);
+    const apart = terms.filter((it) => !beside.includes(it));
+    const candidates = await this.groups(reading, [leading, ...beside], {
       bounds: window.whole,
       where,
       groupBy: [query.by],
       largest: max,
     });
     const capped = candidates.length >= max;
-    const keys = candidates.map((group) => group.keys[0]);
-    const terms = [metric, ...others].flatMap((it) => this.terms(it));
+    // Capped, a value has to be one a filter can name: see `stored`.
+    const keys = candidates
+      .map((group) => group.keys[0])
+      .filter((key) => !capped || key !== null);
     const [groups, total] = await Promise.all([
-      this.groups(reading, terms, {
-        bounds: window.whole,
-        where: capped ? { ...where, [query.by]: this.stored(keys) } : where,
-        groupBy: [query.by],
-      }),
+      apart.length > 0 && keys.length > 0
+        ? this.groups(reading, apart, {
+            bounds: window.whole,
+            where: capped ? { ...where, [query.by]: this.stored(keys) } : where,
+            groupBy: [query.by],
+          })
+        : [],
       metric.per
         ? undefined
         : this.groups(reading, [metric.value], { bounds: window.whole, where }),
     ]);
+    const ranking = new Map(candidates.map((it) => [it.keys[0], it.terms]));
     const byKey = new Map(groups.map((it) => [it.keys[0], it.terms]));
 
     const ranked = keys
       .map((key) => {
-        const read = byKey.get(key) ?? (() => null);
+        const read: Terms = (term) =>
+          ranking.get(key)?.(term) ?? byKey.get(key)?.(term) ?? null;
         return {
           key,
           read,
@@ -565,6 +593,18 @@ export class AnalyticsViewService {
   }
 
   /**
+   * Two values of a term that adds up.
+   */
+  protected add(
+    term: AnalyticsPlannedTerm,
+    left: Figure,
+    right: Figure,
+  ): Figure {
+    const fold = term.fold === "min" || term.fold === "max" ? term.fold : "sum";
+    return AnalyticsFolds.combine(fold, left, right);
+  }
+
+  /**
    * A metric from its terms. A quotient with nothing to divide by has no
    * figure, and one whose rows were all left out by the filter is zero.
    */
@@ -587,49 +627,38 @@ export class AnalyticsViewService {
   }
 
   /**
-   * Reads terms, one query per distinct filter among them, and joins the
-   * answers on the group.
+   * Reads terms, one query per batch of filters, and joins the answers on the
+   * group.
    */
   protected async groups(
     reading: Reading,
     terms: AnalyticsPlannedTerm[],
     options: ReadOptions,
   ): Promise<Array<{ keys: Key[]; terms: Terms }>> {
-    const base = options.where ?? reading.where;
     const groupBy = options.groupBy ?? [];
-    const filters = new Map<
-      string,
-      { where: AnalyticsViewWhere; terms: AnalyticsPlannedTerm[] }
-    >();
-    for (const term of terms) {
-      const where = this.intersect(base, term.where);
-      if (!where) continue;
-      const id = JSON.stringify(where);
-      const filter = filters.get(id) ?? { where, terms: [] };
-      filter.terms.push(term);
-      filters.set(id, filter);
-    }
     const joined = new Map<
       string,
       { keys: Key[]; values: Map<string, Figure> }
     >();
+    const batches = this.batches(this.filters(reading, terms, options));
     await Promise.all(
-      [...filters.values()].map(async (filter) => {
+      batches.map(async (batch) => {
+        const all = batch.filters.flatMap((filter) => filter.terms);
         const select: Record<string, AnalyticsPlannedTerm["fold"][]> = {};
-        for (const { measure, fold } of filter.terms) {
+        for (const { measure, fold } of all) {
           const folds = (select[measure] ??= []);
           if (!folds.includes(fold)) folds.push(fold);
         }
-        const [first] = filter.terms;
+        const [first] = all;
         const result = await this.send(reading, {
           ...options.bounds,
           where: Object.fromEntries(
-            Object.entries(filter.where).map(([key, inArray]) => [
+            Object.entries(batch.where).map(([key, inArray]) => [
               key,
               { inArray },
             ]),
           ),
-          groupBy,
+          groupBy: [...new Set([...groupBy, ...batch.apart])],
           select,
           ...(options.largest
             ? {
@@ -644,15 +673,26 @@ export class AnalyticsViewService {
         for (const row of result.rows) {
           const keys = groupBy.map((name) => row[name] ?? null);
           const id = JSON.stringify(keys);
-          const group = joined.get(id) ?? { keys, values: new Map() };
-          for (const term of filter.terms) {
-            const value = row[`${term.measure}_${term.fold}`];
-            group.values.set(
-              this.id(term),
-              value === null || value === undefined ? null : Number(value),
+          for (const filter of batch.filters) {
+            const kept = batch.apart.every((name) =>
+              filter.where[name].some(
+                (value) => String(value) === String(row[name]),
+              ),
             );
+            if (!kept) continue;
+            const group = joined.get(id) ?? { keys, values: new Map() };
+            joined.set(id, group);
+            for (const term of filter.terms) {
+              const value = AnalyticsFolds.reading(
+                row[`${term.measure}_${term.fold}`],
+              );
+              const known = group.values.get(this.id(term)) ?? null;
+              group.values.set(
+                this.id(term),
+                this.adds(term) ? this.add(term, known, value) : value,
+              );
+            }
           }
-          joined.set(id, group);
         }
       }),
     );
@@ -660,6 +700,65 @@ export class AnalyticsViewService {
       keys: group.keys,
       terms: (term) => group.values.get(this.id(term)) ?? null,
     }));
+  }
+
+  /**
+   * The terms under each distinct filter, joined with the page's own. A term
+   * no value satisfies is left out.
+   */
+  protected filters(
+    reading: Reading,
+    terms: AnalyticsPlannedTerm[],
+    options: ReadOptions,
+  ): Filter[] {
+    const filters = new Map<string, Filter>();
+    for (const term of terms) {
+      const where = this.intersect(options.where ?? reading.where, term.where);
+      if (!where) continue;
+      const id = JSON.stringify(where);
+      const filter = filters.get(id) ?? { where, terms: [] };
+      if (!filter.terms.some((it) => this.id(it) === this.id(term))) {
+        filter.terms.push(term);
+      }
+      filters.set(id, filter);
+    }
+    return [...filters.values()];
+  }
+
+  /**
+   * Gathers the filters one query can answer: those over the same dimensions,
+   * read together for every value any of them names, grouped by the
+   * dimensions they differ on and added up here.
+   *
+   * Only filters naming the same dimensions, so a group splits into no more
+   * rows than the view lists values. Beside a filter that leaves a dimension
+   * free, such as a page, it would split into every value stored.
+   */
+  protected batches(filters: Filter[]): Batch[] {
+    const batches = new Map<string, Filter[]>();
+    for (const filter of filters) {
+      const id = filter.terms.every((term) => this.adds(term))
+        ? JSON.stringify(Object.keys(filter.where).sort())
+        : JSON.stringify(filter.where);
+      batches.set(id, [...(batches.get(id) ?? []), filter]);
+    }
+    return [...batches.values()].map((batch) => {
+      const names = Object.keys(batch[0].where);
+      return {
+        filters: batch,
+        where: Object.fromEntries(
+          names.map((name) => [
+            name,
+            [...new Set(batch.flatMap((filter) => filter.where[name]))],
+          ]),
+        ),
+        apart: names.filter(
+          (name) =>
+            new Set(batch.map((filter) => JSON.stringify(filter.where[name])))
+              .size > 1,
+        ),
+      };
+    });
   }
 
   protected id(term: AnalyticsPlannedTerm): string {
@@ -690,7 +789,11 @@ export class AnalyticsViewService {
     const id = JSON.stringify(query);
     let sent = reading.sent.get(id);
     if (!sent) {
-      sent = this.admin.queryDataset(reading.name, query, reading.scope);
+      sent = this.admin.queryDataset(
+        reading.name,
+        { ...query, coarsened: false },
+        reading.scope,
+      );
       reading.sent.set(id, sent);
     }
     const result = await sent;
