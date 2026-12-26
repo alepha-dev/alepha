@@ -228,6 +228,66 @@ test.describe("Mobile topbar and sidebar", () => {
   });
 
   /**
+   * #Q6374: the logo is beside the step the header shows, whether that is a
+   * section above the open page or the open page itself.
+   */
+  test("the project's icon in the header switches project at 375px", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const ts = Date.now();
+    const other = await openProject(page, "one", `One${ts}`);
+    const { slug } = await createProjectViaWizard(page, `Two${ts}`, {
+      capabilities: ["plan", "chat"],
+      options: { plan: ["releases"] },
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    const icon = page.getByTestId("project-switcher-icon");
+    const menu = page.getByRole("menu");
+    const step = page.locator('header [data-slot="breadcrumb"] li:visible');
+
+    // A room's name is on the page's own bar: the visible step is Chat.
+    await page.goto(`/${slug}/chat/general`);
+    await page.waitForLoadState("networkidle");
+    await expect(step).toHaveCount(1);
+    await expect(step).toHaveText(/Chat$/);
+    const room = page.url();
+    await icon.click();
+    await expect(menu).toBeVisible();
+    expect(page.url()).toBe(room);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // A release's page: the step is the current page, and a tag too long for
+    // the bar gives way to the logo.
+    await page.goto(`/${slug}/releases/${"w".repeat(60)}`);
+    await page.waitForLoadState("networkidle");
+    await expect(step).toHaveCount(1);
+    const box = (await icon.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(40);
+    expect(box.height).toBeGreaterThanOrEqual(40);
+    expect(
+      await step
+        .locator('[data-slot="breadcrumb-page"]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(true);
+    const { overflow, controls } = await headerControls(page, 375);
+    expect(overflow).toBe(0);
+    expect(controls.filter((c) => c.offscreen || c.collapsed)).toEqual([]);
+
+    await icon.click();
+    await menu.getByRole("menuitem", { name: `One${ts}` }).click();
+    await page.waitForURL(`**/${other}`);
+    await expect(menu).toHaveCount(0);
+    await expect(icon).toHaveAccessibleName(`One${ts}, switch project`);
+
+    // A desktop has the rail.
+    await page.setViewportSize({ width: 1280, height: 812 });
+    await expect(icon).toBeHidden();
+  });
+
+  /**
    * The desktop half of the same fix. `toggleSidebar` branches on `isMobile`
    * and the close-on-navigate has to stay behind that branch: collapsing the
    * docked rail on every click would be a new bug, not a fix.

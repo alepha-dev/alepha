@@ -27,6 +27,7 @@ export { $pageNav, type PageNavOptions } from "./$pageNav.tsx";
 export { AppActions, type AppActionsProps } from "./AppActions.tsx";
 export {
   AppShell,
+  type AppShellBreadcrumb,
   type AppShellProps,
   type NavigationProgressOptions,
 } from "./AppShell.tsx";

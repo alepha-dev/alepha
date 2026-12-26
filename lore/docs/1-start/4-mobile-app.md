@@ -26,6 +26,9 @@ Inside a project, the bar at the bottom holds:
 - **Jobs**, with how many are running, when you can see them;
 - **Menu**, the sidebar, with everything else.
 
+The project's icon, at the top left, opens the list of your projects: tap one to
+go to it.
+
 The bar leaves while you type and comes back after. On Android, the back button
 closes what is open on top of the page first, then goes back, then leaves the
 app.

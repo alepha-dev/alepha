@@ -597,6 +597,7 @@ export default {
   "project.mode.chat": "Chat",
   "project.mode.agents": "Bots",
   "project.card.open": "$1, open the project card",
+  "project.switcher.open": "$1, switch project",
   "project.card.repository": "Repository",
   "project.card.members": "Members",
   "project.card.created": "Created",

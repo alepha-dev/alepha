@@ -69,6 +69,16 @@ import { SidebarNavAutoClose } from "./SidebarNavAutoClose.tsx";
  */
 export type { NavigationProgressOptions };
 
+export interface AppShellBreadcrumb {
+  label: ReactNode;
+  href?: string;
+  /**
+   * Drawn before the label, outside its link: a control of its own, such as
+   * a menu button, which must not sit inside an `<a>`.
+   */
+  before?: ReactNode;
+}
+
 export interface AppShellProps {
   /**
    * Branding shown at the top of the sidebar.
@@ -191,7 +201,7 @@ export interface AppShellProps {
   /**
    * Breadcrumb crumbs (last one is rendered as the current page).
    */
-  breadcrumbs?: { label: ReactNode; href?: string }[];
+  breadcrumbs?: AppShellBreadcrumb[];
   /**
    * Top-bar right-side content (search, theme toggle, user menu).
    */
@@ -392,6 +402,7 @@ export const AppShell = (props: AppShellProps) => {
               return (
                 <Fragment key={i}>
                   <BreadcrumbItem className="min-w-0">
+                    {crumb.before}
                     {last ? (
                       <BreadcrumbPage className="truncate">
                         {crumb.label}

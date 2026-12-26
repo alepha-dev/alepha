@@ -1,5 +1,12 @@
 import { SidebarProvider, TooltipProvider } from "@alepha/ui";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { AppShell } from "@alepha/ui/shell";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -17,6 +24,7 @@ import { userDockAtom } from "../../atoms/userDockAtom.ts";
 import { userProjectsAtom } from "../../atoms/userProjectsAtom.ts";
 import { I18n } from "../../services/I18n.ts";
 import ProjectSwitcher from "./ProjectSwitcher.tsx";
+import ProjectSwitcherHeaderIcon from "./ProjectSwitcherHeaderIcon.tsx";
 
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
@@ -99,6 +107,7 @@ describe("ProjectSwitcher", () => {
       settingsActive?: boolean;
       settingsHref?: string;
       sidebarOpen?: boolean;
+      headerIcon?: boolean;
     } = {},
     current: { permissions?: string[]; memberCount?: number } = {},
   ) => {
@@ -144,6 +153,9 @@ describe("ProjectSwitcher", () => {
               settingsActive={options.settingsActive}
               settingsHref={options.settingsHref}
             />
+            {options.headerIcon && found && (
+              <ProjectSwitcherHeaderIcon project={found} />
+            )}
           </SidebarProvider>
         </TooltipProvider>
       </AlephaContext.Provider>,
@@ -331,6 +343,73 @@ describe("ProjectSwitcher", () => {
       .map((it) => it.querySelector(".truncate")?.textContent ?? "")
       .filter((text) => ["Lore", "Acme", "Minorca"].includes(text));
     expect(titles).toEqual(["Acme", "Lore"]);
+  });
+
+  it("opens the same menu from the header's icon as from the sidebar's block (#Q6374)", async ({
+    expect,
+  }) => {
+    await mount(1, true, [3, 1], { headerIcon: true });
+    const entries = () =>
+      screen.getAllByRole("menuitem").map((it) => ({
+        text: it.textContent,
+        href: it.getAttribute("href"),
+        checked: it.querySelector(".lucide-check") !== null,
+      }));
+
+    fireEvent.click(screen.getByTestId("project-switcher"));
+    await screen.findByText("Acme");
+    const sidebar = entries();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Lore/ }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    const icon = screen.getByRole("button", { name: "Lore, switch project" });
+    expect(icon.tagName).toBe("BUTTON");
+    fireEvent.click(icon);
+    await screen.findByText("Acme");
+    expect(entries()).toEqual(sidebar);
+    expect(sidebar.filter((it) => it.checked)).toHaveLength(1);
+    expect(sidebar.map((it) => it.href)).toEqual([
+      "/",
+      "/acme",
+      "/lore",
+      null,
+      "/new-project",
+    ]);
+  });
+
+  it("opens the menu beside a step that is a link, without following it (#Q6374)", async ({
+    expect,
+  }) => {
+    await mount(1, true);
+    cleanup();
+    render(
+      <AlephaContext.Provider value={alepha!}>
+        <AppShell
+          breadcrumbs={[
+            {
+              label: "Quests",
+              href: "/lore/quests",
+              before: <ProjectSwitcherHeaderIcon project={row(1, "Lore")} />,
+            },
+            { label: "Leaf" },
+          ]}
+        >
+          <div />
+        </AppShell>
+      </AlephaContext.Provider>,
+    );
+    const icon = screen.getByTestId("project-switcher-icon");
+    const link = screen.getByRole("link", { name: "Quests" });
+    expect(icon.closest("a")).toBeNull();
+    expect(icon.closest("li")).toBe(link.closest("li"));
+
+    let followed = false;
+    link.addEventListener("click", () => {
+      followed = true;
+    });
+    fireEvent.click(icon);
+    expect(await screen.findByRole("menuitem", { name: /Acme/ })).toBeTruthy();
+    expect(followed).toBe(false);
   });
 
   it("renders a small muted subtitle below the project name on desktop, collapsed rail, and mobile, and omits it when absent (#Q5709)", async ({

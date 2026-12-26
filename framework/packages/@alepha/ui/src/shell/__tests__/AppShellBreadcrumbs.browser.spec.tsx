@@ -67,4 +67,42 @@ describe("AppShell breadcrumbs (#Q5637)", () => {
 
     await expectAccessible(ui.container);
   });
+
+  it("draws a crumb's `before` in its item, outside the link and the current page", async () => {
+    alepha = Alepha.create().with(AlephaReactRouter).with(AlephaReactI18n);
+    await alepha.start();
+
+    const ui = render(
+      <AlephaContext.Provider value={alepha}>
+        <AppShell
+          breadcrumbs={[
+            {
+              label: "Acme",
+              href: "/acme",
+              before: <button type="button">Switch</button>,
+            },
+            {
+              label: "general",
+              before: <button type="button">Pick</button>,
+            },
+          ]}
+        >
+          <div />
+        </AppShell>
+      </AlephaContext.Provider>,
+    );
+
+    const link = screen.getByRole("link", { name: "Acme" });
+    const onLink = screen.getByRole("button", { name: "Switch" });
+    expect(onLink.closest("a")).toBeNull();
+    expect(onLink.closest("li")).toBe(link.closest("li"));
+    expect(onLink.nextElementSibling).toBe(link);
+
+    const leaf = screen.getByText("general");
+    const onLeaf = screen.getByRole("button", { name: "Pick" });
+    expect(leaf.contains(onLeaf)).toBe(false);
+    expect(onLeaf.nextElementSibling).toBe(leaf);
+
+    await expectAccessible(ui.container);
+  });
 });

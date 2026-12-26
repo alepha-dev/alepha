@@ -46,6 +46,8 @@
      one step of the trail `ProjectView` marks. */
   html:has(.lore-tabs-room) #root header [data-slot="breadcrumb"] {
     display: block;
+    /* The logo's button is wider than the logo, which stays on the edge. */
+    margin-inline-start: -6px;
   }
   html:has(.lore-tabs-room)
     #root
@@ -60,6 +62,10 @@
     font-size: 20px;
     font-weight: 600;
     letter-spacing: -0.02em;
+  }
+  /* As tall as its tap area, so the name is level with the logo beside it. */
+  html:has(.lore-tabs-room) #root header [data-slot="breadcrumb-link"] {
+    line-height: 40px;
   }
   html:has(.lore-tabs-room) #root header [data-slot="breadcrumb-page"] {
     font-weight: inherit;
