@@ -997,6 +997,57 @@ describe("github code accounts", () => {
     expect(await branches.holdsBranch(ctx.project.id, "e/3")).toBeUndefined();
   });
 
+  it("tells a branch or a commit GitHub does not have from a comparison that failed, tried twice (#Q6371)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const branches = ctx.alepha.inject(GitBranchRegistry);
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    const compared = (branch: string) =>
+      ctx.github.requests.filter((it) =>
+        it.url.endsWith(`/compare/main...${encodeURIComponent(branch)}`),
+      ).length;
+    const answers = async (ref: string) => [
+      await branches.hasUnmergedBranch(ctx.project.id, ref),
+      await branches.hasUnmergedCommit(ctx.project.id, ref),
+    ];
+
+    ctx.github.on("GET", /compare\/main\.\.\.q(\/|%2F)1$/, {
+      status: 404,
+      json: {},
+    });
+    ctx.github.on("GET", /branches\/main$/, {
+      json: { commit: { sha: "a".repeat(40) } },
+    });
+    expect(await answers("q/1")).toEqual([false, false]);
+    expect(compared("q/1")).toBe(2);
+
+    // The repository itself is out of reach: its 404 is not the branch's.
+    ctx.github.on("GET", /branches\/main$/, { status: 404, json: {} });
+    expect(await answers("q/1")).toEqual([undefined, undefined]);
+    ctx.github.on("GET", /branches\/main$/, {
+      json: { commit: { sha: "a".repeat(40) } },
+    });
+
+    ctx.github.on("GET", /compare\/main\.\.\.q(\/|%2F)2$/, {
+      status: 502,
+      json: {},
+    });
+    expect(await answers("q/2")).toEqual([undefined, undefined]);
+    expect(compared("q/2")).toBe(4);
+    expect(
+      await branches.unmergedCommits(ctx.project.id, "q/2"),
+    ).toBeUndefined();
+
+    // A rate limit is no answer either, and is not asked again.
+    ctx.github.on("GET", /compare\/main\.\.\.q(\/|%2F)3$/, {
+      status: 429,
+      json: {},
+    });
+    expect(await answers("q/3")).toEqual([undefined, undefined]);
+    expect(compared("q/3")).toBe(2);
+  });
+
   it("declares reasoned request.slow-action overrides on MachineController.machineJob and machineGitToken (#Q5431)", async ({
     expect,
   }) => {

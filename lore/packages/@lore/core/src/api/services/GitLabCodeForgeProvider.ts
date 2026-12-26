@@ -60,7 +60,6 @@ export class GitLabCodeForgeProvider {
       getRepository: (account, ref) => this.getRepository(account, ref),
       mintGitToken: (input) => this.mintGitToken(input),
       verifyWebhook: (input) => this.verifyWebhook(input),
-      compareCommits: () => this.unsupported(),
       deleteBranch: () => this.unsupported(),
       branchHead: (row, branch) => this.branchHead(row, branch),
     });
@@ -144,8 +143,8 @@ export class GitLabCodeForgeProvider {
   }
 
   /**
-   * GitLab does not implement branch comparison and deletion yet (#Q5369):
-   * direct calls refuse cleanly.
+   * GitLab does not implement branch deletion yet (#Q5369): a direct call
+   * refuses cleanly. Comparison is left out (#Q6371).
    */
   protected unsupported(): Promise<never> {
     return Promise.reject(

@@ -420,6 +420,9 @@ export class QuestLandingService {
    * already, and is not asked about; nor is one recorded before the quest
    * last landed, since landing stacks with cherry-pick, which leaves the
    * recorded sha off the default branch for good once its copy is on it.
+   *
+   * A repository that does not answer leaves the quest `landing` (#Q6371):
+   * read as "nothing to land", its commit would never be stacked.
    */
   async landsOnComplete(
     quest: Pick<Quest, "shortId" | "projectId"> & {
@@ -440,21 +443,34 @@ export class QuestLandingService {
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
       : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
     for (const branch of new Set([quest.branch ?? named, named])) {
-      if (await this.holdsWorkOf(quest, branch)) return true;
+      const holds = await this.holdsWorkOf(quest, branch);
+      if (holds === undefined) return this.landsUnanswered(quest);
+      if (holds) return true;
     }
-    return this.holdsRecordedCommit(quest);
+    return (
+      (await this.holdsRecordedCommit(quest)) ?? this.landsUnanswered(quest)
+    );
+  }
+
+  protected landsUnanswered(quest: Pick<Quest, "shortId" | "projectId">): true {
+    this.log.warn(
+      "Quest completed as landing: its repository did not say whether it has work to land",
+      { projectId: quest.projectId, quest: quest.shortId },
+    );
+    return true;
   }
 
   /**
    * Whether a commit recorded on the quest since it last landed is in the
-   * repository and off its default branch (#Q5793).
+   * repository and off its default branch (#Q5793), or undefined when the
+   * repository did not answer.
    */
   protected async holdsRecordedCommit(
     quest: Pick<Quest, "projectId"> & {
       commits?: Quest["commits"];
       history?: Quest["history"];
     },
-  ): Promise<boolean> {
+  ): Promise<boolean | undefined> {
     const landedAt = [
       ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),
       ...(quest.history ?? [])
@@ -465,11 +481,11 @@ export class QuestLandingService {
       .filter((it) => !it.source && it.at > landedAt)
       .slice(-QuestLandingService.COMMITS_CHECKED);
     for (const commit of recorded) {
-      if (
-        await this.gitBranches.hasUnmergedCommit(quest.projectId, commit.sha)
-      ) {
-        return true;
-      }
+      const unmerged = await this.gitBranches.hasUnmergedCommit(
+        quest.projectId,
+        commit.sha,
+      );
+      if (unmerged !== false) return unmerged;
     }
     return false;
   }
@@ -488,17 +504,20 @@ export class QuestLandingService {
    *
    * The branch itself is read, not only the quest's trail, which may not
    * hold a commit pushed a moment ago. A repository that cannot list the
-   * commits leaves the quest `landing`.
+   * commits leaves the quest `landing`. Undefined when the repository did not
+   * say whether the branch has any.
    */
   protected async holdsWorkOf(
     quest: Pick<Quest, "shortId" | "projectId"> & {
       commits?: Quest["commits"];
     },
     branch: string,
-  ): Promise<boolean> {
-    if (!(await this.gitBranches.hasUnmergedBranch(quest.projectId, branch))) {
-      return false;
-    }
+  ): Promise<boolean | undefined> {
+    const unmerged = await this.gitBranches.hasUnmergedBranch(
+      quest.projectId,
+      branch,
+    );
+    if (!unmerged) return unmerged;
     const kind = parseQuestFlowBranch(branch)?.kind;
     if (kind !== "batch" && kind !== "epic") return true;
     const commits = await this.gitBranches.unmergedCommits(
@@ -540,7 +559,7 @@ export class QuestLandingService {
       if (holds !== false) return false;
     }
     for (const quest of source.quests) {
-      if (await this.holdsRecordedCommit(quest)) return false;
+      if ((await this.holdsRecordedCommit(quest)) !== false) return false;
     }
     return true;
   }

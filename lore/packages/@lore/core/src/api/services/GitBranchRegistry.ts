@@ -1,5 +1,12 @@
 import { AlephaError } from "alepha";
+import { $logger } from "alepha/logger";
 
+/**
+ * Whether a branch has commits the default branch lacks. A branch the
+ * repository does not have answers false, and so does a checker that is not
+ * the one of its forge. A forge that does not answer throws, so a failed call
+ * is never read as "nothing to land" (#Q6371).
+ */
 export type GitBranchUnmergedChecker = (
   projectId: number,
   branch: string,
@@ -8,7 +15,8 @@ export type GitBranchUnmergedChecker = (
 /**
  * Whether a commit, by its sha, is known to the project's repository and
  * not on its default branch. An unknown sha answers false: a commit recorded
- * from another repository must never hold a quest in `landing`.
+ * from another repository must never hold a quest in `landing`. A forge that
+ * does not answer throws.
  */
 export type GitCommitUnmergedChecker = (
   projectId: number,
@@ -52,6 +60,7 @@ export type GitBranchPresenceReader = (
  * #Q6193).
  */
 export class GitBranchRegistry {
+  protected readonly log = $logger();
   protected checkers: GitBranchUnmergedChecker[] = [];
   protected commitCheckers: GitCommitUnmergedChecker[] = [];
   protected commitsReaders: GitBranchUnmergedCommitsReader[] = [];
@@ -106,43 +115,76 @@ export class GitBranchRegistry {
     return known;
   }
 
+  /**
+   * Whether the branch has commits the default branch lacks. Undefined when
+   * the repository did not answer (#Q6371), which is never "none".
+   */
   public async hasUnmergedBranch(
     projectId: number,
     branch: string,
-  ): Promise<boolean> {
-    for (const checker of this.checkers) {
-      if (await checker(projectId, branch)) return true;
-    }
-    return false;
+  ): Promise<boolean | undefined> {
+    return await this.anyUnmerged(this.checkers, projectId, branch);
   }
 
   /**
    * The branch's commits the default branch lacks (#Q6062),
    * read from the repository itself, so a commit pushed a moment ago is in
-   * them. Undefined when no reader can say, which is never "none".
+   * them. Undefined when no reader can say, or one failed, which is never
+   * "none".
    */
   public async unmergedCommits(
     projectId: number,
     branch: string,
   ): Promise<GitUnmergedCommit[] | undefined> {
     for (const reader of this.commitsReaders) {
-      const commits = await reader(projectId, branch);
-      if (commits) return commits;
+      try {
+        const commits = await reader(projectId, branch);
+        if (commits) return commits;
+      } catch (error) {
+        this.unanswered(projectId, branch, error);
+        return undefined;
+      }
     }
     return undefined;
   }
 
   /**
    * Whether the repository holds this commit off its default branch (#Q5793):
-   * pushed to a branch nothing landed yet.
+   * pushed to a branch nothing landed yet. Undefined when the repository did
+   * not answer (#Q6371).
    */
   public async hasUnmergedCommit(
     projectId: number,
     sha: string,
-  ): Promise<boolean> {
-    for (const checker of this.commitCheckers) {
-      if (await checker(projectId, sha)) return true;
+  ): Promise<boolean | undefined> {
+    return await this.anyUnmerged(this.commitCheckers, projectId, sha);
+  }
+
+  /**
+   * True once one checker says so, undefined when none did and one failed.
+   */
+  protected async anyUnmerged(
+    checkers: Array<(projectId: number, ref: string) => Promise<boolean>>,
+    projectId: number,
+    ref: string,
+  ): Promise<boolean | undefined> {
+    let answer: false | undefined = false;
+    for (const checker of checkers) {
+      try {
+        if (await checker(projectId, ref)) return true;
+      } catch (error) {
+        this.unanswered(projectId, ref, error);
+        answer = undefined;
+      }
     }
-    return false;
+    return answer;
+  }
+
+  protected unanswered(projectId: number, ref: string, error: unknown): void {
+    this.log.warn("The repository did not say whether a ref is merged", {
+      projectId,
+      ref,
+      error,
+    });
   }
 }

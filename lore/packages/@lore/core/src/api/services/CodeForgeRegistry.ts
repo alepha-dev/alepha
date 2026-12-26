@@ -112,7 +112,9 @@ export interface CodeForgeProvider {
    */
   verifyWebhook: (input: CodeForgeWebhookInput) => Promise<boolean>;
   /**
-   * Compares `head` against `base` (commits ahead and behind).
+   * Compares `head` against `base` (commits ahead and behind). A `head` the
+   * repository does not have is a 404; any other error means the forge did
+   * not answer (#Q6371). Left out by a forge that cannot compare.
    */
   compareCommits?: (
     row: ProjectRepository,

@@ -5,15 +5,20 @@ import {
   PromptRegistry,
 } from "@lore/core/api";
 import { hostJobs } from "@lore/core/schemas";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
+import {
+  LogDestinationProvider,
+  MemoryDestinationProvider,
+} from "alepha/logger";
 import { $repository, AlephaOrm } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import type { Quest } from "../src/api/entities/quests.ts";
 import {
   EpicController,
   LorePlanApi,
@@ -29,10 +34,15 @@ class LandingJobRows {
 
 describe("Quest Flow: branch-native Lander discovery & commit-based landing completion (#E241, #Q5714)", () => {
   let alepha: Alepha;
+  let logs: MemoryDestinationProvider;
 
   beforeEach(async () => {
     alepha = Alepha.create({
-      env: { LOG_LEVEL: "error", DATABASE_URL: ":memory:" },
+      env: { LOG_LEVEL: "warn", DATABASE_URL: ":memory:" },
+    });
+    alepha.with({
+      provide: LogDestinationProvider,
+      use: MemoryDestinationProvider,
     });
     alepha.with(AlephaOrm);
     alepha.with(AlephaServer);
@@ -43,6 +53,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     alepha.inject(WorkTestEntities);
     alepha.inject(LandingJobRows);
     await alepha.start();
+    logs = alepha.inject(MemoryDestinationProvider);
   });
 
   afterEach(async () => {
@@ -395,6 +406,67 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     asked.length = 0;
     expect(await landing.landsOnComplete(landed!, null, null)).toBe(false);
     expect(asked).toEqual([]);
+  });
+
+  it("a quest completed while the repository does not answer goes landing, with a warning, and one whose branch does not exist completes (#Q6371)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const owner = ownerToken(project);
+    const quests = alepha.inject(QuestController);
+    const repos = alepha.inject(WorkTestEntities);
+    const gitBranches = alepha.inject(GitBranchRegistry);
+    await repos.projects.updateById(project.id, {
+      repositoryProvider: "github",
+    });
+
+    let down: "branches" | "commits" | undefined;
+    gitBranches.register(async () => {
+      if (down === "branches") throw new AlephaError("GitHub answered 502");
+      return false;
+    });
+    gitBranches.registerCommitChecker(async () => {
+      if (down === "commits") throw new AlephaError("GitHub answered 502");
+      return false;
+    });
+    const complete = async (row: Partial<Quest>) => {
+      const quest = await quests.createQuest(
+        {
+          body: {
+            projectId: project.id,
+            title: "A quest",
+            area: "general",
+            priority: "medium",
+          },
+        },
+        { user: owner },
+      );
+      await quests.acceptQuest({ params: { id: quest.id } }, { user: owner });
+      await repos.quests.updateById(quest.id, row);
+      const done = await quests.completeQuest(
+        { params: { id: quest.id }, body: {} },
+        { user: owner },
+      );
+      return done.metadata.status;
+    };
+    const warned = () =>
+      logs.logs.filter((it) => it.message.startsWith("Quest completed as"))
+        .length;
+    const at = new Date().toISOString();
+    const commits = [{ sha: "a".repeat(40), at }];
+
+    expect(await complete({ branch: "b/0e2088e6", commits })).toBe("completed");
+    expect(warned()).toBe(0);
+
+    down = "branches";
+    expect(await complete({ branch: "b/0e2088e6" })).toBe("landing");
+    expect(warned()).toBe(1);
+
+    // The branch is known not to exist, and the recorded commit is not known.
+    down = "commits";
+    expect(await complete({ commits })).toBe("landing");
+    expect(warned()).toBe(2);
+    expect(await complete({})).toBe("completed");
   });
 
   it("on a run's shared b/<job> branch, only a quest with an unmerged commit of its own goes landing (#Q6062)", async ({
