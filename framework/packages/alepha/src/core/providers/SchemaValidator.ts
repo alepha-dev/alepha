@@ -67,11 +67,4 @@ export class SchemaValidator {
   public safeValidate<T extends ZType>(schema: T, value: unknown) {
     return schema.safeParse(value);
   }
-
-  /**
-   * Zod schemas are immutable: clone is a pass-through.
-   */
-  public clone<T extends ZType>(schema: T): T {
-    return schema;
-  }
 }
