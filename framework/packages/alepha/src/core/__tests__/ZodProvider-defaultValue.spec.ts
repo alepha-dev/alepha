@@ -1,16 +1,16 @@
 import { describe, it } from "vitest";
 
+import { db } from "../../orm/core/index.ts";
 import { z } from "../providers/ZodProvider.ts";
 
 /**
  * `defaultValue` answers "what value does this schema stand in with". Two
- * sources: the ORM attaches a value as an own `default` property, and zod
+ * sources: the ORM writes a column's value on the schema's definition, and zod
  * carries one in a `ZodDefault` wrapper.
  *
  * The trap is that zod 4 installs its own `.default()` METHOD as an own
- * property the first time that method is called on a schema. So an
- * `Object.hasOwn(s, "default")` test alone reports true for any schema
- * somebody chained `.default()` on elsewhere, and hands back the function.
+ * property the first time that method is called on a schema, so an own
+ * `default` property says nothing about a default value.
  */
 describe("z.schema.defaultValue", () => {
   it("reports no default for a plain schema", ({ expect }) => {
@@ -29,11 +29,16 @@ describe("z.schema.defaultValue", () => {
     );
   });
 
-  it("reads a value attached as an own property", ({ expect }) => {
-    const schema = z.text();
-    Object.assign(schema, { default: "attached" });
+  it("reads the value the ORM gave a column, through what is chained after", ({
+    expect,
+  }) => {
+    const column = db.default(z.text(), "attached");
 
-    expect(z.schema.defaultValue(schema)).toBe("attached");
+    expect(z.schema.defaultValue(column)).toBe("attached");
+    expect(z.schema.defaultValue(column.min(1).describe("d"))).toBe("attached");
+    expect(z.schema.defaultValue(column.optional())).toBe("attached");
+    // zod's own method is still there, and its value wins.
+    expect(z.schema.defaultValue(column.default("later"))).toBe("later");
   });
 
   it("does not read zod's own .default method as a default value", ({

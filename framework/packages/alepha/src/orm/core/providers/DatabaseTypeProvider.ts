@@ -30,6 +30,7 @@ import {
 } from "../constants/PG_SYMBOLS.ts";
 import type { PgAttr } from "../helpers/pgAttr.ts";
 import { pgAttr } from "../helpers/pgAttr.ts";
+import { tagDefaultValue, tagSchema } from "../helpers/tagSchema.ts";
 import type { ForeignKeyAction } from "../interfaces/ForeignKeyAction.ts";
 
 export class DatabaseTypeProvider {
@@ -47,8 +48,7 @@ export class DatabaseTypeProvider {
     attr: Attr,
     value?: PgSymbols[Attr],
   ): PgAttr<T, Attr> {
-    Object.assign(type, { [attr]: value ?? {} });
-    return type as PgAttr<T, Attr>;
+    return tagSchema(type, attr, value);
   }
 
   public readonly attr = pgAttr;
@@ -194,7 +194,7 @@ export class DatabaseTypeProvider {
   ): PgAttr<T, PgDefault> => {
     const tagged = this.attr(type, PG_DEFAULT);
     if (value != null) {
-      Object.assign(tagged, { default: value });
+      tagDefaultValue(tagged, value);
     }
     return tagged;
   };
@@ -214,8 +214,7 @@ export class DatabaseTypeProvider {
       DatabaseTypeProvider.tag(z.integer(), PG_VERSION),
       PG_DEFAULT,
     );
-    Object.assign(type, { default: 0 });
-    return type;
+    return tagDefaultValue(type, 0);
   };
 
   /**

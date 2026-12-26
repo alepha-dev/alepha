@@ -188,6 +188,10 @@ Available actions: `"cascade"`, `"restrict"`, `"no action"`, `"set null"`, `"set
 
 `db.ref(z.uuid().optional(), ...)` and `db.ref(z.uuid(), ...).optional()` are the same column: the `db.*` helpers are read through `.optional()`, `.nullable()`, `.default()` and `.readonly()`. A helper under any other wrapper (`.transform()`, a pipe) would be lost, so the entity is refused at registration with an error naming the column.
 
+What you chain after a helper keeps its role too: `db.deletedAt().describe("when it was deleted")` still soft-deletes, and `db.ref(z.text(), ...).min(3)` is still a foreign key. That holds for every method that returns the same type (`.describe()`, `.meta()`, `.refine()`, `.min()`, ...), and for the value `db.default()` was given: `db.default(z.text(), "draft").optional()` has the database default `'draft'`, so an insert that leaves the column out stores it, not `null`.
+
+A column copied from another entity copies its role with it: `id: team.schema.shape.id.describe("the team")` is a second primary key. Declare the column's own type for a plain copy (`z.uuid()`), or `db.ref()` for a foreign key.
+
 The helpers return a copy: `db.ref(userIdSchema, ...)` leaves `userIdSchema` a plain uuid everywhere else it is used.
 
 ## Secret Columns

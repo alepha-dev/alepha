@@ -33,6 +33,7 @@ describe("db.* helpers", () => {
     expect(hasAttr(ref, PG_REF)).toBe(true);
     expect(hasAttr(userId, PG_REF)).toBe(false);
     expect(Object.getOwnPropertySymbols(userId)).toEqual([]);
+    expect(Object.getOwnPropertySymbols((userId as any)._zod.def)).toEqual([]);
   });
 
   describe("an attribute under a later wrapper", () => {

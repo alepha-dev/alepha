@@ -21,6 +21,8 @@ import { AlephaEmail } from "alepha/email";
 import {
   $repository,
   AlephaOrm,
+  getAttr,
+  hasAttr,
   PG_REF,
   type PgRefOptions,
   RepositoryProvider,
@@ -101,8 +103,8 @@ const entityTables = async (): Promise<string[]> => {
     const entity = repository.entity;
     tables.add(entity.name);
     for (const field of Object.values(entity.schema.shape)) {
-      if (!field || typeof field !== "object" || !(PG_REF in field)) continue;
-      const config = (field as Record<symbol, PgRefOptions>)[PG_REF];
+      if (!hasAttr(field, PG_REF)) continue;
+      const config = getAttr(field, PG_REF) as PgRefOptions;
       // A ref can reach a table no repository of this container serves.
       tables.add(config.ref().entity.name);
     }

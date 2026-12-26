@@ -4,6 +4,7 @@ import { describe, it } from "vitest";
 
 import {
   testAggregateExcludesSoftDeleted,
+  testChainedColumnsKeepTheirRole,
   testForceDelete,
   testNoUpdateIfAlreadyDeleted,
   testSoftDeleteUpdatesInsteadOfDelete,
@@ -17,6 +18,17 @@ describe("deletedAt", () => {
   });
   it("should update instead of delete (postgres)", async () => {
     await testSoftDeleteUpdatesInsteadOfDelete(
+      Alepha.create().with(AlephaOrmTestPostgres),
+    );
+  });
+
+  it("columns keep their role through .describe() and .min() (sqlite)", async () => {
+    await testChainedColumnsKeepTheirRole(
+      Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } }),
+    );
+  });
+  it("columns keep their role through .describe() and .min() (postgres)", async () => {
+    await testChainedColumnsKeepTheirRole(
       Alepha.create().with(AlephaOrmTestPostgres),
     );
   });

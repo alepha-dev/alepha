@@ -165,6 +165,12 @@ const fmt = (s: any): string | undefined => {
 };
 
 /**
+ * Where the ORM's `db.default()` writes a column's value, on the definition
+ * (`orm/core/helpers/tagSchema.ts`).
+ */
+const COLUMN_DEFAULT = Symbol.for("Alepha.Postgres.DefaultValue");
+
+/**
  * zod's internal type discriminator (`string` | `number` | …), wrapping-safe.
  */
 const defType = (s: any): string | undefined => s?._zod?.def?.type;
@@ -773,31 +779,21 @@ const schemaSchema = {
   },
   /**
    * Read a schema's default value (peeling optional/nullable wrappers), or
-   * `undefined` if there is none. In zod, defaults are a `ZodDefault` wrapper
-   * so `"default" in schema`
-   * is not a valid test: every schema has a `.default()` method.
+   * `undefined` if there is none: zod's `ZodDefault` wrapper, or the value the
+   * ORM's `db.default()` wrote. `"default" in schema` is not a valid test: every
+   * schema has a `.default()` method.
    */
   defaultValue: (s: any): unknown => {
-    // An explicit own `default` property (attached by the ORM's `default()`
-    // helper via Object.assign) takes precedence over a zod ZodDefault
-    // wrapper.
-    //
-    // ⚠️ `hasOwn` alone is NOT the guard it reads as. zod 4 installs its
-    // `.default()` METHOD as an own property the first time that method is
-    // called on a schema, so any schema someone has chained `.default()` on
-    // anywhere (a shared enum with `.default("month")` in a settings atom,
-    // reused as an entity column) reports an own `default` that is the
-    // function. It was then read as a function-valued column default, which
-    // breaks the schema sync.
-    //
-    // The ORM only ever attaches a VALUE (`Object.assign(type, { default:
-    // value })`, typed `Infer<T>` and skipped when nullish), so a function
-    // here is always zod's method and never a column default.
-    if (s && Object.hasOwn(s, "default") && typeof s.default !== "function") {
-      return s.default;
-    }
     let cur = s;
     while (cur) {
+      // The value the ORM's `db.default()` gave the column. On the definition,
+      // so `.describe()` or `.min()` after it keep it; never read as an own
+      // `default` property, which is zod's own METHOD once somebody chained
+      // `.default()` on the schema (#Q341).
+      const def = cur?._zod?.def;
+      if (def && COLUMN_DEFAULT in def) {
+        return def[COLUMN_DEFAULT];
+      }
       if (cur instanceof (mini.ZodMiniDefault as any)) {
         const dv = cur?._zod?.def?.defaultValue;
         return typeof dv === "function" ? dv() : dv;

@@ -5,6 +5,8 @@ import { $cache } from "alepha/cache";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import {
+  getAttr,
+  hasAttr,
   PG_CREATED_AT,
   PG_DEFAULT,
   PG_DELETED_AT,
@@ -382,7 +384,7 @@ export class DevToolsMetadataProvider {
           z.schema.shape(schema),
         ).map(([name, field]) => {
           const fieldSchema = field as ZType & Record<symbol, any>;
-          const refData = fieldSchema[PG_REF];
+          const refData = getAttr(field, PG_REF);
           const jsonProp = jsonProperties[name];
 
           return {
@@ -393,13 +395,13 @@ export class DevToolsMetadataProvider {
             nullable:
               this.isNullableFromJsonSchema(jsonProp) ||
               this.isNullable(fieldSchema),
-            primaryKey: PG_PRIMARY_KEY in fieldSchema,
-            identity: PG_IDENTITY in fieldSchema,
-            createdAt: PG_CREATED_AT in fieldSchema,
-            updatedAt: PG_UPDATED_AT in fieldSchema,
-            deletedAt: PG_DELETED_AT in fieldSchema,
-            version: PG_VERSION in fieldSchema,
-            hasDefault: PG_DEFAULT in fieldSchema,
+            primaryKey: hasAttr(field, PG_PRIMARY_KEY),
+            identity: hasAttr(field, PG_IDENTITY),
+            createdAt: hasAttr(field, PG_CREATED_AT),
+            updatedAt: hasAttr(field, PG_UPDATED_AT),
+            deletedAt: hasAttr(field, PG_DELETED_AT),
+            version: hasAttr(field, PG_VERSION),
+            hasDefault: hasAttr(field, PG_DEFAULT),
             ...(secret.has(name) ? { secret: true } : {}),
             ref: refData
               ? {

@@ -2,11 +2,17 @@ import type { ZObject, ZType } from "alepha";
 import { AlephaError } from "alepha";
 
 import type { PgSymbolKeys, PgSymbols } from "../constants/PG_SYMBOLS.ts";
+import { tagSchema } from "./tagSchema.ts";
 
 /**
  * Decorates a zod schema with a Postgres attribute.
  *
  * > It's just a fancy way to add Symbols to a field.
+ *
+ * The symbol goes on the schema's definition (`_zod.def`), not on the schema:
+ * `.describe()`, `.meta()`, `.refine()`, `.min()` and the like each build a new
+ * schema from that definition, and a symbol on the object stayed behind, so
+ * `db.deletedAt().describe("...")` deleted rows for good.
  *
  * It returns a tagged copy and leaves `type` alone: a schema shared between
  * entities (`userIdSchema`) must not turn into a foreign key everywhere
@@ -28,26 +34,23 @@ export const pgAttr = <T extends ZType, Attr extends PgSymbolKeys>(
   attr: Attr,
   value?: PgSymbols[Attr],
 ): PgAttr<T, Attr> => {
-  const tagged = cloneSchema(type);
-  Object.assign(tagged, { [attr]: value ?? {} });
-  return tagged as PgAttr<T, Attr>;
+  return tagSchema(cloneSchema(type), attr, value);
 };
 
 /**
- * A copy of a schema that keeps the Postgres attributes (and the column
- * default `db.default()` records) of the original.
+ * A copy of a schema on a definition of its own, so a tag written on the copy
+ * does not reach the original. The attributes the original carries, its
+ * default value and its metadata are on the copy too.
  */
 export const cloneSchema = <T extends ZType>(type: T): T => {
-  const copy = (type as any).clone() as T;
-  for (const symbol of Object.getOwnPropertySymbols(type)) {
-    if (symbol.description?.startsWith("Alepha.Postgres.")) {
-      (copy as any)[symbol] = (type as any)[symbol];
-    }
-  }
-  if (Object.hasOwn(type, "default")) {
-    (copy as any).default = (type as any).default;
-  }
-  return copy;
+  const source = type as any;
+  // By descriptor: an object's `shape` is a getter, resolved on first read.
+  const def = Object.defineProperties(
+    {},
+    Object.getOwnPropertyDescriptors(source._zod.def),
+  );
+  // `parent` is what carries the metadata over, as a plain `clone()` does.
+  return source.clone(def, { parent: true }) as T;
 };
 
 /**
@@ -62,11 +65,14 @@ export const getAttr = <Attr extends PgSymbolKeys>(
 ): PgSymbols[Attr] | undefined => {
   let current = type as any;
   while (current != null) {
-    if (attr in current) {
-      return current[attr];
-    }
     const def = current._zod?.def;
-    if (!def || !TRANSPARENT_WRAPPERS.has(def.type)) {
+    if (!def) {
+      return undefined;
+    }
+    if (attr in def) {
+      return def[attr];
+    }
+    if (!TRANSPARENT_WRAPPERS.has(def.type)) {
       return undefined;
     }
     current = def.innerType;
@@ -113,17 +119,17 @@ const findHiddenAttr = (
   if (current == null || typeof current !== "object" || depth > 16) {
     return undefined;
   }
+  const def = current._zod?.def;
+  if (!def) {
+    return undefined;
+  }
   if (hidden) {
-    const symbol = Object.getOwnPropertySymbols(current).find((it) =>
+    const symbol = Object.getOwnPropertySymbols(def).find((it) =>
       it.description?.startsWith("Alepha.Postgres."),
     );
     if (symbol) {
       return { description: symbol.description!, wrapper };
     }
-  }
-  const def = current._zod?.def;
-  if (!def) {
-    return undefined;
   }
   const opaque = !TRANSPARENT_WRAPPERS.has(def.type);
   const nextHidden = hidden || opaque;

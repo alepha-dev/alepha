@@ -6,6 +6,7 @@ import {
   $entity,
   $repository,
   DbEntityNotFoundError,
+  DbForeignKeyError,
   db,
 } from "../core/index.ts";
 
@@ -52,6 +53,58 @@ export const testSoftDeleteUpdatesInsteadOfDelete = async (alepha: Alepha) => {
       { id: entities[0].id, deletedAt: now },
     ]),
   );
+};
+
+const chainedOwners = $entity({
+  name: "test_chained_owners",
+  schema: z.object({ id: db.primaryKey(z.integer()).describe("the key") }),
+});
+
+const chained = $entity({
+  name: "test_chained",
+  schema: z.object({
+    id: db.primaryKey(z.integer()).describe("the key"),
+    version: db.version().describe("moves at each save"),
+    ownerId: db
+      .ref(z.integer(), () => chainedOwners.cols.id)
+      .min(1)
+      .describe("who owns it"),
+    label: db.default(z.text(), "none").min(1).describe("a label"),
+    deletedAt: db.deletedAt().describe("when it was deleted"),
+  }),
+});
+
+class ChainedApp {
+  owners = $repository(chainedOwners);
+  rows = $repository(chained);
+}
+
+/**
+ * What the columns do in the database once `.describe()` or `.min()` follows
+ * the helper: the key is generated, the reference refuses an orphan, the
+ * default fills in, the version moves and a delete only marks the row.
+ */
+export const testChainedColumnsKeepTheirRole = async (alepha: Alepha) => {
+  const app = alepha.inject(ChainedApp);
+  await alepha.start();
+  const now = alepha.inject(DateTimeProvider).pause().toISOString();
+
+  const owner = await app.owners.create({});
+  const row = await app.rows.create({ ownerId: owner.id });
+  expect(row).toMatchObject({ label: "none", version: 0 });
+  await expect(app.rows.create({ ownerId: 999 })).rejects.toThrow(
+    DbForeignKeyError,
+  );
+
+  row.label = "changed";
+  await app.rows.save(row);
+  expect((await app.rows.getById(row.id)).version).toBe(1);
+
+  await app.rows.deleteById(row.id);
+  expect(await app.rows.count()).toBe(0);
+  expect(await app.rows.findMany({}, { force: true })).toMatchObject([
+    { id: row.id, deletedAt: now },
+  ]);
 };
 
 export const testNoUpdateIfAlreadyDeleted = async (alepha: Alepha) => {
