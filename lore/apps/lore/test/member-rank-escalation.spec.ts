@@ -16,7 +16,7 @@ import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer } from "alepha/server";
+import { $action, AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { bootLore } from "./fixtures/bootLore.ts";
@@ -451,6 +451,50 @@ describe("delegated rank and member management", () => {
         ),
       );
       expect(status, "a rank was granted organization:delete").toBe(400);
+    });
+  });
+
+  describe("inviting somebody (invitation:create)", () => {
+    // At a rank inside the inviter's own set: the default Member holds more
+    // than some of the ranks here, and the ceiling would answer first.
+    const invite = (ctx: Ctx, userId: string, email: string) =>
+      ctx.statusOf(
+        ctx.inviteApi.createOrganizationInvitation.fetch(
+          {
+            params: { organizationId: ctx.organizationId },
+            body: { email, rank: "reader" },
+          },
+          ctx.as(userId),
+        ),
+      );
+
+    it("refuses the ranks that do not hold it, the default Member first", async ({
+      expect,
+    }) => {
+      const plain = await ctx.seat("plain");
+      const reader = await ctx.seat("reader", "reader");
+      const steward = await ctx.seat("steward", "steward");
+
+      expect(await invite(ctx, plain, "one@example.com")).toBe(403);
+      expect(await invite(ctx, reader, "two@example.com")).toBe(403);
+      expect(await invite(ctx, steward, "three@example.com")).toBe(403);
+    });
+
+    it("lets a rank that holds it invite", async ({ expect }) => {
+      const inviter = await ctx.seat("inviter", "inviter");
+      expect(await invite(ctx, inviter, "guest@example.com")).toBe(200);
+      expect(await invite(ctx, ctx.owner, "other@example.com")).toBe(200);
+    });
+
+    // `POST /invitations` took the project as a `resourceId` and asked the
+    // instance role alone, which every account passes (#Q6394).
+    it("has no second route that creates an invitation", ({ expect }) => {
+      const routes = ctx.alepha
+        .primitives($action)
+        .filter((it) => it.method === "POST")
+        .map((it) => it.path);
+      expect(routes).toContain(ctx.inviteApi.createOrganizationInvitation.path);
+      expect(routes).not.toContain("/invitations");
     });
   });
 

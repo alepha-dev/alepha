@@ -1,6 +1,7 @@
 import { InvitationController, ProjectController } from "@lore/core/api";
 import { createPresetRanks } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
+import { OrganizationInvitationController } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -115,13 +116,20 @@ describe("the dock on create and join", () => {
     (await ctx.docks.findOne({ where: { userId: { eq: userId } } }))
       ?.projectIds;
 
-  const invite = async (owner: Person, projectId: number, email: string) => {
-    const res = await ctx.invitations.createInvitation.fetch(
-      {
-        body: { email, resourceType: "project", resourceId: String(projectId) },
-      },
-      { user: owner },
-    );
+  const invite = async (
+    owner: Person,
+    organizationId: string,
+    email: string,
+  ) => {
+    const res = await ctx.alepha
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
+        {
+          params: { organizationId },
+          body: { email },
+        },
+        { user: owner },
+      );
     return res.data.id;
   };
 
@@ -167,7 +175,7 @@ describe("the dock on create and join", () => {
         { user: owner },
       );
       const invitee = await ctx.person();
-      const id = await invite(owner, project.id, invitee.email);
+      const id = await invite(owner, project.organizationId, invitee.email);
 
       const result = await ctx.invitations.acceptInvitation.run(
         { params: { id } },
@@ -186,7 +194,7 @@ describe("the dock on create and join", () => {
       );
       const invitee = await ctx.person();
       const filled = await fillDock(invitee);
-      const id = await invite(owner, project.id, invitee.email);
+      const id = await invite(owner, project.organizationId, invitee.email);
 
       const result = await ctx.invitations.acceptInvitation.run(
         { params: { id } },
@@ -210,7 +218,7 @@ describe("the dock on create and join", () => {
     );
     await createPresetRanks(ctx.alepha, project.id);
     const invitee = await ctx.person();
-    const id = await invite(owner, project.id, invitee.email);
+    const id = await invite(owner, project.organizationId, invitee.email);
     await ctx.invitations.acceptInvitation.run(
       { params: { id } },
       { user: invitee },
