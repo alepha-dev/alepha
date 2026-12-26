@@ -996,6 +996,74 @@ describe("Alepha CLI E2E", () => {
         await devServer.kill();
       }
     });
+
+    // Tailwind scans the whole root, server code included, and makes each file
+    // it reads a dependency of the stylesheet: once the CSS had been served, an
+    // edited controller was taken for a browser file and never reloaded.
+    it("serves an edited controller once the browser has loaded the CSS", async () => {
+      const controllerPath = join(
+        PROJECT_DIR,
+        "src/api/controllers/HelloController.ts",
+      );
+      const browserPath = join(PROJECT_DIR, "src/main.browser.ts");
+      const controller = await readFile(controllerPath, "utf-8");
+      const browser = await readFile(browserPath, "utf-8");
+      const greeting = /(appName: ")/;
+      expect(controller).toMatch(greeting);
+
+      const port = await freePort();
+      const url = `http://localhost:${port}`;
+      const devServer = startProcess(`"${CLI}" dev`, PROJECT_DIR, {
+        SERVER_PORT: String(port),
+      });
+      const output = () => devServer.stdout() + devServer.stderr();
+      const reloads = () => output().split("Reloading...").length - 1;
+      const hello = async () => (await fetch(`${url}/api/hello`)).text();
+      const edit = async (mark: string) => {
+        await writeFile(
+          controllerPath,
+          controller.replace(greeting, `$1${mark} `),
+          "utf-8",
+        );
+        await expect
+          .poll(hello, { timeout: 20_000, interval: 250 })
+          .toContain(mark);
+      };
+
+      try {
+        await devServer.waitForOutput(
+          /ready in|Server listening|localhost/i,
+          60_000,
+        );
+        expect((await fetchWithRetry(url, 120)).status).toBe(200);
+        await edit("EDIT1");
+
+        const css = await fetch(`${url}/src/main.css`, {
+          headers: { accept: "text/css" },
+        });
+        expect(css.status).toBe(200);
+        expect((await fetch(`${url}/src/main.browser.ts`)).status).toBe(200);
+
+        await edit("EDIT2");
+        await edit("EDIT3");
+
+        // A file the server never imports is Vite's to update: the app stays.
+        const before = reloads();
+        expect(before).toBeGreaterThanOrEqual(3);
+        await writeFile(browserPath, `${browser}\n// edited\n`, "utf-8");
+        await devServer.waitForOutput(/main\.browser\.ts/, 20_000);
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(reloads()).toBe(before);
+      } catch (error) {
+        throw new AlephaError(
+          `${error instanceof Error ? error.message : String(error)}\n${output()}`,
+        );
+      } finally {
+        await writeFile(controllerPath, controller, "utf-8");
+        await writeFile(browserPath, browser, "utf-8");
+        await devServer.kill();
+      }
+    });
   });
 
   describe("mcp", () => {

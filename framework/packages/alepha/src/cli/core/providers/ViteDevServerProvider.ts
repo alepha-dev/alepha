@@ -678,15 +678,18 @@ export class ViteDevServerProvider {
         // React component (.tsx/.jsx) edits always need the SSR module
         // graph invalidated: the `_ssrModule` shortcut below misses files
         // that are workspace-linked source-only (e.g. `@alepha/ui/...`).
-        // Those don't carry an `_ssrModule` ref on `ctx.modules[0]` on
+        // Those don't carry an `_ssrModule` ref on their module on
         // first edit and get classified as browser-only, leaving stale
         // SSR HTML and triggering hydration mismatches on next request.
         const isTsx = /\.(tsx|jsx)$/.test(ctx.file);
         if (!isTsx) {
-          const firstModule = ctx.modules[0] as
-            | { _ssrModule?: unknown; _clientModule?: unknown }
-            | undefined;
-          const isBrowserOnly = firstModule && !firstModule._ssrModule;
+          // Every module of the file, never the first alone: Tailwind makes
+          // each source file it scans a dependency of the stylesheet, so once
+          // the browser loaded the CSS a controller has a client module too,
+          // listed before the server's.
+          const modules = ctx.modules as Array<{ _ssrModule?: unknown }>;
+          const isBrowserOnly =
+            modules.length > 0 && !modules.some((mod) => mod._ssrModule);
 
           // Browser-only: let Vite HMR handle it (React Fast Refresh)
           if (isBrowserOnly) return;
