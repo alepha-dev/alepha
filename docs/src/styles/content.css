@@ -85,6 +85,16 @@
   padding-left: 24px;
 }
 
+/* Tailwind's preflight takes every list's marker away. `:where` keeps these
+   below any class, so a component's list (`.eco-blog-list`) keeps its own. */
+:where(.terminal-content) ul {
+  list-style: disc;
+}
+
+:where(.terminal-content) ol {
+  list-style: decimal;
+}
+
 .terminal-content li {
   margin-bottom: 8px;
 }
