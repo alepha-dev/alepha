@@ -189,6 +189,8 @@ describe("alepha capacitor init", () => {
     expect(ignore.startsWith("node_modules\n")).toBe(true);
     expect(ignore).toContain("/dist-capacitor\n");
     expect(ignore).toContain("*.keystore\n");
+    // What a Gradle build stopped by Ctrl+C leaves behind.
+    expect(ignore).toContain("/android/.kotlin\n");
     expect(ignore).not.toMatch(/^\/?(ios|android)\/?$/m);
   });
 

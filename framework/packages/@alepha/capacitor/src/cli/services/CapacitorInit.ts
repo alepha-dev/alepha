@@ -48,6 +48,8 @@ export class CapacitorInit {
     `/${CapacitorProject.DIST_DIR}`,
     "/.capacitor-dev.json",
     "/.capacitor-lock",
+    // A Kotlin compile stopped halfway, which `android/.gitignore` misses.
+    "/android/.kotlin",
     "*.keystore",
     "*.jks",
     "*.p12",

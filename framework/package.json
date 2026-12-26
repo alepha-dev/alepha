@@ -7,7 +7,9 @@
       "packages/**/*",
       "apps/**/*",
       "!apps/**/*/dist",
-      "!apps/**/symlinks/*"
+      "!apps/**/symlinks/*",
+      "!apps/**/ios/App/build",
+      "!apps/**/ios/DerivedData"
     ]
   },
   "type": "module",

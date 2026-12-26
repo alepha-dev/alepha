@@ -5,6 +5,7 @@ Dockerfile
 /dist-capacitor
 /.capacitor-dev.json
 /.capacitor-lock
+/android/.kotlin
 *.keystore
 *.jks
 *.p12
