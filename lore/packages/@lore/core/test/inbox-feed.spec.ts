@@ -1,5 +1,4 @@
 import {
-  InvitationController,
   LoreInboxRecipientProvider,
   LoreNotificationPreferences,
   MemberFeed,
@@ -17,7 +16,10 @@ import {
   NotificationJobs,
   NotificationPreferenceProvider,
 } from "alepha/api/notifications";
-import { InvitationService } from "alepha/api/organizations";
+import {
+  InvitationService,
+  OrganizationInvitationController,
+} from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -206,14 +208,11 @@ describe("the live unread count", () => {
         { user: { id: owner.id, roles: owner.roles } },
       );
     const { data: invitation } = await alepha
-      .inject(InvitationController)
-      .createInvitation.fetch(
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
         {
-          body: {
-            email: invitee.email,
-            resourceType: "project",
-            resourceId: String(project.id),
-          },
+          params: { organizationId: project.organizationId },
+          body: { email: invitee.email },
         },
         { user: { id: owner.id, roles: owner.roles } },
       );

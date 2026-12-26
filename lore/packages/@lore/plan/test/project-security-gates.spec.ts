@@ -5,6 +5,7 @@ import {
 } from "@lore/core/api";
 import { Alepha, z } from "alepha";
 import { FileService } from "alepha/api/files";
+import { OrganizationInvitationController } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -156,16 +157,15 @@ describe("project security gates", () => {
     const stranger = await ctx.newUser();
     const project = await ownedProject(ctx, owner, "Owned Gamma");
 
-    await ctx.invites.createInvitation.fetch(
-      {
-        body: {
-          email: "victim@example.com",
-          resourceType: "project",
-          resourceId: String(project.id),
+    await ctx.alepha
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
+        {
+          params: { organizationId: project.organizationId },
+          body: { email: "victim@example.com" },
         },
-      },
-      { user: owner },
-    );
+        { user: owner },
+      );
 
     await expect(
       ctx.invites.listProjectInvitations.fetch(

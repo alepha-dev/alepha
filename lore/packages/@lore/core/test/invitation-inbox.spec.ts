@@ -1,7 +1,10 @@
 import { InvitationController, ProjectController } from "@lore/core/api";
 import { ReadCounter } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
-import { InvitationService } from "alepha/api/organizations";
+import {
+  InvitationService,
+  OrganizationInvitationController,
+} from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -106,19 +109,18 @@ describe("the pending-invitation inbox", () => {
 
   const invite = async (
     owner: { id: string; roles: string[] },
-    projectId: number,
+    organizationId: string,
     email: string,
   ) => {
-    const res = await ctx.invitations.createInvitation.fetch(
-      {
-        body: {
-          email,
-          resourceType: "project",
-          resourceId: String(projectId),
+    const res = await ctx.alepha
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
+        {
+          params: { organizationId },
+          body: { email },
         },
-      },
-      { user: owner },
-    );
+        { user: owner },
+      );
     return res.data;
   };
 
@@ -132,7 +134,7 @@ describe("the pending-invitation inbox", () => {
         { body: { title } },
         { user: owner },
       );
-      await invite(owner, project.data.id, invitee.email);
+      await invite(owner, project.data.organizationId, invitee.email);
     }
 
     const inbox = await ctx.inbox(invitee);
@@ -164,7 +166,7 @@ describe("the pending-invitation inbox", () => {
           { body: { title: `P ${crypto.randomUUID().slice(0, 8)}` } },
           { user: owner },
         );
-        await invite(owner, project.data.id, invitee.email);
+        await invite(owner, project.data.organizationId, invitee.email);
       }
       ctx.counter.reset();
       const inbox = await ctx.inbox(invitee);
@@ -205,7 +207,7 @@ describe("the pending-invitation inbox", () => {
         { body: { title: `P ${crypto.randomUUID().slice(0, 8)}` } },
         { user: owner },
       );
-      await invite(owner, project.data.id, invitee.email);
+      await invite(owner, project.data.organizationId, invitee.email);
     }
 
     ctx.counter.reset();
@@ -236,7 +238,7 @@ describe("the pending-invitation inbox", () => {
       { body: { title: "Doomed" } },
       { user: owner },
     );
-    await invite(owner, project.data.id, invitee.email);
+    await invite(owner, project.data.organizationId, invitee.email);
 
     await ctx.projects.deleteProjectById.fetch(
       { params: { id: project.data.id } },

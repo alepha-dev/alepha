@@ -1,6 +1,5 @@
 import {
   eventSubscriptions,
-  InvitationController,
   LoreInboxRecipientProvider,
   LoreNotificationPreferences,
   ProjectController,
@@ -15,7 +14,10 @@ import {
   NotificationJobs,
   NotificationPreferenceProvider,
 } from "alepha/api/notifications";
-import { InvitationService } from "alepha/api/organizations";
+import {
+  InvitationService,
+  OrganizationInvitationController,
+} from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -127,14 +129,11 @@ describe("the default mention subscription", () => {
         { user: { id: owner.id, roles: owner.roles } },
       );
     const { data: invitation } = await alepha
-      .inject(InvitationController)
-      .createInvitation.fetch(
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
         {
-          body: {
-            email: member.email,
-            resourceType: "project",
-            resourceId: String(project.id),
-          },
+          params: { organizationId: project.organizationId },
+          body: { email: member.email },
         },
         { user: { id: owner.id, roles: owner.roles } },
       );

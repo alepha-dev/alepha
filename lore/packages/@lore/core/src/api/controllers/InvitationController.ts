@@ -16,6 +16,13 @@ import { $ownsProject } from "../security/$ownsProject.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
 import { UserDockService } from "../services/UserDockService.ts";
 
+/**
+ * What a project does with its invitations, except creating one: that is the
+ * framework's `createOrganizationInvitation`, the only route that does, gated
+ * by the caller's rank in the project (`invitation:create`). A second one here
+ * asked the instance role instead, which every account passes, so any member
+ * could invite whatever their rank said (#Q6394).
+ */
 export class InvitationController {
   protected readonly url = "/invitations";
   protected readonly group = "invitations";
@@ -25,49 +32,6 @@ export class InvitationController {
   protected readonly users = $repository(users);
   protected readonly projects = $repository(projects);
   protected readonly dock = $inject(UserDockService);
-
-  /**
-   * Create a new invitation.
-   */
-  public readonly createInvitation = $action({
-    method: "POST",
-    path: this.url,
-    group: this.group,
-    use: [$secure({ permissions: ["invitation:create"] })],
-    description: "Create a new invitation",
-    schema: {
-      body: z.object({
-        email: z.string().meta({ format: "email" }),
-        resourceType: z.text({ minLength: 1, maxLength: 100 }),
-        resourceId: z.text({ minLength: 1, maxLength: 255 }),
-        roles: z.array(z.text()).optional(),
-        metadata: z.record(z.text(), z.any()).optional(),
-      }),
-      response: organizationInvitations.schema,
-    },
-    handler: async ({ body, user }) => {
-      // ⚠️ `roles` is how an invitation names the RANK its invitee lands on.
-      // The field, the column and `grant` have carried a string list end to
-      // end since the module shipped and nobody read it; this is the reader.
-      //
-      // Validated HERE rather than at accept, and the difference matters: an
-      // invitation can sit unanswered for days, and checking the subset rule
-      // at accept would check it against whoever happens to be around then
-      // rather than against the person who offered the rank.
-      const project = await this.projects.getOne({
-        where: { id: { eq: Number(body.resourceId) } },
-      });
-      return await this.invitationService.create(
-        project.organizationId!,
-        {
-          email: body.email,
-          rank: body.roles?.[0],
-          metadata: body.metadata,
-        },
-        user,
-      );
-    },
-  });
 
   /**
    * Owner-scoped: list pending invitations for a project the caller

@@ -1,6 +1,9 @@
 import { InvitationController, ProjectController } from "@lore/core/api";
 import { Alepha, z } from "alepha";
-import { InvitationService } from "alepha/api/organizations";
+import {
+  InvitationService,
+  OrganizationInvitationController,
+} from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -94,16 +97,15 @@ describe("InvitationController.revokeProjectInvitation", () => {
       { user: owner },
     );
     projectId = project.data.id;
-    const invitation = await ctx.invitationController.createInvitation.fetch(
-      {
-        body: {
-          email: "invited@example.com",
-          resourceType: "project",
-          resourceId: String(projectId),
+    const invitation = await ctx.alepha
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
+        {
+          params: { organizationId: project.data.organizationId },
+          body: { email: "invited@example.com" },
         },
-      },
-      { user: owner },
-    );
+        { user: owner },
+      );
     invitationId = invitation.data.id;
   });
 

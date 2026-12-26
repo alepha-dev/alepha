@@ -1,5 +1,4 @@
 import {
-  InvitationController,
   LoreInboxRecipientProvider,
   LoreNotificationPreferences,
   ProjectController,
@@ -12,7 +11,10 @@ import {
   NotificationJobs,
   NotificationPreferenceProvider,
 } from "alepha/api/notifications";
-import { InvitationService } from "alepha/api/organizations";
+import {
+  InvitationService,
+  OrganizationInvitationController,
+} from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -116,14 +118,11 @@ describe("a project invitation's notifications", () => {
         { user: { id: owner.id, roles: owner.roles } },
       );
     const invitation = await alepha
-      .inject(InvitationController)
-      .createInvitation.fetch(
+      .inject(OrganizationInvitationController)
+      .createOrganizationInvitation.fetch(
         {
-          body: {
-            email,
-            resourceType: "project",
-            resourceId: String(project.id),
-          },
+          params: { organizationId: project.organizationId },
+          body: { email },
         },
         { user: { id: owner.id, roles: owner.roles } },
       );
