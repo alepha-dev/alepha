@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { stat } from "node:fs/promises";
+import { type IncomingMessage, request as httpRequest } from "node:http";
+import { connect } from "node:net";
 import { extname, join, normalize, sep } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import { $hook, $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -131,6 +136,22 @@ export class AppProxy {
     return AppProxy.HASHED_ASSET.test(path.split("/").pop() ?? "")
       ? "public, max-age=31536000, immutable"
       : "no-cache";
+  }
+
+  /**
+   * The URL of a request on one of the app's replicas. The path is appended,
+   * never resolved against the replica's address: `new URL("//host/", base)`
+   * is a link to `host`, so a path starting with `//` (or `/\`, which parses
+   * to it) would send the visitor's request, cookies included, elsewhere.
+   */
+  protected static target(
+    protocol: "http" | "ws",
+    port: number,
+    url: URL,
+  ): URL {
+    return new URL(
+      `${protocol}://127.0.0.1:${port}${url.pathname}${url.search}`,
+    );
   }
 
   /**
@@ -458,10 +479,7 @@ export class AppProxy {
       );
       const replica = this.pool.next(key, healthy.length ? healthy : members);
       if (!replica) return this.answer(502, "app unavailable");
-      const target = new URL(
-        url.pathname + url.search,
-        `ws://127.0.0.1:${replica.port}`,
-      );
+      const target = AppProxy.target("ws", replica.port, url);
       const protocols = (request.headers.get("sec-websocket-protocol") ?? "")
         .split(",")
         .map((p) => p.trim())
@@ -658,20 +676,12 @@ export class AppProxy {
       const release = this.pool.acquire(replica.port);
       let upstream: Response;
       try {
-        upstream = await fetch(
-          new URL(
-            url.pathname + url.search,
-            `http://127.0.0.1:${replica.port}`,
-          ),
-          {
-            method: request.method,
-            headers,
-            body: hasBody ? request.body : undefined,
-            redirect: "manual",
-            decompress: false,
-            signal: request.signal,
-          } as RequestInit,
-        );
+        upstream = await this.send(AppProxy.target("http", replica.port, url), {
+          method: request.method,
+          headers,
+          body: hasBody ? request.body : undefined,
+          signal: request.signal,
+        });
       } catch (error) {
         release();
         if (request.signal.aborted)
@@ -715,6 +725,83 @@ export class AppProxy {
         },
       );
     }
+  }
+
+  /**
+   * One request to a replica, its answer neither followed nor decompressed.
+   *
+   * Bun's `fetch` drops the extra leading slashes of a path (`//metrics` goes
+   * out as `/metrics`), which would hand the app a path Bay never checked: such
+   * a request goes through `node:http`, which sends the path as it is.
+   */
+  protected async send(
+    target: URL,
+    init: {
+      method: string;
+      headers: Record<string, string>;
+      body: ReadableStream<Uint8Array> | null | undefined;
+      signal: AbortSignal;
+    },
+  ): Promise<Response> {
+    if (!target.pathname.startsWith("//"))
+      return fetch(target, {
+        ...init,
+        redirect: "manual",
+        decompress: false,
+      } as RequestInit);
+    // `fetch` leaves the body unread when nothing listens, and `forward` then
+    // sends it to another replica: dial first, for the same.
+    if (init.body) await AppProxy.dial(target);
+    const answer = await new Promise<IncomingMessage>((resolve, reject) => {
+      const outgoing = httpRequest(
+        {
+          host: target.hostname,
+          port: target.port,
+          path: target.pathname + target.search,
+          method: init.method,
+          headers: init.headers,
+          signal: init.signal,
+          agent: false,
+        },
+        resolve,
+      );
+      // Kept for the whole answer: an abort after the headers emits it too.
+      outgoing.on("error", reject);
+      if (init.body)
+        pipeline(
+          Readable.fromWeb(init.body as unknown as NodeReadableStream),
+          outgoing,
+        ).catch(reject);
+      else outgoing.end();
+    });
+    const headers = new Headers();
+    for (let i = 0; i < answer.rawHeaders.length; i += 2)
+      headers.append(answer.rawHeaders[i]!, answer.rawHeaders[i + 1]!);
+    // Past 599 a `Response` cannot be built: the app's fault, not a dead replica.
+    const code = answer.statusCode ?? 502;
+    const status = code > 599 ? 502 : code;
+    const empty =
+      init.method === "HEAD" ||
+      status === 204 ||
+      status === 205 ||
+      status === 304;
+    if (empty) answer.on("error", () => {}).resume();
+    return new Response(
+      empty ? null : (Readable.toWeb(answer) as unknown as ReadableStream),
+      { status, statusText: answer.statusMessage, headers },
+    );
+  }
+
+  /** Reject with the dial's own error when nothing listens at `target`. */
+  protected static dial(target: URL): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const socket = connect(Number(target.port), target.hostname);
+      socket.once("error", reject);
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve();
+      });
+    });
   }
 
   protected openSocket(ws: ServerWebSocket<SocketData>): void {

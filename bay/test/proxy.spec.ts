@@ -308,6 +308,130 @@ describe("AppProxy", () => {
     base = `http://127.0.0.1:${proxy.port}`;
   });
 
+  it("keeps a path starting with // or /\\ on the app's own replica (#Q6401)", async () => {
+    // Raw sockets: `fetch` and `WebSocket` rewrite such a path before sending.
+    const received: string[] = [];
+    const app = Bun.serve<undefined>({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request, server) {
+        const { pathname, search } = new URL(request.url);
+        received.push(
+          `${request.method} ${pathname}${search} ${await request.text()}`,
+        );
+        if (server.upgrade(request)) return undefined;
+        if (request.method === "HEAD")
+          return new Response(null, {
+            status: 204,
+            headers: { "x-app": "own" },
+          });
+        const headers = new Headers({ "content-encoding": "gzip" });
+        headers.append("set-cookie", "a=1");
+        headers.append("set-cookie", "b=2");
+        return new Response(gzipSync("own app"), { headers });
+      },
+      websocket: { message() {} },
+    });
+    const strangerSaw: string[] = [];
+    const stranger = createServer((socket) => {
+      socket.on("error", () => {});
+      socket.on("data", (chunk) => {
+        strangerSaw.push(String(chunk));
+        socket.end("HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nstranger");
+      });
+    });
+    await new Promise<void>((resolve) =>
+      stranger.listen(0, "127.0.0.1", resolve),
+    );
+    const other = `127.0.0.1:${(stranger.address() as { port: number }).port}`;
+    const send = (method: string, path: string, extra = "", body = "") =>
+      new Promise<string>((resolve, reject) => {
+        const socket = connect({ host: "127.0.0.1", port: proxy.port! });
+        socket.setEncoding("latin1");
+        let answer = "";
+        socket.setTimeout(5000, () =>
+          socket.destroy(new Error(`no answer to ${method} ${path}`)),
+        );
+        socket.once("error", reject);
+        socket.once("close", () => resolve(answer));
+        socket.on("data", (chunk) => {
+          answer += String(chunk);
+          if (answer.startsWith("HTTP/1.1 101")) socket.destroy();
+        });
+        socket.write(
+          `${method} ${path} HTTP/1.1\r\nHost: slashes.example.app\r\nCookie: session=secret\r\n${extra || "Connection: close\r\n"}Content-Length: ${body.length}\r\n\r\n${body}`,
+        );
+      });
+    try {
+      await store.upsert({
+        name: "slashes",
+        env: "production",
+        domains: ["slashes.example.app"],
+        release: "r1",
+        port: 3000,
+        hostPort: app.port,
+        runtime: "node",
+        static: false,
+      });
+      for (const [method, path, body, expected] of [
+        ["GET", "//", "", "//"],
+        ["GET", "//login", "", "//login"],
+        ["GET", `//${other}/secret?x=1`, "", `//${other}/secret?x=1`],
+        // A URL has no backslash in its path: it is read as a slash.
+        ["GET", `/\\${other}/back`, "", `//${other}/back`],
+        // Never the path Bay keeps to itself, which it checked as `//metrics`.
+        ["GET", "//metrics", "", "//metrics"],
+        ["POST", `//${other}/write`, "payload", `//${other}/write`],
+      ] as const) {
+        received.length = 0;
+        const answer = await send(method, path, "", body);
+        expect(answer).toStartWith("HTTP/1.1 200");
+        // Both cookies, and the body as the app compressed it.
+        expect(answer.toLowerCase()).toContain("set-cookie: a=1");
+        expect(answer.toLowerCase()).toContain("set-cookie: b=2");
+        expect(answer).toContain(gzipSync("own app").toString("latin1"));
+        expect(received).toEqual([`${method} ${expected} ${body}`]);
+      }
+
+      // A dead replica costs a write nothing: its body goes to the next one.
+      const gone = Bun.serve({ port: 0, fetch: () => new Response() });
+      const dead = gone.port!;
+      await gone.stop(true);
+      await store.upsert({
+        ...store.get("slashes/production")!,
+        replicas: [dead, app.port!].map((port, i) => ({
+          index: i + 1,
+          port,
+          container: `slashes-${i + 1}`,
+        })),
+      });
+      for (let i = 0; i < 2; i++) {
+        received.length = 0;
+        expect(await send("POST", "//write", "", "payload")).toStartWith(
+          "HTTP/1.1 200",
+        );
+        expect(received).toEqual(["POST //write payload"]);
+      }
+
+      const head = await send("HEAD", "//login");
+      expect(head).toStartWith("HTTP/1.1 204");
+      expect(head.toLowerCase()).toContain("x-app: own");
+
+      const upgrade = `Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from("0123456789abcdef").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n`;
+      for (const path of [`//${other}/socket`, `/\\${other}/socket`]) {
+        received.length = 0;
+        expect(await send("GET", path, upgrade)).toStartWith("HTTP/1.1 101");
+        const deadline = Date.now() + 3000;
+        while (!received.length && Date.now() < deadline) await Bun.sleep(20);
+        expect(received).toEqual([`GET //${other}/socket `]);
+      }
+      expect(strangerSaw).toEqual([]);
+    } finally {
+      stranger.close();
+      await app.stop(true);
+    }
+  });
+
   it("sanitizes abnormal (1006) and no-status (1005) WebSocket closes in both directions without crashing (#Q5636)", async () => {
     const upstreamCloses: Array<{ code: number; reason: string }> = [];
     let upstreamOpened: (() => void) | undefined;
