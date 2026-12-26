@@ -99,9 +99,12 @@ An instance's `.env` is written at mode `0600`. The keys Bay owns
 ...) cannot be set by `bay apps env --set`, and a secret set from Lore never
 overwrites them.
 
-A stack's compose file is checked before it runs: no `privileged`, `devices`,
+A stack's compose file is checked before it runs: no `privileged`, on the
+service or on one of its `post_start` and `pre_stop` hooks, no `devices`,
 `cap_add`, `security_opt`, `sysctls`, no `host` network, PID or IPC namespace,
-no Docker socket and no bind mount outside the bundle's own directory. See
+no Docker socket, mounted or asked for with `use_api_socket`, no `provider`,
+which Compose runs on the host, and no bind mount outside the bundle's own
+directory. A service key Bay does not know is refused too. See
 [The compose file](/bay/docs/guides-stacks#the-compose-file).
 
 ## Isolating apps

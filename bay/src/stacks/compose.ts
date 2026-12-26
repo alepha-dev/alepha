@@ -42,6 +42,125 @@ export class LoadedStack {
   public static readonly APP_PLACEHOLDER_IMAGE = "bay.invalid/app-service";
   /** Parks app services in the override: a profile nobody activates. */
   public static readonly APP_SERVICE_PROFILE = "bay-app-service";
+  /**
+   * The service keys Bay accepts. Any other is refused, so a key a later
+   * Compose adds is refused until somebody has read what it reaches: a list
+   * of refused keys let `use_api_socket` hand a stack the Docker socket
+   * (#Q6395). Some are accepted for certain values only, see `validate`.
+   */
+  protected static readonly SERVICE_KEYS = new Set([
+    "annotations",
+    "attach",
+    "blkio_config",
+    "cap_drop",
+    "cgroup",
+    "command",
+    "configs",
+    "cpu_count",
+    "cpu_percent",
+    "cpu_period",
+    "cpu_quota",
+    "cpu_rt_period",
+    "cpu_rt_runtime",
+    "cpu_shares",
+    "cpus",
+    "cpuset",
+    "depends_on",
+    "deploy",
+    "develop",
+    "dns",
+    "dns_opt",
+    "dns_search",
+    "domainname",
+    "entrypoint",
+    "env_file",
+    "environment",
+    "expose",
+    "extends",
+    "extra_hosts",
+    "gpus",
+    "group_add",
+    "healthcheck",
+    "hostname",
+    "image",
+    "init",
+    "ipc",
+    "isolation",
+    "label_file",
+    "labels",
+    "links",
+    "logging",
+    "mac_address",
+    "mem_limit",
+    "mem_reservation",
+    "mem_swappiness",
+    "memswap_limit",
+    "network_mode",
+    "networks",
+    "oom_kill_disable",
+    "oom_score_adj",
+    "pid",
+    "pids_limit",
+    "platform",
+    "ports",
+    "post_start",
+    "pre_stop",
+    "privileged",
+    "profiles",
+    "pull_policy",
+    "pull_refresh_after",
+    "read_only",
+    "restart",
+    "runtime",
+    "scale",
+    "secrets",
+    "shm_size",
+    "stdin_open",
+    "stop_grace_period",
+    "stop_signal",
+    "storage_opt",
+    "tmpfs",
+    "tty",
+    "ulimits",
+    "user",
+    "userns_mode",
+    "uts",
+    "volumes",
+    "volumes_from",
+    "working_dir",
+  ]);
+  /**
+   * The keys refused with a reason of their own. `devices` and the ones after
+   * it reach the host as surely as `privileged`: a raw disk, a capability that
+   * mounts it, a profile switched off, the host's cgroup or a kernel knob.
+   */
+  protected static readonly REFUSED_KEYS: Record<string, string> = {
+    container_name:
+      "container_name is not allowed: Bay names containers after the stack environment, so staging and production never collide",
+    build:
+      "build is not allowed: Bay builds nothing on the host; push an image or an archive instead",
+    use_api_socket:
+      "use_api_socket is not allowed: it mounts the Docker socket, which is root on the host",
+    provider:
+      "provider is not allowed: Compose runs it as a program on the host, outside any container",
+    external_links:
+      "external_links is not allowed: it reaches a container outside the stack",
+    devices: "devices is not allowed on Bay",
+    device_cgroup_rules: "device_cgroup_rules is not allowed on Bay",
+    cap_add: "cap_add is not allowed on Bay",
+    security_opt: "security_opt is not allowed on Bay",
+    sysctls: "sysctls is not allowed on Bay",
+    cgroup_parent: "cgroup_parent is not allowed on Bay",
+  };
+  /** The lifecycle hooks, and what one may carry: `privileged` only as `false`. */
+  protected static readonly HOOKS = ["post_start", "pre_stop"];
+  protected static readonly HOOK_KEYS = new Set([
+    "command",
+    "environment",
+    "privileged",
+    "user",
+    "working_dir",
+  ]);
   protected static readonly PREPARED_FILE = ".bay-compose.yml";
   protected static readonly OVERRIDE_FILE = ".bay-override.yml";
   protected static readonly VARIABLE_REF =
@@ -109,6 +228,14 @@ export class LoadedStack {
     return undefined;
   }
 
+  /**
+   * The keys of a service or a hook Bay does not know. An `x-` key is an
+   * extension, which Compose itself ignores.
+   */
+  protected static unknownKeys(keys: string[], known: Set<string>): string[] {
+    return keys.filter((key) => !known.has(key) && !key.startsWith("x-"));
+  }
+
   protected static envFiles(
     v: unknown,
   ): Array<{ path: string; optional: boolean }> {
@@ -159,6 +286,11 @@ export class LoadedStack {
   public model: Tree = {};
   public services: string[] = [];
   public raw: Record<string, Tree> = {};
+  /**
+   * Each service's keys as the file writes them: Compose folds some into
+   * others (`label_file` into `labels`), and the model no longer shows them.
+   */
+  public writtenKeys: Record<string, string[]> = {};
   public prepared = "";
   public readonly dir: string;
   public readonly project: string;
@@ -202,6 +334,7 @@ export class LoadedStack {
       throw new ComposeRefusal("the compose file is not a mapping");
     const services = LoadedStack.isMap(doc.services) ? doc.services : {};
     for (const [name, svc] of Object.entries(services)) {
+      if (LoadedStack.isMap(svc)) loaded.writtenKeys[name] = Object.keys(svc);
       if (LoadedStack.isMap(svc) && svc["x-lore"] !== undefined) {
         if (!LoadedStack.isMap(svc["x-lore"]))
           throw new ComposeRefusal(`service ${name}: x-lore must be a mapping`);
@@ -221,21 +354,18 @@ export class LoadedStack {
         say(
           "extends.file is not allowed: Bay reads one compose file; extend a service of this one",
         );
-      for (const f of LoadedStack.envFiles(svc.env_file)) {
-        if (f.path.includes("$"))
-          say(
-            `env_file ${f.path} cannot use a variable: Bay has to see where it points`,
-          );
-        else {
-          const p = LoadedStack.bundleProblem(
-            dir,
-            "env_file",
-            f.path,
-            f.optional,
-          );
-          if (p) say(p);
+      // Compose reads both from the host's disk.
+      for (const key of ["env_file", "label_file"])
+        for (const f of LoadedStack.envFiles(svc[key])) {
+          if (f.path.includes("$"))
+            say(
+              `${key} ${f.path} cannot use a variable: Bay has to see where it points`,
+            );
+          else {
+            const p = LoadedStack.bundleProblem(dir, key, f.path, f.optional);
+            if (p) say(p);
+          }
         }
-      }
     }
     for (const key of Object.keys(vars).sort())
       if (key.startsWith("COMPOSE_"))
@@ -306,34 +436,34 @@ export class LoadedStack {
   /**
    * Refuse what would let a stack collide with another or reach past its
    * own boundary: fixed names, host namespaces, the Docker socket, paths
-   * outside the bundle, foreign volumes and networks, builds.
+   * outside the bundle, foreign volumes and networks, builds, and any service
+   * key Bay does not know.
    */
   public validate(): void {
     const problems: string[] = [];
     for (const name of this.services) {
       const svc = this.serviceDefs[name] ?? {};
       const say = (m: string) => problems.push(`service ${name}: ${m}`);
-      if (svc.container_name !== undefined)
-        say(
-          "container_name is not allowed: Bay names containers after the stack environment, so staging and production never collide",
-        );
-      if (svc.build !== undefined)
-        say(
-          "build is not allowed: Bay builds nothing on the host; push an image or an archive instead",
-        );
+      const keys = [
+        ...new Set([...(this.writtenKeys[name] ?? []), ...Object.keys(svc)]),
+      ];
+      for (const [key, message] of Object.entries(LoadedStack.REFUSED_KEYS))
+        if (keys.includes(key)) say(message);
+      for (const key of LoadedStack.unknownKeys(keys, LoadedStack.SERVICE_KEYS))
+        if (!(key in LoadedStack.REFUSED_KEYS))
+          say(`${key} is not allowed: Bay does not know this key`);
       if (svc.privileged === true) say("privileged is not allowed on Bay");
-      // Each reaches the host as surely as `privileged`: a raw disk, a
-      // capability that mounts it, a profile switched off, the host's
-      // cgroup or a kernel knob.
-      for (const key of [
-        "devices",
-        "device_cgroup_rules",
-        "cap_add",
-        "security_opt",
-        "sysctls",
-        "cgroup_parent",
-      ])
-        if (svc[key] !== undefined) say(`${key} is not allowed on Bay`);
+      for (const hook of LoadedStack.HOOKS)
+        for (const entry of Array.isArray(svc[hook]) ? svc[hook] : []) {
+          if (!LoadedStack.isMap(entry)) continue;
+          if (entry.privileged === true)
+            say(`${hook}: privileged is not allowed on Bay`);
+          for (const key of LoadedStack.unknownKeys(
+            Object.keys(entry),
+            LoadedStack.HOOK_KEYS,
+          ))
+            say(`${hook}: ${key} is not allowed: Bay does not know this key`);
+        }
       for (const key of [
         "network_mode",
         "pid",
