@@ -660,4 +660,35 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     expect(provider.queued).toEqual(["/app/docs/1-guides/intro.md"]);
     expect(provider.scheduled).toBe(1);
   });
+
+  it("reloads for a server file the stylesheet scans too", async ({
+    expect,
+  }) => {
+    // Tailwind's module for it is the client's, and comes first.
+    const { provider, change } = await setup();
+
+    await change("/app/src/api/Hello.ts", [
+      { _clientModule: {} },
+      { _ssrModule: {} },
+    ]);
+
+    expect(provider.queued).toEqual(["/app/src/api/Hello.ts"]);
+    expect(provider.scheduled).toBe(1);
+  });
+
+  it("leaves a file only the browser imports to Vite's HMR", async ({
+    expect,
+  }) => {
+    const { provider, change } = await setup();
+
+    const handled = await change("/app/src/main.browser.ts", [
+      { _clientModule: {} },
+      { _clientModule: {} },
+    ]);
+
+    // Not `[]`, which would take the update away from Vite.
+    expect(handled).toBeUndefined();
+    expect(provider.queued).toEqual([]);
+    expect(provider.scheduled).toBe(0);
+  });
 });
