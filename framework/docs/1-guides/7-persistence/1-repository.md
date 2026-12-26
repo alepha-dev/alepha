@@ -877,20 +877,22 @@ Repository operations emit lifecycle events:
 
 ## Error Types
 
-| Error                      | HTTP | Thrown When                                                                                |
-| -------------------------- | ---- | ------------------------------------------------------------------------------------------ |
-| `DbEntityNotFoundError`    | 404  | `getOne`, `getById`, `updateOne`, `updateById`, `deleteById` find no match                 |
-| `DbVersionMismatchError`   | 409  | `save` detects a version conflict (optimistic locking)                                     |
-| `DbConflictError`          | 409  | Unique constraint violation                                                                |
-| `DbForeignKeyError`        | 409  | Foreign key constraint violation                                                           |
-| `DbNotNullError`           | 400  | NOT NULL constraint violation                                                              |
-| `DbDeadlockError`          | 409  | Database deadlock detected                                                                 |
-| `DbTooManyParametersError` | 500  | A statement binds more values than the driver accepts (e.g. a raw SQL query or bulk write) |
-| `DbTimeoutError`           | 503  | A query outlived its `timeout`, or `DATABASE_TIMEOUT`                                      |
-| `DbTableNotFoundError`     | 500  | Referenced table does not exist                                                            |
-| `DbColumnNotFoundError`    | 500  | Referenced column does not exist                                                           |
-| `DbConnectionError`        | 503  | The database cannot be reached                                                             |
-| `DbMigrationError`         | -    | A migration fails to apply at startup                                                      |
+| Error                           | HTTP | Thrown When                                                                                                              |
+| ------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| `DbEntityNotFoundError`         | 404  | `getOne`, `getById`, `updateOne`, `updateById`, `deleteById` find no match                                               |
+| `DbVersionMismatchError`        | 409  | `save` detects a version conflict (optimistic locking)                                                                   |
+| `DbConflictError`               | 409  | Unique constraint violation                                                                                              |
+| `DbForeignKeyError`             | 409  | Foreign key constraint violation                                                                                         |
+| `DbNotNullError`                | 400  | NOT NULL constraint violation                                                                                            |
+| `DbDeadlockError`               | 409  | Database deadlock detected                                                                                               |
+| `DbTooManyParametersError`      | 500  | A statement binds more values than the driver accepts (e.g. a raw SQL query or bulk write)                               |
+| `DbResultTooLargeError`         | 500  | A result is over the database's size limit (50 MB on Cloudflare D1): use a `limit`, pagination or fewer columns          |
+| `DbTransactionUnsupportedError` | 500  | `$transactional()` on a driver without transactions (Cloudflare D1), see [No transactions on D1](#no-transactions-on-d1) |
+| `DbTimeoutError`                | 503  | A query outlived its `timeout`, or `DATABASE_TIMEOUT`                                                                    |
+| `DbTableNotFoundError`          | 500  | Referenced table does not exist                                                                                          |
+| `DbColumnNotFoundError`         | 500  | Referenced column does not exist                                                                                         |
+| `DbConnectionError`             | 503  | The database cannot be reached                                                                                           |
+| `DbMigrationError`              | -    | A migration fails to apply at startup                                                                                    |
 
 ## Drizzle
 
