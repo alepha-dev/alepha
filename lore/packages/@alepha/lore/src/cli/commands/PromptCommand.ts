@@ -81,7 +81,7 @@ export class PromptCommand {
     room: z
       .text({
         description:
-          "The room arg, by room name, id, or 'personal' for your personal chat.",
+          "The room arg, by room name, id, or 'personal' for a private session of yours kept for this prompt.",
       })
       .optional(),
     set: z

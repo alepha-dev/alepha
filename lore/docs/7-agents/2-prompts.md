@@ -109,8 +109,15 @@ picking a room needs Chat on.
 Any prompt with a `room` arg posts its succeeded reply into that room as the
 prompt's configured **Bot** (`@lore` by default), verifying room access
 at post time. Answering that message in chat resumes the prompt run's session in
-its original workspace. Set `room=personal` to post into your private personal
-conversation with the agent.
+its original workspace.
+
+Set `room=personal` to post into a private session of yours kept for that prompt
+and named after it, such as **Daily brief**. The first run creates it, the next
+ones add to it, and it shows in **Bots** mode with your other sessions, one per
+bot when you change the prompt's **Bot**. Replying there resumes the latest run.
+A conversation you started yourself never receives a prompt's reply. Each run
+also keeps a session of its own, which **Bots** mode lists for a run you started
+by hand.
 
 **Investigate error** answers with a comment on the error's page: the likely
 cause, the evidence and a proposed fix. When a fix is needed it files a quest

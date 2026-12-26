@@ -6,8 +6,10 @@ import { AlephaError } from "alepha";
  */
 export interface ChatRoomPostReplyInput {
   projectId: number;
-  /** Target room UUID or `"personal"` for the starter's personal room with the agent. */
+  /** Target room UUID or `"personal"` for the starter's own session for this prompt (#Q6373). */
   roomId: string;
+  /** The prompt that ran: `"personal"` keeps one session per prompt, titled after it (a built-in's title is the registry's). */
+  prompt: { name: string; title?: string };
   /** Bot handle that posts the reply (`"lore"` when absent). */
   agentHandle?: string;
   /** Markdown reply body produced by the prompt run. */

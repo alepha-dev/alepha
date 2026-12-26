@@ -13,7 +13,7 @@ import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 
-import { bots } from "../entities/bots.ts";
+import { type Bot, bots } from "../entities/bots.ts";
 import { chatMessages } from "../entities/chatMessages.ts";
 import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
@@ -37,6 +37,7 @@ import { ChatRoomService } from "./ChatRoomService.ts";
  * - Posts succeeded prompt-run replies into the resolved room as `chatAgent`
  *   (else `@lore`), verifying room access at post time and seeding
  *   `chat_sessions` with the prompt job's exact `workspace` for `--resume`.
+ *   `"personal"` is the starter's session for that prompt alone (#Q6373).
  */
 export class ChatPromptBridge implements ChatRoomPoster {
   public static readonly PERSONAL = "personal";
@@ -149,12 +150,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
     const agentHandle = agentRow?.handle ?? "lore";
     const agentKey = agentRow?.id ?? "lore";
 
-    const roomResult = await this.resolveTargetRoom(
-      input.projectId,
-      input.roomId,
-      input.startedBy,
-      agentRow?.id,
-    );
+    const roomResult = await this.resolveTargetRoom(input, agentRow);
     if (!roomResult.ok) {
       return { posted: false, reason: roomResult.reason };
     }
@@ -228,7 +224,7 @@ export class ChatPromptBridge implements ChatRoomPoster {
         fields: {
           id: ChatPromptBridge.PERSONAL,
           name: ChatPromptBridge.PERSONAL,
-          reference: "personal chat",
+          reference: "personal session",
         },
       };
     }
@@ -292,22 +288,31 @@ export class ChatPromptBridge implements ChatRoomPoster {
           orderBy: [{ column: "name", direction: "asc" }],
         });
     return [
-      { value: ChatPromptBridge.PERSONAL, label: "Personal" },
+      {
+        value: ChatPromptBridge.PERSONAL,
+        label: "Personal (a session of its own)",
+      },
       ...list.map((room) => ({ value: room.id, label: `#${room.name}` })),
     ];
   }
 
   protected async resolveTargetRoom(
-    projectId: number,
-    roomId: string,
-    userId: string,
-    agentId?: string,
+    input: ChatRoomPostReplyInput,
+    agent?: Bot,
   ): Promise<{ ok: true; room: ChatRoom } | { ok: false; reason: string }> {
+    const { projectId, roomId, startedBy: userId } = input;
     if (roomId.trim().toLowerCase() === ChatPromptBridge.PERSONAL) {
-      const room = await this.personalRooms.defaultRoom(
+      // A session of the prompt's own (#Q6373), never the member's latest:
+      // the post replaces the agent session of the room it lands in.
+      const room = await this.personalRooms.promptRoom(
         projectId,
         userId,
-        agentId,
+        {
+          name: input.prompt.name,
+          title:
+            input.prompt.title ?? this.registry.get(input.prompt.name)?.title,
+        },
+        agent,
       );
       return { ok: true, room };
     }

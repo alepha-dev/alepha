@@ -138,6 +138,10 @@ card's history menu, which lists your conversations in this project with whoever
 answers now, `@lore` or the project agent you picked. Moving to another project closes
 the floating card.
 
+A prompt run with `room=personal` posts its reply into a session of its own, named
+after the prompt, never into a conversation you started (see
+[Prompts](/lore/docs/agents-prompts)).
+
 The box sends with **Enter**; **Shift+Enter** starts a new line, and the
 round button stops an answer while it runs. The microphone, where the
 browser offers speech recognition, types what you say.

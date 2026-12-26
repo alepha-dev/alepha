@@ -73,6 +73,11 @@ export class PromptReplyChat {
     const outcome = await this.chatRoomPosts.postPromptReply({
       projectId: job.projectId,
       roomId: roomValue,
+      // Only a prompt has a `room` arg: a job with none keeps to itself.
+      prompt: {
+        name: job.prompt ?? job.id,
+        ...(row?.title ? { title: row.title } : {}),
+      },
       ...(row?.chatAgent ? { agentHandle: row.chatAgent } : {}),
       body,
       jobId: job.id,

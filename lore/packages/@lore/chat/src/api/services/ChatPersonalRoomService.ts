@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   BuiltinBotRegistry,
@@ -23,7 +23,13 @@ import {
 import { $inject, Alepha, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, type PgQueryWhereOrSQL, type SQL, sql } from "alepha/orm";
+import {
+  $repository,
+  DbConflictError,
+  type PgQueryWhereOrSQL,
+  type SQL,
+  sql,
+} from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -234,39 +240,70 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * The member's default personal room with `agentKey` (`"lore"` or a project
-   * agent UUID): returns their most recently updated personal room for that
-   * pair, or creates one if none exists yet (#Q4900, #Q4902).
+   * The session `prompt`'s runs post into for this member, answered by
+   * `agentKey` (#Q6373): made on the first run, found again by the next ones,
+   * and never one the member started, whose agent session the post replaces.
+   *
+   * Its `name`, unique in the project, is what tells it, so two runs ending
+   * at once share one session. It is titled after the prompt until the member
+   * renames it.
    */
-  public async defaultRoom(
+  public async promptRoom(
     projectId: number,
     userId: string,
-    agentId?: string,
+    prompt: { name: string; title?: string },
+    agent?: Bot,
   ): Promise<ChatRoom> {
-    const agentKey = agentId ?? "lore";
-    const existing = await this.rooms.findMany({
-      where: {
-        projectId: { eq: projectId },
-        personalOf: { eq: userId },
-        agent: { eq: agentKey },
-      },
-      orderBy: [{ column: "updatedAt", direction: "desc" }],
-      limit: 1,
-    });
-    if (existing[0]) {
-      return existing[0];
+    const name = this.promptRoomName(userId, agent?.id ?? "lore", prompt.name);
+    const find = () =>
+      this.rooms.findOne({
+        where: {
+          projectId: { eq: projectId },
+          name: { eq: name },
+          personalOf: { eq: userId },
+        },
+      });
+    const existing = await find();
+    if (existing) return existing;
+    try {
+      return await this.createRoom(projectId, userId, agent?.id, agent, {
+        name,
+        generatedTitle: prompt.title?.trim() || prompt.name,
+      });
+    } catch (error) {
+      if (!(error instanceof DbConflictError)) throw error;
+      // Another run ended at the same time and made it.
+      const made = await find();
+      if (!made) throw error;
+      return made;
     }
-    return this.createRoom(projectId, userId, agentId);
   }
 
   /**
-   * Creates a new hidden personal room for one float conversation.
+   * Hashed, since a room's name holds 80 characters and its three parts more.
+   */
+  protected promptRoomName(
+    userId: string,
+    agentKey: string,
+    prompt: string,
+  ): string {
+    const key = createHash("sha256")
+      .update(`${userId}:${agentKey}:${prompt}`)
+      .digest("hex")
+      .slice(0, 32);
+    return `personal-prompt-${key}`;
+  }
+
+  /**
+   * Creates a new hidden personal room for one float conversation, or for
+   * one prompt's runs ({@link promptRoom}).
    */
   public async createRoom(
     projectId: number,
     userId: string,
     agentId?: string,
     verifiedAgent?: Bot,
+    own: Partial<Pick<ChatRoom, "name" | "generatedTitle">> = {},
   ): Promise<ChatRoom> {
     const agentKey = agentId ?? "lore";
     if (agentId && !verifiedAgent) {
@@ -282,6 +319,7 @@ export class ChatPersonalRoomService {
       createdBy: userId,
       personalOf: userId,
       agent: agentKey,
+      ...own,
     });
     await this.members.create({ roomId: room.id, userId });
     return room;

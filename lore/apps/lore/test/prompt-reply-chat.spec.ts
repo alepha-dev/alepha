@@ -17,6 +17,7 @@ import {
   setTestRunners,
 } from "@lore/core/testing/machines";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
+import { DateTimeProvider } from "alepha/datetime";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -170,7 +171,10 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       },
       { user: w.owner },
     );
-    expect(options.items[0]).toEqual({ value: "personal", label: "Personal" });
+    expect(options.items[0]).toEqual({
+      value: "personal",
+      label: "Personal (a session of its own)",
+    });
     expect(options.items.some((it) => it.value === general.id)).toBe(true);
 
     // Run daily-brief targeting #general by name.
@@ -252,12 +256,11 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     );
   });
 
-  it("posts into the starter's personal room when room=personal, and refuses private rooms after removal", async ({
+  it("posts into a session of the prompt's own when room=personal, and refuses private rooms after removal", async ({
     expect,
   }) => {
     const runs = w.alepha.inject(PromptRunService);
     const rooms = w.alepha.inject(ChatRoomService);
-    const personal = w.alepha.inject(ChatPersonalRoomService);
 
     // 1. Personal room post (default @lore).
     const personalRun = await runs.run(w.projectId, w.owner, "daily-brief", {
@@ -267,7 +270,11 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       result: "All quiet today.",
     });
 
-    const personalRoom = await personal.defaultRoom(w.projectId, w.owner.id);
+    const personalRooms = await w.repos.chatRooms.findMany({
+      where: { personalOf: { eq: w.owner.id } },
+    });
+    expect(personalRooms).toHaveLength(1);
+    const personalRoom = personalRooms[0]!;
     const personalMessages = await w.repos.chatMessages.findMany({
       where: { roomId: { eq: personalRoom.id } },
     });
@@ -320,18 +327,151 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect,
   }) => {
     const runs = w.alepha.inject(PromptRunService);
-    const personal = w.alepha.inject(ChatPersonalRoomService);
     const quiet = await runs.run(w.projectId, w.owner, "daily-brief", {
       args: { room: "personal" },
     });
     await end(quiet.jobId, "done", {
       result: "Checked every quest.\n\nNOTHING_TO_REPORT\n",
     });
-    const room = await personal.defaultRoom(w.projectId, w.owner.id);
+    // Not even a session made for nothing.
     expect(
-      await w.repos.chatMessages.findMany({
-        where: { roomId: { eq: room.id } },
+      await w.repos.chatRooms.findMany({
+        where: { personalOf: { eq: w.owner.id } },
       }),
     ).toHaveLength(0);
+  });
+
+  const lastJob = async () => {
+    await w.alepha.inject(BotRunner).settled();
+    await w.alepha.inject(ChatHostSessions).settled();
+    const [job] = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+      orderBy: [{ column: "queuedAt", direction: "desc" }],
+      limit: 1,
+    });
+    return job!;
+  };
+
+  it("keeps room=personal out of the member's conversations, which keep their agent session (#Q6373)", async ({
+    expect,
+  }) => {
+    const runs = w.alepha.inject(PromptRunService);
+    const personal = w.alepha.inject(ChatPersonalRoomService);
+    const brief = async (result: string) => {
+      const run = await runs.run(w.projectId, w.owner, "daily-brief", {
+        args: { room: "personal" },
+      });
+      await end(run.jobId, "done", { result });
+      return w.repos.jobs.getOne({
+        where: { id: { eq: run.jobId as string } },
+      });
+    };
+
+    const first = await brief("Monday's brief.");
+    const [briefRoom] = await w.repos.chatRooms.findMany({
+      where: { personalOf: { eq: w.owner.id } },
+    });
+
+    // The member then opens a conversation of their own: the most recent.
+    await w.alepha.inject(DateTimeProvider).travel(1, "minute");
+    const opened = await personal.send(w.projectId, w.owner, {
+      body: "When is the next release?",
+    });
+    const turn = await lastJob();
+    await end(turn.id, "done");
+    await w.alepha.inject(ChatHostSessions).settled();
+    const own = {
+      where: { roomId: { eq: opened.roomId }, userId: { eq: w.owner.id } },
+    };
+    const before = await w.repos.chatSessions.getOne(own);
+
+    await w.alepha.inject(DateTimeProvider).travel(1, "minute");
+    const second = await brief("Tuesday's brief.");
+    expect(second.input.session!.id).not.toBe(first.input.session!.id);
+
+    // Both briefs share the prompt's session, named after it.
+    const listed = await personal.listConversations(w.projectId, w.owner.id);
+    expect(listed.items.map((it) => [it.id, it.title])).toEqual([
+      [briefRoom!.id, "Daily brief"],
+      [opened.roomId, "When is the next release?"],
+    ]);
+    // On a schedule, the list of every bot shows that session and not the
+    // runs' own beside it.
+    await w.repos.jobs.updateMany(
+      { id: { inArray: [first.id, second.id] } },
+      { cause: { kind: "schedule" } },
+    );
+    const every = await personal.listConversations(w.projectId, w.owner.id, {
+      all: true,
+    });
+    expect(every.items.map((it) => it.id)).toEqual([
+      briefRoom!.id,
+      opened.roomId,
+    ]);
+    const posted = await w.repos.chatMessages.findMany({
+      where: { roomId: { eq: briefRoom!.id } },
+      orderBy: [{ column: "id", direction: "asc" }],
+    });
+    expect(posted.map((it) => it.body)).toEqual([
+      "Monday's brief.",
+      "Tuesday's brief.",
+    ]);
+
+    // The member's conversation is as they left it, and goes on.
+    expect(
+      await w.repos.chatMessages.findMany({
+        where: {
+          roomId: { eq: opened.roomId },
+          body: { contains: "brief" },
+        },
+      }),
+    ).toHaveLength(0);
+    expect(await w.repos.chatSessions.getOne(own)).toMatchObject({
+      sessionId: before.sessionId,
+      workspace: before.workspace,
+    });
+    await w.alepha.inject(DateTimeProvider).travel(1, "minute");
+    await personal.send(w.projectId, w.owner, {
+      roomId: opened.roomId,
+      body: "And the one after?",
+    });
+    const next = await lastJob();
+    expect(next.id).not.toBe(second.id);
+    expect(next.input.session!.id).toBe(before.sessionId);
+    expect(next.input.workspace).toBe(before.workspace);
+
+    // A reply to the brief resumes the latest run.
+    await w.alepha.inject(DateTimeProvider).travel(1, "minute");
+    await personal.send(w.projectId, w.owner, {
+      roomId: briefRoom!.id,
+      body: "Tell me more.",
+    });
+    const reply = await lastJob();
+    expect(reply.input.session).toEqual({
+      id: second.input.session!.id,
+      resume: true,
+    });
+    expect(reply.input.workspace).toBe(second.input.workspace);
+  });
+
+  it("keeps one session per prompt and bot, even when two runs end at once (#Q6373)", async ({
+    expect,
+  }) => {
+    const personal = w.alepha.inject(ChatPersonalRoomService);
+    const created = await w.alepha
+      .inject(BotService)
+      .create(w.projectId, w.owner, {
+        name: "ops",
+        prePrompt: "Help with daily briefs.",
+      });
+    const ops = await w.repos.bots.getOne({
+      where: { id: { eq: created.id } },
+    });
+    const of = (name: string, bot?: typeof ops) =>
+      personal.promptRoom(w.projectId, w.owner.id, { name }, bot);
+    const [a, b] = await Promise.all([of("daily-brief"), of("daily-brief")]);
+    expect(b.id).toBe(a.id);
+    expect((await of("weekly-status")).id).not.toBe(a.id);
+    expect((await of("daily-brief", ops)).agent).toBe(ops.id);
   });
 });

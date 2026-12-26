@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  bots,
   chatCardAnswers,
   chatMentions,
   chatTurnCalls,
@@ -105,6 +106,7 @@ export class AutomationRepos {
   audits = $repository(audits);
   chatSessions = $repository(chatSessions);
   inbox = $repository(notificationInboxEntity);
+  bots = $repository(bots);
   chatRooms = $repository(chatRooms);
   chatPendingCalls = $repository(chatPendingCalls);
   chatCredentials = $repository(chatCredentials);
