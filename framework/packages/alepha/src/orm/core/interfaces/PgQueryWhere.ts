@@ -44,7 +44,8 @@ type PgQueryWhereConditions<
 
   /**
    * Combine a list of conditions with the `or` operator. Every entry is
-   * a condition: `undefined` is refused, not ignored.
+   * a condition: `undefined` is refused, not ignored. An empty list matches
+   * no row, as an empty `inArray` does.
    *
    * ## Examples
    *

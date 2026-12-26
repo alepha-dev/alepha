@@ -650,6 +650,13 @@ Combine conditions with `and`, `or`, or negate with `not`:
 }
 ```
 
+An empty list keeps its logical meaning, so a list built from data is safe to pass:
+
+- `{ or: [] }` matches no row: none of its conditions can be true. `deleteMany({ or: ids.map((id) => ({ ownerId: { eq: id } })) })` deletes nothing when `ids` is empty.
+- `{ and: [] }` matches every row, as `{}` does.
+
+A member with no condition (`{}`) is left out of the list, so `{ or: [{}] }` matches no row either.
+
 You can also pass a raw Drizzle `SQLWrapper` as the where clause for full SQL control.
 
 ### Subqueries
