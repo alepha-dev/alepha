@@ -71,6 +71,13 @@ export class DirectJobDispatcher extends JobDispatcher {
   protected active = 0;
 
   /**
+   * Those of {@link active} that are running an execution. The others were
+   * started and have taken nothing yet: each still has one of
+   * {@link pending} to take.
+   */
+  protected busy = 0;
+
+  /**
    * Set once the app starts stopping, cleared when it starts again.
    *
    * Owned here, not read off `alepha.isStopping()`: `Alepha.stop()` resets
@@ -193,13 +200,17 @@ export class DirectJobDispatcher extends JobDispatcher {
    * enqueues one at a time, so a pool sized from the queue length at the first
    * dispatch would be a pool of one, and the whole blast would run serially,
    * bounded, but pointlessly slow.
+   *
+   * What the pool is for is the runs in progress plus the executions waiting:
+   * sized on the waiting ones alone, an execution pushed beside a long run
+   * waited for it to end.
    */
   protected ensureWorkers(): void {
     const limit = Math.max(
       1,
       this.alepha.store.get(jobConfig).directMaxConcurrency,
     );
-    while (this.active < Math.min(limit, this.pending.length)) {
+    while (this.active < Math.min(limit, this.busy + this.pending.length)) {
       this.active++;
       // One deferred task per worker, so at most `limit` of them, not one per
       // execution. On Cloudflare the isolate is held open by `waitUntil`, and
@@ -227,6 +238,7 @@ export class DirectJobDispatcher extends JobDispatcher {
         }
         const [jobName, executionId] = next;
         this.pendingIds.delete(executionId);
+        this.busy++;
         try {
           await this.getJobProvider().processExecution(jobName, executionId);
         } catch (err) {
@@ -234,6 +246,8 @@ export class DirectJobDispatcher extends JobDispatcher {
             `Direct execution failed for '${jobName}' (sweep will retry)`,
             err,
           );
+        } finally {
+          this.busy--;
         }
       }
     } finally {

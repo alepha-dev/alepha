@@ -95,6 +95,65 @@ describe("DirectJobDispatcher", () => {
     expect(probe.completed.sort()).toEqual(["first", "second"]);
   });
 
+  it("starts what is dispatched beside a long run at once, up to the cap", async () => {
+    const started: string[] = [];
+    const releases = new Map<string, () => void>();
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "silent", DATABASE_URL: "sqlite://:memory:" },
+    });
+    alepha.with({
+      provide: JobProvider,
+      use: class extends JobProvider {
+        processExecution = async (_jobName: string, executionId: string) => {
+          started.push(executionId);
+          await new Promise<void>((resolve) => {
+            releases.set(executionId, resolve);
+          });
+        };
+      },
+    });
+    alepha.store.set(jobConfig, {
+      ...alepha.store.get(jobConfig),
+      directMaxConcurrency: 3,
+    });
+    const dispatcher = alepha.inject(DirectJobDispatcher);
+    await alepha.start();
+    const settle = async () => {
+      for (let turn = 0; turn < 20; turn++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+
+    await dispatcher.dispatch("notify", "long");
+    await settle();
+    expect(started).toEqual(["long"]);
+
+    // One execution waiting beside one run.
+    await dispatcher.dispatch("notify", "second");
+    await settle();
+    expect(started).toEqual(["long", "second"]);
+
+    // A pushMany beside two runs: one place is left.
+    await dispatcher.dispatchMany([
+      { jobName: "notify", executionId: "third" },
+      { jobName: "notify", executionId: "fourth" },
+      { jobName: "notify", executionId: "fifth" },
+    ]);
+    await settle();
+    expect(started).toEqual(["long", "second", "third"]);
+
+    // A place freed goes to the next one, and to one only.
+    releases.get("second")?.();
+    await settle();
+    expect(started).toEqual(["long", "second", "third", "fourth"]);
+
+    for (const id of ["long", "third", "fourth"]) releases.get(id)?.();
+    await settle();
+    releases.get("fifth")?.();
+    await alepha.stop();
+    expect(started).toHaveLength(5);
+  });
+
   it("starts no new run once stop began, and leaves the rest to the sweep", async () => {
     const started: string[] = [];
     let release = () => {};
