@@ -23,7 +23,8 @@ Each row says where the error came from (**Browser**, **Server** or **Use case
 run**; an outage reads **Server** here, and its page names its monitor) and
 where it stands. A green check means agents may read it, an
 orange warning that it still waits for a member's trust (see
-[Trust](#trust)).
+[Trust](#trust)). The **Sources** filter shows the **Trusted** errors, the
+**Not Trusted** ones, or all of them.
 
 An app built on Alepha also reports its **runtime rule violations** here — from
 both the server (a slow statement, a query in a loop, a slow request or page, a
@@ -120,8 +121,8 @@ never as formatted text or a link.
   reported again arrives as a new open error.
 
 Reading errors needs `error:read`, which the default Member rank holds. Every
-verb above needs `error:triage`, which the owner holds and a rank can be
-given.
+verb above needs `error:triage`, which the owner and Admins hold by default,
+and another rank can be given.
 
 ### When the quest is deleted or deployed
 
@@ -152,23 +153,23 @@ to it, and what was said about it.
 
 The history is written by Lore, one line per change:
 
-| Line                                                        | What happened                                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| First reported                                              | The first report arrived.                                                                       |
-| Trusted on arrival                                          | A server error an app reported, while server errors are trusted on arrival: agents may read it. |
-| _name_ trusted this error                                   | A member read it and let agents in.                                                             |
-| _name_ withdrew the trust                                   | A member closed it to agents again.                                                             |
-| _name_ resolved this error                                  | A member closed it.                                                                             |
-| _name_ forwarded this error to a new quest                  | A quest was created for it.                                                                     |
-| _name_ linked this error to a quest                         | It was attached to a quest already filed.                                                       |
-| Lore reopened this error: its quest was deleted             | The quest it was forwarded to is gone.                                                          |
-| Lore resolved this error: a run passed                      | A use case run error whose criterion passes again.                                              |
-| Lore reopened this error: a run failed                      | The criterion failed again after a resolve.                                                     |
-| Lore resolved this error: the monitor recovered             | An outage that ended.                                                                           |
-| Lore reopened this error: a new outage started              | A new outage of the same monitor.                                                               |
-| Lore resolved this error: its fix stayed quiet after deploy | The linked quest was deployed and the error stayed quiet past the auto-resolve window.          |
-| Lore reopened this error: recurred after deploy             | The error occurred again after its linked quest was deployed.                                   |
-| Lore reopened this error: its app reported it again         | The app reported it again after a resolve.                                                      |
+| Line                                                       | What happened                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| First reported                                             | The first report arrived.                                                                       |
+| Trusted on arrival                                         | A server error an app reported, while server errors are trusted on arrival: agents may read it. |
+| _name_ trusted this error                                  | A member read it and let agents in.                                                             |
+| _name_ withdrew the trust                                  | A member closed it to agents again.                                                             |
+| _name_ resolved this error                                 | A member closed it.                                                                             |
+| _name_ forwarded this error to a new quest                 | A quest was created for it.                                                                     |
+| _name_ linked this error to a quest                        | It was attached to a quest already filed.                                                       |
+| Lore reopened this error: its quest was deleted            | The quest it was forwarded to is gone.                                                          |
+| Lore resolved this error: a run passed                     | A use case run error whose criterion passes again.                                              |
+| Lore reopened this error: a run failed                     | The criterion failed again after a resolve.                                                     |
+| Lore resolved this error: the monitor recovered            | An outage that ended.                                                                           |
+| Lore reopened this error: a new outage started             | A new outage of the same monitor.                                                               |
+| Lore auto-resolved this error after deploy of _quest_      | The linked quest was deployed and the error stayed quiet past the auto-resolve window.          |
+| Lore reopened this error: recurred after deploy of _quest_ | The error occurred again after its linked quest was deployed.                                   |
+| Lore reopened this error: its app reported it again        | The app reported it again after a resolve.                                                      |
 
 A line with a member's name is something that member did. A line that starts
 with Lore is something Lore did by itself.
@@ -177,8 +178,9 @@ Below the history, anyone who can read errors can **comment**, in Markdown:
 is this noise or real, which deploy brought it, should we ignore it. Triage
 stays with those who may triage. `@name` reaches a member: they get a message
 in their inbox with a link to the error, which names it by its number and
-its kind and never quotes its text. `#Q12` links a quest. You can delete your
-own comment, after a confirmation.
+its kind and never quotes its text. `#Q12` links a quest. A comment can carry
+files, up to 10 MB each. You can delete your own comment, after a
+confirmation.
 
 A comment written by an agent carries an **agent** mark, whoever's account the
 agent works under.
