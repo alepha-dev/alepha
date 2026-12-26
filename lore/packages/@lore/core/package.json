@@ -30,7 +30,7 @@
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.4",
+    "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
     "@react-email/components": "^1.0.12",
     "alepha": "workspace:*",
@@ -46,7 +46,7 @@
     "@types/bun": "^1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
