@@ -278,7 +278,8 @@ export interface DataTableBaseProps<
   /**
    * When set, filter values, the filters on the bar, column visibility, and
    * sort state are persisted under this key, to `localStorage` unless
-   * {@link persistenceStorage} names another store. Pick a key that's
+   * {@link persistenceStorage} names another store, and the filter menu
+   * offers to save the current filters under a name. Pick a key that's
    * unique per page and per scope (e.g. `"admin.users"`,
    * `\`lor.board.${campaignId}\``).
    *

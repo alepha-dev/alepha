@@ -3,11 +3,12 @@ import { FunnelX, Share2 } from "lucide-react";
 
 import { DropdownMenuItem } from "../core/DropdownMenu.tsx";
 import type { DataTableFilterMenuProps } from "./DataTableFilterMenu.tsx";
+import { DataTableSavedFiltersItems } from "./DataTableSavedFiltersItems.tsx";
 
 export interface DataTableFilterMenuItemsProps extends DataTableFilterMenuProps {}
 
 /**
- * Share filters and Reset filters, as menu items. They sit at the end of the
+ * Save, Load, Share and Reset filters, as menu items. They sit at the end of the
  * bar's Filter menu, or alone in `DataTableFilterMenu` for a table whose bar
  * has no such menu.
  */
@@ -18,6 +19,7 @@ export const DataTableFilterMenuItems = (
 
   return (
     <>
+      {props.saved && <DataTableSavedFiltersItems source={props.saved} />}
       {props.onShare && (
         <DropdownMenuItem
           disabled={props.activeCount === 0}

@@ -23,7 +23,7 @@ export interface DataTableFilterAddProps {
   items: DataTableFilterAddItem[];
   onAdd: (key: string) => void;
   /**
-   * Share and Reset, under the filters. Absent, the menu only adds.
+   * Save, Load, Share and Reset, under the filters. Absent, the menu only adds.
    */
   actions?: DataTableFilterMenuProps;
 }

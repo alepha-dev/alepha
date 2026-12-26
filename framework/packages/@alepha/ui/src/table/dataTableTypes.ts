@@ -482,7 +482,8 @@ export interface DataTableEmptyState {
 export interface DataTablePersistedFacets {
   /**
    * The filter form's values. Off means the table opens unfiltered every
-   * time, whatever the reader last typed or picked.
+   * time, whatever the reader last typed or picked. The filters saved under a
+   * name are kept either way.
    */
   filters?: boolean;
   /**
@@ -806,6 +807,11 @@ export type DataTableFilterSchema<F> = string extends keyof F
  *
  * The values are remembered under `persistenceKey`, behind the `filters`
  * facet, and the bar follows from them. Reset filters empties every one.
+ *
+ * With a `persistenceKey`, and a `DialogProvider` above the table, the reader
+ * can also keep the current filters under a name: **Save filters** and **Load
+ * filters**, in the Filter menu and in the phone's dialog, whatever the
+ * `filters` facet says. Loading a set replaces every filter.
  */
 export interface DataTableFilters<
   F extends DataTableFilterFields = DataTableNoFilterFields,

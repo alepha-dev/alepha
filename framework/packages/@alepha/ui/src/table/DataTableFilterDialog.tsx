@@ -17,6 +17,8 @@ import {
   DialogTrigger,
 } from "../core/Dialog.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
+import { DataTableSavedFiltersButtons } from "./DataTableSavedFiltersButtons.tsx";
+import type { DataTableSavedFiltersSource } from "./useDataTableSavedFilters.ts";
 
 export interface DataTableFilterDialogProps {
   /**
@@ -51,6 +53,10 @@ export interface DataTableFilterDialogProps {
    * which case the link would be inert and the button is not rendered at all.
    */
   onShare?: () => void;
+  /**
+   * Save filters and Load filters, as in `DataTableFilterMenu`.
+   */
+  saved?: DataTableSavedFiltersSource;
 }
 
 /**
@@ -143,7 +149,9 @@ export const DataTableFilterDialog = (props: DataTableFilterDialogProps) => {
         >
           {props.children}
         </form>
-        <DialogFooter>
+        {/* Up to five buttons, in a dialog 384px wide from `sm` up. */}
+        <DialogFooter className="sm:flex-wrap">
+          {props.saved && <DataTableSavedFiltersButtons source={props.saved} />}
           {props.onShare && (
             <Button
               type="button"

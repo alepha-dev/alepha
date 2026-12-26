@@ -172,6 +172,36 @@ test.describe("Quests — the URL seeds the filters", () => {
       await expect(table.getByText(acceptedTitle)).toHaveCount(0);
     });
 
+    await test.step("a saved set of filters loads after a reload", async () => {
+      const filter = page.getByRole("button", { name: "Filter", exact: true });
+      await page.goto(`/${slug}/quests?status=todo&search=${newTitle}`);
+      await expect(table.getByText(newTitle)).toHaveCount(1, {
+        timeout: 15_000,
+      });
+      await filter.click();
+      await page.getByRole("menuitem", { name: "Save filters" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByRole("textbox").fill("Mine to start");
+      // The set is kept with the member's preferences, on the server.
+      const kept = page.waitForResponse((response) =>
+        /preference/i.test(response.url()),
+      );
+      await dialog.getByRole("textbox").press("Enter");
+      expect((await kept).ok()).toBe(true);
+
+      await page.goto(`/${slug}/quests`);
+      await expect(table.getByText(acceptedTitle)).toHaveCount(1, {
+        timeout: 15_000,
+      });
+      await filter.click();
+      await page.getByRole("menuitem", { name: "Load filters" }).click();
+      await page.getByRole("menuitem", { name: /Mine to start/ }).click();
+      await expect(table.getByText(acceptedTitle)).toHaveCount(0, {
+        timeout: 15_000,
+      });
+      await expect(table.getByText(newTitle)).toHaveCount(1);
+    });
+
     await test.step("?epic= takes several epics and the no-epic sentinel", async () => {
       // The Epic filter (#Q3270). Seeded last: a draft epic's quest is out of
       // the backlog, so the steps above never see it.

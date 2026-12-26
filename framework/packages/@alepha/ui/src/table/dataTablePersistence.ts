@@ -4,8 +4,8 @@ import type { ColumnDef, SortState } from "./dataTableTypes.ts";
 
 /**
  * Where a table keeps what it persists: the filters, the filters on the bar,
- * the columns and their order, the sort, the page size and the summary
- * panel, each under its `persistenceKey` and a suffix naming the facet.
+ * the columns and their order, the sort, the page size, the summary panel
+ * and the filters saved under a name, each under its `persistenceKey` and a suffix naming the facet.
  *
  * Synchronous on both sides, and that is the contract: the table reads its
  * state in `useState` initializers, so a store reached over the network has
@@ -43,6 +43,7 @@ export const DATA_TABLE_PERSISTED_SUFFIXES = [
   "sort",
   "size",
   "summaryOpen",
+  "savedFilters",
 ] as const;
 
 /**

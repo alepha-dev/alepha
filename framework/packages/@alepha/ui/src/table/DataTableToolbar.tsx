@@ -11,6 +11,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "../core/Tooltip.tsx";
+import { useHasDialogProvider } from "../core/useDialog.tsx";
 import { cn } from "../core/utils.ts";
 import { DataTableColumnPicker } from "./DataTableColumnPicker.tsx";
 import { DataTableFilterBar } from "./DataTableFilterBar.tsx";
@@ -21,6 +22,7 @@ import {
 } from "./dataTableFilterFields.ts";
 import { DataTableFilterMenu } from "./DataTableFilterMenu.tsx";
 import { DataTableHelpButton } from "./DataTableHelpButton.tsx";
+import type { DataTablePersistenceStorage } from "./dataTablePersistence.ts";
 import type {
   DataTableFilterFields,
   DataTableFilters,
@@ -97,6 +99,12 @@ export interface DataTableToolbarProps<T> {
   resetFilters: () => void;
   shareFilters: () => Promise<void>;
   /**
+   * The table's `persistenceKey` and `persistenceStorage`, for the filters
+   * saved under a name.
+   */
+  persistenceKey?: string;
+  persistenceStorage?: DataTablePersistenceStorage;
+  /**
    * Every column key, in the reader's order.
    */
   orderedKeys: string[];
@@ -146,13 +154,35 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
         ).filter((field) => !(props.headerPopup && field.column))
       : undefined;
 
-  // Share and Reset, at the end of the bar's Filter menu, or in a menu of
+  // Saving by name is the reader's own act: it needs somewhere to write, not
+  // the `persist.filters` facet, which is about the last filters used.
+  const hasDialog = useHasDialogProvider();
+  const saved =
+    hasDialog &&
+    props.persistenceKey &&
+    form &&
+    props.filters &&
+    props.filterDefinition
+      ? {
+          form,
+          definition: props.filterDefinition,
+          fields: dataTableFilterBarFields(
+            props.filters.fields,
+            props.filterDefinition,
+          ),
+          persistenceKey: props.persistenceKey,
+          persistenceStorage: props.persistenceStorage,
+        }
+      : undefined;
+
+  // Save, Load, Share and Reset, at the end of the bar's Filter menu, or in a menu of
   // their own when the bar draws none.
   const filterActions = {
     activeCount: activeFilterCount,
     canReset: props.canResetFilters,
     onShare: canShare ? shareFilters : undefined,
     onReset: resetFilters,
+    saved,
   };
   const barHasMenu = Boolean(barFields?.some(isDataTableFilterAddable));
 
@@ -392,6 +422,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
               canReset={props.canResetFilters}
               onReset={resetFilters}
               onShare={canShare ? shareFilters : undefined}
+              saved={saved}
             >
               {filterControls("dialog")}
             </DataTableFilterDialog>
@@ -412,7 +443,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
             shorten.
 
             And only for a bar with no Filter menu, which ends with the same
-            two items.
+            items.
 
             A table that cannot be linked gets the menu too, holding Reset
             alone: the bare icon button this replaced spends most of its

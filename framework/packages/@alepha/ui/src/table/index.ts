@@ -5,7 +5,9 @@
  * filtering, with row and bulk actions, persisted filters and a static mode for
  * local data (`paginateLocal`). Its filters are a record of fields
  * (`DataTableFilterFields`) that it draws on its own filter bar, and a field
- * naming a `column` also behind a funnel in that column's header. Above that
+ * naming a `column` also behind a funnel in that column's header. With a
+ * `persistenceKey`, the reader keeps a set of filters under a name and loads it
+ * back from the bar's Filter menu. Above that
  * bar it can hold a collapsible summary (`DataTableSummary`): stat cards
  * (`DataTableStatCard`) given or fetched with the table's filters, and any
  * node beside them. A `help` node sits behind a `?` at the end of the

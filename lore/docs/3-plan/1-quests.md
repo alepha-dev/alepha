@@ -26,6 +26,12 @@ is a dashed ring and a quest on hold's a pause sign, two bars, so neither
 needs its colour to be told apart. The Release and Epic filters both start with **None**, for the quests
 that belong to no release or no epic.
 
+To come back to the same filters later, open the bar's **Filter** menu and
+click **Save filters**: Lore offers a name made from what is set, and you can
+write your own. **Load filters**, in the same menu, lists what you saved, and
+picking one replaces every filter on the bar. Its **Remove saved filters**
+deletes one. They are yours alone and follow you to another device.
+
 A row's menu accepts, edits, shelves or deletes the quest, sets its release and
 copies its ID. Tick several rows to assign them, gather them into a new draft
 epic (**Epic**), export them, shelve, unshelve or delete them, or add them to a

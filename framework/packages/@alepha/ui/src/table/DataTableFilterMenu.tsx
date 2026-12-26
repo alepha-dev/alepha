@@ -9,6 +9,7 @@ import {
 } from "../core/DropdownMenu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import { DataTableFilterMenuItems } from "./DataTableFilterMenuItems.tsx";
+import type { DataTableSavedFiltersSource } from "./useDataTableSavedFilters.ts";
 
 export interface DataTableFilterMenuProps {
   /**
@@ -32,6 +33,11 @@ export interface DataTableFilterMenuProps {
    */
   onShare?: () => void;
   onReset: () => void;
+  /**
+   * Save filters and Load filters. Absent for a table with nowhere to keep
+   * them: no `persistenceKey`, or no `DialogProvider` to ask a name with.
+   */
+  saved?: DataTableSavedFiltersSource;
 }
 
 /**
