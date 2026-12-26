@@ -1,4 +1,4 @@
-import { $inject, SchemaValidator, type ZObject, z } from "alepha";
+import type { ZObject } from "alepha";
 import { getTableName, SQL, sql } from "drizzle-orm";
 import type { PgSelectBase, PgTableWithColumns } from "drizzle-orm/pg-core";
 import { isSQLWrapper } from "drizzle-orm/sql/sql";
@@ -9,8 +9,6 @@ import type { DatabaseProvider } from "../providers/drivers/DatabaseProvider.ts"
 import type { PgJoin } from "./QueryManager.ts";
 
 export class PgRelationManager {
-  protected readonly schemaValidator = $inject(SchemaValidator);
-
   /**
    * Recursively build joins for the query builder based on the relations map
    */
@@ -121,41 +119,5 @@ export class PgRelationManager {
     if (obj === null || obj === undefined) return true;
     if (typeof obj !== "object") return false;
     return Object.values(obj).every((val) => val === null);
-  }
-
-  /**
-   * Build a schema that includes all join properties recursively
-   */
-  public buildSchemaWithJoins(
-    baseSchema: ZObject,
-    joins: PgJoin[],
-    parentPath?: string,
-  ): ZObject {
-    const schema = this.schemaValidator.clone(baseSchema) as ZObject;
-
-    // Group joins by parent
-    const joinsAtThisLevel = joins.filter((j) => j.parent === parentPath);
-
-    for (const join of joinsAtThisLevel) {
-      // Build the path for this join
-      const joinPath = parentPath ? `${parentPath}.${join.key}` : join.key;
-
-      // Find child joins
-      const childJoins = joins.filter((j) => j.parent === joinPath);
-
-      // If there are child joins, recursively build the schema
-      let joinSchema = join.schema;
-      if (childJoins.length > 0) {
-        joinSchema = this.buildSchemaWithJoins(join.schema, joins, joinPath);
-      }
-
-      // Make the join optional (left joins may return null).
-      // Writes into the shape in place: `z.schema.shape` hands back the very
-      // object zod holds, so this is the same mutation it always was, just
-      // without going through the patched alias.
-      z.schema.shape(schema)[join.key] = joinSchema.optional();
-    }
-
-    return schema;
   }
 }

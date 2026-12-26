@@ -852,12 +852,6 @@ export abstract class Repository<T extends ZObject> {
           ) as ZObject;
         }
 
-        // Build joinedSchema once per query (not per row) to avoid SchemaValidator
-        // cache growth: each buildSchemaWithJoins() produces a fresh schema object.
-        const joinedSchema = joins.length
-          ? this.relationManager.buildSchemaWithJoins(schema, joins)
-          : null;
-
         if (joins.length) {
           rows = rows.map((row: any) =>
             this.relationManager.mapRowWithJoins(
@@ -870,8 +864,8 @@ export abstract class Repository<T extends ZObject> {
         }
 
         rows = rows.map((row) => {
-          if (joinedSchema) {
-            return this.cleanWithJoins(row, joinedSchema, joins);
+          if (joins.length) {
+            return this.cleanWithJoins(row, schema, joins);
           }
           return this.clean(row, schema);
         });
@@ -3227,7 +3221,12 @@ export abstract class Repository<T extends ZObject> {
   // INTERNAL METHODS
 
   /**
-   * Clean a row with joins recursively
+   * Clean a row with joins recursively.
+   *
+   * Each part of the row is read with its own entity's schema: the joined
+   * rows are taken out before the base row is validated, and put back after.
+   * An entity's schema is shared by the whole process, response schemas
+   * included, so a join is never written into it.
    *
    * @internal Driver plumbing, outside semver.
    */
@@ -3250,7 +3249,10 @@ export abstract class Repository<T extends ZObject> {
     }
 
     // Clean the base entity without joined properties
-    const entity = this.clean(cleanRow, schema);
+    const entity = this.clean(
+      cleanRow,
+      this.withoutJoinKeys(schema, joinsAtThisLevel),
+    );
 
     // Then recursively clean joined entities
     for (const join of joinsAtThisLevel) {
@@ -3283,6 +3285,22 @@ export abstract class Repository<T extends ZObject> {
     }
 
     return entity as Infer<T>;
+  }
+
+  /**
+   * The schema to read a base row with: the entity's own, unless a join is
+   * named like one of its columns. The joined row then replaced the column's
+   * value, so a copy of the schema stops requiring it.
+   */
+  protected withoutJoinKeys(schema: ZObject, joins: PgJoin[]): ZObject {
+    const shape = z.schema.shape(schema);
+    const shadowed = joins.filter((join) => Object.hasOwn(shape, join.key));
+    if (shadowed.length === 0) {
+      return schema;
+    }
+    return schema.safeExtend(
+      Object.fromEntries(shadowed.map((j) => [j.key, z.any().optional()])),
+    ) as ZObject;
   }
 
   /**
