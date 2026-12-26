@@ -39,6 +39,7 @@ import { MentionEvents } from "./MentionEvents.ts";
 import { ProjectCapabilityHooks } from "./ProjectCapabilityHooks.ts";
 import { ProjectCountRegistry } from "./ProjectCountRegistry.ts";
 import { ProjectLimits } from "./ProjectLimits.ts";
+import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
 import { ProjectRecencyService } from "./ProjectRecencyService.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
 import { ProjectResourceMapper } from "./ProjectResourceMapper.ts";
@@ -73,6 +74,7 @@ export class ProjectOverviewService {
   protected readonly recency = $inject(ProjectRecencyService);
   protected readonly projectPermissions = $inject(ProjectPermissions);
   protected readonly ranks = $inject(RankService);
+  protected readonly readers = $inject(ProjectReaderPermissions);
   protected readonly defaultRanks = $inject(DefaultRankService);
   protected readonly capabilityHooks = $inject(ProjectCapabilityHooks);
   protected readonly security = $inject(SecurityProvider);
@@ -301,6 +303,7 @@ export class ProjectOverviewService {
       capabilityRows,
       ownedIds,
       lastActivity,
+      held,
     ] = await Promise.all([
       // Work's two numbers, each through the module that owns it
       // (`ProjectCountRegistry`, #E75 #Q2623): zero without Work.
@@ -328,7 +331,13 @@ export class ProjectOverviewService {
       projectIds.length === 0
         ? Promise.resolve([])
         : this.recency.lastActivity(result),
+      // What the reader's rank holds in each project: a count is zero for a
+      // rank that does not read what it counts, as on the home board
+      // (#Q6407). Membership alone is not enough.
+      this.readers.of(user, result),
     ]);
+    const reads = (projectId: number, permission: string) =>
+      this.readers.grants(held.get(projectId) ?? [], permission);
     const lastActivityAt = new Map(
       lastActivity.map((entry) => [entry.projectId, entry.at]),
     );
@@ -348,8 +357,10 @@ export class ProjectOverviewService {
     return {
       projects: result.map((it) => ({
         ...this.projectMapper.toResource(it, capabilityRows.get(it.id) ?? []),
-        areaCount: areaCounts.get(it.id) ?? 0,
-        openQuestCount: openQuestCounts.get(it.id) ?? 0,
+        areaCount: reads(it.id, "area:read") ? (areaCounts.get(it.id) ?? 0) : 0,
+        openQuestCount: reads(it.id, "quest:read")
+          ? (openQuestCounts.get(it.id) ?? 0)
+          : 0,
         owner: ownedIds.has(it.id),
         lastActivityAt: lastActivityAt.get(it.id) ?? it.updatedAt,
       })),

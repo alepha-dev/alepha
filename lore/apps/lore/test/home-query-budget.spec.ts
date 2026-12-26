@@ -40,7 +40,9 @@ const BUDGET = {
   // a project already seeded it (#Q3435), so no insert is counted here.
   // 9 -> 8 when the open count stopped reading the draft epics first
   // (#Q4374): a draft is a column of the quest's own row.
-  getHomeOverview: 8,
+  // 8 -> 10 for the reader's rank (#Q6407), as on the board below: the
+  // project list counted quests and areas for a rank that reads neither.
+  getHomeOverview: 10,
   // Projects; last activity; open epics, errors and feedback in one
   // statement. It was 5 while the Recent activity panel existed - its own
   // read, plus one more for actor names whenever that feed had any - and the
@@ -54,7 +56,9 @@ const BUDGET = {
   // them, which takes the reader's membership rows and those projects' rank
   // definitions, one statement each for the whole list. 5 -> 6 for the
   // running jobs (#Q6105): one read of the jobs running in those projects.
-  getHomeBoard: 6,
+  // 6 -> 5 once the overview, read first here as on the page, asks for the
+  // same rank definitions (#Q6407): they are cached for 30 seconds.
+  getHomeBoard: 5,
 };
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };

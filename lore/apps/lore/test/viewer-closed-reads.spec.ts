@@ -84,6 +84,7 @@ const setup = async () => {
   const owner = await person("owner");
   const stranger = await person("stranger");
   const outsider = await person("outsider");
+  const writer = await person("writer");
 
   const projectId = (
     await projects.createProject.fetch(
@@ -111,6 +112,7 @@ const setup = async () => {
   const ownerToken = await tokenOf(owner);
   const strangerToken = await tokenOf(stranger);
   const outsiderToken = await tokenOf(outsider);
+  const writerToken = await tokenOf(writer);
 
   const http = async (
     token: string,
@@ -205,6 +207,20 @@ const setup = async () => {
     as(owner),
   );
 
+  // Another, on a rank that reads the folios alone: no quest, no area.
+  await rankApi.saveOrganizationRank.fetch(
+    {
+      params: { organizationId, key: "folios" },
+      body: { name: "Folios", permissions: ["project:read", "folio:read"] },
+    },
+    as(owner),
+  );
+  await repos.members.create({ organizationId, userId: writer });
+  await rankApi.assignOrganizationRank.fetch(
+    { params: { organizationId, userId: writer }, body: { key: "folios" } },
+    as(owner),
+  );
+
   // The quest is done and live on the app's copy (#E154): its commit is in
   // the set of the commit the copy's newest succeeded run shipped.
   const live = alepha.inject(LiveRows);
@@ -247,6 +263,7 @@ const setup = async () => {
     ownerToken,
     strangerToken,
     outsiderToken,
+    writerToken,
     http,
     mcp,
   };
@@ -622,6 +639,35 @@ describe("a member whose rank reads the project's memory only", () => {
         projectErrors: 0,
       });
       expect(await countsOf(ctx.ownerToken)).toMatchObject({ feedback: 1 });
+    });
+
+    it("count no quest and no area on the project list without quest:read and area:read (#Q6407)", async ({
+      expect,
+    }) => {
+      await ctx.mcp(ctx.ownerToken, "quest_create", {
+        project: ctx.projectId,
+        title: "Ship the wishlist",
+        description: "The wishlist",
+        area: "core",
+        priority: "medium",
+      });
+      const countsOf = async (token: string) =>
+        (
+          JSON.parse((await ctx.http(token, "GET", "/getHomeOverview")).text)
+            .projects as Array<{
+            id: number;
+            openQuestCount: number;
+            areaCount: number;
+          }>
+        ).find((row) => row.id === ctx.projectId);
+
+      expect(await countsOf(ctx.writerToken)).toMatchObject({
+        openQuestCount: 0,
+        areaCount: 0,
+      });
+      const seen = { openQuestCount: 1, areaCount: 1 };
+      expect(await countsOf(ctx.strangerToken)).toMatchObject(seen);
+      expect(await countsOf(ctx.ownerToken)).toMatchObject(seen);
     });
 
     it("gives every metric but a note and a Bot card the permission its reader needs", ({
