@@ -194,6 +194,135 @@ describe("compose file", () => {
   );
 
   it.skipIf(!hasCompose)(
+    "refuses the keys that give root on the host: the API socket, a privileged hook, a provider",
+    async () => {
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        [
+          "services:",
+          "  a:",
+          "    image: busybox",
+          "    use_api_socket: true",
+          "  b:",
+          "    image: busybox",
+          "    post_start:",
+          "      - command: [id]",
+          "      - command: [id]",
+          "        privileged: true",
+          "  c:",
+          "    image: busybox",
+          "    pre_stop:",
+          "      - command: [id]",
+          "        privileged: true",
+          "  d:",
+          "    image: busybox",
+          "    provider: { type: model }",
+          "  e:",
+          "    image: busybox",
+          "    external_links: [other-production-db-1]",
+          "  fine:",
+          "    image: busybox",
+          "    post_start:",
+          "      - command: [id]",
+          "        privileged: false",
+          "        user: root",
+          "        working_dir: /",
+          "        environment: [A=1]",
+          "    pre_stop:",
+          "      - command: [id]",
+        ].join("\n"),
+      );
+      const loaded = await LoadedStack.load(dir, "acme-production", {});
+      const message = await failure(() => loaded.validate());
+      for (const part of [
+        "service a: use_api_socket is not allowed",
+        "service b: post_start: privileged is not allowed",
+        "service c: pre_stop: privileged is not allowed",
+        "service d: provider is not allowed",
+        "service e: external_links is not allowed",
+      ])
+        expect(message).toContain(part);
+      expect(message).not.toContain("service fine");
+    },
+  );
+
+  it("refuses a service key it does not know, whether Compose keeps it or folds it", async () => {
+    const loaded = new LoadedStack(dir, "acme-production", {});
+    loaded.services = ["a", "b", "c"];
+    loaded.model = {
+      services: {
+        a: { image: "busybox", host_root: true, "x-note": "kept" },
+        b: { image: "busybox", post_start: [{ command: ["id"], raw: true }] },
+        c: { image: "busybox" },
+      },
+    };
+    loaded.writtenKeys = { c: ["image", "folded_away", "x-lore"] };
+    const message = await failure(() => loaded.validate());
+    expect(message.split("\n").slice(1)).toEqual([
+      "  service a: host_root is not allowed: Bay does not know this key",
+      "  service b: post_start: raw is not allowed: Bay does not know this key",
+      "  service c: folded_away is not allowed: Bay does not know this key",
+    ]);
+  });
+
+  it.skipIf(!hasCompose)(
+    "accepts the keys an ordinary stack uses",
+    async () => {
+      writeFileSync(join(dir, "app.labels"), "team=acme\n");
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        [
+          "services:",
+          "  web:",
+          "    x-lore: { app: acme, routes: ['@'], replicas: 2 }",
+          "    environment: { DATABASE_URL: 'postgres://acme@db/acme' }",
+          "    volumes: ['data:/data']",
+          "  db:",
+          "    image: postgres:17",
+          "    command: [postgres, -c, max_connections=50]",
+          "    entrypoint: [docker-entrypoint.sh]",
+          "    restart: unless-stopped",
+          "    init: true",
+          "    pull_policy: always",
+          "    user: postgres",
+          "    working_dir: /",
+          "    label_file: ./app.labels",
+          "    cap_drop: [ALL]",
+          "    privileged: false",
+          "    read_only: true",
+          "    tmpfs: [/tmp]",
+          "    shm_size: 128m",
+          "    mem_limit: 512m",
+          "    cpus: 1",
+          "    pids_limit: 200",
+          "    ulimits: { nofile: 1024 }",
+          "    stop_grace_period: 30s",
+          "    stop_signal: SIGINT",
+          "    logging: { driver: json-file, options: { max-size: 10m } }",
+          "    deploy: { restart_policy: { condition: any } }",
+          "    expose: ['5432']",
+          "    ports: ['5432:5432']",
+          "    volumes: ['data:/var/lib/postgresql/data']",
+          "    healthcheck: { test: [CMD, pg_isready], interval: 5s }",
+          "    depends_on: { redis: { condition: service_healthy } }",
+          "    networks: [default]",
+          "  redis:",
+          "    extends: { service: base }",
+          "    image: redis:7",
+          "  base:",
+          "    image: redis:7",
+          "    healthcheck: { test: [CMD, redis-cli, ping] }",
+          "volumes:",
+          "  data:",
+        ].join("\n"),
+      );
+      const loaded = await LoadedStack.load(dir, "acme-production", {});
+      expect(() => loaded.validate()).not.toThrow();
+      expect(loaded.serviceDefs.db?.labels).toEqual({ team: "acme" });
+    },
+  );
+
+  it.skipIf(!hasCompose)(
     "refuses an unset variable, include, and env_file outside the bundle before Compose reads anything",
     async () => {
       writeFileSync(
@@ -205,12 +334,15 @@ describe("compose file", () => {
       );
       writeFileSync(
         join(dir, "compose.yaml"),
-        "include:\n  - other.yaml\nservices:\n  a:\n    image: busybox\n    env_file: ../secrets.env\n",
+        "include:\n  - other.yaml\nservices:\n  a:\n    image: busybox\n    env_file: ../secrets.env\n    label_file: ../secrets.labels\n",
       );
       const message = await failure(() => LoadedStack.load(dir, "p", {}));
       expect(message).toContain("include is not allowed");
       expect(message).toContain(
         "env_file ../secrets.env is outside the bundle",
+      );
+      expect(message).toContain(
+        "label_file ../secrets.labels is outside the bundle",
       );
       writeFileSync(
         join(dir, "compose.yaml"),

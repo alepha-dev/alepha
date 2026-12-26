@@ -84,16 +84,23 @@ and none of its own environment, then refuses, naming what it refuses:
 - `build`, `container_name` and `privileged`;
 - `devices`, `device_cgroup_rules`, `cap_add`, `security_opt`, `sysctls` and
   `cgroup_parent`;
+- `use_api_socket`, which mounts the Docker socket, and `provider`, which
+  Compose runs as a program on the host;
+- `privileged` inside a `post_start` or `pre_stop` hook: the hook would run
+  with every capability;
+- `external_links`, which reach a container outside the stack;
+- any other service key Bay does not know, so a key a later Compose adds is
+  refused rather than passed unread. An `x-` key of your own is ignored;
 - `host` as `network_mode`, `pid`, `ipc`, `userns_mode`, `uts` or `cgroup`;
 - `container:` as any of those or under `volumes_from`, which would reach any
   container on the host. `service:<name>` names one of the stack's own;
 - a service with neither `image` nor `x-lore.app`;
 - the Docker socket as a bind mount;
-- a bind mount, an `env_file`, or a `file:` under `secrets` or `configs`,
+- a bind mount, an `env_file`, a `label_file`, or a `file:` under `secrets` or `configs`,
   outside the bundle or naming a file the bundle does not carry. A stack's
   variables are a plain file on the host, so an `env_file` could otherwise
-  read another environment's passwords, and for the same reason its path
-  cannot hold a variable;
+  read another environment's passwords, and for the same reason the path of
+  an `env_file` or a `label_file` cannot hold a variable;
 - `include` and `extends` from another file: a stack is one compose file;
 - a named volume with `driver_opts`, which are mount options: a bind through
   them would reach any host path;
