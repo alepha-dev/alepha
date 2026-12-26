@@ -78,6 +78,7 @@ Reaching the same end state from a session reused per worker took 2665ms against
 
 - `apps.spec.ts` - create a deployed copy → mint its sigil → ingest as it → triage in the inbox → open it from the Apps list → walk its tabs → rename a half → rotate → delete. Renamed from `sigil.spec.ts` with epic #30
 - `admin-parameters.spec.ts` - Admin > Parameters > Moderation: blocked words typed into the empty list, saved, removed one by one until it is empty again
+- `folios-phone-load.spec.ts`: the Folios home on a phone holds the place of the Recent list while its read is late, and gives it back when the read is empty or fails (layout shift under 0.05)
 - `errors.spec.ts` - regression guard for the inbox render loop (the ingest path lives in `apps.spec.ts`)
 - `machines.spec.ts` - a machine in its home project: enrolled in Settings ▸ Machines with the install command shown once, its console under `/:projectSlug/machines/:machineSlug` (ingress, rename, delete), what it last reported (played over the real link with `playMachine`), the home project's delete refusal, and the admin `/admin/machines` list, which shows no credential
 - `machines-ship-off.spec.ts` - machines with Ship off: a played machine reports its gauges, goes offline, runs a prompt's job and is told to cancel it from the job page

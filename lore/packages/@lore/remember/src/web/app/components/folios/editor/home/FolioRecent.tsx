@@ -19,7 +19,7 @@ export interface FolioRecentProps {
 const FolioRecent = (props: FolioRecentProps): ReactElement => {
   const { tr } = useI18n();
   const writer = useFolioWriter();
-  const recent = useFolioRecent(props.projectId);
+  const { recent } = useFolioRecent(props.projectId);
 
   return (
     <section data-testid="folio-recent" className="min-w-0">

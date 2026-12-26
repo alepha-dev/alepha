@@ -10,14 +10,20 @@ import { useFolioChanged } from "../../useFolioChanged.ts";
 
 /**
  * The folios changed last, with the change, kept current as they change.
+ *
+ * `loading` until the first answer, or its failure: what holds the place of
+ * the rows to come.
  */
 export const useFolioRecent = (
   projectId: number,
-): Array<{ folio: FolioTreeEntry; write: FolioLastWrite }> => {
+): {
+  recent: Array<{ folio: FolioTreeEntry; write: FolioLastWrite }>;
+  loading: boolean;
+} => {
   const api = useClient<FolioController>();
   const [folios] = useStore(userFoliosAtom);
 
-  const { data, refetch } = useQuery(
+  const { data, error, refetch } = useQuery(
     {
       key: ["folio-recent", projectId],
       handler: () => api.listRecentFolios({ params: { projectId }, query: {} }),
@@ -27,7 +33,7 @@ export const useFolioRecent = (
   const readAgain = useCoalescedRead(() => void refetch());
   useFolioChanged(projectId, readAgain);
 
-  return useMemo(
+  const recent = useMemo(
     () =>
       (data ?? []).flatMap(({ folioId, write }) => {
         const folio = folios.find((f) => f.id === folioId);
@@ -35,4 +41,5 @@ export const useFolioRecent = (
       }),
     [data, folios],
   );
+  return { recent, loading: data === undefined && error === undefined };
 };

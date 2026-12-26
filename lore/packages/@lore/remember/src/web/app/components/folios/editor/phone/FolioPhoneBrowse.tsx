@@ -1,4 +1,4 @@
-import { Button, SidebarTrigger, TimeAgo } from "@alepha/ui";
+import { Button, SidebarTrigger, Skeleton, TimeAgo } from "@alepha/ui";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
@@ -43,7 +43,12 @@ const FolioPhoneBrowse = (props: FolioPhoneBrowseProps): ReactElement => {
   const { actions, projectSlug } = props;
   const [folios] = useStore(userFoliosAtom);
   const [directories] = useStore(projectDirectoriesAtom);
-  const recent = useFolioRecent(props.projectId).slice(0, RECENT);
+  const { recent: written, loading } = useFolioRecent(props.projectId);
+  const recent = written.slice(0, RECENT);
+  // The rows to come hold their place, or the folders below drop by their
+  // height once they are there (#Q6379). Every folio has a last change, so a
+  // project with fewer than four of them has that many rows.
+  const waiting = loading ? Math.min(RECENT, folios.length) : 0;
   const blank = folios.length === 0 && directories.length === 0;
 
   const folioParams = (shortId: number) => ({
@@ -99,12 +104,26 @@ const FolioPhoneBrowse = (props: FolioPhoneBrowseProps): ReactElement => {
               }
             />
           </div>
-          {recent.length > 0 && (
-            <section className="border-border mb-2 border-b pb-2">
+          {recent.length + waiting > 0 && (
+            <section
+              data-testid="folio-phone-recent"
+              aria-busy={loading}
+              className="border-border mb-2 border-b pb-2"
+            >
               <h2 className="text-muted-foreground px-4 py-1 text-[13px] font-semibold">
                 {tr("folios.home.recent")}
               </h2>
               <ul>
+                {Array.from({ length: waiting }, (_, row) => (
+                  <li
+                    key={row}
+                    aria-hidden
+                    className="flex h-12 items-center gap-3.5 px-4"
+                  >
+                    <Skeleton className="size-4.5" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </li>
+                ))}
                 {recent.map(({ folio, write }) => (
                   <FolioPhoneRow
                     key={folio.id}
