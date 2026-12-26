@@ -958,7 +958,7 @@ describe("prompts", () => {
     // quests names its own as it accepts (#Q5971).
     expect(loose.text).toContain("pass your branch as its `branch` each time");
     const deps = byName["dependency-update"]!.text;
-    for (const text of [loose.text, feedback]) {
+    for (const text of [loose.text, feedback, deps]) {
       expect(text).toContain("Bay-prepared job worktree");
       expect(text).toContain("(on the run's branch `b/<job>`)");
       expect(text).toContain("do not cut or rename the branch");
@@ -969,7 +969,11 @@ describe("prompts", () => {
     expect(loose.text).toContain("**One branch, one commit per quest**");
     expect(loose.text).not.toContain("q/<id>");
     expect(feedback).not.toContain("git switch -c q/<questNumber>");
-    expect(deps).toContain("Work on the branch the run is on (`b/<job>`");
+    // Pasted into a primary checkout, it cuts a branch and names it as it
+    // accepts the quest it filed (#Q6368).
+    expect(deps).toContain("cut from the latest default branch and named `b/`");
+    expect(deps).toContain("`quest_accept` the quest with that branch");
+    expect(deps).not.toContain("`accept: true`");
     expect(deps).not.toContain("q/<id>");
     for (const name of [
       "work-loose-quests",

@@ -1,5 +1,6 @@
 import type { CodeProvider } from "@lore/core/schemas";
 
+import { filedQuestBranchRule } from "./filedQuestBranchRule.ts";
 import { landingRule } from "./landingRule.ts";
 import { verifyWords } from "./verifyWords.ts";
 
@@ -7,7 +8,8 @@ import { verifyWords } from "./verifyWords.ts";
  * `dependency-update` (#E174): the dependencies a minor or a patch
  * behind, updated with the repository's own package manager on the run's
  * branch `b/<job>`, under a loose quest the run files first (#Q5816: the
- * quest records the run's branch when it is accepted), safe to run
+ * quest records the run's branch when it is accepted; a pasted run names its
+ * own, #Q6368), safe to run
  * unattended every day (#Q4345). The indirect dependencies are resolved again
  * too, inside the ranges that ask for them (#Q5913).
  *
@@ -39,7 +41,9 @@ Name it from the lockfile at the repository's root, and use that one only, for e
 
 ## The quest
 
-Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, \`accept: true\`), titled "Update dependencies", with an area from \`project_context\` and one objective, "Patch and minor updates applied, checks green". Work on the branch the run is on (\`b/<job>\`, made from the latest default branch): do not cut or rename one. Lore recorded it on the quest when it was accepted, and its landing run lands the quest from there. Every change of this run goes there, as one commit.
+Before changing anything, file the run's quest: \`quest_create\` (project_name "{{project}}", no epic, no \`draft\`, no \`accept\`), titled "Update dependencies", with an area from \`project_context\` and one objective, "Patch and minor updates applied, checks green".
+
+${filedQuestBranchRule({ base: "default branch" })} Every change of this run goes there, as one commit.
 
 ## Choose
 
@@ -60,7 +64,8 @@ Before changing anything, file the run's quest: \`quest_create\` (project_name "
 - Only when the checks pass: commit as the repository asks, naming the quest (listing the direct dependencies that changed, from and to, the number of indirect ones refreshed, and what was left behind and why), and push the branch. Do **not** open a pull request.
 - Once the checks are green, ${landingRule({ base: "the default branch", quests: "the quest", indent: "  ", codeProvider: context.codeProvider, hasCiPipelines: context.hasCiPipelines, verifyCommand: context.verifyCommand })}
 - Then \`quest_complete\` it with a short note: what was updated, what was left behind and why. It is \`landing\` until Lore's landing run fast-forwards the default branch.
-- When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.`;
+- When nothing could be updated with the checks passing, push nothing: complete the quest with its objective waived and the reason, and end with a one-line summary of why.
+- If you created a local worktree yourself, remove it; in a Bay-prepared job worktree, leave removal to Bay.`;
 };
 
 export const dependencyUpdatePromptText = dependencyUpdatePromptTextFor({});

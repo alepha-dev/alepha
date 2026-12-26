@@ -286,10 +286,14 @@ describe("Requirements built-in prompts", () => {
 
     const spec = await render("write-use-case-spec", { useCase: "1" });
     // It files its quest and works on the run's b/<job>, a branch the
-    // Lander discovers, never a u/<n> nothing lands (#Q5789).
+    // Lander discovers, never a u/<n> nothing lands (#Q5789). Pasted into a
+    // primary checkout, it cuts one and names it to quest_accept (#Q6368).
     expect(spec).toContain("file the run's quest");
-    expect(spec).toContain("`accept: true`");
-    expect(spec).toContain("the branch the run is on (`b/<job>`");
+    expect(spec).not.toContain("`accept: true`");
+    expect(spec).toContain("(on the run's branch `b/<job>`)");
+    expect(spec).toContain("do not cut or rename the branch");
+    expect(spec).toContain("cut from the latest main and named `b/`");
+    expect(spec).toContain("`quest_accept` the quest with that branch");
     expect(spec).toContain("`quest_complete` the quest");
     expect(spec).not.toContain("u/1");
     const specPrompt = await prompts.getPrompt.run(
