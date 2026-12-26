@@ -323,6 +323,62 @@ describe("compose file", () => {
   );
 
   it.skipIf(!hasCompose)(
+    "accepts only the namespaces that stay inside the stack (#Q6403)",
+    async () => {
+      const problems = async (key: string, value: string) => {
+        writeFileSync(
+          join(dir, "compose.yaml"),
+          [
+            "services:",
+            "  a:",
+            "    image: busybox",
+            `    ${key}: ${value}`,
+            "  b:",
+            "    image: busybox",
+          ].join("\n"),
+        );
+        const loaded = await LoadedStack.load(dir, "acme-production", {});
+        try {
+          loaded.validate();
+          return "";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      };
+      const refused = [
+        ["network_mode", "lore-production_default"],
+        ["network_mode", "bridge"],
+        ["network_mode", "default"],
+        ["network_mode", "host"],
+        ["network_mode", "container:other"],
+        ["ipc", "host"],
+        ["ipc", "container:other"],
+        ["pid", "host"],
+        ["pid", "container:other"],
+        ["userns_mode", "host"],
+        ["uts", "host"],
+        ["cgroup", "host"],
+      ];
+      const accepted = [
+        ["network_mode", "none"],
+        ["network_mode", "service:b"],
+        ["ipc", "none"],
+        ["ipc", "private"],
+        ["ipc", "shareable"],
+        ["ipc", "service:b"],
+        ["pid", "service:b"],
+        ["cgroup", "private"],
+      ];
+      for (const [key, value] of refused)
+        expect(await problems(key!, value!)).toContain(
+          `service a: ${key}: ${value} is not allowed`,
+        );
+      for (const [key, value] of accepted)
+        expect(await problems(key!, value!)).toBe("");
+    },
+  );
+
+  it.skipIf(!hasCompose)(
     "refuses an unset variable, include, and env_file outside the bundle before Compose reads anything",
     async () => {
       writeFileSync(

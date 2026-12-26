@@ -91,9 +91,11 @@ and none of its own environment, then refuses, naming what it refuses:
 - `external_links`, which reach a container outside the stack;
 - any other service key Bay does not know, so a key a later Compose adds is
   refused rather than passed unread. An `x-` key of your own is ignored;
-- `host` as `network_mode`, `pid`, `ipc`, `userns_mode`, `uts` or `cgroup`;
-- `container:` as any of those or under `volumes_from`, which would reach any
-  container on the host. `service:<name>` names one of the stack's own;
+- any `network_mode`, `pid`, `ipc`, `userns_mode`, `uts` or `cgroup` outside
+  the [accepted values](#namespaces): `host`, `container:<name>` and the name of
+  a network all reach past the stack;
+- `container:` under `volumes_from`, which would reach any container on the
+  host;
 - a service with neither `image` nor `x-lore.app`;
 - the Docker socket as a bind mount;
 - a bind mount, an `env_file`, a `label_file`, or a `file:` under `secrets` or `configs`,
@@ -112,6 +114,25 @@ and none of its own environment, then refuses, naming what it refuses:
 - a `${VAR}` with no value and no default;
 - a variable named `COMPOSE_*`: variables reach Compose's own environment,
   where such a name configures Compose itself.
+
+### Namespaces
+
+| Key            | Accepted values                                    |
+| -------------- | -------------------------------------------------- |
+| `network_mode` | `none`, `service:<name>`                           |
+| `ipc`          | `none`, `private`, `shareable`, `service:<name>`   |
+| `pid`          | `service:<name>`                                   |
+| `cgroup`       | `private`                                          |
+| `userns_mode`  | none: leave it out                                 |
+| `uts`          | none: leave it out                                 |
+
+`service:<name>` names a service of the same stack. Docker takes any other
+`network_mode` as the name of a network, another environment's included, so
+`bridge` is refused too: it is the network containers outside a stack share.
+With no `network_mode`, a service joins the stack's own network, which is what
+most need.
+
+### Ports
 
 `ports` are rewritten to a loopback port Bay allocates and keeps across
 deploys, so the host port in the file is ignored: nothing is published to the

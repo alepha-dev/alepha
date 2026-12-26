@@ -163,6 +163,25 @@ export class LoadedStack {
   ]);
   protected static readonly PREPARED_FILE = ".bay-compose.yml";
   protected static readonly OVERRIDE_FILE = ".bay-override.yml";
+  /**
+   * What a service may write under each key that picks a namespace, beside
+   * `service:<name>` where Compose resolves it to one of the stack's own. A
+   * closed list, since Docker reads any other `network_mode` as the name of
+   * a network: `crm-production_default` would put a staging container beside
+   * production's database. `bridge` is left out on purpose: it is the network
+   * every container outside a stack shares, standalone apps included.
+   */
+  protected static readonly NAMESPACES: Record<
+    string,
+    { values: string[]; service: boolean }
+  > = {
+    network_mode: { values: ["none"], service: true },
+    pid: { values: [], service: true },
+    ipc: { values: ["none", "private", "shareable"], service: true },
+    userns_mode: { values: [], service: false },
+    uts: { values: [], service: false },
+    cgroup: { values: ["private"], service: false },
+  };
   protected static readonly VARIABLE_REF =
     /\$\$|\$\{([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
 
@@ -464,20 +483,23 @@ export class LoadedStack {
           ))
             say(`${hook}: ${key} is not allowed: Bay does not know this key`);
         }
-      for (const key of [
-        "network_mode",
-        "pid",
-        "ipc",
-        "userns_mode",
-        "uts",
-        "cgroup",
-      ]) {
-        const v = typeof svc[key] === "string" ? (svc[key] as string) : "";
-        if (v === "host") say(`${key}: host is not allowed on Bay`);
-        else if (v.startsWith("container:"))
-          say(
-            `${key}: ${v} is not allowed: only a service of this stack can be named`,
-          );
+      for (const [key, allowed] of Object.entries(LoadedStack.NAMESPACES)) {
+        const v = svc[key];
+        if (v === undefined || v === null || v === "") continue;
+        const value = String(v);
+        if (allowed.values.includes(value)) continue;
+        if (allowed.service && /^service:./.test(value)) continue;
+        const accepted = [
+          ...allowed.values,
+          ...(allowed.service ? ["service:<name>"] : []),
+        ];
+        say(
+          `${key}: ${value} is not allowed on Bay: ${
+            accepted.length
+              ? `only ${accepted.join(", ")} can be used`
+              : "leave it out"
+          }`,
+        );
       }
       for (const f of Array.isArray(svc.volumes_from) ? svc.volumes_from : [])
         if (typeof f === "string" && f.startsWith("container:"))
