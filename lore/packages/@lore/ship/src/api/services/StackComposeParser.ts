@@ -1,3 +1,4 @@
+import { ComposeServiceRules } from "@lore/core/machine";
 import { BadRequestError } from "alepha/server";
 import { CORE_SCHEMA, mergeTag, load as parseYaml } from "js-yaml";
 
@@ -98,13 +99,17 @@ export class StackComposeParser {
       usesInclude: !!root.include,
       variables: this.variables(text),
     };
+    const started = this.startedServices(services);
     for (const name of Object.keys(services).sort()) {
       const svc = this.map(services[name]) ?? {};
-      model.services.push(
-        this.service(name, svc, bundle, (message) =>
+      model.services.push({
+        ...this.service(name, svc, bundle, (message) =>
           problems.push(`service ${name}: ${message}`),
         ),
-      );
+        bayRefusals: started.has(name)
+          ? ComposeServiceRules.problems(svc, { uninterpolated: true })
+          : [],
+      });
     }
     if (problems.length > 0) {
       throw new BadRequestError(
@@ -112,6 +117,27 @@ export class StackComposeParser {
       );
     }
     return model;
+  }
+
+  /**
+   * The services whose keys Bay judges: those it starts, and those they
+   * extend, whose keys Compose merges into them. Bay names no profile, so
+   * Compose leaves a service that has one out of what Bay reads.
+   */
+  protected startedServices(services: Record<string, unknown>): Set<string> {
+    const started = new Set<string>();
+    const add = (name: string) => {
+      const svc = this.map(services[name]);
+      if (started.has(name) || !svc) return;
+      started.add(name);
+      const base = this.map(svc.extends)?.service ?? svc.extends;
+      if (typeof base === "string") add(base);
+    };
+    for (const name of Object.keys(services)) {
+      const profiles = this.map(services[name])?.profiles;
+      if (!Array.isArray(profiles) || profiles.length === 0) add(name);
+    }
+    return started;
   }
 
   protected service(
@@ -122,25 +148,14 @@ export class StackComposeParser {
   ): StackModelService {
     const lore = this.xLore(this.map(svc["x-lore"]), say);
     const ns: string[] = [];
-    const foreign: NonNullable<StackModelService["foreignContainers"]> = [];
     for (const [key, label] of [
       ["network_mode", "network"],
       ["pid", "pid"],
       ["ipc", "ipc"],
       ["userns_mode", "userns"],
     ] as const) {
-      const value = svc[key];
-      if (value === "host") {
+      if (svc[key] === "host") {
         ns.push(label);
-      } else if (typeof value === "string" && value.startsWith("container:")) {
-        foreign.push({ kind: label, target: value });
-      }
-    }
-    for (const from of Array.isArray(svc.volumes_from)
-      ? svc.volumes_from
-      : []) {
-      if (typeof from === "string" && from.startsWith("container:")) {
-        foreign.push({ kind: "volumes", target: from });
       }
     }
     return {
@@ -164,8 +179,13 @@ export class StackComposeParser {
       build: "build" in svc,
       privileged: svc.privileged === true,
       hostNamespaces: ns,
-      foreignContainers: foreign,
-      hostEnvFiles: this.hostEnvFiles(svc.env_file, bundle, say),
+      hostEnvFiles: this.hostListFiles("env_file", svc.env_file, bundle, say),
+      hostLabelFiles: this.hostListFiles(
+        "label_file",
+        svc.label_file,
+        bundle,
+        say,
+      ),
       extendsFile: this.map(svc.extends)?.file !== undefined,
     };
   }
@@ -427,11 +447,12 @@ export class StackComposeParser {
   }
 
   /**
-   * The env files read from outside the bundle or through a variable, from
+   * The env or label files read from outside the bundle or through a variable, from
    * one path, a list of paths or `{ path, required }`. One the bundle lacks is
    * refused as a bind mount is, unless it is optional.
    */
-  protected hostEnvFiles(
+  protected hostListFiles(
+    key: "env_file" | "label_file",
     raw: unknown,
     bundle: Set<string>,
     say: (message: string) => void,
@@ -450,7 +471,7 @@ export class StackComposeParser {
         !this.isPresent(this.normalizePath(path), bundle)
       ) {
         say(
-          `env_file ./${this.normalizePath(path)} is not in the bundle: add it next to the compose file`,
+          `${key} ./${this.normalizePath(path)} is not in the bundle: add it next to the compose file`,
         );
       }
     }

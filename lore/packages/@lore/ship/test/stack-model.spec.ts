@@ -122,6 +122,58 @@ describe("the stack model", () => {
       expect(() => targets.assert(model, ["bay"])).not.toThrow();
     });
 
+    it("accepts the keys and values Bay accepts, and leaves a variable for the machine to judge", ({
+      expect,
+    }) => {
+      const model = parser.parse(
+        [
+          "services:",
+          "  web:",
+          "    image: nginx",
+          "    x-team: {owner: ops}",
+          "    cap_drop: [ALL]",
+          "    privileged: false",
+          "    network_mode: 'service:db'",
+          "    ipc: private",
+          "    volumes_from: [db]",
+          "    post_start: [{command: id, privileged: false}]",
+          "  db:",
+          "    image: postgres:17",
+          "    network_mode: '${NET:-none}'",
+          "    privileged: '${PRIVILEGED:-false}'",
+        ].join("\n"),
+        [],
+      );
+      expect(model.services.map((s) => s.bayRefusals)).toEqual([[], []]);
+      expect(() => targets.assert(model, ["bay"])).not.toThrow();
+    });
+
+    it("judges the keys of a service Bay starts, not of one behind a profile", ({
+      expect,
+    }) => {
+      const refusals = (web: string) =>
+        Object.fromEntries(
+          parser
+            .parse(
+              [
+                "services:",
+                `  web: {image: nginx${web}}`,
+                "  dbg: {image: busybox, profiles: [debug], cap_add: [NET_ADMIN]}",
+              ].join("\n"),
+              [],
+            )
+            .services.map((s) => [s.name, s.bayRefusals?.length]),
+        );
+      expect(refusals("")).toEqual({ dbg: 0, web: 0 });
+      // Compose merges its keys into the service that extends it.
+      expect(refusals(", extends: {service: dbg}")).toEqual({ dbg: 1, web: 0 });
+      expect(refusals(", extends: dbg")).toEqual({ dbg: 1, web: 0 });
+      expect(refusals(", profiles: [], cap_add: [ALL]")).toEqual({
+        dbg: 0,
+        web: 1,
+      });
+    });
+
     it("sorts a volume's own name from external, in each spelling Compose takes", ({
       expect,
     }) => {

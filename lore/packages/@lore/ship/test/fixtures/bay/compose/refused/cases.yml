@@ -19,6 +19,18 @@
   compose: |
     services:
       web: {image: nginx, privileged: true}
+- name: privileged in another word for true
+  stage: bay
+  expect: "service web: privileged is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, privileged: yes}
+- name: privileged hook in another word for true
+  stage: bay
+  expect: "service web: post_start: privileged is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, post_start: [{command: id, privileged: "On"}]}
 - name: host network
   stage: bay
   expect: "service web: network_mode: host is not allowed on Bay"
@@ -183,6 +195,122 @@
   compose: |
     services:
       web: {image: nginx, env_file: [./missing.env]}
+- name: a key Bay does not know
+  stage: bay
+  expect: "service web: host_root is not allowed: Bay does not know this key"
+  compose: |
+    services:
+      web: {image: nginx, host_root: true}
+- name: a key left empty
+  stage: bay
+  expect: "service web: cap_add is not allowed on Bay"
+  compose: |
+    services:
+      web:
+        image: nginx
+        cap_add:
+- name: docker socket by its own key
+  stage: bay
+  expect: "service web: use_api_socket is not allowed: it mounts the Docker socket"
+  compose: |
+    services:
+      web: {image: nginx, use_api_socket: true}
+- name: provider
+  stage: bay
+  expect: "service web: provider is not allowed"
+  compose: |
+    services:
+      web: {image: nginx, provider: {type: awesomecloud}}
+- name: external links
+  stage: bay
+  expect: "service web: external_links is not allowed"
+  compose: |
+    services:
+      web: {image: nginx, external_links: [lore-production-db]}
+- name: devices
+  stage: bay
+  expect: "service web: devices is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, devices: ["/dev/sda:/dev/sda"]}
+- name: device_cgroup_rules
+  stage: bay
+  expect: "service web: device_cgroup_rules is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, device_cgroup_rules: ["b 8:* rwm"]}
+- name: cap_add
+  stage: bay
+  expect: "service web: cap_add is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, cap_add: [SYS_ADMIN]}
+- name: security_opt
+  stage: bay
+  expect: "service web: security_opt is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, security_opt: ["apparmor:unconfined"]}
+- name: sysctls
+  stage: bay
+  expect: "service web: sysctls is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, sysctls: {kernel.shmmax: 1}}
+- name: cgroup_parent
+  stage: bay
+  expect: "service web: cgroup_parent is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, cgroup_parent: /}
+- name: privileged start hook
+  stage: bay
+  expect: "service web: post_start: privileged is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, post_start: [{command: id, privileged: true}]}
+- name: privileged stop hook, quoted
+  stage: bay
+  expect: "service web: pre_stop: privileged is not allowed on Bay"
+  compose: |
+    services:
+      web: {image: nginx, pre_stop: [{command: id, privileged: "true"}]}
+- name: a hook key Bay does not know
+  stage: bay
+  expect: "service web: post_start: raw is not allowed: Bay does not know this key"
+  compose: |
+    services:
+      web: {image: nginx, post_start: [{command: id, raw: true}]}
+- name: network of another stack
+  stage: bay
+  expect: "service web: network_mode: crm-production_default is not allowed on Bay: only none, service:<name> can be used"
+  compose: |
+    services:
+      web: {image: nginx, network_mode: crm-production_default}
+- name: host name namespace
+  stage: bay
+  expect: "service web: uts: host is not allowed on Bay: leave it out"
+  compose: |
+    services:
+      web: {image: nginx, uts: host}
+- name: host cgroup
+  stage: bay
+  expect: "service web: cgroup: host is not allowed on Bay: only private can be used"
+  compose: |
+    services:
+      web: {image: nginx, cgroup: host}
+- name: label_file outside the bundle
+  stage: bay
+  expect: "service web: label_file /etc/hosts is outside the bundle"
+  compose: |
+    services:
+      web: {image: nginx, label_file: /etc/hosts}
+- name: label_file the bundle lacks
+  stage: parse
+  expect: "service web: label_file ./missing.labels is not in the bundle"
+  compose: |
+    services:
+      web: {image: nginx, label_file: [./missing.labels]}
 - name: include
   stage: bay
   expect: "include is not allowed"

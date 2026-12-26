@@ -80,18 +80,20 @@ export const stackModelServiceSchema = z.object({
    */
   hostNamespaces: z.array(z.string()),
   /**
-   * What the service takes from a container named outright instead of a
-   * service of its stack: its `network`, `pid`, `ipc` or `userns` namespace,
-   * or its `volumes`. Absent on a revision stored before Bay refused them.
+   * What Bay refuses of the keys the file writes for this service, in Bay's
+   * words (`ComposeServiceRules`). Judged while the file is read, because the
+   * model keeps no Compose key. Absent on a revision stored before.
    */
-  foreignContainers: z
-    .array(z.object({ kind: z.string(), target: z.string() }))
-    .optional(),
+  bayRefusals: z.array(z.string()).optional(),
   /**
    * The env files the service reads from outside its bundle, or through a
    * variable. Absent on a revision stored before Bay refused them.
    */
   hostEnvFiles: z.array(z.string()).optional(),
+  /**
+   * The same for its label files.
+   */
+  hostLabelFiles: z.array(z.string()).optional(),
   /**
    * Whether the service extends one from another file. Absent on a revision
    * stored before Bay refused it.

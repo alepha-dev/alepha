@@ -27,8 +27,10 @@ export interface StackTarget {
  *
  * ## Each target declares what it supports, as data
  *
- * Bay runs apps and services and mirrors its own refusals here, so a file
- * that would fail on the machine fails at upload with the same words.
+ * Bay runs apps and services. What it refuses of a service's keys is one list
+ * both products read (`ComposeServiceRules`); its other refusals are mirrored
+ * here, so a file that would fail on the machine fails at upload with the same
+ * words.
  * Cloudflare (apps only) and Kubernetes are declared now and dispatched to
  * by nothing yet: they exist so the model is checked against more than one
  * target from the start, and a field the model lacks for them shows up as a
@@ -38,18 +40,6 @@ export interface StackTarget {
  * known: the type of the host it deploys to.
  */
 export class StackTargets {
-  /**
-   * The Compose key each host namespace or foreign container came from, so
-   * Bay's refusal is worded as Bay words it.
-   */
-  protected static readonly COMPOSE_NAMESPACE_KEYS: Record<string, string> = {
-    network: "network_mode",
-    pid: "pid",
-    ipc: "ipc",
-    userns: "userns_mode",
-    volumes: "volumes_from",
-  };
-
   public readonly targets: Record<string, StackTarget> = {
     bay: {
       apps: true,
@@ -62,35 +52,20 @@ export class StackTargets {
         for (const s of model.services) {
           const say = (message: string) =>
             out.push(`service ${s.name}: ${message}`);
-          if (s.fixedName) {
-            say(
-              "container_name is not allowed: Bay names containers after the stack environment, so staging and production never collide",
-            );
+          for (const reason of s.bayRefusals ?? []) {
+            say(reason);
           }
-          if (s.build) {
-            say(
-              "build is not allowed: Bay builds nothing on the host; push an image or an archive instead",
-            );
-          }
-          if (s.privileged) {
-            say("privileged is not allowed on Bay");
-          }
-          for (const ns of s.hostNamespaces) {
-            say(
-              `${StackTargets.COMPOSE_NAMESPACE_KEYS[ns] ?? ns}: host is not allowed on Bay`,
-            );
-          }
-          for (const c of s.foreignContainers ?? []) {
-            say(
-              `${StackTargets.COMPOSE_NAMESPACE_KEYS[c.kind] ?? c.kind}: ${c.target} is not allowed: only a service of this stack can be named`,
-            );
-          }
-          for (const file of s.hostEnvFiles ?? []) {
-            say(
-              file.includes("$")
-                ? `env_file ${file} cannot use a variable: Bay has to see where it points`
-                : `env_file ${file} is outside the bundle: only files the bundle carries can be used`,
-            );
+          for (const [key, files] of [
+            ["env_file", s.hostEnvFiles],
+            ["label_file", s.hostLabelFiles],
+          ] as const) {
+            for (const file of files ?? []) {
+              say(
+                file.includes("$")
+                  ? `${key} ${file} cannot use a variable: Bay has to see where it points`
+                  : `${key} ${file} is outside the bundle: only files the bundle carries can be used`,
+              );
+            }
           }
           if (s.extendsFile) {
             say(

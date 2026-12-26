@@ -74,20 +74,28 @@ Lore checks the file before storing anything, against every machine the stack
 deploys to, so a file the server would refuse is refused at upload. Every
 reason is listed at once:
 
-- no `container_name`, no `build`, no `privileged`, no host network, PID, IPC or
-  user namespace;
-- no `container:` under `network_mode`, `pid`, `ipc` or `volumes_from`, which
-  would reach another environment's containers: `service:<name>`, or a plain
-  service name under `volumes_from`, names one of the stack's own;
+- no `container_name`, no `build`, and no `privileged`, under `post_start` and
+  `pre_stop` included;
+- no key that reaches the server or another container: `use_api_socket`,
+  `provider`, `external_links`, `devices`, `device_cgroup_rules`, `cap_add`,
+  `security_opt`, `sysctls` and `cgroup_parent`. A key Bay does not know is
+  refused too, so a typo is; keys starting with `x-` are yours;
+- `network_mode`, `pid`, `ipc`, `userns_mode`, `uts` and `cgroup` with the
+  [values Bay accepts](/bay/docs/guides-stacks#namespaces) only: not `host`, not
+  `container:<name>`, and not the name of a network. `service:<name>` names one
+  of the stack's own. No `container:` under `volumes_from` either;
 - every plain service needs an `image`;
 - no Docker socket;
-- no bind mount, `env_file`, or `file:` under `secrets` or `configs` outside the
-  bundle, and no variable in an `env_file` path;
+- no bind mount, `env_file`, `label_file`, or `file:` under `secrets` or `configs`
+  outside the bundle, and no variable in an `env_file` or `label_file` path;
 - no `include`, and no `extends` from another file: a stack is one Compose
   file;
 - no named volume with `driver_opts`, which could bind any host path;
 - no named volume or network marked `external`, or with a `name` of its own;
 - a plain service cannot depend on an app service.
+
+A value that holds a variable (`network_mode: ${NET}`) is checked at deploy, on
+the server, which knows what it becomes.
 
 The **Revisions** tab of an environment lists the stack's revisions, newest
 first, and **Compare** shows the difference between any two.
