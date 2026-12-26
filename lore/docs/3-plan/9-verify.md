@@ -17,20 +17,22 @@ them on the project's [Agent host](/lore/docs/agents-prompts).
 
 ![The prompts of a use case](/screenshots/lore/requirements-pins-light.png)
 
-| Prompt                               | On                    | What the agent does                                                 |
-| ------------------------------------ | --------------------- | ------------------------------------------------------------------- |
-| **Test a use case**                  | A use case            | Plays it, fixing nothing, and records one run.                      |
-| **Test a persona's use cases**       | A persona             | Plays every use case the persona acts in, one run each.             |
-| **Test a persona's stale use cases** | A persona             | The same, for the stale ones only.                                  |
-| **Test every stale use case**        | The Use cases page    | Plays every stale use case of the project, one run each.            |
-| **Explore as a persona**             | A persona             | Uses the app in their shoes and comments every friction on them.    |
-| **Write the end-to-end spec**        | A use case            | Writes one test per criterion, on the branch `u/<n>`.               |
-| **Prepare a demo**                   | A use case            | Writes the demo script and the data it needs.                       |
-| **Import a specification**           | The Requirements page | Turns a folio's requirements into requirements; the dialog asks it. |
-| **Draft use cases**                  | A requirement, a gap  | Drafts the use cases that would verify it.                          |
-| **Draft an epic's use cases**        | An epic, a gap        | Drafts the use cases an epic delivers.                              |
+| Prompt                               | On                    | What the agent does                                                                   |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------------- |
+| **Test a use case**                  | A use case            | Plays it, fixing nothing, and records one run.                                        |
+| **Test a persona's use cases**       | A persona             | Plays every use case the persona acts in, one run each.                               |
+| **Test a persona's stale use cases** | A persona             | The same, for the stale ones only.                                                    |
+| **Test every stale use case**        | The Use cases page    | Plays every stale use case of the project, one run each.                              |
+| **Explore as a persona**             | A persona             | Uses the app in their shoes and comments every friction on them.                      |
+| **Write the end-to-end spec**        | A use case            | Writes one test per criterion, on the run's branch `b/<job>`, under a quest it files. |
+| **Prepare a demo**                   | A use case            | Writes the demo script and the data it needs.                                         |
+| **Import a specification**           | The Requirements page | Turns a folio's requirements into requirements; the dialog asks it.                   |
+| **Draft use cases**                  | A requirement, a gap  | Drafts the use cases that would verify it.                                            |
+| **Draft an epic's use cases**        | An epic, a gap        | Drafts the use cases an epic delivers.                                                |
 
-**Settings ▸ Prompts** pins a prompt to other pages, or unpins it.
+**Settings ▸ Prompts** pins a prompt to other pages, or unpins it. For what
+becomes of the end-to-end spec's branch, see
+[How the work lands](/lore/docs/agents-prompts#how-the-work-lands).
 
 ### On a build of its own
 
