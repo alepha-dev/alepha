@@ -293,5 +293,87 @@ for (const [dialect, create] of dialects) {
         ).rejects.toThrow("'gt: null'");
       });
     });
+
+    describe("an `or` with no condition", () => {
+      const NOTHING = [
+        ["empty", { or: [] }],
+        ["beside another key", { name: { eq: "live" }, or: [] }],
+        ["inside and", { and: [{ or: [] }, { name: { eq: "live" } }] }],
+        ["inside or", { or: [{ or: [] }] }],
+        ["inside a double not", { not: { not: { or: [] } } }],
+        ["with only empty members", { or: [{}, { and: [] }] }],
+      ] as const;
+
+      it("should match no row in find, findOne, count and paginate", async ({
+        expect,
+      }) => {
+        const app = await boot();
+        await seed(app);
+
+        for (const [label, filter] of NOTHING) {
+          const where = filter as never;
+          expect(await app.repository.findMany({ where }), label).toEqual([]);
+          expect(await app.repository.findOne({ where }), label).toBe(
+            undefined,
+          );
+          expect(await app.repository.count(where), label).toBe(0);
+          const page = await app.repository.paginate({}, { where });
+          expect(page.content, label).toEqual([]);
+          expect(await app.related.findMany({ where }), label).toEqual([]);
+        }
+      });
+
+      it("should update and delete nothing", async ({ expect }) => {
+        const app = await boot();
+        await seed(app);
+
+        for (const [label, filter] of NOTHING) {
+          const where = filter as never;
+          expect(
+            await app.repository.updateMany(where, { name: "overwritten" }),
+            label,
+          ).toEqual([]);
+          expect(await app.repository.deleteMany(where), label).toEqual([]);
+        }
+
+        const rows = await app.repository.findMany({ orderBy: "name" });
+        expect(rows.map((it) => it.name)).toEqual(["archived", "live"]);
+      });
+
+      it("should match every row once negated", async ({ expect }) => {
+        const app = await boot();
+        await seed(app);
+
+        expect(await app.repository.count({ not: { or: [] } })).toBe(2);
+        expect(
+          await app.repository.count({
+            name: { eq: "live" },
+            not: { or: [] },
+          }),
+        ).toBe(1);
+      });
+
+      it("should keep the conditions of its other members", async ({
+        expect,
+      }) => {
+        const app = await boot();
+        await seed(app);
+
+        expect(
+          await app.repository.count({
+            or: [{ or: [] }, { name: { eq: "live" } }],
+          }),
+        ).toBe(1);
+      });
+
+      it("should leave an empty `and` matching every row", async ({
+        expect,
+      }) => {
+        const app = await boot();
+        await seed(app);
+
+        expect(await app.repository.count({ and: [] })).toBe(2);
+      });
+    });
   });
 }

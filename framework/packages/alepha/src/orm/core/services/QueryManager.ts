@@ -178,6 +178,16 @@ export class QueryManager {
             })
             .filter((it) => it != null);
 
+          // "Any of" over no condition is false, as an empty `inArray` is.
+          // drizzle's `or()` answers `undefined` for it, which dropped the
+          // filter: `deleteMany({ or: ids.map(...) })` with no id emptied
+          // the table. A member that states no condition (`{}`) is left out,
+          // so `{ or: [{}] }` has none left and matches no row either.
+          if (key === "or" && operations.length === 0) {
+            conditions.push(sql`1 = 0`);
+            continue;
+          }
+
           // Combine with the sibling conditions instead of returning early:
           // an early return here silently DROPPED every other key of the
           // where (e.g. `{ userId: {...}, or: [...] }` matched ALL users).
