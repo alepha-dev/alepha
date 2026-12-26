@@ -156,12 +156,14 @@ export class PrettyFormatterProvider extends LogFormatterProvider {
 
     let str = error.stack ?? error.message;
 
-    let currentCause = error.cause;
-    while (currentCause && currentCause instanceof Error) {
-      vite?.ssrFixStacktrace(currentCause);
+    for (const cause of this.causesOf(error)) {
+      if (typeof cause === "string") {
+        str += `\nCaused by: ${cause}`;
+        continue;
+      }
+      vite?.ssrFixStacktrace(cause);
 
-      str += `\nCaused by: ${currentCause.stack ?? currentCause.message}`;
-      currentCause = currentCause.cause;
+      str += `\nCaused by: ${cause.stack ?? cause.message}`;
     }
 
     return str;

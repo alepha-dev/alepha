@@ -9,10 +9,8 @@ export class RawFormatterProvider extends LogFormatterProvider {
 
     if (entry.data instanceof Error) {
       output += `\n${entry.data.message}`;
-      let cause = entry.data.cause;
-      while (cause instanceof Error) {
-        output += `\nCaused by: ${cause.message}`;
-        cause = cause.cause;
+      for (const cause of this.causesOf(entry.data)) {
+        output += `\nCaused by: ${typeof cause === "string" ? cause : cause.message}`;
       }
     }
 

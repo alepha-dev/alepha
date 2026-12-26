@@ -89,7 +89,7 @@ export class JsonFormatterProvider extends LogFormatterProvider {
       return value;
     }
     if (ancestors.has(value)) {
-      return "[Circular]";
+      return LogFormatterProvider.CIRCULAR;
     }
     if (value instanceof Error) {
       return this.formatJsonError(value);
@@ -125,15 +125,21 @@ export class JsonFormatterProvider extends LogFormatterProvider {
       : this.expandErrors(data, new Set());
   }
 
+  /**
+   * An error as JSON, its causes nested. A cause chain that loops ends with
+   * `"[Circular]"`.
+   */
   public formatJsonError(error: Error): object {
-    return {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-      cause:
-        error.cause instanceof Error
-          ? this.formatJsonError(error.cause)
-          : undefined,
-    };
+    const toJson = (it: Error, cause: unknown) => ({
+      name: it.name,
+      message: it.message,
+      stack: it.stack,
+      cause,
+    });
+    const nested = this.causesOf(error).reduceRight<unknown>(
+      (cause, it) => (typeof it === "string" ? it : toJson(it, cause)),
+      undefined,
+    );
+    return toJson(error, nested);
   }
 }
