@@ -660,6 +660,8 @@ export class ViteDevServerProvider {
       },
 
       handleHotUpdate: async (ctx) => {
+        const modules = this.modulesOf(ctx.file, ctx.modules);
+
         // A tool keeping its state in a dot-folder of the app (a browser
         // driver's console log, an editor's or an agent's settings) is no
         // edit of the app. Each write restarted it and reloaded every tab,
@@ -668,7 +670,7 @@ export class ViteDevServerProvider {
         // (generated code under `.gen/`), and that edit must still land. Not
         // in the watcher's `ignored` for the same reason, and because Vite
         // tracks `public/.well-known/` from the watcher's events.
-        if (ctx.modules.length === 0 && (await this.isNotTheApp(ctx.file))) {
+        if (modules.length === 0 && (await this.isNotTheApp(ctx.file))) {
           return [];
         }
 
@@ -687,7 +689,6 @@ export class ViteDevServerProvider {
           // each source file it scans a dependency of the stylesheet, so once
           // the browser loaded the CSS a controller has a client module too,
           // listed before the server's.
-          const modules = ctx.modules as Array<{ _ssrModule?: unknown }>;
           const isBrowserOnly =
             modules.length > 0 && !modules.some((mod) => mod._ssrModule);
 
@@ -698,7 +699,7 @@ export class ViteDevServerProvider {
         // A file no module imports (one the app reads with `fs`, or one a
         // tool writes): Vite prints nothing for it, so name it here, or a
         // reload loop shows only the restarts.
-        if (ctx.modules.length === 0) {
+        if (modules.length === 0) {
           console.log(
             this.colors.set(
               "GREY_DARK",
@@ -728,6 +729,24 @@ export class ViteDevServerProvider {
         return [];
       },
     };
+  }
+
+  /**
+   * The modules that stand for a changed file being imported.
+   *
+   * Once the browser has loaded the CSS, Tailwind has registered every file it
+   * scans, a Markdown file the server reads with `fs` included, and Vite keeps
+   * a module for each. That one has no `id`: nothing imported the file, so
+   * without this it read as a file of the browser alone, and the server kept
+   * what it had read. A stylesheet that another one imports with `@import` is
+   * registered the same way, and is the browser's.
+   */
+  protected modulesOf(
+    file: string,
+    modules: ReadonlyArray<{ id?: string | null }>,
+  ): Array<{ id?: string | null; _ssrModule?: unknown }> {
+    const isStylesheet = /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/;
+    return modules.filter((mod) => mod.id || isStylesheet.test(file));
   }
 
   /**
@@ -775,7 +794,8 @@ export class ViteDevServerProvider {
    * Whether the module graph holds this file: something imports it.
    */
   protected isImported(file: string): boolean {
-    return (this.server?.moduleGraph?.getModulesByFile(file)?.size ?? 0) > 0;
+    const modules = this.server?.moduleGraph?.getModulesByFile(file) ?? [];
+    return this.modulesOf(file, [...modules]).length > 0;
   }
 
   /**

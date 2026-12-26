@@ -23,6 +23,13 @@ class TestViteDevServerProvider extends ViteDevServerProvider {
 
   public testWaitForSuccessfulLoad = this.waitForSuccessfulLoad.bind(this);
 
+  public holdModules(files: Record<string, Array<{ id: string | null }>>) {
+    (this.server as any).moduleGraph = {
+      getModulesByFile: (file: string) =>
+        files[file] ? new Set(files[file]) : undefined,
+    };
+  }
+
   public useFakeServer(listen: () => Promise<void>): void {
     this.options = { root: "/" } as DevServerOptions;
     this.server = {
@@ -83,6 +90,35 @@ describe("ViteDevServerProvider: retry loop", () => {
       "/src/b.ts",
       "/src/c.ts",
     ]);
+  });
+
+  it("ignores a file of a dot-folder Tailwind scanned, which nothing imports", async ({
+    expect,
+  }) => {
+    const alepha = Alepha.create().with({
+      provide: FileSystemProvider,
+      use: MemoryFileSystemProvider,
+    });
+    const provider = alepha.inject(TestViteDevServerProvider);
+    provider.useFakeServer(async () => {});
+    // What Vite keeps for a file only registered as a dependency: no `id`.
+    provider.holdModules({
+      "/.claude/notes.md": [{ id: null }],
+      "/.gen/routes.ts": [{ id: "/.gen/routes.ts" }],
+    });
+
+    const loaded = provider.testWaitForSuccessfulLoad();
+    provider.watcher.emit("change", "/.claude/notes.md");
+    await tick();
+    expect(provider.loadCalls.length).toBe(0);
+
+    provider.watcher.emit("change", "/.gen/routes.ts");
+    await tick();
+    expect(provider.loadCalls.length).toBe(1);
+
+    provider.watcher.emit("change", "/src/a.ts");
+    provider.firstAttempt.resolve();
+    await loaded;
   });
 
   it("a port already in use ends the dev server instead of waiting for an edit", async ({
@@ -558,7 +594,8 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     const config = alepha.inject(RecordingViteUtils).configs[0] as any;
     const plugin = config.plugins.find((p: any) => p?.name === "alepha");
     // As Vite hands a change to the plugin: `modules` is empty for a file
-    // no module imports.
+    // no module imports, and holds one with no `id` for a file Tailwind only
+    // scans.
     const change = (file: string, modules: unknown[] = []) =>
       plugin.handleHotUpdate({ file, modules });
     return { fs, provider, config, change };
@@ -594,7 +631,7 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     expect(provider.queued).toEqual([]);
 
     // Imported, or not at the root: the app's own.
-    await change("/app/ios/version.json", [{ _ssrModule: {} }]);
+    await change("/app/ios/version.json", [{ id: "x", _ssrModule: {} }]);
     await change("/app/docs/ios/intro.md");
     expect(provider.queued).toEqual([
       "/app/ios/version.json",
@@ -618,7 +655,7 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     // Generated code under `.gen/`, imported by the app.
     const { provider, config, change } = await setup();
 
-    await change("/app/.gen/index.ts", [{ _ssrModule: {} }]);
+    await change("/app/.gen/index.ts", [{ id: "x", _ssrModule: {} }]);
 
     expect(provider.queued).toEqual(["/app/.gen/index.ts"]);
     expect(provider.scheduled).toBe(1);
@@ -668,12 +705,39 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     const { provider, change } = await setup();
 
     await change("/app/src/api/Hello.ts", [
-      { _clientModule: {} },
-      { _ssrModule: {} },
+      { id: "x", _clientModule: {} },
+      { id: "x", _ssrModule: {} },
     ]);
 
     expect(provider.queued).toEqual(["/app/src/api/Hello.ts"]);
     expect(provider.scheduled).toBe(1);
+  });
+
+  it("still reloads for such a file once the stylesheet scans it", async ({
+    expect,
+  }) => {
+    // The browser loaded the CSS: Tailwind registered every file it scans.
+    const { provider, change } = await setup();
+
+    await change("/app/src/content/post.md", [{ id: null, _clientModule: {} }]);
+    await change("/app/.claude/notes.md", [{ id: null, _clientModule: {} }]);
+
+    expect(provider.queued).toEqual(["/app/src/content/post.md"]);
+    expect(provider.scheduled).toBe(1);
+  });
+
+  it("leaves a stylesheet another one imports to Vite's HMR", async ({
+    expect,
+  }) => {
+    // Tailwind inlines the `@import`, so Vite knows the file by its path only.
+    const { provider, change } = await setup();
+    const scanned = [{ id: null, _clientModule: {} }];
+
+    expect(await change("/app/src/theme.css", scanned)).toBeUndefined();
+    expect(await change("/app/.gen/theme.css", scanned)).toBeUndefined();
+
+    expect(provider.queued).toEqual([]);
+    expect(provider.scheduled).toBe(0);
   });
 
   it("leaves a file only the browser imports to Vite's HMR", async ({
@@ -682,8 +746,8 @@ describe("ViteDevServerProvider: what a changed file reloads", () => {
     const { provider, change } = await setup();
 
     const handled = await change("/app/src/main.browser.ts", [
-      { _clientModule: {} },
-      { _clientModule: {} },
+      { id: "x", _clientModule: {} },
+      { id: "x", _clientModule: {} },
     ]);
 
     // Not `[]`, which would take the update away from Vite.
