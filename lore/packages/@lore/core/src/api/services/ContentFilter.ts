@@ -21,8 +21,13 @@ export class ContentFilter {
     description:
       "Words and phrases no message or comment may hold, one per entry. Matched as whole words, whatever their case and accents.",
     schema: z.object({
-      // Optional for the reason `LegalPages.legal` gives.
-      blockedWords: z.array(z.string().max(100)).max(1000).optional(),
+      // Optional for the reason `LegalPages.legal` gives. Open-ended: the
+      // admin types new entries (#Q6375).
+      blockedWords: z
+        .array(z.string().max(100))
+        .max(1000)
+        .meta({ $control: { createNewEntry: true } })
+        .optional(),
     }),
     default: {},
   });
