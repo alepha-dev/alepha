@@ -9,6 +9,7 @@ import HtmlContent from "./doc/HtmlContent.tsx";
 
 interface ContentProps {
   product: DocProduct;
+  slug: string;
   name: string;
   content: string;
   path?: string;
@@ -26,7 +27,7 @@ const Docs = (props: ContentProps) => {
   const entries = useMemo(() => outlineEntries(props.content), [props.content]);
   return (
     <PageOutline
-      key={props.name}
+      key={props.slug}
       title="On this page"
       entries={entries}
       className="docs-page"
@@ -52,7 +53,7 @@ const Docs = (props: ContentProps) => {
       </div>
 
       {/* Navigation */}
-      <BottomNavigation product={props.product} name={props.name} />
+      <BottomNavigation product={props.product} slug={props.slug} />
     </PageOutline>
   );
 };

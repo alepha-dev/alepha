@@ -266,14 +266,21 @@ export class TreeCommand {
     <div class="pm-tabs">
       ${managers.map((pm, i) => `<button type="button" class="pm-tab${i === 0 ? " pm-tab-active" : ""}" data-pm="${pm}">${pm}</button>`).join("")}
     </div>
-    <button class="code-block-copy" data-code="${base64.npm}" ${codeAttrs} onclick="(function(btn){var code=atob(btn.getAttribute('data-code'));navigator.clipboard.writeText(code);btn.textContent='Copied!';setTimeout(function(){btn.textContent='Copy'},2000)})(this)">Copy</button>
+    <button class="code-block-copy" data-code="${base64.npm}" ${codeAttrs} onclick="${this.copyScript}">Copy</button>
   </div>
   <pre><code class="hljs language-bash" ${htmlAttrs} data-code="${base64.npm}">${highlighted.npm}</code></pre>
 </div>`.trim();
   }
 
   /**
-   * Escape HTML for use in data attributes
+   * What a copy button runs: `data-code` is the code's UTF-8 bytes in base64,
+   * so `atob()`'s characters are bytes to decode, not text.
+   */
+  protected readonly copyScript =
+    "(function(btn){var bytes=Uint8Array.from(atob(btn.getAttribute('data-code')),function(c){return c.charCodeAt(0)});navigator.clipboard.writeText(new TextDecoder().decode(bytes));btn.textContent='Copied!';setTimeout(function(){btn.textContent='Copy'},2000)})(this)";
+
+  /**
+   * Escape HTML, for a data attribute or for text shown as written
    */
   escapeHtml(html: string): string {
     return html
@@ -369,7 +376,7 @@ export class TreeCommand {
 
     const headerRight = `
       ${isCollapsible ? `<button class="code-block-expand" onclick="(function(btn){var block=btn.closest('.code-block');block.classList.toggle('collapsed');btn.textContent=block.classList.contains('collapsed')?'Expand':'Collapse'})(this)">${isCollapsed ? "Expand" : "Collapse"}</button>` : ""}
-      <button class="code-block-copy" data-code="${base64Code}" onclick="(function(btn){var code=atob(btn.getAttribute('data-code'));navigator.clipboard.writeText(code);btn.textContent='Copied!';setTimeout(function(){btn.textContent='Copy'},2000)})(this)">Copy</button>
+      <button class="code-block-copy" data-code="${base64Code}" onclick="${this.copyScript}">Copy</button>
     `.trim();
 
     // Build code lines
@@ -543,11 +550,14 @@ export class TreeCommand {
         this.headingSlugsSeen.set(baseSlug, count + 1);
         const slug = count === 0 ? baseSlug : `${baseSlug}-${count}`;
 
-        // Escape quotes for HTML attribute (strip backticks for clean data attribute)
-        const escapedText = text.replace(/"/g, "&quot;").replace(/`/g, "");
+        // A heading is text: `<Link>` in one is a component's name, not a tag.
+        const escaped = this.escapeHtml(text);
+
+        // Strip backticks for clean data attributes
+        const escapedText = escaped.replace(/`/g, "");
 
         // Convert inline code (backticks) to <code> tags
-        const htmlText = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+        const htmlText = escaped.replace(/`([^`]+)`/g, "<code>$1</code>");
 
         // Anchor div for scroll targeting - small negative offset for visual breathing room.
         // `data-outline` lists it in the page's `PageOutline` rail (an `h3` nested one level).
@@ -603,12 +613,7 @@ export class TreeCommand {
 <div class="code-block">
   <div class="code-block-header">
     <span class="code-block-lang">${langDisplay}</span>
-    <button class="code-block-copy" data-code="${base64Code}" onclick="(function(btn){
-      var code = atob(btn.getAttribute('data-code'));
-      navigator.clipboard.writeText(code);
-      btn.textContent = 'Copied!';
-      setTimeout(function(){ btn.textContent = 'Copy'; }, 2000);
-    })(this)">Copy</button>
+    <button class="code-block-copy" data-code="${base64Code}" onclick="${this.copyScript}">Copy</button>
   </div>
   <pre><code class="hljs language-${language}">${highlighted}</code></pre>
 </div>`.trim();

@@ -7,6 +7,10 @@ import type { DocNode } from "../config/docs.ts";
 export interface SearchableDoc {
   name: string;
   href: string;
+  /**
+   * A static file such as `llms.txt`: the browser opens it, not the router.
+   */
+  asset?: boolean;
   keywords: string[];
   keywordsJoined: string;
 }
@@ -25,6 +29,7 @@ export const flattenTree = (nodes: DocNode[]): SearchableDoc[] => {
       result.push({
         name: node.name,
         href: node.href,
+        ...(node.asset ? { asset: true } : {}),
         keywords: node.keywords || [],
         keywordsJoined: (node.keywords || []).join(" "),
       });

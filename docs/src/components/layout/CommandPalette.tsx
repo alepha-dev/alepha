@@ -80,6 +80,10 @@ const CommandPalette = () => {
 
   const go = (doc: SearchableDoc) => {
     setOpen(false);
+    if (doc.asset) {
+      window.location.href = doc.href;
+      return;
+    }
     void router.push(linkHref(doc.href));
   };
 

@@ -6,20 +6,19 @@ import { type DocProduct, docsHref, docsOf } from "../../config/docs.ts";
 
 interface BottomNavigationProps {
   product: DocProduct;
-  name: string;
+  slug: string;
 }
 
 /**
  * ⚠️ Scoped to one doc set. The flat `docs` list holds all three now, in root
  * order, so walking it would step off the end of the framework guides and
- * into the Bay introduction - and a name is not unique across products
- * either, so even finding the current page needs the narrowing first (quest
- * #1603).
+ * into the Bay introduction (quest #1603). Within a set a page is found by
+ * its slug: file names repeat, `core.md` most of all (#Q6418).
  */
 const BottomNavigation = (props: BottomNavigationProps) => {
   const nav = useMemo(() => {
     const pages = docsOf(props.product);
-    const index = pages.findIndex((it) => it.name === props.name);
+    const index = pages.findIndex((it) => it.slug === props.slug);
 
     return {
       next: pages[index + 1]
@@ -35,7 +34,7 @@ const BottomNavigation = (props: BottomNavigationProps) => {
           }
         : undefined,
     };
-  }, [props.product, props.name]);
+  }, [props.product, props.slug]);
 
   return (
     <nav

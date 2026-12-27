@@ -35,6 +35,20 @@ describe("flattenTree", () => {
     });
   });
 
+  test("says which entry is a static file (#Q6418)", () => {
+    const nodes: DocNode[] = [
+      {
+        slug: "llm-llms",
+        name: "llms",
+        order: 1,
+        href: "/llms.txt",
+        asset: "txt",
+      },
+    ];
+
+    expect(flattenTree(nodes)[0]?.asset).toBe(true);
+  });
+
   test("skips nodes without href", () => {
     const nodes: DocNode[] = [
       {

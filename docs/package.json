@@ -22,7 +22,6 @@
     "@fontsource/marcellus": "^5.3.1",
     "@tabler/icons-react": "^3.62.0",
     "alepha": "^0.37.0",
-    "fuse.js": "^7.5.0",
     "react": "^19.3.1"
   },
   "devDependencies": {

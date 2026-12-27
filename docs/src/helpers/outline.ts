@@ -26,9 +26,8 @@ const decode = (value: string): string =>
  */
 export const outlineEntries = (html: string): PageOutlineEntry[] => {
   const entries: PageOutlineEntry[] = [];
-  // Quote-aware: the generator escapes only `"` in a heading's text, so a
-  // `>` inside an attribute value (a heading about `<Link>`) must not end the
-  // tag before `data-outline` is read.
+  // Quote-aware: a `>` inside an attribute value must not end the tag before
+  // `data-outline` is read.
   for (const [tag] of html.matchAll(/<[a-z][a-z0-9]*\s(?:[^>"]|"[^"]*")*>/gi)) {
     const attrs = new Map<string, string>();
     for (const [, name, value] of tag.matchAll(/\s([\w-]+)="([^"]*)"/g)) {
