@@ -4,7 +4,13 @@ import {
   type HostJobSummary,
   RunKeyService,
 } from "@lore/core/api";
-import { BayUpgrade, hostJobs, projects } from "@lore/core/schemas";
+import {
+  BayUpgrade,
+  HOST_JOB_TERMINAL,
+  type HostJob,
+  hostJobs,
+  projects,
+} from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
@@ -16,6 +22,7 @@ import { GitBackend } from "../backends/GitBackend.ts";
 import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
 import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
+import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
 import { CiSecretService } from "./CiSecretService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
@@ -30,6 +37,16 @@ import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 export class CiSchedulerService {
   public static readonly DEFAULT_TIMEOUT_MINUTES = 30;
   public static readonly TOKEN_MARGIN_SECONDS = 300;
+  /**
+   * How long a running CI job may go without its host job, or its host job may
+   * have ended without it, before the sweep takes it for a lost one: longer
+   * than a dispatch or the handling of an end takes (#Q6417).
+   */
+  public static readonly REPAIR_AFTER_SECONDS = 120;
+  /**
+   * How many running CI jobs one sweep looks at, oldest first.
+   */
+  public static readonly REPAIR_BATCH = 100;
   /**
    * Minimum Bay release that supports `kind: "ci"` jobs (#Q5505, #Q5679).
    */
@@ -207,9 +224,14 @@ export class CiSchedulerService {
   protected readonly sweepJob = $job({
     name: "ci.sweep-queued",
     description:
-      "Schedules queued Lore CI jobs onto attached machines with free write-lane capacity.",
+      "Repairs running Lore CI jobs that lost their host job, then schedules the queued ones onto attached machines with free write-lane capacity.",
     cron: "*/2 * * * *",
     handler: async () => {
+      await this.repairRunning().catch((error) =>
+        this.log.warn("Could not repair running CI jobs", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
       await this.schedule();
     },
   });
@@ -371,6 +393,119 @@ export class CiSchedulerService {
       timeoutSeconds,
       lane: "write",
     };
+  }
+
+  /**
+   * Repairs the CI jobs that say they run and do not (#Q6417), which a stop of
+   * Lore between two writes leaves behind:
+   *
+   * - with no host job, `REPAIR_AFTER_SECONDS` after its claim: it takes the
+   *   host job that was started for it when there is one, and goes back to the
+   *   queue otherwise, or is cancelled when its run has ended;
+   * - with a host job that ended and was never heard of: it ends the same way.
+   *
+   * Answers how many jobs it repaired.
+   */
+  public async repairRunning(): Promise<number> {
+    const before = new Date(
+      this.dt.nowMillis() - CiSchedulerService.REPAIR_AFTER_SECONDS * 1000,
+    ).toISOString();
+    const running = await this.ciJobs.findMany({
+      where: { status: { eq: "running" }, startedAt: { lt: before } },
+      orderBy: [{ column: "startedAt", direction: "asc" }],
+      limit: CiSchedulerService.REPAIR_BATCH,
+    });
+    if (running.length === 0) return 0;
+
+    const attachedIds = running.flatMap((job) => job.hostJobId ?? []);
+    const orphanIds = running.filter((j) => !j.hostJobId).map((j) => j.id);
+    const [attached, started] = await Promise.all([
+      attachedIds.length > 0
+        ? this.hostJobRepo.findMany({ where: { id: { inArray: attachedIds } } })
+        : [],
+      orphanIds.length > 0
+        ? this.hostJobRepo.findMany({
+            where: {
+              subjectType: { eq: "ci_job" },
+              subjectId: { inArray: orphanIds },
+            },
+            orderBy: [{ column: "queuedAt", direction: "asc" }],
+          })
+        : [],
+    ]);
+    const hostJobById = new Map(attached.map((row) => [row.id, row]));
+    const startedFor = new Map(started.map((row) => [row.subjectId, row]));
+
+    let repaired = 0;
+    for (const ciJob of running) {
+      const hostJob = ciJob.hostJobId
+        ? hostJobById.get(ciJob.hostJobId)
+        : startedFor.get(ciJob.id);
+      const done = await this.repairJob(ciJob, hostJob, before).catch(
+        (error) => {
+          this.log.warn("Could not repair a running CI job", {
+            ciJobId: ciJob.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return false;
+        },
+      );
+      if (done) repaired += 1;
+    }
+    return repaired;
+  }
+
+  protected async repairJob(
+    ciJob: CodeCiJobRow,
+    hostJob: HostJob | undefined,
+    before: string,
+  ): Promise<boolean> {
+    const orchestrator = this.alepha.inject(CiOrchestratorService);
+    if (!ciJob.hostJobId) {
+      const run = await this.runs.findById(ciJob.runId);
+      if (run && CI_RUN_TERMINAL.includes(run.status)) {
+        await orchestrator.cancelLeftoverJobs(run.id);
+        return true;
+      }
+      // One queued before this claim belongs to an earlier try of the job.
+      const own =
+        hostJob && ciJob.startedAt && hostJob.queuedAt >= ciJob.startedAt
+          ? hostJob
+          : undefined;
+      const updated = await this.ciJobs.updateMany(
+        {
+          id: { eq: ciJob.id },
+          status: { eq: "running" },
+          hostJobId: { isNull: true },
+          startedAt: { eq: ciJob.startedAt },
+        },
+        own
+          ? { hostJobId: own.id }
+          : {
+              status: "queued",
+              machineId: null as never,
+              startedAt: null as never,
+            },
+      );
+      if (updated.length === 0) return false;
+      this.log.warn("A running CI job had no host job", {
+        ciJobId: ciJob.id,
+        ...(own ? { hostJobId: own.id } : {}),
+      });
+      if (!own) return true;
+    }
+    if (!hostJob || !HOST_JOB_TERMINAL.includes(hostJob.status)) {
+      return !ciJob.hostJobId;
+    }
+    // Its end may be being handled right now, with the steps it brought.
+    if (ciJob.hostJobId && (hostJob.endedAt ?? "") > before) return false;
+    this.log.warn("A running CI job's host job had already ended", {
+      ciJobId: ciJob.id,
+      hostJobId: hostJob.id,
+      hostJobStatus: hostJob.status,
+    });
+    await orchestrator.onHostJobEnded(this.hostJobState.summary(hostJob));
+    return true;
   }
 
   /**
@@ -712,6 +847,7 @@ export class CiSchedulerService {
           id: { eq: ciJob.id },
           status: { eq: "running" },
           hostJobId: { isNull: true },
+          startedAt: { eq: now },
         },
         { hostJobId: hostJob.id },
       );
@@ -734,6 +870,7 @@ export class CiSchedulerService {
           id: { eq: ciJob.id },
           status: { eq: "running" },
           hostJobId: { isNull: true },
+          startedAt: { eq: now },
         },
         {
           status: "queued",

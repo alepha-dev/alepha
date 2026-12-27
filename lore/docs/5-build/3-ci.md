@@ -218,7 +218,8 @@ the runner machine each job ran on, and its live step logs:
 - Members with `ci:run` can **Cancel** an in-progress run, **Rerun** every job
   fresh, or **Rerun failed jobs** (creating a new run that preserves previously
   succeeded jobs intact and re-executes only failed, timed-out, cancelled, or
-  skipped jobs).
+  skipped jobs). Cancelling a run that already ended changes nothing, and a
+  job that ends while its run is being cancelled keeps its own result.
 
 ## Encrypted CI secrets
 

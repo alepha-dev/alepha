@@ -22,6 +22,7 @@ import {
   setTestRunners,
 } from "@lore/core/testing/machines";
 import { AuditService } from "alepha/api/audits";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -1174,6 +1175,321 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       hostJobsPort.start = origStart;
       hostJobsPort.cancel = origCancel;
     }
+  });
+
+  /**
+   * One runner with two `write` slots and a two-job pipeline, dispatched.
+   */
+  async function dispatchPair(
+    world: CodeRepoContext & { probe: OrchestratorProbe },
+    lanes = 2,
+  ) {
+    await connectRepo(world);
+    world.history.commit("init", { "README.md": "v1\n" });
+    world.history.push();
+    const machine = await createTestMachine(world.alepha, {
+      projectId: world.projectId,
+      slug: "cancel-runner",
+      version: "1.3.0",
+    });
+    await setTestRunners(world.alepha, machine.id, {
+      lanes: { write: lanes, read: 1, chat: 1 },
+    });
+    const pipeline = await world.alepha.inject(CiPipelineService).create(
+      world.projectId,
+      {
+        slug: "pair",
+        name: "Pair",
+        triggers: { dispatch: {} },
+        jobs: {
+          one: { steps: [{ name: "Run", run: "echo 1" }] },
+          two: { steps: [{ name: "Run", run: "echo 2" }] },
+        },
+      },
+      world.owner,
+    );
+    return world.alepha
+      .inject(CiOrchestratorService)
+      .dispatch(world.projectId, pipeline.slug, { ref: "main" }, world.owner);
+  }
+
+  /**
+   * Plays something once, right before the cancel's first write to the CI
+   * jobs: what another request does between its reads and its writes.
+   */
+  function beforeCancelWrites(
+    world: CodeRepoContext,
+    fn: () => Promise<unknown>,
+  ) {
+    let played = false;
+    world.alepha.events.on("repository:update:before", async (event) => {
+      const data = event.data as { status?: string };
+      if (
+        played ||
+        event.tableName !== "code_ci_jobs" ||
+        data.status !== "cancelled"
+      ) {
+        return;
+      }
+      played = true;
+      await fn();
+    });
+    return () => played;
+  }
+
+  /**
+   * Whether a host job was cancelled, or its machine told to stop it.
+   */
+  async function wasStopped(
+    world: CodeRepoContext & { probe: OrchestratorProbe },
+    hostJobId: string,
+  ): Promise<boolean> {
+    const hostJob = await world.probe.hostJobs.getById(hostJobId);
+    if (hostJob.status === "cancelled") return true;
+    const stops = await world.probe.commands.findMany({
+      where: { kind: { eq: "job-cancel" } },
+    });
+    return stops.some(
+      (stop) =>
+        (stop.payload as { jobCommandId?: string }).jobCommandId ===
+        hostJob.commandId,
+    );
+  }
+
+  it("leaves an ended run as it stands when it is cancelled (#Q6417)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const run = await dispatchPair(ctx);
+    await finishHostJob(ctx, run.jobs[0]!.hostJobId!, "done");
+    await finishHostJob(ctx, run.jobs[1]!.hostJobId!, "failed");
+
+    const read = async () => ({
+      run: await ctx!.probe.runs.getById(run.id),
+      jobs: await ctx!.probe.ciJobs.findMany({
+        where: { runId: { eq: run.id } },
+        orderBy: [{ column: "jobKey", direction: "asc" }],
+      }),
+    });
+    const before = await read();
+    expect(before.run.status).toBe("failed");
+
+    const answered = await orchestrator.cancel(
+      ctx.projectId,
+      run.id,
+      ctx.owner,
+    );
+
+    expect(answered.status).toBe("failed");
+    expect(await read()).toEqual(before);
+    const audits = await ctx.alepha
+      .inject(AuditService)
+      .find({ type: "ci", action: "cancel" });
+    expect(audits.content).toHaveLength(0);
+  });
+
+  it("keeps the real result of a job that ends during a cancel (#Q6417)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const run = await dispatchPair(ctx);
+    const [one, two] = run.jobs;
+    const played = beforeCancelWrites(ctx, () =>
+      finishHostJob(ctx!, one!.hostJobId!, "done"),
+    );
+
+    const answered = await orchestrator.cancel(
+      ctx.projectId,
+      run.id,
+      ctx.owner,
+    );
+
+    expect(played()).toBe(true);
+    expect(answered.status).toBe("cancelled");
+    expect((await ctx.probe.ciJobs.getById(one!.id)).status).toBe("succeeded");
+    expect((await ctx.probe.ciJobs.getById(two!.id)).status).toBe("cancelled");
+  });
+
+  it("gives a run whose last jobs end during its cancel their result (#Q6417)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const run = await dispatchPair(ctx);
+    beforeCancelWrites(ctx, async () => {
+      await finishHostJob(ctx!, run.jobs[0]!.hostJobId!, "done");
+      await finishHostJob(ctx!, run.jobs[1]!.hostJobId!, "done");
+    });
+
+    const answered = await orchestrator.cancel(
+      ctx.projectId,
+      run.id,
+      ctx.owner,
+    );
+
+    expect(answered.status).toBe("succeeded");
+    expect(answered.jobs.map((job) => job.status)).toEqual([
+      "succeeded",
+      "succeeded",
+    ]);
+  });
+
+  it("stops the host job of a job the scheduler claims during a cancel (#Q6417)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const scheduler = ctx.alepha.inject(CiSchedulerService);
+    // One slot: the second job waits in the queue.
+    const run = await dispatchPair(ctx, 1);
+    const waiting = run.jobs.find((job) => job.status === "queued")!;
+    expect(waiting.hostJobId).toBeFalsy();
+
+    const machine = run.jobs.find((job) => job.machineId)!.machineId!;
+    const played = beforeCancelWrites(ctx, async () => {
+      await setTestRunners(ctx!.alepha, machine, {
+        lanes: { write: 2, read: 1, chat: 1 },
+      });
+      await scheduler.schedule();
+    });
+
+    await orchestrator.cancel(ctx.projectId, run.id, ctx.owner);
+
+    expect(played()).toBe(true);
+    const job = await ctx.probe.ciJobs.getById(waiting.id);
+    expect(job.status).toBe("cancelled");
+    expect(job.hostJobId).toBeTruthy();
+    expect(await wasStopped(ctx, job.hostJobId!)).toBe(true);
+  });
+
+  it("stops a host job that was started for a job and never attached to it (#Q6417)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const run = await dispatchPair(ctx);
+    const lost = run.jobs[0]!;
+    await ctx.probe.ciJobs.updateById(lost.id, { hostJobId: null as never });
+
+    await orchestrator.cancel(ctx.projectId, run.id, ctx.owner);
+
+    expect(await wasStopped(ctx, lost.hostJobId!)).toBe(true);
+  });
+
+  describe("the sweep repairs running jobs that do not run (#Q6417)", () => {
+    const longAgo = (world: CodeRepoContext) =>
+      world.alepha
+        .inject(DateTimeProvider)
+        .now()
+        .subtract(10, "minutes")
+        .toISOString();
+
+    it("queues again a job whose host job was never started", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const scheduler = ctx.alepha.inject(CiSchedulerService);
+      const run = await dispatchPair(ctx, 1);
+      const waiting = run.jobs.find((job) => job.status === "queued")!;
+      const machineId = run.jobs.find((job) => job.machineId)!.machineId!;
+
+      // Just claimed: a dispatch may be under way.
+      await ctx.probe.ciJobs.updateById(waiting.id, {
+        status: "running",
+        machineId,
+        startedAt: ctx.alepha.inject(DateTimeProvider).now().toISOString(),
+      });
+      expect(await scheduler.repairRunning()).toBe(0);
+
+      await ctx.probe.ciJobs.updateById(waiting.id, {
+        startedAt: longAgo(ctx),
+      });
+      expect(await scheduler.repairRunning()).toBe(1);
+      const job = await ctx.probe.ciJobs.getById(waiting.id);
+      expect(job.status).toBe("queued");
+      expect(job.machineId).toBeUndefined();
+      expect(job.startedAt).toBeUndefined();
+    });
+
+    it("gives a job back the host job that was started for it", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const scheduler = ctx.alepha.inject(CiSchedulerService);
+      const run = await dispatchPair(ctx);
+      const lost = run.jobs[0]!;
+      await ctx.probe.ciJobs.updateById(lost.id, {
+        hostJobId: null as never,
+        startedAt: longAgo(ctx),
+      });
+
+      expect(await scheduler.repairRunning()).toBe(1);
+      const job = await ctx.probe.ciJobs.getById(lost.id);
+      expect(job.status).toBe("running");
+      expect(job.hostJobId).toBe(lost.hostJobId);
+    });
+
+    it("cancels a job with no host job once its run has ended, and keeps the run", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const scheduler = ctx.alepha.inject(CiSchedulerService);
+      const run = await dispatchPair(ctx, 1);
+      const waiting = run.jobs.find((job) => job.status === "queued")!;
+      const endedAt = longAgo(ctx);
+      await ctx.probe.ciJobs.updateById(waiting.id, {
+        status: "running",
+        startedAt: endedAt,
+      });
+      await ctx.probe.runs.updateById(run.id, { status: "failed", endedAt });
+
+      expect(await scheduler.repairRunning()).toBe(1);
+      expect((await ctx.probe.ciJobs.getById(waiting.id)).status).toBe(
+        "cancelled",
+      );
+      const after = await ctx.probe.runs.getById(run.id);
+      expect(after.status).toBe("failed");
+      expect(after.endedAt).toBe(endedAt);
+    });
+
+    it("ends a job whose host job ended without it, and its run with it", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const scheduler = ctx.alepha.inject(CiSchedulerService);
+      const run = await dispatchPair(ctx);
+      const [one, two] = run.jobs;
+      const endedAt = longAgo(ctx);
+      for (const job of [one!, two!]) {
+        await ctx.probe.ciJobs.updateById(job.id, { startedAt: endedAt });
+      }
+      await ctx.probe.hostJobs.updateById(one!.hostJobId!, {
+        status: "succeeded",
+        exitCode: 0,
+        endedAt,
+      });
+      // Ended this very second: its end is being handled.
+      await ctx.probe.hostJobs.updateById(two!.hostJobId!, {
+        status: "failed",
+        exitCode: 2,
+        endedAt: ctx.alepha.inject(DateTimeProvider).now().toISOString(),
+      });
+
+      expect(await scheduler.repairRunning()).toBe(1);
+      const first = await ctx.probe.ciJobs.getById(one!.id);
+      expect(first.status).toBe("succeeded");
+      expect(first.endedAt).toBe(endedAt);
+      expect((await ctx.probe.runs.getById(run.id)).status).toBe("running");
+
+      await ctx.probe.hostJobs.updateById(two!.hostJobId!, { endedAt });
+      expect(await scheduler.repairRunning()).toBe(1);
+      const second = await ctx.probe.ciJobs.getById(two!.id);
+      expect(second.status).toBe("failed");
+      expect(second.exitCode).toBe(2);
+      expect((await ctx.probe.runs.getById(run.id)).status).toBe("failed");
+    });
   });
 
   it("emits workflow_run.failed once on parallel job completion and omits hostJobId on failedOnly reruns (#Q5728)", async ({

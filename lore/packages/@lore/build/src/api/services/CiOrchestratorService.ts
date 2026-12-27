@@ -43,6 +43,7 @@ import type { CiRunDetail } from "../schemas/ciRunDetailSchema.ts";
 import type { CiRunSummary } from "../schemas/ciRunSummarySchema.ts";
 import {
   CI_JOB_TERMINAL,
+  CI_RUN_TERMINAL,
   type CiJobStatus,
   type CiRunEvent,
   type CiRunSort,
@@ -728,7 +729,9 @@ export class CiOrchestratorService {
   }
 
   /**
-   * Cancels a CI run and all its queued/running jobs (`ci:run`, audited).
+   * Cancels a CI run and all its queued/running jobs (`ci:run`, audited). A run
+   * that already ended is answered as it stands: nothing is written and nothing
+   * is audited (#Q6417).
    */
   public async cancel(
     projectId: number,
@@ -738,14 +741,16 @@ export class CiOrchestratorService {
     await this.refuseNonChatJobKey(user, "ci_cancel");
     const repo = await this.requireRepo(projectId, user);
     const run = await this.resolveRunRow(projectId, repo.id, runRef);
-    await this.cancelRunInternal(repo, run, user?.id);
-    await this.audits.ci.logSuccess("cancel", {
-      ...auditActor(user),
-      ...auditScope(projectId),
-      resourceType: "ci",
-      resourceId: `${run.pipelineSlug}#${run.runNumber}`,
-      metadata: { runId: run.id, runNumber: run.runNumber },
-    });
+    const cancelled = await this.cancelRunInternal(repo, run, user?.id);
+    if (cancelled) {
+      await this.audits.ci.logSuccess("cancel", {
+        ...auditActor(user),
+        ...auditScope(projectId),
+        resourceType: "ci",
+        resourceId: `${run.pipelineSlug}#${run.runNumber}`,
+        metadata: { runId: run.id, runNumber: run.runNumber },
+      });
+    }
     return this.toDetail(await this.runs.getById(run.id));
   }
 
@@ -900,6 +905,18 @@ export class CiOrchestratorService {
     }
   }
 
+  /**
+   * Cancels the jobs an ended run left active, for the sweep: the run keeps
+   * its own status and end time (#Q6417).
+   */
+  public async cancelLeftoverJobs(runId: string): Promise<void> {
+    const run = await this.runs.findById(runId);
+    if (!run || !CI_RUN_TERMINAL.includes(run.status)) return;
+    const repo = await this.repositories.findById(run.repositoryId);
+    if (!repo) return;
+    await this.cancelActiveJobs(repo, run);
+  }
+
   public async onHostJobEnded(
     hostJob: HostJobSummary,
     ciSteps?: MachineJobCiStep[],
@@ -959,37 +976,7 @@ export class CiOrchestratorService {
       allJobs,
       now,
     );
-    if (latestJobs.every((j) => CI_JOB_TERMINAL.includes(j.status))) {
-      const hasFailed = latestJobs.some(
-        (j) => j.status === "failed" || j.status === "timed_out",
-      );
-      const hasTimedOut = latestJobs.some((j) => j.status === "timed_out");
-      const hasCancelled = latestJobs.some((j) => j.status === "cancelled");
-      const runStatus: CiRunStatus = hasFailed
-        ? "failed"
-        : hasCancelled
-          ? "cancelled"
-          : "succeeded";
-      const finished = await this.runs.updateMany(
-        {
-          id: { eq: run.id },
-          status: { inArray: ["queued", "running"] },
-        },
-        {
-          status: runStatus,
-          endedAt: now,
-        },
-      );
-
-      if (
-        finished.length > 0 &&
-        runStatus === "failed" &&
-        run.event === "push" &&
-        run.ref === repo.defaultBranch
-      ) {
-        await this.notifyDefaultBranchFailure(repo, run, hasTimedOut);
-      }
-    }
+    await this.finishRun(repo, run, latestJobs, now);
   }
 
   // ---- helpers -----------------------------------------------------------
@@ -1043,39 +1030,131 @@ export class CiOrchestratorService {
     return run;
   }
 
+  /**
+   * Ends the run once every one of its jobs ended, with the status those jobs
+   * give it. Written only over a run still active, so the callers can race.
+   */
+  protected async finishRun(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    jobs: CodeCiJobRow[],
+    now: string,
+  ): Promise<void> {
+    if (!jobs.every((j) => CI_JOB_TERMINAL.includes(j.status))) return;
+    const hasFailed = jobs.some(
+      (j) => j.status === "failed" || j.status === "timed_out",
+    );
+    const hasTimedOut = jobs.some((j) => j.status === "timed_out");
+    const hasCancelled = jobs.some((j) => j.status === "cancelled");
+    const runStatus: CiRunStatus = hasFailed
+      ? "failed"
+      : hasCancelled
+        ? "cancelled"
+        : "succeeded";
+    const finished = await this.runs.updateMany(
+      {
+        id: { eq: run.id },
+        status: { inArray: ["queued", "running"] },
+      },
+      {
+        status: runStatus,
+        endedAt: now,
+      },
+    );
+
+    if (
+      finished.length > 0 &&
+      runStatus === "failed" &&
+      run.event === "push" &&
+      run.ref === repo.defaultBranch
+    ) {
+      await this.notifyDefaultBranchFailure(repo, run, hasTimedOut);
+    }
+  }
+
+  /**
+   * Cancels an active run, and answers whether it did. A run whose last job
+   * ended on its own before the cancel could claim one takes the result of its
+   * jobs instead (#Q6417).
+   */
   protected async cancelRunInternal(
     repo: CodeRepository,
     run: CodeCiRunRow,
     by?: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    if (CI_RUN_TERMINAL.includes(run.status)) return false;
     const now = new Date(this.dt.nowMillis()).toISOString();
-    const jobs = await this.ciJobs.findMany({
-      where: { runId: { eq: run.id } },
-    });
-    const activeJobs = jobs.filter(
-      (job) => !CI_JOB_TERMINAL.includes(job.status),
-    );
-    for (const job of activeJobs) {
-      if (job.hostJobId && this.hostJobsPort.available) {
-        await this.hostJobsPort.cancel(job.hostJobId, by).catch(() => {});
+    const cancelled = await this.cancelActiveJobs(repo, run, by);
+    if (cancelled === 0) {
+      const jobs = await this.ciJobs.findMany({
+        where: { runId: { eq: run.id } },
+      });
+      if (jobs.length > 0) {
+        await this.finishRun(repo, run, jobs, now);
+        return false;
       }
     }
-    if (activeJobs.length > 0) {
-      await this.ciJobs.updateMany(
-        { id: { inArray: activeJobs.map((job) => job.id) } },
-        { status: "cancelled", endedAt: now },
-      );
-      const cancelledJobs = activeJobs.map((job) => ({
-        ...job,
-        status: "cancelled" as const,
-        endedAt: now,
-      }));
-      await this.syncAllJobStatuses(repo, run, cancelledJobs);
-    }
-    await this.runs.updateById(run.id, {
-      status: "cancelled",
-      endedAt: now,
+    const ended = await this.runs.updateMany(
+      { id: { eq: run.id }, status: { inArray: ["queued", "running"] } },
+      { status: "cancelled", endedAt: now },
+    );
+    return cancelled > 0 || ended.length > 0;
+  }
+
+  /**
+   * Claims every job of the run that is still active, then stops what each
+   * one runs, and answers how many it cancelled. The claim comes first and
+   * carries the status it expects: a job that ends meanwhile keeps its result,
+   * and one the scheduler has just started is read after the claim, with the
+   * host job to stop. A job claimed before its host job was attached is
+   * stopped by `CiSchedulerService.dispatchOne`, whose attach then matches
+   * nothing (#Q6417).
+   */
+  protected async cancelActiveJobs(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    by?: string,
+  ): Promise<number> {
+    const claimed = await this.ciJobs.updateMany(
+      {
+        runId: { eq: run.id },
+        status: { inArray: ["queued", "running"] },
+      },
+      {
+        status: "cancelled",
+        endedAt: new Date(this.dt.nowMillis()).toISOString(),
+      },
+    );
+    if (claimed.length === 0) return 0;
+    const jobs = await this.ciJobs.findMany({
+      where: { id: { inArray: claimed.map(String) } },
     });
+    const hostJobIds = jobs.flatMap((job) => job.hostJobId ?? []);
+    // Claimed by a dispatch that attached no host job: one may have been
+    // started all the same, by a Lore that stopped before the attach.
+    const unattached = jobs.filter((job) => job.startedAt && !job.hostJobId);
+    if (unattached.length > 0) {
+      const started = await this.hostJobRepo.findMany({
+        where: {
+          subjectType: { eq: "ci_job" },
+          subjectId: { inArray: unattached.map((job) => job.id) },
+          status: { inArray: ["queued", "running"] },
+        },
+      });
+      hostJobIds.push(...started.map((row) => row.id));
+    }
+    for (const hostJobId of hostJobIds) {
+      if (!this.hostJobsPort.available) break;
+      await this.hostJobsPort.cancel(hostJobId, by).catch((error) =>
+        this.log.warn("Could not cancel the host job of a cancelled CI job", {
+          runId: run.id,
+          hostJobId,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+    await this.syncAllJobStatuses(repo, run, jobs);
+    return claimed.length;
   }
 
   protected async skipBlockedDownstream(
