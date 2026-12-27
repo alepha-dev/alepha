@@ -200,12 +200,12 @@ describe("AccountInbox - paging and the Project filter", () => {
     expect(alepha.store.get(inboxUnreadAtom)?.count).toBe(7);
     expect(screen.queryByTestId("inbox-project-filter")).toBeNull();
 
-    // An active filter like any other: the table's Reset filters clears it,
+    // An active filter like any other: the table's Clear filters clears it,
     // and the read goes back to all projects, from the first page.
     fake.calls = [];
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     const reset = await screen.findByRole("menuitem", {
-      name: "Reset filters",
+      name: "Clear filters",
     });
     expect(reset.getAttribute("aria-disabled")).not.toBe("true");
     await act(async () => fireEvent.click(reset));

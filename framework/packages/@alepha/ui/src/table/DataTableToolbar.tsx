@@ -44,7 +44,7 @@ export interface DataTableToolbarProps<T> {
    */
   filterDefinition?: DataTableFilterDefinition;
   /**
-   * Whether Reset filters would change anything.
+   * Whether Clear filters would change anything.
    */
   canResetFilters: boolean;
   /**
@@ -175,7 +175,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
         }
       : undefined;
 
-  // Save, Load, Share and Reset, at the end of the bar's Filter menu, or in a menu of
+  // Presets, Share and Clear, at the end of the bar's Filter menu, or in a menu of
   // their own when the bar draws none.
   const filterActions = {
     activeCount: activeFilterCount,
@@ -445,7 +445,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
             And only for a bar with no Filter menu, which ends with the same
             items.
 
-            A table that cannot be linked gets the menu too, holding Reset
+            A table that cannot be linked gets the menu too, holding Clear
             alone: the bare icon button this replaced spends most of its
             life disabled, and a greyed icon carries no words saying what it
             would have done. See `DataTableFilterMenu`.

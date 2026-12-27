@@ -65,7 +65,7 @@ const filterFields = {
  *
  * What is under test is state rather than markup, so a refactor can break it
  * with every type still green: which filters a reader starts with, what their
- * menu offers, and what Reset takes the bar back to.
+ * menu offers, and what Clear filters takes the bar back to.
  */
 describe("DataTable (the filter bar drawn from fields)", () => {
   let alepha: Alepha | undefined;
@@ -196,7 +196,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
       expect(slot.style.minWidth).toContain("max(13.2rem");
     });
 
-    it("offers every filter off the bar in the menu, each with its kind, then Reset", async () => {
+    it("offers every filter off the bar in the menu, each with its kind, then Clear filters", async () => {
       await mount();
 
       const menu = await openAddMenu();
@@ -208,7 +208,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
         "Statuslist",
         "Teamlist",
         "Ownertext",
-        "Reset filters",
+        "Clear filters",
       ]);
     });
 
@@ -317,7 +317,7 @@ describe("DataTable (the filter bar drawn from fields)", () => {
   describe("reset", () => {
     const resetItem = async () =>
       within(await openAddMenu()).getByRole("menuitem", {
-        name: "Reset filters",
+        name: "Clear filters",
       });
 
     it("is offered in the Filter menu, and disabled while nothing is set", async () => {

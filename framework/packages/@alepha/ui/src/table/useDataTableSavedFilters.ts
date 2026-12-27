@@ -141,7 +141,7 @@ export const useDataTableSavedFilters = (
         values,
       });
     const name = await dialog.prompt({
-      title: tr("dataTable.saveFilters", { default: "Save filters" }),
+      title: tr("dataTable.saveFilters", { default: "Save preset" }),
       label: tr("dataTable.saveFiltersName", { default: "Name" }),
       defaultValue: suggestedName(),
       confirmLabel: tr("dataTable.saveFiltersConfirm", { default: "Save" }),
@@ -157,20 +157,18 @@ export const useDataTableSavedFilters = (
           ? null
           : tr("dataTable.saveFiltersFull", {
               default:
-                "No room for another one: remove a saved one first, or use its name to replace it.",
+                "No room for another one: delete a preset first, or use its name to replace it.",
             });
       },
     });
     if (name === null) return;
     write(saved(name));
-    toast.success(
-      tr("dataTable.saveFiltersDone", { default: "Filters saved" }),
-    );
+    toast.success(tr("dataTable.saveFiltersDone", { default: "Preset saved" }));
   };
 
   /**
    * The set is the whole filter: what it does not name is cleared, the way
-   * Reset clears it. A filter the table no longer has is left out.
+   * Clear filters does. A filter the table no longer has is left out.
    */
   const load = (set: DataTableSavedFilterSet): void => {
     const values = reconcilePersistedFilters(definition.schema, set.values);
@@ -180,10 +178,10 @@ export const useDataTableSavedFilters = (
   const remove = async (set: DataTableSavedFilterSet): Promise<void> => {
     const confirmed = await dialog.confirm({
       title: tr("dataTable.removeFiltersConfirm", {
-        default: `Remove "${set.name}"?`,
+        default: `Delete the preset "${set.name}"?`,
         args: [set.name],
       }),
-      confirmLabel: tr("dataTable.removeFiltersAction", { default: "Remove" }),
+      confirmLabel: tr("dataTable.removeFiltersAction", { default: "Delete" }),
       destructive: true,
     });
     if (!confirmed) return;

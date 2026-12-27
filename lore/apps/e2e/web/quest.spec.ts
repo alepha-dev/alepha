@@ -1008,9 +1008,9 @@ test.describe("Quest", () => {
       // from the previous step is still applied — clear it before asserting
       // the quest is back in the normal listing.
       //
-      // Reset sits at the bottom of the Filter menu, beside Share.
+      // Clear sits at the bottom of the Filter menu, beside Share.
       await page.getByRole("button", { name: "Filter", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Reset filters" }).click();
+      await page.getByRole("menuitem", { name: "Clear filters" }).click();
       await expect(page.getByText(questTitle).first()).toBeVisible({
         timeout: 10_000,
       });

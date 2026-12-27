@@ -24,7 +24,7 @@ export interface UseDataTableRefreshOptions<T> {
     DataTableSource<T, DataTableFilterFields>;
   form: FormModel<ZObject> | undefined;
   /**
-   * Every filter key, operator keys included, as read at mount. Reset clears
+   * Every filter key, operator keys included, as read at mount. Clear empties
    * each of them and Share rewrites each of them.
    */
   filterKeys: readonly string[];

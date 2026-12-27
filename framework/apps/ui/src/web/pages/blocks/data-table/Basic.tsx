@@ -277,7 +277,7 @@ const Basic = () => {
               ? {
                   fields: FILTER_FIELDS,
                   // Linkable, which is what puts the toolbar's filter MENU
-                  // (Share + Reset) in place of the bare reset icon button.
+                  // (Share + Clear) in place of the bare reset icon button.
                   // The showcase is the only place both shapes can be
                   // compared, so it demonstrates the one that has more in it.
                   fromQuery: true,

@@ -301,7 +301,7 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
    *   clicking the chosen option confirms and closes. No learned model says
    *   it removes the value, so it is neither discovered by accident nor
    *   retained after being shown once.
-   * - **"Reset filters" is not a fallback.** It is all or nothing. With
+   * - **"Clear filters" is not a fallback.** It is all or nothing. With
    *   status, area and release all set, dropping just the release is a
    *   different intent, and `DataTable`'s menu has no per-filter escape.
    * - **It costs nothing at rest**, since `showClear` needs a selection.

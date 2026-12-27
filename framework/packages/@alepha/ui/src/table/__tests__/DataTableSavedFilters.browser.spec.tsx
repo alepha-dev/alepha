@@ -56,8 +56,8 @@ const fields = {
 } satisfies DataTableFilterFields;
 
 /**
- * Save filters and Load filters (#Q6378): sets of filters kept under a name,
- * where the table keeps the rest of what it remembers.
+ * The Presets menu (#Q6378, #Q6437): sets of filters kept under a name, where
+ * the table keeps the rest of what it remembers.
  */
 describe("DataTable (saved filters)", () => {
   let alepha: Alepha | undefined;
@@ -161,14 +161,25 @@ describe("DataTable (saved filters)", () => {
 
   const save = async (name?: string) => {
     await openMenu();
+    await openSub("Presets");
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Save filters" }),
+      await screen.findByRole("menuitem", { name: "Save preset" }),
     );
     const asked = await prompt();
     if (name !== undefined) {
       fireEvent.change(asked.input, { target: { value: name } });
     }
     return asked;
+  };
+
+  const confirmDelete = async (name: string) => {
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText(`Delete the preset "${name}"?`),
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    });
   };
 
   const set = (key: string) => values[key];
@@ -228,15 +239,22 @@ describe("DataTable (saved filters)", () => {
     expect(stored("t")).toBeNull();
   });
 
-  it("is disabled with no filter set, and Load is only there once a set is saved", async () => {
+  it("ends the Filter menu with Presets then Clear filters, and Presets starts with Save preset", async () => {
     await mount({ persistenceKey: "t" });
 
     const menu = await openMenu();
-    const item = within(menu).getByRole("menuitem", { name: "Save filters" });
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(names.slice(-2)).toEqual(["Presets", "Clear filters"]);
+
+    // Nothing set and nothing saved: Save alone, disabled, no separator.
+    await openSub("Presets");
+    const item = await screen.findByRole("menuitem", { name: "Save preset" });
     expect(item.getAttribute("aria-disabled")).toBe("true");
-    expect(
-      within(menu).queryByRole("menuitem", { name: "Load filters" }),
-    ).toBeNull();
+    const sub = item.closest<HTMLElement>("[role=menu]")!;
+    expect(within(sub).getAllByRole("menuitem")).toHaveLength(1);
+    expect(within(sub).queryByRole("separator")).toBeNull();
   });
 
   it("replaces every current filter with the loaded set", async () => {
@@ -252,7 +270,7 @@ describe("DataTable (saved filters)", () => {
     });
 
     await openMenu();
-    await openSub("Load filters");
+    await openSub("Presets");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Mine" }));
 
     await waitFor(() => expect(set("owner")).toBe("me"));
@@ -269,14 +287,14 @@ describe("DataTable (saved filters)", () => {
     await mount({ persistenceKey: "t" });
 
     await openMenu();
-    await openSub("Load filters");
+    await openSub("Presets");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Old" }));
 
     await waitFor(() => expect(set("status")).toEqual(["done"]));
     expect("gone" in values).toBe(false);
   });
 
-  it("replaces the set already under the name, and removes one", async () => {
+  it("replaces the set already under the name, and the trash icon deletes one without applying it", async () => {
     store("t", [
       { name: "A", values: { owner: "old" } },
       { name: "B", values: { owner: "b" } },
@@ -290,19 +308,52 @@ describe("DataTable (saved filters)", () => {
     ]);
 
     await openMenu();
-    await openSub("Load filters");
-    await openSub("Remove saved filters");
-    // The set is listed twice: to load it, and to remove it.
-    await waitFor(() =>
-      expect(screen.getAllByRole("menuitem", { name: "B" })).toHaveLength(2),
+    await openSub("Presets");
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete preset B" }),
     );
-    fireEvent.click(screen.getAllByRole("menuitem", { name: "B" })[1]);
-    const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText('Remove "B"?')).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-    });
+    await confirmDelete("B");
     expect(stored("t")).toEqual([{ name: "A", values: { owner: "new" } }]);
+    expect(set("owner")).toBe("new");
+  });
+
+  it("keeps a preset whose deletion is cancelled", async () => {
+    const sets = [{ name: "A", values: { owner: "a" } }];
+    store("t", sets);
+    await mount({ persistenceKey: "t", seedValues: { owner: "me" } });
+
+    await openMenu();
+    await openSub("Presets");
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Delete preset A" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    });
+    expect(stored("t")).toEqual(sets);
+    expect(set("owner")).toBe("me");
+  });
+
+  it("reaches the trash icon with the arrow keys", async () => {
+    store("t", [
+      { name: "A", values: { owner: "a" } },
+      { name: "B", values: { owner: "b" } },
+    ]);
+    await mount({ persistenceKey: "t", seedValues: { owner: "me" } });
+
+    await openMenu();
+    await openSub("Presets");
+    const line = await screen.findByRole("menuitem", { name: "A" });
+    act(() => line.focus());
+    fireEvent.keyDown(line, { key: "ArrowDown" });
+    const trash = screen.getByRole("menuitem", { name: "Delete preset A" });
+    await waitFor(() => expect(document.activeElement).toBe(trash));
+    fireEvent.keyDown(trash, { key: "Enter" });
+    fireEvent.keyUp(trash, { key: "Enter" });
+    await confirmDelete("A");
+    expect(stored("t")).toEqual([{ name: "B", values: { owner: "b" } }]);
+    expect(set("owner")).toBe("me");
   });
 
   it("keeps a bounded number of sets, and still replaces one when full", async () => {
@@ -361,30 +412,30 @@ describe("DataTable (saved filters)", () => {
     view.rerender(ui({ persistenceKey: "two" }));
 
     await openMenu();
-    await openSub("Load filters");
+    await openSub("Presets");
     expect(
       await screen.findByRole("menuitem", { name: "Second" }),
     ).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "First" })).toBeNull();
   });
 
-  it("draws neither without a persistenceKey, nor without a DialogProvider", async () => {
+  it("draws no Presets without a persistenceKey, nor without a DialogProvider", async () => {
     for (const options of [{}, { persistenceKey: "t", dialogs: false }]) {
       store("t", [{ name: "Mine", values: { owner: "me" } }]);
       const view = await mount({ ...options, seedValues: { owner: "me" } });
       const menu = await openMenu();
       expect(
-        within(menu).getByRole("menuitem", { name: "Reset filters" }),
+        within(menu).getByRole("menuitem", { name: "Clear filters" }),
       ).toBeTruthy();
       expect(
-        within(menu).queryByRole("menuitem", { name: /Save|Load/ }),
+        within(menu).queryByRole("menuitem", { name: "Presets" }),
       ).toBeNull();
       view.unmount();
       await alepha?.stop();
     }
   });
 
-  it("saves and loads from the phone's dialog", async () => {
+  it("saves, applies and deletes from the phone's dialog", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       writable: true,
@@ -404,11 +455,19 @@ describe("DataTable (saved filters)", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
     });
     const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).queryByRole("button", { name: "Load filters" }),
-    ).toBeNull();
+    const openPresets = async () =>
+      fireEvent.click(
+        await within(dialog).findByRole("button", {
+          name: "Presets",
+          hidden: true,
+        }),
+      );
+    await openPresets();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save filters" }),
+      await screen.findByRole("menuitem", {
+        name: "Save preset",
+        hidden: true,
+      }),
     );
     const asked = await prompt();
     fireEvent.change(asked.input, { target: { value: "Mine" } });
@@ -416,20 +475,26 @@ describe("DataTable (saved filters)", () => {
 
     fireEvent.click(
       within(dialog).getByRole("button", {
-        name: "Reset filters",
+        name: "Clear filters",
         hidden: true,
       }),
     );
     await waitFor(() => expect(isUnset(set("owner"))).toBe(true));
-    fireEvent.click(
-      await within(dialog).findByRole("button", {
-        name: "Load filters",
-        hidden: true,
-      }),
-    );
+    await openPresets();
     fireEvent.click(
       await screen.findByRole("menuitem", { name: "Mine", hidden: true }),
     );
     await waitFor(() => expect(set("owner")).toBe("me"));
+
+    await openPresets();
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: "Delete preset Mine",
+        hidden: true,
+      }),
+    );
+    await confirmDelete("Mine");
+    expect(stored("t") ?? []).toEqual([]);
+    expect(set("owner")).toBe("me");
   });
 });

@@ -1531,12 +1531,15 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
         fireEvent.keyDown(view.getByRole("button", { name: "Filter" }), {
           key: "ArrowDown",
         });
-        await view.findByRole("menuitem", { name: "Save filters" });
+        await view.findByRole("menuitem", { name: "Presets" });
       };
 
       const saveAs = async (view: ReturnType<typeof render>, name: string) => {
         await filterMenu(view);
-        fireEvent.click(view.getByRole("menuitem", { name: "Save filters" }));
+        fireEvent.click(view.getByRole("menuitem", { name: "Presets" }));
+        fireEvent.click(
+          await view.findByRole("menuitem", { name: "Save preset" }),
+        );
         const dialog = await view.findByRole("alertdialog");
         fireEvent.change(within(dialog).getByRole("textbox"), {
           target: { value: name },

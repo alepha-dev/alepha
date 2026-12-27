@@ -181,7 +181,8 @@ test.describe("Quests — the URL seeds the filters", () => {
         timeout: 15_000,
       });
       await filter.click();
-      await page.getByRole("menuitem", { name: "Save filters" }).click();
+      await page.getByRole("menuitem", { name: "Presets" }).click();
+      await page.getByRole("menuitem", { name: "Save preset" }).click();
       const dialog = page.getByRole("alertdialog");
       await dialog.getByRole("textbox").fill("Mine to start");
       // The set is kept with the member's preferences, on the server.
@@ -196,8 +197,10 @@ test.describe("Quests — the URL seeds the filters", () => {
         timeout: 15_000,
       });
       await filter.click();
-      await page.getByRole("menuitem", { name: "Load filters" }).click();
-      await page.getByRole("menuitem", { name: /Mine to start/ }).click();
+      await page.getByRole("menuitem", { name: "Presets" }).click();
+      await page
+        .getByRole("menuitem", { name: "Mine to start", exact: true })
+        .click();
       await expect(table.getByText(acceptedTitle)).toHaveCount(0, {
         timeout: 15_000,
       });
@@ -207,7 +210,8 @@ test.describe("Quests — the URL seeds the filters", () => {
     await test.step("two tabs that each save a set keep both (#Q6381)", async () => {
       const save = async (tab: Page, name: string) => {
         await tab.getByRole("button", { name: "Filter", exact: true }).click();
-        await tab.getByRole("menuitem", { name: "Save filters" }).click();
+        await tab.getByRole("menuitem", { name: "Presets" }).click();
+        await tab.getByRole("menuitem", { name: "Save preset" }).click();
         const box = tab.getByRole("alertdialog").getByRole("textbox");
         await box.fill(name);
         const kept = tab.waitForResponse((response) =>
@@ -233,13 +237,15 @@ test.describe("Quests — the URL seeds the filters", () => {
         timeout: 15_000,
       });
       await page.getByRole("button", { name: "Filter", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Load filters" }).click();
+      await page.getByRole("menuitem", { name: "Presets" }).click();
       for (const name of [
         "Mine to start",
         "From the first tab",
         "From the second tab",
       ]) {
-        await expect(page.getByRole("menuitem", { name })).toBeVisible();
+        await expect(
+          page.getByRole("menuitem", { name, exact: true }),
+        ).toBeVisible();
       }
       await page.goto(url);
     });

@@ -17,7 +17,7 @@ import {
   DialogTrigger,
 } from "../core/Dialog.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
-import { DataTableSavedFiltersButtons } from "./DataTableSavedFiltersButtons.tsx";
+import { DataTableSavedFiltersButton } from "./DataTableSavedFiltersButton.tsx";
 import type { DataTableSavedFiltersSource } from "./useDataTableSavedFilters.ts";
 
 export interface DataTableFilterDialogProps {
@@ -39,7 +39,7 @@ export interface DataTableFilterDialogProps {
    */
   activeCount: number;
   /**
-   * Whether Reset would change anything: a value set, or a bar that differs
+   * Whether Clear would change anything: a value set, or a bar that differs
    * from its declaration. Share stays about values.
    */
   canReset: boolean;
@@ -54,7 +54,7 @@ export interface DataTableFilterDialogProps {
    */
   onShare?: () => void;
   /**
-   * Save filters and Load filters, as in `DataTableFilterMenu`.
+   * The Presets menu, as in `DataTableFilterMenu`.
    */
   saved?: DataTableSavedFiltersSource;
 }
@@ -149,9 +149,9 @@ export const DataTableFilterDialog = (props: DataTableFilterDialogProps) => {
         >
           {props.children}
         </form>
-        {/* Up to five buttons, in a dialog 384px wide from `sm` up. */}
+        {/* Up to four buttons, in a dialog 384px wide from `sm` up. */}
         <DialogFooter className="sm:flex-wrap">
-          {props.saved && <DataTableSavedFiltersButtons source={props.saved} />}
+          {props.saved && <DataTableSavedFiltersButton source={props.saved} />}
           {props.onShare && (
             <Button
               type="button"
@@ -169,7 +169,7 @@ export const DataTableFilterDialog = (props: DataTableFilterDialogProps) => {
             disabled={!props.canReset}
             onClick={props.onReset}
           >
-            {tr("dataTable.resetFilters", { default: "Reset filters" })}
+            {tr("dataTable.resetFilters", { default: "Clear filters" })}
           </Button>
           <DialogClose render={<Button type="button" />}>
             {tr("dataTable.filtersDone", { default: "Done" })}

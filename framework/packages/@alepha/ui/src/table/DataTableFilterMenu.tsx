@@ -24,17 +24,17 @@ export interface DataTableFilterMenuProps {
    */
   activeCount: number;
   /**
-   * Whether Reset would change anything.
+   * Whether Clear would change anything.
    */
   canReset: boolean;
   /**
    * Share the current filters as a link, when the table is linkable at all.
-   * `undefined` drops the item, leaving the menu with Reset alone.
+   * `undefined` drops the item, leaving the menu with Clear alone.
    */
   onShare?: () => void;
   onReset: () => void;
   /**
-   * Save filters and Load filters. Absent for a table with nowhere to keep
+   * The Presets menu. Absent for a table with nowhere to keep
    * them: no `persistenceKey`, or no `DialogProvider` to ask a name with.
    */
   saved?: DataTableSavedFiltersSource;
@@ -47,7 +47,7 @@ export interface DataTableFilterMenuProps {
  * its own controls (`filters.render`). Anywhere else that button's menu ends
  * with them, and a second funnel beside it would only ask which is which.
  *
- * It replaces the bare "Reset filters" icon button, for two reasons that
+ * It replaces the bare "Clear filters" icon button, for two reasons that
  * arrived together:
  *
  * - **Share needed somewhere to live.** A filtered table is a view worth
@@ -68,10 +68,10 @@ export interface DataTableFilterMenuProps {
  * refuse: it drew a bare `FunnelX` button instead, on the grounds that a
  * menu costs a click to reach a button already on the bar. What that traded
  * away is the reason for the click. The bare button spends most of its life
- * disabled - Reset does nothing until a value is set or the bar is moved -
- * and a greyed icon with no words on it does not say whether it resets
+ * disabled - Clear does nothing until a value is set or the bar is moved -
+ * and a greyed icon with no words on it does not say whether it clears
  * filters, clears a search or empties the table. Behind the `Funnel` the
- * same state reads as "Reset filters", greyed, which explains itself.
+ * same state reads as "Clear filters", greyed, which explains itself.
  */
 export const DataTableFilterMenu = (props: DataTableFilterMenuProps) => {
   const { tr } = useI18n();

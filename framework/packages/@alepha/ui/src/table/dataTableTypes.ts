@@ -588,7 +588,7 @@ export interface DataTableFilterFieldOptions {
    * preset's filters and keeps this one's value, and the preset stays lit
    * whatever this one holds. For a filter that scopes the list rather than
    * picks a view of it, a release or the search, so "what is ready in
-   * 1.2.0" is browsed preset by preset. All and Reset filters still clear
+   * 1.2.0" is browsed preset by preset. All and Clear filters still clear
    * it. `false` when absent.
    */
   keepOnPreset?: boolean;
@@ -806,12 +806,12 @@ export type DataTableFilterSchema<F> = string extends keyof F
  * In the Alepha ecosystem only the search box is, through `preset: "search"`.
  *
  * The values are remembered under `persistenceKey`, behind the `filters`
- * facet, and the bar follows from them. Reset filters empties every one.
+ * facet, and the bar follows from them. Clear filters empties every one.
  *
  * With a `persistenceKey`, and a `DialogProvider` above the table, the reader
- * can also keep the current filters under a name: **Save filters** and **Load
- * filters**, in the Filter menu and in the phone's dialog, whatever the
- * `filters` facet says. Loading a set replaces every filter.
+ * can also keep the current filters under a name: the **Presets** menu, in
+ * the Filter menu and in the phone's dialog, saves, applies and deletes one,
+ * whatever the `filters` facet says. Applying one replaces every filter.
  */
 export interface DataTableFilters<
   F extends DataTableFilterFields = DataTableNoFilterFields,
@@ -1312,7 +1312,7 @@ export interface DataTablePreset<
  *   preset's values lights its button by itself. Lists compare as sets, and
  *   an empty value is the same as an absent one.
  * - **"All" closes the rail** and is lit while no filter is set. Its click is
- *   the toolbar's Reset filters.
+ *   the toolbar's Clear filters.
  *
  * The rail is drawn from `md` up; on a phone the filter dialog is the table's
  * filter surface.

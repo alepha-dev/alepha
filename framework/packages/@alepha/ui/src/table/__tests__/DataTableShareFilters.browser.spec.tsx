@@ -50,7 +50,7 @@ class App {
 }
 
 /**
- * The toolbar's filter menu: Share, and the Reset that used to be a bare
+ * The toolbar's filter menu: Share, and the Clear that used to be a bare
  * icon button.
  *
  * Share is the write half of `fromQuery` and the only one there is: the
@@ -206,7 +206,9 @@ describe("DataTable (share filters)", () => {
     expect(seen[0]?.status).toEqual(["new"]);
 
     await openFilterMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Reset/ }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /Clear filters/ }),
+    );
 
     await waitFor(() =>
       expect(
@@ -216,7 +218,7 @@ describe("DataTable (share filters)", () => {
   });
 
   it("shares from the phone dialog too", async () => {
-    // The dialog is the whole filter bar on a phone. Reset has always been in
+    // The dialog is the whole filter bar on a phone. Clear has always been in
     // it; a Share that existed only on desktop would make the link a
     // desktop-only idea.
     const matchMedia = window.matchMedia;
@@ -272,7 +274,7 @@ describe("DataTable (share filters)", () => {
  * Sharing one would copy a link whose params do nothing on arrival, which is
  * worse than no Share at all: it looks like it worked. So the Share ITEM is
  * conditional on `fromQuery`; the menu itself is not, and a table without it
- * gets the same `Funnel` trigger holding Reset alone.
+ * gets the same `Funnel` trigger holding Clear alone.
  */
 describe("DataTable (filters that are not linkable)", () => {
   let alepha: Alepha | undefined;
@@ -334,7 +336,7 @@ describe("DataTable (filters that are not linkable)", () => {
       await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
 
       fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
-      await screen.findByRole("button", { name: /Reset/ });
+      await screen.findByRole("button", { name: /Clear filters/ });
       expect(screen.queryByRole("button", { name: /Share/ })).toBeNull();
     } finally {
       Object.defineProperty(window, "matchMedia", {
@@ -345,7 +347,7 @@ describe("DataTable (filters that are not linkable)", () => {
     }
   });
 
-  it("still offers the menu, holding Reset alone", async () => {
+  it("still offers the menu, holding Clear alone", async () => {
     await mount(plainTable);
     await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
 
@@ -358,7 +360,7 @@ describe("DataTable (filters that are not linkable)", () => {
     });
 
     expect(
-      await screen.findByRole("menuitem", { name: "Reset filters" }),
+      await screen.findByRole("menuitem", { name: "Clear filters" }),
     ).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: /Share/ })).toBeNull();
   });

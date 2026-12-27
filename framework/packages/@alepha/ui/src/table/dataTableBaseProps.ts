@@ -314,7 +314,7 @@ export interface DataTableBaseProps<
    */
   hideColumnPicker?: boolean;
   /**
-   * Hide the built-in actions menu (Refresh, Reset filters).
+   * Hide the built-in actions menu (Refresh, Clear filters).
    */
   hideActionsMenu?: boolean;
   /**

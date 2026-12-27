@@ -30,7 +30,7 @@ export interface DataTableFilterBarProps {
   fields: DataTableFilterBarField[];
 
   /**
-   * Share and Reset, at the end of the Filter menu. A table passes its own; a
+   * Share and Clear, at the end of the Filter menu. A table passes its own; a
    * bar over another form leaves it out, and its menu only adds.
    */
   actions?: DataTableFilterMenuProps;

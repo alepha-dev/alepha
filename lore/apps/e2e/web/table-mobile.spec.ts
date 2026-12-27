@@ -166,13 +166,13 @@ test.describe("DataTable on a phone", () => {
       // The filter chosen on the phone is still applied here - it is
       // persisted per table, and the dialog is only where the controls live,
       // not a second set of values. Clearing it from the desktop toolbar's
-      // own Reset brings the row back, which is the round trip that proves
+      // own Clear brings the row back, which is the round trip that proves
       // the two layouts drive one form.
       //
-      // Reset lives at the bottom of the bar's Filter menu.
+      // Clear lives at the bottom of the bar's Filter menu.
       await expect(page.getByText(questTitle)).toHaveCount(0);
       await page.getByRole("button", { name: "Filter", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Reset filters" }).click();
+      await page.getByRole("menuitem", { name: "Clear filters" }).click();
       await expect(page.getByText(questTitle)).toBeVisible({ timeout: 15_000 });
 
       const footer = await page.evaluate(() => {

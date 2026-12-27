@@ -658,7 +658,7 @@ export const DataTable = <
     const kept = filterDefinition.kept;
     // Every key but the kept ones (`keepOnPreset`), so a preset is
     // the whole filter: what it does not name is cleared, the way
-    // Reset filters clears it.
+    // Clear filters clears it.
     for (const key of filterDefinition.keys) {
       if (kept.includes(key)) continue;
       inputs[key]?.set?.(values[key]);

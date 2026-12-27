@@ -13,7 +13,7 @@ import type {
  * Every key a table's filters are stored, sent and linked under: each field's
  * own key, followed by its operator key when it has operators.
  *
- * One rule, read everywhere a filter key is enumerated: Reset, Share,
+ * One rule, read everywhere a filter key is enumerated: Clear, Share,
  * `fromQuery`, persistence, the dev warning on a key set that changed after
  * mount, and a page that derives a remount key from the keys its URL can
  * seed. Two copies of "`<key>Op` unless `operatorKey` says otherwise" is how

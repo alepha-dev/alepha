@@ -23,14 +23,14 @@ export interface DataTableFilterAddProps {
   items: DataTableFilterAddItem[];
   onAdd: (key: string) => void;
   /**
-   * Save, Load, Share and Reset, under the filters. Absent, the menu only adds.
+   * Presets, Share and Clear, under the filters. Absent, the menu only adds.
    */
   actions?: DataTableFilterMenuProps;
 }
 
 /**
  * The "Filter" button at the end of a filter bar: the one place a filter is
- * added, and where the view it makes is shared or reset.
+ * added, and where the view it makes is kept, shared or cleared.
  *
  * It was a bare "+" (#Q6232). The bar now draws a filter only while it holds
  * a value, so this button is the only way to one that does not, and it has to

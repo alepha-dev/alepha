@@ -160,7 +160,7 @@ describe("ControlSelect clear label", () => {
    * - re-click-to-deselect is counter-conventional, not merely quiet - in a
    *   native `select` and in almost every combobox, clicking the chosen
    *   option confirms and closes;
-   * - "Reset filters" is all or nothing, and there is no per-filter escape;
+   * - "Clear filters" is all or nothing, and there is no per-filter escape;
    * - it costs nothing at rest, which the first case below pins.
    *
    * The last case pins the asymmetry rather than hiding it: `deselectable` is
