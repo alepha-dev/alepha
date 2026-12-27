@@ -2,8 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { $hook, Alepha, TimeoutError, z } from "alepha";
+import { $hook, Alepha, AlephaError, TimeoutError, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import { $repository, AlephaOrmTestPostgres } from "alepha/orm";
 import {
   QueueCodec,
@@ -513,6 +514,106 @@ describe("$job aborted runs", () => {
 
     expect(alepha.context.isAbortError(reason)).toBe(true);
     expect((reason as Error).message).toContain(`${id} cancelled`);
+  });
+
+  /**
+   * `cancel()` writes the row before the handler has ended, so the run itself
+   * has to leave its logs there, however its handler ends (#Q6431).
+   */
+  describe("keeps the logs of a run stopped by cancel()", () => {
+    const endings = {
+      throws: () => {
+        throw new AlephaError("handler threw");
+      },
+      returns: () => {},
+      reschedules: (reschedule: () => void) => reschedule(),
+    } as const;
+
+    for (const [ending, end] of Object.entries(endings)) {
+      it(`when its handler ${ending}`, async ({ expect }) => {
+        const alepha = makeApp();
+        let ended = false;
+
+        class App {
+          log = $logger();
+          executions = $repository(jobExecutionEntity);
+          onEnd = $hook({
+            on: "job:end",
+            handler: () => {
+              ended = true;
+            },
+          });
+          slow = $job({
+            name: "abort.cancel-logs",
+            description: "A job under test.",
+            schema: z.object({ v: z.integer() }),
+            handler: async ({ signal, reschedule }) => {
+              this.log.info("before the cancel");
+              await untilAborted(signal).catch(() => {});
+              this.log.info("after the cancel");
+              end(() => reschedule({ delay: [1, "hour"] }));
+            },
+          });
+        }
+        const app = alepha.inject(App);
+        await alepha.start();
+
+        const id = await app.slow.push({ v: 1 });
+        await waitFor(
+          async () => (await app.executions.findById(id))?.status === "running",
+        );
+        await app.slow.cancel(id, { cancelledByName: "test" });
+        await waitFor(() => ended);
+
+        const row = await app.executions.findById(id);
+        expect(row?.status).toBe("cancelled");
+        expect(row?.cancelledByName).toBe("test");
+        const messages = row?.logs?.map((entry) => entry.message) ?? [];
+        expect(messages).toContain("before the cancel");
+        expect(messages).toContain("after the cancel");
+      });
+    }
+
+    it("but never on a row another claim holds", async ({ expect }) => {
+      const alepha = makeApp();
+      let ended = false;
+
+      class App {
+        log = $logger();
+        executions = $repository(jobExecutionEntity);
+        onEnd = $hook({
+          on: "job:end",
+          handler: () => {
+            ended = true;
+          },
+        });
+        slow = $job({
+          name: "abort.cancel-logs-fenced",
+          description: "A job under test.",
+          schema: z.object({ v: z.integer() }),
+          handler: async ({ signal, executionId }) => {
+            this.log.info("from the stale run");
+            await untilAborted(signal).catch(() => {});
+            // Another attempt took the row since, and was cancelled too.
+            await this.executions.updateById(executionId, { attempt: 2 });
+            throw signal.reason;
+          },
+        });
+      }
+      const app = alepha.inject(App);
+      await alepha.start();
+
+      const id = await app.slow.push({ v: 1 });
+      await waitFor(
+        async () => (await app.executions.findById(id))?.status === "running",
+      );
+      await app.slow.cancel(id);
+      await waitFor(() => ended);
+
+      const row = await app.executions.findById(id);
+      expect(row?.status).toBe("cancelled");
+      expect(row?.logs ?? null).toBeNull();
+    });
   });
 
   it("keeps a timed-out run a failure, with a reason naming the timeout", async ({

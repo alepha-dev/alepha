@@ -1,4 +1,5 @@
 import { $hook, Alepha, AlephaError, z } from "alepha";
+import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import { describe, it } from "vitest";
 
@@ -118,6 +119,7 @@ describe("$job: the edges of a claim", () => {
   }) => {
     const events: string[] = [];
     class App {
+      log = $logger();
       executions = $repository(jobExecutionEntity);
       onSuccess = $hook({
         on: "job:success",
@@ -131,6 +133,7 @@ describe("$job: the edges of a claim", () => {
         schema: payloadSchema,
         retention: { ok: { last: 10 } },
         handler: async ({ executionId }) => {
+          this.log.info("ran to the end");
           // What `cancel()` on another instance does: the row is cancelled,
           // and this process holds no controller to abort.
           await this.executions.updateById(executionId, {
@@ -144,7 +147,11 @@ describe("$job: the edges of a claim", () => {
 
     await jobs.processExecution("claim-edges.cancelled", id);
 
-    expect((await app.executions.findById(id))?.status).toBe("cancelled");
+    const row = await app.executions.findById(id);
+    expect(row?.status).toBe("cancelled");
+    expect(row?.logs?.map((entry) => entry.message)).toContain(
+      "ran to the end",
+    );
     expect(events).toEqual([]);
     await alepha.stop();
   });

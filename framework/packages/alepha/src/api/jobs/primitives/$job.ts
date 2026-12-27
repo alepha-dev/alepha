@@ -418,7 +418,14 @@ export interface JobPrimitiveOptions<
    * row: no row in 30 days means it did not run in 30 days.
    *
    * A kept run keeps its captured logs (up to `jobConfig.logMaxEntries`
-   * entries), whatever its outcome.
+   * entries), whatever its outcome: those of its last pass, from its claim
+   * to its end, a `cancel()` in the middle included.
+   *
+   * - A run recovered after a crash has no logs of the attempt that crashed:
+   *   they were in the memory of the process that died. Its row still shows
+   *   those of an earlier failed attempt, if there was one.
+   * - A pass that ends in `reschedule()` or a `step.sleep` stores none, so a
+   *   run cancelled while it waits has none of that pass.
    */
   retention?: JobRetentionOptions;
 

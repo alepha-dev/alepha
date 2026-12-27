@@ -808,9 +808,15 @@ work, "the last 10" means the last 10 items whatever the volume. For a cron the
 newest row of each status outlives its window, so a monthly job never looks like
 it never ran.
 
-Every kept run keeps the log entries it produced (up to `logMaxEntries`),
-whatever its outcome. Nothing is written while a run is in progress: a queue
-job's row says `running`, and a cron tick has no row until it ends.
+Every kept run keeps the log entries of its last pass (up to `logMaxEntries`),
+whatever its outcome, a run cancelled while it was running included. Nothing is
+written while a run is in progress: a queue job's row says `running`, and a cron
+tick has no row until it ends. Two cases leave no logs:
+
+- An attempt recovered after a crash: they were in the memory of the process that
+  died. The row still shows those of an earlier failed attempt, if there was one.
+- A pass that ends in `reschedule()` or a `step.sleep`, so a run cancelled while
+  it waits has none of that pass.
 
 The trim runs on its own cron (`trimCron`, hourly by default), orders by
 `completedAt`, and costs one grouped query for the whole tick, so a status that

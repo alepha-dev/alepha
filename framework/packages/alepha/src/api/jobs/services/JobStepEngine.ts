@@ -110,7 +110,8 @@ export class JobStepEngine {
    * dropped without a dispatch. The row keeps its id, its key and its
    * `maxAttempts`; `attempt` and `redispatchCount` start over, so each stage
    * has the job's full retry budget. No success is recorded and no
-   * `job:success` is emitted: the execution is not over.
+   * `job:success` is emitted: the execution is not over. Returns whether the
+   * row was parked.
    */
   public async park(
     host: JobStepEngineHost,
@@ -119,7 +120,7 @@ export class JobStepEngine {
     next: RescheduleIntent,
     fence?: JobClaimFence,
     steps?: Record<string, JobStep> | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const parked = await host.guardedUpdate(
       executionId,
       ["running"],
@@ -134,12 +135,13 @@ export class JobStepEngine {
       steps ? "sleep" : "reschedule",
       fence,
     );
-    if (!parked) return;
+    if (!parked) return false;
     this.log.debug(`Job '${jobName}' rescheduled`, {
       executionId,
       scheduledAt: next.scheduledAt,
     });
     await host.dispatchDelayed(jobName, executionId, next.scheduledAt);
+    return true;
   }
 
   // --- Steps -----------------------------------------------------------------------------------------------------

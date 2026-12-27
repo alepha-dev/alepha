@@ -69,7 +69,8 @@ export const jobExecutionEntity = $entity({
      * The log entries captured while the run executed, stored when it ends,
      * whatever its outcome: up to `jobConfig.logMaxEntries`, and TRACE and
      * DEBUG entries included even when `LOG_LEVEL` hides them. Nothing is
-     * written while a run is in progress.
+     * written while a run is in progress, so an attempt recovered after a
+     * crash leaves none (those of an earlier failed attempt stay).
      */
     logs: z.array(logEntrySchema).optional(),
 

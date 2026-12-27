@@ -690,6 +690,9 @@ export class JobProvider {
    * concurrent operation (most often `cancel()`) has already moved the row
    * into a terminal state. We must not overwrite that. Returns `true` when
    * the write happened, for the callers that must not dispatch otherwise.
+   *
+   * A refused write that carried the run's `logs` still leaves them on the
+   * row when it was a `cancel()` that won. See {@link keepCancelledLogs}.
    */
   protected async guardedUpdate(
     executionId: string,
@@ -718,9 +721,46 @@ export class JobProvider {
         this.log.debug(
           `${label}: row ${executionId} not in expected status: skipping write`,
         );
+        if (fence && patch.logs) {
+          await this.keepCancelledLogs(
+            executionId,
+            patch.logs as LogEntry[],
+            fence,
+          );
+        }
         return false;
       }
       throw e;
+    }
+  }
+
+  /**
+   * Write a run's captured logs onto the row `cancel()` ended while the run
+   * was still going: `cancel()` has no buffer to read, so only the run can.
+   *
+   * Guarded on `cancelled` and fenced on the claim, so a row another attempt
+   * holds is never touched. Best effort: the run is over whether or not its
+   * logs could be stored.
+   */
+  protected async keepCancelledLogs(
+    executionId: string,
+    logs: LogEntry[] | undefined,
+    fence: JobClaimFence | undefined,
+  ): Promise<void> {
+    if (!logs) return;
+    try {
+      await this.executions.updateMany(
+        {
+          id: { eq: executionId },
+          status: { eq: "cancelled" },
+          ...this.fenceWhere(fence),
+        },
+        { logs },
+      );
+    } catch (error) {
+      this.log.warn(`Failed to keep the logs of cancelled ${executionId}`, {
+        error,
+      });
     }
   }
 
@@ -1703,7 +1743,7 @@ export class JobProvider {
     fence?: JobClaimFence,
     steps?: Record<string, JobStep> | null,
   ): Promise<void> {
-    return this.stepEngine.park(
+    const parked = await this.stepEngine.park(
       this.stepEngineHost,
       jobName,
       executionId,
@@ -1711,6 +1751,13 @@ export class JobProvider {
       fence,
       steps,
     );
+    if (!parked) {
+      await this.keepCancelledLogs(
+        executionId,
+        this.logBuffer.snapshot(),
+        fence,
+      );
+    }
   }
 
   // --- Steps -----------------------------------------------------------------------------------------------------
@@ -2249,6 +2296,13 @@ export class JobProvider {
                   fence,
                 );
                 current = await this.executions.findById(executionId);
+              } else if (current?.status === "cancelled") {
+                // Ended by `cancel()`, which wrote the row without its logs.
+                await this.keepCancelledLogs(
+                  executionId,
+                  this.logBuffer.snapshot(),
+                  fence,
+                );
               }
               if (current?.status === "cancelled") {
                 await this.alepha.events.emit(
