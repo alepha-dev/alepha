@@ -9,6 +9,8 @@ import { describe, it } from "vitest";
 
 import type { InfraContext } from "../adapters/InfraAdapter.ts";
 import { WorkerCloudflareAdapter } from "../adapters/WorkerCloudflareAdapter.ts";
+import type { CloudflareD1Import } from "../schemas/cloudflare.ts";
+import { CloudflareProvisionClient } from "../services/CloudflareProvisionClient.ts";
 import { NamingService } from "../services/NamingService.ts";
 import { WranglerBundleAssembler } from "../services/WranglerBundleAssembler.ts";
 
@@ -169,6 +171,47 @@ describe("the worker-side Cloudflare adapter", () => {
       // Cloudflare does not have is refused at bind time.
       "queue:my-app-staging-dlq",
     ]);
+  });
+
+  it("names the D1 migration that failed, through its own transport (#Q6434)", async ({
+    expect,
+  }) => {
+    /**
+     * The real client, Cloudflare's answers aside: the import starts, then
+     * its first poll says it failed.
+     */
+    class RefusingClient extends CloudflareProvisionClient {
+      public override async resolveD1Id() {
+        return "db-uuid";
+      }
+      public override async d1Query() {
+        return [];
+      }
+      protected override async importStep(
+        _path: string,
+        body: Record<string, unknown>,
+      ): Promise<CloudflareD1Import> {
+        return body.action === "poll"
+          ? { status: "error", error: "table `activities` already exists" }
+          : { status: "importing", at_bookmark: "b1" };
+      }
+    }
+    const { adapter, fs, naming } = setup();
+    await fs.writeFile(
+      "/deploy/migrations/sqlite/0001_first/migration.sql",
+      "CREATE TABLE activities (id integer);\n",
+    );
+    Object.assign(adapter as unknown as Record<string, unknown>, {
+      credential,
+      provisioner: () =>
+        new RefusingClient({ apiToken: "t", accountId: "acct" }),
+    });
+
+    await expect(
+      adapter.migrate(context(naming, { hasDatabase: true }), run),
+    ).rejects.toThrow(
+      "D1 could not apply '0001_first': table `activities` already exists.",
+    );
   });
 
   it("names every resource after the environment's `name`, without the -<env> suffix", async ({

@@ -626,7 +626,8 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       resolveD1Id: async (wanted) =>
         known?.name === wanted ? known.id : await api.resolveD1Id(wanted),
       d1Query: (databaseId, sql) => api.d1Query(databaseId, sql),
-      d1Import: (databaseId, sql) => api.d1Import(databaseId, sql),
+      d1Import: (databaseId, sql, options) =>
+        api.d1Import(databaseId, sql, options),
     };
   }
 
