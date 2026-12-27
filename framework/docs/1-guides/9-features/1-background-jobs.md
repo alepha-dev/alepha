@@ -917,10 +917,10 @@ Inside a `$module`, the `register()` hook runs before `imports[]` and
 Each sweep phase reads at most `sweepBatchSize` rows per tick and leaves the
 rest for the next one. This matters under exactly the conditions where the
 sweep is load-bearing: a downstream outage turns the entire retrying
-population into rows the sweep matches at once, and every row carries its
-payload and any captured logs. A phase that fills its batch logs that it did,
-so a backlog is visible in the logs rather than something you infer from a
-graph.
+population into rows the sweep matches at once. The sweep reads only the few
+columns it decides on, never a payload, steps or logs. A phase that fills its
+batch logs that it did, so a backlog is visible in the logs rather than
+something you infer from a graph.
 
 Every phase's action moves the row out of the status that phase owns, so
 progress across ticks is guaranteed. Every phase serves its oldest rows
