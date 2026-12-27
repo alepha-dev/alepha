@@ -64,6 +64,15 @@ export interface RevisionPlan {
   first?: boolean;
 }
 
+/**
+ * Where a write came from: what tells an author's open revision from another
+ * writer's. {@link FolioHistoryService.origin} reads it.
+ */
+export interface RevisionOrigin {
+  source?: CommentSource;
+  bot?: BotSignature;
+}
+
 interface RevisionInput {
   /**
    * New title after the change.
@@ -171,14 +180,27 @@ export class FolioHistoryService {
   protected async findOpenRevision(
     folioId: string,
     byUserId: string,
-    source: Promise<CommentSource | undefined>,
+    origin: RevisionOrigin | Promise<RevisionOrigin>,
   ): Promise<FolioRevision | undefined> {
-    const [head, from, bot] = await Promise.all([
+    const [head, from] = await Promise.all([
       this.latestRevision(folioId),
-      source,
+      origin,
+    ]);
+    return this.openRevision(head, byUserId, from.source, from.bot);
+  }
+
+  /**
+   * Where the current write came from. Both lookups swallow a failed read,
+   * which inside a transaction would abort it on Postgres (`25P02`): a caller
+   * that prepares its revision in one reads this BEFORE opening it, and hands
+   * it to {@link prepareRevision}.
+   */
+  public async origin(): Promise<RevisionOrigin> {
+    const [source, bot] = await Promise.all([
+      this.writeSource.current(),
       this.signatures.current(),
     ]);
-    return this.openRevision(head, byUserId, from, bot);
+    return { source, bot };
   }
 
   /**
@@ -246,16 +268,16 @@ export class FolioHistoryService {
    *
    * The newest revision stores no body, it reads the folio's live content.
    * Run after the write, a failure in between lost the pre-edit body from
-   * history for good, since the folio write is not in a transaction with
-   * it. Run before,
-   * the worst a failure leaves is a duplicate snapshot of the body the
-   * folio still holds.
+   * history for good where the folio write is not in a transaction with it
+   * (a revert). Run before, the worst a failure leaves is a duplicate
+   * snapshot of the body the folio still holds.
    */
   public async prepareRevision(
     folioId: string,
     byUserId: string,
     action: RevisionAction,
     previousContent: string | undefined,
+    origin: RevisionOrigin | Promise<RevisionOrigin> = this.origin(),
   ): Promise<RevisionPlan> {
     // A revert always gets its own row, in BOTH directions. Blocking only
     // the "fold into a revert" side was a bug: the revert's own write would
@@ -264,13 +286,12 @@ export class FolioHistoryService {
     // happened at all.
     // The open revision and the live rows in one step (#Q2637): neither
     // read needs the other, only the fill below needs both.
-    const from = this.writeSource.current();
-    const [open, live, source] = await Promise.all([
+    const [open, live, { source }] = await Promise.all([
       action === "revert"
         ? undefined
-        : this.findOpenRevision(folioId, byUserId, from),
+        : this.findOpenRevision(folioId, byUserId, origin),
       this.liveRevisionIds(folioId),
-      from,
+      origin,
     ]);
 
     await this.fillLive(live, previousContent, open?.id);
@@ -290,14 +311,14 @@ export class FolioHistoryService {
     byUserId: string,
     action: RevisionAction,
     previousContent: () => Promise<string>,
+    origin: RevisionOrigin | Promise<RevisionOrigin> = this.origin(),
   ): Promise<RevisionPlan> {
-    const from = this.writeSource.current();
-    const [open, live, source] = await Promise.all([
+    const [open, live, { source }] = await Promise.all([
       action === "revert"
         ? undefined
-        : this.findOpenRevision(folioId, byUserId, from),
+        : this.findOpenRevision(folioId, byUserId, origin),
       this.liveRevisionIds(folioId),
-      from,
+      origin,
     ]);
     if (live.some((row) => row.id !== open?.id)) {
       await this.fillLive(live, await previousContent(), open?.id);

@@ -363,90 +363,86 @@ export class FolioWriteService {
       body.protected !== undefined ? body.protected : existing.protected;
     const pinned = body.pinned !== undefined ? body.pinned : existing.pinned;
 
-    const title = await this.reserveTitle(
-      existing.id,
-      existing,
-      desiredTitle,
-      directoryId,
-    );
-    const renamed =
-      title !== existing.title ||
-      (directoryId ?? undefined) !== existing.directoryId;
-
     const purged = isProtected !== existing.protected;
-    let plan: RevisionPlan | undefined;
-    let updated: Folio;
-    try {
-      if (purged) {
-        await this.historyService.purgeRevisions(existing.id);
-        if (isProtected) {
-          await this.linkService.syncLinks(this.folioSource(existing), "");
-        }
-      }
-
-      const action = this.historyService.decideRevisionAction(
-        {
-          title: existing.title,
-          content: existing.content,
-          summary: existing.summary,
-        },
-        { title, content, summary },
-      );
-      plan = !action
-        ? undefined
-        : isRowsFolio(existing.type)
-          ? await this.historyService.prepareRevisionLazy(
-              existing.id,
-              user.id,
-              action,
-              () => this.tables.encodeSnapshot(existing.id),
-            )
-          : await this.historyService.prepareRevision(
-              existing.id,
-              user.id,
-              action,
-              existing.content,
-            );
-
-      updated = {
-        ...existing,
-        title,
-        content,
-        summary,
-        directoryId: directoryId as string | undefined,
-        protected: isProtected,
-        pinned,
-        searchText: isProtected
-          ? ""
-          : buildFolioSearchText({ title, summary, content }),
-      };
-      await this.folios.save(updated);
-    } catch (error) {
-      if (renamed) {
-        await this.bestEffort.run(
-          "updateFolio: restoring the previous name failed",
-          () =>
-            this.reserveTitle(
-              existing.id,
-              { ...existing, title, directoryId: directoryId ?? undefined },
-              existing.title,
-              existing.directoryId ?? null,
-            ),
+    // The name, the revisions and the row are one write (#Q6440): a save that
+    // fails leaves the folio under the name it had. Nothing in here may catch
+    // a failed statement and go on, which Postgres refuses (`25P02`): the
+    // write's origin, whose lookups do, is read before.
+    const origin = await this.historyService.origin();
+    const { updated, plan, renamed } = await this.database.transactional(
+      async () => {
+        const title = await this.reserveTitle(
+          existing.id,
+          existing,
+          desiredTitle,
+          directoryId,
         );
-      }
-      throw error;
-    }
 
-    const revisionPlan = plan;
+        if (purged) {
+          await this.historyService.purgeRevisions(existing.id);
+          if (isProtected) {
+            await this.linkService.syncLinks(this.folioSource(existing), "");
+          }
+        }
+
+        const action = this.historyService.decideRevisionAction(
+          {
+            title: existing.title,
+            content: existing.content,
+            summary: existing.summary,
+          },
+          { title, content, summary },
+        );
+        const plan: RevisionPlan | undefined = !action
+          ? undefined
+          : isRowsFolio(existing.type)
+            ? await this.historyService.prepareRevisionLazy(
+                existing.id,
+                user.id,
+                action,
+                () => this.tables.encodeSnapshot(existing.id),
+                origin,
+              )
+            : await this.historyService.prepareRevision(
+                existing.id,
+                user.id,
+                action,
+                existing.content,
+                origin,
+              );
+
+        const updated: Folio = {
+          ...existing,
+          title,
+          content,
+          summary,
+          directoryId: directoryId as string | undefined,
+          protected: isProtected,
+          pinned,
+          searchText: isProtected
+            ? ""
+            : buildFolioSearchText({ title, summary, content }),
+        };
+        await this.folios.save(updated);
+        return {
+          updated,
+          plan,
+          renamed:
+            title !== existing.title ||
+            (directoryId ?? undefined) !== existing.directoryId,
+        };
+      },
+    );
+
     const [, appended, , [stamped], readers] = await Promise.all([
       !isProtected && content !== existing.content
         ? this.bestEffort.run("updateFolio: link sync failed", () =>
             this.linkService.syncLinks(this.folioSource(updated), content),
           )
         : undefined,
-      revisionPlan
+      plan
         ? this.bestEffort.run("updateFolio: revision failed", () =>
-            this.historyService.recordRevision(updated, user.id, revisionPlan),
+            this.historyService.recordRevision(updated, user.id, plan),
           )
         : undefined,
       this.logFolio("update", updated, user, {

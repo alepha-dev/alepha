@@ -5,7 +5,7 @@ import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp, McpServerProvider } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, DatabaseProvider } from "alepha/orm";
 import { AlephaSecurity, type UserAccountToken } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake, FakeProvider } from "alepha/testing/faker";
@@ -121,6 +121,33 @@ describe("the source of a folio revision", () => {
       ["by the agent, again", { kind: "cli", client: "Claude" }],
       ["v2", undefined],
     ]);
+  });
+
+  it("looks the client up before the write's transaction, so a failed lookup never aborts it on Postgres (#Q6440)", async ({
+    expect,
+  }) => {
+    const machine = await viaApp();
+    const database = alepha.inject(DatabaseProvider);
+    const lookups: boolean[] = [];
+    let saved: boolean | undefined;
+    const offRead = alepha.events.on(
+      "repository:read:before",
+      ({ tableName }) => {
+        if (tableName === "oauth_clients") lookups.push(database.inTransaction);
+      },
+    );
+    const offUpdate = alepha.events.on(
+      "repository:update:before",
+      ({ tableName }) => {
+        if (tableName === "folios") saved = database.inTransaction;
+      },
+    );
+    await write("by the agent", machine);
+    offRead();
+    offUpdate();
+    expect(lookups.length).toBeGreaterThan(0);
+    expect(lookups).not.toContain(true);
+    expect(saved).toBe(true);
   });
 
   it("does the same on a table", async ({ expect }) => {

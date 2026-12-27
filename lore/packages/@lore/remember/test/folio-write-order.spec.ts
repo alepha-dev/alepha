@@ -73,7 +73,6 @@ const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 const userDataSchema = z.object({ username: z.string(), email: z.email() });
 
 const setup = async () => {
-  // Transactions off, as on D1: the write order is the only protection.
   const alepha = Alepha.create({
     env: {
       LOG_LEVEL: "silent",
@@ -145,7 +144,7 @@ const setup = async () => {
   };
 };
 
-describe("folio update and revert without transactions (#Q2549)", () => {
+describe("folio update and revert, a step failing midway (#Q2549)", () => {
   let ctx: Awaited<ReturnType<typeof setup>>;
 
   afterEach(async () => {
@@ -170,7 +169,7 @@ describe("folio update and revert without transactions (#Q2549)", () => {
     expect(await ctx.bodies(folio.id, "second body")).toContain("first body");
   });
 
-  it("leaks no plaintext revision when an encrypt fails midway", async ({
+  it("leaves a folio unencrypted, history included, when an encrypt fails midway", async ({
     expect,
   }) => {
     ctx = await setup();
@@ -188,9 +187,20 @@ describe("folio update and revert without transactions (#Q2549)", () => {
     ).rejects.toThrow("link wipe failed");
     ctx.links.fail = false;
 
-    // The purge ran before anything else: whatever state the folio is in,
-    // no plaintext snapshot of it survives.
-    expect(await ctx.history.listRevisions(folio.id)).toHaveLength(0);
+    // The purge, the wipe and the save are one transaction (#Q6440): the
+    // folio is still the plaintext one it was, its history with it. It never
+    // reads as encrypted with a plaintext snapshot left behind.
+    const { data } = await ctx.folios.get.fetch(
+      { params: { id: folio.id } },
+      { user: ctx.user },
+    );
+    expect(data).toMatchObject({
+      protected: false,
+      content: "plaintext [[#F1]]",
+    });
+    expect(await ctx.bodies(folio.id, data.content)).toEqual([
+      "plaintext [[#F1]]",
+    ]);
   });
 
   it("answers 409 to a write that lands between its read and its own write", async ({

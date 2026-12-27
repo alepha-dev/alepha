@@ -1,5 +1,5 @@
 import { ProjectController } from "@lore/core/api";
-import { Alepha, z } from "alepha";
+import { Alepha, AlephaError, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaOrm } from "alepha/orm";
@@ -227,6 +227,68 @@ describe("Folio name reservations", () => {
     expect(
       await ctx.names.isFree("Renamed", { parentDirectoryId: dir.data.id }),
     ).toBe(true);
+  });
+
+  it("keeps the name, the row and the history when the save of a rename or a move fails (#Q6440)", async ({
+    expect,
+  }) => {
+    const owner = await createTestUser(ctx);
+    const p = await project(owner);
+    const dir = await ctx.directoryController.createDirectory.fetch(
+      { params: { projectId: p.id }, body: { name: "Sub" } },
+      { user: owner },
+    );
+    const { id } = (
+      await ctx.folioController.create.fetch(
+        { body: { projectId: p.id, title: "Before", content: "body" } },
+        { user: owner },
+      )
+    ).data;
+    const root = { rootScope: String(p.id) };
+    const sub = { parentDirectoryId: dir.data.id };
+    const read = async () =>
+      (await ctx.folioController.get.fetch({ params: { id } }, { user: owner }))
+        .data;
+    const history = async () =>
+      (
+        await ctx.folioController.listHistory.fetch(
+          { params: { id } },
+          { user: owner },
+        )
+      ).data;
+    const before = [await read(), await history()];
+
+    // The folio's save fails, and so would any write putting its name back:
+    // only a rollback leaves the old name reserved.
+    let failed = false;
+    const off = ctx.alepha.events.on(
+      "repository:update:before",
+      ({ tableName }) => {
+        if (tableName === "folios") failed = true;
+        if (failed) throw new AlephaError("simulated write failure");
+      },
+    );
+    for (const body of [
+      { title: "After" },
+      { directoryId: dir.data.id },
+      { title: "After", directoryId: dir.data.id, content: "new body" },
+    ]) {
+      failed = false;
+      await expect(
+        ctx.folioController.update.fetch(
+          { params: { id }, body },
+          { user: owner },
+        ),
+      ).rejects.toThrow("simulated write failure");
+      expect(failed).toBe(true);
+    }
+    off();
+
+    expect([await read(), await history()]).toEqual(before);
+    expect(await ctx.names.isFree("Before", root)).toBe(false);
+    expect(await ctx.names.isFree("After", root)).toBe(true);
+    expect(await ctx.names.isFree("Before", sub)).toBe(true);
+    expect(await ctx.names.isFree("After", sub)).toBe(true);
   });
 
   it("lets the UNIQUE index refuse a duplicate inside a directory", async ({
