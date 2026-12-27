@@ -591,7 +591,13 @@ export class Stacks {
     images: Record<string, string>,
     ports: Record<string, PublishedPort[]>,
   ): Promise<void> {
-    const plan: StackPlan = { containerNames: {}, images, ports, apps: [] };
+    const plan: StackPlan = {
+      containerNames: {},
+      images,
+      ports,
+      apps: [],
+      boundLogs: loaded.unboundedLogs(),
+    };
     for (const service of loaded.services) {
       if (lore[service]!.app) plan.apps.push(service);
       else

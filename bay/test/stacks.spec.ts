@@ -28,6 +28,7 @@ import { caddyCertFor } from "../src/helpers/caddy.ts";
 import { stdinAssignments } from "../src/helpers/envFlags.ts";
 import { parseXLore } from "../src/helpers/xlore.ts";
 import { LoadedStack } from "../src/stacks/compose.ts";
+import { ComposeRunner } from "../src/stacks/ComposeRunner.ts";
 import { StackBackups } from "../src/stacks/StackBackups.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
 import { TcpForwarder } from "../src/stacks/TcpForwarder.ts";
@@ -137,12 +138,94 @@ describe("compose file", () => {
       images: { db: "postgres@sha256:abc" },
       ports: { db: [{ target: 5432, hostPort: 41000 }] },
       apps: ["web"],
+      boundLogs: ["web"],
     });
     expect(yaml).toContain('container_name: "bay-umami.db-production"');
     expect(yaml).toContain("ports: !override");
     expect(yaml).toContain('- "127.0.0.1:41000:5432"');
     expect(yaml).toContain('profiles: ["bay-app-service"]');
+    expect(yaml).not.toContain("logging");
   });
+
+  it.skipIf(!hasCompose)(
+    "bounds the log of a service that sets no logging, and leaves one that does alone (#Q6413)",
+    async () => {
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        [
+          "x-own: &own",
+          "  logging: { driver: local, options: { max-size: 1m } }",
+          "services:",
+          "  db:",
+          "    image: postgres:17",
+          "  empty:",
+          "    image: redis:7",
+          "    logging: {}",
+          "  driver:",
+          "    image: redis:7",
+          "    logging: { driver: json-file }",
+          "  merged:",
+          "    <<: *own",
+          "    image: redis:7",
+          "  extended:",
+          "    extends: { service: merged }",
+          "  web:",
+          "    x-lore: { app: acme }",
+        ].join("\n"),
+      );
+      // What Compose would run: `up`'s own files, read back by `config`.
+      let applied = "";
+      class ReadBack extends ComposeRunner {
+        public override async run(
+          ...[cwd, project, args, options]: Parameters<ComposeRunner["run"]>
+        ): Promise<string> {
+          const up = args.indexOf("up");
+          if (up < 0) return super.run(cwd, project, args, options);
+          applied = await super.run(
+            cwd,
+            project,
+            [...args.slice(0, up), "config", "--format", "json"],
+            options,
+          );
+          return "";
+        }
+      }
+      const loaded = await LoadedStack.load(
+        dir,
+        "acme-production",
+        {},
+        new ReadBack(),
+      );
+      expect(loaded.unboundedLogs()).toEqual(["db", "empty", "web"]);
+      await loaded.up({
+        containerNames: Object.fromEntries(
+          ["db", "empty", "driver", "merged", "extended"].map((name) => [
+            name,
+            `bay-acme.${name}-production`,
+          ]),
+        ),
+        images: {},
+        ports: {},
+        apps: ["web"],
+        boundLogs: loaded.unboundedLogs(),
+      });
+
+      const services = JSON.parse(applied).services as Record<
+        string,
+        { logging?: unknown }
+      >;
+      const bounded = {
+        driver: "json-file",
+        options: { "max-file": "3", "max-size": "10m" },
+      };
+      expect(services.db?.logging).toEqual(bounded);
+      expect(services.empty?.logging).toEqual(bounded);
+      expect(services.driver?.logging).toEqual({ driver: "json-file" });
+      const own = { driver: "local", options: { "max-size": "1m" } };
+      expect(services.merged?.logging).toEqual(own);
+      expect(services.extended?.logging).toEqual(own);
+    },
+  );
 
   it.skipIf(!hasCompose)(
     "refuses what reaches past the stack: host namespaces, the socket, foreign volumes, files outside",

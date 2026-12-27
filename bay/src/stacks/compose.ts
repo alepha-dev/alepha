@@ -4,6 +4,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { ComposeServiceRules } from "@lore/core/machine";
 import { AlephaError } from "alepha";
 
+import { DockerClient } from "../apps/DockerClient.ts";
 import { ComposeRefusal } from "../errors/BayErrors.ts";
 import { parseXLore, type XLore } from "../helpers/xlore.ts";
 import { ComposeRunner } from "./ComposeRunner.ts";
@@ -26,6 +27,8 @@ export interface StackPlan {
   ports: Record<string, PublishedPort[]>;
   /** The app services Bay runs itself, parked in a profile Compose never starts. */
   apps: string[];
+  /** The Compose services whose file sets no `logging`: Bay bounds their log. */
+  boundLogs: string[];
 }
 
 /**
@@ -148,6 +151,11 @@ export class LoadedStack {
       }
       lines.push(`    container_name: ${q(plan.containerNames[name]!)}`);
       if (plan.images[name]) lines.push(`    image: ${q(plan.images[name]!)}`);
+      // JSON is YAML: the limit Bay gives an app's container.
+      if (plan.boundLogs.includes(name))
+        lines.push(
+          `    logging: ${JSON.stringify({ driver: DockerClient.LOG_CONFIG.Type, options: DockerClient.LOG_CONFIG.Config })}`,
+        );
       lines.push("    ports: !override");
       const ports = plan.ports[name] ?? [];
       if (!ports.length) lines.push("      []");
@@ -475,6 +483,17 @@ export class LoadedStack {
     }
   }
 
+  /**
+   * The services whose file sets no `logging`, or an empty one. Docker's own
+   * default keeps everything, so one error repeated by a database fills the
+   * disk (#Q6413).
+   */
+  public unboundedLogs(): string[] {
+    return this.services.filter(
+      (name) => !Object.keys(this.serviceDefs[name]?.logging ?? {}).length,
+    );
+  }
+
   /** Each named volume and the services mounting it. */
   public volumeMounts(): Record<string, string[]> {
     const out: Record<string, string[]> = {};
@@ -513,7 +532,7 @@ export class LoadedStack {
 
   /**
    * Apply the revision with Bay's override (container names, pinned images,
-   * loopback ports, app services parked): services are recreated as their
+   * loopback ports, bounded logs, app services parked): services are recreated as their
    * definition changed, started in dependency order and waited for until
    * healthy; containers of services the revision dropped are removed.
    */

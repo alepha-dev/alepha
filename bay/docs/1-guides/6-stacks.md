@@ -187,6 +187,16 @@ revision the environment ran before again (a reapply starts its services
 again; a first deploy has nothing to go back to), and the deploy fails saying
 so.
 
+A service whose compose file sets no `logging` keeps three log files of 10 MB,
+like an app: Docker's own default keeps everything, and fills the disk. A
+service that sets `logging` keeps what it sets.
+
+⚠️ A container's log limit is set when it is created. On a machine whose Bay
+did not write this limit yet, the first `deploy`, `env` or `rollback` after the
+upgrade recreates those services once, a database included, even when their
+definition did not change and the deploy's plan does not list them. To choose
+the moment, run `bay stacks deploy` in a quiet hour. Named volumes are kept.
+
 A bad revision is undone by applying an earlier one, with the digests it
 recorded:
 

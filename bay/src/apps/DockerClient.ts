@@ -99,7 +99,7 @@ export class DockerClient {
   protected static readonly STOP_MARGIN = 15_000;
 
   /** Three files of 10 MB: Docker's default keeps everything, and fills the disk. */
-  protected static readonly LOG_CONFIG = {
+  public static readonly LOG_CONFIG = {
     Type: "json-file",
     Config: { "max-file": "3", "max-size": "10m" },
   };
