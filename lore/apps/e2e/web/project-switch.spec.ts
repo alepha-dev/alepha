@@ -93,7 +93,20 @@ test.describe("Project switch", () => {
     const a = await createProjectViaWizard(page, alpha);
     const b = await createProjectViaWizard(page, beta);
 
+    // The page's own first read, answered before the click. The table shows a
+    // placeholder until its saved state arrives and reads its rows only then,
+    // and on a slow host "networkidle" comes in between: the click then met
+    // that read, of the project being left, in the switch's batch (#Q6415).
+    const firstRead = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      const actions = url.searchParams.get("actions")?.split(",") ?? [];
+      return (
+        url.pathname === `/api/getQuests/${a.id}` ||
+        actions.includes("getQuests")
+      );
+    });
     await page.goto(`/${a.slug}/quests`);
+    await firstRead;
     await expect(page.getByTestId("quests-table")).toBeVisible();
     await page.waitForLoadState("networkidle");
 
