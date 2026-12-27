@@ -190,13 +190,6 @@ export class FolioDirectoryService {
       }
     }
     const scope = this.scopeOf(directory.projectId, newParentId);
-    // The name first, as in rename(): one UPDATE of the reservation row.
-    const nextName = await this.names.rename(
-      id,
-      "directory",
-      directory.name,
-      scope,
-    );
 
     // The cycle check above walks the tree one read per level, so two
     // opposite moves (A under B, B under A) both pass it. The UPDATE
@@ -220,47 +213,49 @@ export class FolioDirectoryService {
           )`,
         }
       : {};
-    try {
-      const moved = await this.directories.updateOne(
-        { id: { eq: id }, ...guard },
-        {
-          // `newParentId ?? null`, NOT `newParentId` bare — moving to the
-          // project root passes `newParentId: undefined`, and an object key
-          // present with value `undefined` is exactly what Drizzle's
-          // `.set()` silently skips (same rule `FolioController.update`'s
-          // own `directoryId` handling is built around, one file over:
-          // `undefined` means "no change", only an explicit `null` clears a
-          // nullable FK). Before this fix, a directory could never actually
-          // be moved to root through this method — the request succeeded
-          // and silently left `parentId` exactly as it was.
-          parentId: newParentId ?? null,
-          name: nextName,
-          // Stamped going into the trash, kept while it stays, cleared on
-          // the way out (#Q3659). The purge reads it.
-          trashedAt: intoTrash
-            ? (directory.trashedAt ?? this.dateTime.nowISOString())
-            : null,
-        },
+    // The name and the directory move in one transaction (#Q6421): a move
+    // the guard refuses rolls the reservation back with it.
+    const moved = await this.database.transactional(async () => {
+      // The name first, as in rename(): one UPDATE of the reservation row.
+      const nextName = await this.names.rename(
+        id,
+        "directory",
+        directory.name,
+        scope,
       );
-      await this.live.changed({ projectId: directory.projectId, tree: true });
-      return moved;
-    } catch (error) {
-      if (!(error instanceof DbEntityNotFoundError)) throw error;
-      // Refused by the guard: give the name back its old place.
-      await this.bestEffort.run(
-        "moveDirectory: restoring the previous name failed",
-        () =>
-          this.names.rename(
-            id,
-            "directory",
-            directory.name,
-            this.scopeOf(directory.projectId, directory.parentId),
-          ),
-      );
-      throw new BadRequestError(
-        "Cannot move a directory under one of its own descendants",
-      );
-    }
+      try {
+        return await this.directories.updateOne(
+          { id: { eq: id }, ...guard },
+          {
+            // `newParentId ?? null`, NOT `newParentId` bare — moving to the
+            // project root passes `newParentId: undefined`, and an object key
+            // present with value `undefined` is exactly what Drizzle's
+            // `.set()` silently skips (same rule `FolioController.update`'s
+            // own `directoryId` handling is built around, one file over:
+            // `undefined` means "no change", only an explicit `null` clears a
+            // nullable FK). Before this fix, a directory could never actually
+            // be moved to root through this method — the request succeeded
+            // and silently left `parentId` exactly as it was.
+            parentId: newParentId ?? null,
+            name: nextName,
+            // Stamped going into the trash, kept while it stays, cleared on
+            // the way out (#Q3659). The purge reads it.
+            trashedAt: intoTrash
+              ? (directory.trashedAt ?? this.dateTime.nowISOString())
+              : null,
+          },
+        );
+      } catch (error) {
+        // The guard matched no row: no statement failed, so the rollback
+        // this throw causes is a clean one, on Postgres too.
+        if (!(error instanceof DbEntityNotFoundError)) throw error;
+        throw new BadRequestError(
+          "Cannot move a directory under one of its own descendants",
+        );
+      }
+    });
+    await this.live.changed({ projectId: directory.projectId, tree: true });
+    return moved;
   }
 
   /**
@@ -310,25 +305,25 @@ export class FolioDirectoryService {
       );
     }
 
-    // Database rows first, storage last (#Q2550). With no transaction, a
-    // failure partway used to leave surviving folios whose attachment
-    // bytes were already gone. Now nothing leaves storage until every row
-    // that pointed at it is deleted.
+    // Database rows in one transaction (#Q6421), storage after it (#Q2550):
+    // nothing leaves storage until every row that pointed at it is deleted.
     const fileIds = await this.attachmentService.fileIdsOf(folioIds);
-    // `folio_names` has no FK to the entity tables (it discriminates by
-    // `kind`), so no cascade frees the names.
-    await this.names.releaseByEntities([...folioIds, ...directoryIds]);
-    // `folio_links.from_id` is no FK either: the outbound links of every
-    // folio cascaded away are deleted here, or they outlive it. Inbound
-    // links stay, as `FolioController.delete` leaves them: a reference to
-    // a deleted folio is a broken link, which is what a reader should see.
-    await this.linkService.deleteLinksFromMany("folio", folioIds);
-    // And their filings: a deleted folio is filed under no epic (#Q2626).
-    await this.linkService.unfileTargets("folio", folioIds);
-    await this.attachmentService.deleteRowsOf(folioIds);
-    // The FK cascade takes the child directories, the folios and their
-    // revisions.
-    await this.directories.deleteById(id);
+    await this.database.transactional(async () => {
+      // `folio_names` has no FK to the entity tables (it discriminates by
+      // `kind`), so no cascade frees the names.
+      await this.names.releaseByEntities([...folioIds, ...directoryIds]);
+      // `folio_links.from_id` is no FK either: the outbound links of every
+      // folio cascaded away are deleted here, or they outlive it. Inbound
+      // links stay, as `FolioController.delete` leaves them: a reference to
+      // a deleted folio is a broken link, which is what a reader should see.
+      await this.linkService.deleteLinksFromMany("folio", folioIds);
+      // And their filings: a deleted folio is filed under no epic (#Q2626).
+      await this.linkService.unfileTargets("folio", folioIds);
+      await this.attachmentService.deleteRowsOf(folioIds);
+      // The FK cascade takes the child directories, the folios and their
+      // revisions.
+      await this.directories.deleteById(id);
+    });
 
     // The bytes, best effort: every row that referenced them is gone.
     await this.bestEffort.run("deleteDirectory: file cleanup failed", () =>

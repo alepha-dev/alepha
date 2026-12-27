@@ -185,6 +185,23 @@ describe("use case runs", () => {
     expect(await t.status()).toBe("verified");
   });
 
+  it("records no run when its results fail to write (#Q6421)", async ({
+    expect,
+  }) => {
+    const t = await setup();
+    const off = ctx.alepha.events.on(
+      "repository:create:before",
+      ({ tableName }) => {
+        if (tableName === "use_case_run_results") {
+          throw new Error("simulated results write failure");
+        }
+      },
+    );
+    await expect(t.record("passed")).rejects.toThrow();
+    off();
+    expect((await t.read()).lastRun).toBeUndefined();
+  });
+
   it("keeps a failure in development while a covering quest is open, and opens nothing", async ({
     expect,
   }) => {

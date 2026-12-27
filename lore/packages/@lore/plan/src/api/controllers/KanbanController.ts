@@ -7,7 +7,7 @@ import {
 import { type Project, projects } from "@lore/core/schemas";
 import { projectResourceSchema } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
-import { $repository, type PgQueryWhere } from "alepha/orm";
+import { $repository, DatabaseProvider, type PgQueryWhere } from "alepha/orm";
 import { OwnedResourceProvider } from "alepha/security";
 import { $action, BadRequestError } from "alepha/server";
 
@@ -32,6 +32,7 @@ export class KanbanController {
    */
   protected static readonly COMPLETED_LIMIT = 100;
 
+  protected database = $inject(DatabaseProvider);
   protected projects = $repository(projects);
   protected quests = $repository(quests);
   protected security = $inject(ProjectSecurityService);
@@ -192,41 +193,41 @@ export class KanbanController {
       // client sent were picked from.
       const column = await this.columnOf(quest);
 
-      // Rank the whole column on first use. Doing it here rather than in a
-      // migration is what let `board_rank` ship as a bare ADD COLUMN on
-      // `quests` — the CASCADE parent a rebuild would empty.
-      //
-      // ⚠️ This loop is one D1 round trip per quest and is DELIBERATELY
-      // left that way. Every row takes a different rank, so it cannot
-      // collapse into an `updateMany` the way the column rename and the
-      // dependents clear did; `Repository` exposes no way to send N
-      // statements in one round trip, and `Promise.all` does not overlap
-      // D1 round trips on this stack. Deferring it to a job is not open
-      // either: the move computes its own rank from `rankOf`, which reads
-      // the ranks this loop has just written, so the backfill has to be
-      // visible to the request that triggered it. It runs once per column,
-      // on the first drag. Revisit if the ORM ever grows a batch API.
-      if (column.some((row) => !row.boardRank)) {
-        const ranks = this.rank.sequence(column.length);
-        for (const [index, row] of column.entries()) {
-          row.boardRank = ranks[index];
-          await this.quests.updateById(row.id, { boardRank: ranks[index] });
+      // The column's ranks and the move commit together (#Q6421): a
+      // backfill that stopped half way would leave a column part ranked.
+      const moved = await this.database.transactional(async () => {
+        // Rank the whole column on first use. Doing it here rather than in a
+        // migration is what let `board_rank` ship as a bare ADD COLUMN on
+        // `quests`, the CASCADE parent a SQLite table rebuild would empty.
+        //
+        // One UPDATE per quest: every row takes a different rank, so it
+        // cannot collapse into an `updateMany` the way the column rename and
+        // the dependents clear did. Deferring it to a job is not open: the
+        // move computes its own rank from `rankOf`, which reads the ranks
+        // this loop has just written. It runs once per column, on the first
+        // drag.
+        if (column.some((row) => !row.boardRank)) {
+          const ranks = this.rank.sequence(column.length);
+          for (const [index, row] of column.entries()) {
+            row.boardRank = ranks[index];
+            await this.quests.updateById(row.id, { boardRank: ranks[index] });
+          }
         }
-      }
 
-      const rankOf = (id?: number) =>
-        id == null
-          ? undefined
-          : column.find((row) => row.id === id)?.boardRank || undefined;
+        const rankOf = (id?: number) =>
+          id == null
+            ? undefined
+            : column.find((row) => row.id === id)?.boardRank || undefined;
 
-      const before = rankOf(body.beforeQuestId);
-      const after = rankOf(body.afterQuestId);
+        const before = rankOf(body.beforeQuestId);
+        const after = rankOf(body.afterQuestId);
 
-      // The rank alone, not a `save()` of the whole row: a drag must never
-      // revert a concurrent edit, nor answer 409 because somebody renamed
-      // the quest meanwhile (#Q2546).
-      const moved = await this.quests.updateById(quest.id, {
-        boardRank: this.rank.between(before, after),
+        // The rank alone, not a `save()` of the whole row: a drag must never
+        // revert a concurrent edit, nor answer 409 because somebody renamed
+        // the quest meanwhile (#Q2546).
+        return this.quests.updateById(quest.id, {
+          boardRank: this.rank.between(before, after),
+        });
       });
       return this.questMapper.mapQuestToResource(moved, user);
     },
@@ -470,19 +471,6 @@ export class KanbanController {
         throw new BadRequestError("A column with this name already exists.");
       }
 
-      // Cascade-rename onto every quest that lives in that column, in ONE
-      // statement. It used to read the column and then update row by row,
-      // which is unbounded in the size of the column: on D1 each update is
-      // a round trip, so a column holding 400 quests was several seconds of
-      // them against a 5000 ms `DATABASE_TIMEOUT`.
-      await this.quests.updateMany(
-        {
-          projectId: { eq: params.id },
-          kanbanColumn: { eq: body.oldName },
-        },
-        { kanbanColumn: newName },
-      );
-
       const updated = current.map((c) => (c === body.oldName ? newName : c));
       // The settings map is keyed by name, so a rename has to carry the
       // entry across or the column silently loses its status and its WIP
@@ -493,12 +481,26 @@ export class KanbanController {
         config[newName] = config[body.oldName];
         delete config[body.oldName];
       }
-      await this.projects.updateById(params.id, {
-        kanbanColumns: updated,
-        // `null` for the same reason the delete path uses it: `undefined`
-        // reads as "leave unchanged", so a rename that empties the map would
-        // leave the OLD name's entry behind.
-        kanbanColumnConfig: Object.keys(config).length ? config : null,
+      // The quests and the project's columns commit together (#Q6421):
+      // apart, quests would sit in a column the project does not have.
+      await this.database.transactional(async () => {
+        // Cascade-rename onto every quest that lives in that column, in ONE
+        // statement, never row by row: a column holding 400 quests would be
+        // 400 statements.
+        await this.quests.updateMany(
+          {
+            projectId: { eq: params.id },
+            kanbanColumn: { eq: body.oldName },
+          },
+          { kanbanColumn: newName },
+        );
+        await this.projects.updateById(params.id, {
+          kanbanColumns: updated,
+          // `null` for the same reason the delete path uses it: `undefined`
+          // reads as "leave unchanged", so a rename that empties the map
+          // would leave the OLD name's entry behind.
+          kanbanColumnConfig: Object.keys(config).length ? config : null,
+        });
       });
       return updated;
     },

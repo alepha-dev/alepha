@@ -494,14 +494,20 @@ export class ChatRoomService {
     input: { name: string; private: boolean },
   ): Promise<ChatRoom> {
     await this.assertNameFree(projectId, input.name);
-    const room = await this.rooms.create({
-      projectId,
-      name: input.name,
-      private: input.private,
-      createdBy: userId,
+    // The room and its first member commit together (#Q6421): a private
+    // room with no member is one nobody can open.
+    const room = await this.database.transactional(async () => {
+      const created = await this.rooms.create({
+        projectId,
+        name: input.name,
+        private: input.private,
+        createdBy: userId,
+      });
+      // The creator is the first member, of an open room as of a private
+      // one.
+      await this.members.create({ roomId: created.id, userId });
+      return created;
     });
-    // The creator is the first member, of an open room as of a private one.
-    await this.members.create({ roomId: room.id, userId });
     await this.changed(room);
     return room;
   }

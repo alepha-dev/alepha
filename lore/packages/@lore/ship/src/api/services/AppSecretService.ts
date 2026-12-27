@@ -7,7 +7,7 @@ import {
   EXCLUDED_SECRET_KEYS,
 } from "alepha/cli/infra-lib";
 import { CryptoProvider } from "alepha/crypto";
-import { $repository, DatabaseUrlParser } from "alepha/orm";
+import { $repository, DatabaseProvider, DatabaseUrlParser } from "alepha/orm";
 import { BadRequestError, ValidationError } from "alepha/server";
 
 import { appInstances } from "../entities/appInstances.ts";
@@ -40,6 +40,7 @@ import { LORE_MANAGED_SECRET_KEYS } from "../schemas/loreManagedSecretKeys.ts";
  * deploy at somebody else's database.
  */
 export class AppSecretService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly rows = $repository(appSecrets);
   protected readonly instances = $repository(appInstances);
   protected readonly machines = $repository(machines);
@@ -476,9 +477,8 @@ export class AppSecretService {
    * Set several variables in one request, all or nothing (#Q2468).
    *
    * Every name and value is checked before anything is written, so a refused
-   * line leaves the set as it was rather than half-imported. D1 has no
-   * transactions, so "all or nothing" is enforced by validating first; a
-   * storage failure midway is the one case that can still leave part of it.
+   * line is named before any write, and the writes are one transaction
+   * (#Q6421): a failure midway leaves the set as it was.
    */
   public async setMany(input: {
     instanceId: string;
@@ -509,19 +509,21 @@ export class AppSecretService {
         .filter((declared) => declared.kind === "variable")
         .map((declared) => declared.name),
     );
-    const rows: AppSecret[] = [];
-    for (const [key, value] of entries) {
-      rows.push(
-        await this.set({
-          instanceId: input.instanceId,
-          key,
-          value,
-          updatedBy: input.updatedBy,
-          variables,
-        }),
-      );
-    }
-    return rows;
+    return this.database.transactional(async () => {
+      const rows: AppSecret[] = [];
+      for (const [key, value] of entries) {
+        rows.push(
+          await this.set({
+            instanceId: input.instanceId,
+            key,
+            value,
+            updatedBy: input.updatedBy,
+            variables,
+          }),
+        );
+      }
+      return rows;
+    });
   }
 
   /**

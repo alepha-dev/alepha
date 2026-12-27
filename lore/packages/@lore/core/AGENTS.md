@@ -34,7 +34,7 @@ Notable:
 
 ## Resources: everything linkable (#E75, #Q2610)
 
-`api/resources/ResourceRegistry.ts` is core's registry of linkable kinds. Each module registers its own (`QuestResourceKind`, `EpicResourceKind`, `ReleaseResourceKind`, `FeedbackResourceKind`, `FolioResourceKind`, `DirectoryResourceKind`, listed in each package's api module's `services` because nothing injects them): letter, `resolveNumbers`, `describe`, page, permission, search source, and `create`/`discard` where another module needs them.
+`api/resources/ResourceRegistry.ts` is core's registry of linkable kinds. Each module registers its own (`QuestResourceKind`, `EpicResourceKind`, `ReleaseResourceKind`, `FeedbackResourceKind`, `FolioResourceKind`, `DirectoryResourceKind`, listed in each package's api module's `services` because nothing injects them): letter, `resolveNumbers`, `describe`, page, permission, search source, and `create` where another module needs it.
 
 - References: `ResourceLinkService` (the old `FolioLinkService`, still over `folio_links`) resolves `[[#Q12]]` through the kind owning the letter. A letter no module registers writes no row.
 - Search: `SearchController` asks every registered search source; ranking stays in `searchRanking.ts`.

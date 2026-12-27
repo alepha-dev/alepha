@@ -1,6 +1,5 @@
 import {
   chunkList,
-  CommentService,
   type ResourceRef,
   ResourceRegistry,
   SearchPreview,
@@ -14,7 +13,6 @@ import {
   linkedProjectErrorIds,
   type QuestSource,
 } from "../schemas/questSourceSchema.ts";
-import { PlanCommentSubjects } from "../services/PlanCommentSubjects.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
 import {
   type CreateQuestInput,
@@ -34,7 +32,6 @@ export class QuestResourceKind {
   protected readonly questService = $inject(QuestService);
   protected readonly search = $inject(SearchPreview);
   protected readonly mapper = $inject(QuestResourceMapper);
-  protected readonly comments = $inject(CommentService);
 
   constructor() {
     this.resources.register({
@@ -163,13 +160,6 @@ export class QuestResourceKind {
         );
         return { id: quest.id, shortId: quest.shortId };
       },
-      discard: async (id) => {
-        await this.quests.deleteById(id, { force: true });
-        // Nothing points at a quest made a moment ago, but its thread is no
-        // longer a cascade (#E185): removed by hand, like every quest
-        // delete.
-        await this.comments.deleteForSubjects(PlanCommentSubjects.QUEST, [id]);
-      },
       adopt: async ({ projectId, shortId, source }) => {
         const quest = await this.quests.findOne({
           where: { projectId: { eq: projectId }, shortId: { eq: shortId } },
@@ -212,28 +202,6 @@ export class QuestResourceKind {
         }
         await this.quests.updateById(quest.id, { source });
         return { id: quest.id, shortId: quest.shortId };
-      },
-      disown: async (id, projectErrorId) => {
-        if (projectErrorId === undefined) {
-          await this.quests.updateById(id, { source: null });
-          return;
-        }
-        const quest = await this.quests.findById(id);
-        if (!quest?.source) {
-          return;
-        }
-        const remaining = linkedProjectErrorIds(quest.source).filter(
-          (eid) => eid !== projectErrorId,
-        );
-        if (remaining.length === 0) {
-          await this.quests.updateById(id, { source: null });
-          return;
-        }
-        const nextSource: QuestSource = {
-          projectErrorId: remaining[0],
-          ...(remaining.length > 1 ? { projectErrorIds: remaining } : {}),
-        };
-        await this.quests.updateById(id, { source: nextSource });
       },
     });
   }

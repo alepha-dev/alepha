@@ -2,7 +2,7 @@ import { ResourceLinkService } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
 import { folioDirectories } from "../entities/folioDirectories.ts";
@@ -28,6 +28,7 @@ export class FolioRecentlyDeleted {
   public static readonly RETENTION_DAYS = 30;
 
   protected readonly log = $logger();
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly folios = $repository(folios);
   protected readonly directories = $repository(folioDirectories);
   protected readonly deletion = $inject(FolioDeletion);
@@ -40,9 +41,11 @@ export class FolioRecentlyDeleted {
    * Soft-delete a folio: hidden everywhere, recoverable for 30 days.
    */
   public async delete(id: string): Promise<void> {
-    await this.links.deleteLinksFrom({ kind: "folio", id });
-    await this.names.releaseByEntity(id);
-    await this.folios.deleteById(id);
+    await this.database.transactional(async () => {
+      await this.links.deleteLinksFrom({ kind: "folio", id });
+      await this.names.releaseByEntity(id);
+      await this.folios.deleteById(id);
+    });
   }
 
   /**
@@ -89,27 +92,32 @@ export class FolioRecentlyDeleted {
         })
       : undefined;
     const directoryId = directory?.id;
-    const title = await this.names.claim(
-      folio.title,
-      "folio",
-      folio.id,
-      this.names.scopeOf(projectId, directoryId),
-    );
-    const restored = await this.folios.updateById(
-      folio.id,
-      {
-        deletedAt: null as never,
-        title,
-        directoryId: (directoryId ?? null) as never,
-      },
-      { force: true },
-    );
-    if (!restored.protected) {
-      await this.links.syncLinks(
-        { kind: "folio", id: restored.id, projectId },
-        restored.content,
+    // The name, the row and its links come back together (#Q6421): a name
+    // claimed for a folio still deleted would block the title for nothing.
+    const restored = await this.database.transactional(async () => {
+      const title = await this.names.claim(
+        folio.title,
+        "folio",
+        folio.id,
+        this.names.scopeOf(projectId, directoryId),
       );
-    }
+      const row = await this.folios.updateById(
+        folio.id,
+        {
+          deletedAt: null as never,
+          title,
+          directoryId: (directoryId ?? null) as never,
+        },
+        { force: true },
+      );
+      if (!row.protected) {
+        await this.links.syncLinks(
+          { kind: "folio", id: row.id, projectId },
+          row.content,
+        );
+      }
+      return row;
+    });
     await this.live.changed({
       projectId,
       folioId: restored.id,

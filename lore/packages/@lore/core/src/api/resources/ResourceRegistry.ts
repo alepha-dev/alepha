@@ -300,12 +300,6 @@ export interface ResourceKind {
   ) => Promise<void>;
 
   /**
-   * Hard-delete one that {@link ResourceKind.create} just made, when the
-   * action that made it lost a race. Nothing points at it yet.
-   */
-  discard?: (id: number) => Promise<void>;
-
-  /**
    * Record where an existing one came from, for an action that crosses
    * modules (an error forwarded to a quest already filed, #Q3802, #Q5385).
    * Looked up by its per-project number in `projectId` only, so another
@@ -317,13 +311,6 @@ export interface ResourceKind {
     shortId: number;
     source: Record<string, unknown>;
   }) => Promise<ResourceCreated>;
-
-  /**
-   * Undo {@link ResourceKind.adopt} when the action that adopted it lost a
-   * race: when `projectErrorId` is passed, removes only that error id so
-   * previously linked errors remain intact.
-   */
-  disown?: (id: number, projectErrorId?: number) => Promise<void>;
 }
 
 /**

@@ -313,6 +313,38 @@ describe("AppService — renaming either half, and the `sigils.name` mirror", ()
     expect(stored.name).toBe("acme/east-production");
   });
 
+  it("renames nothing when the sigil's write fails (#Q6421)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(ctx.alepha);
+    const sigil = await createTestSigil(ctx, project.id, "acme/production");
+    const instance = await ctx.service.create({
+      projectId: project.id,
+      app: "acme",
+      env: "production",
+    });
+    await ctx.repos.instances.updateById(instance.id, { sigilId: sigil.id });
+    ctx.alepha.events.on("repository:update:before", ({ tableName }) => {
+      if (tableName === "sigils") throw new Error("sigil write failed");
+    });
+
+    await expect(
+      ctx.service.rename(
+        { ...instance, sigilId: sigil.id },
+        { env: "east-production" },
+      ),
+    ).rejects.toThrow("sigil write failed");
+
+    // The instance keeps the pair its sigil still mirrors.
+    expect(await ctx.repos.instances.getById(instance.id)).toMatchObject({
+      app: "acme",
+      env: "production",
+    });
+    expect((await ctx.repos.sigils.getById(sigil.id)).name).toBe(
+      "acme/production",
+    );
+  });
+
   it("refuses a pair another instance already holds", async ({ expect }) => {
     const project = await createTestProject(ctx.alepha);
     await ctx.service.create({

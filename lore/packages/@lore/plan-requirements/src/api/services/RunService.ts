@@ -8,7 +8,7 @@ import { RunErrorService } from "@lore/ship/api";
 import { appInstances } from "@lore/ship/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { personaTickets } from "../entities/personaTickets.ts";
 import { useCaseActors } from "../entities/useCaseActors.ts";
@@ -36,6 +36,7 @@ import type { UseCaseRunState } from "../schemas/useCaseRunStateSchema.ts";
  *   resolved by a later pass.
  */
 export class RunService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly runs = $repository(useCaseRuns);
   protected readonly results = $repository(useCaseRunResults);
   protected readonly criteria = $repository(useCaseCriteria);
@@ -264,30 +265,35 @@ export class RunService {
     );
     const at = this.dt.nowISOString();
     const ticket = await this.signInTicketOf(input);
-    const run = await this.runs.create({
-      projectId: input.useCase.projectId,
-      useCaseId: input.useCase.id,
-      by: input.by,
-      client: input.client,
-      byUserId: input.byUserId,
-      app: input.app,
-      env: input.env,
-      note: input.note,
-      ranAt: at,
-      scenarioVersion: input.useCase.scenarioVersion,
-      ...(ticket
-        ? { signInTicketId: ticket.id, signInPersonaId: ticket.personaId }
-        : {}),
+    // The run and its results commit together (#Q6421): a run with no
+    // results reads as one where nothing was run.
+    const { run, results } = await this.database.transactional(async () => {
+      const run = await this.runs.create({
+        projectId: input.useCase.projectId,
+        useCaseId: input.useCase.id,
+        by: input.by,
+        client: input.client,
+        byUserId: input.byUserId,
+        app: input.app,
+        env: input.env,
+        note: input.note,
+        ranAt: at,
+        scenarioVersion: input.useCase.scenarioVersion,
+        ...(ticket
+          ? { signInTicketId: ticket.id, signInPersonaId: ticket.personaId }
+          : {}),
+      });
+      // Every criterion gets a row: one the run did not name was not run.
+      const results = await this.results.createMany(
+        [...keys].sort().map((key) => ({
+          runId: run.id,
+          criterionKey: key,
+          result: given.get(key)?.result ?? ("not_run" as const),
+          note: given.get(key)?.note,
+        })),
+      );
+      return { run, results };
     });
-    // Every criterion gets a row: one the run did not name was not run.
-    const results = await this.results.createMany(
-      [...keys].sort().map((key) => ({
-        runId: run.id,
-        criterionKey: key,
-        result: given.get(key)?.result ?? ("not_run" as const),
-        note: given.get(key)?.note,
-      })),
-    );
 
     const development = (await this.developmentOf([input.useCase.id])).get(
       input.useCase.id,

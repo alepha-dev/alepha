@@ -146,36 +146,72 @@ describe("many-to-one error -> quest linking (#Q5385)", () => {
     );
   });
 
-  it("disown removes only the rolled-back error id and preserves previously linked errors", async ({
+  /**
+   * Another forward lands on the error between this request's read and its
+   * guarded write: the hook claims it first, once.
+   */
+  const raceOn = (errorId: number) => {
+    let armed = true;
+    return w.alepha.events.on(
+      "repository:update:before",
+      async ({ tableName }) => {
+        if (!armed || tableName !== "project_errors") return;
+        armed = false;
+        await w.probe.projectErrors.updateById(errorId, {
+          status: "quest:999999",
+        });
+      },
+    );
+  };
+
+  it("a link that loses the race rolls back in one transaction, keeping the errors linked before (#Q6421)", async ({
     expect,
   }) => {
     const e1 = await w.fileError("fp-a", "TypeError");
     const e2 = await w.fileError("fp-b", "RangeError");
-
     const { questId, questShortId } =
       await w.errors.forwardProjectErrorToQuest.run(
         { params: { projectId: w.projectId, errorId: e1.id }, body: {} },
         { user: w.owner },
       );
 
-    const questKind = w.resources.require("quest", "test");
-    await questKind.adopt!({
-      projectId: w.projectId,
-      shortId: questShortId,
-      source: { projectErrorId: e2.id },
-    });
+    const off = raceOn(e2.id);
+    await expect(
+      w.errors.forwardProjectErrorToQuest.run(
+        {
+          params: { projectId: w.projectId, errorId: e2.id },
+          body: { questShortId },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("Error already forwarded to a quest");
+    off();
+
     expect((await w.probe.quests.getById(questId)).source).toEqual({
       projectErrorId: e1.id,
-      projectErrorIds: [e1.id, e2.id],
+    });
+  });
+
+  it("a forward that loses the race writes no quest (#Q6421)", async ({
+    expect,
+  }) => {
+    const e1 = await w.fileError("fp-a", "TypeError");
+    const before = await w.probe.quests.count({
+      projectId: { eq: w.projectId },
     });
 
-    await questKind.disown!(questId, e2.id);
-    expect((await w.probe.quests.getById(questId)).source).toEqual({
-      projectErrorId: e1.id,
-    });
+    const off = raceOn(e1.id);
+    await expect(
+      w.errors.forwardProjectErrorToQuest.run(
+        { params: { projectId: w.projectId, errorId: e1.id }, body: {} },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("Error already forwarded to a quest");
+    off();
 
-    await questKind.disown!(questId, e1.id);
-    expect((await w.probe.quests.getById(questId)).source).toBeUndefined();
+    expect(await w.probe.quests.count({ projectId: { eq: w.projectId } })).toBe(
+      before,
+    );
   });
 
   it("hands back all linked errors and records handed_back on every thread when the quest is deleted", async ({

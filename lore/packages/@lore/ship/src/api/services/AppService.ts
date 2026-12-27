@@ -383,15 +383,17 @@ export class AppService {
       throw new ConflictError(`"${app}/${env}" already exists`);
     }
 
-    await this.instances.updateById(instance.id, { app, env });
-
-    // The mirror, in the same method for the reason above. Nothing else writes
-    // this column: `updateSigil` lost its `name` field when this landed.
-    if (instance.sigilId) {
-      await this.sigils.updateById(instance.sigilId, {
-        name: this.mirrorName(app, env),
-      });
-    }
+    // The mirror, in the same transaction for the reason above (#Q6421).
+    // Nothing else writes this column: `updateSigil` lost its `name` field
+    // when this landed.
+    await this.database.transactional(async () => {
+      await this.instances.updateById(instance.id, { app, env });
+      if (instance.sigilId) {
+        await this.sigils.updateById(instance.sigilId, {
+          name: this.mirrorName(app, env),
+        });
+      }
+    });
 
     return { ...instance, app, env };
   }
@@ -690,9 +692,13 @@ export class AppService {
    * deployed copy, not the copy.
    */
   async delete(instance: AppInstance): Promise<void> {
-    await this.instances.deleteById(instance.id);
-    if (instance.sigilId) {
-      await this.sigils.deleteById(instance.sigilId);
-    }
+    // One transaction (#Q6421): a sigil left without its app would still
+    // accept ingestion.
+    await this.database.transactional(async () => {
+      await this.instances.deleteById(instance.id);
+      if (instance.sigilId) {
+        await this.sigils.deleteById(instance.sigilId);
+      }
+    });
   }
 }

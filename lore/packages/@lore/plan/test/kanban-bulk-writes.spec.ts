@@ -81,6 +81,43 @@ describe("kanban writes that fan out over quests", () => {
     await ctx.alepha.stop();
   });
 
+  it("renames no quest when the project's columns fail to write (#Q6421)", async ({
+    expect,
+  }) => {
+    for (let i = 0; i < 3; i += 1) {
+      await createTestQuest(ctx.alepha, project, { kanbanColumn: "Doing" });
+    }
+    const off = ctx.alepha.events.on(
+      "repository:update:before",
+      ({ tableName }) => {
+        if (tableName === "projects") {
+          throw new Error("simulated project write failure");
+        }
+      },
+    );
+
+    await expect(
+      ctx.kanban.renameKanbanColumn(
+        {
+          params: { id: project.id },
+          body: { oldName: "Doing", newName: "In Progress" },
+        },
+        { user: ownerToken(project) },
+      ),
+    ).rejects.toThrow("simulated project write failure");
+    off();
+
+    expect(
+      await ctx.repos.quests.count({
+        projectId: { eq: project.id },
+        kanbanColumn: { eq: "Doing" },
+      }),
+    ).toBe(3);
+    expect(
+      (await ctx.repos.projects.getById(project.id)).kanbanColumns,
+    ).toEqual(["Todo", "Doing", "Done"]);
+  });
+
   it("carries every quest in a column across a rename", async ({ expect }) => {
     for (let i = 0; i < 5; i += 1) {
       await createTestQuest(ctx.alepha, project, { kanbanColumn: "Doing" });

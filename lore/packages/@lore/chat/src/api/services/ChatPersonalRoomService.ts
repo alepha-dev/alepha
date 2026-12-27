@@ -25,6 +25,7 @@ import { RankService } from "alepha/api/organizations";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
+  DatabaseProvider,
   DbConflictError,
   type PgQueryWhereOrSQL,
   type SQL,
@@ -157,6 +158,7 @@ export class ChatPersonalRoomService {
 
   protected readonly asks = $inject(ChatAskService);
   protected readonly alepha = $inject(Alepha);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly jobSessionService = $inject(JobSessionService);
   protected readonly projects = $repository(projects);
   protected readonly ranks = $inject(RankService);
@@ -312,17 +314,20 @@ export class ChatPersonalRoomService {
         throw new NotFoundError("Agent not found");
       }
     }
-    const room = await this.rooms.create({
-      projectId,
-      name: `personal-${randomUUID()}`,
-      private: true,
-      createdBy: userId,
-      personalOf: userId,
-      agent: agentKey,
-      ...own,
+    // The room and its member commit together (#Q6421).
+    return this.database.transactional(async () => {
+      const room = await this.rooms.create({
+        projectId,
+        name: `personal-${randomUUID()}`,
+        private: true,
+        createdBy: userId,
+        personalOf: userId,
+        agent: agentKey,
+        ...own,
+      });
+      await this.members.create({ roomId: room.id, userId });
+      return room;
     });
-    await this.members.create({ roomId: room.id, userId });
-    return room;
   }
 
   /**

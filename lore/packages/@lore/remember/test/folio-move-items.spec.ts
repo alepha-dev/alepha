@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import {
   FolioController,
   FolioDirectoryService,
+  FolioNameService,
   LoreRememberApi,
 } from "../src/api/index.ts";
 
@@ -179,6 +180,77 @@ describe("moveFolioItems", () => {
       title: "Note 5 (1)",
     });
     expect(await folio("Note 5")).toMatchObject({ title: "Note 5" });
+  });
+
+  it("moves no name when the folios fail to write: names and rows are one transaction (#Q6421)", async ({
+    expect,
+  }) => {
+    const target = await directories().create({ projectId, name: "Target" });
+    const a = await folio("Alpha");
+    const b = await folio("Beta");
+    const off = alepha.events.on(
+      "repository:update:before",
+      ({ tableName }) => {
+        if (tableName === "folios") {
+          throw new Error("simulated folio write failure");
+        }
+      },
+    );
+    await expect(
+      move({ folioIds: [a.id, b.id], directoryIds: [], parentId: target.id }),
+    ).rejects.toThrow();
+    off();
+
+    // Both names still held at the root, both free in the target.
+    expect(await folio("Alpha")).toMatchObject({ title: "Alpha (1)" });
+    expect(await folio("Beta", target.id)).toMatchObject({ title: "Beta" });
+  });
+
+  it("suffixes a name claimed meanwhile without a failed statement, so the transaction holds on Postgres (#Q6421)", async ({
+    expect,
+  }) => {
+    const target = await directories().create({ projectId, name: "Target" });
+    const moving = await folio("Gamma");
+    const names = alepha.inject(FolioNameService);
+    let armed = true;
+    // Another writer takes "Gamma" in the target after the move read the
+    // target's names, before it writes its own.
+    const off = alepha.events.on(
+      "repository:create:before",
+      async ({ tableName }) => {
+        if (!armed || tableName !== "folio_names") return;
+        armed = false;
+        await names.reserve(
+          "Gamma",
+          "folio",
+          crypto.randomUUID(),
+          names.scopeOf(projectId, target.id),
+        );
+      },
+    );
+    const answer = (
+      await move({
+        folioIds: [moving.id],
+        directoryIds: [],
+        parentId: target.id,
+      })
+    ).data;
+    off();
+
+    expect(armed).toBe(false);
+    expect(answer.folios).toEqual([
+      { id: moving.id, title: "Gamma (1)", directoryId: target.id },
+    ]);
+    const row = (await folios().get.fetch(
+      { params: { id: moving.id } },
+      { user: owner },
+    )) as { data: { directoryId?: string; title: string } };
+    expect(row.data).toMatchObject({
+      title: "Gamma (1)",
+      directoryId: target.id,
+    });
+    // The root no longer holds the name.
+    expect(await folio("Gamma")).toMatchObject({ title: "Gamma" });
   });
 
   it("leaves rows already in the target alone, and moves to the root with null", async ({

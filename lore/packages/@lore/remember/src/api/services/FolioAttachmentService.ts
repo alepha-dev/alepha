@@ -435,18 +435,6 @@ export class FolioAttachmentService {
   }
 
   /**
-   * Reclaim every attachment of a folio: the overlay rows, the framework
-   * file rows, and the bytes behind them.
-   *
-   * Called BEFORE the folio row goes, and that ordering is the whole
-   * point: `folio_blobs.folioId` cascades, so once the folio is deleted
-   * the overlay rows are gone and with them the only record of which
-   * files belonged to it. Deleting a folio used to leave its images in
-   * the bucket forever, paid for and unreachable.
-   *
-   * Returns how many were reclaimed, which is what makes it assertable.
-   */
-  /**
    * The framework file ids behind every attachment of these folios.
    */
   public async fileIdsOf(folioIds: readonly string[]): Promise<string[]> {
@@ -459,7 +447,8 @@ export class FolioAttachmentService {
 
   /**
    * Delete the attachment rows of these folios, and nothing in storage.
-   * The first half of a subtree delete: the bytes go last (#Q2550).
+   * The first half of a folio or subtree delete: the bytes go last, once
+   * no row points at them (#Q2550, #Q6421).
    */
   public async deleteRowsOf(folioIds: readonly string[]): Promise<void> {
     if (folioIds.length === 0) return;
@@ -473,20 +462,5 @@ export class FolioAttachmentService {
     for (const batch of chunkList(fileIds)) {
       await this.fileService.deleteFiles(batch);
     }
-  }
-
-  public async deleteByFolio(folioId: string): Promise<number> {
-    const attachments = await this.attachments.findMany({
-      where: { folioId: { eq: folioId } },
-      columns: ["fileId"],
-    });
-    if (attachments.length === 0) return 0;
-
-    const ids = attachments.map((attachment) => attachment.fileId);
-    await this.attachments.deleteMany({ fileId: { inArray: ids } });
-    // One round trip per bucket, and it tolerates ids whose file row has
-    // already gone.
-    await this.fileService.deleteFiles(ids);
-    return ids.length;
   }
 }

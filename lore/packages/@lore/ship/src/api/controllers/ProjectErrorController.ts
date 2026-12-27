@@ -10,7 +10,11 @@ import { type Project, projects } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, DbEntityNotFoundError } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  DbEntityNotFoundError,
+} from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import {
   $action,
@@ -106,6 +110,7 @@ export class ProjectErrorController {
   protected static readonly LINKED_PEERS_LIMIT = 500;
   protected static readonly SIGILS_LIMIT = 200;
 
+  protected readonly database = $inject(DatabaseProvider);
   protected currentProjectErrors = $repository(projectErrors);
   protected sigils = $repository(sigils);
   protected security = $inject(ProjectSecurityService);
@@ -832,35 +837,25 @@ export class ProjectErrorController {
         "quest",
         "forward an error into a quest",
       );
-      const quest = await questKind.create!({
-        projectId: params.projectId,
-        title,
-        description,
-        area: this.ERROR_AREA,
-        priority: "medium",
-        tags: ["bug"],
-        createdBy: user.id,
-        source: { projectErrorId: projectError.id },
+      // The quest and the error pointing at it commit together (#Q6421). The
+      // refusal above is made again inside the write (#Q2550): a double click
+      // passes the read twice, and the loser's quest rolls back with its
+      // refusal. The guard matches no row rather than failing a statement,
+      // so the rollback is a clean one on Postgres too.
+      const quest = await this.database.transactional(async () => {
+        const created = await questKind.create!({
+          projectId: params.projectId,
+          title,
+          description,
+          area: this.ERROR_AREA,
+          priority: "medium",
+          tags: ["bug"],
+          createdBy: user.id,
+          source: { projectErrorId: projectError.id },
+        });
+        await this.claimForQuest(projectError.id, created.id);
+        return created;
       });
-
-      // The refusal above, again, inside the write (#Q2550): a double click
-      // passes the read twice. No transaction (D1): the loser's quest is
-      // hard-deleted instead of rolled back. Nothing points at it yet (this
-      // path writes no link and no audit), its shortId stays a gap, and a
-      // "Errors" area it may have created stays as a legal empty row.
-      try {
-        await this.currentProjectErrors.updateOne(
-          {
-            id: { eq: projectError.id },
-            status: { notLike: `${QUEST_STATUS_PREFIX}%` },
-          },
-          { status: `${QUEST_STATUS_PREFIX}${quest.id}`, resolvedAt: null },
-        );
-      } catch (error) {
-        if (!(error instanceof DbEntityNotFoundError)) throw error;
-        await questKind.discard!(quest.id);
-        throw new BadRequestError("Error already forwarded to a quest");
-      }
       await this.thread.record(projectError.id, "forwarded", {
         actorId: user.id,
         questId: quest.id,
@@ -871,10 +866,34 @@ export class ProjectErrorController {
   });
 
   /**
+   * Points an error at a quest, refused when it already points at one: the
+   * guarded UPDATE matches no row, and the caller's transaction rolls back
+   * with the 400.
+   */
+  protected async claimForQuest(
+    projectErrorId: number,
+    questId: number,
+  ): Promise<void> {
+    try {
+      await this.currentProjectErrors.updateOne(
+        {
+          id: { eq: projectErrorId },
+          status: { notLike: `${QUEST_STATUS_PREFIX}%` },
+        },
+        { status: `${QUEST_STATUS_PREFIX}${questId}`, resolvedAt: null },
+      );
+    } catch (error) {
+      if (!(error instanceof DbEntityNotFoundError)) throw error;
+      throw new BadRequestError("Error already forwarded to a quest");
+    }
+  }
+
+  /**
    * Forward an error to a quest already filed (#Q3802): the `quest` kind
    * records the error as the quest's source (same project only, never over
-   * another source), then the error points at the quest. A double click
-   * that loses the race on the error takes the source back off.
+   * another source), then the error points at the quest, in one transaction
+   * (#Q6421). A double click that loses the race on the error rolls the
+   * source back with it.
    */
   protected async linkToQuest(
     projectId: number,
@@ -886,32 +905,15 @@ export class ProjectErrorController {
       "quest",
       "forward an error into a quest",
     );
-    const quest = await questKind.adopt!({
-      projectId,
-      shortId: questShortId,
-      source: { projectErrorId: projectError.id },
-    });
-    try {
-      await this.currentProjectErrors.updateOne(
-        {
-          id: { eq: projectError.id },
-          status: { notLike: `${QUEST_STATUS_PREFIX}%` },
-        },
-        { status: `${QUEST_STATUS_PREFIX}${quest.id}`, resolvedAt: null },
-      );
-    } catch (error) {
-      if (!(error instanceof DbEntityNotFoundError)) throw error;
-      // Only roll back adopt when another quest won the race: a concurrent
-      // double-click to this same quest already left status = "quest:<id>"
-      // and must not strip the winning link from quest.source.
-      const fresh = await this.currentProjectErrors.findOne({
-        where: { id: { eq: projectError.id } },
+    const quest = await this.database.transactional(async () => {
+      const adopted = await questKind.adopt!({
+        projectId,
+        shortId: questShortId,
+        source: { projectErrorId: projectError.id },
       });
-      if (fresh?.status !== `${QUEST_STATUS_PREFIX}${quest.id}`) {
-        await questKind.disown!(quest.id, projectError.id);
-      }
-      throw new BadRequestError("Error already forwarded to a quest");
-    }
+      await this.claimForQuest(projectError.id, adopted.id);
+      return adopted;
+    });
     await this.thread.record(projectError.id, "linked", {
       actorId,
       questId: quest.id,
@@ -1040,17 +1042,17 @@ export class ProjectErrorController {
       // Scoped by `projectId`, not by the project's sigil ids: an error whose
       // sigil was deleted keeps `projectId` and loses `sigilId`, and the
       // sigil-list version silently refused to delete exactly those rows.
-      const rows = await this.currentProjectErrors.findMany({
-        where: {
+      // One statement for the batch (#Q6421), and the thread's comments
+      // after it commits.
+      const ids = await this.database.transactional(async () => {
+        const deleted = (await this.currentProjectErrors.deleteMany({
           id: { inArray: body.ids },
           projectId: { eq: params.projectId },
-        },
+        })) as number[];
+        await this.thread.deleteFor(deleted);
+        return deleted;
       });
-      for (const row of rows) {
-        await this.currentProjectErrors.deleteById(row.id);
-      }
-      await this.thread.deleteFor(rows.map((row) => row.id));
-      return { deleted: rows.length };
+      return { deleted: ids.length };
     },
   });
 

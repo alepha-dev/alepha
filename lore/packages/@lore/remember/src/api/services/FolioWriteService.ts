@@ -473,11 +473,25 @@ export class FolioWriteService {
     };
   }
 
+  /**
+   * Moves a selection of folios and directories under one parent, every
+   * name and row in one transaction (#Q6421): a move that stops half way
+   * leaves none of it moved.
+   */
   public async moveFolioItems(body: MoveFolioItemsInput) {
     const parentId = await this.resolveDirectoryId(
       body.parentId,
       body.projectId,
     );
+    return this.database.transactional(() =>
+      this.moveFolioItemsIn(body, parentId),
+    );
+  }
+
+  protected async moveFolioItemsIn(
+    body: MoveFolioItemsInput,
+    parentId: string | undefined,
+  ) {
     const moved = {
       folios: [] as Array<{
         id: string;

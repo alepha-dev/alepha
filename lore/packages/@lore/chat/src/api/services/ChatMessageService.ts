@@ -687,13 +687,17 @@ export class ChatMessageService {
         parsed.userIds.push(pinged);
       }
     }
-    const updated = await this.messages.updateById(message.id, {
-      body,
-      references: parsed.references,
-      editedAt: this.dateTime.nowISOString(),
+    // The text and its mentions commit together (#Q6421).
+    const updated = await this.database.transactional(async () => {
+      const row = await this.messages.updateById(message.id, {
+        body,
+        references: parsed.references,
+        editedAt: this.dateTime.nowISOString(),
+      });
+      await this.mentions.deleteMany({ messageId: { eq: message.id } });
+      await this.writeMentions(row, parsed.userIds);
+      return row;
     });
-    await this.mentions.deleteMany({ messageId: { eq: message.id } });
-    await this.writeMentions(updated, parsed.userIds);
 
     const [resource] = await this.decorate([updated]);
     const added = parsed.userIds.filter((id) => !before.has(id));
@@ -754,31 +758,34 @@ export class ChatMessageService {
       return;
     }
     const notifier = this.alepha.inject(ChatMentionNotifier);
-    // First, so a failure leaves a message that can be deleted again.
-    await notifier.forget(message.id);
-    await this.messages.updateById(message.id, {
-      body: "",
-      references: [],
-      attachments: [],
-      // A bot's answer says as much in its cards and its steps. A turn still
-      // going keeps its own state, which its end needs.
-      ...(message.cards?.length ? { cards: [] } : {}),
-      ...(message.agentRun?.status === "done" ||
-      message.agentRun?.status === "failed"
-        ? {
-            agentRun: {
-              ...message.agentRun,
-              input: undefined,
-              pending: undefined,
-              asked: undefined,
-              tools: undefined,
-            },
-          }
-        : {}),
-      deletedAt: this.dateTime.nowISOString(),
+    // The message, its mentions, its reactions and the extracts its
+    // mentions told commit together (#Q6421).
+    await this.database.transactional(async () => {
+      await notifier.forget(message.id);
+      await this.messages.updateById(message.id, {
+        body: "",
+        references: [],
+        attachments: [],
+        // A bot's answer says as much in its cards and its steps. A turn still
+        // going keeps its own state, which its end needs.
+        ...(message.cards?.length ? { cards: [] } : {}),
+        ...(message.agentRun?.status === "done" ||
+        message.agentRun?.status === "failed"
+          ? {
+              agentRun: {
+                ...message.agentRun,
+                input: undefined,
+                pending: undefined,
+                asked: undefined,
+                tools: undefined,
+              },
+            }
+          : {}),
+        deletedAt: this.dateTime.nowISOString(),
+      });
+      await this.mentions.deleteMany({ messageId: { eq: message.id } });
+      await this.reactions.deleteMany({ messageId: { eq: message.id } });
     });
-    await this.mentions.deleteMany({ messageId: { eq: message.id } });
-    await this.reactions.deleteMany({ messageId: { eq: message.id } });
     // Again, for a mention recorded before the message said it is deleted.
     await notifier.forget(message.id);
     // Its files go with its words: nobody can open them any more.

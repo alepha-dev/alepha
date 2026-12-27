@@ -78,6 +78,35 @@ describe("chat lifecycle", () => {
     return { general, secret };
   };
 
+  it("creates no room when its first member fails to write (#Q6421)", async ({
+    expect,
+  }) => {
+    const off = kit.alepha.events.on(
+      "repository:create:before",
+      ({ tableName }) => {
+        if (tableName === "chat_room_members") {
+          throw new Error("simulated member write failure");
+        }
+      },
+    );
+    await expect(
+      rooms.createChatRoom.fetch(
+        {
+          params: { projectId: kit.projectId },
+          body: { name: "secret", private: true },
+        },
+        { user: kit.owner },
+      ),
+    ).rejects.toThrow();
+    off();
+    expect(
+      await rows.rooms.count({
+        projectId: { eq: kit.projectId },
+        name: { eq: "secret" },
+      }),
+    ).toBe(0);
+  });
+
   it("deletes every chat row of a deleted project, and runs again harmlessly", async ({
     expect,
   }) => {

@@ -4,7 +4,6 @@ import { DateTimeProvider } from "alepha/datetime";
 import {
   $repository,
   DatabaseProvider,
-  DbConflictError,
   DbEntityNotFoundError,
 } from "alepha/orm";
 import { ConflictError } from "alepha/server";
@@ -251,9 +250,16 @@ export class FolioNameService {
   /**
    * Move several entities' reservations into one `scope`, each keeping its
    * name unless a sibling holds it (then suffixed), and answer the name each
-   * holds (#Q5337). One read of the scope's names for all of them, and one
-   * UPDATE per batch for those whose name stays; only a suffixed one is an
-   * UPDATE of its own. An entity with no reservation row gets one.
+   * holds (#Q5337). One read of the scope's names, one DELETE of the moving
+   * reservations and one INSERT of their new ones per batch, whatever their
+   * number. An entity with no reservation row gets one.
+   *
+   * ⚠️ Call it inside the caller's transaction (#Q6421): between the DELETE
+   * and the INSERT the names are unguarded, which a transaction hides. The
+   * INSERT is `ON CONFLICT DO NOTHING`, never a failed statement caught and
+   * retried, so a Postgres transaction around it is never aborted (`25P02`).
+   * A name claimed meanwhile in the scope is then claimed again, suffixed,
+   * the way {@link claim} does.
    *
    * `entries[].current` is the name its reservation holds now. Entities
    * already under `scope` are not passed: their names are the siblings.
@@ -274,75 +280,39 @@ export class FolioNameService {
         .filter((row) => !moving.has(row.entityId))
         .map((row) => row.lowerName),
     );
-    const kept: string[] = [];
-    const renamed: Array<{ entityId: string; kind: FolioNodeKind }> = [];
     for (const entry of entries) {
       const name = this.firstFree(entry.current, taken);
       taken.add(this.normalize(name));
       named.set(entry.entityId, name);
-      if (name === entry.current) kept.push(entry.entityId);
-      else renamed.push(entry);
     }
-    const kinds = new Map(entries.map((it) => [it.entityId, it.kind]));
-    for (const batch of chunkList(kept)) {
-      let moved: unknown[];
-      try {
-        moved = await this.names.updateMany(
-          { entityId: { inArray: batch } },
-          {
-            parentDirectoryId: this.dbParentId(scope),
-            rootScope: scope.rootScope ?? "",
-          },
-        );
-      } catch (error) {
-        // A name claimed meanwhile in the scope: one at a time, so only the
-        // one it collides with is suffixed.
-        if (!(error instanceof DbConflictError)) throw error;
-        for (const entityId of batch) {
-          named.set(
-            entityId,
-            await this.rename(
-              entityId,
-              kinds.get(entityId)!,
-              named.get(entityId)!,
-              scope,
-            ),
-          );
-        }
-        continue;
-      }
-      if (moved.length < batch.length) {
-        // Entities written before reservations existed: the same as
-        // `rename` does for one.
-        const have = new Set(
-          (
-            await this.names.findMany({
-              where: { entityId: { inArray: batch } },
-              columns: ["entityId"],
-            })
-          ).map((row) => row.entityId),
-        );
-        for (const entityId of batch) {
-          if (have.has(entityId)) continue;
-          await this.reserve(
-            named.get(entityId)!,
-            kinds.get(entityId)!,
-            entityId,
-            scope,
-          );
-        }
-      }
-    }
-    for (const entry of renamed) {
-      named.set(
-        entry.entityId,
-        await this.rename(
-          entry.entityId,
-          entry.kind,
-          named.get(entry.entityId)!,
-          scope,
-        ),
+    await this.releaseByEntities([...moving]);
+    const parentDirectoryId = this.dbParentId(scope);
+    const rootScope = scope.rootScope ?? "";
+    for (const batch of chunkList([...entries])) {
+      const inserted = await this.names.createMany(
+        batch.map((entry) => ({
+          parentDirectoryId,
+          rootScope,
+          lowerName: this.normalize(named.get(entry.entityId)!),
+          kind: entry.kind,
+          entityId: entry.entityId,
+        })),
+        { onConflictDoNothing: true },
       );
+      if (inserted.length === batch.length) continue;
+      const have = new Set(inserted.map((row) => row.entityId));
+      for (const entry of batch) {
+        if (have.has(entry.entityId)) continue;
+        named.set(
+          entry.entityId,
+          await this.claim(
+            named.get(entry.entityId)!,
+            entry.kind,
+            entry.entityId,
+            scope,
+          ),
+        );
+      }
     }
     return named;
   }
