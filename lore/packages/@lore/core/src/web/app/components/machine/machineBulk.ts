@@ -1,4 +1,7 @@
+import type { ClientRequestOptions } from "alepha/server";
+
 import type { MachineResource } from "../../../../api/schemas/machineResourceSchema.ts";
+import { settleBulk } from "../shared/bulkOutcome.ts";
 
 /** The Machines list's bulk actions (#Q5276). */
 export type MachineBulkKind =
@@ -79,25 +82,33 @@ export class MachineBulk {
   }
 
   /**
-   * Runs one call per machine, all at once, and reports each: a refusal is
-   * the server's own message, never re-decided here.
+   * Runs one call per machine through `settleBulk`, and reports each in the
+   * selection's order: a refusal is the server's own message, never
+   * re-decided here.
+   *
+   * ⚠️ `act` passes the `options` it is given to its action, as every
+   * `settleBulk` callback does.
    */
   public static async run(
     machines: MachineResource[],
-    act: (machine: MachineResource) => Promise<unknown>,
+    act: (
+      machine: MachineResource,
+      options: Pick<ClientRequestOptions, "rules">,
+    ) => Promise<unknown>,
   ): Promise<MachineBulkResult[]> {
-    const settled = await Promise.allSettled(machines.map((it) => act(it)));
-    return settled.map((outcome, index) => ({
-      slug: machines[index]!.slug,
-      ok: outcome.status === "fulfilled",
-      ...(outcome.status === "rejected"
-        ? {
-            error:
-              outcome.reason instanceof Error
-                ? outcome.reason.message
-                : String(outcome.reason),
-          }
-        : {}),
-    }));
+    const byId = new Map(machines.map((it) => [it.id, it]));
+    const { failed } = await settleBulk([...byId.keys()], (id, options) =>
+      act(byId.get(id)!, options),
+    );
+    const errors = new Map(failed.map((it) => [it.id, it.error]));
+    return machines.map(({ id, slug }) => {
+      if (!errors.has(id)) return { slug, ok: true };
+      const error = errors.get(id);
+      return {
+        slug,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    });
   }
 }

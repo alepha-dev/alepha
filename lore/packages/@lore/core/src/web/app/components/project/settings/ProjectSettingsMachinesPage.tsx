@@ -639,7 +639,7 @@ const ProjectSettingsMachinesPage = () => {
     title: string,
     kind: MachineBulkKind,
     selected: MachineResource[],
-    act: (machine: MachineResource) => Promise<unknown>,
+    act: Parameters<typeof MachineBulk.run>[1],
     done: () => void,
     otherProjectId?: number,
   ) => {
@@ -688,12 +688,15 @@ const ProjectSettingsMachinesPage = () => {
           tr("machines.bulk.upgrade"),
           "upgrade",
           selected,
-          (machine) =>
+          (machine, options) =>
             api
-              .upgradeMachine({
-                params: { projectId: project.id, machine: machine.id },
-                body: {},
-              })
+              .upgradeMachine(
+                {
+                  params: { projectId: project.id, machine: machine.id },
+                  body: {},
+                },
+                options,
+              )
               .then((queued) => {
                 trackUpgrade(machine, queued);
                 return queued;
@@ -710,10 +713,11 @@ const ProjectSettingsMachinesPage = () => {
           tr("machines.bulk.restart"),
           "restart",
           selected,
-          (machine) =>
-            api.restartMachine({
-              params: { projectId: project.id, machine: machine.id },
-            }),
+          (machine, options) =>
+            api.restartMachine(
+              { params: { projectId: project.id, machine: machine.id } },
+              options,
+            ),
           ctx.clearSelection,
         ),
     },
@@ -731,11 +735,14 @@ const ProjectSettingsMachinesPage = () => {
                 tr("machines.bulk.lendTo", { args: [target.title] }),
                 "lend",
                 selected,
-                (machine) =>
-                  api.lendMachine({
-                    params: { projectId: project.id, machine: machine.id },
-                    body: { projectId: target.id },
-                  }),
+                (machine, options) =>
+                  api.lendMachine(
+                    {
+                      params: { projectId: project.id, machine: machine.id },
+                      body: { projectId: target.id },
+                    },
+                    options,
+                  ),
                 ctx.clearSelection,
                 target.id,
               ),
@@ -766,14 +773,17 @@ const ProjectSettingsMachinesPage = () => {
               tr("machines.bulk.unlendFrom", { args: [projectTitle(id)] }),
               "unlend",
               selected,
-              (machine) =>
-                api.unlendMachine({
-                  params: {
-                    projectId: project.id,
-                    machine: machine.id,
-                    otherProjectId: id,
+              (machine, options) =>
+                api.unlendMachine(
+                  {
+                    params: {
+                      projectId: project.id,
+                      machine: machine.id,
+                      otherProjectId: id,
+                    },
                   },
-                }),
+                  options,
+                ),
               ctx.clearSelection,
               id,
             ),
@@ -1300,11 +1310,16 @@ const ProjectSettingsMachinesPage = () => {
         description={configFor ? scope(configFor.fit, configFor.left) : ""}
         onSubmit={async (set) => {
           if (!configFor) return;
-          const results = await MachineBulk.run(configFor.fit, (machine) =>
-            api.patchMachineConfig({
-              params: { projectId: project.id, machine: machine.id },
-              body: { set },
-            }),
+          const results = await MachineBulk.run(
+            configFor.fit,
+            (machine, options) =>
+              api.patchMachineConfig(
+                {
+                  params: { projectId: project.id, machine: machine.id },
+                  body: { set },
+                },
+                options,
+              ),
           );
           configFor.done();
           await report(results);
