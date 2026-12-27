@@ -137,6 +137,40 @@ Immediate writes refresh the writing process's cache before returning, whether
 they come from `set()`, the admin API, or `ParameterProvider.save()`. Subscribers
 receive the validated value when it changes.
 
+### Refusing a value
+
+A schema checks each field, and not that two of them make sense together. Give
+the parameter a `validate` function for the rules past the schema, such as a
+setting that needs another one:
+
+```typescript check
+import { AlephaError, z } from "alepha";
+import { $parameter } from "alepha/api/parameters";
+
+class Checkout {
+  pricing = $parameter({
+    name: "checkout.pricing",
+    schema: z.object({
+      freeShipping: z.boolean(),
+      freeShippingAbove: z.number().optional(),
+    }),
+    default: { freeShipping: false },
+    validate: (value) => {
+      if (value.freeShipping && value.freeShippingAbove === undefined) {
+        throw new AlephaError("Free shipping needs a threshold");
+      }
+    },
+  });
+}
+```
+
+It runs on every save of a new value, from code or from the admin UI, after the
+schema check. A throw refuses the save: no version is written, and the request
+answers 400 with the error's message. It does not run when `default` is stored
+as the first version, nor when a schema change migrates the stored value: both
+only record what is already in force. Rolling back to a version stored under an
+older schema, or activating one early, skips the schema check and `validate`.
+
 ### Scheduling a change
 
 `activationDate` in the future stores the version without making it current:
