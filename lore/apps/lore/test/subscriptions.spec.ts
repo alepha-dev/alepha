@@ -178,6 +178,40 @@ describe("Subscriptions", () => {
     ).rejects.toThrow();
   });
 
+  it("answers each of two writes of one row at the same time with its own value, and keeps who created it (#Q6422)", async ({
+    expect,
+  }) => {
+    const body = { event: "feedback.created", channels: ["inapp" as const] };
+    // The second click writes the row between the first one's read and its
+    // own write.
+    let second: Awaited<ReturnType<typeof subscribe>> | undefined;
+    let armed = true;
+    const off = alepha.events.on(
+      "repository:create:before",
+      async ({ tableName }) => {
+        if (!armed || tableName !== "event_subscriptions") return;
+        armed = false;
+        second = await subscribe(member, { ...body, channels: ["email"] });
+      },
+    );
+    const first = await subscribe(member, body);
+    off();
+    expect(second?.data.channels).toEqual(["email"]);
+    expect(first.data.channels).toEqual(["inapp"]);
+    expect(second?.data.id).toBe(first.data.id);
+    expect(await rows.subscriptions.count({ projectId: project.id })).toBe(1);
+
+    // A manager writing the same member's row later leaves its creator.
+    await subscribe(owner, {
+      ...body,
+      memberId: member.id,
+      channels: ["inapp", "email"],
+    });
+    const stored = await rows.subscriptions.getById(first.data.id);
+    expect(stored.createdBy).toBe(member.id);
+    expect(stored.channels).toEqual(["inapp", "email"]);
+  });
+
   it("lets a member manage only their own rows, and a manager anyone's", async ({
     expect,
   }) => {

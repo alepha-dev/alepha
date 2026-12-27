@@ -61,26 +61,30 @@ export class CiSecretService {
       input.value,
       CredentialSealService.CI_SECRETS_PURPOSE,
     );
+    // Read for the audit's `updated` only: the write is one upsert on
+    // `(projectId, name)` (#Q6422), so two first writes never collide. A
+    // row kept its `protectedOnly` unless the caller names one.
     const existing = await this.secrets.findOne({
       where: { projectId: { eq: projectId }, name: { eq: name } },
     });
-    const protectedOnly =
-      input.protectedOnly ?? existing?.protectedOnly ?? true;
-    const saved = existing
-      ? await this.secrets.updateById(existing.id, {
-          sealedValue,
-          keyVersion: CredentialSealService.KEY_VERSION,
-          protectedOnly,
-          ...(user?.id ? { updatedBy: user.id } : {}),
-        })
-      : await this.secrets.create({
-          projectId,
-          name,
-          sealedValue,
-          keyVersion: CredentialSealService.KEY_VERSION,
-          protectedOnly,
-          ...(user?.id ? { updatedBy: user.id } : {}),
-        });
+    const changed = {
+      sealedValue,
+      keyVersion: CredentialSealService.KEY_VERSION,
+      ...(input.protectedOnly !== undefined
+        ? { protectedOnly: input.protectedOnly }
+        : {}),
+      ...(user?.id ? { updatedBy: user.id } : {}),
+    };
+    const saved = await this.secrets.upsert(
+      {
+        projectId,
+        name,
+        ...changed,
+        protectedOnly: input.protectedOnly ?? true,
+      },
+      { target: ["projectId", "name"], set: changed },
+    );
+    const protectedOnly = saved.protectedOnly;
     await this.audits.ci.logSuccess("secret-set", {
       ...auditActor(user),
       ...auditScope(projectId),

@@ -363,21 +363,11 @@ export class MachineService {
     machine: Machine,
     frame: MachineInventoryFrame,
   ): Promise<void> {
-    const current = await this.inventories.findOne({
-      where: { machineId: { eq: machine.id } },
-    });
-    if (current) {
-      await this.inventories.updateById(current.id, {
-        at: frame.at,
-        data: frame.data,
-      });
-      return;
-    }
-    await this.inventories.create({
-      machineId: machine.id,
-      at: frame.at,
-      data: frame.data,
-    });
+    // One row per machine, written in one statement (#Q6422).
+    await this.inventories.upsert(
+      { machineId: machine.id, at: frame.at, data: frame.data },
+      { target: ["machineId"], set: { at: frame.at, data: frame.data } },
+    );
   }
 
   /**

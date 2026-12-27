@@ -132,37 +132,32 @@ export class SubscriptionService {
       body.filter,
       memberId ? `member:${memberId}` : `channel:${body.channelId}`,
     );
-    const existing = await this.rows.findOne({ where: { projectId, key } });
-    if (existing)
-      return this.resource(
-        await this.rows.updateById(existing.id, {
-          channels,
-          notMine: body.notMine === true,
-          notMembers: body.notMembers === true,
-          mutedAt: null as never,
-        }),
-      );
-    try {
-      return this.resource(
-        await this.rows.create({
+    // One statement on the unique `(projectId, key)` (#Q6422): a double
+    // click writes the caller's value either way, and the row keeps the
+    // member who created it.
+    const changed = {
+      channels,
+      notMine: body.notMine === true,
+      notMembers: body.notMembers === true,
+    };
+    return this.resource(
+      await this.rows.upsert(
+        {
           projectId,
           key,
           event: body.event,
           filter: body.filter,
           memberId,
           channelId: body.channelId,
-          channels,
-          notMine: body.notMine === true,
-          notMembers: body.notMembers === true,
+          ...changed,
           createdBy: user.id,
-        }),
-      );
-    } catch (error) {
-      // A double click: the other request wrote the row first.
-      const raced = await this.rows.findOne({ where: { projectId, key } });
-      if (raced) return this.resource(raced);
-      throw error;
-    }
+        },
+        {
+          target: ["projectId", "key"],
+          set: { ...changed, mutedAt: null as never },
+        },
+      ),
+    );
   }
 
   /**

@@ -63,9 +63,11 @@ export class ProjectThresholds {
       patch.openErrorsMax = input.openErrorsMax;
       patch.errorsArmed = true;
     }
-    const existing = await this.get(projectId);
-    if (existing) return this.rows.updateById(existing.id, patch as never);
-    return this.rows.create({ projectId, ...patch } as never);
+    // One statement on the unique `projectId` (#Q6422).
+    return this.rows.upsert({ projectId, ...patch } as never, {
+      target: ["projectId"],
+      set: patch as never,
+    });
   }
 
   /**

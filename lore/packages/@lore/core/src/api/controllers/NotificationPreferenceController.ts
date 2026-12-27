@@ -62,9 +62,6 @@ export class NotificationPreferenceController {
     },
     handler: async ({ body, user }) => {
       this.cliOrSession(user);
-      const existing = await this.prefs.findOne({
-        where: { userId: { eq: user.id } },
-      });
 
       // An unknown category would be dead weight in the column and would
       // survive a template being removed, so the write is narrowed to what
@@ -72,18 +69,24 @@ export class NotificationPreferenceController {
       const known = new Set(this.categories());
       const muted = body.mutedCategories?.filter((it) => known.has(it));
 
-      const row = existing
-        ? await this.prefs.updateById(existing.id, {
+      // One statement on the unique `userId` (#Q6422): a field the body
+      // leaves out keeps its value.
+      const row = await this.prefs.upsert(
+        {
+          userId: user.id,
+          emailEnabled: body.emailEnabled ?? true,
+          mutedCategories: muted ?? [],
+        },
+        {
+          target: ["userId"],
+          set: {
             ...(body.emailEnabled !== undefined
               ? { emailEnabled: body.emailEnabled }
               : {}),
             ...(muted !== undefined ? { mutedCategories: muted } : {}),
-          })
-        : await this.prefs.create({
-            userId: user.id,
-            emailEnabled: body.emailEnabled ?? true,
-            mutedCategories: muted ?? [],
-          });
+          },
+        },
+      );
 
       return {
         emailEnabled: row.emailEnabled,

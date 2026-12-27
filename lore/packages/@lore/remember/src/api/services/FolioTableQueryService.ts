@@ -222,14 +222,11 @@ export class FolioTableQueryService {
         ? this.cells.resolveColumn(columns, input.titleColumnId).id
         : undefined,
     };
-    const existing = await this.views.findOne({
-      where: { folioId: { eq: folio.id } },
-    });
-    if (existing) {
-      await this.views.updateById(existing.id, data);
-    } else {
-      await this.views.create({ folioId: folio.id, ...data });
-    }
+    // One statement on the unique `folioId` (#Q6422).
+    await this.views.upsert(
+      { folioId: folio.id, ...data },
+      { target: ["folioId"], set: data },
+    );
     return this.resolveView(folio.type, columns, data);
   }
 

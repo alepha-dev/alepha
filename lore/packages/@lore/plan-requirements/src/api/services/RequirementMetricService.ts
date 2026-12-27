@@ -84,24 +84,20 @@ export class RequirementMetricService {
       ...(moved || !row.metricStatusSince ? { metricStatusSince: now } : {}),
     } as never);
     const day = now.slice(0, 10);
-    const [existing] = await this.days.findMany({
-      where: { requirementId: { eq: row.id }, day: { eq: day } },
-      limit: 1,
-    });
-    if (existing) {
-      await this.days.updateById(existing.id, {
-        value: result.value ?? null,
-        status: result.status,
-      } as never);
-    } else {
-      await this.days.create({
+    // One statement on the unique `(requirementId, day)` (#Q6422).
+    await this.days.upsert(
+      {
         projectId: row.projectId,
         requirementId: row.id,
         day,
         value: result.value,
         status: result.status,
-      });
-    }
+      },
+      {
+        target: ["requirementId", "day"],
+        set: { value: result.value ?? null, status: result.status } as never,
+      },
+    );
     return saved;
   }
 

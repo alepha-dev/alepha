@@ -461,16 +461,18 @@ export class AppSecretService {
       updatedBy: input.updatedBy,
     };
 
-    if (existing) {
-      return await this.rows.updateById(existing.id, values);
-    }
-    return await this.rows.create({
-      instanceId: input.instanceId,
-      key,
-      ...values,
-      label: values.label ?? undefined,
-      value: variable ? input.value : undefined,
-    });
+    // One statement on the unique `(instanceId, key)` (#Q6422): two first
+    // writes of a key never collide. The read above only counts keys.
+    return await this.rows.upsert(
+      {
+        instanceId: input.instanceId,
+        key,
+        ...values,
+        label: values.label ?? undefined,
+        value: variable ? input.value : undefined,
+      },
+      { target: ["instanceId", "key"], set: values },
+    );
   }
 
   /**

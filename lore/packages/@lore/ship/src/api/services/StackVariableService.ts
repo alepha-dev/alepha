@@ -74,24 +74,28 @@ export class StackVariableService {
       generated: input.generate !== undefined,
       keyVersion: CredentialSealService.KEY_VERSION,
     };
-    if (existing) {
-      return await this.rows.updateById(existing.id, {
+    if (!existing) {
+      const count = (await this.list(input.environment.id)).length;
+      if (count >= StackVariableService.MAX_KEYS) {
+        throw new BadRequestError(
+          `This environment already has ${StackVariableService.MAX_KEYS} variables`,
+        );
+      }
+    }
+    // One statement on the unique `(environmentId, key)` (#Q6422): the read
+    // above only counts keys.
+    return await this.rows.upsert(
+      {
+        environmentId: input.environment.id,
+        key,
         ...patch,
-        updatedBy: input.updatedBy ?? null,
-      });
-    }
-    const count = (await this.list(input.environment.id)).length;
-    if (count >= StackVariableService.MAX_KEYS) {
-      throw new BadRequestError(
-        `This environment already has ${StackVariableService.MAX_KEYS} variables`,
-      );
-    }
-    return await this.rows.create({
-      environmentId: input.environment.id,
-      key,
-      ...patch,
-      updatedBy: input.updatedBy,
-    });
+        updatedBy: input.updatedBy,
+      },
+      {
+        target: ["environmentId", "key"],
+        set: { ...patch, updatedBy: input.updatedBy ?? null },
+      },
+    );
   }
 
   async remove(environment: StackEnvironment, key: string): Promise<void> {

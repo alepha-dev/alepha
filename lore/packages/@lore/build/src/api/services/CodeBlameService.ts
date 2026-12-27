@@ -507,15 +507,18 @@ export class CodeBlameService {
       steps: state.steps,
       state: status === "pending" ? JSON.stringify(state) : undefined,
     };
-    const existing = await this.find(repository.id, commitSha, path);
-    if (existing) {
-      return this.cache.updateById(existing.id, {
-        ...values,
+    // One statement on the unique `(repositoryId, commitSha, path)`
+    // (#Q6422): two requests saving the same blame never collide.
+    return this.cache.upsert(values, {
+      target: ["repositoryId", "commitSha", "path"],
+      set: {
+        status: values.status,
+        ranges: values.ranges,
         stoppedAtSha: values.stoppedAtSha ?? null,
+        steps: values.steps,
         state: values.state ?? null,
-      } as never);
-    }
-    return this.cache.create(values);
+      } as never,
+    });
   }
 
   /**

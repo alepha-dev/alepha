@@ -278,6 +278,43 @@ describe("an error reported again after it was resolved", () => {
     expect(reopened.resolvedAt).toBeUndefined();
   });
 
+  it("counts every failing run of a criterion at the same time, and reopens once (#Q6422)", async ({
+    expect,
+  }) => {
+    const fail = (useCaseRunId: number) =>
+      w.runs.failed({
+        projectId: w.projectId,
+        useCaseId: 7,
+        useCaseRunId,
+        criterionKey: "C1",
+        name: "CriterionFailed",
+        message: "The basket totals its lines",
+        stack: "Expected 12, found 0",
+        at: w.dateTime.nowISOString(),
+      });
+    await Promise.all([1, 2, 3, 4, 5].map(fail));
+    const rows = await w.repos.errors.findMany({
+      where: { projectId: { eq: w.projectId }, origin: { eq: "run" } },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].count).toBe(5);
+
+    await w.runs.passed({
+      projectId: w.projectId,
+      useCaseId: 7,
+      criterionKey: "C1",
+      at: w.dateTime.nowISOString(),
+    });
+    await Promise.all([6, 7, 8].map(fail));
+    const after = await w.repos.errors.getById(rows[0].id);
+    expect(after.count).toBe(8);
+    expect(after.status).toBe("open");
+    const reopened = await w.repos.events.findMany({
+      where: { projectErrorId: { eq: after.id } },
+    });
+    expect(reopened.filter((it) => it.kind === "run_reopened")).toHaveLength(1);
+  });
+
   it("an uptime error resolved by a recovery carries the date, and loses it when the next outage reopens it", async ({
     expect,
   }) => {

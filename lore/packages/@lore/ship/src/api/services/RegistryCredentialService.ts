@@ -60,25 +60,26 @@ export class RegistryCredentialService {
       input.secret,
       CredentialSealService.REGISTRY_PURPOSE,
     );
-    const existing = await this.rows.findOne({
-      where: { projectId: { eq: input.projectId }, host: { eq: host } },
-    });
-    if (existing) {
-      return await this.rows.updateById(existing.id, {
+    // One statement on the unique `(projectId, host)` (#Q6422).
+    return await this.rows.upsert(
+      {
+        projectId: input.projectId,
+        host,
         username: input.username,
         secretSealed,
         keyVersion: CredentialSealService.KEY_VERSION,
-        updatedBy: input.updatedBy ?? null,
-      });
-    }
-    return await this.rows.create({
-      projectId: input.projectId,
-      host,
-      username: input.username,
-      secretSealed,
-      keyVersion: CredentialSealService.KEY_VERSION,
-      updatedBy: input.updatedBy,
-    });
+        updatedBy: input.updatedBy,
+      },
+      {
+        target: ["projectId", "host"],
+        set: {
+          username: input.username,
+          secretSealed,
+          keyVersion: CredentialSealService.KEY_VERSION,
+          updatedBy: input.updatedBy ?? null,
+        },
+      },
+    );
   }
 
   async remove(projectId: number, rawHost: string): Promise<void> {
