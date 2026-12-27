@@ -1,5 +1,5 @@
 import { ProjectController } from "@lore/core/api";
-import { Alepha, z } from "alepha";
+import { Alepha, AlephaError, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -13,6 +13,8 @@ import {
   folioHistoryAtom,
   FolioController,
   FolioHistoryService,
+  FolioNameService,
+  FolioTableService,
 } from "../src/api/index.ts";
 import { LoreRememberApi } from "../src/api/index.ts";
 
@@ -530,4 +532,113 @@ describe("FolioController history (#63)", () => {
     );
     expect(history.data).toHaveLength(2);
   });
+
+  it.for(["text", "table"] as const)(
+    "keeps the name, the row, the body and the history when the save of a %s's revert fails (#Q6441)",
+    async (type, { expect }) => {
+      const owner = await createTestUser(ctx);
+      const p = (
+        await ctx.projectController.createProject.fetch(
+          { body: { title: "Reverts" } },
+          { user: owner },
+        )
+      ).data;
+      const names = ctx.alepha.inject(FolioNameService);
+      const tables = ctx.alepha.inject(FolioTableService);
+      const created = (
+        await ctx.folioController.create.fetch(
+          {
+            body:
+              type === "text"
+                ? { projectId: p.id, title: "Before", content: "one" }
+                : {
+                    projectId: p.id,
+                    title: "Before",
+                    type,
+                    columns: [{ name: "Host", type: "text" }],
+                  },
+          },
+          { user: owner },
+        )
+      ).data;
+      const { id } = created;
+      const params = { id };
+      const root = { rootScope: String(p.id) };
+      const history = async () =>
+        (
+          await ctx.folioController.listHistory.fetch(
+            { params },
+            { user: owner },
+          )
+        ).data;
+      const read = async () => ({
+        folio: (
+          await ctx.folioController.get.fetch({ params }, { user: owner })
+        ).data,
+        history: await history(),
+        table:
+          type === "table"
+            ? await tables.listRows({ id, projectId: p.id, type })
+            : undefined,
+      });
+
+      // Pinned, so what follows is a revision of its own.
+      const [{ id: revisionId }] = await history();
+      await ctx.folioController.pinHistory.fetch(
+        { params: { id, revisionId }, body: { pinned: true } },
+        { user: owner },
+      );
+      if (type === "table") {
+        await tables.addRows(
+          { ...created, type },
+          [{ cells: { Host: "a" } }],
+          owner.id,
+        );
+      }
+      await ctx.folioController.update.fetch(
+        {
+          params,
+          body: {
+            title: "After",
+            ...(type === "text" ? { content: "two" } : {}),
+          },
+        },
+        { user: owner },
+      );
+      const before = await read();
+      const revert = () =>
+        ctx.folioController.revertHistory.fetch(
+          { params: { id, revisionId } },
+          { user: owner },
+        );
+
+      // The folio's save fails, and so would any write putting its name back:
+      // only a rollback leaves everything as it was.
+      let failed = false;
+      const off = ctx.alepha.events.on(
+        "repository:update:before",
+        ({ tableName }) => {
+          if (tableName === "folios") failed = true;
+          if (failed) throw new AlephaError("simulated write failure");
+        },
+      );
+      await expect(revert()).rejects.toThrow("simulated write failure");
+      off();
+      expect(failed).toBe(true);
+
+      expect(await read()).toEqual(before);
+      expect(await names.isFree("After", root)).toBe(false);
+      expect(await names.isFree("Before", root)).toBe(true);
+
+      // The same revert, with nothing failing, does change them all.
+      await revert();
+      const after = await read();
+      expect(after.folio.title).toBe("Before");
+      expect(after.history).toHaveLength(before.history.length + 1);
+      if (type === "table") expect(after.table?.rows).toEqual([]);
+      else expect(after.folio.content).toBe("one");
+      expect(await names.isFree("After", root)).toBe(true);
+      expect(await names.isFree("Before", root)).toBe(false);
+    },
+  );
 });

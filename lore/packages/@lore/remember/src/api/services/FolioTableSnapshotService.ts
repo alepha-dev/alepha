@@ -4,6 +4,7 @@ import { $repository, DatabaseProvider } from "alepha/orm";
 
 import { type FolioColumn, folioColumns } from "../entities/folioColumns.ts";
 import { folioRows } from "../entities/folioRows.ts";
+import type { RevisionOrigin } from "./FolioHistoryService.ts";
 import {
   FolioTableCellService,
   type FolioTableSnapshot,
@@ -107,10 +108,16 @@ export class FolioTableSnapshotService {
     };
   }
 
+  /**
+   * `origin` is what a caller that runs this in its own transaction read
+   * before opening it (`FolioHistoryService.origin`): the bot lookup
+   * swallows a failed read, which would abort it on Postgres (`25P02`).
+   */
   public async restoreSnapshot(
     folio: FolioTableTarget,
     data: FolioTableSnapshotData,
     userId?: string,
+    origin?: RevisionOrigin,
   ): Promise<void> {
     this.cells.assertTable(folio);
     const names = new Set<string>();
@@ -140,7 +147,11 @@ export class FolioTableSnapshotService {
     const weighs = await this.cells.tableBytes(folio.id);
     if (total > weighs)
       await this.cells.assertBudget(folio.id, total - weighs, weighs);
-    const bot = userId ? await this.signatures.current() : undefined;
+    const bot = !userId
+      ? undefined
+      : origin
+        ? origin.bot
+        : await this.signatures.current();
     await this.database.transactional(async () => {
       // The rows are written anew, above every version the table held
       // (#Q6263): started again from 0, a row restored would carry the version

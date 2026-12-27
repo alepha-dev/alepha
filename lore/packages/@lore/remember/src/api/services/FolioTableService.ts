@@ -11,7 +11,10 @@ import type { FolioColumnType } from "../schemas/folioColumnTypeSchema.ts";
 import type { FolioTableRow } from "../schemas/folioRowResourceSchema.ts";
 import type { FolioTableView } from "../schemas/folioTableViewSchema.ts";
 import { FolioCellCodec } from "./FolioCellCodec.ts";
-import { FolioHistoryService } from "./FolioHistoryService.ts";
+import {
+  FolioHistoryService,
+  type RevisionOrigin,
+} from "./FolioHistoryService.ts";
 import { FolioLive } from "./FolioLive.ts";
 import {
   type FolioRowInput,
@@ -331,13 +334,18 @@ export class FolioTableService {
     return this.snapshotService.decodeSnapshot(raw);
   }
 
+  /**
+   * Puts a revision's columns and rows back. It joins the caller's
+   * transaction, so the links of its reference columns are the caller's to
+   * sync once that is committed ({@link syncReferenceLinks}).
+   */
   public async restoreSnapshot(
     folio: FolioTableTarget,
     data: FolioTableSnapshotData,
     userId?: string,
+    origin?: RevisionOrigin,
   ): Promise<void> {
-    await this.snapshotService.restoreSnapshot(folio, data, userId);
-    await this.syncReferenceLinks(folio);
+    await this.snapshotService.restoreSnapshot(folio, data, userId, origin);
   }
 
   public async viewOf(

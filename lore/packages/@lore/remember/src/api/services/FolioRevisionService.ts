@@ -1,7 +1,7 @@
 import { BestEffort, BotSignatures, ResourceLinkService } from "@lore/core/api";
 import { displayName } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
@@ -12,10 +12,7 @@ import {
 } from "../entities/folios.ts";
 import { knowledgeRelations } from "../relations/knowledgeRelations.ts";
 import { isRowsFolio } from "../schemas/folioTypeSchema.ts";
-import {
-  FolioHistoryService,
-  type RevisionPlan,
-} from "./FolioHistoryService.ts";
+import { FolioHistoryService } from "./FolioHistoryService.ts";
 import { FolioLive } from "./FolioLive.ts";
 import { FolioReadService } from "./FolioReadService.ts";
 import { FolioRevisionStatsService } from "./FolioRevisionStatsService.ts";
@@ -28,6 +25,7 @@ import { FolioWriteService } from "./FolioWriteService.ts";
  * can inject `FolioHistoryService` without creating a circular dependency.
  */
 export class FolioRevisionService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly folios = $repository(folios);
   protected readonly revisionsWith = $repository(
     knowledgeRelations,
@@ -180,23 +178,25 @@ export class FolioRevisionService {
     const previousContent = folio.content;
     const content = this.historyService.contentOf(revision, previousContent);
 
-    const title = await this.writeService.reserveTitle(
-      folio.id,
-      folio,
-      revision.titleSnapshot,
-      folio.directoryId ?? null,
-    );
-
-    let plan: RevisionPlan;
-    let updated: Folio;
-    try {
-      plan = await this.historyService.prepareRevision(
+    // The name, the revisions and the row are one write (#Q6441), as in
+    // `FolioWriteService.update`: nothing in here may catch a failed
+    // statement and go on, so the write's origin is read before.
+    const origin = await this.historyService.origin();
+    const { updated, plan } = await this.database.transactional(async () => {
+      const title = await this.writeService.reserveTitle(
+        folio.id,
+        folio,
+        revision.titleSnapshot,
+        folio.directoryId ?? null,
+      );
+      const plan = await this.historyService.prepareRevision(
         folio.id,
         user.id,
         "revert",
         previousContent,
+        origin,
       );
-      updated = {
+      const updated: Folio = {
         ...folio,
         title,
         content,
@@ -210,21 +210,8 @@ export class FolioRevisionService {
             }),
       };
       await this.folios.save(updated);
-    } catch (error) {
-      if (title !== folio.title) {
-        await this.bestEffort.run(
-          "revertFolio: restoring the previous name failed",
-          () =>
-            this.writeService.reserveTitle(
-              folio.id,
-              { ...folio, title },
-              folio.title,
-              folio.directoryId ?? null,
-            ),
-        );
-      }
-      throw error;
-    }
+      return { updated, plan };
+    });
 
     if (!isProtected) {
       await this.bestEffort.run("revertFolio: link sync failed", () =>
@@ -234,9 +221,8 @@ export class FolioRevisionService {
         ),
       );
     }
-    const revisionPlan = plan;
     await this.bestEffort.run("revertFolio: revision failed", () =>
-      this.historyService.recordRevision(updated, user.id, revisionPlan),
+      this.historyService.recordRevision(updated, user.id, plan),
     );
     await this.writeService.logFolio("revert", updated, user, {
       revisionId,
@@ -246,13 +232,14 @@ export class FolioRevisionService {
       projectId: updated.projectId,
       folioId: updated.id,
       updatedAt: updated.updatedAt,
-      tree: title !== folio.title,
+      tree: updated.title !== folio.title,
     });
     return stamped;
   }
 
   /**
-   * {@link revertHistory} for a table (#Q3513).
+   * {@link revertHistory} for a table (#Q3513): its columns and rows go
+   * back in the same transaction as its name and its row (#Q6441).
    */
   protected async revertTable(
     folio: Folio,
@@ -272,23 +259,23 @@ export class FolioRevisionService {
         "This revision cannot be restored: its snapshot of the table cannot be read.",
       );
     }
-    const title = await this.writeService.reserveTitle(
-      folio.id,
-      folio,
-      revision.titleSnapshot,
-      folio.directoryId ?? null,
-    );
-    let updated: Folio;
-    let plan: RevisionPlan;
-    try {
-      plan = await this.historyService.prepareRevisionLazy(
+    const origin = await this.historyService.origin();
+    const { updated, plan } = await this.database.transactional(async () => {
+      const title = await this.writeService.reserveTitle(
+        folio.id,
+        folio,
+        revision.titleSnapshot,
+        folio.directoryId ?? null,
+      );
+      const plan = await this.historyService.prepareRevisionLazy(
         folio.id,
         userId,
         "revert",
         async () => previous,
+        origin,
       );
-      await this.tables.restoreSnapshot(folio, data, userId);
-      updated = {
+      await this.tables.restoreSnapshot(folio, data, userId, origin);
+      const updated: Folio = {
         ...folio,
         title,
         summary: revision.summarySnapshot,
@@ -298,24 +285,13 @@ export class FolioRevisionService {
         }),
       };
       await this.folios.save(updated);
-    } catch (error) {
-      if (title !== folio.title) {
-        await this.bestEffort.run(
-          "revertFolio: restoring the previous name failed",
-          () =>
-            this.writeService.reserveTitle(
-              folio.id,
-              { ...folio, title },
-              folio.title,
-              folio.directoryId ?? null,
-            ),
-        );
-      }
-      throw error;
-    }
-    const revisionPlan = plan;
+      return { updated, plan };
+    });
+    await this.bestEffort.run("revertFolio: link sync failed", () =>
+      this.tables.syncReferenceLinks(updated),
+    );
     await this.bestEffort.run("revertFolio: revision failed", () =>
-      this.historyService.recordRevision(updated, userId, revisionPlan),
+      this.historyService.recordRevision(updated, userId, plan),
     );
     await this.writeService.logFolio("revert", updated, user, { revisionId });
     const [stamped] = await this.readService.withEpics([updated]);
@@ -324,7 +300,7 @@ export class FolioRevisionService {
       folioId: updated.id,
       updatedAt: updated.updatedAt,
       rows: true,
-      tree: title !== folio.title,
+      tree: updated.title !== folio.title,
     });
     return stamped;
   }

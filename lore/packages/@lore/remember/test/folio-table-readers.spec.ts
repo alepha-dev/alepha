@@ -1,5 +1,5 @@
 import { ProjectController, ResourceLinkService } from "@lore/core/api";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
@@ -184,6 +184,64 @@ describe("table folios and the readers of a folio", () => {
       expect(await links.findOutbound({ kind: "folio", id: table.id })).toEqual(
         [],
       );
+    });
+
+    it("syncs a reverted table's references, and a failing sync never fails the revert (#Q6441)", async ({
+      expect,
+    }) => {
+      const target = await createFolio({ title: "Decision", content: "x" });
+      const table = await createTable("Options");
+      await addRows(table.id, [{ Host: "a", See: `#F${target.shortId}` }]);
+      const params = { id: table.id };
+      const links = alepha.inject(ResourceLinkService);
+      const outbound = async () =>
+        (await links.findOutbound({ kind: "folio", id: table.id })).map(
+          (l) => l.toId,
+        );
+      const [{ id: revisionId }] = (
+        await folios().listHistory.fetch({ params }, { user: owner })
+      ).data;
+      // Pinned, so the row deleted next is a revision of its own.
+      await folios().pinHistory.fetch(
+        { params: { ...params, revisionId }, body: { pinned: true } },
+        { user: owner },
+      );
+      const clear = () =>
+        tables().deleteFolioRows.fetch(
+          { params, body: { numbers: [1] } },
+          { user: owner },
+        );
+      const revert = () =>
+        folios().revertHistory.fetch(
+          { params: { ...params, revisionId } },
+          { user: owner },
+        );
+
+      await clear();
+      expect(await outbound()).toEqual([]);
+      await revert();
+      expect(await outbound()).toEqual([target.id]);
+
+      await clear();
+      let failures = 0;
+      const off = alepha.events.on(
+        "repository:delete:before",
+        ({ tableName }) => {
+          if (tableName !== "folio_links") return;
+          failures += 1;
+          throw new AlephaError("simulated link failure");
+        },
+      );
+      await revert();
+      off();
+      expect(failures).toBe(1);
+      const { rows } = (
+        await tables().listFolioRows.fetch(
+          { params, query: {} },
+          { user: owner },
+        )
+      ).data;
+      expect(rows.map((row) => row.number)).toEqual([1]);
     });
   });
 
