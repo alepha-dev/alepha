@@ -6,6 +6,7 @@ import { CronProvider } from "./providers/CronProvider.ts";
 
 export * from "./providers/CronProvider.ts";
 export * from "./providers/WorkerdCronProvider.ts";
+export * from "./services/CronExpression.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 

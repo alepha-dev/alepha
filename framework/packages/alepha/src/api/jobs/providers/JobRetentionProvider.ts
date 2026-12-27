@@ -2,7 +2,7 @@ import { $inject, $store, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import type { Repository } from "alepha/orm";
-import { parseCronExpression } from "cron-schedule";
+import { CronExpression } from "alepha/scheduler";
 
 import type { jobExecutionEntity } from "../entities/jobExecutionEntity.ts";
 import type {
@@ -161,7 +161,7 @@ export class JobRetentionProvider {
   public cadenceOf(name: string, expression: string): JobCadence {
     let dates: Date[];
     try {
-      dates = parseCronExpression(expression).getNextDates(
+      dates = new CronExpression(expression).getNextDates(
         this.cadenceSamples,
         this.dt.now().toDate(),
       );

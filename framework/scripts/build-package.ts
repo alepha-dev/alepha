@@ -45,7 +45,6 @@ const NOT_EXPORTED = new Set(["bin"]);
  * when `alepha` does not list it.
  */
 const VENDORED: Array<{ name: string; from?: string; specifiers: string[] }> = [
-  { name: "cron-schedule", specifiers: ["cron-schedule"] },
   {
     name: "dayjs",
     specifiers: [

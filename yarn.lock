@@ -28,7 +28,6 @@ __metadata:
     "@types/bun": "npm:^1.5.0"
     age-encryption: "npm:^0.3.1"
     alepha: "workspace:*"
-    cron-schedule: "npm:^8.0.1"
     re2js: "npm:^2.13.0"
     s3mini: "npm:^1.0.3"
     typescript: "npm:^7.1.2"

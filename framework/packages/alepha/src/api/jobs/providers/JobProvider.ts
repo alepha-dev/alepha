@@ -22,9 +22,8 @@ import {
   DbConflictError,
   DbEntityNotFoundError,
 } from "alepha/orm";
-import { CronProvider } from "alepha/scheduler";
+import { CronExpression, CronProvider } from "alepha/scheduler";
 import { type Span, Tracer } from "alepha/tracing";
-import { parseCronExpression } from "cron-schedule";
 
 import { jobRulesOptions } from "../atoms/jobRulesOptions.ts";
 import { jobCronClaimEntity } from "../entities/jobCronClaimEntity.ts";
@@ -2819,7 +2818,7 @@ export class JobProvider {
 
   protected cronIntervalMs(expression: string, from: Date): number | undefined {
     try {
-      const dates = parseCronExpression(expression).getNextDates(2, from);
+      const dates = new CronExpression(expression).getNextDates(2, from);
       if (dates.length < 2) {
         return undefined;
       }

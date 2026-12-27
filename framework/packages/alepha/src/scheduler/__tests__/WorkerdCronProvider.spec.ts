@@ -6,7 +6,7 @@ import { WorkerdCronProvider } from "../providers/WorkerdCronProvider.ts";
 
 describe("WorkerdCronProvider", () => {
   // 2026-01-01T10:37:00.000Z: a fixed instant on an exact minute boundary
-  // (cron-schedule's matchDate requires seconds === 0 for 5-field
+  // (CronExpression's matchDate requires seconds === 0 for 5-field
   // expressions) whose minute-of-hour is non-zero in every whole-minute
   // timezone, keeping the no-match case deterministic.
   const scheduledTime = Date.UTC(2026, 0, 1, 10, 37);

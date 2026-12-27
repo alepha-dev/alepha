@@ -1,7 +1,7 @@
 import { backupPolicySchema } from "@lore/core/machine";
 import { AlephaError } from "alepha";
 import type { Infer } from "alepha";
-import { parseCronExpression } from "cron-schedule";
+import { CronExpression } from "alepha/scheduler";
 
 import { parseDuration } from "./duration.ts";
 import type { RetentionRules } from "./retention.ts";
@@ -56,7 +56,7 @@ export const checkPolicy = (p: BackupPolicy): void => {
     problems.push("schedule: cron or every, not both");
   if (p.schedule?.cron) {
     try {
-      parseCronExpression(p.schedule.cron);
+      new CronExpression(p.schedule.cron);
     } catch (error) {
       problems.push(`schedule.cron: ${(error as Error).message}`);
     }
@@ -180,7 +180,7 @@ export const isDue = (
 ): boolean => {
   if (!p.enabled) return false;
   if (p.cron) {
-    const fired = parseCronExpression(p.cron).getPrevDate(now);
+    const fired = new CronExpression(p.cron).getPrevDate(now);
     return !last || last < fired;
   }
   if (p.every) return !last || now.getTime() - last.getTime() >= p.every;
@@ -237,7 +237,7 @@ export const backupInterval = (
   if (!p.enabled) return undefined;
   if (p.every) return p.every;
   if (!p.cron) return undefined;
-  const cron = parseCronExpression(p.cron);
+  const cron = new CronExpression(p.cron);
   return cron.getNextDate(now).getTime() - cron.getPrevDate(now).getTime();
 };
 
@@ -270,7 +270,7 @@ export const nextBackupAt = (
 ): Date | undefined => {
   if (!p.enabled) return undefined;
   if (isDue(p, last, now)) return now;
-  if (p.cron) return parseCronExpression(p.cron).getNextDate(now);
+  if (p.cron) return new CronExpression(p.cron).getNextDate(now);
   if (p.every && last) return new Date(last.getTime() + p.every);
   return undefined;
 };
