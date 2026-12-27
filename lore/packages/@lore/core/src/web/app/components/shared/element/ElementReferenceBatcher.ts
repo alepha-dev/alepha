@@ -18,6 +18,9 @@ import type { ElementReference } from "./wikiLinkResolver.ts";
  * is sent at once, and the ones that follow wait for {@link SPACING_MS} to
  * have passed since it.
  *
+ * The rows of a card ({@link loadRows}) go through the same batches (#Q6433):
+ * they read the same endpoint as the links, so one limit counts both.
+ *
  * Container-scoped (not module-global) so tests and SSR requests stay isolated.
  */
 export class ElementReferenceBatcher {
@@ -48,7 +51,7 @@ export class ElementReferenceBatcher {
    */
   protected readonly cache = new Map<
     string,
-    Map<number, { ref: ElementReference | null; expiresAt: number }>
+    Map<ReferenceId, { ref: unknown; expiresAt: number }>
   >();
 
   /**
@@ -57,7 +60,7 @@ export class ElementReferenceBatcher {
    */
   protected readonly inFlight = new Map<
     string,
-    Map<number, Promise<ElementReference | null>>
+    Map<ReferenceId, Promise<unknown>>
   >();
 
   /**
@@ -112,7 +115,9 @@ export class ElementReferenceBatcher {
     const refs: ElementReference[] = [];
     for (const id of shortIds) {
       const hit = store.get(id);
-      if (hit?.ref && hit.expiresAt > now) refs.push(hit.ref);
+      if (hit?.ref && hit.expiresAt > now) {
+        refs.push(hit.ref as ElementReference);
+      }
     }
     return refs;
   }
@@ -140,14 +145,14 @@ export class ElementReferenceBatcher {
     const resolved = new Map<number, ElementReference>();
     const awaitingFlight: Array<{
       id: number;
-      promise: Promise<ElementReference | null>;
+      promise: Promise<unknown>;
     }> = [];
     const toQueue: number[] = [];
 
     for (const id of unique) {
       const hit = store.get(id);
       if (hit && hit.expiresAt > now) {
-        if (hit.ref) resolved.set(id, hit.ref);
+        if (hit.ref) resolved.set(id, hit.ref as ElementReference);
         continue;
       }
       const existingFlight = flight.get(id);
@@ -160,7 +165,10 @@ export class ElementReferenceBatcher {
 
     const queuedPromise =
       toQueue.length > 0
-        ? this.enqueue(bucketKey, toQueue, fetcher)
+        ? this.enqueue(bucketKey, toQueue, {
+            fetcher,
+            idOf: (ref) => (ref as ElementReference).number,
+          })
         : undefined;
 
     const [settledFlight, fetchedQueued] = await Promise.all([
@@ -177,12 +185,12 @@ export class ElementReferenceBatcher {
 
     if (settledFlight) {
       for (const { id, ref } of settledFlight) {
-        if (ref) resolved.set(id, ref);
+        if (ref) resolved.set(id, ref as ElementReference);
       }
     }
 
     if (fetchedQueued) {
-      for (const ref of fetchedQueued) {
+      for (const ref of fetchedQueued as ElementReference[]) {
         resolved.set(ref.number, ref);
       }
     }
@@ -192,31 +200,59 @@ export class ElementReferenceBatcher {
       .filter((ref): ref is ElementReference => ref !== undefined);
   }
 
+  /**
+   * The rows of `ids`, read live: grouped with whatever else `bucketKey`
+   * asks for, but never answered from the cache nor by a request already
+   * sent, since a row shows a status and its caller decides how old that may
+   * be (its `useQuery`'s `staleTime`, an invalidation).
+   *
+   * A first card is read at once; one that follows another request of its
+   * bucket within {@link SPACING_MS} waits for what is left of it, which is
+   * what keeps the page under the limit.
+   *
+   * Every caller of one bucket passes the same reader: one of them reads for
+   * all. A row in a bucket {@link load} also reads must hold what a link reads
+   * (`number`, `title`): one request then answers both.
+   */
+  public async loadRows<Row>(
+    bucketKey: string,
+    ids: ReadonlyArray<ReferenceId>,
+    reader: ReferenceRowReader<Row>,
+  ): Promise<Row[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    return (await this.enqueue(bucketKey, unique, {
+      ...(reader as ReferenceRowReader<unknown>),
+      rows: true,
+    })) as Row[];
+  }
+
   protected enqueue(
     bucketKey: string,
-    ids: number[],
-    fetcher: (ids: number[]) => Promise<ElementReference[]>,
-  ): Promise<ElementReference[]> {
+    ids: ReferenceId[],
+    reader: BatchReader,
+  ): Promise<unknown[]> {
     let batch = this.pending.get(bucketKey);
     if (!batch) {
       batch = {
-        ids: new Set<number>(),
-        fetcher,
+        ids: new Set<ReferenceId>(),
+        reader,
         waiters: [],
         timer: setTimeout(() => {
           void this.flush(bucketKey);
         }, this.waitOf(bucketKey)),
       };
       this.pending.set(bucketKey, batch);
-    } else {
-      batch.fetcher = fetcher;
+    } else if (reader.rows || !batch.reader.rows) {
+      // A row's read answers a link's too, never the other way round.
+      batch.reader = reader;
     }
 
     for (const id of ids) {
       batch.ids.add(id);
     }
 
-    return new Promise<ElementReference[]>((resolve, reject) => {
+    return new Promise<unknown[]>((resolve, reject) => {
       batch.waiters.push({ ids, resolve, reject });
     });
   }
@@ -238,15 +274,19 @@ export class ElementReferenceBatcher {
     this.pending.delete(bucketKey);
     this.sentAt.set(bucketKey, this.dateTime.nowMillis());
 
-    const allIds = [...batch.ids].sort((a, b) => a - b);
+    const allIds = [...batch.ids].sort((a, b) =>
+      typeof a === "number" && typeof b === "number"
+        ? a - b
+        : String(a).localeCompare(String(b)),
+    );
     const flight = this.bucketOf(this.inFlight, bucketKey);
     const store = this.bucketOf(this.cache, bucketKey);
 
-    const batchPromise = this.fetchChunked(allIds, batch.fetcher);
+    const batchPromise = this.fetchChunked(allIds, batch.reader);
 
     // Expose each ID as in-flight while the request runs so concurrent
     // viewers mounting mid-flight join the same request.
-    const perId = new Map<number, Promise<ElementReference | null>>();
+    const perId = new Map<ReferenceId, Promise<unknown>>();
     for (const id of allIds) {
       const p = batchPromise.then((map) => map.get(id) ?? null);
       p.catch(() => {});
@@ -264,7 +304,7 @@ export class ElementReferenceBatcher {
       for (const waiter of batch.waiters) {
         const result = waiter.ids
           .map((id) => byId.get(id))
-          .filter((ref): ref is ElementReference => ref !== undefined);
+          .filter((ref) => ref !== undefined);
         waiter.resolve(result);
       }
     } catch (error) {
@@ -281,43 +321,62 @@ export class ElementReferenceBatcher {
   }
 
   protected async fetchChunked(
-    ids: number[],
-    fetcher: (chunk: number[]) => Promise<ElementReference[]>,
-  ): Promise<Map<number, ElementReference>> {
-    const byId = new Map<number, ElementReference>();
-    for (
-      let i = 0;
-      i < ids.length;
-      i += ElementReferenceBatcher.MAX_BATCH_IDS
-    ) {
-      const chunk = ids.slice(i, i + ElementReferenceBatcher.MAX_BATCH_IDS);
-      const rows = await fetcher(chunk);
-      for (const row of rows) {
-        byId.set(row.number, row);
+    ids: ReferenceId[],
+    reader: BatchReader,
+  ): Promise<Map<ReferenceId, unknown>> {
+    const byId = new Map<ReferenceId, unknown>();
+    const size = reader.maxIds ?? ElementReferenceBatcher.MAX_BATCH_IDS;
+    for (let i = 0; i < ids.length; i += size) {
+      for (const row of await reader.fetcher(ids.slice(i, i + size))) {
+        byId.set(reader.idOf(row), row);
       }
     }
     return byId;
   }
 
   protected bucketOf<V>(
-    map: Map<string, Map<number, V>>,
+    map: Map<string, Map<ReferenceId, V>>,
     key: string,
-  ): Map<number, V> {
+  ): Map<ReferenceId, V> {
     let bucket = map.get(key);
     if (!bucket) {
-      bucket = new Map<number, V>();
+      bucket = new Map<ReferenceId, V>();
       map.set(key, bucket);
     }
     return bucket;
   }
 }
 
+/**
+ * A reference's number, or a job's id.
+ */
+export type ReferenceId = number | string;
+
+/**
+ * How the rows of one bucket are read.
+ */
+export interface ReferenceRowReader<Row> {
+  // `any`: a bucket's ids are all numbers or all strings, and the caller
+  // that names the bucket knows which.
+  fetcher: (ids: any[]) => Promise<ReadonlyArray<Row>>;
+  idOf: (row: Row) => ReferenceId;
+  /**
+   * Most ids one request takes, {@link ElementReferenceBatcher.MAX_BATCH_IDS}
+   * by default.
+   */
+  maxIds?: number;
+}
+
+interface BatchReader extends ReferenceRowReader<unknown> {
+  rows?: boolean;
+}
+
 interface PendingBatch {
-  ids: Set<number>;
-  fetcher: (ids: number[]) => Promise<ElementReference[]>;
+  ids: Set<ReferenceId>;
+  reader: BatchReader;
   waiters: Array<{
-    ids: number[];
-    resolve: (refs: ElementReference[]) => void;
+    ids: ReferenceId[];
+    resolve: (rows: unknown[]) => void;
     reject: (error: unknown) => void;
   }>;
   timer: ReturnType<typeof setTimeout>;

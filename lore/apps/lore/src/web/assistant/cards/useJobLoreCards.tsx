@@ -1,13 +1,15 @@
 import {
   canInProject,
   currentProjectAtom,
+  type ElementReference,
+  ElementReferenceBatcher,
   hasCapability,
   type JobChildCardContext,
   type JobChildCardRenderer,
 } from "@lore/core/web";
 import type { QuestController } from "@lore/plan/api";
 import type { FolioController } from "@lore/remember/api";
-import { useClient, useQuery, useStore } from "alepha/react";
+import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useMemo } from "react";
 
 import JobLoreCard from "./JobLoreCard.tsx";
@@ -16,9 +18,11 @@ import { JobLoreItems } from "./JobLoreItems.ts";
 /**
  * `JobChildCardRegistry` entry of the Lore item card (#E245, #Q5769): each
  * call of Lore's own write tools drawn as the quest, objective or folio it
- * changed, under its step. A title the result did not carry is read once
- * per session from the project, as the viewer: an item the viewer cannot
- * read shows its number only.
+ * changed, under its step. A title the result did not carry is read from
+ * the project, as the viewer: an item the viewer cannot read shows its
+ * number only. The read is the links' own (`ElementReferenceBatcher`,
+ * #Q6433), so a run whose steps each miss a title does not send one request
+ * per step.
  */
 export const useJobLoreCards = (
   context: JobChildCardContext,
@@ -26,6 +30,7 @@ export const useJobLoreCards = (
   const [project] = useStore(currentProjectAtom);
   const questApi = useClient<QuestController>();
   const folioApi = useClient<FolioController>();
+  const batcher = useInject(ElementReferenceBatcher);
   const items = useMemo(
     () => JobLoreItems.map(context.toolSteps),
     [context.toolSteps],
@@ -59,30 +64,53 @@ export const useJobLoreCards = (
     hasCapability(project!, "remember") &&
     canInProject(project!, "folio:read");
 
-  const questRefs = useQuery(
+  const questRefs = useQuery<ElementReference[]>(
     {
       key: ["job-lore-quest-refs", context.projectId, questIds],
       enabled: canQuests && questIds.length > 0,
+      keepPreviousData: true,
       handler: () =>
-        questApi.listQuestRefs({
-          params: { projectId: context.projectId },
-          query: { shortIds: questIds },
-        }),
+        batcher.load(
+          `quest:${context.projectId}`,
+          questIds.split(",").map(Number),
+          async (ids) =>
+            (
+              await questApi.listQuestRefs({
+                params: { projectId: context.projectId },
+                query: { shortIds: ids.join(",") },
+              })
+            ).map((it) => ({
+              number: it.shortId,
+              title: it.title,
+            })),
+        ),
       onError: () => {
         // Titles are a nicety: the card keeps the number.
       },
     },
     [canQuests, context.projectId, questIds],
   );
-  const folioRefs = useQuery(
+  const folioRefs = useQuery<ElementReference[]>(
     {
       key: ["job-lore-folio-refs", context.projectId, folioIds],
       enabled: canFolios && folioIds.length > 0,
+      keepPreviousData: true,
       handler: () =>
-        folioApi.listFolioRefs({
-          params: { projectId: context.projectId },
-          query: { shortIds: folioIds },
-        }),
+        batcher.load(
+          `folio:${context.projectId}`,
+          folioIds.split(",").map(Number),
+          async (ids) =>
+            (
+              await folioApi.listFolioRefs({
+                params: { projectId: context.projectId },
+                query: { shortIds: ids.join(",") },
+              })
+            ).map((it) => ({
+              number: it.shortId,
+              title: it.title,
+              file: it.file,
+            })),
+        ),
       onError: () => {
         // Titles are a nicety: the card keeps the number.
       },
@@ -93,7 +121,7 @@ export const useJobLoreCards = (
   const titleOf = (entity: string, number: number | undefined) => {
     if (number === undefined) return undefined;
     const refs = entity === "folio" ? folioRefs.data : questRefs.data;
-    return refs?.find((ref) => ref.shortId === number)?.title;
+    return refs?.find((ref) => ref.number === number)?.title;
   };
 
   return {

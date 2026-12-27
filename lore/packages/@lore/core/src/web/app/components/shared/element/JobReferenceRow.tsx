@@ -1,9 +1,10 @@
-import { useClient, useQuery } from "alepha/react";
+import { useClient, useInject, useQuery } from "alepha/react";
 
 import type { HostJobController } from "../../../../../api/controllers/HostJobController.ts";
 import type { HostJobResource } from "../../../../../api/schemas/hostJobResourceSchema.ts";
 import { jobHref } from "../../../../../api/schemas/jobHref.ts";
 import type { ReferenceState } from "../../../registries/ElementReferenceRegistry.ts";
+import { ElementReferenceBatcher } from "./ElementReferenceBatcher.ts";
 import ReferenceRowLine from "./ReferenceRowLine.tsx";
 
 export interface JobReferenceRowProps {
@@ -19,26 +20,37 @@ export interface JobReferenceRowProps {
 
 /**
  * A job in `ReferenceRows` (#Q5992). A job has no `[[...]]` reference, so no
- * module registers it as a kind: jobs are core's, and so is this read.
+ * module registers it as a kind: jobs are core's, and so is this read,
+ * grouped with the other cards' (#Q6433).
  */
 const JobReferenceRow = (props: JobReferenceRowProps) => {
   const jobApi = useClient<HostJobController>();
+  const batcher = useInject(ElementReferenceBatcher);
   const ids = props.ids.join(",");
   const { data, loading, error } = useQuery<HostJobResource[]>(
     {
       key: ["referenceRows:jobs", props.projectId, ids],
       enabled: props.projectId > 0,
       staleTime: [30, "seconds"],
-      handler: async () =>
-        (
-          await jobApi.listProjectJobs({
-            params: { projectId: props.projectId },
-            query: { ids, brief: true, limit: props.ids.length },
-          })
-        ).items,
+      handler: () =>
+        batcher.loadRows<HostJobResource>(`job:${props.projectId}`, props.ids, {
+          fetcher: async (asked: string[]) =>
+            (
+              await jobApi.listProjectJobs({
+                params: { projectId: props.projectId },
+                query: {
+                  ids: asked.join(","),
+                  brief: true,
+                  limit: asked.length,
+                },
+              })
+            ).items,
+          idOf: (job) => job.id,
+          maxIds: JobReferenceRow.MAX_IDS,
+        }),
       onError: () => {},
     },
-    [jobApi, props.projectId, ids],
+    [jobApi, batcher, props.projectId, ids],
   );
   const job = data?.find((it) => it.id === props.id);
 
@@ -63,6 +75,12 @@ const JobReferenceRow = (props: JobReferenceRowProps) => {
     />
   );
 };
+
+/**
+ * How many ids one read takes: the action's `ids` holds 4000 characters, a
+ * job id and its comma 37.
+ */
+JobReferenceRow.MAX_IDS = 100;
 
 /**
  * The prompt the job ran and what it ran on, else its kind.

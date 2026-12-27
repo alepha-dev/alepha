@@ -1,9 +1,10 @@
-import type {
-  ElementReferenceRow,
-  ElementReferenceRows,
-  ReferenceState,
+import {
+  ElementReferenceBatcher,
+  type ElementReferenceRow,
+  type ElementReferenceRows,
+  type ReferenceState,
 } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { useClient, useInject, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { EpicController } from "../../../../../api/controllers/EpicController.ts";
@@ -12,7 +13,7 @@ import { type EpicStatus, STATUS_LABEL_KEYS } from "./epicStatus.ts";
 
 /**
  * The epics a card lists, each with its status and its quests done (#Q5992):
- * one read for all of them. The project's own list (`currentEpicsAtom`)
+ * one read for all of them, and for the other cards (#Q6433). The project's own list (`currentEpicsAtom`)
  * carries no count, so it is not what a row reads.
  */
 export const useEpicRows = (
@@ -21,6 +22,7 @@ export const useEpicRows = (
 ): ElementReferenceRows => {
   const { tr } = useI18n();
   const epicApi = useClient<EpicController>();
+  const batcher = useInject(ElementReferenceBatcher);
   const named = numbers.join(",");
   const { data, loading, error } = useQuery<EpicRefResource[]>(
     {
@@ -28,13 +30,17 @@ export const useEpicRows = (
       enabled: projectId > 0 && named !== "",
       staleTime: [30, "seconds"],
       handler: () =>
-        epicApi.getEpicRefs({
-          params: { projectId },
-          query: { numbers: named },
+        batcher.loadRows<EpicRefResource>(`epic:${projectId}`, numbers, {
+          fetcher: (ids: number[]) =>
+            epicApi.getEpicRefs({
+              params: { projectId },
+              query: { numbers: ids.join(",") },
+            }),
+          idOf: (epic) => epic.number,
         }),
       onError: () => {},
     },
-    [epicApi, projectId, named],
+    [epicApi, batcher, projectId, named],
   );
   return {
     rows: (data ?? []).map((epic): ElementReferenceRow => ({
