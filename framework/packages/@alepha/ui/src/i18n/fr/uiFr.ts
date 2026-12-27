@@ -321,6 +321,9 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.login.unknownUsername": "Aucun compte avec cet identifiant",
   "auth.login.continueWith": "Continuer avec $1",
   "auth.login.email": "Adresse e-mail",
+  "auth.login.emailMalformed": "Saisissez une adresse e-mail valide",
+  "auth.login.emailUnreachable":
+    "Nous ne pouvons pas envoyer d'e-mail à cette adresse. Vérifiez-la, ou connectez-vous autrement.",
   "auth.login.emailRequired": "Saisissez votre adresse e-mail",
   "auth.login.error": "Une erreur est survenue. Merci de réessayer.",
   "auth.login.forgot": "Mot de passe oublié ?",

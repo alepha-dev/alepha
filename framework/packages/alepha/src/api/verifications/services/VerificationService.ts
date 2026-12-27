@@ -194,6 +194,21 @@ export class VerificationService {
     };
   }
 
+  /**
+   * Give up on the latest entry, whose message never went out (the provider
+   * refused it): its token no longer verifies, and it holds no cooldown, so
+   * the next request is a real send rather than an answer about a message
+   * nobody received. It still counts in the daily cap.
+   */
+  public async discard(entry: VerificationEntry): Promise<void> {
+    const latest = await this.findByEntry(entry);
+    const settings = this.verificationParameters.get(entry.type);
+    await this.verificationRepository.updateById(latest.id, {
+      verifiedAt: this.dateTimeProvider.nowISOString(),
+      attempts: settings.maxAttempts,
+    });
+  }
+
   public async verifyCode(
     entry: VerificationEntry,
     code: string,

@@ -1,20 +1,23 @@
 import { randomInt } from "node:crypto";
 
-import { $inject, Alepha } from "alepha";
+import { $inject, Alepha, z } from "alepha";
+import { NotificationSuppressionService } from "alepha/api/notifications";
 import {
   VerificationParameters,
   VerificationService,
 } from "alepha/api/verifications";
 import { CaptchaProvider } from "alepha/captcha";
 import { DateTimeProvider } from "alepha/datetime";
+import { EmailMessageRejectedError } from "alepha/email";
 import { $logger } from "alepha/logger";
 import { $rateLimit } from "alepha/rate-limit";
 import { BadRequestError, HttpError, NotFoundError } from "alepha/server";
-import type {
-  CodeSignInContext,
-  CodeSignInStart,
-  SignInStart,
-  SignInStartMethod,
+import {
+  type CodeSignInContext,
+  type CodeSignInStart,
+  SignInEmailError,
+  type SignInStart,
+  type SignInStartMethod,
 } from "alepha/server/auth";
 
 import type { RealmAuthSettings } from "../atoms/realmAuthSettingsAtom.ts";
@@ -113,6 +116,9 @@ export class CodeSignInService {
    * - a realm without `code`: the password step, for any identifier and
    *   without looking it up (its page is the one-screen form, and the
    *   answer must say nothing the password grant would not);
+   * - something holding an `@` that is not an email address and that no
+   *   account holds: `SignInEmailError`, nothing sent. The account is looked
+   *   up first, so one stored under such an address still signs in;
    * - anything else, an unknown email and a disabled account included: the
    *   code, sent by {@link send} as `/_auth/code` sends it, to the
    *   account's email when the identifier was a username or phone number;
@@ -158,6 +164,13 @@ export class CodeSignInService {
       user = await users.findOne({
         where: { realm: { eq: realm.name }, email: { eqInsensitive: value } },
       });
+      // The check `/_auth/code` makes in its schema.
+      if (!user && !z.email().safeParse(value).success) {
+        throw new SignInEmailError(
+          { reason: "malformed" },
+          { message: "Enter a valid email address" },
+        );
+      }
     } else {
       // The password login's rules: a phone number is E.164, anything else
       // is a username, each only where the realm's login takes it.
@@ -388,40 +401,82 @@ export class CodeSignInService {
         throw error;
       }
       this.log.debug("Sign-in code not sent again", { error });
+      await this.assertReachable(email);
       return this.pending(email, entry);
     }
 
     const notifications = this.alepha.inject(UserNotifications);
     const appName = settings.displayName || undefined;
-    if (sendCode) {
-      await notifications.signInCode.push({
-        contact: email,
-        variables: {
-          email,
-          code: verification.token,
-          expiresInMinutes: Math.floor(verification.codeExpiration / 60),
-          appName,
-        },
-        inline: true,
-      });
-    } else if (!user) {
-      await notifications.signInNoAccount.push({
-        contact: email,
-        variables: { email, appName },
-        inline: true,
-      });
-    } else {
-      // A disabled account gets nothing: a code would not sign it in, and
-      // "no account here" would be false. It waits as long as a send would,
-      // so its answer time does not tell it apart.
-      await this.randomDelay();
+    try {
+      if (sendCode) {
+        await notifications.signInCode.push({
+          contact: email,
+          variables: {
+            email,
+            code: verification.token,
+            expiresInMinutes: Math.floor(verification.codeExpiration / 60),
+            appName,
+          },
+          inline: true,
+        });
+      } else if (!user) {
+        await notifications.signInNoAccount.push({
+          contact: email,
+          variables: { email, appName },
+          inline: true,
+        });
+      } else {
+        // A disabled account gets nothing: a code would not sign it in, and
+        // "no account here" would be false. It waits as long as a send would,
+        // so its answer time does not tell it apart.
+        await this.randomDelay();
+      }
+    } catch (error) {
+      if (error instanceof EmailMessageRejectedError) {
+        // Or the next try would be on cooldown, and told a code is out.
+        await this.verificationService.discard(entry);
+        throw this.unreachable(error);
+      }
+      throw error;
     }
+    await this.assertReachable(email);
 
     return {
       sentTo: this.mfaService.maskEmail(email),
       codeExpiration: verification.codeExpiration,
       cooldown: verification.verificationCooldown,
     };
+  }
+
+  /**
+   * Refuse an address the mail provider refuses for good: no code will ever
+   * reach it, and the person would wait for nothing.
+   *
+   * Read from the suppression list once the send is done, since the sender
+   * records there a refusal it just received instead of throwing. Asked on
+   * every path, the ones that send nothing included, so an address on the
+   * list gets this answer whether or not an account holds it. The one gap is
+   * a disabled account: it is sent nothing, so a refusal no other send has
+   * met yet stays unknown, and it answers as if a code were out.
+   */
+  protected async assertReachable(email: string): Promise<void> {
+    const suppressed = await this.alepha
+      .inject(NotificationSuppressionService)
+      .isSuppressed({ contact: email, channel: "email", critical: true });
+    if (suppressed) {
+      throw this.unreachable();
+    }
+  }
+
+  protected unreachable(cause?: Error): SignInEmailError {
+    return new SignInEmailError(
+      { reason: "unreachable" },
+      {
+        message:
+          "We cannot send an email to this address. Check it, or sign in another way.",
+        cause,
+      },
+    );
   }
 
   /**

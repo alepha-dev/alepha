@@ -45,6 +45,7 @@ import {
   TurnstileWidget,
   type TurnstileWidgetHandle,
 } from "./TurnstileWidget.tsx";
+import { useSignInErrorMessage } from "./useSignInErrorMessage.ts";
 
 export interface AuthLoginProps {
   /**
@@ -132,6 +133,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
   const auth = useAuth();
   const router = useRouter<any>();
   const { tr } = useI18n();
+  const signInErrorMessage = useSignInErrorMessage();
   const redirect = safeRedirect(router.query.redirect);
   // Only when a module filled it: injecting it here would register it after
   // the container locked.
@@ -461,13 +463,11 @@ export const AuthLogin = (props: AuthLoginProps) => {
         if (err instanceof FormValidationError) {
           throw err;
         }
-        // A 4xx is the server speaking to the person: a captcha to solve,
-        // too many attempts.
-        if (err instanceof HttpError && err.status < 500) {
-          throw new FormValidationError({
-            message: err.message,
-            path: "/identifier",
-          });
+        // A 4xx is the server speaking to the person: an address no code
+        // can reach, a captcha to solve, too many attempts.
+        const message = signInErrorMessage(err);
+        if (message) {
+          throw new FormValidationError({ message, path: "/identifier" });
         }
         console.error("Sign-in start failed:", err);
         throw new FormValidationError({
@@ -517,8 +517,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
         available: step.available,
       });
     } catch (err) {
-      if (err instanceof HttpError && err.status < 500) {
-        setSwitchError(err.message);
+      const message = signInErrorMessage(err);
+      if (message) {
+        setSwitchError(message);
       } else {
         console.error("Sending a sign-in code failed:", err);
         setSwitchError(

@@ -1,6 +1,6 @@
 import { Alepha, AlephaError } from "alepha";
 import { CaptchaProvider, MemoryCaptchaProvider } from "alepha/captcha";
-import { AlephaEmail, MemoryEmailProvider } from "alepha/email";
+import { AlephaEmail, EmailProvider, MemoryEmailProvider } from "alepha/email";
 import { AlephaOrmTestPostgres } from "alepha/orm";
 import { AlephaSecurity, CryptoProvider } from "alepha/security";
 import { AlephaServer, ServerProvider } from "alepha/server";
@@ -78,6 +78,7 @@ export class CodeHarness {
     options: Omit<RealmOptions, "settings"> & {
       settings?: Partial<RealmAuthSettings>;
     } = {},
+    email: typeof MemoryEmailProvider = MemoryEmailProvider,
   ): Promise<CodeHarness> {
     const harness = new CodeHarness();
     const alepha = Alepha.create({ env: { LOG_LEVEL: "error" } });
@@ -85,6 +86,9 @@ export class CodeHarness {
     alepha.with(AlephaServer);
     alepha.with(AlephaOrmTestPostgres);
     alepha.with(AlephaSecurity);
+    if (email !== MemoryEmailProvider) {
+      alepha.with({ provide: EmailProvider, use: email });
+    }
     alepha.with(AlephaEmail);
     alepha.with(AlephaApiUsers);
     alepha.with(() => ({
@@ -100,7 +104,7 @@ export class CodeHarness {
     await alepha.start();
     harness.alepha = alepha;
     harness.hostname = alepha.inject(ServerProvider).hostname;
-    harness.email = alepha.inject(MemoryEmailProvider);
+    harness.email = alepha.inject(EmailProvider) as MemoryEmailProvider;
     harness.email.records = [];
     harness.captcha = alepha.inject(MemoryCaptchaProvider);
     return harness;

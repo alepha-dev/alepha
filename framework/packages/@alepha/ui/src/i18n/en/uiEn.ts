@@ -305,6 +305,9 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "auth.login.unknownUsername": "No account with this username",
   "auth.login.continueWith": "Continue with $1",
   "auth.login.email": "Email",
+  "auth.login.emailMalformed": "Enter a valid email address",
+  "auth.login.emailUnreachable":
+    "We cannot send an email to this address. Check it, or sign in another way.",
   "auth.login.emailRequired": "Enter your email address",
   "auth.login.error": "Something went wrong. Please try again.",
   "auth.login.forgot": "Forgot password?",

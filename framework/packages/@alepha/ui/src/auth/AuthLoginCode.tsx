@@ -25,6 +25,7 @@ import {
   TurnstileWidget,
   type TurnstileWidgetHandle,
 } from "./TurnstileWidget.tsx";
+import { useSignInErrorMessage } from "./useSignInErrorMessage.ts";
 
 export interface AuthLoginCodeProps {
   /**
@@ -96,6 +97,7 @@ export interface AuthLoginCodeProps {
 export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   const auth = useAuth();
   const { tr } = useI18n();
+  const signInErrorMessage = useSignInErrorMessage();
 
   const [sentTo, setSentTo] = useState<string | undefined>(
     props.started?.sentTo,
@@ -128,8 +130,9 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
    * account; anything else is ours.
    */
   const sendError = (err: unknown): string => {
-    if (err instanceof HttpError && err.status < 500) {
-      return err.message;
+    const message = signInErrorMessage(err);
+    if (message) {
+      return message;
     }
     console.error("Sending a sign-in code failed:", err);
     return tr("auth.login.codeSendFailed", {

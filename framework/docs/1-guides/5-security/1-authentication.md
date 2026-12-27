@@ -606,7 +606,7 @@ sign-up cannot fill. A required `username` or names are asked after the code,
 on a profile step (see below). With `features.parameters`, the same checks
 refuse a save of the stored settings with a 400.
 
-**The flow.** `POST /_auth/code` takes `{ email, captchaToken? }` and always
+**The flow.** `POST /_auth/code` takes `{ email, captchaToken? }` and
 answers 200 `{ sentTo, codeExpiration, cooldown }`, whether or not the address
 has an account. It sets a short-lived encrypted `codeSignIn` cookie holding the
 address. `POST /_auth/code/verify` takes `{ code }` and checks it against that
@@ -620,6 +620,11 @@ sends the code again within a started attempt, with no captcha.
   no account here, and no code. Only the owner of the mailbox learns which.
 - The code's mail puts it in the subject (`123456 is your Acme code`, from the
   realm's `displayName`), so a phone shows it without opening the mail.
+- An address no code can reach is refused with **400** `SIGN_IN_EMAIL_REFUSED`
+  (`SignInEmailError`): `data.reason` is `"unreachable"` when the mail provider
+  refuses it for good or it is on the suppression list as bounced or
+  complained. An address with no account is refused the same way, since its
+  "no account here" mail is refused too.
 - Sends are bounded per address and client by the verification module (a
   cooldown and a daily cap, after which the route answers the same 200 without
   sending). The client is the network a send first came from, then carried by
@@ -660,6 +665,9 @@ a username with no account (or, on a realm without `"password"`, one with no
 email for a code to reach), and `others` lists the account's other methods. On
 a realm without `"code"` it answers `"password"` for any identifier without
 looking it up, so it tells nobody more than the password grant would.
+Something with an `@` that is not an email address, and that no account holds,
+answers the same 400 `SIGN_IN_EMAIL_REFUSED` with `reason: "malformed"`: no code
+is created and no mail is sent. `AuthLogin` shows either reason under the field.
 The code step is the six-digit code, a resend counted down from `cooldown`,
 and a way back to another address; the profile step follows it when the realm
 asks for more. A realm that lists `"code"` does not link the separate

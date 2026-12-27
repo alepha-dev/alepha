@@ -17,7 +17,7 @@ import {
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { HttpError } from "alepha/server";
-import type { SignInStartResponse } from "alepha/server/auth";
+import { SignInEmailError, type SignInStartResponse } from "alepha/server/auth";
 import { AlephaServerLinks } from "alepha/server/links";
 import { expectAccessible, setupJsdomMocks } from "alepha/testing/react";
 import { MemoryPasskeyClient } from "alepha/testing/webauthn";
@@ -41,6 +41,8 @@ class CodeReactAuth extends ReactAuth {
     next: "password",
     others: [],
   };
+  /** Thrown by the start instead of answering. */
+  public static refusal: Error | undefined;
   public static sent: string[] = [];
   public static codes: string[] = [];
   public static passwords: string[] = [];
@@ -52,6 +54,7 @@ class CodeReactAuth extends ReactAuth {
   ) {
     CodeReactAuth.started.push(identifier);
     CodeReactAuth.tokens.push(options.captchaToken);
+    if (CodeReactAuth.refusal) throw CodeReactAuth.refusal;
     return CodeReactAuth.answer;
   }
 
@@ -105,6 +108,7 @@ describe("AuthLogin - email first", () => {
     CodeReactAuth.started = [];
     CodeReactAuth.tokens = [];
     CodeReactAuth.answer = { next: "password", others: [] };
+    CodeReactAuth.refusal = undefined;
     CodeReactAuth.sent = [];
     CodeReactAuth.codes = [];
     CodeReactAuth.passwords = [];
@@ -263,6 +267,25 @@ describe("AuthLogin - email first", () => {
     await screen.findByText("No account with this username");
     expect(screen.getByText("Continue")).toBeTruthy();
   });
+
+  it.each([
+    ["malformed", "Enter a valid email address"],
+    [
+      "unreachable",
+      "We cannot send an email to this address. Check it, or sign in another way.",
+    ],
+  ] as const)(
+    "says under the field that an address is %s, and stays on step 1",
+    async (reason, message) => {
+      CodeReactAuth.refusal = new SignInEmailError({ reason });
+      await mount(realmConfig(["code", "password"]));
+
+      await identify();
+      await screen.findByText(message);
+      expect(screen.getByText("Continue")).toBeTruthy();
+      expect(codeField()).toBeFalsy();
+    },
+  );
 
   it("goes to the second-factor step when the account owes a TOTP after the code", async () => {
     CodeReactAuth.totp = true;

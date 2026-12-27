@@ -89,9 +89,11 @@ export const audits = $entity({
     userRealm: z.text().optional(),
 
     /**
-     * User email at the time of the event (denormalized for history).
+     * User email at the time of the event (denormalized for history), as the
+     * account holds it: never validated, or an account stored under an
+     * address `z.email()` refuses could not sign in, for its audit row.
      */
-    userEmail: z.email().optional(),
+    userEmail: z.string().meta({ format: "email" }).optional(),
 
     /**
      * Resource type affected (e.g., "user", "order", "file").

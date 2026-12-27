@@ -20,7 +20,7 @@ export const createAuditSchema = z.object({
    */
   delegate: z.text().optional(),
   userRealm: z.text().optional(),
-  userEmail: z.email().optional(),
+  userEmail: z.string().meta({ format: "email" }).optional(),
   resourceType: z.text().optional(),
   resourceId: z.text().optional(),
   description: z.text().optional(),

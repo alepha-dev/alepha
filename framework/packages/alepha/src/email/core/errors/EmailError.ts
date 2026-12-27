@@ -27,3 +27,21 @@ export const EmailRecipientRejectedError = EmailError.extend({
 export type EmailRecipientRejectedError = InstanceType<
   typeof EmailRecipientRejectedError
 >;
+
+/**
+ * The provider refused this message for good without saying what is wrong
+ * with it: a malformed recipient or a content it does not accept, so every
+ * retry fails the same way.
+ *
+ * It says nothing certain about the recipient, unlike
+ * `EmailRecipientRejectedError`: a caller must not stop mailing the address
+ * on this error alone.
+ */
+export const EmailMessageRejectedError = EmailError.extend({
+  name: "EMAIL_MESSAGE_REJECTED",
+  message: "The email provider refuses this message permanently",
+});
+
+export type EmailMessageRejectedError = InstanceType<
+  typeof EmailMessageRejectedError
+>;

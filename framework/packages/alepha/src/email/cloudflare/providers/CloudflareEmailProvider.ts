@@ -8,6 +8,7 @@ import {
 } from "alepha";
 import {
   EmailError,
+  EmailMessageRejectedError,
   type EmailProvider,
   EmailRecipientRejectedError,
   type EmailSendOptions,
@@ -271,7 +272,10 @@ export class CloudflareEmailProvider implements EmailProvider {
           : `Failed to send email via Cloudflare: ${error instanceof Error ? error.message : String(error)}`;
       // The Error that is thrown, so this log and the failure it causes
       // are reported once.
-      const emailError = new EmailError(message, {
+      const EmailFailure = this.isRejectedMessage(error)
+        ? EmailMessageRejectedError
+        : EmailError;
+      const emailError = new EmailFailure(message, {
         cause: error instanceof Error ? error : undefined,
       });
       this.log.error(message, { to, subject, error: emailError });
@@ -285,12 +289,37 @@ export class CloudflareEmailProvider implements EmailProvider {
    * address has been suppressed due to repeated bounces or because it
    * reported your emails as spam"), the same answer on every retry.
    *
-   * Read from the message: neither transport gives this refusal a code of
-   * its own.
+   * The binding says it in a sentence only; the REST API by its code 10205,
+   * `email.sending.error.email.recipient_suppressed`.
+   *
+   * @see https://developers.cloudflare.com/email-service/api/send-emails/rest-api/
    */
   protected isSuppressedRecipient(error: unknown): boolean {
+    if (this.restCodes(error).includes(10205)) {
+      return true;
+    }
     const message = error instanceof Error ? error.message : String(error);
-    return /address has been suppressed|recipient is suppressed/i.test(message);
+    return /address has been suppressed|recipient is suppressed|email\.recipient_suppressed/i.test(
+      message,
+    );
+  }
+
+  /**
+   * Whether the REST API refused the message as invalid (code 10202,
+   * `email.sending.error.email.invalid`), the same answer on every retry.
+   * It does not say whether the recipient or the content is at fault, so it
+   * is never read as a dead address, and stays logged as an error.
+   */
+  protected isRejectedMessage(error: unknown): boolean {
+    return this.restCodes(error).includes(10202);
+  }
+
+  /**
+   * The numeric codes of a failed REST call, as `sendViaRest` keeps them on
+   * the error it throws. Empty for the binding.
+   */
+  protected restCodes(error: unknown): number[] {
+    return (error as { codes?: number[] } | undefined)?.codes ?? [];
   }
 
   /**
@@ -396,15 +425,19 @@ export class CloudflareEmailProvider implements EmailProvider {
       | undefined;
 
     if (!response.ok || payload?.success === false) {
+      const errors = payload?.errors ?? [];
       const detail =
-        payload?.errors
-          ?.map((e) => e.message)
+        errors
+          .map((e) =>
+            e.message && e.code ? `${e.message} (${e.code})` : e.message,
+          )
           .filter(Boolean)
           .join(", ") || `HTTP ${response.status}`;
       // Mirror the binding path's 429 shape so the caller's retry logic
       // does not have to care which transport was used.
       throw Object.assign(
         new AlephaError(detail),
+        { codes: errors.flatMap((e) => (e.code ? [e.code] : [])) },
         response.status === 429 ? { status: 429 } : {},
       );
     }

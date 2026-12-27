@@ -1,6 +1,30 @@
+import { VerificationService } from "alepha/api/verifications";
+import {
+  EmailMessageRejectedError,
+  EmailRecipientRejectedError,
+  type EmailSendOptions,
+  MemoryEmailProvider,
+} from "alepha/email";
 import { describe, it } from "vitest";
 
 import { CodeHarness } from "./codeHarness.ts";
+
+/**
+ * A mail provider refusing the addresses that start with `gone` (its
+ * suppression list) or `invalid` (a message it does not accept).
+ */
+class RefusingEmailProvider extends MemoryEmailProvider {
+  public override async send(options: EmailSendOptions) {
+    const to = String(options.to);
+    if (to.startsWith("gone")) {
+      throw new EmailRecipientRejectedError();
+    }
+    if (to.startsWith("invalid")) {
+      throw new EmailMessageRejectedError();
+    }
+    return super.send(options);
+  }
+}
 
 /**
  * `/_auth/start`, the first step of the email-first sign-in page: what
@@ -270,5 +294,118 @@ describe("alepha/api/users - /_auth/start", () => {
       statuses.push(started.status);
     }
     expect(statuses).toEqual([200, 200, 200, 429]);
+  });
+
+  it("refuses a malformed address no account holds: no verification, no mail", async ({
+    expect,
+  }) => {
+    const h = await CodeHarness.boot();
+    const verifications = h.alepha.inject(VerificationService);
+    for (const identifier of [
+      "foo@",
+      "@",
+      "a b@example.com",
+      "foo@bar",
+      "me@example..com",
+      "me@example.com,",
+      "é@example.com",
+    ]) {
+      const started = await h
+        .browser()
+        .call("POST", "/_auth/start", { identifier });
+      expect([identifier, started.status]).toEqual([identifier, 400]);
+      expect(started.body).toMatchObject({
+        name: "SIGN_IN_EMAIL_REFUSED",
+        message: "Enter a valid email address",
+        data: { reason: "malformed" },
+      });
+      expect(
+        await verifications.countToday({
+          type: "code",
+          target: identifier.toLowerCase(),
+          purposePrefix: "sign-in",
+        }),
+      ).toBe(0);
+    }
+    expect(h.email.records).toHaveLength(0);
+  });
+
+  it("signs in an account stored under a malformed address as before", async ({
+    expect,
+  }) => {
+    const h = await CodeHarness.boot();
+    const user = await passwordless(h, { email: "old@localhost" });
+    const browser = h.browser();
+    const started = await browser.call("POST", "/_auth/start", {
+      identifier: "old@localhost",
+    });
+    expect(started.body.next).toBe("code");
+    const verified = await browser.call("POST", "/_auth/code/verify", {
+      code: h.codeFor("old@localhost"),
+    });
+    expect(verified.status).toBe(200);
+    expect(verified.body.user.id).toBe(user.id);
+  });
+
+  for (const kind of ["gone", "invalid"]) {
+    it(`answers an address the provider refuses for good (${kind}) alike with and without an account`, async ({
+      expect,
+    }) => {
+      const h = await CodeHarness.boot({}, RefusingEmailProvider);
+      await passwordless(h, { email: `${kind}-known@example.test` });
+      const answers = [];
+      for (const who of ["known", "stranger"]) {
+        const started = await h.browser().call("POST", "/_auth/start", {
+          identifier: `${kind}-${who}@example.test`,
+        });
+        expect(started.status).toBe(400);
+        const { name, message, data } = started.body;
+        answers.push({ name, message, reason: data.reason });
+      }
+      expect(answers[0]).toEqual(answers[1]);
+      expect(answers[0]).toMatchObject({
+        name: "SIGN_IN_EMAIL_REFUSED",
+        reason: "unreachable",
+      });
+    });
+  }
+
+  it("sends again, and refuses again, when an address whose message was refused is retried at once", async ({
+    expect,
+  }) => {
+    const h = await CodeHarness.boot({}, RefusingEmailProvider);
+    const browser = h.browser();
+    for (let i = 0; i < 2; i++) {
+      const started = await browser.call("POST", "/_auth/start", {
+        identifier: "invalid-again@example.test",
+      });
+      expect(started.status).toBe(400);
+      expect(started.body.data.reason).toBe("unreachable");
+    }
+  });
+
+  it("goes on refusing a suppressed address during the cooldown, a disabled account's included", async ({
+    expect,
+  }) => {
+    const h = await CodeHarness.boot(
+      { settings: { signIn: ["code"] } },
+      RefusingEmailProvider,
+    );
+    for (const email of ["gone-a@example.test", "gone-b@example.test"]) {
+      const browser = h.browser();
+      const statuses: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const started = await browser.call("POST", "/_auth/start", {
+          identifier: email,
+        });
+        statuses.push(started.status);
+      }
+      expect(statuses).toEqual([400, 400]);
+    }
+    await h.user({ email: "gone-a@example.test", enabled: false });
+    const disabled = await h
+      .browser("203.0.113.20")
+      .call("POST", "/_auth/start", { identifier: "gone-a@example.test" });
+    expect(disabled.status).toBe(400);
   });
 });

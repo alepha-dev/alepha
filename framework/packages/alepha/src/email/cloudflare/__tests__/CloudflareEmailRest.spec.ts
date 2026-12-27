@@ -1,5 +1,6 @@
 import { Alepha } from "alepha";
 import {
+  EmailMessageRejectedError,
   EmailProvider,
   EmailRecipientRejectedError,
   LocalEmailProvider,
@@ -244,6 +245,45 @@ describe("CloudflareEmailProvider — REST fallback", () => {
         body: "<p>x</p>",
       }),
     ).rejects.toBeInstanceOf(EmailRecipientRejectedError);
+  });
+
+  it("REST 10205 (recipient_suppressed) is a recipient refusal, logged at warn", async () => {
+    const { alepha, provider } = await setup();
+    const levels: string[] = [];
+    alepha.events.on("log:entry", ({ entry }) => {
+      if (entry.message.includes("suppressed")) levels.push(entry.level);
+    });
+    provider.status = 400;
+    provider.payload = {
+      success: false,
+      errors: [
+        {
+          code: 10205,
+          message: "email.sending.error.email.recipient_suppressed",
+        },
+      ],
+    };
+
+    await expect(
+      provider.send({ to: "gone@example.com", subject: "x", body: "<p>x</p>" }),
+    ).rejects.toBeInstanceOf(EmailRecipientRejectedError);
+    expect(levels).toEqual(["WARN"]);
+  });
+
+  it("REST 10202 (email.invalid) refuses the message for good, and never blames the recipient", async () => {
+    const { provider } = await setup();
+    provider.status = 400;
+    provider.payload = {
+      success: false,
+      errors: [{ code: 10202, message: "email.sending.error.email.invalid" }],
+    };
+
+    const error = await provider
+      .send({ to: "a@example.com", subject: "x", body: "<p>x</p>" })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EmailMessageRejectedError);
+    expect(error).not.toBeInstanceOf(EmailRecipientRejectedError);
+    expect((error as Error).message).toContain("(10202)");
   });
 
   it("still succeeds when only some recipients bounced", async () => {
