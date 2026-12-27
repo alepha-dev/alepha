@@ -1,4 +1,4 @@
-import { ensureSyntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,18 +11,29 @@ import { tableCellOffset } from "../live/tableCellOffset.ts";
 
 const views: EditorView[] = [];
 
-const mount = (doc: string, options: LivePreviewOptions = {}) => {
-  const parent = document.createElement("div");
-  document.body.append(parent);
-  const store = new LiveBlockStore();
-  const state = EditorState.create({
+const createState = (
+  doc: string,
+  store: LiveBlockStore,
+  options: LivePreviewOptions = {},
+) =>
+  EditorState.create({
     doc,
     extensions: [
       createMarkdownExtensions({ highlight: false }),
       livePreview(store, () => options),
     ],
   });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+
+const mount = (doc: string, options: LivePreviewOptions = {}) => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const store = new LiveBlockStore();
+  const created = createState(doc, store, options);
+  // The first parse gets 20 ms, and a state keeps the tree it was made with:
+  // on a slow host the rest of the text still shows its markdown (#Q6411).
+  // So the parse is finished, and the next state reads the whole tree.
+  ensureSyntaxTree(created, doc.length, 5000);
+  const state = created.update({}).state;
   const view = new EditorView({ parent, state });
   views.push(view);
   return { view, store, lines: () => linesOf(view) };
@@ -35,6 +46,31 @@ const linesOf = (view: EditorView): string[] =>
   Array.from(view.contentDOM.querySelectorAll(".cm-line")).map(
     (line) => line.textContent ?? "",
   );
+
+/**
+ * Run `run` on a host so slow that each look at the clock comes 25 ms after
+ * the last: CodeMirror's 20 ms are over at the first one.
+ */
+const withSlowClock = (run: () => void) => {
+  const now = Date.now;
+  let late = 0;
+  Date.now = () => now() + (late += 25);
+  try {
+    run();
+  } finally {
+    Date.now = now;
+  }
+};
+
+const MIXED =
+  "## Cost\n\nIt is **bold**, *soft*, ~~gone~~ and `code`.\n\n> quoted";
+const MIXED_DRAWN = [
+  "Cost",
+  "",
+  "It is bold, soft, gone and code.",
+  "",
+  "quoted",
+];
 
 /**
  * The editor in use with the cursor at `at`. The focus reaches the state on
@@ -55,17 +91,33 @@ afterEach(() => {
 
 describe("livePreview", () => {
   it("hides the markdown of headings, emphasis, code and quotes", () => {
-    const { lines } = mount(
-      "## Cost\n\nIt is **bold**, *soft*, ~~gone~~ and `code`.\n\n> quoted",
-    );
+    const { lines } = mount(MIXED);
 
-    expect(lines()).toEqual([
-      "Cost",
-      "",
-      "It is bold, soft, gone and code.",
-      "",
-      "quoted",
-    ]);
+    expect(lines()).toEqual(MIXED_DRAWN);
+  });
+
+  it("draws the whole text when the first parse outlives its 20 ms (#Q6411)", () => {
+    withSlowClock(() => {
+      const { lines } = mount(MIXED);
+      expect(lines()).toEqual(MIXED_DRAWN);
+    });
+  });
+
+  it("draws what the first parse left, once a later one reaches it", () => {
+    withSlowClock(() => {
+      const parent = document.createElement("div");
+      document.body.append(parent);
+      const view = new EditorView({
+        parent,
+        state: createState(MIXED, new LiveBlockStore()),
+      });
+      views.push(view);
+      expect(linesOf(view)).not.toEqual(MIXED_DRAWN);
+
+      forceParsing(view, MIXED.length, 5000);
+
+      expect(linesOf(view)).toEqual(MIXED_DRAWN);
+    });
   });
 
   it("shows the markdown of the cursor's line, and of that line only", async () => {
