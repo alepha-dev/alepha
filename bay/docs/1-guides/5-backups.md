@@ -364,7 +364,8 @@ Bay can back up its own configuration and every secret on the host—encrypted
 to an [age](https://age-encryption.org/) public key whose private identity
 never touches the server. Both kinds of age key work: the post-quantum one
 (`age1pq1...`) that `age-keygen` makes by default since age 1.4, and the
-X25519 one (`age1...`) of `age-keygen -pq=false` or an older age:
+X25519 one (`age1...`) of `age-keygen -pq=false` or an older age. A hardware or
+plugin key (`age1tag1...`, `age1yubikey1...`) is refused:
 
 ```bash
 # On your workstation (store the private identity in your password manager):

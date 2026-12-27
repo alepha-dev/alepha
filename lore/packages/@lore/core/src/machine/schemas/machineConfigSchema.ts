@@ -149,7 +149,7 @@ export const appsConfigSchema = z
           .string()
           .regex(
             /^age1(?:pq1)?[023456789acdefghjklmnpqrstuvwxyz]{58,}$/,
-            "an age public recipient (age1... or age1pq1...)",
+            "an age public key as age-keygen prints it (age1pq1... or age1...): hardware and plugin keys (age1tag1..., age1yubikey1...) are not supported",
           )
           .optional(),
         schedule: z.string().default("0 3 * * *"),

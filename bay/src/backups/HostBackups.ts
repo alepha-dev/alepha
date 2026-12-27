@@ -43,7 +43,7 @@ export {
 /**
  * Encrypted backups of Bay's host configuration and secrets (`config.json`,
  * `state.json`, apps' `.env`, stack directories, `ingress/`) to `<prefix>/host/`
- * using `age-encryption` (#Q5434).
+ * as an age file (`helpers/age.ts`, #Q5434).
  */
 export class HostBackups {
   protected readonly log = $logger();

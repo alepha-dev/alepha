@@ -44,6 +44,8 @@ export const FORBIDDEN_PACKAGES = [
   // Only the references our own code is compared with, in its specs.
   "cron-schedule",
   "re2js",
+  // The reference of the specs: Bay has its own age code (#Q6383).
+  "age-encryption",
 ];
 
 /**

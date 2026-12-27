@@ -191,7 +191,7 @@ describe("HostBackups (#Q5434)", () => {
     }
   });
 
-  it("encrypts with age-encryption, signs manifest, verifies, restores with 0600/0700 perms and resets missing-release apps", async () => {
+  it("encrypts to an age key, signs manifest, verifies, restores with 0600/0700 perms and resets missing-release apps", async () => {
     const identity = await generateIdentity();
     const recipient = await identityToRecipient(identity);
 
@@ -270,7 +270,13 @@ describe("HostBackups (#Q5434)", () => {
       config.parse({
         apps: { backup: { hostRecipient: `age1${"a".repeat(58)}` } },
       }),
-    ).toThrow(/apps:backup:hostRecipient/);
+    ).toThrow(/apps:backup:hostRecipient: the age public key is not valid/);
+    // A hardware key is named as such, not as a broken one (#Q6383).
+    expect(() =>
+      config.parse({
+        apps: { backup: { hostRecipient: "age1tag1qqqqqqqq" } },
+      }),
+    ).toThrow(/apps:backup:hostRecipient: .*hardware and plugin keys/);
 
     await alepha.inject(StateStore).load(srcPaths.state);
     const target = new DirTarget(join(dir, "bucket"));

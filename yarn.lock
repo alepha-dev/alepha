@@ -21,6 +21,7 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@lore/core": "workspace:*"
+    "@scure/base": "npm:^2.0.0"
     "@sigstore/bundle": "npm:^5.0.1"
     "@sigstore/core": "npm:^4.0.2"
     "@sigstore/protobuf-specs": "npm:^0.5.2"
@@ -28,6 +29,7 @@ __metadata:
     "@types/bun": "npm:^1.5.0"
     age-encryption: "npm:^0.3.1"
     alepha: "workspace:*"
+    cctv-age: "npm:^0.2.0"
     re2js: "npm:^2.13.0"
     s3mini: "npm:^1.0.3"
     typescript: "npm:^7.1.2"
@@ -5201,6 +5203,13 @@ __metadata:
   version: 2.0.1
   resolution: "ccount@npm:2.0.1"
   checksum: 10c0/3939b1664390174484322bc3f45b798462e6c07ee6384cb3d645e0aa2f318502d174845198c1561930e1d431087f74cf1fe291ae9a4722821a9f4ba67e574350
+  languageName: node
+  linkType: hard
+
+"cctv-age@npm:^0.2.0":
+  version: 0.2.0
+  resolution: "cctv-age@npm:0.2.0"
+  checksum: 10c0/c88f50a898d97d8f0407b7dec4598d3f8c3fa6971c0c0e8d4e6d1ec7b8d023ad449e23bd3422783c49284ca5aa09c5c67ac0cd3cba9a8ce28f082111117a6e3d
   languageName: node
   linkType: hard
 

@@ -1,7 +1,7 @@
-import { Encrypter } from "age-encryption";
 import { AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { parseAgeRecipient } from "../helpers/age.ts";
 import {
   type JsonObject,
   deletePath,
@@ -138,7 +138,7 @@ export class ConfigStore {
     ConfigStore.checkKeyIsolation(config);
     if (config.apps.backup.hostRecipient) {
       try {
-        new Encrypter().addRecipient(config.apps.backup.hostRecipient);
+        parseAgeRecipient(config.apps.backup.hostRecipient);
       } catch (error) {
         throw new AlephaError(
           `apps:backup:hostRecipient: ${(error as Error).message}`,

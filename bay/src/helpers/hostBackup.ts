@@ -10,7 +10,6 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { Decrypter, Encrypter } from "age-encryption";
 import { AlephaError } from "alepha";
 
 import { AppStore } from "../apps/AppStore.ts";
@@ -20,6 +19,7 @@ import {
   S3Target,
 } from "../backups/BackupTarget.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
+import { decryptAge, encryptAge } from "./age.ts";
 import { assertSafeTarPath, extractHostTar } from "./hostTar.ts";
 import { type RetentionRules } from "./retention.ts";
 
@@ -260,31 +260,23 @@ export const collectHostFiles = (
   return files.sort((a, b) => a.path.localeCompare(b.path));
 };
 
-export const encryptHostTar = async (
+export const encryptHostTar = (
   tar: Uint8Array,
   recipient: string,
-): Promise<Uint8Array> => {
-  const encrypter = new Encrypter();
-  encrypter.addRecipient(recipient);
-  return encrypter.encrypt(tar);
-};
+): Promise<Uint8Array> => encryptAge(tar, recipient);
 
 export const decryptHostTar = async (
   ciphertext: Uint8Array,
   identityText: string,
 ): Promise<Uint8Array> => {
-  const decrypter = new Decrypter();
-  const lines = identityText
+  const identities = identityText
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#"));
-  if (!lines.length) {
+  if (!identities.length) {
     throw new AlephaError("identity file contains no age secret key");
   }
-  for (const line of lines) {
-    decrypter.addIdentity(line);
-  }
-  return decrypter.decrypt(ciphertext, "uint8array");
+  return decryptAge(ciphertext, identities);
 };
 
 const isAllowedHostArchivePath = (path: string): boolean => {
