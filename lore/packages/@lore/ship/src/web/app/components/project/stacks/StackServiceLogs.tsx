@@ -1,7 +1,7 @@
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@alepha/ui";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useEffect } from "react";
+import { useState } from "react";
 
 import type { StackDeployController } from "../../../../../api/controllers/StackDeployController.ts";
 import type { StackTarget } from "./stackTarget.ts";
@@ -25,14 +25,20 @@ export interface StackServiceLogsProps {
 const StackServiceLogs = (props: StackServiceLogsProps) => {
   const { tr } = useI18n();
   const api = useClient<StackDeployController>();
-  const { data, refetch } = useQuery(
+  // Whether the answer is still to come: what the poll reads.
+  const [polling, setPolling] = useState(true);
+  const { data } = useQuery(
     {
       key: ["stack-logs", props.target.projectId, props.request],
+      // The poll, and it stops itself once the answer is in. `runEvery` skips
+      // its ticks in a hidden tab.
+      runEvery: polling ? [2, "seconds"] : undefined,
       handler: async () =>
         await api.readStackLogs({
           params: { ...props.target, request: props.request },
         }),
     },
+    // `runEvery` is read on each render, so `polling` stays out of the deps.
     [props.request],
   );
 
@@ -40,14 +46,11 @@ const StackServiceLogs = (props: StackServiceLogsProps) => {
     data?.status === "done" ||
     data?.status === "failed" ||
     data?.status === "expired";
-  // The poll, and it stops itself once the answer is in.
-  useEffect(() => {
-    if (settled) {
-      return;
-    }
-    const timer = setInterval(() => refetch(), 2_000);
-    return () => clearInterval(timer);
-  }, [settled, refetch]);
+  // Set from the answer on screen, which is the current request's own: the
+  // next request (another replica) has none yet, so it is polled at once.
+  if (polling === settled) {
+    setPolling(!settled);
+  }
 
   return (
     <Card data-testid="stack-service-logs">

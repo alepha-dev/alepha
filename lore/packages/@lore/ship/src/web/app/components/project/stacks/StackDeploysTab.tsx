@@ -8,7 +8,7 @@ import {
 } from "@alepha/ui";
 import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useEffect } from "react";
+import { useState } from "react";
 
 import type { StackDeployController } from "../../../../../api/controllers/StackDeployController.ts";
 import type { StackTarget } from "./stackTarget.ts";
@@ -30,13 +30,19 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
     props.target.projectId,
     props.target.environmentId,
   ];
-  const { data, refetch } = useQuery(
+  // Whether the list on screen holds a deploy in flight: what the poll reads.
+  const [polling, setPolling] = useState(false);
+  const { data } = useQuery(
     {
       key,
       keepPreviousData: true,
+      // The poll, and it stops itself once nothing is in flight. `runEvery`
+      // skips its ticks in a hidden tab.
+      runEvery: polling ? [3, "seconds"] : undefined,
       handler: async () =>
         await api.listStackDeployments({ params: props.target }),
     },
+    // `runEvery` is read on each render, so `polling` stays out of the deps.
     [props.target.environmentId],
   );
 
@@ -44,14 +50,11 @@ const StackDeploysTab = (props: StackDeploysTabProps) => {
   const live = items.some(
     (it) => it.status === "queued" || it.status === "running",
   );
-  // The poll, and it stops itself once nothing is in flight.
-  useEffect(() => {
-    if (!live) {
-      return;
-    }
-    const timer = setInterval(() => refetch(), 3_000);
-    return () => clearInterval(timer);
-  }, [live, refetch]);
+  // Set from the list on screen, not from a read's answer: a cached list whose
+  // first read fails is still followed.
+  if (polling !== live) {
+    setPolling(live);
+  }
 
   return (
     <Card data-testid="stack-deploys">

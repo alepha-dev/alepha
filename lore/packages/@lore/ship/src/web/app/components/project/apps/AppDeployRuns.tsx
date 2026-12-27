@@ -16,7 +16,7 @@ import {
   ScrollText,
   Undo2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { DeployController } from "../../../../../api/controllers/DeployController.ts";
 import { artifactHref } from "../artifacts/artifactView.ts";
@@ -50,7 +50,8 @@ type Run = Record<string, any>;
  *
  * An auto-refreshing list is the shape of the QuestGraph incident (folio
  * #1057, 4,009 identical batch calls from one tab in 51 minutes), so the
- * interval is switched OFF the moment nothing is `queued` or `running`.
+ * poll is switched OFF the moment nothing is `queued` or `running`, and skips
+ * its ticks in a hidden tab.
  *
  * ## Rollback is offered only where it can mean something
  *
@@ -67,13 +68,19 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
   const [logOf, setLogOf] = useState<string>();
   const [rollbackTo, setRollbackTo] = useState<Run>();
 
-  const { data, loading, error, refetch } = useQuery(
+  // Whether the list on screen holds a run in flight: what the poll reads.
+  const [polling, setPolling] = useState(false);
+
+  const { data, loading, error } = useQuery(
     {
       // Invalidated by the writes that add a run: a deploy started from
       // "Deploy new artifact", and a rollback (#E59, #Q2329).
       key: ["app-deployments", props.projectId, props.instanceId],
       // The list stays on screen while it is re-read after a write.
       keepPreviousData: true,
+      // ⚠️ The poll, and it stops itself: `polling` goes false with the first
+      // answer where nothing moves. `runEvery` skips its ticks in a hidden tab.
+      runEvery: polling ? [3, "seconds"] : undefined,
       handler: async () =>
         await deployApi.listDeployments({
           params: {
@@ -85,6 +92,7 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
       // `ActionErrorToaster` must not toast the same failure on top of it.
       onError: () => {},
     },
+    // `runEvery` is read on each render, so `polling` stays out of the deps.
     [props.projectId, props.instanceId],
   );
 
@@ -92,6 +100,11 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
   const live = items.some(
     (it) => it.status === "queued" || it.status === "running",
   );
+  // Set from the list on screen, not from a read's answer: a cached list whose
+  // first read fails is still followed.
+  if (polling !== live) {
+    setPolling(live);
+  }
   // Newest first, so the first success is what this copy runs now.
   const current = items.find((it) => it.status === "succeeded");
   // What each succeeded run put live and took down (#E154), computed by
@@ -104,19 +117,6 @@ const AppDeployRuns = (props: AppDeployRunsProps) => {
   const diffOf = new Map(
     (liveQuests?.runs ?? []).map((diff) => [diff.deploymentId, diff]),
   );
-
-  /**
-   * ⚠️ The poll, and it stops itself. An interval that outlives the run is the
-   * shape of the QuestGraph incident; `live` goes false the moment nothing in
-   * the list is moving, and the effect tears the timer down with it.
-   */
-  useEffect(() => {
-    if (!live) {
-      return;
-    }
-    const timer = setInterval(() => refetch(), 3_000);
-    return () => clearInterval(timer);
-  }, [live, refetch]);
 
   const canRollBackTo = (run: Run) =>
     props.canWrite &&
