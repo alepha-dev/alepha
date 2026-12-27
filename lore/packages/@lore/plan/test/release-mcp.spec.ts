@@ -1,6 +1,11 @@
 import { ProjectController } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
-import { Alepha, z } from "alepha";
+import {
+  Alepha,
+  RuntimeRulesProvider,
+  RuntimeViolationRecorder,
+  z,
+} from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
@@ -19,6 +24,11 @@ import {
 import { LorePlanApi } from "../src/api/index.ts";
 import { QuestTools, ReleaseTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
+import {
+  createTestEpic,
+  createTestQuest,
+  WorkTestEntities,
+} from "../src/testing/index.ts";
 
 const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
@@ -66,6 +76,8 @@ const setup = async (): Promise<TestContext> => {
   alepha.with(LorePlanApi);
   alepha.with(LorePlanMcp);
 
+  alepha.inject(WorkTestEntities);
+  alepha.inject(RuntimeViolationRecorder);
   const tools = alepha.inject(ReleaseTools);
   const questTools = alepha.inject(QuestTools);
   const projectTools = alepha.inject(ProjectTools);
@@ -250,6 +262,155 @@ describe("MCP release tools", () => {
       ctx.tools.release_get.execute({ project: project.id, tag: "0.28.0" }),
     );
     expect(after.looseQuests).toEqual([]);
+  });
+
+  it("counts an epic's quests in the database and lists only the loose ones, each quest in its place", async ({
+    expect,
+  }) => {
+    const user = await createTestUser(ctx);
+    const project = {
+      ...(await createTestProject(ctx, user)),
+      createdBy: user.id,
+    };
+    for (const tag of ["0.28.0", "0.29.0"]) {
+      await call(user, () =>
+        ctx.tools.release_create.execute({ project: project.id, tag }),
+      );
+    }
+    const [here, elsewhere] = (
+      await ctx.releaseController.getReleases.fetch(
+        { params: { projectId: project.id } },
+        { user },
+      )
+    ).data;
+    const done = "2026-12-01T00:00:00.000Z";
+    const epic = await createTestEpic(ctx.alepha, project, {
+      releaseId: here.id,
+    });
+    const empty = await createTestEpic(ctx.alepha, project, {
+      releaseId: here.id,
+    });
+    const away = await createTestEpic(ctx.alepha, project, {});
+    const seed = (title: string, values: Record<string, unknown>) =>
+      createTestQuest(ctx.alepha, project, { title, ...values });
+
+    await seed("follows its epic", { epicId: epic.id, completedAt: done });
+    await seed("names the epic's release too", {
+      epicId: epic.id,
+      releaseId: here.id,
+    });
+    await seed("shelved in the epic", { epicId: epic.id, shelvedAt: done });
+    await seed("names another release", {
+      epicId: epic.id,
+      releaseId: elsewhere.id,
+    });
+    await seed("shelved and loose", { releaseId: here.id, shelvedAt: done });
+    await seed("from an epic not attached", {
+      epicId: away.id,
+      releaseId: here.id,
+      completedAt: done,
+    });
+    await seed("loose", { releaseId: here.id });
+    await seed("in no release", {});
+
+    const read = await call(user, () =>
+      ctx.tools.release_get.execute({ project: project.id, tag: "0.28.0" }),
+    );
+    expect(read.epics).toEqual([
+      {
+        number: epic.number,
+        title: epic.title,
+        status: epic.status,
+        completed: 1,
+        total: 2,
+      },
+      {
+        number: empty.number,
+        title: empty.title,
+        status: empty.status,
+        completed: 0,
+        total: 0,
+      },
+    ]);
+    expect(read.looseQuests.map((it) => it.title)).toEqual([
+      "from an epic not attached",
+      "loose",
+      "shelved and loose",
+    ]);
+    expect(Object.keys(read.looseQuests[0]).sort()).toEqual([
+      "area",
+      "completedAt",
+      "priority",
+      "shortId",
+      "title",
+    ]);
+
+    // The release page's own read answers the same thing.
+    const page = (
+      await ctx.releaseController.getReleaseContents.fetch(
+        { params: { id: here.id } },
+        { user },
+      )
+    ).data;
+    expect(page.epics.map((it) => [it.number, it.completed, it.total])).toEqual(
+      read.epics.map((it) => [it.number, it.completed, it.total]),
+    );
+    expect(page.looseQuests.map((it) => it.shortId)).toEqual(
+      read.looseQuests.map((it) => it.shortId),
+    );
+  });
+
+  it("reads a release of more than a thousand quests under its epics, and as many loose, with no unbounded read", async ({
+    expect,
+  }) => {
+    const user = await createTestUser(ctx);
+    const project = {
+      ...(await createTestProject(ctx, user)),
+      createdBy: user.id,
+    };
+    await call(user, () =>
+      ctx.tools.release_create.execute({ project: project.id, tag: "0.28.0" }),
+    );
+    const [release] = (
+      await ctx.releaseController.getReleases.fetch(
+        { params: { projectId: project.id } },
+        { user },
+      )
+    ).data;
+    const epic = await createTestEpic(ctx.alepha, project, {
+      releaseId: release.id,
+    });
+    const count = 1_005;
+    const rows = Array.from({ length: count * 2 }, (_, i) => ({
+      projectId: project.id,
+      shortId: i + 1,
+      title: `Quest ${i + 1}`,
+      description: "",
+      history: [],
+      createdBy: user.id,
+      area: "core",
+      priority: "medium" as const,
+      ...(i < count ? { epicId: epic.id } : { releaseId: release.id }),
+    }));
+    await WorkTestEntities.of(ctx.alepha).quests.createMany(rows);
+
+    const rules = ctx.alepha.inject(RuntimeRulesProvider);
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    rules.options.coldStart = false;
+    violations.clear();
+    const read = await call(user, () =>
+      rules.runUnit({ kind: "request", route: "/mcp/tools/release_get" }, () =>
+        ctx.tools.release_get.execute({
+          project: project.id,
+          tag: "0.28.0",
+        }),
+      ),
+    );
+    violations.expectNone("db.unbounded-read");
+
+    expect(read.epics).toMatchObject([{ completed: 0, total: count }]);
+    expect(read.looseQuests).toHaveLength(count);
+    expect(new Set(read.looseQuests.map((it) => it.shortId)).size).toBe(count);
   });
 
   it("refuses attach, detach and update on a published release", async ({

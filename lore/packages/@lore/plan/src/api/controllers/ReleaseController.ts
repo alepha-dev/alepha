@@ -33,6 +33,7 @@ import {
   releaseChangelogGroupSchema,
 } from "../schemas/releaseChangelogGroupSchema.ts";
 import { releaseContentQuestSchema } from "../schemas/releaseContentQuestSchema.ts";
+import { releaseOutlineSchema } from "../schemas/releaseOutlineSchema.ts";
 import { releaseResourceSchema } from "../schemas/releaseResourceSchema.ts";
 import { releaseTagRefSchema } from "../schemas/releaseTagRefSchema.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
@@ -881,6 +882,21 @@ export class ReleaseController {
         ),
       };
     },
+  });
+
+  /**
+   * {@link getReleaseContents} without the quests of its epics: each epic's
+   * two counts come from the database (#Q6391). What `release_get` answers.
+   */
+  getReleaseOutline = $action({
+    path: "/getReleaseOutline/:id",
+    method: "GET",
+    use: [this.ownsRelease("release:read")],
+    schema: {
+      params: z.object({ id: z.integer() }),
+      response: releaseOutlineSchema,
+    },
+    handler: async () => this.contents.outlineOf(this.owned.get<Release>()),
   });
 
   /**

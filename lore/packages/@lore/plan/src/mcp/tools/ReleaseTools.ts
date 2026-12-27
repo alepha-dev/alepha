@@ -197,7 +197,7 @@ export class ReleaseTools {
       );
       const releases = await this.releasesOf(projectId);
       const release = this.byTag(releases, params.tag);
-      const contents = await this.releaseController.getReleaseContents({
+      const outline = await this.releaseController.getReleaseOutline({
         params: { id: release.id },
       });
       // No quest born of outside text nobody confirmed, under a job key
@@ -206,26 +206,10 @@ export class ReleaseTools {
 
       return {
         ...this.row(release, releases),
-        epics: contents.epics.map((epic) => ({
-          number: epic.number,
-          title: epic.title,
-          status: epic.status,
-          completed: epic.completed,
-          total: epic.total,
-        })),
-        // Mapped field by field rather than passed through. The endpoint
-        // also carries `id`, `acceptedAt` and `shelvedAt` now, for the
-        // release page's own rows; an agent reading a release wants the
-        // reference and the title, and a tool result is a token budget.
-        looseQuests: contents.looseQuests
-          .filter((quest) => !hidden?.quests.has(quest.shortId))
-          .map((quest) => ({
-            shortId: quest.shortId,
-            title: quest.title,
-            area: quest.area,
-            priority: quest.priority,
-            completedAt: quest.completedAt,
-          })),
+        epics: outline.epics,
+        looseQuests: outline.looseQuests.filter(
+          (quest) => !hidden?.quests.has(quest.shortId),
+        ),
       };
     },
   });

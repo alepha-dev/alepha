@@ -47,6 +47,31 @@ export type ReleaseEpicRow = Pick<
   "id" | "number" | "title" | "status" | "dependsOn"
 >;
 
+/**
+ * A quest of a release outside its epics, as {@link ReleaseContentService.outlineOf}
+ * lists it.
+ */
+export type ReleaseLooseQuestRow = Pick<
+  Quest,
+  "id" | "shortId" | "title" | "area" | "priority" | "completedAt" | "shelvedAt"
+>;
+
+/**
+ * What a release holds, without its epics' quests: they are two counts.
+ */
+export interface ReleaseOutline {
+  epics: Array<
+    Pick<Epic, "id" | "number" | "title" | "status"> & {
+      completed: number;
+      total: number;
+    }
+  >;
+  /**
+   * {@link ReleaseContents.looseQuests}, then the shelved loose ones.
+   */
+  looseQuests: ReleaseLooseQuestRow[];
+}
+
 export interface ReleaseContents<
   Q extends ReleaseQuestRow = ReleaseQuestRow,
   E extends ReleaseEpicRow = ReleaseEpicRow,
@@ -271,6 +296,117 @@ export class ReleaseContentService {
       counts.set(releaseId, sum);
     }
     return counts;
+  }
+
+  /**
+   * {@link contentsOf} for a reader of the release's shape (`release_get`,
+   * #Q6391): the epics with their quests counted in the database, and only the
+   * loose quests as rows. An epic's quests are never read, whatever their
+   * number.
+   *
+   * The same membership: a quest of an attached epic that names another
+   * release counts nowhere here, one that names this release from an epic
+   * that is not attached is loose, and a shelved quest is in no count but
+   * listed when it is loose.
+   */
+  async outlineOf(
+    release: Pick<Release, "id" | "projectId">,
+  ): Promise<ReleaseOutline> {
+    const attached = this.epics.subquery(
+      { releaseId: { eq: release.id } },
+      "id",
+    );
+    const [epicRows, groups, looseQuests] = await Promise.all([
+      this.epics.findMany({
+        where: { releaseId: { eq: release.id } },
+        columns: ["id", "number", "title", "status"],
+        orderBy: [{ column: "number", direction: "asc" }],
+      }),
+      this.quests.aggregate({
+        select: {
+          epicId: true,
+          total: { count: { column: "id" } },
+          completed: {
+            count: {
+              column: "id",
+              where: { completedAt: { isNotNull: true } },
+            },
+          },
+        },
+        where: {
+          projectId: { eq: release.projectId },
+          epicId: { inArray: attached },
+          shelvedAt: { isNull: true },
+          or: [
+            { releaseId: { eq: release.id } },
+            { releaseId: { isNull: true } },
+          ],
+        },
+        groupBy: ["epicId"],
+      }),
+      this.looseQuestsOf(release),
+    ]);
+    const counts = new Map(groups.map((group) => [group.epicId, group]));
+    return {
+      epics: epicRows.map((epic) => ({
+        ...epic,
+        completed: counts.get(epic.id)?.completed.count ?? 0,
+        total: counts.get(epic.id)?.total.count ?? 0,
+      })),
+      looseQuests,
+    };
+  }
+
+  /**
+   * How many loose quests one statement of {@link looseQuestsOf} reads.
+   */
+  protected static readonly LOOSE_PAGE = 1000;
+
+  /**
+   * The release's loose quests, the shelved ones last, each in creation
+   * order. Read a page at a time: nothing bounds how many there are.
+   */
+  protected async looseQuestsOf(
+    release: Pick<Release, "id" | "projectId">,
+  ): Promise<ReleaseLooseQuestRow[]> {
+    const found: ReleaseLooseQuestRow[] = [];
+    let page: ReleaseLooseQuestRow[];
+    do {
+      page = await this.quests.findMany({
+        where: {
+          projectId: { eq: release.projectId },
+          releaseId: { eq: release.id },
+          id: { gt: found.at(-1)?.id ?? 0 },
+          or: [
+            { epicId: { isNull: true } },
+            {
+              epicId: {
+                notInArray: this.epics.subquery(
+                  { releaseId: { eq: release.id } },
+                  "id",
+                ),
+              },
+            },
+          ],
+        },
+        columns: [
+          "id",
+          "shortId",
+          "title",
+          "area",
+          "priority",
+          "completedAt",
+          "shelvedAt",
+        ],
+        orderBy: [{ column: "id", direction: "asc" }],
+        limit: ReleaseContentService.LOOSE_PAGE,
+      });
+      found.push(...page);
+    } while (page.length === ReleaseContentService.LOOSE_PAGE);
+    return [
+      ...found.filter((quest) => quest.shelvedAt == null),
+      ...found.filter((quest) => quest.shelvedAt != null),
+    ];
   }
 
   async contentsOf(release: Release): Promise<ReleaseContents> {
