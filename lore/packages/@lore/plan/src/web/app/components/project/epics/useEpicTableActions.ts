@@ -149,11 +149,11 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
       handler: async (_ctx, release, selected, ctx) => {
         const outcome = await settleBulk(
           selected.map((epic) => epic.id),
-          (id) =>
-            epicApi.updateEpic({
-              params: { id },
-              body: { releaseId: release.id },
-            }),
+          (id, options) =>
+            epicApi.updateEpic(
+              { params: { id }, body: { releaseId: release.id } },
+              options,
+            ),
         );
         reportBulk(
           outcome,
@@ -184,8 +184,11 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
         settle: () => handles.forEach((h) => h.settle()),
       }),
       commit: async () => {
-        const outcome = await settleBulk(ids, (id) =>
-          epicApi.setEpicStatus({ params: { id }, body: { status: "ready" } }),
+        const outcome = await settleBulk(ids, (id, options) =>
+          epicApi.setEpicStatus(
+            { params: { id }, body: { status: "ready" } },
+            options,
+          ),
         );
         if (outcome.failed.length > 0) reportBulk(outcome, "");
       },
@@ -234,7 +237,7 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
       commit: async () => {
         const outcome = await settleBulk(
           deletable.map((epic) => epic.id),
-          (id) => epicApi.deleteEpic({ params: { id } }),
+          (id, options) => epicApi.deleteEpic({ params: { id } }, options),
         );
         if (outcome.failed.length > 0) reportBulk(outcome, "");
       },
@@ -287,7 +290,7 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
       commit: async () => {
         const outcome = await settleBulk(
           shelvable.map((epic) => epic.id),
-          (id) => epicApi.shelveEpic({ params: { id } }),
+          (id, options) => epicApi.shelveEpic({ params: { id } }, options),
         );
         if (outcome.failed.length > 0) reportBulk(outcome, "");
       },
@@ -323,7 +326,7 @@ export const useEpicTableActions = (input: UseEpicTableActionsInput) => {
       commit: async () => {
         const outcome = await settleBulk(
           shelved.map((epic) => epic.id),
-          (id) => epicApi.unshelveEpic({ params: { id } }),
+          (id, options) => epicApi.unshelveEpic({ params: { id } }, options),
         );
         if (outcome.failed.length > 0) reportBulk(outcome, "");
       },

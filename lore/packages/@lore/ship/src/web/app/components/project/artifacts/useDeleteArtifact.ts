@@ -177,8 +177,11 @@ export const useDeleteArtifact = (): DeleteArtifact => {
       commit: async () => {
         const outcome = await settleBulk(
           selected.map((artifact) => artifact.id),
-          (artifactId) =>
-            artifactApi.deleteArtifact({ params: { projectId, artifactId } }),
+          (artifactId, options) =>
+            artifactApi.deleteArtifact(
+              { params: { projectId, artifactId } },
+              options,
+            ),
         );
         if (outcome.failed.length > 0) reportBulk(outcome, "");
       },

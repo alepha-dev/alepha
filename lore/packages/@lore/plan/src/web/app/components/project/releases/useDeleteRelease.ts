@@ -142,7 +142,8 @@ export const useDeleteRelease = (): DeleteRelease => {
         // ones after it.
         const outcome = await settleBulk(
           selected.map((release) => release.id),
-          (id) => releaseApi.deleteRelease({ params: { id } }),
+          (id, options) =>
+            releaseApi.deleteRelease({ params: { id } }, options),
         );
         reportBulk(
           outcome,

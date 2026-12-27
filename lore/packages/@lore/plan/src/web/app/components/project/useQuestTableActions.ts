@@ -314,11 +314,11 @@ export const useQuestTableActions = (input: UseQuestTableActionsInput) => {
         });
         const outcome = await settleBulk(
           selected.map((quest) => quest.id),
-          (questId) =>
-            epicApi.attachQuest({
-              params: { id: epic.id },
-              body: { questId },
-            }),
+          (questId, options) =>
+            epicApi.attachQuest(
+              { params: { id: epic.id }, body: { questId } },
+              options,
+            ),
         );
         reportBulk(
           outcome,

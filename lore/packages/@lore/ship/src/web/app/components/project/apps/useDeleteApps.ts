@@ -74,16 +74,19 @@ export const useDeleteApps = () => {
   ) => {
     const outcome = await settleBulk(
       selected.map((it) => it.id),
-      (id) => {
+      (id, options) => {
         const it = selected.find((row) => row.id === id)!;
-        return appApi.deleteApp({
-          params: { projectId: it.projectId, app: it.app, env: it.env },
-          // ⚠️ `forget` only after the owner read every refusal and chose to
-          // leave what those copies run in place (#Q3603). Never on the
-          // first try: the refusal that names a Worker or a Bay still to
-          // remove is the point, as on the Settings tab.
-          body: forget ? { forget: true } : {},
-        });
+        return appApi.deleteApp(
+          {
+            params: { projectId: it.projectId, app: it.app, env: it.env },
+            // ⚠️ `forget` only after the owner read every refusal and chose to
+            // leave what those copies run in place (#Q3603). Never on the
+            // first try: the refusal that names a Worker or a Bay still to
+            // remove is the point, as on the Settings tab.
+            body: forget ? { forget: true } : {},
+          },
+          options,
+        );
       },
     );
     // A new array, not a mutation: the table reads the atom as static

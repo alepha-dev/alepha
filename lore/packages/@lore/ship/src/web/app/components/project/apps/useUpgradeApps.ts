@@ -81,12 +81,15 @@ export const useUpgradeApps = (options: UseUpgradeAppsOptions) => {
 
         const outcome = await settleBulk(
           fit.map((row) => row.id),
-          (instanceId) => {
+          (instanceId, options) => {
             const row = fit.find((it) => it.id === instanceId)!;
-            return deployApi.startDeploy({
-              params: { projectId: row.projectId, instanceId: row.id },
-              body: { tag: "latest" },
-            });
+            return deployApi.startDeploy(
+              {
+                params: { projectId: row.projectId, instanceId: row.id },
+                body: { tag: "latest" },
+              },
+              options,
+            );
           },
         );
 

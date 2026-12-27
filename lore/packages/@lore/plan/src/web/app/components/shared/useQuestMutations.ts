@@ -313,16 +313,16 @@ export const useQuestMutations = (): QuestMutations => {
       await refreshCount();
     },
     shelveMany: async (ids) => {
-      const outcome = await settle(ids, (id) =>
-        questApi.shelveQuest({ params: { id } }),
+      const outcome = await settle(ids, (id, options) =>
+        questApi.shelveQuest({ params: { id } }, options),
       );
       invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
     unshelveMany: async (ids) => {
-      const outcome = await settle(ids, (id) =>
-        questApi.unshelveQuest({ params: { id } }),
+      const outcome = await settle(ids, (id, options) =>
+        questApi.unshelveQuest({ params: { id } }, options),
       );
       invalidateProjectQuests();
       await refreshCount();
@@ -331,16 +331,16 @@ export const useQuestMutations = (): QuestMutations => {
     readyMany: async (ids) => {
       // One `readyQuest` per id: a quest its epic owns is refused on its
       // own, so the caller sends loose drafts only.
-      const outcome = await settle(ids, (id) =>
-        questApi.readyQuest({ params: { id } }),
+      const outcome = await settle(ids, (id, options) =>
+        questApi.readyQuest({ params: { id } }, options),
       );
       invalidateProjectQuests();
       await refreshCount();
       return outcome;
     },
     removeMany: async (ids) => {
-      const outcome = await settle(ids, (id) =>
-        questApi.deleteQuest({ params: { id } }),
+      const outcome = await settle(ids, (id, options) =>
+        questApi.deleteQuest({ params: { id } }, options),
       );
       for (const id of outcome.done) {
         dropFromAssigned(id);
@@ -352,9 +352,9 @@ export const useQuestMutations = (): QuestMutations => {
     assignMany: async (ids, userId) => {
       // One `assignQuest` per id (#Q3714): a refusal (a rank that cannot
       // work quests, an epic not yet workable) is that row's alone.
-      const outcome = await settle(ids, (id) =>
+      const outcome = await settle(ids, (id, options) =>
         questApi
-          .assignQuest({ params: { id }, body: { userId } })
+          .assignQuest({ params: { id }, body: { userId } }, options)
           .then((quest) => {
             trackAssign(quest);
             return quest;
@@ -367,8 +367,11 @@ export const useQuestMutations = (): QuestMutations => {
       // A quest update carrying `releaseId`, the same write the quest rail
       // and the epic page make. No atom moves: membership in a release is
       // not part of the open count or the assigned list.
-      const outcome = await settle(ids, (id) =>
-        questApi.updateQuestById({ params: { id }, body: { releaseId } }),
+      const outcome = await settle(ids, (id, options) =>
+        questApi.updateQuestById(
+          { params: { id }, body: { releaseId } },
+          options,
+        ),
       );
       invalidateProjectQuests();
       return outcome;

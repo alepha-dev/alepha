@@ -1,3 +1,5 @@
+import type { ClientRequestOptions } from "alepha/server";
+
 /**
  * What a bulk call answers: the ids the server took, and the ones it
  * refused with the reason it gave. Nine deleted and one refused is not a
@@ -12,7 +14,25 @@ export interface BulkOutcome<Id extends number | string = number> {
 }
 
 /**
+ * What each call of a bulk action is made with: the rule that catches an
+ * N+1 counts calls before they are batched, so without this a selection of
+ * seven reports one. Only these calls are excused, never what follows them.
+ */
+const BULK_CALL_OPTIONS: Pick<ClientRequestOptions, "rules"> = {
+  rules: {
+    "ui.repeated-action": {
+      enabled: false,
+      reason:
+        "one call per selected row of a bulk action, sent together as one batch",
+    },
+  },
+};
+
+/**
  * Run one call per id, all at once, and sort the outcomes.
+ *
+ * ⚠️ `call` passes the `options` it is given to its action, or a selection of
+ * more than six rows reports `ui.repeated-action`.
  *
  * Concurrent calls go out as one `POST /api/_batch`, so a selection of
  * twenty costs one round trip; `allSettled` is what keeps one refusal from
@@ -25,9 +45,14 @@ export interface BulkOutcome<Id extends number | string = number> {
  */
 export const settleBulk = async <Id extends number | string = number>(
   ids: Id[],
-  call: (id: Id) => Promise<unknown>,
+  call: (
+    id: Id,
+    options: Pick<ClientRequestOptions, "rules">,
+  ) => Promise<unknown>,
 ): Promise<BulkOutcome<Id>> => {
-  const results = await Promise.allSettled(ids.map((id) => call(id)));
+  const results = await Promise.allSettled(
+    ids.map((id) => call(id, BULK_CALL_OPTIONS)),
+  );
   const outcome: BulkOutcome<Id> = { done: [], failed: [] };
   results.forEach((result, index) => {
     const id = ids[index];
