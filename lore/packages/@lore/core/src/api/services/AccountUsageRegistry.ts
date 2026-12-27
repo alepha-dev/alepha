@@ -1,3 +1,5 @@
+import type { Account } from "../entities/accounts.ts";
+
 /**
  * What uses an account from a module that is not core (#E206, folio
  * #F1596), the account-side twin of `HostUsageRegistry`. Accounts are
@@ -11,7 +13,8 @@
  *   capabilities over one whose capability would go.
  * - **hooks**: told once a project lost an account (`onUnlent`, its loan
  *   ended or it moved away) or the account was revoked (`onRevoked`), so a
- *   pin can let go of it instead of failing every run.
+ *   pin can let go of it instead of failing every run. A revoke wipes the
+ *   account's secret, so its hook is handed the account as it was before.
  *
  * All answer empty with nothing registered.
  */
@@ -52,8 +55,12 @@ export class AccountUsageRegistry {
     for (const hook of this.unlentHooks) await hook(accountId, projectId);
   }
 
-  public async revoked(accountId: string): Promise<void> {
-    for (const hook of this.revokedHooks) await hook(accountId);
+  /**
+   * `account` is the row as it was before the revoke, its secret still
+   * sealed in it.
+   */
+  public async revoked(account: Account): Promise<void> {
+    for (const hook of this.revokedHooks) await hook(account);
   }
 }
 
@@ -76,4 +83,4 @@ export type AccountUnlentHook = (
   projectId: number,
 ) => Promise<void>;
 
-export type AccountRevokedHook = (accountId: string) => Promise<void>;
+export type AccountRevokedHook = (account: Account) => Promise<void>;

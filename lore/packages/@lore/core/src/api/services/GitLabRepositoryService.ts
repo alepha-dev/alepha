@@ -1,5 +1,7 @@
 import { $inject, Alepha } from "alepha";
+import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
+import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError, ForbiddenError } from "alepha/server";
@@ -39,6 +41,7 @@ export class GitLabRepositoryService {
   public static readonly WEBHOOK_PATH = "/api/code/webhooks/gitlab/";
 
   protected readonly alepha = $inject(Alepha);
+  protected readonly log = $logger();
   protected readonly rows = $repository(projectRepositories);
   protected readonly projects = $repository(projects);
   protected readonly accounts = $inject(AccountService);
@@ -49,10 +52,26 @@ export class GitLabRepositoryService {
   protected readonly usage = $inject(CodeAccountUsage);
   protected readonly audits = $inject(LoreAudits);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly background = $inject(BackgroundTaskProvider);
 
   constructor() {
     this.repositories.onDisconnected((row) => this.removeHook(row));
-    this.usage.onReleased((row) => this.removeHook(row));
+    // In the background, as a disconnect's: an instance that answers nothing
+    // must not hold the revoke, or the move, of an account for each repository
+    // it connected (#Q6439). A warning, not an error: the token may have been
+    // revoked at GitLab first.
+    this.usage.onReleased(async (row, account) => {
+      this.background.defer(async () => {
+        try {
+          await this.removeHook(row, account);
+        } catch (error) {
+          this.log.warn("a released repository keeps Lore's GitLab webhook", {
+            repository: row.fullPath,
+            error,
+          });
+        }
+      });
+    });
   }
 
   /**
@@ -167,15 +186,17 @@ export class GitLabRepositoryService {
 
   /**
    * Removes Lore's webhook from a GitLab project a connection ends on, best
-   * effort: the one whose URL carries the connection's `hookId`.
+   * effort: the one whose URL carries the connection's `hookId`. A revoked
+   * account's stored row holds no token any more: `revoked` is the row as it
+   * was before (#Q6439).
    */
-  async removeHook(row: ProjectRepository): Promise<void> {
+  async removeHook(row: ProjectRepository, revoked?: Account): Promise<void> {
     if (row.codeProvider !== "gitlab" || !row.hookId || !row.codeAccountId) {
       return;
     }
     // Lore's own hook comes off whatever the project may still use: an
     // unlent or revoked account's token removes it too.
-    const account = await this.accounts.get(row.codeAccountId);
+    const account = revoked ?? (await this.accounts.get(row.codeAccountId));
     const token = await this.forge.tokenOf(account);
     const hooks = await this.client.listHooks(
       row.baseUrl,

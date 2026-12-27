@@ -3,6 +3,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider } from "alepha/orm";
 
+import type { Account } from "../entities/accounts.ts";
 import {
   type ProjectRepository,
   projectRepositories,
@@ -41,17 +42,15 @@ export class CodeAccountUsage {
   protected readonly database = $inject(DatabaseProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
-  protected readonly releasedListeners: Array<
-    (row: ProjectRepository) => Promise<unknown>
-  > = [];
+  protected readonly releasedListeners: ReleasedConnectionListener[] = [];
 
   constructor() {
     this.usage.registerReferences((accountId) => this.references(accountId));
     this.usage.onUnlent(async (accountId, projectId) => {
-      await this.release(accountId, "unlent", projectId);
+      await this.release(accountId, "unlent", { projectId });
     });
-    this.usage.onRevoked(async (accountId) => {
-      await this.release(accountId, "revoked");
+    this.usage.onRevoked(async (account) => {
+      await this.release(account.id, "revoked", { account });
     });
   }
 
@@ -84,21 +83,24 @@ export class CodeAccountUsage {
   /**
    * Runs, best effort, for each connection a release of its account ended,
    * once the release has committed: a forge removing what Lore wrote there
-   * (GitLab's webhook).
+   * (GitLab's webhook). A revoke has wiped the account's secret by then, so
+   * the listener is handed the account as it was before (#Q6439).
    */
-  onReleased(listener: (row: ProjectRepository) => Promise<unknown>): void {
+  onReleased(listener: ReleasedConnectionListener): void {
     this.releasedListeners.push(listener);
   }
 
   /**
    * Disconnects the repositories reached through an account, in one project
-   * or in all.
+   * or in all. `account` is the revoked account as it was before its secret
+   * was wiped, for the listeners.
    */
   async release(
     accountId: string,
     reason: "unlent" | "revoked",
-    projectId?: number,
+    options: { projectId?: number; account?: Account } = {},
   ): Promise<number> {
+    const { projectId, account } = options;
     const rows = (await this.connected(accountId)).filter(
       (row) => projectId === undefined || row.projectId === projectId,
     );
@@ -123,7 +125,7 @@ export class CodeAccountUsage {
       await this.database.afterCommit(async () => {
         for (const listener of this.releasedListeners) {
           try {
-            await listener(row);
+            await listener(row, account);
           } catch (error) {
             this.log.warn("a released connection's cleanup failed", {
               repository: row.fullPath,
@@ -146,3 +148,12 @@ export class CodeAccountUsage {
     });
   }
 }
+
+/**
+ * What {@link CodeAccountUsage.onReleased} runs for one ended connection.
+ * `account` comes with a revoke only: the account before its secret went.
+ */
+export type ReleasedConnectionListener = (
+  row: ProjectRepository,
+  account?: Account,
+) => Promise<unknown>;

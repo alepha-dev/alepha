@@ -428,7 +428,9 @@ export class AccountService {
         { accountId: { eq: account.id } },
         { defaultFor: [] },
       );
-      await this.usage.revoked(account.id);
+      // The row read before the wipe: a cleanup after the commit may still
+      // need its token (#Q6439).
+      await this.usage.revoked(account);
     });
     const updated = await this.accounts.getById(account.id);
     await this.audit("revoke", updated, projectId, user);

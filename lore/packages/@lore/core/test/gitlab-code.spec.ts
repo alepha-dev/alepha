@@ -7,6 +7,7 @@ import {
 import { AlephaApiJobs } from "alepha/api/jobs";
 import { AlephaApiUsers } from "alepha/api/users";
 import { WebhookAddressResolver } from "alepha/api/webhooks";
+import { BackgroundTaskProvider } from "alepha/background";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm, DatabaseProvider } from "alepha/orm";
@@ -783,6 +784,70 @@ describe("gitlab repositories", () => {
         .sent("DELETE", /hooks\/\d+$/)
         .map((it) => new URL(it.url).pathname),
     ).toEqual(["/api/v4/projects/101/hooks/77"]);
+  });
+
+  it("removes Lore's webhook from every repository of a revoked account, with the token it had, outside the transaction (#Q6439)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const account = await addAccount(ctx);
+    await createTestMember(ctx.alepha, ctx.other, ctx.owner.id, {
+      rank: "owner",
+    });
+    await ctx.accounts.lend(
+      ctx.home.id,
+      "gitlab-acme",
+      ctx.other.id,
+      ctx.owner,
+    );
+    ctx.gitlab.on("GET", /^gitlab\.com\/projects\/103$/, {
+      json: project(103, "acme/dept/team/site"),
+    });
+    const urls = new Map<string, string>();
+    for (const [repositoryId, projectId, user] of [
+      [101, ctx.home.id, ctx.owner],
+      [103, ctx.other.id, ctx.otherOwner],
+    ] as const) {
+      const { webhook } = await connect(
+        ctx,
+        { account: "gitlab-acme", repositoryId },
+        projectId,
+        user,
+      );
+      urls.set(String(repositoryId), webhook!.url);
+    }
+    const database = ctx.alepha.inject(DatabaseProvider);
+    const inTransaction: boolean[] = [];
+    ctx.gitlab.on("GET", /^gitlab\.com\/projects\/(\d+)\/hooks$/, (_r, m) => {
+      inTransaction.push(database.inTransaction);
+      return {
+        json: [
+          { id: 5, url: "https://ci.example.com/hook" },
+          { id: 77, url: urls.get(m[1]!) },
+        ],
+      };
+    });
+    ctx.gitlab.on("DELETE", /^gitlab\.com\/projects\/\d+\/hooks\/77$/, () => {
+      inTransaction.push(database.inTransaction);
+      return { status: 204 };
+    });
+
+    await ctx.accounts.revoke(ctx.home.id, "gitlab-acme", ctx.owner);
+    await ctx.alepha.inject(BackgroundTaskProvider).flush();
+
+    const deleted = ctx.gitlab.sent("DELETE", /hooks\/\d+$/);
+    expect(deleted.map((it) => new URL(it.url).pathname).sort()).toEqual([
+      "/api/v4/projects/101/hooks/77",
+      "/api/v4/projects/103/hooks/77",
+    ]);
+    for (const request of deleted) {
+      expect(JSON.stringify(request.headers)).toContain(TOKEN);
+    }
+    expect(inTransaction).toEqual([false, false, false, false]);
+    // The secret is gone from the account all the same.
+    expect((await ctx.accounts.get(account.id)).secret ?? undefined).toBe(
+      undefined,
+    );
   });
 
   it("runs a released connection's cleanup once the revoke has committed, never inside it (#Q6420)", async ({

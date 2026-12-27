@@ -29,7 +29,8 @@ before you close the dialog; connecting again gives a new one.
 
 A project holds one repository, and a repository belongs to one project.
 Disconnecting removes Lore's webhook from GitLab, and keeps the commits and
-merge requests recorded on quests before.
+merge requests recorded on quests before. Revoking the account does the same for
+every repository connected through it.
 
 ## Your own GitLab
 

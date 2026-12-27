@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { accounts } from "../src/api/entities/accounts.ts";
 import { projectRepositories } from "../src/api/entities/projectRepositories.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
+import { AccountService } from "../src/api/services/AccountService.ts";
 import { AccountUsageRegistry } from "../src/api/services/AccountUsageRegistry.ts";
 import { ProjectEventCatalog } from "../src/api/services/ProjectEventCatalog.ts";
 import { ProjectEventCatalogService } from "../src/api/services/ProjectEventCatalogService.ts";
@@ -174,7 +175,7 @@ describe("code forge keys", () => {
     await usage.unlent(accountId, github.id);
     expect(await service.connectionOf(gitlab.id)).toBeDefined();
 
-    await usage.revoked(accountId);
+    await usage.revoked(await alepha.inject(AccountService).get(accountId));
     const row = await service.latestOf(gitlab.id);
     expect(row?.disconnectReason).toBe("revoked");
     expect(await service.connectionOf(github.id)).toBeDefined();
@@ -198,7 +199,9 @@ describe("code forge keys", () => {
     const names = async (projectId: number) =>
       (await catalog.describe(projectId)).map((it) => it.name);
     expect(await names(gitlab.id)).toContain("code_sample.created");
-    await alepha.inject(AccountUsageRegistry).revoked(accountId);
+    await alepha
+      .inject(AccountUsageRegistry)
+      .revoked(await alepha.inject(AccountService).get(accountId));
     expect(await names(gitlab.id)).not.toContain("code_sample.created");
   });
 });
