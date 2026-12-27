@@ -1035,8 +1035,8 @@ describe.skipIf(asRoot)("workspaces", () => {
       .toString()
       .trim();
 
-  async function repo() {
-    const ctx = await setup({});
+  async function repo(specs: Record<string, Record<string, unknown>> = {}) {
+    const ctx = await setup(specs);
     const origin = join(ctx.dir, "origin.git");
     const seed = join(ctx.dir, "seed");
     execFileSync("git", ["init", "--bare", "--quiet", "-b", "main", origin]);
@@ -1188,6 +1188,84 @@ describe.skipIf(asRoot)("workspaces", () => {
         .list(ctx.user)
         .filter((w) => w.kind === "tree");
       expect(trees).toHaveLength(1);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("writes what a setup prints to the job's stderr, its stdout holding only the agent's events (#Q6442)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const specs: Record<string, Record<string, unknown>> = {};
+    const ctx = await repo(specs);
+    try {
+      const source = {
+        mode: "write",
+        repository: ctx.origin,
+        branch: "feat/setup",
+        setup: "echo installing packages; echo one warning >&2",
+      };
+      const mcpUrl = `${ctx.loreUrl}/mcp`;
+      specs[JOB] = agent({ mcpUrl, source });
+      // A setup that prints no newline at its end: Bay's next line still
+      // starts one of its own.
+      specs[JOB2] = agent({
+        mcpUrl,
+        workspace: "w2",
+        source: { ...source, branch: "feat/bare", setup: "printf installed" },
+      });
+      ctx.start();
+      for (const id of [JOB, JOB2]) {
+        ctx.send(id, "job-run");
+        await ctx.until(() => ctx.ack(id));
+        expect(ctx.ack(id)).toMatchObject({ status: "done" });
+        const events = ctx.logOf(id, "stdout").trim().split("\n");
+        expect(events.map((line) => JSON.parse(line).type)).toContain("result");
+      }
+      const stderr = ctx.logOf(JOB, "stderr").split("\n");
+      expect(stderr).toContain("installing packages");
+      expect(stderr).toContain("one warning");
+      expect(ctx.logOf(JOB2, "stderr")).toMatch(
+        /^installed\nbay: \S+ setup done$/m,
+      );
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("leaves what a setup printed out of the reason of an agent that fails (#Q6442)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const specs: Record<string, Record<string, unknown>> = {};
+    const ctx = await repo(specs);
+    try {
+      await writeFile(
+        join(ctx.dir, "bin", "claude"),
+        `#!/bin/sh
+if [ "$1" = "auth" ]; then echo '{"loggedIn":true}'; exit 0; fi
+if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi
+echo "the agent's own error" >&2
+exit 3
+`,
+      );
+      specs[JOB] = agent({
+        mcpUrl: `${ctx.loreUrl}/mcp`,
+        source: {
+          mode: "write",
+          repository: ctx.origin,
+          branch: "feat/setup",
+          setup: "echo installing packages; echo one warning >&2",
+        },
+      });
+      ctx.start();
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.ack(JOB));
+      const reason = ctx.ack(JOB)?.reason;
+      expect(reason).toContain("the agent exited with status 3");
+      expect(reason).toContain("the agent's own error");
+      expect(reason).not.toContain("installing packages");
+      expect(reason).not.toContain("one warning");
+      expect(ctx.logOf(JOB, "stderr")).toContain("installing packages");
     } finally {
       delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
       await ctx.cleanup();

@@ -57,6 +57,7 @@ export class JobLog {
   protected sent: Record<JobStream, number> = { stdout: 0, stderr: 0 };
   protected recent: Partial<Record<JobStream, number[]>> = {};
   protected sentGeneration = -1;
+  protected tailStart = 0;
   protected truncated = false;
   protected noted = false;
   protected redactors?: Record<JobStream, StreamRedactor>;
@@ -138,11 +139,22 @@ export class JobLog {
     this.note(`${this.nowISOString().slice(11, 23)} ${what}`);
   }
 
-  /** The last `n` characters of stderr's spool, for a failure's reason. */
+  /**
+   * What stderr holds so far is no part of a later failure's reason: it is a
+   * `setup`'s output, not the agent's (#Q6442).
+   */
+  public startTail(): void {
+    this.tailStart = this.head.stderr;
+  }
+
+  /**
+   * The last `n` characters of stderr's spool, for a failure's reason, from
+   * {@link startTail} on.
+   */
   public stderrTail(n: number): string {
     try {
-      const text = readFileSync(this.path("stderr"), "utf8");
-      return text.slice(-n);
+      const spooled = readFileSync(this.path("stderr"));
+      return spooled.subarray(this.tailStart).toString("utf8").slice(-n);
     } catch {
       return "";
     }

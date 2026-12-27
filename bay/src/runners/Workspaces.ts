@@ -639,6 +639,9 @@ export class Workspaces {
   /**
    * Run `lore.json`'s `setup` in `dir` as the jobs user (#Q5851), its output
    * in the job's log; a non-zero exit fails the job before its agent runs.
+   * Both its streams go to the log's stderr, beside Bay's own lines: Lore
+   * reads an agent job's stdout as the agent's events, one JSON each, and
+   * reports any other line (#Q6442).
    */
   protected async runSetup(
     ctx: GitContext,
@@ -653,13 +656,16 @@ export class Workspaces {
       temp: ctx.temp,
       timeoutMs: Workspaces.SETUP_TIMEOUT_MS,
     });
-    if (out.stdout) log.write("stdout", out.stdout);
-    if (out.stderr) log.write("stderr", out.stderr);
+    for (const text of [out.stdout, out.stderr]) {
+      // Ended, so that the next line of the log starts one of its own.
+      if (text) log.write("stderr", text.endsWith("\n") ? text : `${text}\n`);
+    }
     if (out.code !== 0) {
       throw new AlephaError(
         `setup exited with status ${out.code ?? "killed"}: ${ProcessRunner.cut((out.stderr || out.stdout).trim().split("\n").slice(-5).join("\n"), 500)}`,
       );
     }
+    log.startTail();
     log.step("setup done");
   }
 
