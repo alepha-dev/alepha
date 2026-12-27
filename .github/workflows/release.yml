@@ -578,7 +578,17 @@ jobs:
             --tag "ghcr.io/alepha-dev/lore:${VERSION}" \
             --tag "ghcr.io/alepha-dev/lore:latest" \
             "127.0.0.1:5000/alepha-dev/lore:${VERSION}"
-          docker buildx imagetools inspect "ghcr.io/alepha-dev/lore:${VERSION}"
+          # The registry may answer "not found" for a tag it took a moment ago
+          # (#Q6443).
+          for attempt in 1 2 3 4 5 6; do
+            if docker buildx imagetools inspect "ghcr.io/alepha-dev/lore:${VERSION}"; then break; fi
+            if [ "$attempt" -eq 6 ]; then
+              echo "::error::ghcr.io/alepha-dev/lore:${VERSION} was pushed, and the registry still does not serve it"
+              exit 1
+            fi
+            echo "ghcr.io/alepha-dev/lore:${VERSION} is not served yet (attempt $attempt of 6)."
+            sleep 5
+          done
 
       # On a resume, an existing GitHub Release is never recreated (#Q4933).
       - name: Create GitHub Release

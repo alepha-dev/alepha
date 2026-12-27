@@ -227,7 +227,15 @@ jobs:
         run: |
           IMAGE_TAG="ghcr.io/alepha-dev/lore:sha-${GITHUB_SHA::12}"
           yarn alepha image --push --platform linux/amd64 --tag "$IMAGE_TAG"
-          DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" | awk '/^Digest:/ { print $2; exit }')
+          # The registry may answer "not found" for a tag it took a moment ago
+          # (#Q6443).
+          DIGEST=""
+          for attempt in 1 2 3 4 5 6; do
+            DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" | awk '/^Digest:/ { print $2; exit }') || true
+            if [ -n "$DIGEST" ]; then break; fi
+            echo "No digest for ${IMAGE_TAG} yet (attempt $attempt of 6)."
+            if [ "$attempt" -lt 6 ]; then sleep 5; fi
+          done
           if [ -z "$DIGEST" ]; then
             echo "::error::Failed to resolve digest for ${IMAGE_TAG}"
             exit 1
