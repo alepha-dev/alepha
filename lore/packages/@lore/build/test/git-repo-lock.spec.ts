@@ -63,9 +63,7 @@ describe("GitRepoLock", () => {
     }
   });
 
-  it("renews the lease via renewIfOwner while held past initial TTL", async ({
-    expect,
-  }) => {
+  it("renews the lease while held past initial TTL", async ({ expect }) => {
     const ref = crypto.randomUUID();
     const lease = await repoLock.acquire(ref, {
       ttlMs: 120,
@@ -76,7 +74,7 @@ describe("GitRepoLock", () => {
       // Hold well beyond the 120ms initial TTL so heartbeat renewal keeps it alive.
       await dt.wait(260);
       const stored = await lockProvider.get(lease.key);
-      expect(stored).toContain(lease.ownerId);
+      expect(stored).toContain(lease.id);
 
       // A contender is still blocked because the lease was renewed.
       await expect(
@@ -109,7 +107,7 @@ describe("GitRepoLock", () => {
 
     await leaseA.release();
     const stored = await lockProvider.get(leaseB.key);
-    expect(stored).toContain(leaseB.ownerId);
+    expect(stored).toContain(leaseB.id);
 
     await leaseB.release();
   });

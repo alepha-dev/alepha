@@ -1,12 +1,15 @@
 import { $module } from "alepha";
 
+import { LeaseProvider } from "./providers/LeaseProvider.ts";
 import { LockProvider } from "./providers/LockProvider.ts";
 import { MemoryLockProvider } from "./providers/MemoryLockProvider.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+export * from "./errors/LeaseLostError.ts";
 export * from "./errors/LockAcquireError.ts";
 export * from "./primitives/$lock.ts";
+export * from "./providers/LeaseProvider.ts";
 export * from "./providers/LockProvider.ts";
 export * from "./providers/MemoryLockProvider.ts";
 
@@ -54,7 +57,7 @@ declare module "alepha" {
  */
 export const AlephaLock = $module({
   name: "alepha.lock",
-  services: [LockProvider],
+  services: [LockProvider, LeaseProvider],
   variants: [MemoryLockProvider],
   register: (alepha) =>
     alepha.with({

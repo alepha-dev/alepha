@@ -1,14 +1,17 @@
 import { $module } from "alepha";
 import { RedisActivation } from "alepha/redis";
 
+import { LeaseProvider } from "./providers/LeaseProvider.ts";
 import { LockProvider } from "./providers/LockProvider.ts";
 import { MemoryLockProvider } from "./providers/MemoryLockProvider.ts";
 import { RedisLockProvider } from "./providers/RedisLockProvider.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+export * from "./errors/LeaseLostError.ts";
 export * from "./errors/LockAcquireError.ts";
 export * from "./primitives/$lock.ts";
+export * from "./providers/LeaseProvider.ts";
 export * from "./providers/LockProvider.ts";
 export * from "./providers/MemoryLockProvider.ts";
 export * from "./providers/RedisLockProvider.ts";
@@ -54,6 +57,7 @@ declare module "alepha" {
  * - Distributed locks with timeout
  * - Time-based lock expiration
  * - Automatic release on scope exit
+ * - Keyed leases (`LeaseProvider`), renewed while their function runs
  * - Distributed coordination via Redis
  * - Providers: Redis when `REDIS_URL` is set, Memory otherwise
  *
@@ -68,7 +72,7 @@ declare module "alepha" {
  */
 export const AlephaLock = $module({
   name: "alepha.lock",
-  services: [LockProvider],
+  services: [LockProvider, LeaseProvider],
   variants: [MemoryLockProvider, RedisLockProvider],
   register: (alepha) => {
     const redis = alepha.inject(RedisActivation).isActive();

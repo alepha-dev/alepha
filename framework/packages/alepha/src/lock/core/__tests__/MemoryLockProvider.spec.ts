@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest";
 import {
   SharedLockProvider,
   testDelIfOwner,
+  testLeaseContention,
+  testLeaseLost,
+  testLeaseRenewal,
+  testLeaseThrow,
   testLockBasic,
   testLockWait,
   testRenewIfOwner,
@@ -29,6 +33,22 @@ describe("MemoryLockProvider", () => {
 
   it("renewIfOwner only extends the caller's own lock and extends expiry", async () => {
     await testRenewIfOwner(Provider);
+  });
+
+  it("a lease lets one caller in at a time, in order within an instance", async () => {
+    await testLeaseContention(Provider);
+  });
+
+  it("a lease is renewed past its ttl while its function runs", async () => {
+    await testLeaseRenewal(Provider);
+  });
+
+  it("a lost lease aborts its signal and leaves the next holder's key", async () => {
+    await testLeaseLost(Provider);
+  });
+
+  it("a lease is released when its function throws", async () => {
+    await testLeaseThrow(Provider);
   });
 
   it("delIfOwner does not yield between the compare and the delete", async () => {

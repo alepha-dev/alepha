@@ -343,7 +343,6 @@ export {
   type GitRefCommand,
 } from "./services/GitReceivePack.ts";
 export {
-  type GitRepoLease,
   GitRepoLock,
   type GitRepoLockOptions,
 } from "./services/GitRepoLock.ts";

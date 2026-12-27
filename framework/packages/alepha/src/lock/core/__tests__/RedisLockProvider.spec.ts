@@ -8,6 +8,10 @@ import { describe, expect, it } from "vitest";
 import { MemoryLockProvider, RedisLockProvider } from "../index.ts";
 import {
   testDelIfOwner,
+  testLeaseContention,
+  testLeaseLost,
+  testLeaseRenewal,
+  testLeaseThrow,
   testLockBasic,
   testLockWait,
   testRenewIfOwner,
@@ -99,6 +103,22 @@ describe("RedisLockProvider", () => {
     expect(await lock.renewIfOwner(key, "owner-2", 30_000)).toBe(false);
 
     await lock.del(key);
+  });
+
+  it("a lease lets one caller in at a time, in order within an instance", async () => {
+    await testLeaseContention(Provider);
+  });
+
+  it("a lease is renewed past its ttl while its function runs", async () => {
+    await testLeaseRenewal(Provider);
+  });
+
+  it("a lost lease aborts its signal and leaves the next holder's key", async () => {
+    await testLeaseLost(Provider);
+  });
+
+  it("a lease is released when its function throws", async () => {
+    await testLeaseThrow(Provider);
   });
 
   it("the two-step release deletes a lock taken over mid-release", async () => {

@@ -17,6 +17,7 @@ Resource locking for distributed systems.
 - Distributed locks with timeout
 - Time-based lock expiration
 - Automatic release on scope exit
+- Keyed leases (`LeaseProvider`), renewed while their function runs
 - Distributed coordination via Redis
 - Providers: Redis when `REDIS_URL` is set, Memory otherwise
 
@@ -35,6 +36,7 @@ database, with no Redis.
 
 ### Providers
 
+- [`LeaseProvider`](/docs/reference-providers-leaseprovider) - Runs a function while holding a key, over `LockProvider`.
 - [`LockProvider`](/docs/reference-providers-lockprovider) - The contract a lock backend implements.
 - [`MemoryLockProvider`](/docs/reference-providers-memorylockprovider) - Locks held in this process's memory.
 - [`RedisLockProvider`](/docs/reference-providers-redislockprovider) - Locks over Redis `SET NX PX`.

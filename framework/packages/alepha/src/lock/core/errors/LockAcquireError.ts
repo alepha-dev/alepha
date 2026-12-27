@@ -1,7 +1,8 @@
 import { $error, z } from "alepha";
 
 /**
- * A `$lock` that could not be acquired in time.
+ * A `$lock`, or a lease of `LeaseProvider`, that could not be acquired in
+ * time.
  */
 export const LockAcquireError = $error({
   name: "LOCK_ACQUIRE",

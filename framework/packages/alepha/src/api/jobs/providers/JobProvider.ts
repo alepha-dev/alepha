@@ -661,6 +661,12 @@ export class JobProvider {
    * back as its own and "acquires" a lock that is already held. Nothing gets
    * that far: `runCronLocked` stands a second caller in this process down on
    * `runningCrons` first.
+   *
+   * **Not a `LeaseProvider` lease, on purpose.** A lease is renewed while its
+   * function runs, and this lock must expire under one that never ends: a
+   * handler that hangs, or ignores its abort signal, would keep the cron from
+   * running on every replica for as long as its process lives. The tick also
+   * runs when the lock backend fails, where a lease refuses.
    */
   protected async acquireCronLock(
     registration: JobRuntimeRegistration,

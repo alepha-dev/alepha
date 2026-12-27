@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import {
   type AgentMemoryFolio,
   AgentMemoryFolioPort,
@@ -9,8 +7,7 @@ import {
 } from "@lore/core/api";
 import type { JobKey } from "@lore/core/schemas";
 import { $inject } from "alepha";
-import { DateTimeProvider } from "alepha/datetime";
-import { LockProvider } from "alepha/lock";
+import { type Lease, LeaseProvider, LockAcquireError } from "alepha/lock";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError, ForbiddenError } from "alepha/server";
@@ -41,17 +38,11 @@ export class BotMemoryService {
    */
   public static readonly CAP = 8000;
 
-  /**
-   * How long a run may take to create a memory's folio before another may.
-   */
-  protected static readonly CREATE_LOCK_MS = 30_000;
-
   protected readonly folios = $inject(AgentMemoryFolioPort);
   protected readonly keys = $inject(JobKeyService);
   protected readonly builtins = $inject(BuiltinBotRegistry);
   protected readonly security = $inject(ProjectSecurityService);
-  protected readonly locks = $inject(LockProvider);
-  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly leases = $inject(LeaseProvider);
   protected readonly agents = $repository(bots);
   protected readonly memories = $repository(botMemories);
 
@@ -324,15 +315,14 @@ export class BotMemoryService {
    * memory would be lost with the folio nobody reads.
    */
   protected async start(key: JobKey, user: UserAccountToken): Promise<string> {
-    const lock = `chat:bot-memory:${key.projectId}:${key.chatAgentId ?? key.bot}`;
-    const holder = randomUUID();
-    const held = await this.locks.set(
-      lock,
-      `${holder},${this.dateTime.nowMillis()}`,
-      true,
-      BotMemoryService.CREATE_LOCK_MS,
-    );
-    if (!held.startsWith(holder)) {
+    let lease: Lease;
+    try {
+      lease = await this.leases.acquire(
+        `chat:bot-memory:${key.projectId}:${key.chatAgentId ?? key.bot}`,
+        { wait: 0 },
+      );
+    } catch (error) {
+      if (!(error instanceof LockAcquireError)) throw error;
       throw new ConflictError(
         "Another of your runs is writing your first memory: call memory_update again in a few seconds.",
       );
@@ -351,7 +341,7 @@ export class BotMemoryService {
       await owner.keep(created);
       return created;
     } finally {
-      await this.locks.delIfOwner(lock, holder);
+      await lease.release();
     }
   }
 

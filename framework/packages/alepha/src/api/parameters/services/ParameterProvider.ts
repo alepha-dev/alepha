@@ -10,8 +10,8 @@ import {
   z,
 } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
-import { DateTimeProvider } from "alepha/datetime";
-import { LockProvider } from "alepha/lock";
+import { DateTimeProvider, type DurationLike } from "alepha/datetime";
+import { type Lease, LeaseProvider, LockAcquireError } from "alepha/lock";
 import { $logger } from "alepha/logger";
 import { $repository, DbConflictError, RepositoryProvider } from "alepha/orm";
 import { BadRequestError, HttpError } from "alepha/server";
@@ -54,7 +54,7 @@ export class ParameterProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
   protected readonly crypto = $inject(CryptoProvider);
-  protected readonly lockProvider = $inject(LockProvider);
+  protected readonly leases = $inject(LeaseProvider);
   protected readonly schemaValidator = $inject(SchemaValidator);
   protected readonly repositoryProvider = $inject(RepositoryProvider);
   protected readonly repo = $repository(parameters);
@@ -144,6 +144,13 @@ export class ParameterProvider {
    * load is milliseconds, so a slow one costs a duplicate query at worst.
    */
   protected readonly sharedLoadWaitMs: number = 3_000;
+
+  /**
+   * The lease of a boot migration: how long it outlives a crashed instance,
+   * and how long another one waits for its turn.
+   */
+  protected readonly migrateLeaseTtl: DurationLike = [30, "seconds"];
+  protected readonly migrateLeaseWait: DurationLike = [30, "seconds"];
 
   /**
    * Generation counter per parameter, incremented on each doLoad call.
@@ -1103,48 +1110,27 @@ export class ParameterProvider {
   }
 
   /**
-   * Run the boot migration under the lock provider (Node.js only). With a
-   * shared `LockProvider` the instances booting together take turns; with
-   * the default in-memory one the lock is per process. Either way the unique
-   * `(name, version)` index is what refuses a second migration computed from
-   * the same row (see {@link doLoad}).
+   * Run the boot migration under a lease (Node.js only). With a shared
+   * `LockProvider` the instances booting together take turns, however long
+   * one of them migrates; with the default in-memory one the lease is per
+   * process. Either way the unique `(name, version)` index is what refuses a
+   * second migration computed from the same row (see {@link doLoad}), so an
+   * instance that waited long enough loads without its turn.
    */
   protected async migrateWithLock(name: string): Promise<void> {
-    const lockKey = `parameter:migrate:${name}`;
-    const lockId = this.crypto.randomUUID();
-
-    const value = await this.lockProvider.set(lockKey, lockId, true, 30_000);
-
-    if (value === lockId) {
-      // We got the lock, run migration
-      try {
-        await this.doLoad(name);
-      } finally {
-        await this.lockProvider.del(lockKey);
-      }
-    } else {
-      // Another instance holds the lock, wait then load
-      await this.waitForLock(lockKey);
-      await this.doLoad(name);
+    let lease: Lease | undefined;
+    try {
+      lease = await this.leases.acquire(`parameter:migrate:${name}`, {
+        ttl: this.migrateLeaseTtl,
+        wait: this.migrateLeaseWait,
+      });
+    } catch (error) {
+      if (!(error instanceof LockAcquireError)) throw error;
     }
-  }
-
-  /**
-   * Poll until a lock is released (or TTL expires).
-   * Uses a probe-only SET NX with minimal TTL to detect release
-   * without holding the lock longer than necessary.
-   */
-  protected async waitForLock(lockKey: string): Promise<void> {
-    const maxWait = 30_000;
-    const probeId = this.crypto.randomUUID();
-    const start = this.dateTimeProvider.nowMillis();
-    while (this.dateTimeProvider.nowMillis() - start < maxWait) {
-      await this.dateTimeProvider.wait(500);
-      const value = await this.lockProvider.set(lockKey, probeId, true, 500);
-      if (value === probeId) {
-        await this.lockProvider.del(lockKey);
-        return;
-      }
+    try {
+      await this.doLoad(name);
+    } finally {
+      await lease?.release();
     }
   }
 

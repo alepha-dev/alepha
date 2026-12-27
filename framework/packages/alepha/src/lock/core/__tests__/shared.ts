@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { $inject, $pipeline, Alepha, type Service } from "alepha";
+import { $inject, $pipeline, Alepha, AlephaError, type Service } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   $lock,
   AlephaLock,
+  LeaseLostError,
+  LeaseProvider,
   LockAcquireError,
   LockProvider,
   MemoryLockProvider,
@@ -171,4 +173,139 @@ export const testLockWait = async (
   // And nobody is refused: with `wait: true` a contended caller polls until
   // the holder releases, so all three run.
   expect(count).toBe(3);
+};
+
+/**
+ * Instances sharing one lock store, each with a line of callers of its own.
+ */
+const createLeases = async (
+  provider: Service<LockProvider>,
+  count: number,
+): Promise<Array<{ leases: LeaseProvider; lock: LockProvider }>> => {
+  const env = { APP_NAME: randomUUID() };
+  return Promise.all(
+    Array.from({ length: count }, async () => {
+      const alepha = Alepha.create({ env })
+        .with({ provide: LockProvider, use: provider })
+        .with(AlephaLock);
+      await alepha.start();
+      return {
+        leases: alepha.inject(LeaseProvider),
+        lock: alepha.inject(LockProvider),
+      };
+    }),
+  );
+};
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const testLeaseContention = async (
+  provider: Service<LockProvider>,
+): Promise<void> => {
+  const [a, b] = await createLeases(provider, 2);
+  const key = `lease-contention-${randomUUID()}`;
+  let inside = 0;
+  let maxInside = 0;
+  const order: string[] = [];
+  const work = (name: string) => async () => {
+    inside++;
+    maxInside = Math.max(maxInside, inside);
+    await pause(20);
+    order.push(name);
+    inside--;
+  };
+
+  await Promise.all([
+    a.leases.run(key, work("a1")),
+    a.leases.run(key, work("a2")),
+    b.leases.run(key, work("b1")),
+    a.leases.run(key, work("a3")),
+    b.leases.run(key, work("b2")),
+  ]);
+
+  expect(maxInside).toBe(1);
+  // First come, first served inside one instance.
+  expect(order.filter((it) => it.startsWith("a"))).toEqual(["a1", "a2", "a3"]);
+  expect(order.filter((it) => it.startsWith("b"))).toEqual(["b1", "b2"]);
+
+  // Past `wait` a caller is refused, on the holder's instance and on another,
+  // and its place in line does not hold the next one back.
+  const lease = await a.leases.acquire(key);
+  for (const { leases } of [a, b]) {
+    await expect(leases.acquire(key, { wait: 0 })).rejects.toThrow(
+      LockAcquireError,
+    );
+    await expect(leases.acquire(key, { wait: 60 })).rejects.toThrow(
+      LockAcquireError,
+    );
+  }
+  await lease.release();
+  await (await a.leases.acquire(key, { wait: 0 })).release();
+  await (await b.leases.acquire(key, { wait: 0 })).release();
+};
+
+export const testLeaseRenewal = async (
+  provider: Service<LockProvider>,
+): Promise<void> => {
+  const [a, b] = await createLeases(provider, 2);
+  const key = `lease-renewal-${randomUUID()}`;
+
+  await a.leases.run(
+    key,
+    async (lease) => {
+      // Well past the 300 ms the key was taken for.
+      await pause(900);
+      expect(await a.lock.get(key)).toContain(lease.id);
+      expect(lease.signal.aborted).toBe(false);
+      await expect(b.leases.acquire(key, { wait: 0 })).rejects.toThrow(
+        LockAcquireError,
+      );
+    },
+    { ttl: 300, renewEvery: 50 },
+  );
+
+  expect(await a.lock.get(key)).toBeUndefined();
+};
+
+export const testLeaseLost = async (
+  provider: Service<LockProvider>,
+): Promise<void> => {
+  const [a, b] = await createLeases(provider, 2);
+  const key = `lease-lost-${randomUUID()}`;
+
+  const lost = await a.leases.acquire(key, { ttl: 300, renewEvery: 50 });
+  await a.lock.del(key);
+  const next = await b.leases.acquire(key, { wait: 0 });
+
+  await new Promise<void>((resolve) => {
+    lost.signal.addEventListener("abort", () => resolve(), { once: true });
+    if (lost.signal.aborted) resolve();
+  });
+  expect(lost.signal.reason).toBeInstanceOf(LeaseLostError);
+
+  // The late release leaves the key to the one that holds it now.
+  await lost.release();
+  expect(await b.lock.get(key)).toContain(next.id);
+  expect(next.signal.aborted).toBe(false);
+  await next.release();
+  expect(await b.lock.get(key)).toBeUndefined();
+};
+
+export const testLeaseThrow = async (
+  provider: Service<LockProvider>,
+): Promise<void> => {
+  const [a, b] = await createLeases(provider, 2);
+  const key = `lease-throw-${randomUUID()}`;
+
+  const failing = a.leases.run(key, async () => {
+    await pause(20);
+    throw new AlephaError("the function failed");
+  });
+  const behind = a.leases.run(key, () => "ran");
+
+  await expect(failing).rejects.toThrow("the function failed");
+  await expect(behind).resolves.toBe("ran");
+  await expect(b.leases.run(key, () => "ran", { wait: 0 })).resolves.toBe(
+    "ran",
+  );
 };
