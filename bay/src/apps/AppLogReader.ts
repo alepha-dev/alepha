@@ -1,11 +1,11 @@
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { RE2JS } from "re2js";
 
 import { ControlRefusal } from "../errors/BayErrors.ts";
 import { type AppRecord, AppStore } from "./AppStore.ts";
 import { AppSupervisor } from "./AppSupervisor.ts";
 import type { LogLine } from "./DockerClient.ts";
+import { LogPattern } from "./LogPattern.ts";
 
 /** A replica's line, merged by time: `[#2] ...` once the app runs more than one. */
 export interface ReplicaLogLine extends LogLine {
@@ -19,16 +19,16 @@ export interface ReplicaLogLine extends LogLine {
  */
 export interface LogFilter {
   /**
-   * RE2 (`re2js`), as the Go Bay ran it: linear in the line, so a pattern
-   * any project member sends cannot stall this process, its proxy included,
-   * the way a backtracking `RegExp` can.
+   * A `LogPattern`: linear in the line, so a pattern any project member
+   * sends cannot stall this process, its proxy included, the way a
+   * backtracking `RegExp` can.
    */
   grep?: { test(text: string): boolean };
   sinceSeconds?: number;
 }
 
 /**
- * Reads, filters (RE2 grep + sinceSeconds), merges across replicas in
+ * Reads, filters (grep + sinceSeconds), merges across replicas in
  * timestamp order, and bounds app container logs for Lore and the CLI.
  */
 export class AppLogReader {
@@ -48,12 +48,12 @@ export class AppLogReader {
     return { at: "", text };
   }
 
-  /** A `logs` command's pattern, compiled as RE2, or why it does not compile. */
+  /** A `logs` command's pattern, compiled, or why it does not compile. */
   public static compileLogGrep(pattern: string): {
     test(text: string): boolean;
   } {
     try {
-      return RE2JS.compile(pattern);
+      return LogPattern.compile(pattern);
     } catch (error) {
       throw new AlephaError(
         `the grep pattern does not compile: ${(error as Error).message}`,

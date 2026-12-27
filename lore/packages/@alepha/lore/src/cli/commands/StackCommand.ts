@@ -855,7 +855,7 @@ export class StackCommand {
       grep: z
         .text({
           description:
-            "Keep only the lines of the tail matching this regular expression (RE2)",
+            "Keep only the lines of the tail matching this regular expression (RE2 syntax, (?i) ignores case, no named groups)",
         })
         .optional(),
       "since-seconds": z

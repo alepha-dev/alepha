@@ -121,7 +121,7 @@ export class StackDeployController {
       body: z.object({
         service: z.string().min(1).max(100),
         lines: z.integer().min(1).max(2000).default(200),
-        /** A regular expression (RE2) Bay keeps the matching lines by. */
+        /** A regular expression (a subset of RE2) Bay keeps the matching lines by. */
         grep: z.string().max(200).optional(),
         /** Only the lines of the last this many seconds. */
         sinceSeconds: z.integer().min(0).max(604_800).optional(),

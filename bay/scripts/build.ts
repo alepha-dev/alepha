@@ -41,6 +41,8 @@ export const FORBIDDEN_PACKAGES = [
   "@cloudflare/workers-types",
   "miniflare",
   "wrangler",
+  // Only the reference Bay's own code is compared with, in its specs.
+  "re2js",
 ];
 
 /**

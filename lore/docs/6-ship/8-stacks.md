@@ -322,7 +322,9 @@ lore stack route add web --domain app.example.com -e production
 - `lore stack logs` takes up to 2,000 lines, as does the `stack_logs` tool.
   `--grep` keeps the lines matching a regular expression and `--since-seconds` the
   lines of the last so many seconds (`grep` and `sinceSeconds` in the tool),
-  which makes the tail of a busy service worth reading. An answer is kept to
+  which makes the tail of a busy service worth reading. The expression is written
+  in RE2's syntax, with `(?i)` to ignore case, and without backreferences,
+  lookaround or named groups: what is not supported is refused with its name. An answer is kept to
   1 MiB: past it the oldest lines are dropped, and the command says how many.
   A line longer than 2,000 characters is cut, ending in `…`.
 

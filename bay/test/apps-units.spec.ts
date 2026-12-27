@@ -964,7 +964,7 @@ describe("replicas", () => {
       "ECONNREFUSED new",
     ]);
     expect(texts({ sinceSeconds: 0 })).toHaveLength(4);
-    // RE2: linear, so a pattern that backtracks forever in a RegExp answers.
+    // Linear in the line, so a pattern that backtracks forever in a RegExp answers.
     const evil = AppLogReader.compileLogGrep("(a+)+$");
     expect(evil.test(`${"a".repeat(5000)}!`)).toBe(false);
     expect(

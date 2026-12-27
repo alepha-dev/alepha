@@ -71,9 +71,9 @@ export const hostCommandPayloadSchema = z.object({
    * Three bounded numbers and one bounded string, never a path and never a
    * shell fragment. `lines` stops at 2000 because that is Bay's own
    * `maxLogRequest`: the control API answers in memory while holding a lock
-   * nothing else can take. `grep` is a pattern Bay runs through Go's RE2,
-   * which has no backtracking, so a hostile one is linear rather than a way
-   * to hang the machine.
+   * nothing else can take. `grep` is a pattern in a subset of RE2's syntax,
+   * run by Bay's own matcher (`LogPattern`), which does not backtrack, so a
+   * hostile one is linear rather than a way to hang the machine.
    */
   logs: z
     .object({

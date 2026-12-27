@@ -178,7 +178,7 @@ export const stackLogsParamsSchema = projectParamsSchema.extend({
     .max(200)
     .optional()
     .describe(
-      "Keep only the lines matching this regular expression (RE2), within the tail read.",
+      "Keep only the lines matching this regular expression, within the tail read. RE2 syntax without named groups, and with `(?i)` as the only flag; what is not supported is refused by name.",
     ),
   sinceSeconds: z
     .integer()
