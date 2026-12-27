@@ -349,7 +349,7 @@ Size is controlled by the `alepha.logger.buffer` atom:
 alepha.store.set("alepha.logger.buffer", { size: 200 }); // default: 50
 ```
 
-Set `size` to `0` to disable capture entirely: no buffer is created and the write path becomes a no-op. Job runs use `alepha.jobs.logMaxEntries` instead, and persist their breadcrumbs onto the execution row when they fail.
+Set `size` to `0` to disable capture entirely: no buffer is created and the write path becomes a no-op. Job runs use `alepha.jobs.logMaxEntries` instead, and persist their logs onto the execution row, whether the run succeeds or fails, as long as the row is kept.
 
 To read the buffer somewhere other than an error hook - inside a handler, a middleware, another hook - inject `LogBufferProvider` and call `snapshot()` the same way. Outside any request or job, it returns `undefined`.
 
