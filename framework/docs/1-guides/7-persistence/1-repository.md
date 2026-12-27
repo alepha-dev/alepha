@@ -611,18 +611,19 @@ Large lists (above 32 items) automatically compile to a single bound parameter (
 
 ### String Operators
 
-| Operator        | Description                                               |
-| --------------- | --------------------------------------------------------- |
-| `like`          | Pattern match (case-sensitive)                            |
-| `notLike`       | Negated pattern match (case-sensitive)                    |
-| `ilike`         | Pattern match (case-insensitive)                          |
-| `notIlike`      | Negated pattern match (case-insensitive)                  |
-| `eqInsensitive` | Case-insensitive equality                                 |
-| `contains`      | Case-insensitive substring match, like `ilike: '%value%'` |
-| `startsWith`    | Case-insensitive prefix match, like `ilike: 'value%'`     |
-| `endsWith`      | Case-insensitive suffix match, like `ilike: '%value'`     |
+| Operator            | Description                                               |
+| ------------------- | --------------------------------------------------------- |
+| `like`              | Pattern match (case-sensitive)                            |
+| `notLike`           | Negated pattern match (case-sensitive)                    |
+| `ilike`             | Pattern match (case-insensitive)                          |
+| `notIlike`          | Negated pattern match (case-insensitive)                  |
+| `eqInsensitive`     | Case-insensitive equality                                 |
+| `contains`          | Case-insensitive substring match, like `ilike: '%value%'` |
+| `containsSensitive` | Case-sensitive substring match                            |
+| `startsWith`        | Case-insensitive prefix match, like `ilike: 'value%'`     |
+| `endsWith`          | Case-insensitive suffix match, like `ilike: '%value'`     |
 
-`contains`, `startsWith` and `endsWith` escape `%` and `_` in the value, so user input is matched literally; `like` / `ilike` take a pattern as-is. Every pattern operator matches text: on PostgreSQL a uuid, an enum, an array or a JSON column is read as its text (an array and a JSON column as their JSON text, which is what SQLite stores). A pattern on any other non-text column (a timestamp, a date, a boolean, a number) is refused by PostgreSQL, whose text for those differs from SQLite's. Use `eqInsensitive`, never `ilike`, for a case-insensitive identifier lookup.
+`contains`, `containsSensitive`, `startsWith` and `endsWith` escape `%` and `_` in the value, so user input is matched literally; `like` / `ilike` take a pattern as-is. On a column whose text is already lowercase, search the lowercased value with `containsSensitive`: PostgreSQL then skips the case folding `contains` pays for on every row. Every pattern operator matches text: on PostgreSQL a uuid, an enum, an array or a JSON column is read as its text (an array and a JSON column as their JSON text, which is what SQLite stores). A pattern on any other non-text column (a timestamp, a date, a boolean, a number) is refused by PostgreSQL, whose text for those differs from SQLite's. Use `eqInsensitive`, never `ilike`, for a case-insensitive identifier lookup.
 
 ### Array Operators
 

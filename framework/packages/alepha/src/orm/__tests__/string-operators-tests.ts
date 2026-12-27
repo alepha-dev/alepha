@@ -70,6 +70,52 @@ export const testContainsOperator = async (alepha: Alepha) => {
 };
 
 // ============================================================================
+// testContainsSensitiveOperator
+// ============================================================================
+
+export const testContainsSensitiveOperator = async (alepha: Alepha) => {
+  const app = alepha.inject(App);
+  await alepha.start();
+
+  const repository = app.users;
+  for (const name of [
+    "Alice Smith",
+    "alice smith",
+    "Élodie",
+    "élodie",
+    "100% sure",
+    "100 sure",
+    "snake_case",
+    "snakeXcase",
+    "back\\slash",
+    "backslash",
+  ]) {
+    await repository.create({ name, email: "a@example.com" });
+  }
+  const names = async (containsSensitive: string) =>
+    (await repository.findMany({ where: { name: { containsSensitive } } })).map(
+      (row) => row.name,
+    );
+
+  // The case counts, accents included.
+  expect(await names("Smith")).toEqual(["Alice Smith"]);
+  expect(await names("smith")).toEqual(["alice smith"]);
+  expect(await names("élo")).toEqual(["élodie"]);
+  expect(await names("SMITH")).toEqual([]);
+
+  // No wildcard: each character matches itself.
+  expect(await names("0%")).toEqual(["100% sure"]);
+  expect(await names("e_c")).toEqual(["snake_case"]);
+  expect(await names("k\\s")).toEqual(["back\\slash"]);
+
+  // Like `contains`, an empty value matches every text, and none a NULL.
+  expect(await names("")).toHaveLength(10);
+  expect(
+    await repository.findMany({ where: { bio: { containsSensitive: "" } } }),
+  ).toEqual([]);
+};
+
+// ============================================================================
 // testStartsWithOperator
 // ============================================================================
 

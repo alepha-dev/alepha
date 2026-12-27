@@ -102,7 +102,7 @@ export class FolioResourceKind {
     number: number | undefined,
     limit: number,
   ) {
-    const text = this.searchTerms.conditions("searchText", needle);
+    const text = this.searchTerms.textConditions(needle);
     if (text.length === 0 && number === undefined) return [];
     return this.folios.findMany({
       where: {

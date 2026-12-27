@@ -83,6 +83,7 @@ const OPERATORS = [
   "notIlike",
   "eqInsensitive",
   "contains",
+  "containsSensitive",
   "startsWith",
   "endsWith",
   "between",

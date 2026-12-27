@@ -3,6 +3,7 @@ import {
   DirectoryController,
   FolioController,
   FolioSearchTerms,
+  FolioTableController,
 } from "@lore/remember/api";
 import { Alepha, z } from "alepha";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -60,6 +61,17 @@ describe("FolioSearchTerms", () => {
     }
     expect(terms.terms("a".repeat(500))[0]).toHaveLength(48);
     expect(terms.terms("%".repeat(100))[0]).toHaveLength(24);
+  });
+
+  it("folds the case of a name, never of the text already stored lowercase", () => {
+    expect(terms.textConditions("Gate WARD")).toEqual([
+      { searchText: { containsSensitive: "gate" } },
+      { searchText: { containsSensitive: "ward" } },
+    ]);
+    expect(terms.conditions("name", "Gate")).toEqual([
+      { name: { contains: "gate" } },
+    ]);
+    expect(terms.textConditions("  ")).toEqual([]);
   });
 });
 
@@ -166,5 +178,72 @@ describe("Folio search, a long or wildcard query", () => {
         { user },
       );
     expect(search.data.entries.map((e) => e.name)).toEqual(["Naming"]);
+  });
+
+  it("finds a text and a table row whatever the case, with accents and wildcards (#Q6402)", async () => {
+    const { user, projectId, folios } = await seed();
+    await folios.create.fetch(
+      {
+        body: {
+          projectId,
+          title: "Été À Zürich",
+          content: "Le CAFÉ est ouvert, voir C:\\Temp\\notes.",
+        },
+      },
+      { user },
+    );
+    const table = await folios.create.fetch(
+      {
+        body: {
+          projectId,
+          title: "Places",
+          type: "table",
+          columns: [{ name: "Name", type: "text" }],
+        },
+      },
+      { user },
+    );
+    await alepha.inject(FolioTableController).addFolioRows.fetch(
+      {
+        params: { id: table.data.id },
+        body: {
+          rows: [{ cells: { Name: "ÉCOLE de 100% C:\\Data snake_row" } }],
+        },
+      },
+      { user },
+    );
+    const titles = async (q: string) =>
+      (await folios.list.fetch({ query: { projectId, q } }, { user })).data.map(
+        (folio) => folio.title,
+      );
+
+    for (const q of ["ÉTÉ", "été zürich", "Café OUVERT", "c:\\TEMP"]) {
+      expect(await titles(q), q).toEqual(["Été À Zürich"]);
+    }
+    for (const q of ["école", "École DE", "c:\\DATA", "SNAKE_ROW"]) {
+      expect(await titles(q), q).toEqual(["Places"]);
+    }
+    expect((await titles("100%")).sort()).toEqual(["Places", "Release notes"]);
+    expect(await titles("snake%row")).toEqual([]);
+    expect(await titles("snake-row")).toEqual([]);
+    expect(await titles("ete")).toEqual([]);
+
+    // A folder and a file keep their name as typed: the case is folded there.
+    await alepha
+      .inject(DirectoryController)
+      .createDirectory.fetch(
+        { params: { projectId }, body: { name: "Release Plans" } },
+        { user },
+      );
+    const search = await alepha
+      .inject(DirectoryController)
+      .searchFolio.fetch(
+        { params: { projectId }, query: { q: "rELEASE" } },
+        { user },
+      );
+    expect(search.data.entries.map((entry) => entry.name)).toEqual([
+      "Release Plans",
+      "Release notes",
+    ]);
   });
 });

@@ -6,8 +6,8 @@
  * complex"), and a query pasted by an agent is often a paragraph. So the query
  * is split into words, each word matched on its own and the matches ANDed,
  * at most `MAX_TERMS` words, each cut to fit the pattern limit once escaped
- * and wrapped in `%`. The ORM's `contains` operator does the escaping of `%`,
- * `_` and `\` (with `ESCAPE '\'`), so a wildcard in the query matches itself.
+ * and wrapped in `%`. The ORM's `contains` and `containsSensitive` operators
+ * match the word literally, so a wildcard in the query matches itself.
  */
 export class FolioSearchTerms {
   /**
@@ -39,8 +39,25 @@ export class FolioSearchTerms {
   }
 
   /**
-   * The where-conditions matching every term of `query` on `column`, to spread
-   * into an `and`. Empty for a blank query.
+   * The where-conditions matching every term of `query` on `searchText`, for
+   * the `and` of a folio's or a table row's search. Empty for a blank query.
+   *
+   * Case-sensitive (#Q6402): `searchText` is written lowercase, as the terms
+   * are, and folding the whole text of every folio again, once per word, was
+   * most of the time of a search on Postgres.
+   */
+  textConditions(
+    query: string,
+  ): Array<{ searchText: { containsSensitive: string } }> {
+    return this.terms(query).map((term) => ({
+      searchText: { containsSensitive: term },
+    }));
+  }
+
+  /**
+   * The where-conditions matching every term of `query` on `column` whatever
+   * its case, to spread into an `and`. Empty for a blank query. For a column
+   * kept as it was typed, such as a name.
    */
   conditions<K extends string>(
     column: K,

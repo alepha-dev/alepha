@@ -87,7 +87,7 @@ export class FolioReadService {
       projectId: { eq: query.projectId },
     };
     if (query.q) {
-      const text = this.searchTerms.conditions("searchText", query.q);
+      const text = this.searchTerms.textConditions(query.q);
       if (text.length) where.and = text;
     }
     const orderBy = [

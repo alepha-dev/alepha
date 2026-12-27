@@ -5,6 +5,7 @@ import { describe, it } from "vitest";
 import {
   testCombiningStringOperators,
   testContainsOperator,
+  testContainsSensitiveOperator,
   testEndsWithOperator,
   testStartsWithOperator,
   testStringOperatorsEscapeWildcards,
@@ -22,6 +23,19 @@ describe("string-operators", () => {
     });
     it("should perform case insensitive substring matching (postgres)", async () => {
       await testContainsOperator(Alepha.create().with(AlephaOrmTestPostgres));
+    });
+  });
+
+  describe("containsSensitive", () => {
+    it("should match a substring in its own case, wildcards literal (sqlite)", async () => {
+      await testContainsSensitiveOperator(
+        Alepha.create({ env: { DATABASE_URL: "sqlite://:memory:" } }),
+      );
+    });
+    it("should match a substring in its own case, wildcards literal (postgres)", async () => {
+      await testContainsSensitiveOperator(
+        Alepha.create().with(AlephaOrmTestPostgres),
+      );
     });
   });
 

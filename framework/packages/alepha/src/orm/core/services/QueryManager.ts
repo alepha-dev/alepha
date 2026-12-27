@@ -268,6 +268,7 @@ export class QueryManager {
     "notIlike",
     "eqInsensitive",
     "contains",
+    "containsSensitive",
     "startsWith",
     "endsWith",
     "between",
@@ -434,10 +435,11 @@ export class QueryManager {
       });
     };
 
-    // A pattern (`like`, `ilike`, `contains`, `startsWith`, `endsWith`, and
-    // `eqInsensitive`, which compares lowered text) is text for SQL, not a
-    // column value: `%abc%` is no uuid, email or enum member, and validating
-    // it against the column would refuse every such search. Passed as is.
+    // A pattern (`like`, `ilike`, `contains`, `containsSensitive`,
+    // `startsWith`, `endsWith`, and `eqInsensitive`, which compares lowered
+    // text) is text for SQL, not a column value: `%abc%` is no uuid, email or
+    // enum member, and validating it against the column would refuse every
+    // such search. Passed as is.
     const patternValue = (value: any): any => value;
 
     // A pattern is matched against text. On Postgres four kinds of column
@@ -649,6 +651,20 @@ export class QueryManager {
       } else {
         conditions.push(
           ilike(patternTarget(), patternValue(`%${escapedValue}%`)),
+        );
+      }
+    }
+
+    if (operator?.containsSensitive != null) {
+      const value = String(operator.containsSensitive);
+      if (dialect === "sqlite") {
+        // Not LIKE, which folds ASCII case on SQLite. `instr` compares the
+        // text as it is and knows no wildcard, so nothing is escaped.
+        conditions.push(sql`instr(${column}, ${patternValue(value)}) > 0`);
+      } else {
+        const escapedValue = value.replace(/[\\%_]/g, "\\$&");
+        conditions.push(
+          like(patternTarget(), patternValue(`%${escapedValue}%`)),
         );
       }
     }

@@ -358,10 +358,33 @@ export interface FilterOperators<TValue> {
    * ```
    *
    * @see ilike for manual pattern matching
+   * @see containsSensitive for a case-sensitive version of this condition
    * @see startsWith for prefix matching
    * @see endsWith for suffix matching
    */
   contains?: string;
+
+  /**
+   * Case-sensitive substring matching, on every dialect.
+   *
+   * The value is matched literally, `%`, `_` and `\` included.
+   *
+   * Use it on a column whose text is already in one case, such as a lowercased
+   * search column: on PostgreSQL it compiles to `LIKE`, which skips the case
+   * folding `contains` pays for on every row.
+   *
+   * ## Examples
+   *
+   * ```ts
+   * // Select all articles whose lowercased text holds the lowercased word.
+   * repository.findMany({
+   *   where: { searchText: { containsSensitive: word.toLowerCase() } },
+   * })
+   * ```
+   *
+   * @see contains for a case-insensitive version of this condition
+   */
+  containsSensitive?: string;
 
   /**
    * Syntactic sugar for case-insensitive prefix matching.

@@ -261,7 +261,7 @@ export class DirectoryController {
         this.folios.findMany({
           where: {
             projectId: { eq: params.projectId },
-            and: this.searchTerms.conditions("searchText", query.q),
+            and: this.searchTerms.textConditions(query.q),
           },
           orderBy: [
             { column: "pinned", direction: "desc" },

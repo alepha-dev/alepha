@@ -82,7 +82,7 @@ export class FolioTableQueryService {
     needle: string,
     limit = 50,
   ): Promise<Array<{ folioId: string; number: number; text: string }>> {
-    const text = this.searchTerms.conditions("searchText", needle);
+    const text = this.searchTerms.textConditions(needle);
     if (text.length === 0) return [];
     const tableIds = (
       await this.folios.findMany({
