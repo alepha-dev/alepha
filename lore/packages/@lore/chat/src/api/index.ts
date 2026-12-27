@@ -1,6 +1,7 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { CardFormat } from "@lore/core/schemas";
 import { $module } from "alepha";
+import { AlephaLock } from "alepha/lock";
 import { bodyParserOptions } from "alepha/server";
 
 import { BotController } from "./controllers/BotController.ts";
@@ -34,6 +35,7 @@ import { ChatReports } from "./services/ChatReports.ts";
 import { ChatRoomInspectorService } from "./services/ChatRoomInspectorService.ts";
 import { ChatRoomMerge } from "./services/ChatRoomMerge.ts";
 import { ChatRoomService } from "./services/ChatRoomService.ts";
+import { ChatSerializer } from "./services/ChatSerializer.ts";
 import { ChatSessionWakes } from "./services/ChatSessionWakes.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
 import { ChatTurnCalls } from "./services/ChatTurnCalls.ts";
@@ -56,7 +58,7 @@ import { JobSessionService } from "./services/JobSessionService.ts";
  */
 export const LoreChatApi = $module({
   name: "lore.chat.api",
-  imports: [LoreCoreApi],
+  imports: [LoreCoreApi, AlephaLock],
   services: [
     ChatRoomService,
     ChatAudits,
@@ -80,6 +82,7 @@ export const LoreChatApi = $module({
     ChatHostPreamble,
     ChatStreamParser,
     ChatHostSessions,
+    ChatSerializer,
     ChatPendingCallService,
     BotService,
     BotRunner,

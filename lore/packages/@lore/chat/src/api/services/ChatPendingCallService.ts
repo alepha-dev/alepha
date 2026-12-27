@@ -269,10 +269,13 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
 
     const nowIso = this.dateTime.nowISOString();
     if (pending.expiresAt <= nowIso) {
-      await this.pendingCalls.updateById(pending.id, {
-        status: "denied",
-        decidedAt: nowIso,
-      });
+      const expired = await this.pendingCalls.updateMany(
+        { id: { eq: pending.id }, status: { eq: "pending" } },
+        { status: "denied", decidedAt: nowIso },
+      );
+      if (expired.length === 0) {
+        throw new ConflictError("This confirmation card was already decided");
+      }
       const existingBody = answer.body?.trimEnd() ?? "";
       const note = "_This confirmation card expired._";
       const expiredAnswer = await this.messages.updateById(answer.id, {

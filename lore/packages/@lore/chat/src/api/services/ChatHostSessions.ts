@@ -19,7 +19,12 @@ import {
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  DbConflictError,
+  DbEntityNotFoundError,
+} from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError } from "alepha/server";
 
@@ -38,6 +43,7 @@ import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatSerializer } from "./ChatSerializer.ts";
 import { ChatSessionResume } from "./ChatSessionResume.ts";
 import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 import {
@@ -146,12 +152,8 @@ export class ChatHostSessions {
   protected readonly live = $inject(ChatLive);
   protected readonly security = $inject(SecurityProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
-
-  /**
-   * Per-session serialization chains so concurrent log frames, job-end events
-   * and command-progress acks never race on `logOffset` or `activeAnswerId`.
-   */
-  protected readonly locks = new Map<string, Promise<void>>();
+  protected readonly database = $inject(DatabaseProvider);
+  protected readonly serializer = $inject(ChatSerializer);
 
   protected static readonly MAX_ACTIVE_TURNS = 200;
   protected static readonly MAX_LAUNCHED_SOURCES = 1_000;
@@ -484,6 +486,19 @@ export class ChatHostSessions {
         },
       });
 
+      const busy = async (sessionId?: string): Promise<ChatHostStartResult> => {
+        if (options?.whenBusy === "refuse") {
+          return { handled: false, busy: true };
+        }
+        await this.postNote(
+          room,
+          { agent: agentHandle, agentId },
+          user.id,
+          "I am still answering your last message here: ask again once it is done.",
+        );
+        return { handled: true, ...(sessionId ? { sessionId } : {}) };
+      };
+
       // At most one in-flight turn per `(room, member, agent)` at a time.
       if (existing?.activeAnswerId) {
         const currentAnswer = await this.messages.findOne({
@@ -493,36 +508,12 @@ export class ChatHostSessions {
           currentAnswer?.agentRun?.status === "running" ||
           currentAnswer?.agentRun?.status === "paused"
         ) {
-          if (options?.whenBusy === "refuse") {
-            return { handled: false, busy: true };
-          }
-          await this.postNote(
-            room,
-            { agent: agentHandle, agentId },
-            user.id,
-            "I am still answering your last message here: ask again once it is done.",
-          );
-          return { handled: true, sessionId: existing.sessionId };
+          return busy(existing.sessionId);
         }
       }
 
       const now = this.dateTime.nowISOString();
 
-      // Create the running answer message immediately so the room sees it.
-      const answer = await this.messages.create({
-        roomId: room.id,
-        agent: agentHandle,
-        ...(agentId ? { agentId } : {}),
-        body: "",
-        references: [],
-        agentRun: { status: "running", mentionerId: user.id, startedAt: now },
-      });
-      await this.publish(room, answer, "message.created", {
-        resource: decorateFreshAnswer(answer),
-        recipients,
-      });
-
-      let session: ChatSession;
       const moved =
         !!existing &&
         (existing.hostId !== resolved.host.id ||
@@ -555,9 +546,24 @@ export class ChatHostSessions {
       const initialSourceOverride =
         options?.sourceOverride === "none" ? ("none" as const) : undefined;
 
+      // The running answer, then the claim that makes it the session's, then
+      // the room sees it: the session never names an answer that is not
+      // there, and a turn another replica started first leaves nothing of
+      // this one (#Q6424).
+      const answer = await this.messages.create({
+        roomId: room.id,
+        agent: agentHandle,
+        ...(agentId ? { agentId } : {}),
+        body: "",
+        references: [],
+        agentRun: { status: "running", mentionerId: user.id, startedAt: now },
+      });
+      const asRead = { activeAnswerId: existing?.activeAnswerId ?? null };
+
+      let claimed: ChatSession | undefined;
       if (!existing) {
         const sessionId = randomUUID();
-        session = await this.sessions.create({
+        claimed = await this.createSession({
           projectId: room.projectId,
           roomId: room.id,
           userId: user.id,
@@ -582,7 +588,7 @@ export class ChatHostSessions {
         // Sessions live on the original host's disk and belong to one CLI. A
         // lost one keeps the model the member chose: its host and CLI are the same.
         const sessionId = randomUUID();
-        session = await this.sessions.updateById(existing.id, {
+        claimed = await this.claim(existing.id, asRead, {
           sessionId,
           started: false,
           hostId: resolved.host.id,
@@ -610,7 +616,7 @@ export class ChatHostSessions {
           ref: null as never,
         });
       } else {
-        session = await this.sessions.updateById(existing.id, {
+        claimed = await this.claim(existing.id, asRead, {
           activeAnswerId: answer.id,
           lastMessageId: trigger.id,
           lastSpokeAt: now,
@@ -622,6 +628,16 @@ export class ChatHostSessions {
             : {}),
         });
       }
+
+      if (!claimed) {
+        await this.messages.deleteById(answer.id);
+        return busy(existing?.sessionId);
+      }
+      const session = claimed;
+      await this.publish(room, answer, "message.created", {
+        resource: decorateFreshAnswer(answer),
+        recipients,
+      });
 
       const effective = this.resolveEffectiveLaunch(session, resolved);
       const prevSource = session.started
@@ -837,9 +853,7 @@ export class ChatHostSessions {
       if (!session) return;
 
       if (session.activeAnswerId && session.activeAnswerId !== answer.id) {
-        throw new ConflictError(
-          "Wait for the agent's current reply to finish before deciding this card",
-        );
+        throw this.busyWithAnother();
       }
 
       const now = this.dateTime.nowISOString();
@@ -848,7 +862,18 @@ export class ChatHostSessions {
       // not emitted its own `result` line yet. Queue the decision note until
       // Turn 1's `result` lands so Turn 1's `result` never closes the approved
       // turn early.
-      if (session.activeAnswerId === answer.id) {
+      const queued =
+        session.activeAnswerId === answer.id &&
+        (await this.claim(
+          session.id,
+          { activeAnswerId: answer.id },
+          {
+            pendingCommandId: ChatHostSessions.AWAITING_TURN_END,
+            pendingMessage: note,
+            lastSpokeAt: now,
+          },
+        ));
+      if (queued) {
         // As stored now, with how far its text goes in the log (#Q5996).
         const stored = await this.messages.findOne({
           where: { id: { eq: answer.id } },
@@ -867,28 +892,53 @@ export class ChatHostSessions {
           agentRun: runningRun,
         });
         await this.publish(room, resumedAnswer, "message.updated");
-        await this.sessions.updateById(session.id, {
-          pendingCommandId: ChatHostSessions.AWAITING_TURN_END,
-          pendingMessage: note,
-          lastSpokeAt: now,
-        });
         return;
       }
 
-      await this.deliverDecisionUnlocked(session, answer, room, user.id, note);
+      if (session.activeAnswerId !== answer.id) {
+        await this.deliverDecisionUnlocked(
+          session,
+          answer,
+          room,
+          user.id,
+          note,
+        );
+        return;
+      }
+      // Its turn ended on another replica between the read and the queueing.
+      const [free, ended] = await Promise.all([
+        this.sessions.getById(session.id),
+        this.messages.getById(answer.id),
+      ]);
+      if (free.activeAnswerId) throw this.busyWithAnother();
+      await this.deliverDecisionUnlocked(free, ended, room, user.id, note);
     });
   }
 
+  protected busyWithAnother(): ConflictError {
+    return new ConflictError(
+      "Wait for the agent's current reply to finish before deciding this card",
+    );
+  }
+
   protected async deliverDecisionUnlocked(
-    session: ChatSession,
+    read: ChatSession,
     answer: ChatMessage,
     room: ChatRoom,
     userId: string,
     note: string,
   ): Promise<void> {
-    const agentRow = await this.agentRowOf(session);
+    const agentRow = await this.agentRowOf(read);
     const agentName = agentRow?.name ?? "Lore";
     const now = this.dateTime.nowISOString();
+
+    // The session is this answer's again, unless a turn took it since.
+    const session = await this.claim(
+      read.id,
+      { activeAnswerId: read.activeAnswerId ?? null },
+      { activeAnswerId: answer.id, lastSpokeAt: now },
+    );
+    if (!session) throw this.busyWithAnother();
 
     // Prepare streaming buffer so post-decision text continues cleanly after any pre-card text.
     this.rememberTurn(answer.id, {
@@ -925,11 +975,6 @@ export class ChatHostSessions {
       agentRun: runningRun,
     });
     await this.publish(room, resumedAnswer, "message.updated");
-
-    await this.sessions.updateById(session.id, {
-      activeAnswerId: answer.id,
-      lastSpokeAt: now,
-    });
 
     // Case 1: live running job -> deliver over stdin via `job-message` with async fallback.
     if (session.jobId) {
@@ -1048,63 +1093,72 @@ export class ChatHostSessions {
     workspace: string;
     lastMessageId: string;
   }): Promise<void> {
-    const existing = await this.sessions.findOne({
-      where: {
-        roomId: { eq: input.roomId },
-        userId: { eq: input.userId },
-        agentKey: { eq: input.agentKey },
-      },
-    });
-    if (existing?.activeAnswerId) {
-      const active = await this.messages.findOne({
-        where: { id: { eq: existing.activeAnswerId } },
+    const lockKey = ChatHostSessions.lockKeyOf(
+      input.roomId,
+      input.userId,
+      input.agentKey,
+    );
+    await this.serialize(lockKey, async () => {
+      const existing = await this.sessions.findOne({
+        where: {
+          roomId: { eq: input.roomId },
+          userId: { eq: input.userId },
+          agentKey: { eq: input.agentKey },
+        },
       });
-      if (
-        active?.agentRun?.status === "running" ||
-        active?.agentRun?.status === "paused"
-      ) {
-        return;
+      if (existing?.activeAnswerId) {
+        const active = await this.messages.findOne({
+          where: { id: { eq: existing.activeAnswerId } },
+        });
+        if (
+          active?.agentRun?.status === "running" ||
+          active?.agentRun?.status === "paused"
+        ) {
+          return;
+        }
       }
-    }
-    const now = this.dateTime.nowISOString();
-    if (existing) {
-      await this.sessions.updateById(existing.id, {
-        sessionId: input.sessionId,
-        started: true,
-        hostId: input.hostId,
-        agentCli: input.agentCli,
-        workspace: input.workspace,
-        jobId: null as never,
-        activeAnswerId: null as never,
-        lastMessageId: input.lastMessageId,
-        logOffset: 0,
-        pendingCommandId: null as never,
-        pendingMessage: null as never,
-        lastSpokeAt: now,
-      });
-    } else {
-      await this.sessions.create({
-        projectId: input.projectId,
-        roomId: input.roomId,
-        userId: input.userId,
-        agentKey: input.agentKey,
-        sessionId: input.sessionId,
-        started: true,
-        hostId: input.hostId,
-        agentCli: input.agentCli,
-        workspace: input.workspace,
-        lastMessageId: input.lastMessageId,
-        logOffset: 0,
-        lastSpokeAt: now,
-      });
-    }
+      const now = this.dateTime.nowISOString();
+      const asRead = { activeAnswerId: existing?.activeAnswerId ?? null };
+      if (existing) {
+        // Left alone when a turn claimed the session since.
+        await this.claim(existing.id, asRead, {
+          sessionId: input.sessionId,
+          started: true,
+          hostId: input.hostId,
+          agentCli: input.agentCli,
+          workspace: input.workspace,
+          jobId: null as never,
+          activeAnswerId: null as never,
+          lastMessageId: input.lastMessageId,
+          logOffset: 0,
+          pendingCommandId: null as never,
+          pendingMessage: null as never,
+          lastSpokeAt: now,
+        });
+      } else {
+        await this.createSession({
+          projectId: input.projectId,
+          roomId: input.roomId,
+          userId: input.userId,
+          agentKey: input.agentKey,
+          sessionId: input.sessionId,
+          started: true,
+          hostId: input.hostId,
+          agentCli: input.agentCli,
+          workspace: input.workspace,
+          lastMessageId: input.lastMessageId,
+          logOffset: 0,
+          lastSpokeAt: now,
+        });
+      }
+    });
   }
 
   /**
    * Waits for all in-flight per-session log/event handlers to settle (for specs).
    */
   public async settled(): Promise<void> {
-    await Promise.all(this.locks.values());
+    await this.serializer.settled(this);
   }
 
   /**
@@ -1318,8 +1372,10 @@ export class ChatHostSessions {
       where: { id: { eq: sessionRowId } },
     });
     if (!session || session.jobId !== jobId || !session.activeAnswerId) return;
+    const activeAnswerId = session.activeAnswerId;
+    const asRead = { jobId, activeAnswerId, logOffset: session.logOffset };
 
-    const from = await this.readFrom(session, jobId, session.activeAnswerId);
+    const from = await this.readFrom(session, jobId, activeAnswerId);
     const { stdout } = await this.hostJobs.readLog(jobId, { stdout: from });
     if (!stdout) return;
     const lastNewline = stdout.lastIndexOf("\n");
@@ -1334,10 +1390,10 @@ export class ChatHostSessions {
     const fullNextOffset = from + Buffer.byteLength(complete, "utf8");
 
     const answer = await this.messages.findOne({
-      where: { id: { eq: session.activeAnswerId } },
+      where: { id: { eq: activeAnswerId } },
     });
     if (!answer) {
-      await this.sessions.updateById(session.id, {
+      await this.claim(session.id, asRead, {
         logOffset: fullNextOffset,
         activeAnswerId: null as never,
       });
@@ -1362,7 +1418,9 @@ export class ChatHostSessions {
       state,
     );
     this.hideCredentials(state, mask);
-    const nextOffset = from + parsed.consumedBytes;
+    // Only forward (#Q6424): a turn read again from its answer's stored text
+    // starts behind the session.
+    const nextOffset = Math.max(from + parsed.consumedBytes, session.logOffset);
     state.logged = { jobId, offset: nextOffset };
     this.streamParser.takeTitle(state);
     await this.keepTitle(room, state, parsed.finished && !parsed.failed);
@@ -1374,6 +1432,16 @@ export class ChatHostSessions {
 
     if (parsed.finished) {
       this.turns.delete(answer.id);
+      // Whoever moves the session past these lines ends the turn (#Q6424).
+      const claimed = await this.claimEnd(
+        session,
+        asRead,
+        answer,
+        from,
+        nextOffset,
+      );
+      if (!claimed) return;
+      const asClaimed = { jobId, activeAnswerId };
       const now = this.dateTime.nowISOString();
       // Re-read the answer fresh so a confirmation card paused by MCP during
       // this turn is preserved instead of overwritten with `done` (#Q4896).
@@ -1397,35 +1465,53 @@ export class ChatHostSessions {
           storedTools,
         );
       } else if (
-        session.pendingCommandId === ChatHostSessions.AWAITING_TURN_END &&
-        session.pendingMessage
+        claimed.pendingCommandId === ChatHostSessions.AWAITING_TURN_END &&
+        claimed.pendingMessage
       ) {
         // Turn 1 finished while an Approve/Deny decision was queued (#Q4896):
         // persist Turn 1's output, advance logOffset, and immediately dispatch
         // the queued decision note as Turn 2 on the same answer.
-        const stored = await this.messages.updateById(answer.id, {
-          body,
-          agentRun: {
-            status: "running",
-            mentionerId: session.userId,
-            jobId,
-            ...(startedAt ? { startedAt } : {}),
-            ...(storedTools.length ? { tools: storedTools } : {}),
-          },
+        //
+        // Whoever takes the note off the session sends it (#Q6424): the end's
+        // own claim can be had twice, by a replica that read the session
+        // between the two.
+        const taken = await this.database.transactional(async () => {
+          const advanced = await this.claim(
+            session.id,
+            {
+              ...asClaimed,
+              pendingCommandId: ChatHostSessions.AWAITING_TURN_END,
+            },
+            {
+              logOffset: nextOffset,
+              pendingCommandId: null as never,
+              pendingMessage: null as never,
+              lastSpokeAt: now,
+              ...(parsed.telemetry?.model
+                ? { model: parsed.telemetry.model }
+                : {}),
+            },
+          );
+          if (!advanced) return undefined;
+          const stored = await this.messages.updateById(answer.id, {
+            body,
+            agentRun: {
+              status: "running",
+              mentionerId: session.userId,
+              jobId,
+              ...(startedAt ? { startedAt } : {}),
+              ...(storedTools.length ? { tools: storedTools } : {}),
+            },
+          });
+          return { advanced, stored };
         });
-        const advanced = await this.sessions.updateById(session.id, {
-          logOffset: nextOffset,
-          pendingCommandId: null as never,
-          pendingMessage: null as never,
-          lastSpokeAt: now,
-          ...(parsed.telemetry?.model ? { model: parsed.telemetry.model } : {}),
-        });
+        if (!taken) return;
         await this.deliverDecisionUnlocked(
-          advanced,
-          stored,
+          taken.advanced,
+          taken.stored,
           room,
           session.userId,
-          session.pendingMessage,
+          claimed.pendingMessage,
         );
         return;
       } else if (latestAnswer.agentRun?.status === "paused") {
@@ -1473,10 +1559,10 @@ export class ChatHostSessions {
         });
         await this.publish(room, stored, "message.updated");
       }
-      // Keep `jobId` live for subsequent turns; clear active turn state.
-      await this.sessions.updateById(session.id, {
+      // Keep `jobId` live for subsequent turns; clear active turn state. Not
+      // of a session that moved on: stopped meanwhile, it may hold a turn.
+      await this.claim(session.id, asClaimed, {
         activeAnswerId: null as never,
-        logOffset: nextOffset,
         pendingCommandId: null as never,
         pendingMessage: null as never,
         lastSpokeAt: now,
@@ -1496,26 +1582,40 @@ export class ChatHostSessions {
     }
 
     // Turn still in flight: persist and broadcast throttled live updates over
-    // `ChatLive` (#Q4894). The answer goes first, with how far it goes in the
-    // log, so no word is behind the session's logOffset without it (#Q5996).
+    // `ChatLive` (#Q4894). The session moves past these lines and the answer
+    // says how far it goes in the log in one transaction, so no word is
+    // behind the session's logOffset without it (#Q5996), and a replica that
+    // read the same lines writes nothing (#Q6424).
     const nowMs = this.dateTime.nowMillis();
     const shouldFlush =
       parsed.toolChanged ||
       (parsed.textChanged &&
         (state.lastTextFlushedAt === 0 ||
           nowMs - state.lastTextFlushedAt >= ChatHostSessions.FLUSH_MS));
-    if (shouldFlush) {
-      if (parsed.textChanged) state.lastTextFlushedAt = nowMs;
+    const advance = () =>
+      this.claim(session.id, asRead, {
+        logOffset: nextOffset,
+        ...(parsed.telemetry?.model && parsed.telemetry.model !== session.model
+          ? { model: parsed.telemetry.model }
+          : {}),
+      });
+    if (!shouldFlush) {
+      if (!(await advance())) this.turns.delete(answer.id);
+      return;
+    }
+    if (parsed.textChanged) state.lastTextFlushedAt = nowMs;
+    const text = this.cutTextOf(state);
+    const live = this.storedTurnOf(room, state, text);
+    const end = text.trimEnd().length;
+    const blank = text.slice(end, end + ChatHostSessions.BLANK_CHARS);
+    const stored = await this.database.transactional(async () => {
+      if (!(await advance())) return undefined;
       const latestAnswer =
         (await this.messages.findOne({ where: { id: { eq: answer.id } } })) ??
         answer;
       const isPaused = latestAnswer.agentRun?.status === "paused";
       const startedAt = latestAnswer.agentRun?.startedAt ?? state.startedAt;
-      const text = this.cutTextOf(state);
-      const live = this.storedTurnOf(room, state, text);
-      const end = text.trimEnd().length;
-      const blank = text.slice(end, end + ChatHostSessions.BLANK_CHARS);
-      const stored = await this.messages.updateById(answer.id, {
+      return this.messages.updateById(answer.id, {
         body: live.body,
         agentRun: {
           ...(latestAnswer.agentRun ?? {
@@ -1530,13 +1630,48 @@ export class ChatHostSessions {
           ...(live.tools.length ? { tools: live.tools } : {}),
         },
       });
-      await this.publish(room, stored, "message.updated");
+    });
+    if (!stored) {
+      // What this replica holds of the turn is another's to tell.
+      this.turns.delete(answer.id);
+      return;
     }
-    await this.sessions.updateById(session.id, {
-      logOffset: nextOffset,
-      ...(parsed.telemetry?.model && parsed.telemetry.model !== session.model
-        ? { model: parsed.telemetry.model }
-        : {}),
+    await this.publish(room, stored, "message.updated");
+  }
+
+  /**
+   * Claims the lines that end a turn, for the one replica that will end it.
+   *
+   * The answer keeps where they start: a replica that stops before it ended
+   * the turn leaves a session past them, and the next one to look reads them
+   * again from the answer.
+   */
+  protected claimEnd(
+    session: ChatSession,
+    asRead: { jobId: string; activeAnswerId: string; logOffset: number },
+    answer: ChatMessage,
+    from: number,
+    nextOffset: number,
+  ): Promise<ChatSession | undefined> {
+    const { jobId } = asRead;
+    return this.database.transactional(async () => {
+      const claimed = await this.claim(session.id, asRead, {
+        logOffset: nextOffset,
+      });
+      if (
+        claimed &&
+        answer.agentRun &&
+        answer.agentRun.logged?.jobId !== jobId
+      ) {
+        const latest = await this.messages.getById(answer.id);
+        await this.messages.updateById(answer.id, {
+          agentRun: {
+            ...(latest.agentRun ?? answer.agentRun),
+            logged: { jobId, offset: from },
+          },
+        });
+      }
+      return claimed;
     });
   }
 
@@ -1745,7 +1880,15 @@ export class ChatHostSessions {
       return;
     }
 
+    // The refusal and the job's end each retry it, maybe on two replicas: the
+    // one that takes it launches the job (#Q6424).
     const prompt = session.pendingMessage;
+    const taken = await this.claim(
+      session.id,
+      { pendingCommandId: failedCommandId },
+      { pendingCommandId: null as never, pendingMessage: null as never },
+    );
+    if (!taken) return;
     const room = await this.rooms.findOne({
       where: { id: { eq: session.roomId } },
     });
@@ -1911,16 +2054,20 @@ export class ChatHostSessions {
       }
     }
 
-    await this.sessions.updateById(session.id, {
-      jobId: null as never,
-      activeAnswerId: null as never,
-      logOffset: 0,
-      pendingCommandId: null as never,
-      pendingMessage: null as never,
-      ...(job.commit && session.commit !== job.commit
-        ? { commit: job.commit }
-        : {}),
-    });
+    await this.claim(
+      session.id,
+      { jobId: job.id },
+      {
+        jobId: null as never,
+        activeAnswerId: null as never,
+        logOffset: 0,
+        pendingCommandId: null as never,
+        pendingMessage: null as never,
+        ...(job.commit && session.commit !== job.commit
+          ? { commit: job.commit }
+          : {}),
+      },
+    );
   }
 
   /**
@@ -2274,20 +2421,68 @@ export class ChatHostSessions {
     return agent?.name ?? "Lore";
   }
 
-  protected async serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.locks.get(key) ?? Promise.resolve();
-    const next = prev.then(() => fn());
-    const settled = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.locks.set(key, settled);
+  /**
+   * Runs `fn` alone on a session, whichever replica asks (#Q6424). The writes
+   * that must happen once are guarded besides: see {@link claim}.
+   */
+  protected serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    return this.serializer.run(this, `session:${key}`, fn);
+  }
+
+  /**
+   * Creates a member's session with a bot in a room, or answers nothing when
+   * another replica created it first: the unique index says so.
+   */
+  protected async createSession(
+    data: Parameters<typeof this.sessions.create>[0],
+  ): Promise<ChatSession | undefined> {
     try {
-      return await next;
-    } finally {
-      if (this.locks.get(key) === settled) {
-        this.locks.delete(key);
-      }
+      return await this.sessions.create(data);
+    } catch (error) {
+      if (error instanceof DbConflictError) return undefined;
+      throw error;
+    }
+  }
+
+  /**
+   * Updates a session only while it still is as this replica read it, and
+   * answers the row, or nothing when another replica moved it first (#Q6424).
+   */
+  protected async claim(
+    id: string,
+    asRead: {
+      jobId?: string;
+      activeAnswerId?: string | null;
+      logOffset?: number;
+      pendingCommandId?: string;
+    },
+    patch: Parameters<typeof this.sessions.updateById>[1],
+  ): Promise<ChatSession | undefined> {
+    const { activeAnswerId } = asRead;
+    try {
+      return await this.sessions.updateOne(
+        {
+          id: { eq: id },
+          ...(asRead.jobId ? { jobId: { eq: asRead.jobId } } : {}),
+          ...(activeAnswerId === undefined
+            ? {}
+            : {
+                activeAnswerId: activeAnswerId
+                  ? { eq: activeAnswerId }
+                  : { isNull: true as const },
+              }),
+          ...(asRead.logOffset === undefined
+            ? {}
+            : { logOffset: { eq: asRead.logOffset } }),
+          ...(asRead.pendingCommandId
+            ? { pendingCommandId: { eq: asRead.pendingCommandId } }
+            : {}),
+        },
+        patch,
+      );
+    } catch (error) {
+      if (error instanceof DbEntityNotFoundError) return undefined;
+      throw error;
     }
   }
 

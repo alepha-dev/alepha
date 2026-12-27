@@ -381,6 +381,55 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     ).toBeDefined();
   });
 
+  it("keeps an approval another replica stored while this one finds the card expired (#Q6424)", async ({
+    expect,
+  }) => {
+    const quest = await createQuest("Expiry target");
+    const { session, job, token } = await startLiveChatJob(
+      `@lore delete #Q${quest.shortId}`,
+    );
+    await w.mcp(token, "quest_delete", {
+      project: w.projectId,
+      shortId: quest.shortId,
+    });
+    await emitClaudeTurnEnd(job.id, "Please approve deleting this quest.");
+    const [pending] = await w.repos.chatPendingCalls.findMany({
+      where: { sessionId: { eq: session.sessionId } },
+    });
+    await w.repos.chatPendingCalls.updateById(pending!.id, {
+      expiresAt: "2020-01-01T00:00:00.000Z",
+    });
+
+    let played = false;
+    w.alepha.events.on("repository:update:before", async ({ tableName }) => {
+      if (played || tableName !== "chat_pending_calls") return;
+      played = true;
+      await w.repos.chatPendingCalls.updateById(pending!.id, {
+        status: "approved",
+      });
+    });
+    await expect(
+      w.alepha.inject(ChatMessageController).decideBotCall.run(
+        {
+          params: {
+            projectId: w.projectId,
+            roomId: generalRoomId,
+            messageId: pending!.messageId,
+          },
+          body: { decision: "deny" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("already decided");
+
+    expect(played).toBe(true);
+    expect((await w.repos.chatPendingCalls.getById(pending!.id)).status).toBe(
+      "approved",
+    );
+    const answer = await w.repos.chatMessages.getById(pending!.messageId);
+    expect(answer.agentRun?.status).toBe("paused");
+  });
+
   it("runs a bot's prompt_run, prompt_create, workflow call, deploy and feedback elsewhere at once, with no card, while a job that is not a chat stays refused (#Q5093)", async ({
     expect,
   }) => {

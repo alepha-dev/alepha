@@ -18,7 +18,13 @@ import {
 import { $hook, $inject, Alepha, z } from "alepha";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, DatabaseProvider, type SQL, sql } from "alepha/orm";
+import {
+  $repository,
+  DatabaseProvider,
+  DbEntityNotFoundError,
+  type SQL,
+  sql,
+} from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -28,6 +34,7 @@ import { ChatJobRooms } from "./ChatJobRooms.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
+import { ChatSerializer } from "./ChatSerializer.ts";
 import { ChatStreamParser, type TurnStreamState } from "./ChatStreamParser.ts";
 
 type AgentRunStatus = NonNullable<ChatMessage["agentRun"]>["status"];
@@ -74,10 +81,10 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly databaseProvider = $inject(DatabaseProvider);
+  protected readonly serializer = $inject(ChatSerializer);
 
   protected static readonly MAX_TRACKERS = 200;
 
-  protected readonly locks = new Map<string, Promise<void>>();
   protected readonly trackers = new Map<string, JobStreamTracker>();
   protected readonly earlyLogs = new Set<string>();
   protected readonly earlyEnded = new Map<string, HostJobSummary>();
@@ -337,7 +344,9 @@ export class JobSessionService implements JobSessionHandler {
       if (pending.decidedAt) {
         throw new BadRequestError("This question was already answered");
       }
-      const updated = await this.messages.updateById(message.id, {
+      // The statement decides, not the read above: two replicas may both
+      // have read the question open (#Q6424).
+      const updated = await this.updateIf(message.id, this.askedAs(message), {
         agentRun: {
           ...message.agentRun,
           status:
@@ -355,6 +364,9 @@ export class JobSessionService implements JobSessionHandler {
           },
         },
       });
+      if (!updated) {
+        throw new BadRequestError("This question was already answered");
+      }
       return { message: updated, pending };
     });
   }
@@ -375,7 +387,7 @@ export class JobSessionService implements JobSessionHandler {
       if (!message?.agentRun || message.agentRun.pending?.id !== pending.id) {
         return;
       }
-      await this.messages.updateById(message.id, {
+      await this.updateIf(message.id, this.askedAs(message), {
         agentRun: { ...message.agentRun, status: "paused", pending },
       });
     });
@@ -555,33 +567,35 @@ export class JobSessionService implements JobSessionHandler {
       const resolved = await this.resolveTracker(jobId);
       if (!resolved) return;
       const { tracker, room } = resolved;
-      const answer = await this.messages.findOne({
-        where: { id: { eq: tracker.answerMessageId } },
-      });
-      if (!answer?.agentRun) return;
-      if (JobSessionService.waiting(answer)) {
-        throw new BadRequestError(
-          "A question of this run already waits for a member: end your turn now",
-        );
-      }
-      const earlier = answer.agentRun.pending;
-      const updated = await this.messages.updateById(answer.id, {
-        agentRun: {
-          ...answer.agentRun,
-          status: "paused",
-          // A question the run asked before, answered live: its card stays.
-          ...(earlier
-            ? { asked: [...(answer.agentRun.asked ?? []), earlier].slice(-20) }
-            : {}),
-          pending: {
-            kind: "ask",
-            id: this.crypto.randomUUID(),
-            input,
-            createdAt: this.dateTime.nowISOString(),
-            ...(questNumber !== undefined ? { questNumber } : {}),
+      const updated = await this.rewrite(tracker.answerMessageId, (answer) => {
+        if (!answer.agentRun) return undefined;
+        if (JobSessionService.waiting(answer)) {
+          throw new BadRequestError(
+            "A question of this run already waits for a member: end your turn now",
+          );
+        }
+        const earlier = answer.agentRun.pending;
+        return {
+          agentRun: {
+            ...answer.agentRun,
+            status: "paused",
+            // A question the run asked before, answered live: its card stays.
+            ...(earlier
+              ? {
+                  asked: [...(answer.agentRun.asked ?? []), earlier].slice(-20),
+                }
+              : {}),
+            pending: {
+              kind: "ask",
+              id: this.crypto.randomUUID(),
+              input,
+              createdAt: this.dateTime.nowISOString(),
+              ...(questNumber !== undefined ? { questNumber } : {}),
+            },
           },
-        },
+        };
       });
+      if (!updated) return;
       await this.publishUpdated(room, updated);
       held = updated;
     });
@@ -592,7 +606,7 @@ export class JobSessionService implements JobSessionHandler {
    * Waits for all in-flight per-job log and end handlers to finish (for specs).
    */
   public async settled(): Promise<void> {
-    await Promise.all(this.locks.values());
+    await this.serializer.settled(this);
   }
 
   /**
@@ -786,17 +800,6 @@ export class JobSessionService implements JobSessionHandler {
     if (!shouldFlush) return;
     if (textChanged) tracker.state.lastTextFlushedAt = nowMs;
 
-    const answer = await this.messages.findOne({
-      where: { id: { eq: tracker.answerMessageId } },
-    });
-    if (
-      !answer ||
-      (answer.agentRun?.status !== "running" &&
-        answer.agentRun?.status !== "paused")
-    ) {
-      return;
-    }
-
     const text = tracker.state.text;
     const body = text || tracker.state.assistantFallback;
     // Each step keeps its place in the text while it streams, so the page
@@ -807,24 +810,33 @@ export class JobSessionService implements JobSessionHandler {
       text ? 0 : undefined,
     );
     const refs = this.parser.parse(body, [], []).references;
-    const updated = await this.messages.updateById(answer.id, {
-      body,
-      references: refs,
-      agentRun: {
-        ...(answer.agentRun ?? {
-          status: "running",
-          mentionerId: JobSessionService.NIL_UUID,
-        }),
-        // A question the job asked keeps the answer paused (#Q5764).
-        status: JobSessionService.waiting(answer) ? "paused" : "running",
-        jobId,
-        ...(tracker.state.startedAt
-          ? { startedAt: tracker.state.startedAt }
-          : {}),
-        ...(storedTools.length ? { tools: storedTools } : {}),
+    const { logOffset } = tracker;
+    const updated = await this.rewrite(
+      tracker.answerMessageId,
+      (answer) => {
+        const run = answer.agentRun;
+        if (run?.status !== "running" && run?.status !== "paused") {
+          return undefined;
+        }
+        return {
+          body,
+          references: refs,
+          agentRun: {
+            ...run,
+            // A question the job asked keeps the answer paused (#Q5764).
+            status: JobSessionService.waiting(answer) ? "paused" : "running",
+            jobId,
+            logged: { jobId, offset: logOffset },
+            ...(tracker.state.startedAt
+              ? { startedAt: tracker.state.startedAt }
+              : {}),
+            ...(storedTools.length ? { tools: storedTools } : {}),
+          },
+        };
       },
-    });
-    await this.publishUpdated(room, updated);
+      logOffset,
+    );
+    if (updated) await this.publishUpdated(room, updated);
   }
 
   protected async handleJobEndedUnlocked(
@@ -836,17 +848,6 @@ export class JobSessionService implements JobSessionHandler {
     this.trackers.delete(job.id);
     if (!resolved) return;
     const { tracker, room } = resolved;
-
-    const answer = await this.messages.findOne({
-      where: { id: { eq: tracker.answerMessageId } },
-    });
-    if (
-      !answer ||
-      (answer.agentRun?.status !== "running" &&
-        answer.agentRun?.status !== "paused")
-    ) {
-      return;
-    }
 
     const now = this.dateTime.nowISOString();
     const succeeded = job.status === "succeeded";
@@ -873,29 +874,35 @@ export class JobSessionService implements JobSessionHandler {
     );
     const refs = this.parser.parse(body, [], []).references;
 
-    const updated = await this.messages.updateById(answer.id, {
-      body,
-      references: refs,
-      agentRun: {
-        ...(answer.agentRun ?? {
-          status: succeeded ? "done" : "failed",
-          mentionerId: job.startedBy ?? JobSessionService.NIL_UUID,
-        }),
-        // The run ends on its question: the session waits on a person
-        // (#Q5764), and the answer resumes it.
-        status: JobSessionService.waiting(answer)
-          ? "paused"
-          : succeeded
-            ? "done"
-            : "failed",
-        jobId: job.id,
-        ...((answer.agentRun?.startedAt ?? tracker.state.startedAt)
-          ? { startedAt: answer.agentRun?.startedAt ?? tracker.state.startedAt }
-          : {}),
-        finishedAt: job.endedAt ?? now,
-        ...(storedTools.length ? { tools: storedTools } : {}),
-      },
+    // The job ended, so its whole log is read: whatever the answer says of
+    // how far it went, this is further.
+    const updated = await this.rewrite(tracker.answerMessageId, (answer) => {
+      const run = answer.agentRun;
+      if (run?.status !== "running" && run?.status !== "paused") {
+        return undefined;
+      }
+      const startedAt = run.startedAt ?? tracker.state.startedAt;
+      return {
+        body,
+        references: refs,
+        agentRun: {
+          ...run,
+          // The run ends on its question: the session waits on a person
+          // (#Q5764), and the answer resumes it.
+          status: JobSessionService.waiting(answer)
+            ? "paused"
+            : succeeded
+              ? "done"
+              : "failed",
+          jobId: job.id,
+          logged: undefined,
+          ...(startedAt ? { startedAt } : {}),
+          finishedAt: job.endedAt ?? now,
+          ...(storedTools.length ? { tools: storedTools } : {}),
+        },
+      };
     });
+    if (!updated) return;
     await this.rooms.updateById(room.id, { updatedAt: now });
     await this.publishUpdated(room, updated);
   }
@@ -932,22 +939,88 @@ export class JobSessionService implements JobSessionHandler {
     return [...refs];
   }
 
-  protected async serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.locks.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const next = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const chain = prev.then(() => next);
-    this.locks.set(key, chain);
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-      if (this.locks.get(key) === chain) {
-        this.locks.delete(key);
+  /**
+   * Runs `fn` alone on a job's session, whichever replica asks (#Q6424).
+   */
+  protected serialize<T>(jobId: string, fn: () => Promise<T>): Promise<T> {
+    return this.serializer.run(this, `job:${jobId}`, fn);
+  }
+
+  /**
+   * Rewrites a job's answer from what it holds now: `agentRun` is one value,
+   * so writing it whole over a question asked, or answered, on another
+   * replica since it was read would undo that. The statement says what was
+   * read, and one that finds it changed reads again (#Q6424).
+   *
+   * `offset` is how far in the log the writer read: an answer that says more
+   * is left as it is.
+   */
+  protected async rewrite(
+    messageId: string,
+    build: (
+      answer: ChatMessage,
+    ) => Parameters<typeof this.messages.updateById>[1] | undefined,
+    offset?: number,
+  ): Promise<ChatMessage | undefined> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const answer = await this.messages.findOne({
+        where: { id: { eq: messageId } },
+      });
+      if (!answer) return undefined;
+      if (offset !== undefined && offset < this.loggedOf(answer)) {
+        return undefined;
       }
+      const patch = build(answer);
+      if (!patch) return undefined;
+      const updated = await this.updateIf(
+        messageId,
+        sql`(${this.askedAs(answer)}
+          AND ${this.loggedOffset()} <= ${offset ?? this.loggedOf(answer)})`,
+        patch,
+      );
+      if (updated) return updated;
     }
+    return undefined;
+  }
+
+  /**
+   * Updates a message while `condition` holds, or answers nothing.
+   */
+  protected async updateIf(
+    messageId: string,
+    condition: SQL,
+    patch: Parameters<typeof this.messages.updateById>[1],
+  ): Promise<ChatMessage | undefined> {
+    try {
+      return await this.messages.updateOne(
+        { and: [{ id: { eq: messageId } }, condition] },
+        patch,
+      );
+    } catch (error) {
+      if (error instanceof DbEntityNotFoundError) return undefined;
+      throw error;
+    }
+  }
+
+  /**
+   * The message still holds the question it was read with, waiting or
+   * decided as it was then, or still none.
+   */
+  protected askedAs(answer: ChatMessage): SQL {
+    const id = sql`(${this.agentRunObject()} -> 'pending') ->> 'id'`;
+    const pending = answer.agentRun?.pending;
+    if (!pending) return sql`${id} IS NULL`;
+    const open = this.openQuestion();
+    return JobSessionService.waiting(answer)
+      ? sql`(${id} = ${pending.id} AND ${open})`
+      : sql`(${id} = ${pending.id} AND NOT ${open})`;
+  }
+
+  protected loggedOf(answer: ChatMessage): number {
+    return answer.agentRun?.logged?.offset ?? 0;
+  }
+
+  protected loggedOffset(): SQL {
+    return sql`COALESCE(CAST((${this.agentRunObject()} -> 'logged') ->> 'offset' AS INTEGER), 0)`;
   }
 }
