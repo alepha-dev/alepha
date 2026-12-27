@@ -30,7 +30,7 @@ __metadata:
     age-encryption: "npm:^0.3.1"
     alepha: "workspace:*"
     cctv-age: "npm:^0.2.0"
-    re2js: "npm:^2.13.0"
+    re2js: "npm:^2.13.1"
     s3mini: "npm:^1.0.3"
     typescript: "npm:^7.1.2"
   bin:
@@ -53,7 +53,7 @@ __metadata:
     "@capacitor/share": "npm:9.0.2"
     "@capacitor/splash-screen": "npm:^9.0.2"
     "@capgo/capacitor-updater": "npm:^9.1.7"
-    "@capgo/cli": "npm:^8.132.3"
+    "@capgo/cli": "npm:^8.132.4"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
@@ -752,9 +752,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:^8.132.3":
-  version: 8.132.3
-  resolution: "@capgo/cli@npm:8.132.3"
+"@capgo/cli@npm:^8.132.4":
+  version: 8.132.4
+  resolution: "@capgo/cli@npm:8.132.4"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -787,7 +787,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/78feda2d7caebb72eebf6ddd9770f6aae7be7fdd7f9b5be3cdf49fd09fc03512077027c5e0274e8e4f41d058d2339380d3fcf6b017cf092c262b97732ab374e6
+  checksum: 10c0/7c6dcc0b9ef494eab1822e70c0c028ff932824744eb2f3f2a9f898d439fe6a81f436fd997b538dbbf175cf08ab880c3704f92d4fc6752154be9ee72b1a586df1
   languageName: node
   linkType: hard
 
@@ -2258,10 +2258,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.11":
-  version: 1.1.11
-  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.11"
-  checksum: 10c0/8cd13bb1dc8c2e63bc17fa04e61b35ebe87730ebf33242e92db7967df9b5b569d5256c176045da6f89bd368fa6b65af07d3b81bf1907f23ca250280037504277
+"@isaacs/nonrecursive-glob-match@npm:^1.1.13":
+  version: 1.1.13
+  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.13"
+  checksum: 10c0/624c1af528535551a41afb877e677a2068e492fb65ed1209479d03bca11141ab7dc7a19fd567d9dc25332cdc142a8ef80dca9dec61c5c6bf8565667c2e758227
   languageName: node
   linkType: hard
 
@@ -6764,12 +6764,12 @@ __metadata:
   linkType: hard
 
 "glob@npm:^15.0.9":
-  version: 15.0.12
-  resolution: "glob@npm:15.0.12"
+  version: 15.0.14
+  resolution: "glob@npm:15.0.14"
   dependencies:
-    minimatch: "npm:^11.0.23"
+    minimatch: "npm:^11.0.26"
     path-scurry: "npm:^4.1.5"
-  checksum: 10c0/9c837bd2b45f14b112db6a88d110e86d57411b11e9b3138545b78e4bdfb2022aa54039ad1a1883628aec501a3652a334aa3c5728ed15832bd44ad36902329877
+  checksum: 10c0/e13db6b4cd736b4cdff7357fc4374a000723c172df8478e05e6916993dccf07899c308fe5bff03e4a35e0e3f100cf1791301c26dddde194973ab5481dcbb8bbf
   languageName: node
   linkType: hard
 
@@ -7812,9 +7812,9 @@ __metadata:
   linkType: hard
 
 "lru-cache@npm:^11.6.0":
-  version: 11.6.6
-  resolution: "lru-cache@npm:11.6.6"
-  checksum: 10c0/b81a341c6b556f505ad8376789416b93c33aba618ad9f8dbfd8d1516ec8f800f3221bb5d2cbb5103daf8ddc8573302d30f1ac8f5e1a5862078b7df0c98db9a04
+  version: 11.6.8
+  resolution: "lru-cache@npm:11.6.8"
+  checksum: 10c0/f425b8dd4f91c43985da6e0cb35bb55ff15fde73b56080302b252955b88520d2e03b25d2d662c328f047f88e2e71d2ecf50d980eb8aeb8141f8255285f6f59e6
   languageName: node
   linkType: hard
 
@@ -8538,13 +8538,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.23":
-  version: 11.0.23
-  resolution: "minimatch@npm:11.0.23"
+"minimatch@npm:^11.0.26":
+  version: 11.0.27
+  resolution: "minimatch@npm:11.0.27"
   dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.11"
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.13"
     brace-expansion: "npm:^5.1.6"
-  checksum: 10c0/7d30253e642ee2fd197a00bdb2c426ef3bca427173ce2165ff52087d00937b9734db9b62491bcd058c2257c82cb7bc93dd808d3331fb528c077b6da2bb8d05fa
+  checksum: 10c0/91314bc21e5fe08565c1def06e0067018859c50eee7d512ba7c0c8cf97bb40f455fdc6279fddb26466b52577196b82693dc292a6214a180985bff11422ad5e66
   languageName: node
   linkType: hard
 
@@ -9542,10 +9542,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"re2js@npm:^2.13.0":
-  version: 2.13.0
-  resolution: "re2js@npm:2.13.0"
-  checksum: 10c0/9726b7b32e1e8aa87c36c13818c6a7f6d264366d806c332d54bbc3c26bbe3124d1cbfdd5155b2b293262234cbbadd6b5e8a91bfcf6b7e353dfe1838f2a2cf58f
+"re2js@npm:^2.13.1":
+  version: 2.13.1
+  resolution: "re2js@npm:2.13.1"
+  checksum: 10c0/17b1d7bbfd493313bccca9ed6e5b8fd3f1b841c125009e0c54de0034b374aae7b45f62ee5fb38ac282e601093b975ab72847fe43c4ad852568350a6dd7c07bb6
   languageName: node
   linkType: hard
 
