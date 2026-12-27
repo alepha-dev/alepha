@@ -27,7 +27,7 @@ import { QuestUsageController } from "../../api/controllers/QuestUsageController
 import { ReleaseController } from "../../api/controllers/ReleaseController.ts";
 import { QUEST_EPIC_NONE } from "../../api/schemas/questEpicFilter.ts";
 import type { QuestStatus } from "../../api/schemas/questResourceSchema.ts";
-import type { ReleaseResource } from "../../api/schemas/releaseResourceSchema.ts";
+import type { ReleaseTagRef } from "../../api/schemas/releaseTagRefSchema.ts";
 import { FeedbackTriageService } from "../../api/services/FeedbackTriageService.ts";
 import { PlanLiveQuests } from "../../api/services/PlanLiveQuests.ts";
 import { QuestAssignedAt } from "../../api/services/QuestAssignedAt.ts";
@@ -236,16 +236,10 @@ export class QuestTools {
   protected async resolveRelease(
     projectId: number,
     tag: string,
-  ): Promise<ReleaseResource> {
-    const found = (
-      await this.alepha
-        .inject(ReleaseController)
-        .getReleases({ params: { projectId } })
-    ).find((release) => release.tag === tag);
-    if (!found) {
-      throw new NotFoundError(`Release '${tag}' not found in this project`);
-    }
-    return found;
+  ): Promise<ReleaseTagRef> {
+    return await this.alepha
+      .inject(ReleaseController)
+      .getReleaseByTag({ params: { projectId, tag } });
   }
 
   /**
@@ -292,7 +286,20 @@ export class QuestTools {
     project?: number;
     project_name?: string;
   }): Promise<number> {
-    if (params.id != null) return params.id;
+    return (await this.resolveQuest(params)).id;
+  }
+
+  /**
+   * {@link resolveQuestId} with the quest's project, when it was named by
+   * its number: that read already knows it.
+   */
+  protected async resolveQuest(params: {
+    id?: number;
+    shortId?: number;
+    project?: number;
+    project_name?: string;
+  }): Promise<{ id: number; projectId?: number }> {
+    if (params.id != null) return { id: params.id };
     if (params.shortId != null) {
       const projectId = await this.resolveProjectId(
         params.project,
@@ -301,7 +308,7 @@ export class QuestTools {
       const quest = await this.questController.getQuestByShortId({
         params: { projectId, shortId: params.shortId },
       });
-      return quest.id;
+      return { id: quest.id, projectId };
     }
     throw new BadRequestError(
       "Quest reference required: pass `id` (global) or `shortId` (per-project — also requires `project` or `project_name`).",
@@ -1575,9 +1582,10 @@ export class QuestTools {
       result: questUpdateResultSchema,
     },
     handler: async ({ params }) => {
-      const id = await this.resolveQuestId(params);
+      const { id, projectId: known } = await this.resolveQuest(params);
       // `dependsOn_shortId` / `feedback_shortId` / `epic_number` all resolve
-      // against the quest's OWN project; fetch it once if any is supplied.
+      // against the quest's OWN project; a quest named by its global id is
+      // read for it, once, if any is supplied.
       const needsProject =
         (params.dependsOn_shortId != null && params.dependsOn_shortId !== 0) ||
         (params.feedback_shortId != null && params.feedback_shortId !== 0) ||
@@ -1585,19 +1593,22 @@ export class QuestTools {
         // A non-empty tag needs the project to resolve against. An empty one
         // clears, which `updateQuestById` does from `null` alone.
         !!params.release_tag;
-      const current = needsProject
-        ? await this.questController.getQuestById({ params: { id } })
-        : undefined;
+      const projectId =
+        known ??
+        (needsProject
+          ? (await this.questController.getQuestById({ params: { id } }))
+              .projectId
+          : undefined);
 
       // Translate `dependsOn_shortId` for update: 0 = clear, integer =
       // resolve to global id within the same project as the quest.
       let dependsOn: number | null | undefined;
       if (params.dependsOn_shortId === 0) {
         dependsOn = null;
-      } else if (params.dependsOn_shortId != null && current) {
+      } else if (params.dependsOn_shortId != null && projectId != null) {
         const pred = await this.questController.getQuestByShortId({
           params: {
-            projectId: current.projectId,
+            projectId,
             shortId: params.dependsOn_shortId,
           },
         });
@@ -1609,9 +1620,9 @@ export class QuestTools {
       let feedbackId: number | null | undefined;
       if (params.feedback_shortId === 0) {
         feedbackId = null;
-      } else if (params.feedback_shortId != null && current) {
+      } else if (params.feedback_shortId != null && projectId != null) {
         feedbackId = await this.resolveFeedbackId(
-          current.projectId,
+          projectId,
           params.feedback_shortId,
         );
       }
@@ -1622,11 +1633,8 @@ export class QuestTools {
       let epicId: number | null | undefined;
       if (params.epic_number === 0) {
         epicId = null;
-      } else if (params.epic_number != null && current) {
-        const epic = await this.alepha.inject(EpicController).getEpicByNumber({
-          params: { projectId: current.projectId, number: params.epic_number },
-        });
-        epicId = epic.id;
+      } else if (params.epic_number != null && projectId != null) {
+        epicId = await this.epicRefs.idOf(projectId, params.epic_number);
       }
 
       // Translate `release_tag`: "" = detach, a tag = resolve to a global
@@ -1635,10 +1643,9 @@ export class QuestTools {
       let releaseId: number | null | undefined;
       if (params.release_tag === "") {
         releaseId = null;
-      } else if (params.release_tag != null && current) {
-        releaseId = (
-          await this.resolveRelease(current.projectId, params.release_tag)
-        ).id;
+      } else if (params.release_tag != null && projectId != null) {
+        releaseId = (await this.resolveRelease(projectId, params.release_tag))
+          .id;
       }
 
       // One call for all of it (#Q6389): the epic and the release are judged

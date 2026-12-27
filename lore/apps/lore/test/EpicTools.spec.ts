@@ -53,14 +53,15 @@ class MembersProbe {
  * allowed to attach — and substituting the service is how this codebase
  * mocks, `vi.mock` being banned.
  *
- * The two `$action` fields are replaced by plain async functions. Nothing
- * here calls them over HTTP — the MCP tools invoke the method directly —
- * so losing their route registration costs this spec nothing.
+ * A quest's attach fails in the method `attachQuest` and `moveQuest` share.
+ * `attachFolio`'s `$action` field is replaced by a plain async function.
+ * Nothing here calls it over HTTP — the MCP tools invoke the method
+ * directly — so losing its route registration costs this spec nothing.
  */
 class FailingAttachEpicController extends EpicController {
-  attachQuest = (async () => {
+  protected override async attach(): Promise<never> {
     throw new AlephaError("attach refused");
-  }) as unknown as EpicController["attachQuest"];
+  }
 
   attachFolio = (async () => {
     throw new AlephaError("attach refused");

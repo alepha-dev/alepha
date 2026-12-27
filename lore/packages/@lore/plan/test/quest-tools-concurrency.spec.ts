@@ -1,11 +1,13 @@
-import { ProjectController } from "@lore/core/api";
+import { ProjectController, ProjectSecurityService } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import { Alepha } from "alepha";
+import { RankService } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
-import { AlephaServer } from "alepha/server";
+import { AlephaServer, ForbiddenError } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
@@ -65,7 +67,17 @@ const setup = async () => {
     priority: "medium",
   });
 
-  return { questTools, epicApi, project, quest, call, asUser, OWNER };
+  return {
+    alepha,
+    users,
+    questTools,
+    epicApi,
+    project,
+    quest,
+    call,
+    asUser,
+    OWNER,
+  };
 };
 
 describe("Lore MCP: quest_update optimistic concurrency", () => {
@@ -176,6 +188,64 @@ describe("Lore MCP: quest_update optimistic concurrency", () => {
 
     // The epic move never happened either: the check runs first.
     const after = await call(questTools.quest_get, { id: quest.id });
+    expect(after.epic).toBeUndefined();
+  });
+
+  it("refuses an epic move to a member who may not write epics, and writes nothing", async () => {
+    const { alepha, users, questTools, epicApi, project, call, asUser, OWNER } =
+      await setup();
+    const epic = await asUser(OWNER, () =>
+      epicApi.createEpic({
+        params: { projectId: project.id },
+        body: { title: "Not theirs to fill", description: "x" },
+      }),
+    );
+    const editor = await users.createUser({ username: "editor" });
+    await alepha.inject(RankService).save(
+      await alepha.inject(ProjectSecurityService).organizationIdOf(project.id),
+      {
+        key: "editor",
+        name: "Editor",
+        permissions: [
+          "project:read",
+          "quest:read",
+          "quest:create",
+          "quest:update",
+          "epic:read",
+        ],
+      },
+      { id: OWNER, roles: ["user"] },
+    );
+    await createTestMemberByProjectId(alepha, project.id, editor.id, {
+      rank: "editor",
+    });
+    const own = await call(
+      questTools.quest_create,
+      {
+        project: project.id,
+        title: "Theirs",
+        description: "x",
+        area: "core",
+        priority: "medium",
+      },
+      editor.id,
+    );
+
+    await call(
+      questTools.quest_update,
+      { id: own.id, title: "Renamed" },
+      editor.id,
+    );
+    await expect(
+      call(
+        questTools.quest_update,
+        { id: own.id, title: "Filed", epic_number: epic.number },
+        editor.id,
+      ),
+    ).rejects.toThrow(ForbiddenError);
+
+    const after = await call(questTools.quest_get, { id: own.id });
+    expect(after.title).toBe("Renamed");
     expect(after.epic).toBeUndefined();
   });
 });

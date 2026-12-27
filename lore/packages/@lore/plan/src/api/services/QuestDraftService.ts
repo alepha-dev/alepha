@@ -1,5 +1,5 @@
 import { auditResource } from "@lore/core/api";
-import { formatReference } from "@lore/core/schemas";
+import { formatReference, type Project } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
@@ -10,6 +10,7 @@ import type { Epic } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
 import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
+import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { ReleaseDraftService } from "./ReleaseDraftService.ts";
 
@@ -42,6 +43,7 @@ export class QuestDraftService {
   protected readonly audits = $inject(PlanAudits);
   protected readonly statusEvents = $inject(QuestStatusEvents);
   protected readonly entries = $inject(QuestHistoryEntries);
+  protected readonly questMapper = $inject(QuestResourceMapper);
   protected readonly releaseDrafts = $inject(ReleaseDraftService);
 
   /**
@@ -240,34 +242,38 @@ export class QuestDraftService {
   }
 
   /**
-   * A quest entered an epic (`EpicController.attachQuest`, the one choke
-   * point): into a draft epic, a quest nobody took becomes a draft; into a
-   * ready or in-progress one, a draft becomes to do. Written on the row the
-   * caller holds, by one guarded update. Answers whether it wrote; a write
-   * that moved its status records `quest.status_changed` (#Q5832).
+   * Puts a quest in an epic (`EpicController.attachQuest`, the one choke
+   * point), with what that does to its draft, in one update: into a draft
+   * epic, a quest nobody took becomes a draft; into a ready or in-progress
+   * one, a draft becomes to do. One whose status moved records
+   * `quest.status_changed` (#Q5832).
    */
-  async onAttach(
+  async attach(
     quest: Quest,
-    epic: Pick<Epic, "status">,
+    epic: Pick<Epic, "id" | "status">,
+    project: Pick<Project, "id" | "slug" | "title">,
     actorId?: string,
-  ): Promise<boolean> {
-    if (epic.status === "draft") {
-      if (quest.draftAt || quest.acceptedAt || quest.completedAt) return false;
-      await this.statusEvents.trackMany([quest], actorId, () =>
-        this.quests.updateById(quest.id, {
-          draftAt: this.dt.nowISOString(),
-        }),
-      );
-      return true;
-    }
-    if (!quest.draftAt) return false;
-    await this.statusEvents.trackMany([quest], actorId, () =>
-      this.quests.updateById(quest.id, {
-        draftAt: null,
-        readyAt: this.dt.nowISOString(),
-      }),
+  ): Promise<void> {
+    const written = await this.quests.updateById(quest.id, {
+      epicId: epic.id,
+      ...this.draftOnAttach(quest, epic),
+    });
+    await this.statusEvents.changed(
+      written,
+      this.questMapper.questStatus(quest),
+      this.questMapper.questStatus(written),
+      actorId,
+      project,
     );
-    return true;
+  }
+
+  protected draftOnAttach(quest: Quest, epic: Pick<Epic, "status">) {
+    if (epic.status === "draft") {
+      if (quest.draftAt || quest.acceptedAt || quest.completedAt) return {};
+      return { draftAt: this.dt.nowISOString() };
+    }
+    if (!quest.draftAt) return {};
+    return { draftAt: null, readyAt: this.dt.nowISOString() };
   }
 
   /**

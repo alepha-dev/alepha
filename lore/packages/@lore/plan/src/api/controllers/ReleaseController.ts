@@ -34,6 +34,7 @@ import {
 } from "../schemas/releaseChangelogGroupSchema.ts";
 import { releaseContentQuestSchema } from "../schemas/releaseContentQuestSchema.ts";
 import { releaseResourceSchema } from "../schemas/releaseResourceSchema.ts";
+import { releaseTagRefSchema } from "../schemas/releaseTagRefSchema.ts";
 import { DefaultReleaseService } from "../services/DefaultReleaseService.ts";
 import { PlanAudits } from "../services/PlanAudits.ts";
 import {
@@ -258,6 +259,40 @@ export class ReleaseController {
     },
     handler: async ({ params }) =>
       this.listReleases(params.projectId, { refs: true }),
+  });
+
+  /**
+   * One release by its tag, without its progress or its changelog: what an
+   * MCP tool turns a `release_tag` into an id with (#Q6386). The tag is
+   * matched with its case, as everywhere.
+   */
+  getReleaseByTag = $action({
+    path: "/projects/:projectId/releases/:tag",
+    method: "GET",
+    use: [this.ownsProject("release:read")],
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        tag: z.string(),
+      }),
+      response: releaseTagRefSchema,
+    },
+    handler: async ({ params }) => {
+      const [release] = await this.releases.findMany({
+        where: {
+          projectId: { eq: params.projectId },
+          tag: { eq: params.tag },
+        },
+        columns: ["id", "number", "tag", "draftAt"],
+        limit: 1,
+      });
+      if (!release) {
+        throw new NotFoundError(
+          `Release '${params.tag}' not found in this project`,
+        );
+      }
+      return release;
+    },
   });
 
   /**

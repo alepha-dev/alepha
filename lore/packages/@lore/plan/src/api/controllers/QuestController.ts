@@ -721,15 +721,18 @@ export class QuestController {
           attachEpic: async (epicId, questId) => {
             await this.alepha
               .inject(EpicController)
-              .attachQuest(
-                { params: { id: epicId }, body: { questId } },
+              .moveQuest(
+                { params: { id: epicId }, body: { questId, to: "in" } },
                 { user },
               );
           },
           detachEpic: async (epicId, questId) => {
             await this.alepha
               .inject(EpicController)
-              .detachQuest({ params: { id: epicId, questId } }, { user });
+              .moveQuest(
+                { params: { id: epicId }, body: { questId, to: "out" } },
+                { user },
+              );
           },
         },
       ),

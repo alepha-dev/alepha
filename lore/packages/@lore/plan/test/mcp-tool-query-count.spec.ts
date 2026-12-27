@@ -4,7 +4,7 @@ import { Alepha } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { AlephaOrm, DatabaseProvider } from "alepha/orm";
 import {
   AlephaSecurity,
   ResourceGateMemoProvider,
@@ -14,7 +14,7 @@ import { AlephaServer, NotFoundError } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
-import { LorePlanApi } from "../src/api/index.ts";
+import { LorePlanApi, ReleaseController } from "../src/api/index.ts";
 import { FeedbackTools, QuestTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
 import {
@@ -101,8 +101,24 @@ const setup = async () => {
   const totalReads = () =>
     [...counter.byTable.values()].reduce((a, b) => a + b, 0);
 
+  // Every statement sent to the database, writes included: `ReadCounter`
+  // hears the reads only. Lists them by table.
+  const statements: string[] = [];
+  const database = alepha.inject(DatabaseProvider) as unknown as {
+    measured: (
+      fn: () => Promise<unknown>,
+      site?: { op: string; table: string; cached?: boolean },
+    ) => Promise<unknown>;
+  };
+  const measured = database.measured.bind(database);
+  database.measured = (fn, site) => {
+    if (!site?.cached) statements.push(`${site?.op} ${site?.table}`);
+    return measured(fn, site);
+  };
+
   return {
     alepha,
+    statements,
     counter,
     feedbackTools,
     questTools,
@@ -189,6 +205,62 @@ describe("MCP tool query count", () => {
     expect(ctx.totalReads()).toBeLessThanOrEqual(11);
 
     await ctx.alepha.stop();
+  });
+
+  it("updates every linked field of a quest and moves it in at most 30 statements", async () => {
+    const ctx = await setup();
+    const { alepha, project } = ctx;
+    const releases = alepha.inject(ReleaseController);
+    const release = await ctx.asUser(ctx.project.createdBy, () =>
+      releases.createRelease({
+        params: { projectId: project.id },
+        body: { tag: "1.0.0" },
+      }),
+    );
+    const from = await createTestEpic(alepha, project);
+    const to = await createTestEpic(alepha, project, { releaseId: release.id });
+    const linked = [];
+    for (let i = 0; i < 7; i++) {
+      linked.push(await createTestQuest(alepha, project));
+    }
+    const quest = await createTestQuest(alepha, project, { epicId: from.id });
+
+    ctx.statements.length = 0;
+    const result = await ctx.call(ctx.questTools.quest_update, {
+      project: project.id,
+      shortId: quest.shortId,
+      title: "Moved with everything else",
+      description: linked.map((it) => `See #Q${it.shortId}.`).join("\n"),
+      area: "app/new",
+      tags: ["perf"],
+      dependsOn_shortId: linked[0].shortId,
+      epic_number: to.number,
+      release_tag: "1.0.0",
+      expectedUpdatedAt: quest.updatedAt,
+    });
+
+    // 43 before #Q6386, 30 with it: the epic's resource was built twice to read its id,
+    // the release's tag was found by counting every release's quests, the
+    // quest was read once more for its project, and the move wrote the quest
+    // twice.
+    expect(
+      ctx.statements.length,
+      ctx.statements.join("\n"),
+    ).toBeLessThanOrEqual(30);
+    // The rollup and the review counts of an epic nobody asked for.
+    expect(ctx.statements.join("\n")).not.toMatch(/epic_review/);
+
+    expect(result).toMatchObject({
+      title: "Moved with everything else",
+      status: "draft",
+    });
+    const after = await ctx.call(ctx.questTools.quest_get, { id: quest.id });
+    expect(after).toMatchObject({
+      epic: { number: to.number },
+      area: "app/new",
+      tags: ["perf"],
+    });
+    await alepha.stop();
   });
 
   it("still refuses a project the caller does not belong to", async () => {

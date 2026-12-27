@@ -1,4 +1,6 @@
+import { formatReference } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
+import { NotFoundError } from "alepha/server";
 
 import { EpicController } from "../../api/controllers/EpicController.ts";
 import type { EpicResource } from "../../api/schemas/epicResourceSchema.ts";
@@ -90,5 +92,21 @@ export class EpicRefService {
     if (epicId == null) return undefined;
     const refs = await this.mapFor(projectId);
     return refs.get(epicId);
+  }
+
+  /**
+   * The id of the epic a tool names by number, from the same narrow read.
+   */
+  async idOf(projectId: number, number: number): Promise<number> {
+    const refs = await this.epicController().getEpicRefs({
+      params: { projectId },
+    });
+    const epic = refs.find((row) => row.number === number);
+    if (!epic) {
+      throw new NotFoundError(
+        `Epic ${formatReference("epic", number)} not found in this project`,
+      );
+    }
+    return epic.id;
   }
 }

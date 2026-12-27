@@ -901,63 +901,7 @@ export class EpicController {
     },
     handler: async ({ body, user }) => {
       const epic = this.owned.get<Epic>();
-
-      // Coherence, not access: `$ownsProject` gated the EPIC, and says
-      // nothing about the quest being attached to it.
-      const quest = await this.quests.getById(body.questId);
-      if (quest.projectId !== epic.projectId) {
-        throw new BadRequestError(
-          "Quest belongs to a different project than this epic",
-        );
-      }
-
-      let cascade: ReleaseCascade | undefined;
-      if (quest.epicId !== epic.id) {
-        // The plan freeze (epic #31). A quest enters an epic only while
-        // that epic is draft or ready, and a MOVE has to satisfy both
-        // ends: the quest cannot be pulled out of a frozen plan any more
-        // than pushed into one. The target is checked first, since it is
-        // what the caller asked for; the source only when there is one.
-        this.workflow.assertPlanEditable(epic, { kind: "add" });
-        if (quest.epicId != null) {
-          const source = await this.epics.findOne({
-            where: { id: { eq: quest.epicId } },
-          });
-          if (source) {
-            this.workflow.assertPlanEditable(source, {
-              kind: "remove",
-              quest,
-            });
-          }
-        }
-
-        // In a draft release after the move, by its own release or by the
-        // epic's it inherits, it must be able to be a draft (#Q6382).
-        const draftRelease = await this.releaseDrafts.draftReleaseOf(
-          quest,
-          epic,
-        );
-        if (draftRelease) {
-          this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
-        }
-
-        await this.quests.updateById(quest.id, { epicId: epic.id });
-        // The epic owns its quests' draft (#Q4373): into a draft epic the
-        // quest becomes a draft, into a ready one a draft becomes to do.
-        await this.drafts.onAttach(quest, epic, user.id);
-
-        // A quest joining an epic that already has a release inherits it
-        // (#Q2111). Without this the drift returns the first time somebody
-        // adds an eleventh quest, which is how the incident that produced
-        // this rule happened in the first place.
-        cascade = await this.cascade.toQuest(epic, quest);
-
-        await this.logEpic("attach", epic, user, {
-          quest: quest.shortId,
-          ...(cascade ? { cascade } : {}),
-        });
-      }
-
+      const cascade = await this.attach(epic, body.questId, user);
       return {
         ...(await this.buildEpicResource(epic)),
         ...(cascade ? { releaseCascade: cascade } : {}),
@@ -975,24 +919,123 @@ export class EpicController {
     },
     handler: async ({ params, user }) => {
       const epic = this.owned.get<Epic>();
-
-      const quest = await this.quests.getById(params.questId);
-      if (quest.epicId === epic.id) {
-        // The plan freeze (epic #31): a quest leaves an epic only while the
-        // epic is draft or ready. Shelve is the route for one that will
-        // not be done, and the message says so.
-        this.workflow.assertPlanEditable(epic, { kind: "remove", quest });
-
-        await this.quests.updateById(quest.id, { epicId: null });
-        // Leaving a draft epic it stays a draft, now loose, unless it is
-        // held (#E178 review, item 21).
-        await this.drafts.onDetach(quest, user.id);
-        await this.logEpic("detach", epic, user, { quest: quest.shortId });
-      }
-
+      await this.detach(epic, params.questId, user);
       return await this.buildEpicResource(epic);
     },
   });
+
+  /**
+   * {@link attachQuest} and {@link detachQuest} for a caller that wants no
+   * epic back: the same gate and the same move, without the epic's rollup and
+   * review counts (#Q6386). What an update of a quest's own epic calls
+   * (`QuestController.updateQuestById`).
+   */
+  moveQuest = $action({
+    method: "POST",
+    path: "/moveQuest/:id",
+    use: [this.ownsEpicForWork("epic:write")],
+    schema: {
+      params: z.object({ id: z.integer() }),
+      body: z.object({
+        questId: z.integer(),
+        to: z.enum(["in", "out"]),
+      }),
+      response: okSchema,
+    },
+    handler: async ({ body, user }) => {
+      const epic = this.owned.get<Epic>();
+      if (body.to === "in") await this.attach(epic, body.questId, user);
+      else await this.detach(epic, body.questId, user);
+      return { ok: true };
+    },
+  });
+
+  /**
+   * Put a quest in a gate-loaded epic, and answer what the epic's release did
+   * to it. Nothing is written for a quest already in it.
+   */
+  protected async attach(
+    epic: Epic,
+    questId: number,
+    user: UserAccountToken,
+  ): Promise<ReleaseCascade | undefined> {
+    // Coherence, not access: `$ownsProject` gated the EPIC, and says
+    // nothing about the quest being attached to it.
+    const quest = await this.quests.getById(questId);
+    if (quest.projectId !== epic.projectId) {
+      throw new BadRequestError(
+        "Quest belongs to a different project than this epic",
+      );
+    }
+    if (quest.epicId === epic.id) return undefined;
+
+    // The plan freeze (epic #31). A quest enters an epic only while
+    // that epic is draft or ready, and a MOVE has to satisfy both
+    // ends: the quest cannot be pulled out of a frozen plan any more
+    // than pushed into one. The target is checked first, since it is
+    // what the caller asked for; the source only when there is one.
+    this.workflow.assertPlanEditable(epic, { kind: "add" });
+    if (quest.epicId != null) {
+      const source = await this.epics.findOne({
+        where: { id: { eq: quest.epicId } },
+      });
+      if (source) {
+        this.workflow.assertPlanEditable(source, { kind: "remove", quest });
+      }
+    }
+
+    // In a draft release after the move, by its own release or by the
+    // epic's it inherits, it must be able to be a draft (#Q6382).
+    const draftRelease = await this.releaseDrafts.draftReleaseOf(quest, epic);
+    if (draftRelease) {
+      this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
+    }
+
+    // The epic owns its quests' draft (#Q4373): into a draft epic the
+    // quest becomes a draft, into a ready one a draft becomes to do.
+    await this.drafts.attach(
+      quest,
+      epic,
+      this.owned.authority<Project>(),
+      user.id,
+    );
+
+    // A quest joining an epic that already has a release inherits it
+    // (#Q2111). Without this the drift returns the first time somebody
+    // adds an eleventh quest, which is how the incident that produced
+    // this rule happened in the first place.
+    const cascade = await this.cascade.toQuest(epic, quest);
+
+    await this.logEpic("attach", epic, user, {
+      quest: quest.shortId,
+      ...(cascade ? { cascade } : {}),
+    });
+    return cascade;
+  }
+
+  /**
+   * Take a quest out of a gate-loaded epic. Nothing is written for a quest
+   * that is not in it.
+   */
+  protected async detach(
+    epic: Epic,
+    questId: number,
+    user: UserAccountToken,
+  ): Promise<void> {
+    const quest = await this.quests.getById(questId);
+    if (quest.epicId !== epic.id) return;
+
+    // The plan freeze (epic #31): a quest leaves an epic only while the
+    // epic is draft or ready. Shelve is the route for one that will
+    // not be done, and the message says so.
+    this.workflow.assertPlanEditable(epic, { kind: "remove", quest });
+
+    await this.quests.updateById(quest.id, { epicId: null });
+    // Leaving a draft epic it stays a draft, now loose, unless it is
+    // held (#E178 review, item 21).
+    await this.drafts.onDetach(quest, user.id);
+    await this.logEpic("detach", epic, user, { quest: quest.shortId });
+  }
 
   attachFolio = $action({
     method: "POST",
