@@ -48,6 +48,7 @@ Each has a name, a status and a default message:
 | `ForbiddenError`          | `FORBIDDEN`             | 403    | "No permission to access this resource" |
 | `NotFoundError`           | `NOT_FOUND`             | 404    | "Resource not found"                    |
 | `ConflictError`           | `CONFLICT`              | 409    | "Entity already exists"                 |
+| `PayloadTooLargeError`    | `PAYLOAD_TOO_LARGE`     | 413    | "Payload too large"                     |
 | `TooManyRequestsError`    | `TOO_MANY_REQUESTS`     | 429    | "Too Many Requests"                     |
 | `InternalServerError`     | `INTERNAL_SERVER_ERROR` | 500    | "Internal Server Error"                 |
 | `ServiceUnavailableError` | `SERVICE_UNAVAILABLE`   | 503    | "Service Unavailable"                   |
