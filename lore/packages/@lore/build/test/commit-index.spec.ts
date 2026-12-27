@@ -4,6 +4,7 @@ import {
   RuntimeViolationRecorder,
 } from "alepha";
 import { $repository } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { afterEach, describe, it } from "vitest";
 
 import {
@@ -51,6 +52,24 @@ class CountingTrees extends LocalGitBackend {
   }
 }
 
+/**
+ * No cron ticks by the clock. A test running at minute 23 met the hourly
+ * `code.index-sweep`, which starts the backfill of a history the test is
+ * indexing itself, and counted one chunk less (#Q6412).
+ */
+class NoCrons extends CronProvider {
+  protected override run(): void {}
+}
+
+const boot = (options: Parameters<typeof bootCodeRepo>[0] = {}) =>
+  bootCodeRepo({
+    ...options,
+    providers: [
+      { provide: CronProvider, use: NoCrons },
+      ...(options.providers ?? []),
+    ],
+  });
+
 const history = (ctx: CodeRepoContext) => {
   const h = ctx.history;
   const c1 = h.commit("root", {
@@ -89,7 +108,7 @@ describe("commit index", () => {
   it("indexes every parent, and reads a branch's history and a path's from SQL", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const s = history(ctx);
     const index = ctx.alepha.inject(CodeCommitIndex);
     const tables = ctx.alepha.inject(Tables);
@@ -176,7 +195,7 @@ describe("commit index", () => {
   it("re-indexes idempotently, and a half-written commit comes back from the frontier", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const s = history(ctx);
     const index = ctx.alepha.inject(CodeCommitIndex);
     const tables = ctx.alepha.inject(Tables);
@@ -204,7 +223,7 @@ describe("commit index", () => {
   it("backfills in chunks that resume from the frontier, the tags' history included", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const s = history(ctx);
     const jobs = ctx.alepha.inject(CodeIndexJobs);
     const index = ctx.alepha.inject(CodeCommitIndex);
@@ -232,7 +251,7 @@ describe("commit index", () => {
   });
 
   it("deletes the index with its repository", async ({ expect }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const s = history(ctx);
     const index = ctx.alepha.inject(CodeCommitIndex);
     const tables = ctx.alepha.inject(Tables);
@@ -249,7 +268,7 @@ describe("commit index", () => {
   it("handles a wide commit and a long known() list in batches", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const files: Record<string, string> = {};
     for (let i = 0; i < 60; i++) files[`f/${i}.txt`] = `${i}\n`;
     const tip = ctx.history.commit("wide", files);
@@ -272,7 +291,7 @@ describe("commit index", () => {
   it("indexes a chunk of a linear history with thousands of paths, repeating no query past its limit (#Q5940)", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({
+    ctx = await boot({
       providers: [{ provide: LocalGitBackend, use: CountingTrees }],
       probes: [Tables, RuntimeViolationRecorder],
     });
@@ -325,7 +344,7 @@ describe("commit index", () => {
   it("shares a tree read between diffs made at once, and keeps neither a failed nor an empty-handed one (#Q6315)", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({
+    ctx = await boot({
       providers: [{ provide: LocalGitBackend, use: CountingTrees }],
     });
     const h = ctx.history;
@@ -360,7 +379,7 @@ describe("commit index", () => {
   it("serializes concurrent walks on the same repository so neither returns early with an unindexed tail", async ({
     expect,
   }) => {
-    ctx = await bootCodeRepo({ probes: [Tables] });
+    ctx = await boot({ probes: [Tables] });
     const h = ctx.history;
     const tip = h
       .commits(
