@@ -2,9 +2,7 @@ import { ProjectTools } from "@lore/core/mcp";
 import { $inject, Alepha } from "alepha";
 import { $tool } from "alepha/mcp";
 import type { UserAccountToken } from "alepha/security";
-import { BadRequestError } from "alepha/server";
 
-import { AppController } from "../../api/controllers/AppController.ts";
 import { InsightsController } from "../../api/controllers/InsightsController.ts";
 import { ProjectErrorAccess } from "../../api/services/ProjectErrorAccess.ts";
 import {
@@ -34,7 +32,6 @@ import {
  */
 export class InsightsTools {
   protected readonly insights = $inject(InsightsController);
-  protected readonly apps = $inject(AppController);
   protected readonly projects = $inject(ProjectTools);
   protected readonly alepha = $inject(Alepha);
   protected readonly errorAccess = $inject(ProjectErrorAccess);
@@ -54,25 +51,6 @@ export class InsightsTools {
         params.project_name,
       );
 
-      // One copy, resolved to its sigil the way `sigil_create` names one:
-      // `app`, and `env` defaulting to production.
-      let sigilId: string | undefined;
-      if (params.app) {
-        const instance = await this.apps.getApp({
-          params: {
-            projectId,
-            app: params.app,
-            env: params.env ?? "production",
-          },
-        });
-        if (!instance.sigil) {
-          throw new BadRequestError(
-            `${params.app}/${params.env ?? "production"} has no sigil: nothing reports for it.`,
-          );
-        }
-        sigilId = instance.sigil.id;
-      }
-
       const res = await this.insights.getInsights({
         params: { projectId },
         query: {
@@ -80,7 +58,9 @@ export class InsightsTools {
           from: params.from,
           to: params.to,
           grain: params.grain,
-          sigilId,
+          // One copy, named the way `sigil_create` names one.
+          app: params.app,
+          env: params.app ? params.env : undefined,
           traffic: params.traffic,
           limit: params.limit,
           ...(params.segments ? { segments: params.segments } : {}),

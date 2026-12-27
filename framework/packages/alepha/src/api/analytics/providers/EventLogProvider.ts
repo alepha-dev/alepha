@@ -1,5 +1,6 @@
 import type {
   AnalyticsEventLog,
+  EventLogEachQuery,
   EventLogQuery,
   EventLogResult,
   EventLogStoredRow,
@@ -33,6 +34,21 @@ export abstract class EventLogProvider {
     log: AnalyticsEventLog,
     query: EventLogQuery,
   ): Promise<EventLogResult>;
+
+  /**
+   * The same query grouped by each of `columns` in turn, one result per
+   * column in their order: what as many calls to {@link query} answer. A
+   * backend that can read several groupings in one statement overrides it.
+   */
+  public async queryEach(
+    log: AnalyticsEventLog,
+    query: EventLogEachQuery,
+    columns: readonly string[],
+  ): Promise<EventLogResult[]> {
+    return await Promise.all(
+      columns.map((column) => this.query(log, { ...query, groupBy: [column] })),
+    );
+  }
 
   /**
    * Deletes at most `limit` rows whose `at` is before `before`, oldest

@@ -119,6 +119,14 @@ export interface SigilInsightsLeaderboard {
 
 type Window = { from: number; to: number };
 
+interface SigilInsightsGroup {
+  value: string;
+  visitors: number;
+  views: number;
+}
+
+type SigilInsightsGroups = Map<SigilInsightsDimension, SigilInsightsGroup[]>;
+
 /**
  * Visitors, visits, views, bounce and duration over any range and grain,
  * for a set of apps, from the stores v2 writes.
@@ -284,6 +292,7 @@ export class SigilInsightsService {
    * query plan once and batches all visit-backed dimensions into a single
    * `sigil_visits` CTE + `UNION ALL` query per sigil chunk so unfiltered
    * past-log `getInsights` requests stay well under `db.repeated-query`.
+   * Those the page view log answers are batched too (#Q6387).
    */
   public async leaderboards(
     query: SigilInsightsQuery,
@@ -299,29 +308,29 @@ export class SigilInsightsService {
       }));
     }
     const plan = query.traffic !== "bots" ? await this.plan(query) : undefined;
-    let visitGroups:
-      | Map<
-          SigilInsightsDimension,
-          Array<{ value: string; visitors: number; views: number }>
-        >
-      | undefined;
+    let visitGroups: SigilInsightsGroups | undefined;
+    let logGroups: SigilInsightsGroups | undefined;
     if (plan?.people) {
+      const people = plan.people;
       const byVisitsDims = dimensions.filter((dimension) =>
         this.leaderboardUsesVisits(query, plan, dimension),
       );
-      if (byVisitsDims.length > 0) {
-        visitGroups = await this.groupVisitsMany(
-          query,
-          plan.people,
-          byVisitsDims,
-        );
-      }
+      const byLogDims = dimensions.filter(
+        (dimension) => !this.leaderboardUsesVisits(query, plan, dimension),
+      );
+      [visitGroups, logGroups] = await Promise.all([
+        byVisitsDims.length > 0
+          ? this.groupVisitsMany(query, people, byVisitsDims)
+          : undefined,
+        this.groupLogMany(query, this.logPart(plan, people), byLogDims),
+      ]);
     }
     return Promise.all(
       dimensions.map((dimension) =>
         this.buildLeaderboard(query, dimension, limit, {
           plan,
           visitGroups: visitGroups?.get(dimension),
+          logGroups: logGroups?.get(dimension),
         }),
       ),
     );
@@ -346,7 +355,8 @@ export class SigilInsightsService {
     limit: number,
     precomputed: {
       plan?: Awaited<ReturnType<SigilInsightsService["plan"]>>;
-      visitGroups?: Array<{ value: string; visitors: number; views: number }>;
+      visitGroups?: SigilInsightsGroup[];
+      logGroups?: SigilInsightsGroup[];
     } = {},
   ): Promise<SigilInsightsLeaderboard> {
     const values = new Map<
@@ -384,24 +394,18 @@ export class SigilInsightsService {
           for (const row of rows) {
             add(row.value, row.visitors, row.views);
           }
-        } else if (pathPastLog) {
-          // Older than the log, a page's visitors are not known: views only.
-          const logPart = {
-            from: Math.max(people.from, plan.logStart),
-            to: people.to,
-          };
-          if (logPart.from < logPart.to) {
-            for (const row of await this.groupLog(query, logPart, dimension)) {
-              add(row.value, row.visitors, row.views);
-            }
-          }
-          const olderEnd = Math.min(people.to, plan.logStart);
-          if (olderEnd > people.from) {
-            humanViewsEnd = olderEnd;
-          }
         } else {
-          for (const row of await this.groupLog(query, people, dimension)) {
-            add(row.value, row.visitors, row.views);
+          const window = this.logPart(plan, people);
+          const rows =
+            precomputed.logGroups ??
+            (await this.groupLogMany(query, window, [dimension])).get(
+              dimension,
+            )!;
+          for (const row of rows) add(row.value, row.visitors, row.views);
+          // Older than the log, a page's visitors are not known: views only.
+          const olderEnd = Math.min(people.to, plan.logStart);
+          if (pathPastLog && olderEnd > people.from) {
+            humanViewsEnd = olderEnd;
           }
         }
       }
@@ -720,25 +724,53 @@ export class SigilInsightsService {
     };
   }
 
-  protected async groupLog(
+  /**
+   * The part of the people's window the log holds: all of it, or what is
+   * left once its oldest day is passed.
+   */
+  protected logPart(
+    plan: Awaited<ReturnType<SigilInsightsService["plan"]>>,
+    people: Window,
+  ): Window {
+    return { from: Math.max(people.from, plan.logStart), to: people.to };
+  }
+
+  /**
+   * Visitors and views per value of each dimension, a few dimensions per
+   * statement (#Q6387): the overview asks for nine at once.
+   */
+  protected async groupLogMany(
     query: SigilInsightsQuery,
     window: Window,
-    dimension: SigilInsightsDimension,
-  ): Promise<Array<{ value: string; visitors: number; views: number }>> {
-    const result = await this.datasets.pageviews.query({
-      from: this.instant(window.from),
-      to: this.instant(window.to),
-      where: this.logWhere(query),
-      groupBy: [dimension],
-      select: { visitors: { distinct: "sessionId" }, views: { sum: "views" } },
-    });
-    return result.rows
-      .filter((row) => row[dimension] !== null && row[dimension] !== undefined)
-      .map((row) => ({
-        value: String(row[dimension]),
-        visitors: Number(row.visitors ?? 0),
-        views: Number(row.views ?? 0),
-      }));
+    dimensions: readonly SigilInsightsDimension[],
+  ): Promise<SigilInsightsGroups> {
+    if (window.from >= window.to) {
+      return new Map(dimensions.map((dimension) => [dimension, []]));
+    }
+    const results = await this.datasets.pageviews.queryEach(
+      {
+        from: this.instant(window.from),
+        to: this.instant(window.to),
+        where: this.logWhere(query),
+        select: {
+          visitors: { distinct: "sessionId" },
+          views: { sum: "views" },
+        },
+      },
+      dimensions,
+    );
+    return new Map(
+      dimensions.map((dimension, index) => [
+        dimension,
+        results[index]!.rows.filter(
+          (row) => row[dimension] !== null && row[dimension] !== undefined,
+        ).map((row) => ({
+          value: String(row[dimension]),
+          visitors: Number(row.visitors ?? 0),
+          views: Number(row.views ?? 0),
+        })),
+      ]),
+    );
   }
 
   // -------------------------------------------------------------------------

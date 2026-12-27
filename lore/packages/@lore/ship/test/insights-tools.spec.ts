@@ -1,5 +1,5 @@
 import type { SigilForwarded } from "@alepha/lore/sigil";
-import { ProjectController } from "@lore/core/api";
+import { ProjectController, ProjectSecurityService } from "@lore/core/api";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import {
   AnalyticsProvider,
@@ -8,6 +8,7 @@ import {
   OrmAnalyticsProvider,
   OrmEventLogProvider,
 } from "alepha/api/analytics";
+import { RankService } from "alepha/api/organizations";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
@@ -27,6 +28,7 @@ import {
   sigilErrorGroups,
   sigils,
 } from "../src/schemas/index.ts";
+import { createTestMemberByProjectId } from "../src/testing/index.ts";
 
 /**
  * The error budget over MCP.
@@ -155,6 +157,7 @@ const setup = async (options?: { ormAnalytics?: boolean }) => {
 
   return {
     alepha,
+    owner,
     probe,
     violations,
     copyWithVisit,
@@ -507,6 +510,145 @@ describe("Lore MCP — insights", () => {
             ],
       );
       expect(res.analytics.views).toBe(to ? 3 : 4);
+    }
+  });
+
+  it("reads one copy over both sigil_views and the v2 log in 45 statements at most, two of them to find the copy (#Q6387)", async () => {
+    const { alepha, project, call, insightsTools, copyWithVisit } = await setup(
+      { ormAnalytics: true },
+    );
+    // Two apps, their v2 log starting today; the older days of the window
+    // are read from `sigil_views`, in both of its tiers.
+    const demo = await copyWithVisit("demo", "production", ["alice", "bob"]);
+    const other = await copyWithVisit("other", "production", ["carol"]);
+    const day = (ago: number) =>
+      new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const { dataset } = alepha.inject(DeployAnalytics).views;
+    const provider = alepha.inject(AnalyticsProvider);
+    const view = (
+      sigilId: string,
+      hour: string,
+      path: string,
+      traffic: string,
+    ) => ({
+      hour,
+      sigilId,
+      path,
+      country: "FR",
+      referrer: "direct",
+      campaign: "none",
+      device: "desktop",
+      traffic,
+      browser: "chrome",
+      os: "macos",
+      auth: "anon",
+      count: 1,
+      engaged: 0,
+      entries: 1,
+    });
+    await provider.record(dataset, [
+      view(demo.id, `${day(40)}T09`, "/old", "human"),
+      view(demo.id, `${day(5)}T09`, "/recent", "human"),
+      view(demo.id, `${day(5)}T10`, "/recent", "bot"),
+      view(other.id, `${day(5)}T09`, "/elsewhere", "human"),
+    ] as unknown as AnalyticsRow[]);
+    await provider.rollup(dataset, 0, day(30));
+
+    // Every statement passes through `measured`, raw ones included.
+    const database = alepha.inject(DatabaseProvider) as any;
+    const measured = database.measured.bind(database);
+    let statements = 0;
+    database.measured = (fn: any, site: any) => {
+      if (!site?.cached) statements++;
+      return measured(fn, site);
+    };
+    // As in one HTTP request, where a gate asked twice answers once.
+    const count = async (params: Record<string, unknown>) => {
+      const run = () =>
+        call(insightsTools.insights_read, {
+          project: project.id,
+          from: day(45),
+          traffic: "all",
+          grain: "day",
+          ...params,
+        });
+      await run();
+      statements = 0;
+      const result = await run();
+      return { result, statements };
+    };
+
+    const whole = await count({});
+    const copy = await count({ app: "demo" });
+    expect(copy.statements).toBeLessThanOrEqual(45);
+    expect(copy.statements - whole.statements).toBeLessThanOrEqual(2);
+
+    expect(copy.result.analytics).toMatchObject({
+      visitors: 2,
+      visits: 2,
+      views: 5,
+    });
+    expect(copy.result.analytics.leaderboards.path).toEqual([
+      { value: "/", visitors: 2, views: 2 },
+      { value: "/recent", visitors: null, views: 2 },
+      { value: "/old", visitors: null, views: 1 },
+    ]);
+    expect(copy.result.analytics.leaderboards.browser).toEqual([
+      // The two visits: `SigilForwarded` without a user agent.
+      { value: "other", visitors: 2, views: 2 },
+      { value: "chrome", visitors: null, views: 3 },
+    ]);
+    expect(whole.result.analytics).toMatchObject({ visitors: 3, views: 7 });
+  });
+
+  it("asks app:read before saying whether a copy exists, and refuses one without a sigil (#Q6387)", async () => {
+    const { alepha, probe, owner, project, otherProject, call, insightsTools } =
+      await setup();
+    await probe.instances.create({
+      projectId: project.id,
+      app: "bare",
+      env: "production",
+    });
+    await expect(
+      call(insightsTools.insights_read, { project: project.id, app: "bare" }),
+    ).rejects.toThrow("bare/production has no sigil");
+    await expect(
+      call(insightsTools.insights_read, { project: project.id, app: "nope" }),
+    ).rejects.toThrow("App not found");
+    // Another project's copy is no copy of this one.
+    await expect(
+      call(insightsTools.insights_read, {
+        project: otherProject.id,
+        app: "bare",
+      }),
+    ).rejects.toThrow("App not found");
+
+    // A member whose rank does not read apps learns nothing of their names.
+    const member = await alepha
+      .inject(UserService)
+      .createUser({ username: "member" });
+    await alepha
+      .inject(RankService)
+      .save(
+        await alepha
+          .inject(ProjectSecurityService)
+          .organizationIdOf(project.id),
+        { key: "no-apps", name: "No apps", permissions: ["project:read"] },
+        owner,
+      );
+    await createTestMemberByProjectId(alepha, project.id, member.id, {
+      rank: "no-apps",
+    });
+    for (const app of ["bare", "nope"]) {
+      await expect(
+        alepha.context.run(() => {
+          alepha.store.set(currentUserAtom, { id: member.id, roles: ["user"] });
+          return insightsTools.insights_read.execute({
+            project: project.id,
+            app,
+          });
+        }),
+      ).rejects.toThrow(/app:read|permission/i);
     }
   });
 });

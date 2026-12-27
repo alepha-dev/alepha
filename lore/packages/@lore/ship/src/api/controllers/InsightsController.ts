@@ -4,6 +4,7 @@ import {
   type VitalMetric,
 } from "@alepha/lore/sigil";
 import { $ownsProject } from "@lore/core/api";
+import { appNameSchema } from "@lore/core/schemas";
 import { $inject, type Infer, z } from "alepha";
 import type { AnalyticsDataset, AnalyticsFilter } from "alepha/api/analytics";
 import { DateTimeProvider } from "alepha/datetime";
@@ -33,6 +34,7 @@ import {
   type VitalsPathsResource,
   vitalsPathsResourceSchema,
 } from "../schemas/vitalsPathsResourceSchema.ts";
+import { AppService } from "../services/AppService.ts";
 import {
   type SigilInsightsQuery,
   SigilInsightsService,
@@ -248,6 +250,7 @@ export class InsightsController {
   ] as const;
 
   protected readonly reader = $inject(SigilInsightsService);
+  protected readonly apps = $inject(AppService);
 
   getInsights = $action({
     use: [$ownsProject({ requires: "app:read", param: "projectId" })],
@@ -273,19 +276,33 @@ export class InsightsController {
          * without running their queries (#Q5429).
          */
         segments: z.array(z.enum(["errors", "vitals", "analytics"])).optional(),
+        /**
+         * Narrow every segment to one copy by its name, `env` defaulting to
+         * `production`: `sigilId`, for a caller that knows no sigil. `env`
+         * without `app` narrows nothing.
+         */
+        app: appNameSchema.optional(),
+        env: appNameSchema.optional(),
       }),
       response: insightsResourceSchema,
     },
     handler: async ({ params, query }): Promise<InsightsResource> => {
       const traffic = query.traffic ?? "all";
       const window = this.resolveRange(query);
+      const named = query.app
+        ? await this.sigilOfCopy(params.projectId, query.app, query.env)
+        : undefined;
+      if (named && query.sigilId && query.sigilId !== named) {
+        throw new BadRequestError("Name one copy: `app`, or `sigilId`.");
+      }
       const labels = await this.projectSigilLabels(params.projectId);
+      const sigilId = named ?? query.sigilId;
       let sigilIds: string[];
-      if (query.sigilId) {
-        if (!labels.has(query.sigilId)) {
+      if (sigilId) {
+        if (!labels.has(sigilId)) {
           throw new NotFoundError("Sigil not found");
         }
-        sigilIds = [query.sigilId];
+        sigilIds = [sigilId];
       } else {
         sigilIds = [...labels.keys()];
       }
@@ -478,6 +495,24 @@ export class InsightsController {
       };
     },
   });
+
+  /**
+   * The sigil of one copy, in one read (#Q6387): the app page's own action
+   * builds the whole copy for it.
+   */
+  protected async sigilOfCopy(
+    projectId: number,
+    app: string,
+    env = "production",
+  ): Promise<string> {
+    const instance = await this.apps.load(projectId, app, env);
+    if (!instance.sigilId) {
+      throw new BadRequestError(
+        `${app}/${env} has no sigil: nothing reports for it.`,
+      );
+    }
+    return instance.sigilId;
+  }
 
   /**
    * The project's sigils, or the one asked for once proved to be the

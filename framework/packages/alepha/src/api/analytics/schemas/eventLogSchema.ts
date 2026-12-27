@@ -116,6 +116,15 @@ export interface EventLogQuery {
   limit?: number;
 }
 
+/**
+ * One question asked of several columns at once: what `query` takes, less
+ * what only makes sense for a single grouping.
+ */
+export type EventLogEachQuery = Omit<
+  EventLogQuery,
+  "groupBy" | "orderBy" | "limit"
+>;
+
 export interface EventLogResult {
   rows: Array<Record<string, string | number | boolean | null>>;
   /**

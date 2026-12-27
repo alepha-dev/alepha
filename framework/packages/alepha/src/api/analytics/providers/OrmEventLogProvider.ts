@@ -20,6 +20,7 @@ import {
 } from "../planner/EventLogPlan.ts";
 import type {
   AnalyticsEventLog,
+  EventLogEachQuery,
   EventLogGrain,
   EventLogQuery,
   EventLogResult,
@@ -53,6 +54,13 @@ type Value = string | number | boolean | null;
  */
 export class OrmEventLogProvider extends EventLogProvider {
   public static readonly TIME_COLUMN = "event_at";
+
+  /**
+   * The groupings {@link queryEach} reads in one statement. Five is what D1
+   * accepts in one `UNION ALL`. It also bounds how long one statement runs:
+   * the groupings of a statement are computed one after the other.
+   */
+  public static readonly GROUPINGS_PER_STATEMENT = 5;
 
   protected readonly alepha = $inject(Alepha);
   protected readonly database = $inject(DatabaseProvider);
@@ -133,25 +141,8 @@ export class OrmEventLogProvider extends EventLogProvider {
   ): Promise<EventLogResult> {
     const selections = EventLogPlan.selections(log, query);
     const repository = this.repository(log);
-    const time = OrmEventLogProvider.TIME_COLUMN;
-    const { lower, upper } = EventLogPlan.bounds(query);
-
-    const conditions: SQL[] = [sql`${sql.raw(time)} >= ${lower}`];
-    if (upper !== undefined) conditions.push(sql`${sql.raw(time)} < ${upper}`);
-    for (const [name, filter] of Object.entries(query.where ?? {})) {
-      const column = sql.raw(this.columnName(repository, name));
-      if (typeof filter === "object" && filter !== null) {
-        if (filter.inArray.length === 0) {
-          return { rows: [], estimated: false };
-        }
-        const clause = repository.whereSql({
-          [name]: { inArray: filter.inArray },
-        });
-        if (clause) conditions.push(clause);
-      } else {
-        conditions.push(sql`${column} = ${this.bindable(filter)}`);
-      }
-    }
+    const conditions = this.conditions(repository, query);
+    if (!conditions) return { rows: [], estimated: false };
 
     const groupBy = query.groupBy ?? [];
     const groupExpressions = groupBy.map((name) =>
@@ -171,7 +162,7 @@ export class OrmEventLogProvider extends EventLogProvider {
       shape[selection.key] = z.union([z.null(), z.coerce.number()]);
     }
 
-    let statement = sql`SELECT ${sql.raw(projections.join(", "))} FROM ${repository.table} WHERE ${sql.join(conditions, sql` AND `)}`;
+    let statement = sql`SELECT ${sql.raw(projections.join(", "))} FROM ${repository.table} WHERE ${conditions}`;
     if (groupExpressions.length > 0) {
       statement = sql`${statement} GROUP BY ${sql.raw(groupExpressions.join(", "))}`;
     }
@@ -199,6 +190,120 @@ export class OrmEventLogProvider extends EventLogProvider {
       }
     }
     return { rows, estimated: false };
+  }
+
+  /**
+   * One `UNION ALL` per {@link GROUPINGS_PER_STATEMENT} columns, all of them
+   * at once. Fewer columns each when the filters, repeated for every one of
+   * them, would bind more values than the driver takes (100 on D1).
+   */
+  public override async queryEach(
+    log: AnalyticsEventLog,
+    query: EventLogEachQuery,
+    columns: readonly string[],
+  ): Promise<EventLogResult[]> {
+    const statements: Array<Promise<EventLogResult[]>> = [];
+    const size = Math.max(
+      1,
+      Math.min(
+        OrmEventLogProvider.GROUPINGS_PER_STATEMENT,
+        Math.floor(this.database.maxBoundParameters / this.boundValues(query)),
+      ),
+    );
+    for (let i = 0; i < columns.length; i += size) {
+      statements.push(this.queryUnion(log, query, columns.slice(i, i + size)));
+    }
+    return (await Promise.all(statements)).flat();
+  }
+
+  /**
+   * The most values {@link conditions} can bind: the two bounds, and every
+   * value of every filter.
+   */
+  protected boundValues(query: EventLogEachQuery): number {
+    return Object.values(query.where ?? {}).reduce<number>(
+      (sum, filter) =>
+        sum + (typeof filter === "object" ? filter.inArray.length : 1),
+      2,
+    );
+  }
+
+  protected async queryUnion(
+    log: AnalyticsEventLog,
+    query: EventLogEachQuery,
+    columns: readonly string[],
+  ): Promise<EventLogResult[]> {
+    for (const column of columns) EventLogPlan.assertColumn(log, column);
+    const selections = EventLogPlan.selections(log, query);
+    const repository = this.repository(log);
+    const results = columns.map((): EventLogResult => ({
+      rows: [],
+      estimated: false,
+    }));
+    const conditions = this.conditions(repository, query);
+    if (!conditions) return results;
+
+    const shape: Record<string, ZType> = {
+      grouping_index: z.coerce.number(),
+      grouping_value: z.union([z.null(), z.coerce.string()]),
+    };
+    for (const selection of selections) {
+      shape[selection.key] = z.union([z.null(), z.coerce.number()]);
+    }
+    const branches = columns.map((name, index) => {
+      const column = this.columnName(repository, name);
+      const projections = [
+        `${index} AS grouping_index`,
+        // One type for every branch, whatever each column's is.
+        `CAST(${column} AS TEXT) AS grouping_value`,
+        ...selections.map(
+          (it) => `${this.aggregate(repository, it)} AS "${it.key}"`,
+        ),
+      ];
+      return sql`SELECT ${sql.raw(projections.join(", "))} FROM ${repository.table} WHERE ${conditions} GROUP BY ${sql.raw(column)}`;
+    });
+
+    const rows = (await this.readEventLog(
+      repository,
+      sql.join(branches, sql` UNION ALL `),
+      shape,
+    )) as Array<Record<string, Value>>;
+    for (const { grouping_index, grouping_value, ...values } of rows) {
+      const index = Number(grouping_index);
+      const name = columns[index]!;
+      results[index]!.rows.push({
+        [name]: this.decode(log.schema.shape[name] as ZType, grouping_value),
+        ...values,
+      });
+    }
+    return results;
+  }
+
+  /**
+   * The rows a query reads, or `undefined` when it can match none: an empty
+   * `inArray`.
+   */
+  protected conditions(
+    repository: Repository<ZObject>,
+    query: EventLogEachQuery,
+  ): SQL | undefined {
+    const time = OrmEventLogProvider.TIME_COLUMN;
+    const { lower, upper } = EventLogPlan.bounds(query);
+    const conditions: SQL[] = [sql`${sql.raw(time)} >= ${lower}`];
+    if (upper !== undefined) conditions.push(sql`${sql.raw(time)} < ${upper}`);
+    for (const [name, filter] of Object.entries(query.where ?? {})) {
+      const column = sql.raw(this.columnName(repository, name));
+      if (typeof filter === "object" && filter !== null) {
+        if (filter.inArray.length === 0) return undefined;
+        const clause = repository.whereSql({
+          [name]: { inArray: filter.inArray },
+        });
+        if (clause) conditions.push(clause);
+      } else {
+        conditions.push(sql`${column} = ${this.bindable(filter)}`);
+      }
+    }
+    return sql.join(conditions, sql` AND `);
   }
 
   /**
@@ -313,12 +418,15 @@ export class OrmEventLogProvider extends EventLogProvider {
 
   /**
    * A grouped column back in its declared type: SQLite answers a boolean as
-   * 0 or 1, and Postgres a bigint as a string.
+   * 0 or 1, and Postgres a bigint as a string. Cast to text, a boolean is `1`
+   * on SQLite and `true` on Postgres.
    */
   protected decode(schema: ZType, value: unknown): Value {
     if (value === null || value === undefined) return null;
     const type = OrmEventLogProvider.baseType(schema);
-    if (type === "boolean") return value === true || Number(value) === 1;
+    if (type === "boolean") {
+      return value === true || value === "true" || Number(value) === 1;
+    }
     if (type === "number" || type === "int" || type === "bigint") {
       return Number(value);
     }

@@ -424,6 +424,9 @@ class Traffic {
   grains `hour`, `day`, `week` (ISO, keyed by its Monday) and `month` (keyed `YYYY-MM`). Each
   entry of `select` names one computation over one column: `count` (`"*"` for rows), `sum`,
   `min`, `max` or `distinct`. Results always report `estimated: false`.
+- **`queryEach(query, columns)`** groups the same window and filters by several columns, one
+  result per column, in the columns' order. A page showing its top paths, browsers and countries
+  asks once, and a relational backend answers five columns per statement.
 - **Append only.** A row is never updated. A later fact about an event (a reader who scrolled
   after the page loaded) is a row of its own.
 

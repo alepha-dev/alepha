@@ -9,6 +9,7 @@ import { EventLogPlan } from "../planner/EventLogPlan.ts";
 import { EventLogProvider } from "../providers/EventLogProvider.ts";
 import type {
   AnalyticsEventLog,
+  EventLogEachQuery,
   EventLogQuery,
   EventLogResult,
   EventLogRow,
@@ -172,6 +173,29 @@ export class EventLogPrimitive extends Primitive<EventLogPrimitiveOptions> {
   public async query(query: EventLogQuery): Promise<EventLogResult> {
     EventLogPlan.selections(this.eventLog, query);
     return await this.provider.query(this.eventLog, query);
+  }
+
+  /**
+   * The same query grouped by each of `columns` in turn, one result per
+   * column in their order: the leaderboards of a page, in fewer statements
+   * than one `query` each on a relational backend.
+   *
+   * ```ts
+   * const [paths, countries] = await this.pageviews.queryEach(
+   *   { since: "2026-11-01", select: { views: { sum: "views" } } },
+   *   ["path", "country"],
+   * );
+   * ```
+   */
+  public async queryEach(
+    query: EventLogEachQuery,
+    columns: readonly string[],
+  ): Promise<EventLogResult[]> {
+    for (const column of columns) {
+      EventLogPlan.assertColumn(this.eventLog, column);
+    }
+    EventLogPlan.selections(this.eventLog, query);
+    return await this.provider.queryEach(this.eventLog, query, columns);
   }
 }
 

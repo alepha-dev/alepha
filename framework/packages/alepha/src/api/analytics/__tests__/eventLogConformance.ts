@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { EventLogProvider } from "../providers/EventLogProvider.ts";
 import type {
   AnalyticsEventLog,
+  EventLogEachQuery,
   EventLogStoredRow,
 } from "../schemas/eventLogSchema.ts";
 
@@ -242,6 +243,71 @@ export const eventLogConformance = (
       expect(result.rows).toEqual([
         { day: "2026-11-02", path: "/a", views: 2 },
       ]);
+    });
+
+    it("answers queryEach as one query per column, whatever its type", async () => {
+      const provider = await seeded([
+        row("2026-11-02T10:00:00Z", { path: "/a", views: 2 }),
+        row("2026-11-02T11:00:00Z", { path: "/b", country: null }),
+        row("2026-11-03T10:00:00Z", { sessionId: "s2", engaged: true }),
+        row("2026-11-03T10:00:00Z", { appId: "b", path: "true" }),
+        row("2026-10-01T10:00:00Z", { path: "/before" }),
+      ]);
+      // More columns than one statement takes on a relational backend.
+      const columns = [
+        "path",
+        "country",
+        "engaged",
+        "views",
+        "sessionId",
+        "appId",
+      ];
+      const filters: Array<EventLogEachQuery["where"]> = [
+        undefined,
+        { appId: "a" },
+        { appId: { inArray: ["a", "b"] }, country: "FR" },
+        { appId: { inArray: [] } },
+        // Repeated for five columns, these bind more values than D1 takes.
+        { path: { inArray: Array.from({ length: 25 }, (_, i) => `/${i}`) } },
+        { path: { inArray: ["/a", ...Array.from({ length: 24 }, String)] } },
+      ];
+      for (const where of filters) {
+        const query = {
+          since: "2026-11-01",
+          until: "2026-11-30",
+          where,
+          select: {
+            visitors: { distinct: "sessionId" },
+            total: { sum: "views" },
+            events: { count: "*" },
+          },
+        } as const;
+        const sorted = (rows: unknown[]) =>
+          rows.map((it) => JSON.stringify(it)).sort();
+        const each = await provider.queryEach(log, query, columns);
+        expect(each).toHaveLength(columns.length);
+        for (const [index, column] of columns.entries()) {
+          const one = await provider.query(log, {
+            ...query,
+            groupBy: [column],
+          });
+          expect(sorted(each[index]!.rows)).toEqual(sorted(one.rows));
+        }
+      }
+      expect(
+        await provider.queryEach(
+          log,
+          { since: "2026-11-01", select: { events: { count: "*" } } },
+          [],
+        ),
+      ).toEqual([]);
+      await expect(
+        provider.queryEach(
+          log,
+          { since: "2026-11-01", select: { events: { count: "*" } } },
+          ["path", "nope"],
+        ),
+      ).rejects.toThrow(/nope/);
     });
 
     it("refuses an unknown column in where, groupBy or select", async () => {
