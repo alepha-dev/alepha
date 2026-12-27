@@ -13,7 +13,7 @@ import { codeRepositories } from "./codeRepositories.ts";
  * `renamed` pairs a deleted and an added path with the same blob, `oldPath`
  * naming where it came from. A folder's history is the indexed range
  * `path >= 'dir/' AND path < 'dir0'` (`'0'` follows `'/'`), never a `LIKE`,
- * so the `(repositoryId, path)` index answers it on D1 and on Postgres.
+ * so the `(repositoryId, path)` index answers it on SQLite and on Postgres.
  */
 export const codeCommitPaths = $entity({
   name: "code_commit_paths",

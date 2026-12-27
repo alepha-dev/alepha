@@ -30,9 +30,9 @@ export const releaseCascadeSchema = z.object({
    *
    * A published release refuses being written into and being taken out of,
    * per quest, so a single quest that already shipped stops following its
-   * epic while every other quest follows. Partial application is the only
-   * option available - D1 has no transaction here - so what matters is that
-   * it is never reported as a clean success.
+   * epic while every other quest follows. Partial application is the
+   * design, so what matters is that it is never reported as a clean
+   * success.
    */
   refused: z.array(
     z.object({

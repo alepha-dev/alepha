@@ -28,7 +28,8 @@ export interface UptimeTransition {
 
 /**
  * State is saved with a version guard. Incident boundaries reconcile from
- * that saved state, so a partial D1 write is repairable on the next tick.
+ * that saved state, so a write that stopped half way is repairable on the
+ * next tick.
  *
  * Opening an incident records `monitor.down` and closing it `monitor.up`
  * (#Q3610), in the same write as the incident, the way deployments record

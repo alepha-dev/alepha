@@ -38,7 +38,7 @@ export const hostJobs = $entity({
     /**
      * The machine that runs this job (#Q4968). No foreign key: a reference
      * added here would rebuild a table that has a cascading child
-     * (`host_job_logs`), which D1 turns into a wipe. Optional for the rows
+     * (`host_job_logs`), which SQLite turns into a wipe. Optional for the rows
      * whose machine was deleted.
      */
     machineId: z.uuid().optional(),

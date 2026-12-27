@@ -135,9 +135,9 @@ export class FolioNameService {
 
   /**
    * Reserve `name` for `entityId` of `kind` under `scope`. Throws if
-   * another sibling already owns the name (case-insensitive). No
-   * transaction ties it to the entity row: a create goes through
-   * {@link claim} first, and releases the name if its row insert fails.
+   * another sibling already owns the name (case-insensitive), with a failed
+   * statement: inside a transaction, prefer {@link claim}, which never
+   * fails one.
    *
    * SQLite gotcha: NULLs are distinct in UNIQUE indexes, so a row with a
    * NULL anywhere in the index can be inserted twice over. Both indexed

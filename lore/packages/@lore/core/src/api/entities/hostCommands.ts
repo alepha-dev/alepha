@@ -36,7 +36,7 @@ import { hosts } from "./hosts.ts";
  * Hangs off `hosts` with `onDelete: "cascade"`: a deleted host takes its
  * history with it. New columns added later are optional with no
  * `db.default`, so the migration stays a plain `ALTER TABLE ADD COLUMN` (see
- * "Migration safety on D1" in `apps/lore/AGENTS.md`).
+ * "Migration safety on SQLite" in `apps/lore/AGENTS.md`).
  */
 export const hostCommands = $entity({
   name: "host_commands",
@@ -82,7 +82,7 @@ export const hostCommands = $entity({
      *
      * ⚠️ A LOGICAL reference, exactly like `artifacts.fileId`, and for the
      * reason that entity gives: a physical `db.ref` onto `files` is a table
-     * rebuild on SQLite, which on D1 is the cascade wipe documented in
+     * rebuild on SQLite, which is the cascade wipe documented in
      * `apps/lore/AGENTS.md`. Nothing here cascades, and the file is swept by
      * the framework's own `FileJobs` when its 24 h expiry passes - which is
      * why `HostCommandJobs` needs to know nothing about it and a host

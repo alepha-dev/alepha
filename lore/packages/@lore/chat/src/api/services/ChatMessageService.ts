@@ -855,7 +855,7 @@ export class ChatMessageService {
    * the project they are a member of, in ONE query: messages newer than
    * the member's read state, not their own, not deleted.
    *
-   * Plan on SQLite, as D1 runs it (`EXPLAIN QUERY PLAN`, recorded in
+   * Plan on SQLite (`EXPLAIN QUERY PLAN`, recorded in
    * #F1528): the member's rows by `chat_room_members_user_id_idx`, the room
    * by its key, each room's messages by `chat_messages_room_id_id_idx` as a
    * range (`room_id=? AND id>?`) past the read state, the mention by

@@ -174,8 +174,8 @@ export class SigilIngestService {
     // The three sections write to disjoint tables and each depends on nothing
     // but `gatesFor`, so nothing orders them against each other.
     //
-    // Awaited in turn they cost their round trips to the D1 primary END TO
-    // END, which against D1 is the whole cost: a batch spends ~50ms of CPU
+    // Awaited in turn they cost their round trips END TO END, which was the
+    // whole cost when this was measured on D1: a batch spent ~50ms of CPU
     // across ~900ms of wall time. Issuing them together is also the headroom a
     // stalled primary eats before `DATABASE_TIMEOUT` fires — the errors of
     // 2026-08-29/30 all timed out on the FIRST statement of the request, with
@@ -217,7 +217,7 @@ export class SigilIngestService {
 
     // `lastSeenHostname` rides along on the update `lastSeenAt` was already
     // making, so knowing where an app answers costs no extra statement — which
-    // against D1 is a network round-trip, not a function call.
+    // is a network round-trip, not a function call.
     //
     // Normalized again here rather than trusted. `sigilHost` already ran on
     // the sender, but the sender is whoever holds this token: the header it
@@ -473,9 +473,9 @@ export class SigilIngestService {
   ): Promise<void> {
     const ignoreRules = await this.rules.listForProject(sigil.projectId);
 
-    // Two statements for the whole envelope rather than two per error. Against
-    // D1 an `await` is a network round-trip, not a function call, so the old
-    // serial loop cost `2n + 1` of them and measured ~1.0-1.6s of wall time per
+    // Two statements for the whole envelope rather than two per error. An `await`
+    // is a network round-trip, not a function call, so the old serial loop
+    // cost `2n + 1` of them and measured, on D1, ~1.0-1.6s of wall time per
     // ingest against ~10ms of CPU — the request was almost entirely spent
     // waiting. The envelope caps `errors` at 20, so one statement per table is
     // always enough and there is nothing here to chunk.
@@ -670,7 +670,7 @@ export class SigilIngestService {
    * `column + incoming` (the upsert's `excluded.count`), never past
    * {@link maxCount}.
    *
-   * A `CASE` rather than `MIN(a, b)` / `LEAST(a, b)`: SQLite (D1) has only the
+   * A `CASE` rather than `MIN(a, b)` / `LEAST(a, b)`: SQLite has only the
    * first and Postgres only the second, and this runs on both.
    */
   protected cappedSum(

@@ -8,7 +8,7 @@ import { quests } from "../entities/quests.ts";
  * ## There was never a choice to measure
  *
  * ⚠️ `quests.tags` is a JSON array in a text column, so **no `GROUP BY`
- * reaches inside it**, on D1 or anywhere else. Every filter over it is a
+ * reaches inside it**, on SQLite, Postgres or anywhere else. Every filter over it is a
  * `like '%"value"%'` on the serialised blob, and `listQuestTags` reads the
  * whole column and folds it in memory for exactly this reason. #Q2083 asked
  * for a row count on a large project before deciding; the answer is that "widen the

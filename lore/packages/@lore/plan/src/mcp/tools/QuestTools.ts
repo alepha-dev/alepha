@@ -150,8 +150,8 @@ export class QuestTools {
    * A quest's discussion, with authors resolved to names.
    *
    * `getProjectUsers` is one call for the whole thread, not one per comment,
-   * and it is read beside the comments rather than after them: on D1 a
-   * second step costs a round trip, which is dearer than reading a roster
+   * and it is read beside the comments rather than after them: a
+   * second step costs a database round trip, which is dearer than reading a roster
    * an empty thread does not need (#Q2636). The caller must already have
    * read the quest through its gate.
    */
@@ -1291,8 +1291,8 @@ export class QuestTools {
               params: { id: await this.resolveQuestId(params) },
             });
 
-      // Everything else in one step (#Q2636): on D1 every sequential read
-      // is a round trip to the primary. None of these re-reads the quest
+      // Everything else in one step (#Q2636): every sequential read is one
+      // more database round trip. None of these re-reads the quest
       // through a gate of its own: the read above proved membership on its
       // project, and each one is scoped to this quest or its project.
       const [

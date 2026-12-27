@@ -71,9 +71,9 @@ export class WorkEventSources {
    * ready (#Q4276), by the page or a tool.
    *
    * The epic's status writes its quests' draft (#Q4373, epic #E178), through
-   * `QuestDraftService`, each side in one statement. With no D1 transaction
-   * a failure between the two writes leaves one of two states, and they do
-   * not heal the same way:
+   * `QuestDraftService`, each side in one statement. The two writes are not
+   * one transaction, so a failure between them leaves one of two states, and
+   * they do not heal the same way:
    *
    * - Marking draft writes the epic FIRST, so a failure leaves a draft epic
    *   whose to-do quests are not drafts yet. Only

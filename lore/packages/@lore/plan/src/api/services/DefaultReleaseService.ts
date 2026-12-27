@@ -31,10 +31,11 @@ import { compareReleaseTags, parseReleaseTag } from "../releaseOrder.ts";
  *
  * ## Why the swap is one statement
  *
- * D1 has no transactions, so a clear-then-set pair can leave a project with
- * two defaults or with none. `ProjectController.transferOwnership` solved this
- * exact shape for the one-owner rule; {@link DefaultReleaseService.set} copies
- * it, and the write path being single is the invariant.
+ * A clear-then-set pair outside a transaction can leave a project with two
+ * defaults or with none; one statement is atomic for every caller, in a
+ * transaction or not. `ProjectController.transferOwnership` solved this exact shape for
+ * the one-owner rule; {@link DefaultReleaseService.set} copies it, and the
+ * write path being single is the invariant.
  *
  * ⚠️ **There is deliberately no partial unique index behind it.** A
  * `UNIQUE (projectId) WHERE default_since IS NOT NULL` looks like the obvious
@@ -80,9 +81,10 @@ export class DefaultReleaseService {
    * a release is waiting for its output.
    *
    * ⚠️ The published check is re-read here rather than assumed. The window is
-   * small and real: there is no transaction on D1, and a concurrent
-   * `publishRelease` would otherwise leave the frozen counts disagreeing with
-   * the contents by one.
+   * small and real: a concurrent `publishRelease` can land after the caller
+   * read the release, which no transaction of the caller's prevents, and
+   * would otherwise leave the frozen counts disagreeing with the contents by
+   * one.
    */
   async openDefault(projectId: number): Promise<Release | undefined> {
     const release = await this.current(projectId).catch(() => undefined);
@@ -151,8 +153,9 @@ export class DefaultReleaseService {
    * Point the project's intake at one release, or at nothing.
    *
    * ⚠️ **One statement per direction, and that is the whole design.** See the
-   * class doc: a clear-then-set pair has no transaction to make it atomic on
-   * D1. The swap is one `updateMany` whose `SET` is a `CASE` on the row id.
+   * class doc: a clear-then-set pair is atomic only inside a transaction, one
+   * statement always. The swap is one `updateMany` whose `SET` is a `CASE` on
+   * the row id.
    *
    * `touch: false` because moving intake is bookkeeping, not an edit of either
    * release: the activity feed reads `updatedAt` (`releaseEvents`), and must

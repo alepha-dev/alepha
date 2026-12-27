@@ -18,7 +18,7 @@ import { projects } from "./projects.ts";
  * inside it took production down on 2026-08-05: a missing required key does
  * not read as `undefined` and fall back, the whole row fails to decode and
  * every query touching `projects` throws. And adding a key to
- * `defaultProjectFeatures` changes the column DEFAULT, which on D1 rebuilds
+ * `defaultProjectFeatures` changes the column DEFAULT, which on SQLite rebuilds
  * `projects` and cascade-wipes members, quests, releases, folios and feedback
  * (2026-05-13). A child table is a plain additive `CREATE TABLE` and touches
  * neither. It also turns "which projects use Knowledge" into a query instead

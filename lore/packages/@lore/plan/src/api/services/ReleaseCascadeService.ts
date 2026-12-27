@@ -58,9 +58,10 @@ import { ReleaseAttachmentService } from "./ReleaseAttachmentService.ts";
  * **3. The published guard is honoured through the same service, and
  * refusals are reported.** The followers go through
  * `ReleaseAttachmentService.resolve`, the same call `updateQuestById` makes,
- * so no path here can be the one that gets a published release wrong. D1 has
- * no transaction here, so partial application is the only outcome available;
- * what is not available is reporting it as a clean success.
+ * so no path here can be the one that gets a published release wrong.
+ * Partial application is the design: a quest that already shipped stays
+ * behind while every other one follows. What is not allowed is reporting it
+ * as a clean success.
  *
  * ⚠️ **Once per distinct current release, not once per quest.** `resolve`
  * takes only `(projectId, current, next)`, and across a follower set `next`
@@ -68,8 +69,8 @@ import { ReleaseAttachmentService } from "./ReleaseAttachmentService.ts";
  * release. So a per-quest call asked the same question up to twenty-one
  * times: at twenty quests the update cost 42 `select from releases` against
  * 20 `update quests`, 56% of the whole request spent re-reading two rows
- * (#Q2146, measured on the node:sqlite driver, where statements equal D1
- * round trips one for one).
+ * (#Q2146, measured on the node:sqlite driver, where every statement is a
+ * round trip of its own).
  *
  * This paragraph used to argue the opposite - that re-reading per quest was
  * what bought the guarantee, and an epic's quest set was small enough for the

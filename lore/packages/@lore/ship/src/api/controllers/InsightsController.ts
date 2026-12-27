@@ -754,7 +754,7 @@ export class InsightsController {
         return empty;
       }
 
-      // ⚠️ `$analytics()` vitals, not D1 — same reasoning as the two above.
+      // ⚠️ `$analytics()` vitals, not a table of Lore's — same reasoning as the two above.
       const where = this.whereFor(this.datasets.vitals.dataset, {
         sigilId: { inArray: sigilIds },
         ...this.viewFilters(query),

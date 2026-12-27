@@ -43,8 +43,8 @@ export class UptimeErrorService {
       if (existing?.status !== "open") return;
       const endedAt = incident.endedAt ?? monitor.statusSince;
       // Still open, checked by the write itself: a member forwarding it
-      // between the read above and this write keeps their quest. No
-      // transaction (D1), so the precondition is in the WHERE.
+      // between the read above and this write keeps their quest: the
+      // precondition is in the WHERE, which a transaction would not replace.
       const resolved = await this.projectErrors
         .updateOne(
           { id: { eq: existing.id }, status: { eq: "open" } },

@@ -13,8 +13,9 @@ import { type GitHubState, githubStates } from "../entities/githubStates.ts";
  * The value is `<row id>.<hmac>`: the HMAC (keyed on `APP_SECRET` under its
  * own label) refuses a forged value before any read, and the row binds it to
  * the member who started it, its purpose and its project, for ten minutes.
- * {@link claim} sets `usedAt` in the write's WHERE (no transaction in Lore,
- * #E69), so of two callbacks carrying the same state only one gets through.
+ * {@link claim} sets `usedAt` in the write's WHERE, so of two callbacks
+ * carrying the same state only one gets through: each read the row unused,
+ * and a transaction would not stop the second.
  */
 export class GitHubStateService {
   /**

@@ -63,7 +63,7 @@ export interface CodeHistoryFilter {
  * ## Reading
  *
  * {@link CodeCommitIndex.log}: the commits reachable from a commit (a
- * recursive CTE over `code_commit_parents`, the same SQL on D1 and on
+ * recursive CTE over `code_commit_parents`, the same SQL on SQLite and on
  * Postgres), newest first, optionally only those that touched a file or a
  * folder. Reachability is what keeps a branch's history its own: a commit
  * of another branch, an orphan a force-push left, or one newer than a tag is
@@ -301,8 +301,8 @@ export class CodeCommitIndex {
   }
 
   /**
-   * The shas of `shas` the index holds, asked 50 at a time: D1 binds at
-   * most 100 values per statement.
+   * The shas of `shas` the index holds, asked 50 at a time, so a long push
+   * never becomes one statement with thousands of bound values.
    */
   public async known(
     repositoryId: number,

@@ -28,7 +28,7 @@ export const dashboardCards = $entity({
      * The metric registry key.
      *
      * Plain text validated against `DashboardMetricCatalog`, deliberately not
-     * a DB enum: an enum would make every new metric a migration, and on D1
+     * a DB enum: an enum would make every new metric a migration, and on SQLite
      * a column-constraint change is a table rebuild.
      */
     metric: z.string().min(1).max(64),
@@ -57,7 +57,7 @@ export const dashboardCards = $entity({
      *
      * ⚠️ Optional with NO `db.default`, read as 1 when absent: a plain
      * additive `ADD COLUMN`, never a table rebuild (see "Migration safety on
-     * D1" in `apps/lore/AGENTS.md`).
+     * SQLite" in `apps/lore/AGENTS.md`).
      */
     height: z.integer().min(1).max(2).optional(),
     /**

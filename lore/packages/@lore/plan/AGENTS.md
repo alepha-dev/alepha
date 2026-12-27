@@ -258,8 +258,8 @@ derived status and the progress and release buckets rely on. Unshelve
 brings back only the marked quests (as `todo`, unassigned), THEN moves the
 epic to `in_progress` when `startedAt` is set and `draft` otherwise (#Q3949),
 a shelved ready epic included, whose quests `QuestDraftService.draftEpic`
-then makes drafts again (#Q4373). Both orders leave a retryable state with no D1
-transaction: a second call finishes the job. While shelved,
+then makes drafts again (#Q4373). Both orders leave a retryable state: a second
+call finishes the job. While shelved,
 `EpicWorkflowService` refuses every verb that opens work (unshelve and
 unhold included) and every plan edit, so the mark cannot go stale; a
 dependent epic stays blocked, because the gate tests `completed`. Nothing
@@ -313,7 +313,7 @@ of "Review epic" files ONE `epic_reviews` row with its `epic_review_items`
   backstop. A project merge moves `epic_reviews.project_id` with the epics.
 - `epic_get` inlines the open questions and a decision log capped at 30
   lines, read inside `getEpicDetailByNumber` beside the rollup, which keeps
-  it at four D1 trips (`mcp-tool-trips.spec.ts`).
+  it at four database trips (`mcp-tool-trips.spec.ts`).
 
 ⚠️ It replaced epic #31's `planned | active | done` ratchet, whose Begin and
 Conclude clicks carried no decision: the Work-on-it prompt told the agent to

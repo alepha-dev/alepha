@@ -217,9 +217,9 @@ export class HomeController {
    * an already optimal plan: a range seek per project over exactly the
    * fourteen-day slice, plus a temp B-tree for a `GROUP BY` on a computed
    * `STRFTIME`. Fourteen days of activity simply IS 13,428 audit rows, so the
-   * cost was where the events were stored, not how they were queried. On
-   * production this now reads **zero D1 rows**: the hot tier of the dataset is
-   * Analytics Engine.
+   * cost was where the events were stored, not how they were queried. While
+   * Lore ran on Workers this read **zero D1 rows**: the hot tier of the
+   * dataset was Analytics Engine.
    *
    * `select: { count: "sum" }` is the same `SUM(eventCount)` the old
    * statement did, and for the same reason: `$audit`'s `coalesce` folds a

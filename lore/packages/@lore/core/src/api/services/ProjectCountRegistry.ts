@@ -14,7 +14,7 @@ import { DatabaseProvider, sql } from "alepha/orm";
  * A provider either counts itself (`count`), or hands core a grouped SELECT
  * (`select`) that core runs together with the others asked in the same call:
  * every `select` provider of one `countMany` is ONE statement, a `UNION ALL`
- * over a `VALUES` table of the ids. On D1 a statement is a round trip, and
+ * over a `VALUES` table of the ids. Every statement is a database round trip, and
  * Home's three cards were one statement before the split
  * (`test/home-query-budget.spec.ts` pins it).
  */

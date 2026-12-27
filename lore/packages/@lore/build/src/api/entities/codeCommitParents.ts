@@ -6,7 +6,7 @@ import { codeRepositories } from "./codeRepositories.ts";
 /**
  * The parent edges of the commit index (#Q4132), one row per parent: what a
  * recursive CTE walks to tell the commits reachable from a revision, the
- * same SQL on D1 and on Postgres (a JSON array would need each dialect's
+ * same SQL on SQLite and on Postgres (a JSON array would need each dialect's
  * own `json_each`).
  *
  * It is also the index's frontier: a parent no `code_commits` row holds is

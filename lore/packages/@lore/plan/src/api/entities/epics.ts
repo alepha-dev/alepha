@@ -99,7 +99,7 @@ export const epics = $entity({
      *
      * ⚠️ Declared optional with NO `db.default(...)` so the migration is a
      * plain additive `ALTER TABLE ADD COLUMN`. A column DEFAULT triggers a
-     * table rebuild on D1. Precedent: `quests.epicId`.
+     * table rebuild on SQLite. Precedent: `quests.epicId`.
      */
     releaseId: db.ref(z.integer().optional(), () => releases.cols.id, {
       onDelete: "set null",

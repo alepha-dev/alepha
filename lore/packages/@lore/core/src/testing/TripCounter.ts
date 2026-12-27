@@ -3,9 +3,9 @@ import { CronProvider } from "alepha/scheduler";
 
 /**
  * Counts the SEQUENTIAL database round trips a call makes, which is what an
- * MCP tool pays on D1 (#E76, #F1362): every statement the Worker awaits costs
- * a trip to the primary, up to ~90 ms from a US colo, and statements issued
- * together in one `Promise.all` cost one trip between them.
+ * MCP tool pays (#E76, #F1362): every statement awaited costs a trip to the
+ * database (up to ~90 ms from a US colo when Lore ran on D1), and statements
+ * issued together in one `Promise.all` cost one trip between them.
  *
  * `ReadCounter` counts statements; this counts the longest chain of them that
  * had to wait for one another. A tool that reads five rows in parallel
@@ -27,7 +27,7 @@ import { CronProvider } from "alepha/scheduler";
  * The relational executor announces one `repository:read:before` per table
  * of a single query, sequentially and with the same `query` object; those
  * are one statement, held and counted once. Reads served from the ORM cache
- * emit nothing and are not trips, as on D1.
+ * emit nothing and are not trips.
  *
  * ## Use
  *

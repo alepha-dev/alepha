@@ -57,7 +57,7 @@ export const bots = $entity({
     /**
      * The machine this agent runs on (#E202, #Q4891; a machine id since
      * #Q4968). Absent means the project's default machine. No foreign key:
-     * plain `ADD COLUMN`, never a table rebuild on D1.
+     * plain `ADD COLUMN`, never a table rebuild on SQLite.
      */
     hostId: z.uuid().optional(),
     /**

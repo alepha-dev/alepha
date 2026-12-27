@@ -246,7 +246,8 @@ export class FolioHistoryService {
    *
    * The newest revision stores no body, it reads the folio's live content.
    * Run after the write, a failure in between lost the pre-edit body from
-   * history for good, since nothing rolls the write back on D1. Run before,
+   * history for good, since the folio write is not in a transaction with
+   * it. Run before,
    * the worst a failure leaves is a duplicate snapshot of the body the
    * folio still holds.
    */

@@ -55,7 +55,7 @@ export class KnowledgeProjectContext {
 
     const cap = KnowledgeProjectContext.FOLIO_INDEX_CAP;
     // Fetch one over the cap to detect truncation without a separate count
-    // query: cheap on D1 (single LIKE-free indexed range scan). The index
+    // query: cheap (a single LIKE-free indexed range scan). The index
     // rows carry no body; only the pinned ones do, read beside them, since
     // those are the only bodies this call returns (#Q2636).
     const folios = await this.folioRead.treeEntries(projectId, cap + 1, true);

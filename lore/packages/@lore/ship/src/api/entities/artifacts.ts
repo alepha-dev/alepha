@@ -60,9 +60,9 @@ import { $entity, db } from "alepha/orm";
  * ## `fileId` is logical, like `folio_blobs.fileId`, and now also optional
  *
  * There is no physical foreign key onto `files`, and there must not be one:
- * adding the constraint means a table rebuild, and a rebuild on D1 is the
+ * adding the constraint means a table rebuild, and a rebuild on SQLite is the
  * cascade-wipe this app has already been bitten by once (see "Migration safety
- * on D1" in `apps/lore/AGENTS.md`). `ArtifactService` is what enforces the
+ * on SQLite" in `apps/lore/AGENTS.md`). `ArtifactService` is what enforces the
  * relationship: it deletes the framework file whenever it drops a row.
  *
  * `projectId` cascades: wiping a project wipes its artifacts. The bytes are
@@ -130,7 +130,7 @@ export const artifacts = $entity({
      * SQLite index can express.
      *
      * Optional because an IMAGE row has one runtime from its label and no list,
-     * and because a nullable column is what D1 can add without a rebuild. Read
+     * and because a nullable column is what SQLite can add without a rebuild. Read
      * it through `ArtifactService.runtimesOf`, which answers `[runtime]` when
      * it is absent.
      */

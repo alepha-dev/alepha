@@ -11,7 +11,7 @@ import { codeRepositories } from "./codeRepositories.ts";
  * `log`, no diff and no blame.
  *
  * Keyed by `repositoryId` only: a project merge moves `code_repositories`
- * and these follow. ⚠️ `restrict`, like the repository row itself: a D1
+ * and these follow. ⚠️ `restrict`, like the repository row itself: a SQLite
  * rebuild of `code_repositories` must never cascade here, and
  * `CodeRepositoryService` deletes the index explicitly before the row.
  *

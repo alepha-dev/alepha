@@ -326,8 +326,8 @@ export class CodeBlameService {
     const unseen = [
       ...new Set([from, ...versions.flatMap((it) => it.parents)]),
     ].filter((sha) => !ahead.looked.has(CodeBlameService.key(sha, path)));
-    // With the repository, the path and the status, under the 100 values a
-    // D1 statement binds.
+    // 95 shas a statement, so a history with many parents never becomes
+    // one statement with thousands of bound values.
     for (const shas of chunkList(unseen, 95)) {
       const rows = await this.cache.findMany({
         where: {

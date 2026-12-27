@@ -18,7 +18,7 @@ import { projects } from "./projects.ts";
  *
  * Repointing `dashboard_cards` from `userId` to a nullable `projectId` would
  * be the smaller diff and the wrong one. Home is untouched by this epic and
- * has to keep working while this is built; changing an FK on D1 is a table
+ * has to keep working while this is built; changing an FK on SQLite is a table
  * rebuild, and `apps/lore/AGENTS.md` is unambiguous about what a `DROP TABLE`
  * does there. And the two boards stop being the same thing the moment the
  * configuration belongs to the project rather than to the reader — one table
@@ -65,7 +65,7 @@ export const projectDashboardCards = $entity({
      * The metric registry key.
      *
      * Plain text validated against `DashboardMetricCatalog`, deliberately not
-     * a DB enum: an enum would make every new metric a migration, and on D1 a
+     * a DB enum: an enum would make every new metric a migration, and on SQLite a
      * column-constraint change is a table rebuild.
      */
     metric: z.string().min(1).max(64),
@@ -109,7 +109,7 @@ export const projectDashboardCards = $entity({
      *
      * ⚠️ Optional with NO `db.default`, read as 1 when absent: a plain
      * additive `ADD COLUMN`, never a table rebuild (see "Migration safety on
-     * D1" in `apps/lore/AGENTS.md`).
+     * SQLite" in `apps/lore/AGENTS.md`).
      */
     height: z.integer().min(1).max(2).optional(),
     /**

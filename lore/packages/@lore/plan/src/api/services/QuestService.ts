@@ -121,9 +121,8 @@ export class QuestService {
 
   /**
    * Per-project sequence for `quests.shortId`. One atomic statement, so two
-   * creates never share a number. Nothing rolls it back (D1 has no
-   * transaction): a create that fails after it leaves a gap, never a
-   * duplicate.
+   * creates never share a number. A create that fails after it outside a
+   * transaction leaves a gap, never a duplicate.
    */
   protected readonly questShortId = $sequence();
 

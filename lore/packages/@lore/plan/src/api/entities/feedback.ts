@@ -80,7 +80,7 @@ export const feedback = $entity({
      * through markdown / `dangerouslySetInnerHTML`. See folio #12.
      *
      * Optional + nullable so the column is an additive `ALTER TABLE ... ADD
-     * COLUMN` migration — D1-safe, no table rebuild.
+     * COLUMN` migration — safe on SQLite, no table rebuild.
      *
      * Shape lives in `feedbackSourceSchema` (shared with the request body).
      */
@@ -125,8 +125,8 @@ export const feedback = $entity({
    * any future migration that REBUILDS this table (the drizzle
    * `CREATE __new` / `INSERT FROM SELECT` / `DROP` pattern) still unlinks
    * every quest from its feedback unless `PRAGMA foreign_keys=OFF` holds,
-   * which D1 does not guarantee; `migration-safety.spec.ts` refuses it. See
-   * `apps/lore/AGENTS.md` → "Migration safety on D1".
+   * which a migration cannot count on; `migration-safety.spec.ts` refuses it. See
+   * `apps/lore/AGENTS.md` → "Migration safety on SQLite".
    */
   indexes: [
     { columns: ["projectId", "status", "deletedAt"] },

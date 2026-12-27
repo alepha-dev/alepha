@@ -539,7 +539,7 @@ export class ProjectSecurityService {
    *
    * The Home page reads a member's whole project list and the create menu,
    * the sidebar and each card all want the capability set. Reading it per row
-   * is N round trips on D1 for a list that already exists in memory - the
+   * is N database round trips for a list that already exists in memory - the
    * same shape `AreaService.countByProjectIds` and `openQuests.countByProject`
    * were written to avoid on this exact endpoint.
    *

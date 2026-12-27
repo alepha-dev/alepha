@@ -13,7 +13,7 @@ import { projects } from "./projects.ts";
  *
  * Its home project is `projectId`, and `machine_projects` lends it to
  * others. New columns are optional with no `db.default`, so each lands as a
- * plain `ALTER TABLE ADD COLUMN` (see "Migration safety on D1" in
+ * plain `ALTER TABLE ADD COLUMN` (see "Migration safety on SQLite" in
  * `apps/lore/AGENTS.md`).
  */
 export const machines = $entity({

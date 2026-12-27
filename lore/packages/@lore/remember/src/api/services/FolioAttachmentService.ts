@@ -395,8 +395,8 @@ export class FolioAttachmentService {
    * cascaded from the framework row down to the overlay; nothing did,
    * so every attachment deleted here left its `folio_blobs` row behind
    * pointing at a file that no longer existed. Adding the constraint
-   * means a table rebuild, and a rebuild on D1 is the cascade-wipe this
-   * app has already been bitten by once - see "Migration safety on D1"
+   * means a table rebuild, and a rebuild on SQLite is the cascade-wipe this
+   * app has already been bitten by once - see "Migration safety on SQLite"
    * in `apps/lore/AGENTS.md`. The relationship is therefore logical, and
    * this method is what enforces it.
    *

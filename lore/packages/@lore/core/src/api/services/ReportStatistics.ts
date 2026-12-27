@@ -7,7 +7,7 @@ export type ReportsGrain = NonNullable<ReportsQuery["grain"]>;
  * (#E108): medians and p85, never means, since one old quest skews a mean and
  * cannot move a median.
  *
- * Folded in memory on purpose: neither SQLite nor D1 has `percentile_cont`, and
+ * Folded in memory on purpose: SQLite has no `percentile_cont`, and
  * a window function per figure would still read every row these do.
  */
 export class ReportStatistics {

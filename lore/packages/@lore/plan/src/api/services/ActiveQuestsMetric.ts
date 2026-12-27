@@ -55,7 +55,7 @@ export class ActiveQuestsMetric implements DashboardMetricResolver {
    *
    * `resolveAll` is a batching seam and it used to loop, so the registry's
    * grouping bought nothing: N cards cost N sequential rounds of queries at
-   * a D1 round trip each. Reading the union of the scopes and narrowing per
+   * a database round trip each. Reading the union of the scopes and narrowing per
    * card afterwards costs the same one statement whether the reader pinned
    * one tile or six.
    *

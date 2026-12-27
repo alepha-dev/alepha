@@ -8,7 +8,7 @@ import { HOST_JOBS_LIMIT_CEILING } from "./hostCommandValues.ts";
  *
  * ⚠️ Nothing else, and in particular no secret and no bytes. This payload is
  * stored on the `host_commands` row and redelivered from there on every
- * reconnect, so anything in it lives in D1 until the sweep. The artifact
+ * reconnect, so anything in it lives in the database until the sweep. The artifact
  * bytes and the environment's secret set are PULLED by the machine, by
  * command id, from the host-facing routes (#1844), which is what keeps
  * this table free of anything that must not sit in a database.

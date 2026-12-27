@@ -47,7 +47,7 @@ export class EpicRefService {
    *
    * Through `getEpicRefs`, never `getEpics`: the ref is three columns, and
    * `getEpics` returns every epic with its `description` (222 KB on project
-   * Lore) plus two progress aggregates, one extra D1 round trip on every
+   * Lore) plus two progress aggregates, one extra database round trip on every
    * `quest_list` page and every `quest_get` of a quest in an epic (#Q2635).
    */
   async mapFor(projectId: number): Promise<Map<number, EpicRef>> {

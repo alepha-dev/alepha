@@ -22,8 +22,8 @@ import { projectErrors } from "./projectErrors.ts";
  *   come from an application's runtime: nothing of them is copied here.
  *
  * ⚠️ This makes `project_errors` a CASCADE parent: a migration that rebuilds
- * it wipes every error's history on D1. See `apps/lore/AGENTS.md`,
- * "Migration safety on D1".
+ * it wipes every error's history on SQLite. See `apps/lore/AGENTS.md`,
+ * "Migration safety on SQLite".
  */
 export const projectErrorEvents = $entity({
   name: "project_error_events",

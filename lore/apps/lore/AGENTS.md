@@ -109,7 +109,7 @@ meta: { version: pkg.version },
 build resolves both. `commit` survives CI's shallow clone (resolving HEAD needs
 no tags), so even a `"latest"` build says exactly which commit is running.
 
-## ⚠️ Migration safety (production-data bomb, real incident)
+## ⚠️ Migration safety on SQLite (production-data bomb, real incident)
 
 Production runs on **Postgres** since 2026-12-17 (the stack `lore/next`, `migrations/postgres/`). Every migration is generated for SQLite too (`migrations/sqlite/`), which the test suites, dev servers and self-hosted images run, so the SQLite rules below still hold for every migration.
 

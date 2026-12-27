@@ -41,7 +41,7 @@ export const machineCommands = $entity({
     reason: z.string().max(2000).optional(),
     /**
      * The uploaded answer. A logical reference, like
-     * `host_commands.resultFileId`, for the same D1 reason.
+     * `host_commands.resultFileId`, for the same SQLite reason.
      */
     resultFileId: z.uuid().optional(),
   }),

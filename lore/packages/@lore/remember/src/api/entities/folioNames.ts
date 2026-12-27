@@ -5,9 +5,11 @@ import { $entity, db } from "alepha/orm";
  * Reservation table that enforces "no two siblings with the same name"
  * across both folio node types (folios and directories).
  * Every create/rename/move writes the entity row AND a reservation row.
- * There is no transaction around the two (D1 has none): a create claims
- * the name first, and the UNIQUE INDEX is what makes the DB reject
- * collisions atomically without app-side locking.
+ * The UNIQUE INDEX is what makes the DB reject collisions atomically
+ * without app-side locking. A claim inserts `ON CONFLICT DO NOTHING` and
+ * never fails a statement; a rename is an update, which does fail on a
+ * collision, so a caller inside a transaction never catches it (Postgres
+ * aborts the whole transaction on a failed statement).
  *
  * Scope key. SQLite considers multiple `NULL`s distinct in a UNIQUE
  * index, so using `parent_directory_id = NULL` for root-level entries

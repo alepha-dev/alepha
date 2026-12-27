@@ -87,7 +87,7 @@ export const folios = $entity({
     summary: db.default(z.string().max(500), ""),
     /**
      * Lowercased concatenation of `title + " " + summary + " " + content`.
-     * Populated on every create/update for cheap `LIKE` search on D1/SQLite.
+     * Populated on every create/update for cheap `LIKE` search on SQLite and Postgres.
      *
      * Rows last saved while folios still had tags carry those words too,
      * until their next save. Search stays a superset, so they age out.

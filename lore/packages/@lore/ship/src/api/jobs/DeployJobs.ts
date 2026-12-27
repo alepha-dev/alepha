@@ -330,7 +330,7 @@ export class DeployJobs {
 
   /**
    * The deployment row a run is for. Its own method so a spec can make the
-   * first read fail the way D1 does in production.
+   * first read fail, as a database timeout does in production.
    */
   protected async load(deploymentId: string): Promise<Deployment | undefined> {
     return await this.rows.findById(deploymentId);

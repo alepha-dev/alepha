@@ -15,7 +15,7 @@ import { type Infer, z } from "alepha";
  * API with an API key too; the claim being recorded is "a machine wrote
  * this", not "which token was used".
  *
- * Opaque JSON, modelled on `questSourceSchema`: additive and D1-safe, so a
+ * Opaque JSON, modelled on `questSourceSchema`: additive and safe on SQLite, so a
  * new field here never needs a migration.
  *
  * `requirements_comments` said the same with two columns, `byAgent` and

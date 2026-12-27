@@ -113,7 +113,7 @@ machine or through an account, never both, and `hostId` is left from the Go
 Bay and written by nothing but a `null`. ⚠️ Environment
 variables turned out NOT to be a column: a copy has many of them, so #1813 gave
 them a child table (`app_secrets`, cascading on `instanceId`), which makes
-`app_instances` a cascade parent - read "Migration safety on D1" before any
+`app_instances` a cascade parent - read "Migration safety on SQLite" before any
 later migration touches it. Deploys are epic #1 and did the same, with
 `deployments`. What the tab bar
 shows follows from those columns and never from a hand-written list - `appTabs.ts`
@@ -140,7 +140,7 @@ sigil with it. Rotate to revoke a leaked token, which keeps every row.
 
 A **sigil** is the credential **one deployed copy** reports with. It hangs off an instance (`app_instances.sigilId`, `ON DELETE SET NULL`), and its `name` is a server-written mirror of `app/env` that no user edits - see "Apps and instances" above. It authenticates with a `sg_`-prefixed bearer token, stored hashed and shown once at creation; `tokenPrefix` exists so the UI can name a credential it cannot reconstruct. The `(projectId, name)` unique index survives v3 and is satisfied for free, since the pair it mirrors is already unique.
 
-> Until 2026-08-06 a sigil was "one environment of one application" — `app` + `environment` + a display `label`, unique on `(projectId, app, environment)`. The three columns collapsed into one `name` (migration `20260806093400_confused_dazzler`, hand-written and additive; see "Migration safety on D1" below). How finely to slice is now the operator's decision rather than the schema's: an app that wants staging kept apart from production enrols two sigils and names them so. Older notes and folios still use the old vocabulary.
+> Until 2026-08-06 a sigil was "one environment of one application" — `app` + `environment` + a display `label`, unique on `(projectId, app, environment)`. The three columns collapsed into one `name` (migration `20260806093400_confused_dazzler`, hand-written and additive; see "Migration safety on SQLite" in `apps/lore/AGENTS.md`). How finely to slice is now the operator's decision rather than the schema's: an app that wants staging kept apart from production enrols two sigils and names them so. Older notes and folios still use the old vocabulary.
 >
 > Epic #30 (2026-09-05) restored the pair as a first-class row - `app_instances`, `(app, env)` - and inverted what owns what: the copy is the record, the credential is an unlock on it, and `sigils.name` became the derived mirror of a pair it used to encode by convention. Anything you read describing a sigil as "the app", or an enrol dialog on the settings page, predates that.
 

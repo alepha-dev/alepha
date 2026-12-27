@@ -37,7 +37,7 @@ import { projects } from "./projects.ts";
  *
  * Cards reference this table with `ON DELETE CASCADE`, which makes it a
  * cascade parent: `test/migration-safety.spec.ts` refuses any later rebuild
- * of it, and on D1 a rebuild of a parent cascade-wipes its children. So: no
+ * of it, and on SQLite a rebuild of a parent cascade-wipes its children. So: no
  * DB enum and no column default beyond `createdAt`'s, ever, since adding or
  * changing either is a rebuild. A new column arrives optional, with no
  * default, as a plain `ADD COLUMN`.

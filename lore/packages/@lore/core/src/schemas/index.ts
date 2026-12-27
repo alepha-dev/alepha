@@ -370,7 +370,7 @@ export type { HostCommand } from "../api/entities/hostCommands.ts";
  * The Go Bay's retired `hosts` table (#Q4968), exported for the foreign keys
  * of the columns that still point at it (`app_instances.host_id`,
  * `stacks.host_id`, `stack_environments.host_id`): dropping one would
- * rebuild a cascade parent on D1. Always empty; never read through it.
+ * rebuild a cascade parent on SQLite. Always empty; never read through it.
  */
 export { hosts } from "../api/entities/hosts.ts";
 export { hostJobs } from "../api/entities/hostJobs.ts";

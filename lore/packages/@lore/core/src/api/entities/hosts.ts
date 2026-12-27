@@ -59,7 +59,7 @@ export type HostType = (typeof HOST_TYPES)[number];
  * Every host has a home since #Q3627: `projectId` is required. Production
  * held none without one on 2026-11-14, so the migration that made it
  * required refuses to run while any host has none rather than delete it. On
- * SQLite / D1 the column itself stays nullable, since tightening it is a
+ * SQLite the column itself stays nullable, since tightening it is a
  * rebuild of a table with nine children (see below): a trigger refuses a
  * NULL instead. Postgres carries `NOT NULL`.
  *

@@ -52,7 +52,7 @@ export class WorkRouter {
 
   /**
    * A loader's read, tried again on a timeout: a 408, 502, 503 or 504 (a
-   * D1 `DB_TIMEOUT` answers 503), a `TimeoutError` or a network failure, up
+   * database timeout answers 503), a `TimeoutError` or a network failure, up
    * to twice, 1 s then 2 s apart. A loader that throws replaces the whole
    * page with the error page, so one slow read must not be the end of it
    * (#Q5147). A 404 or a 500 fails at once, as before.

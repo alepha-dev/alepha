@@ -400,7 +400,7 @@ export class PlanLiveQuestCommits {
       (kept.last === undefined || kept.checkedAt - kept.last > settle);
     let fresh: KeptCommits | undefined;
     // The read the stamp will call for runs beside it, never after it: one
-    // D1 trip, as the single read it replaced was (`mcp-tool-trips.spec`).
+    // database trip, as the single read it replaced was (`mcp-tool-trips.spec`).
     const [stamp, merged] = await Promise.all([
       this.stampOf(projectId),
       !kept

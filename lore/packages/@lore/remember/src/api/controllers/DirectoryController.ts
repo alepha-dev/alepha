@@ -246,7 +246,7 @@ export class DirectoryController {
       }),
     },
     handler: async ({ params, query }) => {
-      // Each word of the query, escaped and cut to D1's pattern limit
+      // Each word of the query, escaped and cut to the pattern limit
       // (#Q4271): a blank query finds nothing.
       if (this.searchTerms.terms(query.q).length === 0) return { entries: [] };
       const [dirs, textRows, attachmentRows, byRow] = await Promise.all([
@@ -389,8 +389,8 @@ export class DirectoryController {
 
   createDirectory = $action({
     method: "POST",
-    // No transaction (D1 has none): the service claims the name before the
-    // row is written (#Q2548).
+    // The service claims the name and writes the row in one transaction
+    // (#Q2548, #Q5473).
     use: [this.ownsProjectForKnowledge("folio:write")],
     path: "/projects/:projectId/folio/directories",
     description: "Create a new folio directory.",

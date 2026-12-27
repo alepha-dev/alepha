@@ -10,9 +10,8 @@ import { $entity, db } from "alepha/orm";
  *
  * Not a column on `organization_members` nor on `users`: both are framework
  * entities (`alepha/api/organizations`, `alepha/api/users`), and a pin is a
- * Lore preference. A row per pin would make a reorder N writes, and D1 has no
- * transaction to keep them together; here a reorder is one row write and the
- * cap is the array's length.
+ * Lore preference. A row per pin would make a reorder N writes; here a
+ * reorder is one row write and the cap is the array's length.
  *
  * ## ⚠️ The row existing means "seeded"
  *

@@ -13,11 +13,11 @@ import { folios } from "./folios.ts";
  *
  * Stored in a separate table (not inline JSON on `folios`) because folio
  * content can be 5K+ chars and 10 revisions × 50KB would push the row
- * past D1's row-size ceiling. The folio row stays small; revisions sit
+ * past what a row should carry. The folio row stays small; revisions sit
  * here and join when the History tab fetches them.
  *
  * FK is CASCADE on folio deletion — preserving orphan history doesn't
- * help anyone (the folio it documents is gone). Acceptable D1 cost:
+ * help anyone (the folio it documents is gone). Accepted cost:
  * delete a folio → its revisions go too.
  *
  * Retention is bounded by `folioHistoryAtom.maxRevisions` (default 10),

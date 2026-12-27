@@ -311,7 +311,7 @@ export class ProjectOverviewService {
       this.counts.count("openQuests", projectIds),
       // Third batched read on the same id list. The Home cards, the create
       // menu and the sidebar all read the capability set, and one query per
-      // card is N round trips on D1 for a list already in memory.
+      // card is N database round trips for a list already in memory.
       this.projectSecurity.capabilityRowsForProjects(projectIds),
       // Fourth batched read on the same id list, and the one that answers
       // the Owner badge. Off `members.rank`, not `projects.createdBy`: the
@@ -527,8 +527,8 @@ export class ProjectOverviewService {
   public async getProjectByIdDetail(project: Project, user: UserAccountToken) {
     const organizationId = project.organizationId!;
 
-    // One step (#Q2636): on D1, and on MCP above all, every sequential read
-    // is a round trip to the primary, and none of these needs another.
+    // One step (#Q2636): on MCP above all, every sequential read is one more
+    // database round trip, and none of these needs another.
     const [member, memberCount, capabilityRows, quests] = await Promise.all([
       // Under the key the gate read it with, so this is the gate's row and
       // not a second query.

@@ -246,13 +246,9 @@ export class ProjectDashboardCardService {
    * only exists while it has none, so a second copy can only be a stale
    * click, and appending it would double the board.
    *
-   * ⚠️ **No transaction on D1.** The copy is ONE `createMany`, which is one
-   * INSERT for a board of this size (a computed board has at most one tile
-   * per slot, eight, and D1 binds about eleven rows of this width per
-   * statement). Should a future board outgrow one statement, a copy that
-   * fails half-way is harmless by construction: the stored board simply
-   * has fewer cards, every one of them valid, and the owner can add or
-   * reset.
+   * The copy is ONE `createMany`, one INSERT for a board of this size (a
+   * computed board has at most one tile per slot, eight), so it needs no
+   * transaction of its own.
    */
   async copy(
     projectId: number,

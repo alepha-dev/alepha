@@ -367,8 +367,8 @@ was removed, and its column was dropped with #E74.
   browser condition.
 - **Ownership is transferred, not assigned.** `assignOrganizationRank`
   refuses `owner`; `MemberService.transfer` swaps the two rows in one
-  statement, because D1 has no transactions and a pair of writes can leave an
-  organization with zero owners or two.
+  statement, which is atomic for every caller: a pair of writes outside a
+  transaction can leave an organization with zero owners or two.
 
 The vocabulary is `LorePermissions` (38 declarations, names that can never
 change - they are stored as data in every rank definition), the active rank

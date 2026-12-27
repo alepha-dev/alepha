@@ -17,15 +17,15 @@ import { folios } from "./folios.ts";
  * the overlay row behind, and deleting a folio cascaded the overlay rows
  * away while the files and their bytes stayed in the bucket forever.
  *
- * Adding the constraint means a table rebuild, and a rebuild on D1 is the
+ * Adding the constraint means a table rebuild, and a rebuild on SQLite is the
  * cascade-wipe this app has already been bitten by once - see "Migration
- * safety on D1" in `apps/lore/AGENTS.md`. `FolioAttachmentService.delete` and
- * `FolioAttachmentService.deleteByFolio` are the enforcement instead, and are
- * the only two ways an attachment may be removed.
+ * safety on SQLite" in `apps/lore/AGENTS.md`. `FolioAttachmentService.delete`,
+ * and `fileIdsOf` then `deleteFiles` around a folio's delete, are the
+ * enforcement instead, and the only ways an attachment may be removed.
  *
  * `projectId` and `folioId` below ARE physical and DO cascade: wiping the
  * project or the folio wipes the overlay rows. That is what makes
- * `deleteByFolio` have to run first.
+ * `fileIdsOf` have to run first.
  *
  * An attachment belongs to exactly ONE folio and dies with it. It used
  * to sit in the folio tree beside folios and directories, scoped by
@@ -61,7 +61,7 @@ export const folioAttachments = $entity({
      * Declared required here but physically NULLABLE: SQLite will not
      * add a `NOT NULL` column that carries a `REFERENCES` clause at any
      * table size, and the only shape that would is a table rebuild —
-     * which on D1 cascade-wipes this table's children. Same accepted
+     * which on SQLite cascade-wipes this table's children. Same accepted
      * drift as `sigils.name`. `FolioAttachmentService.register` is the real
      * enforcement.
      */

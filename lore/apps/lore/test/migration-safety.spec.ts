@@ -79,7 +79,7 @@ type Folder = keyof typeof FOLDERS;
  * naming any of this app's tables deserves a human reading the migration
  * either way. The sanctioned ones are enumerated below.
  *
- * See `apps/lore/AGENTS.md` → "Migration safety".
+ * See `apps/lore/AGENTS.md` → "Migration safety on SQLite".
  */
 const entityTables = async (): Promise<string[]> => {
   const alepha = Alepha.create({
@@ -508,7 +508,7 @@ const dropViolations = (
     if (children.length > 0) {
       return [
         `${table} has children it would wipe or detach: ${children.join(", ")}. ` +
-          `No SANCTIONED_DROPS entry can excuse that: see "Migration safety" in apps/lore/AGENTS.md.`,
+          `No SANCTIONED_DROPS entry can excuse that: see "Migration safety on SQLite" in apps/lore/AGENTS.md.`,
       ];
     }
     return sanctioned.includes(table)

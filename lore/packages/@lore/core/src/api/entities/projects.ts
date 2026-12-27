@@ -22,9 +22,9 @@ export const projects = $entity({
      * slug is a **root-level** path segment (`/demo/quests/19`).
      *
      * Declared `.optional()` with NO `db.default(...)` on purpose: a column
-     * DEFAULT triggers the D1 `projects` table rebuild that cascade-wipes
+     * DEFAULT triggers the SQLite `projects` table rebuild that cascade-wipes
      * members, quests, releases, folios and feedback. See AGENTS.md
-     * "Migration safety on D1". Optional is a physical-column fact only —
+     * "Migration safety on SQLite". Optional is a physical-column fact only —
      * the backfill fills every live row and every write path sets it, so
      * readers may treat it as present.
      *
@@ -105,7 +105,7 @@ export const projects = $entity({
      * The machine a run takes when it names none (`defaultMachineId`; absent
      * or no longer usable, the oldest machine that runs jobs stands in), and
      * the one a copy created with no machine named deploys to. No foreign
-     * key: a reference added to `projects` would rebuild the table on D1,
+     * key: a reference added to `projects` would rebuild the table on SQLite,
      * and a machine no longer lent is simply not picked.
      */
     defaultMachineId: z.uuid().optional(),
@@ -123,9 +123,9 @@ export const projects = $entity({
      *
      * NB: declared as `z.optional` with NO `db.default(...)` ON PURPOSE.
      * Adding a Drizzle column DEFAULT triggers a `projects` table rebuild
-     * on D1 (`DROP TABLE projects`) which cascade-wipes child rows — see
-     * AGENTS.md "Migration safety on D1". An optional, default-less column
-     * generates a plain additive `ALTER TABLE ADD COLUMN`, which is D1-safe.
+     * on SQLite (`DROP TABLE projects`) which cascade-wipes child rows — see
+     * AGENTS.md "Migration safety on SQLite". An optional, default-less column
+     * generates a plain additive `ALTER TABLE ADD COLUMN`, which is safe on SQLite.
      * The 30-day fallback lives in the purge cron (`project.retentionDays
      * ?? 30`), not in the column DEFAULT.
      */
@@ -154,7 +154,7 @@ export const projects = $entity({
      * reporting instance before Lore auto-resolves the error (#Q5388).
      * `0` disables auto-resolve; `null`/absent uses the 24-hour default.
      *
-     * Optional with no `db.default(...)`, for the D1 migration safety reason
+     * Optional with no `db.default(...)`, for the SQLite migration safety reason
      * documented on `retentionDays` above.
      */
     errorAutoResolveHours: z.integer().min(0).max(720).optional(),
@@ -208,7 +208,7 @@ export const projects = $entity({
      *
      * NB: `z.optional` with NO `db.default(...)`, like `retentionDays` and
      * `tagColors` — a column DEFAULT triggers
-     * the `projects` table rebuild that cascade-wipes children on D1.
+     * the `projects` table rebuild that cascade-wipes children on SQLite.
      */
     kanbanColumnConfig: kanbanColumnConfigSchema.optional(),
     /**
@@ -228,7 +228,7 @@ export const projects = $entity({
      *
      * NB: `z.optional` with NO `db.default(...)`, like `retentionDays`
      * above — a column DEFAULT triggers the `projects`
-     * table rebuild that cascade-wipes children on D1.
+     * table rebuild that cascade-wipes children on SQLite.
      */
     tagColors: z.record(z.text(), paletteColorSchema).optional(),
     /**
@@ -241,7 +241,7 @@ export const projects = $entity({
      *
      * NB: `z.optional` with NO `db.default(...)`, like `tagColors` above: a
      * column DEFAULT triggers the `projects` table rebuild that
-     * cascade-wipes children on D1.
+     * cascade-wipes children on SQLite.
      */
     archivedAt: z.datetime().optional(),
   }),

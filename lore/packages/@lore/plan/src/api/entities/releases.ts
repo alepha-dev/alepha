@@ -120,7 +120,7 @@ export const releases = $entity({
      *
      * Optional with NO `db.default`, so the migration is a plain additive
      * `ALTER TABLE ADD COLUMN` and never the rebuild that cascade-wipes
-     * children on D1.
+     * children on SQLite.
      */
     defaultSince: z.datetime().optional(),
     /**

@@ -18,7 +18,7 @@ import { $entity, db } from "alepha/orm";
  * rows already captured. Existing noise is cleared with the inbox's mass-delete
  * selection instead.
  *
- * Purely additive `CREATE TABLE` — D1-safe. The `cascade` on `projectId`
+ * Purely additive `CREATE TABLE` — safe on SQLite. The `cascade` on `projectId`
  * fires only when the parent project is deleted (same chain as the other
  * project-scoped tables); `createdBy` is `set null` so deleting the author
  * keeps the rule intact.

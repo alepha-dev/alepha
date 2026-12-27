@@ -48,7 +48,7 @@ export interface DockPinOutcome {
  * Each user's dock of pinned projects (#E139, #Q3434): one `user_docks` row,
  * an ordered array of project ids, at most {@link USER_DOCK_CAP}.
  *
- * Every write is one row write, so nothing needs a transaction on D1.
+ * Every write is one row write, so nothing needs a transaction.
  *
  * ## Reads are filtered, writes are not
  *

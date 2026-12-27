@@ -89,7 +89,7 @@ export class LiveQuestService {
     reading?: Promise<RecordedLinks>,
   ): Promise<InstanceLiveState[]> {
     // The recorded commits (#Q5128) are read beside the copies, never after
-    // them: a read that waits on another is one more D1 trip on quest_get.
+    // them: a read that waits on another is one more database trip on quest_get.
     const linking = reading ?? this.recordedOf(projectId);
     const [rows] = await Promise.all([
       this.instances.findMany({

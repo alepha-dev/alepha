@@ -9,7 +9,7 @@ import { type Infer, z } from "alepha";
  * error groups share one root-cause quest) so the quest links back to the
  * error rows it triaged.
  *
- * Stored as an opaque JSON object on `quests.source` — additive, D1-safe
+ * Stored as an opaque JSON object on `quests.source` — additive, safe on SQLite
  * (a nullable column add, never a table rebuild). New fields can be added
  * to this schema without a migration.
  */

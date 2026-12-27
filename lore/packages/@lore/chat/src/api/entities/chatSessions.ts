@@ -51,7 +51,7 @@ export const chatSessions = $entity({
     hostId: z.uuid(),
     /**
      * Unused: `hostId` holds the machine (#Q4968). Kept so the table is not
-     * rebuilt on D1.
+     * rebuilt on SQLite.
      */
     machineId: z.uuid().optional(),
     /**

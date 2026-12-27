@@ -25,7 +25,7 @@ export class PlanLiveQuests {
    *
    * `RankService.can` answers from the rank the project gate already
    * resolved for this caller in this request, and the organization id is a
-   * cached read, so the check costs no D1 trip on a gated route.
+   * cached read, so the check costs no database trip on a gated route.
    */
   public async readsApps(
     projectId: number,

@@ -37,8 +37,8 @@ import { McpProjectScope } from "./McpProjectScope.ts";
  *
  * The emit is awaited inside the tool call, in front of the agent's answer.
  * A throw here would turn a successful `quest_get` into an error for the
- * agent that asked, so a failed record is logged and dropped. On production
- * this is one `writeDataPoint` into Analytics Engine, not a D1 round trip.
+ * agent that asked, so a failed record is logged and dropped. On Workers
+ * this is one `writeDataPoint` into Analytics Engine.
  */
 export class McpCallRates {
   protected readonly log = $logger();

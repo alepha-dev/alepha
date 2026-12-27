@@ -2,8 +2,9 @@
  * Turns a caller's free-text query into the `LIKE` conditions every folio
  * search runs (#Q4271).
  *
- * D1 refuses a `LIKE` pattern over 50 bytes ("LIKE or GLOB pattern too
- * complex"), and a query pasted by an agent is often a paragraph. So the query
+ * A `LIKE` pattern stays within 50 bytes, the limit D1 enforced ("LIKE or
+ * GLOB pattern too complex") and kept since: a query pasted by an agent is
+ * often a paragraph, and no word a search needs is longer. So the query
  * is split into words, each word matched on its own and the matches ANDed,
  * at most `MAX_TERMS` words, each cut to fit the pattern limit once escaped
  * and wrapped in `%`. The ORM's `contains` and `containsSensitive` operators
@@ -11,7 +12,7 @@
  */
 export class FolioSearchTerms {
   /**
-   * D1's (and a Durable Object's) cap on a `LIKE` pattern, in bytes.
+   * The cap on a `LIKE` pattern, in bytes: D1's limit, kept since.
    */
   static readonly MAX_PATTERN_BYTES = 50;
 

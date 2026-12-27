@@ -29,8 +29,8 @@ export const quests = $entity({
     /**
      * Optimistic lock (#Q2546). Bumped by every Repository update, checked by
      * `save()`: a status change that `save()`s the row it read answers 409
-     * when another write landed in between, instead of reverting it. D1 has
-     * no transaction to do that job.
+     * when another write landed in between, instead of reverting it. A
+     * transaction does not do that job: the row was read before it began.
      */
     version: db.version(),
     title: z.string(),
@@ -117,7 +117,7 @@ export const quests = $entity({
      *
      * NB: `z.optional` with NO `db.default(...)`. `quests` is the parent of
      * its own `dependsOn` self-reference and of cascade children, so a table
-     * rebuild on D1 would erase every questline link (the discussion left
+     * rebuild on SQLite would erase every questline link (the discussion left
      * for core's `comments` with #E185; the rule stands for what remains).
      * The migration is a single nullable `ADD COLUMN`,
      * copying `20260820173939_fuzzy_pandemic` (`dueAt`).
@@ -172,10 +172,10 @@ export const quests = $entity({
      *
      * ⚠️ Optional with NO `db.default(...)`, so the migration is a plain
      * additive `ALTER TABLE ADD COLUMN`. A column DEFAULT triggers a table
-     * rebuild, and on D1 `DROP TABLE quests` fires `dependsOn`'s SET NULL
+     * rebuild, and on SQLite `DROP TABLE quests` fires `dependsOn`'s SET NULL
      * against the copied rows AND cascades into its children, wiping every
      * questline link. See `apps/lore/AGENTS.md` →
-     * "Migration safety on D1". Same reasoning as `epicId` and `commits`.
+     * "Migration safety on SQLite". Same reasoning as `epicId` and `commits`.
      */
     heldAt: z.datetime().optional(),
     heldBy: db.ref(z.uuid().optional(), () => users.cols.id, {
@@ -560,7 +560,7 @@ export const quests = $entity({
      *
      * ⚠️ Declared optional with NO `db.default(...)` so the migration is a
      * plain additive `ALTER TABLE ADD COLUMN`. A column DEFAULT triggers a
-     * table rebuild on D1.
+     * table rebuild on SQLite.
      */
     epicId: db.ref(z.integer().optional(), () => epics.cols.id, {
       onDelete: "set null",
@@ -588,10 +588,10 @@ export const quests = $entity({
      *
      * ⚠️ Optional with NO `db.default(...)` so the migration is a plain
      * additive `ALTER TABLE ADD COLUMN`. A column DEFAULT triggers a table
-     * rebuild, and on D1 `DROP TABLE quests` fires `dependsOn`'s SET NULL
+     * rebuild, and on SQLite `DROP TABLE quests` fires `dependsOn`'s SET NULL
      * against the copied rows AND cascades into its children, wiping every
      * questline link. See `apps/lore/AGENTS.md` →
-     * "Migration safety on D1". Same reasoning as `epicId`.
+     * "Migration safety on SQLite". Same reasoning as `epicId`.
      *
      * A JSON array rather than a `quest_commits` table because a handful of
      * commits per quest is the expected shape, and a table would be a

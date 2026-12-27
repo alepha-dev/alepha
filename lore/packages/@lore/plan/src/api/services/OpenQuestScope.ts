@@ -52,8 +52,8 @@ export class OpenQuestScope {
    * ## Counted in SQL, not in the isolate
    *
    * It used to fetch every open quest's `projectId` and tally them here.
-   * ⚠️ Be clear about the lever: this saves **no rows read**, because D1
-   * bills rows visited either way and `quests_open_idx` is what changed
+   * ⚠️ Be clear about the lever: this saves **no rows read**, because the
+   * database visits the same rows either way and `quests_open_idx` is what changed
    * that number. What it saves is the wire and the allocation - 9 rows come
    * back where 354 did on production, and neither figure is the count.
    */

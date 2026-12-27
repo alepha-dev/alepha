@@ -59,9 +59,9 @@ const ACCOUNT = "account:";
  *
  * `createApp` is its only way in: see that field's doc.
  *
- * ## ⚠️ Three calls, and D1 has no transaction
+ * ## ⚠️ Three calls, never one transaction
  *
- * Create, point at the target, deploy. A refused deploy leaves the copy
+ * Create, point at the target, deploy: three requests from the browser. A refused deploy leaves the copy
  * standing, which is the right half: the secrets it needs are set on that
  * copy, so the reader lands on it with the refusal rather than back here with
  * nothing to fix. A failure before that stays in the dialog, on values still

@@ -23,7 +23,7 @@ import { linkTargetKindSchema } from "../schemas/linkTargetKindSchema.ts";
  * tables); `fromId` stopped being one when sources did. The consequence
  * worth remembering is on `fromId` below.
  *
- * NOTE on D1: this table is a **leaf** — nothing references it — so a
+ * NOTE on SQLite: this table is a **leaf** — nothing references it — so a
  * rebuild of it drops nothing else. It is the rare safe rebuild in this
  * schema, which is what made the polymorphic migration cheap.
  */

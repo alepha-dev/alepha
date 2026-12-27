@@ -74,7 +74,7 @@ export const comments = $entity({
      * subject's package.
      *
      * ⚠️ Optional with NO `db.default(...)`: a column DEFAULT is a table
-     * rebuild on D1. Absent and `[]` both read as no file.
+     * rebuild on SQLite. Absent and `[]` both read as no file.
      */
     attachments: z.array(z.uuid()).optional(),
     /**
