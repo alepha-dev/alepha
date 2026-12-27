@@ -7,8 +7,8 @@ import { $entity, db } from "alepha/orm";
  * expression whatever its wall clock says.
  *
  * The primary key is the claim. Every replica inserts the same `id` for the
- * same tick, the database keeps the first, and the others get a conflict and
- * stand down. That is what makes a tick run once across self-hosted replicas
+ * same tick, the database keeps the first and skips the others, which stand
+ * down. That is what makes a tick run once across self-hosted replicas
  * with nothing but the database `$job` already requires: no Redis. On
  * Cloudflare a Cron Trigger fires once per schedule, so the insert never
  * conflicts there.

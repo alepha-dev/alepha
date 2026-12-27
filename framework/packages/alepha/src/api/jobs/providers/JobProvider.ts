@@ -786,7 +786,9 @@ export class JobProvider {
    *
    * **The claim is a database row** (`job_cron_claims`), keyed by the job's
    * name and the instant: every replica inserts the same primary key, the
-   * first insert wins, and the others hit a conflict and stand down. `$job`
+   * first insert wins, and the others insert nothing and stand down. The
+   * insert is `ON CONFLICT DO NOTHING`, so a tick another replica holds, the
+   * ordinary case, is no error in Postgres' log (#Q6388). `$job`
    * already requires the database, so replicas agree with no Redis (#Q3185):
    * the `LockProvider` is per process without `REDIS_URL`, and a claim made
    * through it let every replica run every tick.
@@ -795,7 +797,7 @@ export class JobProvider {
    * instant stands down. The next instant has a different key, so nothing is
    * blocked by leaving it behind, and the hourly trim deletes old claims.
    * A same-process double tick cannot slip through either: the second insert
-   * conflicts like any other.
+   * is skipped like any other.
    *
    * Not fenced on `attempt`/`startedAt` like the queue path (`fenceWhere`):
    * the claim row is keyed on a unique value, so a claim already names
@@ -807,16 +809,18 @@ export class JobProvider {
   ): Promise<boolean> {
     const iso = instant.toISOString();
     try {
-      await this.cronClaims.create({
-        id: `${registration.name}@${iso}`,
-        jobName: registration.name,
-        instant: iso,
-      });
-      return true;
+      const claimed = await this.cronClaims.createMany(
+        [
+          {
+            id: `${registration.name}@${iso}`,
+            jobName: registration.name,
+            instant: iso,
+          },
+        ],
+        { onConflictDoNothing: true },
+      );
+      return claimed.length > 0;
     } catch (e) {
-      if (e instanceof DbConflictError) {
-        return false;
-      }
       this.log.warn(
         `Cron instant claim failed for '${registration.name}'`,
         e as Error,

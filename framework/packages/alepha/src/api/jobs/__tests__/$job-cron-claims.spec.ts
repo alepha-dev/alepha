@@ -1,7 +1,13 @@
 import { Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository, AlephaOrmTestPostgres } from "alepha/orm";
-import { describe, it } from "vitest";
+import {
+  $repository,
+  AlephaOrmTestPostgres,
+  DatabaseProvider,
+  NodePostgresProvider,
+  sql,
+} from "alepha/orm";
+import { describe, it, onTestFinished } from "vitest";
 
 import {
   $job,
@@ -64,7 +70,66 @@ describe("$job cron claims", () => {
     ]);
   });
 
+  it("lets one of two replicas claim a tick, and the other stands down without a database error (#Q6388)", async ({
+    expect,
+  }) => {
+    const schema = `test_alepha_claims_${crypto.randomUUID().slice(0, 8)}`;
+    // Both containers on one schema, as two replicas of one deploy are.
+    class SharedSchemaProvider extends NodePostgresProvider {
+      protected override schemaForTesting = schema;
+    }
+    const inserts = { sent: 0, accepted: 0 };
+    const boot = async (sync: boolean) => {
+      const alepha = Alepha.create({ env: { DATABASE_SYNC: sync } })
+        .with({ provide: DatabaseProvider, use: SharedSchemaProvider })
+        .with(AlephaOrmTestPostgres)
+        .with({ provide: JobProvider, use: TestJobProvider })
+        .with(AlephaApiJobs);
+      alepha.inject(App);
+      // `after` only comes once the database took the statement: a refused
+      // insert is one Postgres writes to its log as an error.
+      alepha.events.on("repository:create:before", (event) => {
+        if (event.tableName === "job_cron_claims") inserts.sent++;
+      });
+      alepha.events.on("repository:create:after", (event) => {
+        if (event.tableName === "job_cron_claims") inserts.accepted++;
+      });
+      await alepha.start();
+      onTestFinished(() => alepha.stop());
+      const jobs = alepha.inject(TestJobProvider);
+      const registration = jobs.getRegisteredJobs().get("app.tick")!;
+      const dt = alepha.inject(DateTimeProvider);
+      return (iso: string) => jobs.testClaim(registration, dt.of(iso));
+    };
+    // The second finds the schema the first one pushed.
+    const first = await boot(true);
+    const second = await boot(false);
+
+    for (let day = 1; day <= 5; day++) {
+      const instant = `2026-01-0${day}T00:00:00.000Z`;
+      const claims = await Promise.all([first(instant), second(instant)]);
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect(await first(instant)).toBe(false);
+    }
+    expect(inserts).toEqual({ sent: 15, accepted: 15 });
+  });
+
   for (const driver of ["postgres", "sqlite"] as const) {
+    it(`runs the tick when the claim fails for another reason (${driver})`, async ({
+      expect,
+    }) => {
+      const { alepha, app, jobs, registration } = await boot(driver);
+      const instant = alepha
+        .inject(DateTimeProvider)
+        .of("2026-01-01T00:00:00.000Z");
+      await alepha
+        .inject(DatabaseProvider)
+        .execute(sql`DROP TABLE ${app.claims.table}`);
+
+      expect(await jobs.testClaim(registration, instant)).toBe(true);
+      expect(await jobs.testClaim(registration, instant)).toBe(true);
+    });
+
     it(`trims claims more than a day old and keeps recent ones (${driver})`, async ({
       expect,
     }) => {
