@@ -281,18 +281,18 @@ describe("ProjectRail", () => {
     await mount(
       [
         row(1, "Lore", "2026-01-03"),
-        row(2, "Club", "2026-01-02"),
+        row(2, "Crm", "2026-01-02"),
         row(3, "Acme", "2026-01-01"),
       ],
       2,
       [3, 1, 2],
     );
 
-    expect(titles()).toEqual(["Acme", "Lore", "Club"]);
+    expect(titles()).toEqual(["Acme", "Lore", "Crm"]);
     const current = screen
       .getAllByTestId("project-rail-item")
       .find((it) => it.getAttribute("aria-current") === "page");
-    expect(current?.getAttribute("aria-label")).toBe("Club");
+    expect(current?.getAttribute("aria-label")).toBe("Crm");
     expect(screen.queryByTestId("project-rail-temporary")).toBeNull();
   });
 
@@ -303,7 +303,7 @@ describe("ProjectRail", () => {
     await mount(
       [
         row(1, "Lore", "2026-01-03"),
-        row(2, "Club", "2026-01-02"),
+        row(2, "Crm", "2026-01-02"),
         row(3, "Acme", "2026-01-01"),
         row(4, "Bay", "2026-01-01"),
       ],
@@ -320,7 +320,7 @@ describe("ProjectRail", () => {
         .find((slot) => slot.querySelector(`[aria-label^="${title}"]`))
         ?.querySelector('[data-testid="project-rail-badge"]')?.textContent;
     expect(badgeOf("Lore")).toBe("3");
-    expect(badgeOf("Club")).toBeUndefined();
+    expect(badgeOf("Crm")).toBeUndefined();
     expect(badgeOf("Acme")).toBe("9+");
     // The temporary slot counts too.
     expect(
@@ -330,7 +330,7 @@ describe("ProjectRail", () => {
         ?.querySelector('[data-testid="project-rail-badge"]')?.textContent,
     ).toBe("1");
     // Said to a screen reader after the title.
-    expect(titles()).toEqual(["Lore, 3 unread", "Club", "Acme, 12 unread"]);
+    expect(titles()).toEqual(["Lore, 3 unread", "Crm", "Acme, 12 unread"]);
     // One request for every icon of the dock.
     expect(inboxApi.calls).toEqual([
       ["project:1", "project:2", "project:3", "project:4"],
@@ -369,14 +369,14 @@ describe("ProjectRail", () => {
     expect,
   }) => {
     await mount(
-      [row(1, "Lore", "2026-01-03"), row(2, "Club", "2026-01-02")],
+      [row(1, "Lore", "2026-01-03"), row(2, "Crm", "2026-01-02")],
       2,
       [1],
     );
 
     expect(titles()).toEqual(["Lore"]);
     const slot = screen.getByTestId("project-rail-temporary");
-    expect(slot.getAttribute("aria-label")).toBe("Club");
+    expect(slot.getAttribute("aria-label")).toBe("Crm");
     expect(slot.getAttribute("aria-current")).toBe("page");
     expect(slot.className).toContain("opacity-50");
     // Below the pins, inside the scrolling middle.
@@ -400,7 +400,7 @@ describe("ProjectRail", () => {
     const app = await mount(
       [
         row(1, "Lore", "2026-01-03"),
-        row(2, "Club", "2026-01-02"),
+        row(2, "Crm", "2026-01-02"),
         row(3, "Acme", "2026-01-01"),
       ],
       3,
@@ -411,7 +411,7 @@ describe("ProjectRail", () => {
     await act(async () => {
       app.store.set(currentProjectAtom, row(1, "Lore", "2026-01-03"));
     });
-    expect(titles()).toEqual(["Lore", "Club"]);
+    expect(titles()).toEqual(["Lore", "Crm"]);
     expect(screen.queryByTestId("project-rail-temporary")).toBeNull();
     expect(app.store.get(userDockAtom)).toEqual([1, 2]);
   });
@@ -424,7 +424,7 @@ describe("ProjectRail", () => {
   describe("keyboard reorder (#Q3438)", () => {
     const three = () => [
       row(1, "Lore", "2026-01-03"),
-      row(2, "Club", "2026-01-02"),
+      row(2, "Crm", "2026-01-02"),
       row(3, "Acme", "2026-01-01"),
     ];
     const item = (title: string) =>
@@ -436,21 +436,21 @@ describe("ProjectRail", () => {
       expect,
     }) => {
       const app = await mount(three(), 1, [1, 2, 3]);
-      const club = item("Club");
-      club.focus();
+      const crm = item("Crm");
+      crm.focus();
 
-      fireEvent.keyDown(club, { key: " " });
-      expect(item("Club").getAttribute("aria-pressed")).toBe("true");
-      fireEvent.keyDown(item("Club"), { key: "ArrowUp" });
-      expect(titles()).toEqual(["Club", "Lore", "Acme"]);
+      fireEvent.keyDown(crm, { key: " " });
+      expect(item("Crm").getAttribute("aria-pressed")).toBe("true");
+      fireEvent.keyDown(item("Crm"), { key: "ArrowUp" });
+      expect(titles()).toEqual(["Crm", "Lore", "Acme"]);
       // Drawn, not saved, until the drop.
       expect(dockApi.saved).toEqual([]);
-      expect(document.activeElement).toBe(item("Club"));
+      expect(document.activeElement).toBe(item("Crm"));
 
-      fireEvent.keyDown(item("Club"), { key: " " });
+      fireEvent.keyDown(item("Crm"), { key: " " });
       await waitFor(() => expect(dockApi.saved).toEqual([[2, 1, 3]]));
       expect(app.store.get(userDockAtom)).toEqual([2, 1, 3]);
-      expect(item("Club").getAttribute("aria-pressed")).toBeNull();
+      expect(item("Crm").getAttribute("aria-pressed")).toBeNull();
     });
 
     it("puts the order back on Escape, and saves nothing", async ({
@@ -460,10 +460,10 @@ describe("ProjectRail", () => {
       fireEvent.keyDown(item("Acme"), { key: " " });
       fireEvent.keyDown(item("Acme"), { key: "ArrowUp" });
       fireEvent.keyDown(item("Acme"), { key: "ArrowUp" });
-      expect(titles()).toEqual(["Acme", "Lore", "Club"]);
+      expect(titles()).toEqual(["Acme", "Lore", "Crm"]);
 
       fireEvent.keyDown(item("Acme"), { key: "Escape" });
-      expect(titles()).toEqual(["Lore", "Club", "Acme"]);
+      expect(titles()).toEqual(["Lore", "Crm", "Acme"]);
       expect(app.store.get(userDockAtom)).toEqual([1, 2, 3]);
       expect(dockApi.saved).toEqual([]);
     });
@@ -471,15 +471,15 @@ describe("ProjectRail", () => {
     it("rolls the order back when the save is refused", async ({ expect }) => {
       dockApi.fail = true;
       const app = await mount(three(), 1, [1, 2, 3]);
-      fireEvent.keyDown(item("Club"), { key: " " });
-      fireEvent.keyDown(item("Club"), { key: "ArrowDown" });
-      fireEvent.keyDown(item("Club"), { key: "Enter" });
+      fireEvent.keyDown(item("Crm"), { key: " " });
+      fireEvent.keyDown(item("Crm"), { key: "ArrowDown" });
+      fireEvent.keyDown(item("Crm"), { key: "Enter" });
 
       await waitFor(() => expect(dockApi.saved).toEqual([[1, 3, 2]]));
       await waitFor(() =>
         expect(app.store.get(userDockAtom)).toEqual([1, 2, 3]),
       );
-      expect(titles()).toEqual(["Lore", "Club", "Acme"]);
+      expect(titles()).toEqual(["Lore", "Crm", "Acme"]);
     });
 
     it("leaves the temporary slot out of the reorder", async ({ expect }) => {
@@ -496,10 +496,10 @@ describe("ProjectRail", () => {
         bubbles: true,
         cancelable: true,
       });
-      item("Club").dispatchEvent(event);
+      item("Crm").dispatchEvent(event);
       // The router may take the click; what matters is that the drop guard
       // did not stop it from reaching it.
-      expect(item("Club").getAttribute("href")).toBe("/club");
+      expect(item("Crm").getAttribute("href")).toBe("/crm");
       expect(event.cancelBubble).toBe(false);
     });
   });
@@ -514,11 +514,11 @@ describe("ProjectRail", () => {
       expect,
     }) => {
       await mount(
-        [row(1, "Lore", "2026-01-02"), row(2, "Club", "2026-01-01")],
+        [row(1, "Lore", "2026-01-02"), row(2, "Crm", "2026-01-01")],
         1,
         [1, 2],
       );
-      fireEvent.contextMenu(item("Club"));
+      fireEvent.contextMenu(item("Crm"));
 
       expect(await screen.findByTestId("project-rail-menu-unpin")).toBeTruthy();
       expect(screen.queryByTestId("project-rail-menu-pin")).toBeNull();
@@ -531,7 +531,7 @@ describe("ProjectRail", () => {
     }) => {
       inboxApi.unread = { "project:2": 3, "project:3": 1 };
       const app = await mount(
-        [row(1, "Lore", "2026-01-02"), row(2, "Club", "2026-01-01")],
+        [row(1, "Lore", "2026-01-02"), row(2, "Crm", "2026-01-01")],
         1,
         [1, 2],
       );
@@ -546,7 +546,7 @@ describe("ProjectRail", () => {
         key: "Escape",
       });
 
-      fireEvent.contextMenu(item("Club, 3 unread"));
+      fireEvent.contextMenu(item("Crm, 3 unread"));
       fireEvent.click(await screen.findByTestId("project-rail-menu-mark-read"));
 
       await waitFor(() =>
@@ -562,7 +562,7 @@ describe("ProjectRail", () => {
       expect,
     }) => {
       const app = await mount(
-        [row(1, "Lore", "2026-01-02"), row(2, "Club", "2026-01-01")],
+        [row(1, "Lore", "2026-01-02"), row(2, "Crm", "2026-01-01")],
         1,
         [1, 2],
       );
@@ -570,14 +570,14 @@ describe("ProjectRail", () => {
       fireEvent.click(await screen.findByTestId("project-rail-menu-unpin"));
 
       await waitFor(() => expect(app.store.get(userDockAtom)).toEqual([2]));
-      expect(titles()).toEqual(["Club"]);
+      expect(titles()).toEqual(["Crm"]);
       const slot = screen.getByTestId("project-rail-temporary");
       expect(slot.getAttribute("aria-label")).toBe("Lore");
     });
 
     it("pins the temporary slot back", async ({ expect }) => {
       const app = await mount(
-        [row(1, "Lore", "2026-01-02"), row(2, "Club", "2026-01-01")],
+        [row(1, "Lore", "2026-01-02"), row(2, "Crm", "2026-01-01")],
         2,
         [1],
       );
@@ -585,7 +585,7 @@ describe("ProjectRail", () => {
       fireEvent.click(await screen.findByTestId("project-rail-menu-pin"));
 
       await waitFor(() => expect(app.store.get(userDockAtom)).toEqual([1, 2]));
-      expect(titles()).toEqual(["Lore", "Club"]);
+      expect(titles()).toEqual(["Lore", "Crm"]);
       expect(screen.queryByTestId("project-rail-temporary")).toBeNull();
     });
 

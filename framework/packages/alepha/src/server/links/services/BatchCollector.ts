@@ -122,7 +122,7 @@ export class BatchCollector {
     // calls are grouped by what it gave them: an app adding a header to
     // every call (a tenant, a till's cashier token) must find it on the
     // request its batched calls arrive by, or the server decides them for
-    // someone else (Club #Q1381).
+    // someone else.
     const groups = new Map<string, BatchGroup>();
     for (const item of remaining) {
       const sent = await this.requestOf(item.entry);

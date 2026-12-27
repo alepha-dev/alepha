@@ -50,9 +50,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
       await nativePush.sync(
         dir,
         {
-          appId: "club.alepha.app",
-          appName: "Alepha Club",
-          scheme: "alephaclub",
+          appId: "com.example.acme",
+          appName: "Acme",
+          scheme: "acme",
           push: {},
         },
         ["android", "ios"],
@@ -94,9 +94,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
       await nativePush.sync(
         dir,
         {
-          appId: "club.alepha.app",
-          appName: "Alepha Club",
-          scheme: "alephaclub",
+          appId: "com.example.acme",
+          appName: "Acme",
+          scheme: "acme",
           push: {},
         },
         ["android", "ios"],

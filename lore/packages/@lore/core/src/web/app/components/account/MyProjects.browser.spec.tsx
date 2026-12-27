@@ -179,7 +179,7 @@ describe("MyProjects", () => {
     }) => {
       window.localStorage.removeItem("lor.account.projects.filters");
       const app = await mount(
-        [row(1, "Lore"), row(2, "Club"), row(3, "Acme")],
+        [row(1, "Lore"), row(2, "Crm"), row(3, "Acme")],
         [1],
       );
       await screen.findAllByTestId("account-project-row");

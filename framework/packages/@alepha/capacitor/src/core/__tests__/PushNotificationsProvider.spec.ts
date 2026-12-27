@@ -58,13 +58,13 @@ describe("PushNotificationsProvider", () => {
     await push.emitNotificationReceived({
       title: "Match",
       body: "Thomas a rejoint",
-      data: { clubSlug: "sandbox", href: "/matches" },
+      data: { tenantSlug: "sandbox", href: "/matches" },
       href: "/matches",
     });
     await push.emitNotificationTap({
       notification: {
         title: "Match",
-        data: { clubSlug: "sandbox", href: "/matches" },
+        data: { tenantSlug: "sandbox", href: "/matches" },
         href: "/matches",
       },
       actionId: "tap",

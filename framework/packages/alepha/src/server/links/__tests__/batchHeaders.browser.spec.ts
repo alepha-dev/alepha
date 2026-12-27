@@ -76,10 +76,10 @@ const registry = {
 };
 
 /**
- * Adds `x-till` to every call, as an app's request hook does (Club's till
- * adds its cashier token): `tills` says which value each action (by the
- * last segment of its path) gets, and
- * `after` records the calls `client:request:after` closed.
+ * Adds `x-till` to every call, as the request hook of a point-of-sale app
+ * does with its cashier token: `tills` says which value each action (by the
+ * last segment of its path) gets, and `after` records the calls
+ * `client:request:after` closed.
  */
 class TillHeader {
   protected readonly alepha = $inject(Alepha);
@@ -258,7 +258,7 @@ describe("LinkProvider batching and per-call options", () => {
     expect(results).toEqual(["uppercase=true", "uppercase=true"]);
   });
 
-  it("sends the headers a client:request:before hook adds on the batch request (Club #Q1381)", async ({
+  it("sends the headers a client:request:before hook adds on the batch request", async ({
     expect,
   }) => {
     const { api, network, till } = await setup();

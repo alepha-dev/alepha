@@ -96,7 +96,7 @@ describe("FolioDirectoryListing", () => {
     return render(
       <AlephaContext.Provider value={alepha}>
         <FolioDirectoryListing
-          projectSlug="club"
+          projectSlug="acme"
           header={(children, actions) => (
             <header>
               {children}
@@ -133,9 +133,9 @@ describe("FolioDirectoryListing", () => {
     expect(screen.getByLabelText("Pinned")).not.toBeNull();
     expect(
       screen.getByText("Alpha at the root").closest("a")?.getAttribute("href"),
-    ).toBe("/club/folios/2");
+    ).toBe("/acme/folios/2");
     expect(screen.getByText("specs").closest("a")?.getAttribute("href")).toBe(
-      "/club/folios?dir=1",
+      "/acme/folios?dir=1",
     );
   });
 
@@ -158,10 +158,10 @@ describe("FolioDirectoryListing", () => {
     const nav = screen.getByRole("navigation");
     expect(nav.textContent).toBe("Foliosspecsdrafts");
     expect(screen.getByText("specs").closest("a")?.getAttribute("href")).toBe(
-      "/club/folios?dir=1",
+      "/acme/folios?dir=1",
     );
     expect(screen.getByLabelText("Parent directory").getAttribute("href")).toBe(
-      "/club/folios?dir=1",
+      "/acme/folios?dir=1",
     );
     expect(screen.getByText("This directory is empty.")).not.toBeNull();
   });

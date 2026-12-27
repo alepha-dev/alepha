@@ -16,7 +16,7 @@ describe("PlanCommitReferences.subjectOf", () => {
   it("keeps the reference a long subject ends on, within 500 characters", ({
     expect,
   }) => {
-    const long = `feat(club): ${"a long subject ".repeat(50)}(#Q1300)`;
+    const long = `feat(crm): ${"a long subject ".repeat(50)}(#Q1300)`;
     const kept = PlanCommitReferences.subjectOf(long);
     expect(long.length).toBeGreaterThan(500);
     expect(kept.length).toBeLessThanOrEqual(500);

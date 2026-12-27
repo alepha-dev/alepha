@@ -58,7 +58,7 @@ class PushTemplates {
       title: (v) => `Rappel : ${v.court}`,
       body: () => "Votre partie commence dans 2h",
       href: (v) => `/c/${v.slug}/agenda`,
-      data: (v) => ({ clubSlug: v.slug }),
+      data: (v) => ({ tenantSlug: v.slug }),
     },
   });
   readonly inbox = $inject(NotificationInboxService);
@@ -235,7 +235,7 @@ describe("NotificationPushChannel & NotificationDeviceController", () => {
       title: "Rappel : Padel 2",
       body: "Votre partie commence dans 2h",
       href: "/c/sandbox/agenda",
-      data: { clubSlug: "sandbox" },
+      data: { tenantSlug: "sandbox" },
     });
 
     // Dead token was automatically pruned while valid token remains
@@ -318,7 +318,7 @@ describe("FcmPushProvider", () => {
       title: "Hello",
       body: "World",
       href: "/c/sandbox/agenda",
-      data: { clubSlug: "sandbox" },
+      data: { tenantSlug: "sandbox" },
     });
     expect(r1.messageId).toBe("projects/test-proj/messages/123");
     expect(calls).toHaveLength(2);
@@ -335,7 +335,7 @@ describe("FcmPushProvider", () => {
       body: "World",
     });
     expect(sentPayload.message.data).toEqual({
-      clubSlug: "sandbox",
+      tenantSlug: "sandbox",
       href: "/c/sandbox/agenda",
     });
 
