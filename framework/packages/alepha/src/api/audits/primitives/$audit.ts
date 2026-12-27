@@ -271,6 +271,14 @@ export interface AuditLogOptions {
   userId?: string;
   userRealm?: string;
   userEmail?: string;
+
+  /**
+   * Who acted on the user's behalf, when it was not the user: a bot, a service
+   * account, an assistant. Free text; leave it out when the user acted
+   * themselves.
+   */
+  delegate?: string;
+
   resourceType?: string;
   resourceId?: string;
   description?: string;

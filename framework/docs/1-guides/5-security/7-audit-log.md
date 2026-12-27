@@ -228,4 +228,5 @@ These modules declare their own types:
 | `auth`, `security` | `alepha/api/users`      | Sign-ins, tokens, MFA, blocked access. | With a `$realm`.                     |
 | `user`             | `alepha/api/users`      | Accounts.                              | With a `$realm`.                     |
 | `api-key`          | `alepha/api/keys`       | API keys.                              | With the module.                     |
+| `webhook-endpoint` | `alepha/api/webhooks`   | Webhook endpoints.                     | With the module.                     |
 | `parameter`        | `alepha/api/parameters` | Runtime parameter changes.             | With `alepha.with(ParameterAudits)`. |

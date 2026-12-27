@@ -161,6 +161,27 @@ describe("alepha/api/audits - $audit primitive", () => {
       expect(entry.action).toBe("refund");
       expect(entry.metadata).toEqual({ reason: "Customer request" });
     });
+
+    it("should store who acted on the user's behalf", async ({ expect }) => {
+      const { auditService, paymentAudits } = await setup();
+      const userId = "550e8400-e29b-41d4-a716-446655440000";
+
+      await paymentAudits.audit.log("capture", {
+        userId,
+        delegate: "billing-bot",
+        resourceType: "payment",
+        resourceId: "pay-delegated",
+      });
+
+      const result = await auditService.find({
+        type: "payment",
+        resourceId: "pay-delegated",
+      });
+
+      expect(result.content).toHaveLength(1);
+      expect(result.content[0].userId).toBe(userId);
+      expect(result.content[0].delegate).toBe("billing-bot");
+    });
   });
 
   describe("logSuccess", () => {
