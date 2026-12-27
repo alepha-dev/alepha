@@ -7,7 +7,7 @@ import {
 } from "alepha/api/webhooks";
 import { CryptoProvider } from "alepha/crypto";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -43,6 +43,7 @@ import { ProjectRecipients } from "./ProjectRecipients.ts";
 export class ProjectChannelService {
   protected readonly log = $logger();
   protected readonly recipients = $inject(ProjectRecipients);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly rows = $repository(notificationChannels);
   protected readonly subscriptions = $repository(eventSubscriptions);
   protected readonly seal = $inject(CredentialSealService);
@@ -160,18 +161,23 @@ export class ProjectChannelService {
     value: string,
   ): Promise<ProjectChannelCreated> {
     const url = this.webhookUrl(value);
-    const created = await this.endpoints.create(
-      { url, description: name, events: [], createdBy: user.id },
-      { scope: ProjectChannelService.scope(projectId), userId: user.id },
-    );
-    const row = await this.rows.create({
-      id: `webhook-${this.crypto.randomUUID()}`,
-      projectId,
-      kind: "webhook",
-      name,
-      url: "",
-      endpointId: created.endpoint.id,
-      createdBy: user.id,
+    // The endpoint and its channel commit together: either alone is a
+    // webhook nobody sees or a channel that delivers nowhere.
+    const { created, row } = await this.database.transactional(async () => {
+      const created = await this.endpoints.create(
+        { url, description: name, events: [], createdBy: user.id },
+        { scope: ProjectChannelService.scope(projectId), userId: user.id },
+      );
+      const row = await this.rows.create({
+        id: `webhook-${this.crypto.randomUUID()}`,
+        projectId,
+        kind: "webhook",
+        name,
+        url: "",
+        endpointId: created.endpoint.id,
+        createdBy: user.id,
+      });
+      return { created, row };
     });
     return {
       ...this.webhookResource(row, created.endpoint, true),
@@ -287,16 +293,18 @@ export class ProjectChannelService {
   ): Promise<void> {
     await this.assert(projectId, user, "manage");
     const row = await this.row(projectId, id);
-    await this.subscriptions.deleteMany({
-      projectId: { eq: projectId },
-      channelId: { eq: row.id },
-    });
-    await this.rows.deleteById(row.id);
-    if (row.kind === "webhook" && row.endpointId)
-      await this.endpoints.delete(row.endpointId, {
-        scope: ProjectChannelService.scope(projectId),
-        userId: user.id,
+    await this.database.transactional(async () => {
+      await this.subscriptions.deleteMany({
+        projectId: { eq: projectId },
+        channelId: { eq: row.id },
       });
+      await this.rows.deleteById(row.id);
+      if (row.kind === "webhook" && row.endpointId)
+        await this.endpoints.delete(row.endpointId, {
+          scope: ProjectChannelService.scope(projectId),
+          userId: user.id,
+        });
+    });
   }
 
   /**

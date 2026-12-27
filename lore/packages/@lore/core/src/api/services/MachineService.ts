@@ -1,7 +1,7 @@
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import {
   MACHINE_CONFIG_SECRET_KEYS,
@@ -43,6 +43,7 @@ export class MachineService {
   protected readonly transport = $inject(MachineCommandTransport);
   protected readonly usage = $inject(MachineUsageRegistry);
   protected readonly series = $inject(MachineGaugeSeries);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly machines = $repository(machines);
   protected readonly projects = $repository(machineProjects);
   protected readonly events = $repository(machineEvents);
@@ -59,18 +60,23 @@ export class MachineService {
     createdBy?: string;
   }): Promise<{ machine: Machine; enrolmentToken: string }> {
     const enrolment = await this.tokens.mintEnrolment();
-    const machine = await this.machines.create({
-      projectId: input.projectId,
-      slug: input.slug,
-      label: input.label,
-      createdBy: input.createdBy,
-      enrolmentHash: enrolment.hash,
-      enrolmentExpiresAt: enrolment.expiresAt,
-    });
-    await this.projects.create({
-      machineId: machine.id,
-      projectId: input.projectId,
-      createdBy: input.createdBy,
+    // The machine and its home row commit together: a machine in no
+    // project is one nobody can see.
+    const machine = await this.database.transactional(async () => {
+      const created = await this.machines.create({
+        projectId: input.projectId,
+        slug: input.slug,
+        label: input.label,
+        createdBy: input.createdBy,
+        enrolmentHash: enrolment.hash,
+        enrolmentExpiresAt: enrolment.expiresAt,
+      });
+      await this.projects.create({
+        machineId: created.id,
+        projectId: input.projectId,
+        createdBy: input.createdBy,
+      });
+      return created;
     });
     return { machine, enrolmentToken: enrolment.secret };
   }

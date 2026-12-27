@@ -2,7 +2,7 @@ import { $inject } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { users } from "alepha/api/users";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
   BadRequestError,
@@ -75,6 +75,7 @@ export class AccountService {
   protected readonly links = $repository(accountProjects);
   protected readonly projects = $repository(projects);
   protected readonly users = $repository(users);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly providers = $inject(AccountProviderRegistry);
   protected readonly usage = $inject(AccountUsageRegistry);
   protected readonly seal = $inject(CredentialSealService);
@@ -130,34 +131,40 @@ export class AccountService {
       capabilities,
     });
     const now = this.dateTime.nowISOString();
-    const account = await this.accounts.create({
-      ...(options.id ? { id: options.id } : {}),
-      projectId,
-      createdBy: user.id,
-      name,
-      provider: provider.id,
-      capabilities,
-      config: { ...config, ...verified?.config },
-      ...(secret
-        ? {
-            secret: await this.seal.seal(
-              secret,
-              CredentialSealService.ACCOUNTS_PURPOSE,
-            ),
-            secretKeyVersion: CredentialSealService.KEY_VERSION,
-            hint: secret.slice(-4),
-          }
-        : {}),
-      status: verified?.status ?? "active",
-      ...(verified?.message ? { statusMessage: verified.message } : {}),
-      ...(verified?.expiresAt ? { expiresAt: verified.expiresAt } : {}),
-      ...(verified ? { lastVerifiedAt: now } : {}),
-    });
-    await this.links.create({
-      accountId: account.id,
-      projectId,
-      createdBy: user.id,
-      defaultFor: [],
+    const sealed = secret
+      ? {
+          secret: await this.seal.seal(
+            secret,
+            CredentialSealService.ACCOUNTS_PURPOSE,
+          ),
+          secretKeyVersion: CredentialSealService.KEY_VERSION,
+          hint: secret.slice(-4),
+        }
+      : {};
+    // The account and its home row commit together: an account with no
+    // link is one nobody can see or delete, whose name stays taken.
+    const account = await this.database.transactional(async () => {
+      const created = await this.accounts.create({
+        ...(options.id ? { id: options.id } : {}),
+        projectId,
+        createdBy: user.id,
+        name,
+        provider: provider.id,
+        capabilities,
+        config: { ...config, ...verified?.config },
+        ...sealed,
+        status: verified?.status ?? "active",
+        ...(verified?.message ? { statusMessage: verified.message } : {}),
+        ...(verified?.expiresAt ? { expiresAt: verified.expiresAt } : {}),
+        ...(verified ? { lastVerifiedAt: now } : {}),
+      });
+      await this.links.create({
+        accountId: created.id,
+        projectId,
+        createdBy: user.id,
+        defaultFor: [],
+      });
+      return created;
     });
     await this.audit("create", account, projectId, user);
     await this.emit("account.created", projectId, account, user.id);
@@ -237,22 +244,26 @@ export class AccountService {
       );
       await provider.checkConfig?.(patch.config);
     }
-    if (Object.keys(patch).length) {
-      await this.accounts.updateById(account.id, patch);
-    }
-    if (dropped.length) {
-      await this.dropDefaults(account.id, dropped);
-    }
-    if (added.length) {
-      await this.links.updateMany(
-        {
-          accountId: { eq: account.id },
-          projectId: { ne: account.projectId },
-          capabilities: { isNull: true },
-        },
-        { capabilities: account.capabilities },
-      );
-    }
+    // The account, the defaults it no longer serves and its loans commit
+    // together; the provider's check runs after, outside.
+    await this.database.transactional(async () => {
+      if (Object.keys(patch).length) {
+        await this.accounts.updateById(account.id, patch);
+      }
+      if (dropped.length) {
+        await this.dropDefaults(account.id, dropped);
+      }
+      if (added.length) {
+        await this.links.updateMany(
+          {
+            accountId: { eq: account.id },
+            projectId: { ne: account.projectId },
+            capabilities: { isNull: true },
+          },
+          { capabilities: account.capabilities },
+        );
+      }
+    });
     if ((added.length || patch.config) && !account.revokedAt) {
       await this.reverify(await this.accounts.getById(account.id));
     }
@@ -401,22 +412,24 @@ export class AccountService {
       (refs) => refs.filter((it) => it.capability === "ingress"),
       "it is revoked",
     );
-    const revoked = await this.accounts.updateMany(
-      { id: { eq: account.id }, revokedAt: { isNull: true } },
-      {
-        revokedAt: this.dateTime.nowISOString(),
-        status: "revoked",
-        secret: null as never,
-      },
-    );
-    if (revoked.length === 0) {
-      throw new ConflictError(`"${account.name}" is already revoked`);
-    }
-    await this.links.updateMany(
-      { accountId: { eq: account.id } },
-      { defaultFor: [] },
-    );
-    await this.usage.revoked(account.id);
+    await this.database.transactional(async () => {
+      const revoked = await this.accounts.updateMany(
+        { id: { eq: account.id }, revokedAt: { isNull: true } },
+        {
+          revokedAt: this.dateTime.nowISOString(),
+          status: "revoked",
+          secret: null as never,
+        },
+      );
+      if (revoked.length === 0) {
+        throw new ConflictError(`"${account.name}" is already revoked`);
+      }
+      await this.links.updateMany(
+        { accountId: { eq: account.id } },
+        { defaultFor: [] },
+      );
+      await this.usage.revoked(account.id);
+    });
     const updated = await this.accounts.getById(account.id);
     await this.audit("revoke", updated, projectId, user);
     await this.emit("account.revoked", projectId, updated, user.id);
@@ -434,8 +447,10 @@ export class AccountService {
   ): Promise<void> {
     const account = await this.ownOf(projectId, ref);
     await this.assertUnused(account, (refs) => refs, "it is deleted");
-    await this.links.deleteMany({ accountId: { eq: account.id } });
-    await this.accounts.deleteById(account.id);
+    await this.database.transactional(async () => {
+      await this.links.deleteMany({ accountId: { eq: account.id } });
+      await this.accounts.deleteById(account.id);
+    });
     await this.audit("delete", account, projectId, user);
     await this.emit("account.deleted", projectId, account, user.id);
   }
@@ -562,8 +577,10 @@ export class AccountService {
       (refs) => refs.filter((it) => it.projectId === borrowerId),
       "its loan ends",
     );
-    await this.links.deleteById(loan.id);
-    await this.usage.unlent(account.id, borrowerId);
+    await this.database.transactional(async () => {
+      await this.links.deleteById(loan.id);
+      await this.usage.unlent(account.id, borrowerId);
+    });
     await this.audit("unlend", account, account.projectId, user, {
       borrowerId,
     });
@@ -615,30 +632,34 @@ export class AccountService {
     const home = await this.links.findOne({
       where: { accountId: { eq: account.id }, projectId: { eq: projectId } },
     });
-    const moved = await this.accounts.updateMany(
-      { id: { eq: account.id }, projectId: { eq: projectId } },
-      { projectId: targetId },
-    );
-    if (moved.length === 0) {
-      throw new ConflictError(
-        "The account changed project meanwhile; read it again",
+    // The account's home and its rows in `account_projects` move together:
+    // half a move leaves an account no project holds as its home.
+    await this.database.transactional(async () => {
+      const moved = await this.accounts.updateMany(
+        { id: { eq: account.id }, projectId: { eq: projectId } },
+        { projectId: targetId },
       );
-    }
-    if (home) await this.links.deleteById(home.id);
-    const loan = await this.links.findOne({
-      where: { accountId: { eq: account.id }, projectId: { eq: targetId } },
-    });
-    if (loan) {
-      await this.links.updateById(loan.id, { capabilities: null as never });
-    } else {
-      await this.links.create({
-        accountId: account.id,
-        projectId: targetId,
-        createdBy: user.id,
-        defaultFor: [],
+      if (moved.length === 0) {
+        throw new ConflictError(
+          "The account changed project meanwhile; read it again",
+        );
+      }
+      if (home) await this.links.deleteById(home.id);
+      const loan = await this.links.findOne({
+        where: { accountId: { eq: account.id }, projectId: { eq: targetId } },
       });
-    }
-    await this.usage.unlent(account.id, projectId);
+      if (loan) {
+        await this.links.updateById(loan.id, { capabilities: null as never });
+      } else {
+        await this.links.create({
+          accountId: account.id,
+          projectId: targetId,
+          createdBy: user.id,
+          defaultFor: [],
+        });
+      }
+      await this.usage.unlent(account.id, projectId);
+    });
     const updated = await this.accounts.getById(account.id);
     await this.audit("move", updated, targetId, user, { fromId: projectId });
     return {
@@ -676,12 +697,16 @@ export class AccountService {
         `"${account.name}" does not serve ${capability} in this project`,
       );
     }
-    await this.clearDefault(projectId, capability);
-    await this.links.updateById(link.id, {
-      defaultFor: [
-        ...link.defaultFor.filter((it) => it !== capability),
-        capability,
-      ],
+    // Cleared and set together: a failure between the two would leave the
+    // project with no default for the capability.
+    await this.database.transactional(async () => {
+      await this.clearDefault(projectId, capability);
+      await this.links.updateById(link.id, {
+        defaultFor: [
+          ...link.defaultFor.filter((it) => it !== capability),
+          capability,
+        ],
+      });
     });
     return this.resourceOf(account, projectId);
   }

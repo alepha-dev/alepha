@@ -268,6 +268,42 @@ describe("accounts", () => {
     expect(JSON.stringify(answered)).not.toContain("SECRET");
   });
 
+  it("writes no account when its home row fails, and keeps its name free (#Q6420)", async ({
+    expect,
+  }) => {
+    const me = await user();
+    const home = await createTestProject(alepha, { createdBy: me.id });
+    const off = alepha.events.on(
+      "repository:create:before",
+      ({ tableName }) => {
+        if (tableName === "account_projects") {
+          throw new Error("simulated home row failure");
+        }
+      },
+    );
+
+    await expect(
+      api.createAccount(
+        { params: { projectId: home.id }, body: acme() },
+        { user: me },
+      ),
+    ).rejects.toThrow("simulated home row failure");
+    off();
+
+    expect(
+      await rows.accounts.findMany({ where: { projectId: { eq: home.id } } }),
+    ).toEqual([]);
+    expect(
+      await rows.events.findMany({ where: { projectId: { eq: home.id } } }),
+    ).toEqual([]);
+    // The name was never taken: the same create now succeeds.
+    const created = await api.createAccount(
+      { params: { projectId: home.id }, body: acme() },
+      { user: me },
+    );
+    expect(created).toMatchObject({ name: "Acme", isHome: true });
+  });
+
   it("stores a failed or inconclusive verification, and reads an expired account as invalid", async ({
     expect,
   }) => {

@@ -840,16 +840,23 @@ export class MachineConsoleService {
     if (Object.keys(alerts).length !== Object.keys(raised).length) {
       (patch as Record<string, unknown>).resourceAlerts = alerts;
     }
-    const updated = await this.machines.updateById(machine.id, patch as never);
-    if (patch.slug) {
-      // What names the machine by slug (a prompt's pin, a monitor's grace
-      // window) follows the rename in every project that reaches it.
-      for (const projectId of await this.projectsOf(machine)) {
-        if (await this.reachesSlug(projectId, machine)) continue;
-        await this.usage.renamePins(machine.slug, patch.slug, projectId);
+    // The new slug and the pins following it commit together: a renamed
+    // machine with pins still naming the old slug fails every run of them.
+    return this.database.transactional(async () => {
+      const updated = await this.machines.updateById(
+        machine.id,
+        patch as never,
+      );
+      if (patch.slug) {
+        // What names the machine by slug (a prompt's pin, a monitor's grace
+        // window) follows the rename in every project that reaches it.
+        for (const projectId of await this.projectsOf(machine)) {
+          if (await this.reachesSlug(projectId, machine)) continue;
+          await this.usage.renamePins(machine.slug, patch.slug, projectId);
+        }
       }
-    }
-    return updated;
+      return updated;
+    });
   }
 
   /**
@@ -864,12 +871,14 @@ export class MachineConsoleService {
       );
     }
     const projectIds = await this.projectsOf(machine);
-    await this.machines.deleteById(machine.id);
-    await this.releasePins(machine, projectIds);
-    await this.projects.updateMany(
-      { defaultCiMachineId: { eq: machine.id } },
-      { defaultCiMachineId: null as never },
-    );
+    await this.database.transactional(async () => {
+      await this.machines.deleteById(machine.id);
+      await this.releasePins(machine, projectIds);
+      await this.projects.updateMany(
+        { defaultCiMachineId: { eq: machine.id } },
+        { defaultCiMachineId: null as never },
+      );
+    });
   }
 
   /**
@@ -1569,19 +1578,21 @@ export class MachineConsoleService {
         `Machine "${machine.slug}" is still in use by that project: ${users.join(", ")}. Move or remove those first`,
       );
     }
-    await this.loans.deleteMany({
-      machineId: { eq: machine.id },
-      projectId: { eq: projectId },
+    await this.database.transactional(async () => {
+      await this.loans.deleteMany({
+        machineId: { eq: machine.id },
+        projectId: { eq: projectId },
+      });
+      await this.releasePins(machine, [projectId]);
+      await this.projects.updateMany(
+        { id: { eq: projectId }, defaultMachineId: { eq: machine.id } },
+        { defaultMachineId: null as never },
+      );
+      await this.projects.updateMany(
+        { id: { eq: projectId }, defaultCiMachineId: { eq: machine.id } },
+        { defaultCiMachineId: null as never },
+      );
     });
-    await this.releasePins(machine, [projectId]);
-    await this.projects.updateMany(
-      { id: { eq: projectId }, defaultMachineId: { eq: machine.id } },
-      { defaultMachineId: null as never },
-    );
-    await this.projects.updateMany(
-      { id: { eq: projectId }, defaultCiMachineId: { eq: machine.id } },
-      { defaultCiMachineId: null as never },
-    );
   }
 
   /** The projects that can name this machine: its home and its borrowers. */

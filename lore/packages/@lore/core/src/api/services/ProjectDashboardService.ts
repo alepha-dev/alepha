@@ -1,5 +1,5 @@
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { projectDashboardCards } from "../entities/projectDashboardCards.ts";
@@ -46,6 +46,7 @@ export interface DashboardTarget {
  * later with no migration.
  */
 export class ProjectDashboardService {
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly dashboards = $repository(projectDashboards);
   protected readonly cards = $repository(projectDashboardCards);
   protected readonly slugs = $inject(ProjectSlugService);
@@ -132,32 +133,35 @@ export class ProjectDashboardService {
    *
    * In a project whose first dashboard is still implicit, the first's row is
    * created before the new one, so the new one is never first by accident.
+   * The first's row, its cards, the new row and its slug commit together.
    */
   async create(projectId: number, name: string): Promise<ProjectDashboard> {
     const trimmed = this.nameOf(name);
-    await this.targetForWrite(projectId);
     const slug = this.slugs.slugify(trimmed);
-    if (slug) {
-      await this.assertSlugAvailable(projectId, slug);
-    }
-    const [last] = await this.dashboards.findMany({
-      where: { projectId: { eq: projectId } },
-      orderBy: [{ column: "position", direction: "desc" }],
-      limit: 1,
+    return this.database.transactional(async () => {
+      await this.targetForWrite(projectId);
+      if (slug) {
+        await this.assertSlugAvailable(projectId, slug);
+      }
+      const [last] = await this.dashboards.findMany({
+        where: { projectId: { eq: projectId } },
+        orderBy: [{ column: "position", direction: "desc" }],
+        limit: 1,
+      });
+      const row = await this.dashboards.create({
+        projectId,
+        name: trimmed,
+        slug: slug || undefined,
+        position: (last?.position ?? -1) + 1,
+      });
+      if (slug) {
+        return row;
+      }
+      return this.dashboards.updateOne(
+        { id: { eq: row.id } },
+        { slug: this.fallbackSlug(row.id) },
+      );
     });
-    const row = await this.dashboards.create({
-      projectId,
-      name: trimmed,
-      slug: slug || undefined,
-      position: (last?.position ?? -1) + 1,
-    });
-    if (slug) {
-      return row;
-    }
-    return this.dashboards.updateOne(
-      { id: { eq: row.id } },
-      { slug: this.fallbackSlug(row.id) },
-    );
   }
 
   /**
@@ -171,23 +175,22 @@ export class ProjectDashboardService {
     name: string,
   ): Promise<ProjectDashboard> {
     const trimmed = this.nameOf(name);
-    const { row } = await this.targetForWrite(projectId, dashboardId);
-    const slug = this.slugs.slugify(trimmed) || this.fallbackSlug(row.id);
-    if (slug !== this.fallbackSlug(row.id)) {
-      await this.assertSlugAvailable(projectId, slug, row.id);
-    }
-    return this.dashboards.updateOne(
-      { id: { eq: row.id } },
-      { name: trimmed, slug },
-    );
+    return this.database.transactional(async () => {
+      const { row } = await this.targetForWrite(projectId, dashboardId);
+      const slug = this.slugs.slugify(trimmed) || this.fallbackSlug(row.id);
+      if (slug !== this.fallbackSlug(row.id)) {
+        await this.assertSlugAvailable(projectId, slug, row.id);
+      }
+      return this.dashboards.updateOne(
+        { id: { eq: row.id } },
+        { name: trimmed, slug },
+      );
+    });
   }
 
   /**
-   * Delete a dashboard and its cards, the cards first.
-   *
-   * D1 has no transaction, so the order is what makes a delete that stopped
-   * half-way finishable: a second call finds the dashboard still there and
-   * deletes what is left. The foreign key's cascade is the backstop.
+   * Delete a dashboard and its cards, in one transaction. The cards with no
+   * dashboard are deleted by hand, since no foreign key reaches them.
    *
    * The last dashboard cannot be deleted, and neither can the implicit one
    * of a project with no row, which is by definition its last. Deleting the
@@ -203,22 +206,25 @@ export class ProjectDashboardService {
     if (!target.row || all.length <= 1) {
       throw new BadRequestError("The last dashboard cannot be deleted");
     }
-    const deleted = await this.cards.deleteMany(
-      target.first
-        ? {
-            projectId: { eq: projectId },
-            or: [
-              { dashboardId: { eq: target.row.id } },
-              { dashboardId: { isNull: true } },
-            ],
-          }
-        : {
-            projectId: { eq: projectId },
-            dashboardId: { eq: target.row.id },
-          },
-    );
-    await this.dashboards.deleteMany({ id: { eq: target.row.id } });
-    return deleted.length;
+    const row = target.row;
+    return this.database.transactional(async () => {
+      const deleted = await this.cards.deleteMany(
+        target.first
+          ? {
+              projectId: { eq: projectId },
+              or: [
+                { dashboardId: { eq: row.id } },
+                { dashboardId: { isNull: true } },
+              ],
+            }
+          : {
+              projectId: { eq: projectId },
+              dashboardId: { eq: row.id },
+            },
+      );
+      await this.dashboards.deleteMany({ id: { eq: row.id } });
+      return deleted.length;
+    });
   }
 
   /**

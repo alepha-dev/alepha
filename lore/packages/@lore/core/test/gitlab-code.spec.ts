@@ -9,7 +9,7 @@ import { AlephaApiUsers } from "alepha/api/users";
 import { WebhookAddressResolver } from "alepha/api/webhooks";
 import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
-import { $repository, AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm, DatabaseProvider } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
 import { describe, it } from "vitest";
@@ -21,6 +21,7 @@ import { projects } from "../src/api/entities/projects.ts";
 import { LoreCoreApi } from "../src/api/index.ts";
 import { GitLabDeliveryJobs } from "../src/api/jobs/GitLabDeliveryJobs.ts";
 import { AccountService } from "../src/api/services/AccountService.ts";
+import { CodeAccountUsage } from "../src/api/services/CodeAccountUsage.ts";
 import { CodeForgeRegistry } from "../src/api/services/CodeForgeRegistry.ts";
 import {
   ForgePushWebhookService,
@@ -782,6 +783,27 @@ describe("gitlab repositories", () => {
         .sent("DELETE", /hooks\/\d+$/)
         .map((it) => new URL(it.url).pathname),
     ).toEqual(["/api/v4/projects/101/hooks/77"]);
+  });
+
+  it("runs a released connection's cleanup once the revoke has committed, never inside it (#Q6420)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    await addAccount(ctx);
+    await connect(ctx, { account: "gitlab-acme", repositoryId: 101 });
+    const database = ctx.alepha.inject(DatabaseProvider);
+    // A cleanup calls the forge: it must never hold the account's rows locked.
+    const inTransaction: boolean[] = [];
+    ctx.alepha.inject(CodeAccountUsage).onReleased(async (row) => {
+      inTransaction.push(database.inTransaction);
+      expect(await ctx.repositories.latestOf(row.projectId)).toMatchObject({
+        disconnectReason: "revoked",
+      });
+    });
+
+    await ctx.accounts.revoke(ctx.home.id, "gitlab-acme", ctx.owner);
+
+    expect(inTransaction).toEqual([false]);
   });
 
   it("removes the old webhook when the project connects again", async ({

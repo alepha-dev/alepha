@@ -1,7 +1,7 @@
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 
 import {
   type ProjectRepository,
@@ -38,6 +38,7 @@ export class CodeAccountUsage {
   protected readonly projects = $repository(projects);
   protected readonly tokens = $inject(GitHubTokenService);
   protected readonly audits = $inject(LoreAudits);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
 
   protected readonly releasedListeners: Array<
@@ -81,8 +82,9 @@ export class CodeAccountUsage {
   }
 
   /**
-   * Runs, best effort, for each connection a release of its account ended:
-   * a forge removing what Lore wrote there (GitLab's webhook).
+   * Runs, best effort, for each connection a release of its account ended,
+   * once the release has committed: a forge removing what Lore wrote there
+   * (GitLab's webhook).
    */
   onReleased(listener: (row: ProjectRepository) => Promise<unknown>): void {
     this.releasedListeners.push(listener);
@@ -116,16 +118,20 @@ export class CodeAccountUsage {
         description: row.fullPath,
         metadata: { reason, provider: row.codeProvider },
       });
-      for (const listener of this.releasedListeners) {
-        try {
-          await listener(row);
-        } catch (error) {
-          this.log.warn("a released connection's cleanup failed", {
-            repository: row.fullPath,
-            error,
-          });
+      // A listener calls the forge (GitLab's webhook), so it runs once the
+      // caller's transaction has committed, never inside it (#Q6420).
+      await this.database.afterCommit(async () => {
+        for (const listener of this.releasedListeners) {
+          try {
+            await listener(row);
+          } catch (error) {
+            this.log.warn("a released connection's cleanup failed", {
+              repository: row.fullPath,
+              error,
+            });
+          }
         }
-      }
+      });
     }
     return rows.length;
   }

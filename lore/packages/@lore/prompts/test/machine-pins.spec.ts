@@ -1,4 +1,5 @@
 import { MachineConsoleService } from "@lore/core/api";
+import { machines as machineRows } from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { createTestMachine } from "@lore/core/testing/machines";
 import { Alepha } from "alepha";
@@ -14,6 +15,7 @@ import { LorePromptsApi, promptQueue, prompts } from "../src/api/index.ts";
 class PromptRows {
   public readonly prompts = $repository(prompts);
   public readonly queue = $repository(promptQueue);
+  public readonly machines = $repository(machineRows);
 }
 
 /**
@@ -99,6 +101,37 @@ describe("prompt machine pins", () => {
     expect(await hostOf(w.borrowing)).toBe("vps");
     expect(await hostOf(w.elsewhere)).toBe("ovh");
     expect((await rows.queue.getById(waiting.id)).host).toBe("vps");
+  });
+
+  it("renames nothing when a pin's write fails: the slug and the pins commit together (#Q6420)", async ({
+    expect,
+  }) => {
+    const w = await world();
+    const waiting = await rows.queue.create({
+      projectId: w.borrower.id,
+      prompt: "triage",
+      key: "{}",
+      host: "ovh",
+      cause: { kind: "hand" },
+    });
+    const off = alepha.events.on(
+      "repository:update:before",
+      ({ tableName }) => {
+        if (tableName === "prompt_queue") {
+          throw new Error("simulated pin write failure");
+        }
+      },
+    );
+
+    await expect(machines.update(w.machine, { slug: "vps" })).rejects.toThrow(
+      "simulated pin write failure",
+    );
+    off();
+
+    expect((await rows.machines.getById(w.machine.id)).slug).toBe("ovh");
+    expect(await hostOf(w.atHome)).toBe("ovh");
+    expect(await hostOf(w.borrowing)).toBe("ovh");
+    expect((await rows.queue.getById(waiting.id)).host).toBe("ovh");
   });
 
   it("unpins the prompts of a project whose loan ends, and no other", async ({

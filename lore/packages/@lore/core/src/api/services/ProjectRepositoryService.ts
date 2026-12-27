@@ -508,19 +508,23 @@ export class ProjectRepositoryService {
         : [before, ...(row.formerNames ?? []).filter((it) => it !== before)]
             .filter((it) => it.toLowerCase() !== after.toLowerCase())
             .slice(0, 10);
-    await this.rows.updateById(row.id, {
-      owner: next.owner,
-      name: next.name,
-      fullPath: after,
-      ...(next.defaultBranch ? { defaultBranch: next.defaultBranch } : {}),
-      formerNames,
-    });
-    if (!row.disconnectedAt) {
-      await this.projects.updateById(row.projectId, {
-        repositoryUrl: `${row.baseUrl}/${after}`,
-        repositoryProvider: row.codeProvider,
+    // The link's names and the project's URL commit together: apart, the
+    // project would point at a repository its link no longer names.
+    await this.database.transactional(async () => {
+      await this.rows.updateById(row.id, {
+        owner: next.owner,
+        name: next.name,
+        fullPath: after,
+        ...(next.defaultBranch ? { defaultBranch: next.defaultBranch } : {}),
+        formerNames,
       });
-    }
+      if (!row.disconnectedAt) {
+        await this.projects.updateById(row.projectId, {
+          repositoryUrl: `${row.baseUrl}/${after}`,
+          repositoryProvider: row.codeProvider,
+        });
+      }
+    });
     return true;
   }
 
