@@ -112,7 +112,9 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
     return (
       <div
         data-testid="ai-chat-notice"
-        className="text-muted-foreground flex min-w-0 items-center gap-1.5 self-center px-2 text-xs"
+        // `self-center` sizes the row to its text: without a limit of its own
+        // a long notice spills past both edges, and nothing is truncated.
+        className="text-muted-foreground flex max-w-full items-center gap-1.5 self-center px-2 text-xs"
       >
         <AlarmClock aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="truncate" title={item.notice}>

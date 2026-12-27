@@ -400,4 +400,19 @@ describe("AiChatMessage notice", () => {
     );
     expect(screen.queryByTestId("ai-chat-user")).toBeNull();
   });
+
+  it("limits a long notice to the thread's width, whole in its title (#Q6435)", () => {
+    const notice = `Woken: ${"check the deploy ".repeat(30)}`;
+    wrap(
+      <AiChatMessage
+        item={{ id: "n1", role: "user", content: "Lore woke it.", notice }}
+      />,
+    );
+    // jsdom lays nothing out: the row sizes to its text (`self-center`), so
+    // `max-w-full` is what gives `truncate` something to cut.
+    const row = screen.getByTestId("ai-chat-notice");
+    expect(row.className.split(" ")).toContain("max-w-full");
+    const text = screen.getByTitle(notice.trim(), { exact: false });
+    expect(text.className.split(" ")).toContain("truncate");
+  });
 });
