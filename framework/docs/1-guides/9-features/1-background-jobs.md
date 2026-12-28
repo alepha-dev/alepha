@@ -77,6 +77,11 @@ class Emails {
 }
 ```
 
+With a day of the month and a day of the week, a date that matches either one
+runs: `0 0 13 * fri` is every 13th and every Friday. A field that starts with
+`*` must match too, as in cron(8), so `0 0 */10 * sun` runs only on a Sunday that
+is also the 1st, 11th, 21st or 31st.
+
 To run scheduled work _over a set of payloads_, compose the two: a cron job that
 pushes, and a queue job that handles.
 

@@ -4666,7 +4666,7 @@ __metadata:
     ajv: "npm:^8.21.0"
     axe-core: "npm:^4.14.1"
     cloudflare: "npm:^7.5.0"
-    cron-schedule: "npm:^8.0.1"
+    cron-schedule: "npm:^8.0.2"
     dayjs: "npm:^1.11.23"
     drizzle-kit: "npm:1.0.0-rc.6"
     drizzle-orm: "npm:1.0.0-rc.6"
@@ -5527,10 +5527,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cron-schedule@npm:^8.0.1":
-  version: 8.0.1
-  resolution: "cron-schedule@npm:8.0.1"
-  checksum: 10c0/088f483678bdb8634b4a71d2a95b1d7f6dc9152e7d31a3dd1a209f9b752079667dc9c998dda6d9710eb1bd1d82ef7780a4a3d654a05fe487924dde59113bce5f
+"cron-schedule@npm:^8.0.2":
+  version: 8.0.2
+  resolution: "cron-schedule@npm:8.0.2"
+  checksum: 10c0/d6ce2d64726ca473ceb6ee4182b1ddc8dea2e8fc944cb3fbb410623e2a1b061a3ccafff015611481da219b29bec65fa62e9e7be1e0e9df78ea16969dc3f60f2b
   languageName: node
   linkType: hard
 

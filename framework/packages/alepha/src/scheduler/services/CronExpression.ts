@@ -10,7 +10,10 @@ import { AlephaError } from "alepha";
  * to `SUN`. `7` is Sunday too. `@yearly`, `@annually`, `@monthly`, `@weekly`,
  * `@daily`, `@hourly` and `@minutely` stand for the whole expression.
  *
- * With a day of the month AND a day of the week, a date matching either runs.
+ * With a day of the month AND a day of the week, a date matching either runs,
+ * unless one of the two starts with `*`: then a date must match both, as in
+ * cron(8). So `0 0 13 * fri` runs on every 13th and every Friday, while a step
+ * of 2 over `*` beside `fri` runs on the Fridays that are an odd day.
  *
  * Times are the process's local time. When its clock changes:
  *
@@ -23,10 +26,10 @@ export class CronExpression {
   protected static readonly SECOND = 1000;
   protected static readonly DAY = 86_400_000;
   /**
-   * How far a date is looked for. 29 February is at most 8 years away, across
-   * a century that is not a leap year.
+   * How far a date is looked for. 29 February on a given weekday comes every
+   * 28 years, and at most 40 across a century that is not a leap year.
    */
-  protected static readonly MAX_DAYS = 366 * 8;
+  protected static readonly MAX_DAYS = 366 * 40;
 
   protected static readonly NICKNAMES: Record<string, string> = {
     "@yearly": "0 0 1 1 *",
@@ -59,6 +62,10 @@ export class CronExpression {
   protected readonly days: Set<number>;
   protected readonly months: Set<number>;
   protected readonly weekdays: Set<number>;
+  /**
+   * Whether a date matching either day field runs, rather than both.
+   */
+  protected readonly eitherDay: boolean;
 
   /**
    * Throws, saying what is wrong, when the expression does not parse. A date
@@ -69,7 +76,7 @@ export class CronExpression {
     const text = Object.hasOwn(CronExpression.NICKNAMES, nickname)
       ? CronExpression.NICKNAMES[nickname]
       : expression;
-    const fields = text.split(" ").filter((field) => field !== "");
+    const fields = text.split(/\s+/).filter((field) => field !== "");
     if (fields.length < 5 || fields.length > 6) {
       throw new AlephaError(
         "Invalid cron expression: expected 5 or 6 elements.",
@@ -87,6 +94,7 @@ export class CronExpression {
     this.days = days;
     this.months = months;
     this.weekdays = new Set([...weekdays].map((day) => day % 7));
+    this.eitherDay = !fields[3].startsWith("*") && !fields[5].startsWith("*");
   }
 
   /**
@@ -323,10 +331,7 @@ export class CronExpression {
     }
     const day = this.days.has(date.getUTCDate());
     const weekday = this.weekdays.has(date.getUTCDay());
-    // Both restricted: either is enough. Otherwise the free one is always true.
-    return this.days.size < 31 && this.weekdays.size < 7
-      ? day || weekday
-      : day && weekday;
+    return this.eitherDay ? day || weekday : day && weekday;
   }
 
   protected get everyHour(): boolean {

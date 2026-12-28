@@ -75,6 +75,47 @@ describe("CronExpression", () => {
     }
   });
 
+  it("needs both day fields to match when one starts with `*`, as cron(8)", ({
+    expect,
+  }) => {
+    process.env.TZ = "UTC";
+    const days = (expression: string, from: string) =>
+      new CronExpression(expression)
+        .getNextDates(3, new Date(from))
+        .map((date) => date.toISOString().slice(0, 10));
+    // Sundays that are the 1st, 11th, 21st or 31st.
+    expect(days("0 0 */10 * sun", "2011-07-12T00:00:00Z")).toEqual([
+      "2011-07-31",
+      "2011-08-21",
+      "2011-09-11",
+    ]);
+    // The 13th and 14th that are a Sunday, Tuesday, Thursday or Saturday.
+    expect(days("0 0 13,14 * */2", "2026-12-01T00:00:00Z")).toEqual([
+      "2026-12-13",
+      "2027-01-14",
+      "2027-02-13",
+    ]);
+    // 29 February is a Sunday every 28 years, and 40 across 2100.
+    expect(days("0 0 29 2 */7", "2032-03-01T00:00:00Z")).toEqual([
+      "2060-02-29",
+      "2088-02-29",
+      "2128-02-29",
+    ]);
+    // Neither starts with `*`: every day of the month is enough by itself.
+    expect(days("0 0 1-31 * sun", "2026-12-25T00:00:00Z")).toEqual([
+      "2026-12-26",
+      "2026-12-27",
+      "2026-12-28",
+    ]);
+  });
+
+  it("splits the fields on any white space", ({ expect }) => {
+    process.env.TZ = "UTC";
+    expect(next("0\t12\n* * *", "2026-12-25T00:00:00Z")).toBe(
+      "2026-12-25T12:00:00.000Z",
+    );
+  });
+
   it("matches a five-field expression at second 0 only", ({ expect }) => {
     process.env.TZ = "UTC";
     const five = new CronExpression("5 12 * * *");
