@@ -53,7 +53,7 @@ __metadata:
     "@capacitor/share": "npm:9.0.2"
     "@capacitor/splash-screen": "npm:^9.0.2"
     "@capgo/capacitor-updater": "npm:^9.1.7"
-    "@capgo/cli": "npm:^8.132.4"
+    "@capgo/cli": "npm:^8.132.5"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
@@ -64,7 +64,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.6.0"
     sharp: "npm:^0.35.6"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -121,7 +121,7 @@ __metadata:
     alepha: "npm:0.37.0"
     lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -139,7 +139,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     rolldown: "npm:~1.6.0"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -181,7 +181,7 @@ __metadata:
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.6.0"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
   peerDependencies:
@@ -271,7 +271,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
     protobufjs: "npm:^8.8.1"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -342,7 +342,7 @@ __metadata:
     recharts: "npm:^3.11.3"
     remark-gfm: "npm:^4.0.1"
     sonner: "npm:^2.0.8"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     tw-animate-css: "npm:^1.5.0"
     typescript: "npm:^7.1.2"
     unist-util-visit: "npm:^5.2.0"
@@ -752,9 +752,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:^8.132.4":
-  version: 8.132.4
-  resolution: "@capgo/cli@npm:8.132.4"
+"@capgo/cli@npm:^8.132.5":
+  version: 8.132.5
+  resolution: "@capgo/cli@npm:8.132.5"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -787,7 +787,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/7c6dcc0b9ef494eab1822e70c0c028ff932824744eb2f3f2a9f898d439fe6a81f436fd997b538dbbf175cf08ab880c3704f92d4fc6752154be9ee72b1a586df1
+  checksum: 10c0/1cb0e6337f720e8cd74b787005038f477b0ffea499d88566bb50cf4785e1ac563f3af7fb4ec97931c7417ba2a66e782180a1d435dfb2c12344f5733fc834f12e
   languageName: node
   linkType: hard
 
@@ -4589,15 +4589,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"ajv@npm:^8.20.0":
-  version: 8.20.0
-  resolution: "ajv@npm:8.20.0"
+"ajv@npm:^8.21.0":
+  version: 8.21.0
+  resolution: "ajv@npm:8.21.0"
   dependencies:
-    fast-deep-equal: "npm:^3.1.3"
+    fast-deep-equal: "npm:^3.1.5"
     fast-uri: "npm:^3.0.1"
     json-schema-traverse: "npm:^1.0.0"
     require-from-string: "npm:^2.0.2"
-  checksum: 10c0/5df9a1c8f83863cde1bd3a9ddb426f599718f88e3dc9153616c79fb28e0be455335830d7f21d745576519f057b371352daa31047b6a33d7036fe08777d60cf2a
+  checksum: 10c0/68f002fe4fad6d1f253c31f8f94a6befa9cb9b2e4e7559bf38531de9156a5355e5ec2f148cb9206a250a63483a1609c651ba370abb54a2e0b720db39e4638178
   languageName: node
   linkType: hard
 
@@ -4617,7 +4617,7 @@ __metadata:
     oxlint: "npm:^1.99.0"
     oxlint-tsgolint: "npm:^7.1.2000"
     rolldown: "npm:~1.6.0"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
@@ -4662,7 +4662,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     "@vitejs/plugin-react": "npm:^6.4.0"
-    ajv: "npm:^8.20.0"
+    ajv: "npm:^8.21.0"
     axe-core: "npm:^4.14.1"
     cloudflare: "npm:^7.5.0"
     cron-schedule: "npm:^8.0.1"
@@ -4678,7 +4678,7 @@ __metadata:
     oxlint: "npm:^1.99.0"
     oxlint-tsgolint: "npm:^7.1.2000"
     playwright-core: "npm:^1.66.1"
-    postgres: "npm:^4.3.0"
+    postgres: "npm:^4.4.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     s3mini: "npm:^1.0.3"
@@ -5511,7 +5511,7 @@ __metadata:
     "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
     alepha: "npm:0.37.0"
-    tsdown: "npm:^0.23.12"
+    tsdown: "npm:^0.23.13"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
   bin:
@@ -6114,7 +6114,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "e2e-cli@workspace:framework/apps/e2e-cli"
   dependencies:
-    ajv: "npm:^8.20.0"
+    ajv: "npm:^8.21.0"
     alepha: "workspace:^"
     miniflare: "npm:^5.20261217.1"
     vite: "npm:^8.4.6"
@@ -6532,10 +6532,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-deep-equal@npm:^3.1.3":
-  version: 3.1.3
-  resolution: "fast-deep-equal@npm:3.1.3"
-  checksum: 10c0/40dedc862eb8992c54579c66d914635afbec43350afbbe991235fdcb4e3a8d5af1b23ae7e79bef7d4882d0ecee06c3197488026998fb19f72dc95acff1d1b1d0
+"fast-deep-equal@npm:^3.1.5":
+  version: 3.1.5
+  resolution: "fast-deep-equal@npm:3.1.5"
+  checksum: 10c0/00c3f4aac5883386a50dc79b4a1a9dcb7696ef20f7fc3071790355734d16e17256dc15c650da03f030bea79904b81591b9625f0e23f5c7fe7d513b542e4d899b
   languageName: node
   linkType: hard
 
@@ -6756,12 +6756,12 @@ __metadata:
   linkType: hard
 
 "glob@npm:^15.0.9":
-  version: 15.0.14
-  resolution: "glob@npm:15.0.14"
+  version: 15.0.16
+  resolution: "glob@npm:15.0.16"
   dependencies:
-    minimatch: "npm:^11.0.26"
-    path-scurry: "npm:^4.1.5"
-  checksum: 10c0/e13db6b4cd736b4cdff7357fc4374a000723c172df8478e05e6916993dccf07899c308fe5bff03e4a35e0e3f100cf1791301c26dddde194973ab5481dcbb8bbf
+    minimatch: "npm:^11.0.28"
+    path-scurry: "npm:^4.1.6"
+  checksum: 10c0/2c8337eb970e323bc573f88b982de5317231d8f3ed2654171fc2c776337c38ee4bea85632d69bc5ee128a12616926cb749822442a406a1c079276b720a6b0400
   languageName: node
   linkType: hard
 
@@ -7109,10 +7109,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"inline-style-parser@npm:0.2.10":
-  version: 0.2.10
-  resolution: "inline-style-parser@npm:0.2.10"
-  checksum: 10c0/875591da7ab6fb83b8bed7b30a963f185d6a166af5de77514bdf6b575ac6fa475180b57665763b1593e21fb5cadee226365f5213fe91d481d8d166198b8a1d64
+"inline-style-parser@npm:0.2.11":
+  version: 0.2.11
+  resolution: "inline-style-parser@npm:0.2.11"
+  checksum: 10c0/4636cee09ef8c97cad85c1a453902be8d63ba64101ce40c715d60e71e948dac63d2de542d536b45bcad6434de3e5bf7b5683077721eae369adff02232045747c
   languageName: node
   linkType: hard
 
@@ -8530,13 +8530,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.26":
-  version: 11.0.27
-  resolution: "minimatch@npm:11.0.27"
+"minimatch@npm:^11.0.28":
+  version: 11.0.28
+  resolution: "minimatch@npm:11.0.28"
   dependencies:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.13"
     brace-expansion: "npm:^5.1.6"
-  checksum: 10c0/91314bc21e5fe08565c1def06e0067018859c50eee7d512ba7c0c8cf97bb40f455fdc6279fddb26466b52577196b82693dc292a6214a180985bff11422ad5e66
+  checksum: 10c0/5b1e8c8c5452ad1f437a9140a45a91d57ad7252947aff1799ee99b9e998ff0da32c4547a9f1649233c0bc37333472f440f397a5dcb15bf14c3e0f46b01732f6b
   languageName: node
   linkType: hard
 
@@ -9208,10 +9208,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"path-scurry@npm:^4.1.5":
-  version: 4.1.5
-  resolution: "path-scurry@npm:4.1.5"
-  checksum: 10c0/9542def7e309b8422f7eecbf0d531ba714da5ae425859d67ce12ab698dfb431402d247e0f05d9ae28df6dae4dd6db9a0a3712e8e73ea6453eef20630359b1c90
+"path-scurry@npm:^4.1.6":
+  version: 4.1.6
+  resolution: "path-scurry@npm:4.1.6"
+  checksum: 10c0/c782104b00c255bce5eb5438a50235429afbb8229efad683b30d769de9766004b5106144e126ea7cd7c81a7114433739c53ac56925795efe31c3da98ed8c65f0
   languageName: node
   linkType: hard
 
@@ -9373,10 +9373,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postgres@npm:^4.3.0":
-  version: 4.3.0
-  resolution: "postgres@npm:4.3.0"
-  checksum: 10c0/c87366952aa7876aa76c4ebedfea37760db2864a5abca1baf08ffa9abdc802f19b61a2051e7ceae0e8baa73b785a6c2c9ff350bb0a17ea201158e637fca346d5
+"postgres@npm:^4.4.0":
+  version: 4.4.0
+  resolution: "postgres@npm:4.4.0"
+  checksum: 10c0/f1d7918aea303abb230c1f46844b99694c4816ac5d9753e6c777d50f6f088a02cda682f2a6e5ec3f92a3777a68f472d4e3c33ead2f46382ad218e2c203575314
   languageName: node
   linkType: hard
 
@@ -10683,11 +10683,11 @@ __metadata:
   linkType: hard
 
 "style-to-object@npm:^2.0.0":
-  version: 2.0.3
-  resolution: "style-to-object@npm:2.0.3"
+  version: 2.0.4
+  resolution: "style-to-object@npm:2.0.4"
   dependencies:
-    inline-style-parser: "npm:0.2.10"
-  checksum: 10c0/c53567694569e4e2f78c224a2c6ea5c3574fbefb212556f24d81ed520ea93c7c91794f0d2da90de54d76cd3a00872fed08cdd5166bdbdef73a06c8e5a6d57c7d
+    inline-style-parser: "npm:0.2.11"
+  checksum: 10c0/6272d04aea18ba31af8eb4a505286acec17a9417696b67606ee7bd0725e5bfd7785e35d68389c46b6419ea2e65f5ddc5d55ed695897da626aa732cf1185e5dd0
   languageName: node
   linkType: hard
 
@@ -10727,9 +10727,9 @@ __metadata:
   linkType: hard
 
 "tar@npm:^8.0.2":
-  version: 8.2.1
-  resolution: "tar@npm:8.2.1"
-  checksum: 10c0/05d4f131464f5c969c9112a1a659b229196fe0db67ca718eba94b240270654edc1b634ad2d4ba3c2cb82b18edee924f2db1e51675f411fe9549deee98f7b601a
+  version: 8.2.2
+  resolution: "tar@npm:8.2.2"
+  checksum: 10c0/9a1e16ef4807cdb84dba9629dd55a23fa96fb1031cc2f6a51df464b58fe70a330c5d7cf9dd52fdd64948a2c996ca1dd7f4373247906637462b1e70f6572a29ba
   languageName: node
   linkType: hard
 
@@ -10781,7 +10781,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tinyexec@npm:^1.3.1, tinyexec@npm:^1.5.1":
+"tinyexec@npm:^1.3.1, tinyexec@npm:^1.6.0":
   version: 1.6.0
   resolution: "tinyexec@npm:1.6.0"
   checksum: 10c0/cd9b07f8a620e7bca73baf5afb4bbddb3e8c8472de52d80340f7e2fd2f52d63b1f8e0d2960e9756f246692bbcbb2afae5ab094192c527f8b6e9129ba9a65125c
@@ -10911,9 +10911,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsdown@npm:^0.23.12":
-  version: 0.23.12
-  resolution: "tsdown@npm:0.23.12"
+"tsdown@npm:^0.23.13":
+  version: 0.23.13
+  resolution: "tsdown@npm:0.23.13"
   dependencies:
     cac: "npm:^7.1.1"
     defu: "npm:^6.1.7"
@@ -10924,15 +10924,15 @@ __metadata:
     picomatch: "npm:^4.0.7"
     rolldown: "npm:~1.6.0"
     rolldown-plugin-dts: "npm:^0.31.3"
-    tinyexec: "npm:^1.5.1"
+    tinyexec: "npm:^1.6.0"
     tinyglobby: "npm:^0.2.17"
     tinyps: "npm:^0.5.2"
     unconfig-core: "npm:^7.5.0"
     verkit: "npm:^0.5.0"
   peerDependencies:
     "@arethetypeswrong/core": ^0.18.1
-    "@tsdown/css": 0.23.12
-    "@tsdown/exe": 0.23.12
+    "@tsdown/css": 0.23.13
+    "@tsdown/exe": 0.23.13
     "@vitejs/devtools": "*"
     publint: ^0.3.8
     tsx: "*"
@@ -10960,7 +10960,7 @@ __metadata:
       optional: true
   bin:
     tsdown: ./dist/run.mjs
-  checksum: 10c0/e0883ada66b4b773ade0a22ece65f06b1ec275f67c4d3b324c6b3d24eef83c7e860b9d70f3b7137d3276fe862635c22df2cb702766771bcc35d79cb6f5c91962
+  checksum: 10c0/e4dffead6aa37ec7332dc84fcb18386ce14812f194b00fe73512312393c2ea51022ecaebb2cf0fe550eb53e15a538d2331ac5cb560395518df08a9907a4e0577
   languageName: node
   linkType: hard
 

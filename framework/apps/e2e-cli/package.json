@@ -7,7 +7,7 @@
     "typecheck": "alepha typecheck"
   },
   "devDependencies": {
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "alepha": "workspace:^",
     "miniflare": "^5.20261217.1",
     "vite": "^8.4.6",
