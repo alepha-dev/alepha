@@ -35,6 +35,11 @@ export interface TcpForward {
  * whose target or names changed is reopened. Connections already open stay
  * until either side closes them.
  *
+ * A port is bound with `reusePort`: during a handoff the successor listens
+ * on it before its predecessor lets go, so no connection is refused (#Q6459).
+ * Two listeners of this very process would share it as silently, so syncs
+ * run one at a time, and the ports Bay itself serves on never come here.
+ *
  * `stop` ends them too: a long-lived client (an MQTT device) never closes
  * its side, and an open socket keeps the process alive, so a Bay handing
  * over to its successor would never exit. The client reconnects to the Bay
@@ -49,6 +54,9 @@ export class TcpForwarder {
   /** Every socket a forwarded connection holds, both ends, on every port. */
   protected readonly sockets = new Set<Socket>();
 
+  /** The sync under way: the next one starts once it is done. */
+  protected syncing: Promise<unknown> = Promise.resolve();
+
   /** The address public ports bind; a spec binds loopback. */
   public hostname = "0.0.0.0";
 
@@ -57,7 +65,13 @@ export class TcpForwarder {
   }
 
   /** Open what `forwards` asks for; answer the ports that could not be opened. */
-  public async sync(
+  public sync(forwards: Map<number, TcpForward>): Promise<Map<number, Error>> {
+    const run = this.syncing.then(() => this.syncNow(forwards));
+    this.syncing = run.catch(() => {});
+    return run;
+  }
+
+  protected async syncNow(
     forwards: Map<number, TcpForward>,
   ): Promise<Map<number, Error>> {
     const failed = new Map<number, Error>();
@@ -132,7 +146,7 @@ export class TcpForwarder {
     } else server = createServer(pipe);
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(port, this.hostname, () => {
+      server.listen({ port, host: this.hostname, reusePort: true }, () => {
         server.off("error", reject);
         resolve();
       });

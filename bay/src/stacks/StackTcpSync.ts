@@ -1,6 +1,7 @@
 import { $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { ConfigStore } from "../config/ConfigStore.ts";
 import { caddyCertFor, caddyDirs } from "../helpers/caddy.ts";
 import { StackStore } from "./StackStore.ts";
 import { type TcpForward, TcpForwarder } from "./TcpForwarder.ts";
@@ -11,6 +12,7 @@ import { type TcpForward, TcpForwarder } from "./TcpForwarder.ts";
  */
 export class StackTcpSync {
   protected readonly log = $logger();
+  protected readonly config = $inject(ConfigStore);
   protected readonly stackStore = $inject(StackStore);
   public readonly tcp = new TcpForwarder();
 
@@ -24,6 +26,7 @@ export class StackTcpSync {
     const forwards = new Map<number, TcpForward>();
     const root = this.stackStore.currentRoot;
     const data = root ? caddyDirs(root).data : undefined;
+    const reserved = this.reservedPorts();
     for (const e of this.stackStore.list()) {
       if (e.stopped) continue;
       const names = [
@@ -34,6 +37,13 @@ export class StackTcpSync {
       ];
       for (const [pub, target] of Object.entries(e.tcp)) {
         const port = Number(pub);
+        if (reserved.has(port)) {
+          this.log.error(
+            "A stack's TCP port is one Bay serves HTTP on: it stays closed",
+            { stack: StackStore.stackKey(e.stack, e.env), port },
+          );
+          continue;
+        }
         if (!e.tcpTls.includes(port)) {
           forwards.set(port, { target });
           continue;
@@ -56,5 +66,17 @@ export class StackTcpSync {
     }
     for (const [port, error] of await this.tcp.sync(forwards))
       this.log.error("Could not open a stack's TCP port", { port, error });
+  }
+
+  /**
+   * The ports Bay's own HTTP listeners hold. They are bound with
+   * `reusePort`, as the forwarder's are, and by the same user: the kernel
+   * would share one between the two instead of refusing the second.
+   */
+  protected reservedPorts(): Set<number> {
+    const { proxy, ingress } = this.config.current.apps;
+    return new Set(
+      ingress.mode === "caddy" ? [proxy.port, 80, 443] : [proxy.port],
+    );
   }
 }

@@ -8,8 +8,9 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { Alepha } from "alepha";
 
@@ -59,8 +60,15 @@ const layVersion = async (root: string, version: string, script: string) => {
   }
 };
 
-const startBay = async (env: Record<string, string> = {}): Promise<Box> => {
+const startBay = async (
+  env: Record<string, string> = {},
+  files: Record<string, unknown> = {},
+): Promise<Box> => {
   const home = await mkdtemp(join(tmpdir(), "bay-handoff-"));
+  for (const [path, value] of Object.entries(files)) {
+    await mkdir(dirname(join(home, path)), { recursive: true });
+    await writeFile(join(home, path), JSON.stringify(value));
+  }
   const socket = join(home, "data", "control.sock");
   const old = Bun.spawn(
     [process.execPath, FIXTURE, "start", "--user", "--foreground"],
@@ -185,6 +193,98 @@ describe("the self-upgrade handoff", () => {
       expect(await readlink(join(box.root, "current"))).toBe(
         join("versions", "9.0.0"),
       );
+    },
+    60_000,
+  );
+
+  // A stack's raw TCP port is Bay's own listener, not the proxy's (#Q6459).
+  it.skipIf(process.platform !== "linux")(
+    "keeps a stack's TCP port open throughout",
+    async () => {
+      const echo = createServer((socket) => {
+        socket.on("error", () => {});
+        socket.pipe(socket);
+      });
+      await new Promise<void>((r) => echo.listen(0, "127.0.0.1", r));
+      const target = (echo.address() as { port: number }).port;
+      const port = 20_000 + Math.floor(Math.random() * 10_000);
+      const box = await startBay(
+        {},
+        {
+          "config/config.json": {
+            apps: { enabled: true, proxy: { port: port + 10_000 } },
+          },
+          "data/state.json": {
+            stacks: {
+              "crm/production": {
+                stack: "crm",
+                env: "production",
+                revision: 1,
+                tcp: { [port]: target },
+              },
+            },
+          },
+        },
+      );
+      await layVersion(
+        box.root,
+        "9.0.0",
+        `import ${JSON.stringify(FIXTURE)};\n`,
+      );
+
+      // A connection accepted by the Bay that leaves is cut, and its client
+      // reconnects: what must never happen is a port nobody listens on.
+      const ask = () =>
+        new Promise<string>((resolve) => {
+          const socket = connect(port, "127.0.0.1", () => socket.write("ping"));
+          socket.once("data", (data) => {
+            resolve(data.toString());
+            socket.destroy();
+          });
+          socket.once("error", (error) =>
+            resolve((error as NodeJS.ErrnoException).code ?? "error"),
+          );
+          socket.once("close", () => resolve("cut"));
+        });
+      const ready = Date.now() + 10_000;
+      while ((await ask()) !== "ping" && Date.now() < ready)
+        await Bun.sleep(50);
+
+      let stop = false;
+      const answers = new Map<string, number>();
+      const load = (async () => {
+        while (!stop) {
+          const answer = await ask();
+          answers.set(answer, (answers.get(answer) ?? 0) + 1);
+          await Bun.sleep(2);
+        }
+      })();
+
+      await control.request(
+        box.socket,
+        "POST",
+        "/v1/upgrade",
+        { version: "9.0.0" },
+        30_000,
+      );
+      expect(await box.old.exited).toBe(0);
+      const deadline = Date.now() + 20_000;
+      while (
+        !(await status(box.socket).catch(() => undefined)) &&
+        Date.now() < deadline
+      )
+        await Bun.sleep(100);
+      await Bun.sleep(500);
+      stop = true;
+      await load;
+      echo.close();
+
+      expect(answers.get("ECONNREFUSED") ?? 0).toBe(0);
+      expect(answers.get("ping")).toBeGreaterThan(50);
+      // Served by the new Bay, the old one having exited.
+      expect(await status(box.socket)).not.toMatchObject({
+        pid: box.old.pid,
+      });
     },
     60_000,
   );

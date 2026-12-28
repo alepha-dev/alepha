@@ -319,8 +319,9 @@ Rules Bay enforces at deploy:
   picks up a certificate Caddy issued since.
 
 Bay sends no PROXY header, so the service does not see the client's address.
-A port another process already holds is logged, and the deploy still
-succeeds. Stopping or destroying the environment closes its ports.
+A port another process already holds, or one Bay serves HTTP on (the proxy's,
+and 80 and 443 with the Caddy ingress), stays closed and is logged, and the
+deploy still succeeds. Stopping or destroying the environment closes its ports.
 `bay stacks list` shows each environment's open TCP ports. Open them in the
 host's firewall yourself: Bay adds no firewall rule for them.
 

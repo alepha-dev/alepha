@@ -65,6 +65,19 @@ export class StackCommands {
   protected readonly onConfigure = $hook({
     on: "configure",
     handler: () => {
+      // Before "stacks", so it stops after it: a stack operation that part
+      // waits for may still open a port.
+      this.daemon.register({
+        name: "stacks-tcp",
+        restartOn: appsRestartOn,
+        overlap: true,
+        start: async ({ paths }) => {
+          if (!this.config.current.apps.enabled) return;
+          this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
+          await this.stacks.syncTcp();
+        },
+        stop: () => this.stacks.tcp.stop(),
+      });
       this.daemon.register({
         name: "stacks",
         restartOn: appsRestartOn,
@@ -77,6 +90,8 @@ export class StackCommands {
               error,
             }),
           );
+          // Again: a port the predecessor of a handoff held alone (a Bay from
+          // before #Q6459) is free only now.
           await this.stacks.syncTcp();
           this.timer = setInterval(() => {
             this.stacks.syncTcp().catch((error) =>
@@ -96,7 +111,6 @@ export class StackCommands {
               "A stack operation was still running when Bay stopped: what it changes is not recorded",
             );
           }
-          this.stacks.tcp.stop();
         },
       });
       this.inventory.register("stacks", async () =>

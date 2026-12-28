@@ -28,10 +28,12 @@ import { StateStore } from "../src/config/StateStore.ts";
 import { caddyCertFor } from "../src/helpers/caddy.ts";
 import { stdinAssignments } from "../src/helpers/envFlags.ts";
 import { parseXLore } from "../src/helpers/xlore.ts";
+import { stackEnvRecordSchema } from "../src/schemas/stateSchema.ts";
 import { LoadedStack } from "../src/stacks/compose.ts";
 import { ComposeRunner } from "../src/stacks/ComposeRunner.ts";
 import { StackBackups } from "../src/stacks/StackBackups.ts";
 import { Stacks } from "../src/stacks/Stacks.ts";
+import { StackTcpSync } from "../src/stacks/StackTcpSync.ts";
 import { TcpForwarder } from "../src/stacks/TcpForwarder.ts";
 import { gzipTar, serverArtifact } from "./fixtures/tarball.ts";
 
@@ -803,6 +805,71 @@ describe("TCP forwarding", () => {
     } finally {
       forwarder.stop();
       upstream.close();
+    }
+  });
+
+  it("opens a port once when two syncs overlap, so none outlives stop", async () => {
+    const upstream = await echo();
+    const forwarder = new TcpForwarder();
+    forwarder.hostname = "127.0.0.1";
+    const port = await freePort();
+    const forwards = new Map([
+      [port, { target: (upstream.address() as { port: number }).port }],
+    ]);
+    try {
+      const failed = await Promise.all([
+        forwarder.sync(forwards),
+        forwarder.sync(forwards),
+      ]);
+      expect(failed.map((f) => f.size)).toEqual([0, 0]);
+      forwarder.stop();
+      const outcome = await new Promise<string>((resolve) => {
+        const s = connectTcp(port, "127.0.0.1", () => {
+          resolve("open");
+          s.destroy();
+        });
+        s.on("error", (e) => resolve((e as NodeJS.ErrnoException).code!));
+      });
+      expect(outcome).toBe("ECONNREFUSED");
+    } finally {
+      forwarder.stop();
+      upstream.close();
+    }
+  });
+
+  it("never opens a stack's TCP port on a port Bay's proxy or its Caddy holds", async () => {
+    const alepha = Alepha.create();
+    const free = await freePort();
+    const proxy = await freePort();
+    const cfgPath = join(dir, "config.json");
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        apps: {
+          enabled: true,
+          proxy: { port: proxy },
+          ingress: { mode: "caddy" },
+        },
+      }),
+    );
+    const config = alepha.inject(ConfigStore);
+    config.platform = "linux";
+    await config.load(cfgPath);
+    const state = alepha.inject(StateStore);
+    await state.load(join(dir, "state.json"));
+    await state.update((s) => {
+      s.stacks["crm/production"] = stackEnvRecordSchema.parse({
+        stack: "crm",
+        env: "production",
+        tcp: { [free]: 1, [proxy]: 1, 80: 1, 443: 1 },
+      });
+    });
+    const sync = alepha.inject(StackTcpSync);
+    try {
+      await sync.sync();
+      expect(sync.tcp.ports()).toEqual([free]);
+    } finally {
+      sync.tcp.stop();
     }
   });
 

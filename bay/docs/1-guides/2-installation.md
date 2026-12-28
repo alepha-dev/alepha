@@ -360,8 +360,10 @@ latest version or `BAY_VERSION`.
 2. **A handoff**, under systemd or with no supervisor: the running Bay starts
    the new one and keeps serving until the new one says it is ready. Only then
    do the `current` symlinks move, and the old process drains and leaves. The
-   proxy listener is shared between the two, so no connection is refused in
-   between. systemd follows the new process through the PID file.
+   proxy listener and the stacks' TCP and TLS ports are shared between the two,
+   so no connection is refused in between. A long-lived connection the old
+   process held (a WebSocket, an MQTT client) is closed and reconnects to the
+   new one. systemd follows the new process through the PID file.
 3. Under launchd (macOS), the symlinks move and the LaunchAgent restarts.
 4. Versions older than the one that was running, and the Buns none of the kept
    versions pins, are removed.
