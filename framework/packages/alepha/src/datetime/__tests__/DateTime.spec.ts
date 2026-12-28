@@ -23,6 +23,42 @@ describe("DateTime value class", () => {
     );
   });
 
+  it("should add a Duration of days as that many days, never as months", () => {
+    const time = create();
+    const days = (n: number) => time.duration([n, "days"]);
+
+    // Across a month of 31 days, then across February.
+    const december = time.utc("2026-12-28T12:00:00.000Z");
+    const february = time.utc("2027-02-01T12:00:00.000Z");
+    expect(december.add(days(31)).toISOString()).toBe(
+      "2027-01-28T12:00:00.000Z",
+    );
+    expect(february.add(days(31)).toISOString()).toBe(
+      "2027-03-04T12:00:00.000Z",
+    );
+    expect(february.subtract(days(31)).toISOString()).toBe(
+      "2027-01-01T12:00:00.000Z",
+    );
+    expect(december.add(days(400)).diff(december, "day")).toBe(400);
+    expect(
+      december.add(time.duration(31 * 86_400_000 + 1500)).toISOString(),
+    ).toBe("2027-01-28T12:00:01.500Z");
+  });
+
+  it("should add a Duration of months or years on the calendar", () => {
+    const time = create();
+    const date = time.utc("2027-02-01T12:00:00.000Z");
+    const month = time.duration([1, "month"]);
+
+    expect(date.add(month).toISOString()).toBe("2027-03-01T12:00:00.000Z");
+    expect(date.subtract(time.duration(month)).toISOString()).toBe(
+      "2027-01-01T12:00:00.000Z",
+    );
+    expect(date.add(time.duration([1, "year"])).toISOString()).toBe(
+      "2028-02-01T12:00:00.000Z",
+    );
+  });
+
   it("should add and subtract with a Duration", () => {
     const time = create();
     const date = time.utc(iso);

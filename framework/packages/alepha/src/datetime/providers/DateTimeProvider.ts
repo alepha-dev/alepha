@@ -63,6 +63,11 @@ class DateTimeEngine {
     Duration,
     dayjsDuration.Duration
   >();
+  /**
+   * The durations given in months or years, which follow the calendar.
+   */
+  protected static readonly calendar = new WeakSet<Duration>();
+  protected static readonly DAY = 86_400_000;
   protected static configured = false;
 
   public static configure(): void {
@@ -98,8 +103,40 @@ class DateTimeEngine {
   public static setDuration(
     value: Duration,
     inner: dayjsDuration.Duration,
+    calendar: boolean,
   ): void {
     this.durations.set(value, inner);
+    if (calendar) this.calendar.add(value);
+  }
+  public static isCalendar(value: DurationLike, unit: DurationUnit): boolean {
+    if (value instanceof Duration) return this.calendar.has(value);
+    const given = Array.isArray(value) ? value[1] : unit;
+    return /^(M|y|months?|years?)$/.test(given);
+  }
+
+  /**
+   * `date` moved by `duration`, forward or backward. dayjs splits a duration
+   * into months of 30.4 days and moves the date by calendar months, which
+   * makes 31 days a month and 14 hours: only a duration given in months or
+   * years goes that way, any other is added as its days and the rest.
+   */
+  public static move(
+    date: DateTime,
+    duration: Duration,
+    direction: 1 | -1,
+  ): DateTime {
+    const from = this.date(date);
+    const by = this.duration(duration);
+    if (this.calendar.has(duration)) {
+      return this.wrap(direction === 1 ? from.add(by) : from.subtract(by));
+    }
+    const ms = by.asMilliseconds();
+    const days = Math.trunc(ms / this.DAY);
+    return this.wrap(
+      from
+        .add(direction * days, "day")
+        .add(direction * (ms - days * this.DAY), "millisecond"),
+    );
   }
 
   public static wrap(inner: Dayjs): DateTime {
@@ -128,9 +165,7 @@ export class DateTime {
   add(duration: Duration): DateTime;
   add(amount: number | Duration, unit?: DurationUnit): DateTime {
     if (amount instanceof Duration) {
-      return DateTimeEngine.wrap(
-        DateTimeEngine.date(this).add(DateTimeEngine.duration(amount)),
-      );
+      return DateTimeEngine.move(this, amount, 1);
     }
     return DateTimeEngine.wrap(DateTimeEngine.date(this).add(amount, unit));
   }
@@ -142,9 +177,7 @@ export class DateTime {
   subtract(duration: Duration): DateTime;
   subtract(amount: number | Duration, unit?: DurationUnit): DateTime {
     if (amount instanceof Duration) {
-      return DateTimeEngine.wrap(
-        DateTimeEngine.date(this).subtract(DateTimeEngine.duration(amount)),
-      );
+      return DateTimeEngine.move(this, amount, -1);
     }
     return DateTimeEngine.wrap(
       DateTimeEngine.date(this).subtract(amount, unit),
@@ -229,6 +262,7 @@ export class Duration {
         : Array.isArray(value)
           ? DayjsApi.duration(value[0], value[1])
           : DayjsApi.duration(value, unit),
+      DateTimeEngine.isCalendar(value, unit),
     );
   }
 
