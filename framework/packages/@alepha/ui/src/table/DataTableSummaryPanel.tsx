@@ -19,6 +19,10 @@ export interface DataTableSummaryPanelProps {
    */
   cards: DataTableStatCard[] | undefined;
   /**
+   * The cards to come carry a hint: their placeholders have its line's height.
+   */
+  hints?: boolean;
+  /**
    * A fetch is in flight. The cards already on screen stay while it runs.
    */
   loading: boolean;
@@ -91,7 +95,15 @@ export const DataTableSummaryPanel = (props: DataTableSummaryPanelProps) => {
               className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2"
             >
               {PLACEHOLDER_TILES.map((key) => (
-                <Skeleton key={key} className="h-[74px] rounded-md" />
+                // A `DataTableSummaryCard`'s height, without and with its hint:
+                // any other moves the table when the cards arrive.
+                <Skeleton
+                  key={key}
+                  className={cn(
+                    "rounded-md",
+                    props.hints ? "h-[87px]" : "h-[67px]",
+                  )}
+                />
               ))}
             </div>
           ) : (

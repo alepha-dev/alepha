@@ -1231,6 +1231,12 @@ export interface DataTableSummary<
    */
   fetch?: DataTableSummaryFetcher<F>;
   /**
+   * The fetched tiles carry a `hint`. Until they arrive, the placeholders then
+   * take the height of a tile with its third line, so the table under the panel
+   * does not move.
+   */
+  hints?: boolean;
+  /**
    * Called when `fetch` fails, as `onError` is on `useQuery`. Passing one says
    * the failure is handled here: the `react:action:error` event still fires,
    * flagged `handled`, and a mounted `ActionErrorToaster` does not toast it.

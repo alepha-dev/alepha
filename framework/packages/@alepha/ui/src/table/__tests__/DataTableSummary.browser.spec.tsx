@@ -279,6 +279,30 @@ describe("DataTable summary panel", () => {
     expect(body?.getAttribute("aria-busy")).toBe("false");
   });
 
+  it.each([
+    { hints: undefined, height: "h-[67px]" },
+    { hints: true, height: "h-[87px]" },
+  ])(
+    "gives its placeholders the height of the tiles to come (hints: $hints)",
+    async ({ hints, height }) => {
+      await mount(
+        <DataTable<Row>
+          data={rows}
+          columns={columns}
+          summary={{ hints, fetch: () => new Promise(() => {}) }}
+        />,
+      );
+      await waitFor(() => expect(screen.getByText("Camille 1")).toBeTruthy());
+      const placeholders = [
+        ...panel().querySelectorAll('[data-slot="skeleton"]'),
+      ];
+      expect(placeholders).toHaveLength(4);
+      for (const tile of placeholders) {
+        expect(tile.classList.contains(height)).toBe(true);
+      }
+    },
+  );
+
   it("does not fetch while collapsed, and fetches on opening", async () => {
     window.localStorage.setItem("probe.summaryOpen", "false");
     let calls = 0;

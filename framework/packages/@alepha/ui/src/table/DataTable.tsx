@@ -738,6 +738,7 @@ export const DataTable = <
           open={summary.open}
           onOpenChange={summary.setOpen}
           cards={summary.cards}
+          hints={props.summary?.hints}
           isActive={(card) => isCardActive(card, filterValues)}
           onSelect={form && filterDefinition ? selectCard : undefined}
           loading={summary.loading}

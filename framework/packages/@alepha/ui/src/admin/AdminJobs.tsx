@@ -185,6 +185,7 @@ export const AdminJobs = () => {
         // successes hardest, so a figure is a floor, as the hints say.
         summary={{
           title: tr("admin.jobs.statsTitle", { default: "Last 24 hours" }),
+          hints: true,
           onError: () => {},
           fetch: async ({ signal }) => {
             const stats = await client.getJobStats({}, { request: { signal } });
