@@ -5,6 +5,7 @@ import {
   currentProjectMemberAtom,
   I18n,
   PublicUrl,
+  userProjectsAtom,
 } from "@lore/core/web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
@@ -422,5 +423,63 @@ describe("the instance Settings tab", () => {
         .querySelector<HTMLButtonElement>('button[aria-label="Delete"]')
         ?.hasAttribute("disabled"),
     ).toBe(false);
+  });
+
+  it("moves the app to the project picked, and leaves for it (#Q6238)", async ({
+    expect,
+  }) => {
+    const { alepha, links, router, view } = await mount(anInstance(), {
+      moveApp: { app: "acme", envs: ["production"] },
+    });
+    alepha.store.set(userProjectsAtom, {
+      projects: [
+        aProject,
+        projectFixture({ id: 2, title: "Storefront", slug: "storefront" }),
+      ].map((it) => ({
+        ...it,
+        areaCount: 0,
+        openQuestCount: 0,
+        owner: true,
+        lastActivityAt: "2026-01-01T00:00:00.000Z",
+      })),
+      totalCount: 2,
+      ownedCount: 2,
+      maxProjects: 50,
+      canCreate: true,
+    } as never);
+
+    fireEvent.click(view.getByTestId("app-move"));
+    const submit = await screen.findByTestId("app-move-submit");
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId("app-move-project"));
+    // The project the app is in is not offered.
+    const options = await screen.findAllByRole("option");
+    expect(options.map((it) => it.textContent)).toEqual(["Storefront"]);
+    fireEvent.click(options[0]!);
+    await waitFor(() =>
+      expect((submit as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(links.calls.filter((it) => it.action === "moveApp")).toEqual([
+        {
+          action: "moveApp",
+          params: { projectId: 1, app: "acme" },
+          body: { projectId: 2 },
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(router.state.url.pathname).toBe("/storefront/apps"),
+    );
+  });
+
+  it("offers a plain member no move", async ({ expect }) => {
+    const { view } = await mount(anInstance(), {}, { owner: false });
+    expect((view.getByTestId("app-move") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });

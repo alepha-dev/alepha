@@ -32,14 +32,13 @@ export class ProjectErrorQuestHandBack {
   constructor() {
     this.resources.onDeleted("quest", async (event) => {
       const targetStatus = `${QUEST_STATUS_PREFIX}${event.id}`;
-      // Query directly by `(project_id, status)` so every error group linked
-      // to this quest (many-to-one, #Q5385) is handed back even if its id is
-      // in `projectErrorIds` or only recorded on the error row.
+      // Query directly by status so every error group linked to this quest
+      // (many-to-one, #Q5385) is handed back even if its id is in
+      // `projectErrorIds` or only recorded on the error row. Not by project:
+      // the quest's id is global, and an app that moved took its errors to
+      // another project than their quest's (#Q6238).
       const rows = await this.projectErrors.findMany({
-        where: {
-          projectId: { eq: event.projectId },
-          status: { eq: targetStatus },
-        },
+        where: { status: { eq: targetStatus } },
         columns: ["id"],
       });
       for (const row of rows) {

@@ -168,7 +168,7 @@ describe("the Lore CLI command surface", () => {
         "revoke",
         "delete",
       ],
-      apps: ["build", "deploy", "redeploy", "destroy", "instance"],
+      apps: ["build", "deploy", "redeploy", "destroy", "move", "instance"],
       area: ["delete"],
       artifacts: ["push", "push-image", "list", "get"],
       attachments: ["push", "pull"],
@@ -480,7 +480,7 @@ describe("the Lore CLI command surface", () => {
         .testGetTopLevelCommands()
         .find((command) => command.name === "apps")
         ?.children.map((child) => child.name),
-    ).toEqual(["build", "deploy", "redeploy", "destroy", "instance"]);
+    ).toEqual(["build", "deploy", "redeploy", "destroy", "move", "instance"]);
   });
 
   it("carries no top-level `verify`, which is the framework's", () => {

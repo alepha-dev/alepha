@@ -205,3 +205,14 @@ export const appInstanceDeleteParamsSchema = projectParamsSchema.extend({
 });
 
 export const appInstanceDeleteResultSchema = z.object({ ok: z.boolean() });
+
+// -----------------------------------------------------------------------------
+// app_move
+// -----------------------------------------------------------------------------
+
+export const appMoveParamsSchema = projectParamsSchema.extend({
+  app: appNameSchema.describe("Which app: every copy of it moves."),
+  to: z
+    .text({ maxLength: 100 })
+    .describe("The project that gets it, by slug or id."),
+});

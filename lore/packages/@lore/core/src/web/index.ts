@@ -228,6 +228,7 @@ export {
   projectNavAtom,
 } from "./app/atoms/projectNavAtom.ts";
 export { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
+export { useUserProjects } from "./app/components/account/useUserProjects.ts";
 export { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 export { isOAuthReturnTarget } from "./app/components/auth/oauthReturnTarget.ts";
 export { type DashboardScopeApp } from "./app/components/dashboard/DashboardScopeStep.tsx";

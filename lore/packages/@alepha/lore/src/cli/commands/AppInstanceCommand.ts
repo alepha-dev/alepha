@@ -425,6 +425,36 @@ export class AppInstanceCommand {
   });
 
   /**
+   * `lore apps move`: the whole app, so beside `instance` and not under it.
+   */
+  public readonly move = $command({
+    name: "move",
+    description:
+      "Give an app and all its copies to another project; nothing is redeployed",
+    args: z.text({ title: "app", description: "Which app, such as acme." }),
+    use: [$projectFlag()],
+    flags: z.object({
+      to: z.text({
+        description: "The project that gets it, by slug or id.",
+      }),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const result = await this.appApi.moveApp({
+        params: { projectId, app: args },
+        body: { projectId: await this.projects.resolve(flags.to) },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Moved ${result.app} (${result.envs.join(", ")}) to ${flags.to}: ${result.artifacts} builds and ${result.errors} errors with it. Point its CI at that project before its next deploy.`,
+      );
+    },
+  });
+
+  /**
    * A child of `lore apps`, which declares it among its own.
    */
   public readonly instance = $command({

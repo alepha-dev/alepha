@@ -30,8 +30,10 @@ import {
   type AppInstanceResource,
   appInstanceResourceSchema,
 } from "../schemas/appInstanceResourceSchema.ts";
+import { appMoveResultSchema } from "../schemas/appMoveResultSchema.ts";
 import { personaModeSchema } from "../schemas/personaModeSchema.ts";
 import { AppFollowService } from "../services/AppFollowService.ts";
+import { AppMoveService } from "../services/AppMoveService.ts";
 import { AppPersonaModeService } from "../services/AppPersonaModeService.ts";
 import { AppProtectionService } from "../services/AppProtectionService.ts";
 import { AppRedeployService } from "../services/AppRedeployService.ts";
@@ -82,6 +84,7 @@ export class AppController {
   protected protection = $inject(AppProtectionService);
   protected redeploys = $inject(AppRedeployService);
   protected follows = $inject(AppFollowService);
+  protected moves = $inject(AppMoveService);
   protected projectRows = $repository(projects);
   protected security = $inject(ProjectSecurityService);
   protected service = $inject(AppService);
@@ -417,6 +420,52 @@ export class AppController {
       });
 
       return this.toResource(instance);
+    },
+  });
+
+  /**
+   * Give an app, with all its copies, to another project (#Q6238). Nothing is
+   * redeployed. The rest of what it takes, here and in the target, is
+   * `AppMoveService`'s to check.
+   */
+  moveApp = $action({
+    use: [
+      $ownsProject({
+        requires: "app:manage",
+        param: "projectId",
+        capability: { key: "ship", action: "move an app" },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/apps/:app/move",
+    schema: {
+      params: z.object({ projectId: z.integer(), app: appNameSchema }),
+      body: z.object({ projectId: z.integer() }),
+      response: appMoveResultSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const result = await this.moves.move(
+        params.projectId,
+        params.app,
+        body.projectId,
+        user,
+      );
+      // In both projects: one lost an app, the other gained it.
+      const nameOf = (it: { id: number; slug?: string }) =>
+        it.slug ?? `#${it.id}`;
+      for (const [projectId, description] of [
+        [result.from.id, `${result.app}: moved to ${nameOf(result.to)}`],
+        [result.to.id, `${result.app}: moved from ${nameOf(result.from)}`],
+      ] as const) {
+        await this.audits.app.logSuccess("move", {
+          ...auditActor(user),
+          ...auditScope(projectId),
+          resourceType: "app",
+          resourceId: result.app,
+          description,
+        });
+      }
+      return result;
     },
   });
 

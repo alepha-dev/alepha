@@ -532,6 +532,7 @@ export class AppsCommand {
       this.deploy,
       this.redeploy,
       this.destroy,
+      this.instances.move,
       this.instances.instance,
     ],
     handler: async ({ help }) => {

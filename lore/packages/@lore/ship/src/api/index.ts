@@ -30,6 +30,7 @@ import { UptimeJobs } from "./jobs/UptimeJobs.ts";
 import { UptimeRetentionJobs } from "./jobs/UptimeRetentionJobs.ts";
 import { AppFollowService } from "./services/AppFollowService.ts";
 import { AppHealthMetric } from "./services/AppHealthMetric.ts";
+import { AppMoveService } from "./services/AppMoveService.ts";
 import { AppPersonaModeService } from "./services/AppPersonaModeService.ts";
 import { AppProtectionService } from "./services/AppProtectionService.ts";
 import { AppRedeployService } from "./services/AppRedeployService.ts";
@@ -182,6 +183,7 @@ export const LoreShipApi = $module({
     UptimeRetentionJobs,
     UptimeJobs,
     AppRedeployJobs,
+    AppMoveService,
     AppRedeployService,
     AppFollowService,
     UptimeHttpProber,
@@ -407,6 +409,7 @@ export { ProjectErrorJobs } from "./jobs/ProjectErrorJobs.ts";
 export { UptimeJobs } from "./jobs/UptimeJobs.ts";
 export { AppRedeployJobs } from "./jobs/AppRedeployJobs.ts";
 export { AppFollowService } from "./services/AppFollowService.ts";
+export { AppMoveService } from "./services/AppMoveService.ts";
 export { AppRedeployService } from "./services/AppRedeployService.ts";
 export { UptimeProber } from "./services/UptimeProber.ts";
 export { UptimeStateService } from "./services/UptimeStateService.ts";

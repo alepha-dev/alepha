@@ -4,6 +4,7 @@ import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
 
 import { AppController } from "../../api/controllers/AppController.ts";
+import { appMoveResultSchema } from "../../api/schemas/appMoveResultSchema.ts";
 import {
   appInstanceCreateParamsSchema,
   appInstanceCreateResultSchema,
@@ -15,6 +16,7 @@ import {
   appInstanceListResultSchema,
   appInstanceUpdateParamsSchema,
   appInstanceUpdateResultSchema,
+  appMoveParamsSchema,
 } from "../schemas/appInstanceSchemas.ts";
 
 /**
@@ -195,6 +197,30 @@ export class AppInstanceTools {
         return siteGateCredential ? { ...read, siteGateCredential } : read;
       }
       return updated;
+    },
+  });
+
+  app_move = $tool({
+    title: "Move an app",
+    description:
+      "Give an app of this project, with every copy of it, to another project. Nothing is redeployed: the copies keep their address, deployed name, secrets and sigil, and their analytics, errors, builds, deploys and monitors go with them. Refused while a copy is being deployed, belongs to a stack or lets personas sign in, while the target has an app of that name, and until the machine or account it deploys to is lent to the target. Needs app:manage, sigil:manage and deploy:manage in both projects.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: appMoveParamsSchema,
+      result: appMoveResultSchema,
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      const targetId = /^\d+$/.test(params.to)
+        ? await this.projects.resolveProjectId(Number(params.to), undefined)
+        : await this.projects.resolveProjectId(undefined, params.to);
+      return await this.apps.moveApp({
+        params: { projectId, app: params.app },
+        body: { projectId: targetId },
+      });
     },
   });
 

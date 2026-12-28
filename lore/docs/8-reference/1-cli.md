@@ -667,6 +667,10 @@ are required on every command here but `list`: neither is ever guessed. See
 | `lore apps instance update` | Rename either half, pin the address, point the copy at a machine or a Cloudflare account, or make it follow a tag. | `--app`, `--env`, `--new-app`, `--new-env`, `--url`, `--machine <slug>` or `--account <name or id>` (`0` clears), `--follow-tag <tag>` (`""` stops) |
 | `lore apps instance delete` | Forget a copy, its sigil and everything it reported. This cannot be undone.                                        | `--app`, `--env`, `--yes` (required)                                                                                                                |
 
+`lore apps move <app> --to <project>` gives an app and all its copies to another
+project, with nothing redeployed: see
+[Moving an app](/lore/docs/ship-instances#moving-an-app-to-another-project).
+
 `lore apps instance delete` undeploys nothing, and is refused while the copy
 still runs: take it down with `lore apps destroy` first. `--machine` names a
 machine lent to the project; pass it or `--account`, not both. An empty

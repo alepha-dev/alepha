@@ -64,9 +64,21 @@ describe("lore apps instance --machine and --follow-tag", () => {
           calls.push({ name: "update", request });
           return { ...request.params, ...request.body };
         },
+        moveApp: async (request: { params: { app: string } }) => {
+          calls.push({ name: "move", request });
+          return {
+            app: request.params.app,
+            envs: ["production", "staging"],
+            artifacts: 3,
+            errors: 1,
+          };
+        },
       },
     });
-    const run = async (sub: "create" | "update", argv: string | string[]) => {
+    const run = async (
+      sub: "create" | "update" | "move",
+      argv: string | string[],
+    ) => {
       await alepha.inject(CliProvider).run(command[sub] as never, { argv });
     };
     return { run, printed, calls };
@@ -157,5 +169,22 @@ describe("lore apps instance --machine and --follow-tag", () => {
       ),
     ).rejects.toThrow("not both");
     expect(calls).toEqual([]);
+  });
+
+  it("moves a whole app to another project", async ({ expect }) => {
+    const { run, printed, calls } = create();
+    await run("move", "myapp --to 9");
+    expect(calls).toEqual([
+      {
+        name: "move",
+        request: {
+          params: { projectId: 7, app: "myapp" },
+          body: { projectId: 9 },
+        },
+      },
+    ]);
+    expect(printed.join("\n")).toContain(
+      "Moved myapp (production, staging) to 9: 3 builds and 1 errors",
+    );
   });
 });

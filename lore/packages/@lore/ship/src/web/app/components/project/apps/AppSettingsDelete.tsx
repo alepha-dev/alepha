@@ -16,6 +16,7 @@ import { Trash2 } from "lucide-react";
 import type { AppController } from "../../../../../api/controllers/AppController.ts";
 import { currentInstanceAtom } from "../../../atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "../../../atoms/currentInstancesAtom.ts";
+import AppSettingsMove from "./AppSettingsMove.tsx";
 
 /**
  * Remove this deployed copy from Lore's records.
@@ -95,6 +96,7 @@ const AppSettingsDelete = () => {
 
   return (
     <SettingsDangerSection id="danger" title={tr("app.settings.danger")}>
+      <AppSettingsMove projectId={project.id} app={instance.app} />
       <SettingsRow
         label={tr("app.settings.delete.title")}
         description={tr("app.settings.delete.description")}

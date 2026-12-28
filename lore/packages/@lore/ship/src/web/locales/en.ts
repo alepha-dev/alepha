@@ -662,6 +662,15 @@ export default {
   "apps.upgrade.partialTitle.many": "Upgraded $1 of $2 apps",
   "apps.upgrade.failedTitle.one": "Upgrade could not be started",
   "apps.upgrade.failedTitle.many": "$1 upgrades could not be started",
+  "app.settings.move.title": "Move to another project",
+  "app.settings.move.description":
+    "Every copy of this app moves with its address, secrets, analytics, errors and builds. Nothing is redeployed.",
+  "app.settings.move.action": "Move",
+  "app.settings.move.dialogTitle": "Move $1 to another project",
+  "app.settings.move.project": "Project",
+  "app.settings.move.cancel": "Cancel",
+  "app.settings.move.submit": "Move the app",
+  "app.settings.move.moved": "App moved to $1",
   "app.settings.delete.title": "Delete this app",
   "app.settings.delete.description":
     "Removes this deployed copy from Lore. It does not undeploy anything.",

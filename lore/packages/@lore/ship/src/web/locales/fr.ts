@@ -671,6 +671,15 @@ export default {
   "apps.upgrade.partialTitle.many": "$1 applications sur $2 mises à jour",
   "apps.upgrade.failedTitle.one": "La mise à jour n’a pas pu démarrer",
   "apps.upgrade.failedTitle.many": "$1 mises à jour n’ont pas pu démarrer",
+  "app.settings.move.title": "Déplacer vers un autre projet",
+  "app.settings.move.description":
+    "Toutes les copies de cette app partent avec leur adresse, leurs secrets, leurs statistiques, leurs erreurs et leurs builds. Rien n’est redéployé.",
+  "app.settings.move.action": "Déplacer",
+  "app.settings.move.dialogTitle": "Déplacer $1 vers un autre projet",
+  "app.settings.move.project": "Projet",
+  "app.settings.move.cancel": "Annuler",
+  "app.settings.move.submit": "Déplacer l’app",
+  "app.settings.move.moved": "App déplacée vers $1",
   "app.settings.delete.title": "Supprimer cette app",
   "app.settings.delete.description":
     "Retire cette copie déployée de Lore. Cela ne déploie ni ne retire rien.",

@@ -123,6 +123,31 @@ paths its commit touched is not known.
   last deploy: that count follows commits, and which paths a commit changed is
   only known once a build of it is pushed.
 
+## Moving an app to another project
+
+**Settings ▸ Move to another project** on any of its copies, or:
+
+```bash
+lore apps move web --to storefront -p acme
+```
+
+The whole app moves, with every copy. Nothing is redeployed: each copy keeps
+its address, its deployed name, its secrets and its sigil, so it goes on
+running and reporting. Its analytics, errors, builds, deploys and monitors go
+with it.
+
+You need to manage apps, sigils and deploys in both projects. The move is
+refused until:
+
+- the machine or account each copy deploys to is lent to the other project;
+- no copy is being deployed, belongs to a stack, or lets personas sign in;
+- the other project has no app of that name.
+
+An error both projects know becomes one, with the other project's status. What
+belongs to the project stays behind: its error ignore rules, registry
+credentials, dashboards and automations. Point the app's CI at the other
+project before its next deploy.
+
 ## From the command line
 
 ```bash

@@ -607,6 +607,7 @@ export class CapabilityRegistry {
         "app_instance_create",
         "app_instance_update",
         "app_instance_delete",
+        "app_move",
         "artifact_list",
         "artifact_get",
         "error_list",
