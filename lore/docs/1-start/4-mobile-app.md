@@ -33,6 +33,11 @@ The bar leaves while you type and comes back after. On Android, the back button
 closes what is open on top of the page first, then goes back, then leaves the
 app.
 
+The first time you write to a bot, the app asks whether your messages may go to
+the AI service that answers it, and says which companies those are. It asks once
+for your account; until you allow it, nothing you write reaches a bot from the
+app.
+
 A file opens the phone's share sheet, where you save it or open it in another
 app. A link you copy is the public one, for anybody with a browser.
 

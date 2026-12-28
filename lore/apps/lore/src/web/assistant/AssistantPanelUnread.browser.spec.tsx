@@ -3,6 +3,7 @@ import type { ChatMessageResource } from "@lore/chat/schemas";
 import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BotConsent,
   AssistantSuggestionRegistry,
   BrowserDownload,
   currentProjectAtom,
@@ -131,6 +132,7 @@ describe("AssistantPanel, the unread answer of another project", () => {
       roles: ["admin"],
     });
     alepha.store.set(currentProjectAtom, project(1));
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

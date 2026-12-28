@@ -2,7 +2,7 @@ import { DialogProvider } from "@alepha/ui";
 import { DataTable } from "@alepha/ui/table";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { BotConsent, currentProjectAtom, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -212,6 +212,7 @@ describe("usePromptPins rowGroup", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

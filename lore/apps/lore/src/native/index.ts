@@ -1,13 +1,14 @@
 import "./native.css";
 import { AlephaCapacitor, NativeChrome } from "@alepha/capacitor";
 import { AlephaCapacitorOta } from "@alepha/capacitor/ota";
-import { LoreCoreWeb, PublicUrl } from "@lore/core/web";
+import { BotConsent, LoreCoreWeb, PublicUrl } from "@lore/core/web";
 import { $module } from "alepha";
 import { ReactBootHealth } from "alepha/react/router";
 
 import { PhoneTouch } from "../web/phone/PhoneTouch.ts";
 import { LoreNativeChrome } from "./LoreNativeChrome.ts";
 import { NativeBadge } from "./NativeBadge.ts";
+import { NativeBotConsent } from "./NativeBotConsent.ts";
 import { NativeI18n } from "./NativeI18n.ts";
 import { NativeKeyboard } from "./NativeKeyboard.ts";
 import NativeOffline from "./NativeOffline.tsx";
@@ -37,6 +38,7 @@ export const LoreNative = $module({
     alepha.inject(NativeStage).launch();
     alepha.inject(ReactBootHealth).offlineScreen = NativeOffline;
     alepha.with({ provide: PublicUrl, use: NativePublicUrl });
+    alepha.with({ provide: BotConsent, use: NativeBotConsent });
     alepha.with({ provide: PhoneTouch, use: NativeTouch });
     alepha.with(LoreCoreWeb);
     alepha.inject(NativeI18n);

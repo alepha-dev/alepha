@@ -745,7 +745,17 @@ const AssistantPanel = () => {
                   ? { ...draftOverrides }
                   : undefined;
               if (initialOverrides) setDraftOverrides({});
-              void chat.sendWithFiles(message, files, initialOverrides);
+              void chat
+                .sendWithFiles(message, files, initialOverrides)
+                .then((sent) => {
+                  // The person would not have it sent: their words are back.
+                  if (!sent.ok && sent.reason === "cancelled") {
+                    setDraftFill((prev) => ({
+                      id: (prev?.id ?? 0) + 1,
+                      text: message,
+                    }));
+                  }
+                });
             }}
           />
         ),

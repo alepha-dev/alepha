@@ -1,5 +1,6 @@
 import { PaneRail, useIsMobile } from "@alepha/ui";
 import {
+  BotConsent,
   DOCK_STATUS_KEY,
   DOCK_UNREAD_KEY,
   displayName,
@@ -35,6 +36,7 @@ import type {
 } from "../../../schemas/index.ts";
 import { activeChatRoomAtom } from "../atoms/activeChatRoomAtom.ts";
 import { offeredAgents } from "../helpers/offeredAgents.ts";
+import { reachesBot } from "../helpers/reachesBot.ts";
 import { orderRooms } from "../helpers/roomOrder.ts";
 import { useChatInspector } from "../hooks/useChatInspector.ts";
 import {
@@ -91,6 +93,7 @@ const ChatPage = () => {
   const feed = useInject(MemberFeedHub);
   const unreadBadge = useInject(ChatUnread);
   const dateTime = useInject(DateTimeProvider);
+  const consent = useInject(BotConsent);
   const inspector = useChatInspector();
   const [creating, setCreating] = useState(false);
   const [startingDirect, setStartingDirect] = useState(false);
@@ -416,6 +419,7 @@ const ChatPage = () => {
     reply?: ChatReplyDraft,
   ): Promise<boolean> => {
     if (!room) return false;
+    if (reachesBot(body, agents, reply) && !(await consent.ask())) return false;
     const local = conversation.pend({
       roomId: room.id,
       authorId: me,

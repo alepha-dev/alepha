@@ -1,6 +1,7 @@
 import { DialogProvider, TooltipProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BotConsent,
   currentProjectAtom,
   ElementReferenceRegistry,
   I18n,
@@ -103,6 +104,7 @@ describe("ChatPage navigation (#Q5604)", () => {
     alepha.inject(ChatI18n);
     // The tray above the composer reads it (#Q5880).
     alepha.inject(ComposerTrayRegistry);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

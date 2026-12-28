@@ -1,5 +1,10 @@
 import { virtualClientFake } from "@lore/core/testing";
-import { ComposerTray, ComposerTrayRegistry, I18n } from "@lore/core/web";
+import {
+  BotConsent,
+  ComposerTray,
+  ComposerTrayRegistry,
+  I18n,
+} from "@lore/core/web";
 import { cleanup, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -86,6 +91,7 @@ describe("CardInputTray (#Q5872)", () => {
       order: 0,
       useTray: useCardInputTray,
     });
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     render(

@@ -1,6 +1,6 @@
 import { ChatFeedHub } from "@lore/chat/web";
 import { virtualClientFake } from "@lore/core/testing";
-import { I18n, MemberFeedHub } from "@lore/core/web";
+import { BotConsent, I18n, MemberFeedHub } from "@lore/core/web";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -70,6 +70,7 @@ describe("useAssistantChat", () => {
     alepha.inject(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     const hook = renderHook(
       () => useAssistantChat({ projectId: 1, onToolsRan }),
@@ -83,6 +84,17 @@ describe("useAssistantChat", () => {
     );
     return { answers, hook };
   };
+
+  it("sends nothing when the person refuses that it goes to an AI service (#Q5952)", async ({
+    expect,
+  }) => {
+    const { answers, hook } = await setup();
+    alepha!.inject(BotConsent).ask = async () => false;
+    const sent = await act(() => hook.result.current.send("Hello"));
+    expect(sent).toEqual({ ok: false, reason: "cancelled" });
+    expect(answers).toHaveLength(0);
+    expect(hook.result.current.messages).toEqual([]);
+  });
 
   it("opens the room its first message went to", async ({ expect }) => {
     const { answers, hook } = await setup();

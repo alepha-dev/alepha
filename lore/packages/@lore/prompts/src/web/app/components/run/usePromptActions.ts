@@ -1,4 +1,5 @@
 import { useClipboard, useToast } from "@alepha/ui";
+import { BotConsent } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useAction, useAlepha, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -37,6 +38,7 @@ export const usePromptActions = (
   // A page name another router declares: the job page is core's own.
   const router = useRouter<any>();
   const dateTime = useInject(DateTimeProvider);
+  const consent = useInject(BotConsent);
   const alepha = useAlepha();
   const open = options.open ?? false;
 
@@ -77,6 +79,7 @@ export const usePromptActions = (
     {
       handler: async (_ctx, name, body) => {
         if (projectId === undefined) return false;
+        if (!(await consent.ask())) return false;
         const out = await api.runPrompt({
           params: { projectId, name },
           body,

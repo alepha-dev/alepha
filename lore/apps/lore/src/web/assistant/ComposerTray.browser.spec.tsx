@@ -2,6 +2,7 @@ import type { ChatMessageResource } from "@lore/chat/schemas";
 import { ChatI18n, ChatShell } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BotConsent,
   ComposerTray,
   type ComposerTrayCard,
   ComposerTrayRegistry,
@@ -101,6 +102,7 @@ describe("ComposerTray with Chat's and Plan's entries", () => {
     // Plan's first: `order` decides, not the boot order.
     alepha.inject(WorkShell);
     alepha.inject(ChatShell);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, projectFixture({ id: 7 }));

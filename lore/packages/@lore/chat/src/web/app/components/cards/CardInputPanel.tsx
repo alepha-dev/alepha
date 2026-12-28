@@ -4,7 +4,8 @@ import {
   type CardBlock,
   CardText,
 } from "@lore/core/schemas";
-import { useAction, useClient } from "alepha/react";
+import { BotConsent } from "@lore/core/web";
+import { useAction, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
 import type { ChatMessageController } from "../../../../api/controllers/ChatMessageController.ts";
@@ -32,9 +33,11 @@ export interface CardInputPanelProps {
 const CardInputPanel = (props: CardInputPanelProps) => {
   const { tr } = useI18n();
   const api = useClient<ChatMessageController>();
+  const consent = useInject(BotConsent);
   const send = useAction<[input: CardAnswerInput], void>(
     {
       handler: async (_context, input) => {
+        if (!(await consent.ask())) return;
         await api.answerChatCard({
           params: {
             projectId: props.projectId,

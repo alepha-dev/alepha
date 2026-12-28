@@ -3,6 +3,7 @@ import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BotConsent,
   AssistantSuggestionRegistry,
   BrowserDownload,
   currentProjectAtom,
@@ -217,6 +218,7 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
       roles: ["admin"],
     });
     alepha.store.set(currentProjectAtom, project);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     await alepha.inject(ReactRouter).push(`/acme/agents/${ROOM_JOB}`);

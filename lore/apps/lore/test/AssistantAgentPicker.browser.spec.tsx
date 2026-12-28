@@ -2,6 +2,7 @@ import { ChatI18n } from "@lore/chat/web";
 import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { projectFixture } from "@lore/core/testing";
 import {
+  BotConsent,
   assistantAskAtom,
   AssistantSuggestionRegistry,
   currentProjectAtom,
@@ -83,6 +84,7 @@ describe("AssistantAgentPicker", () => {
       .with(PlanRequirementsI18n)
       .with(ChatI18n)
       .with(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const picked: (string | undefined)[] = [];
@@ -372,6 +374,7 @@ describe("AssistantPanel", () => {
       .with(ElementReferenceRegistry)
       .with(AssistantSuggestionRegistry)
       .with(SpeechRecognitionProvider);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentUserAtom, {

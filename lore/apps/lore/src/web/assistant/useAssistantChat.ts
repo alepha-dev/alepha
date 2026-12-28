@@ -5,7 +5,7 @@ import type {
   ChatMessageResource,
 } from "@lore/chat/api";
 import { ChatFeedHub } from "@lore/chat/web";
-import { MemberFeedHub } from "@lore/core/web";
+import { BotConsent, MemberFeedHub } from "@lore/core/web";
 import { AlephaError } from "alepha";
 import {
   type RunResult,
@@ -78,6 +78,7 @@ export const useAssistantChat = (
   options: UseAssistantChatOptions,
 ): UseAssistantChat => {
   const assistantApi = useClient<ChatAssistantController>();
+  const consent = useInject(BotConsent);
   const messageApi = useClient<ChatMessageController>();
   const { tr } = useI18n();
   const hub = useInject(ChatFeedHub);
@@ -424,8 +425,18 @@ export const useAssistantChat = (
         sourceOverride?: "none" | null;
       },
     ): Promise<RunResult<void>> =>
-      sendAction.run({ body, forcedRoomId, forcedAgentId, files, overrides }),
-    [sendAction],
+      consent.ask().then((agreed) =>
+        agreed
+          ? sendAction.run({
+              body,
+              forcedRoomId,
+              forcedAgentId,
+              files,
+              overrides,
+            })
+          : { ok: false, reason: "cancelled" },
+      ),
+    [sendAction, consent],
   );
 
   const send = useCallback(

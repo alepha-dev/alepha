@@ -2,6 +2,7 @@ import { DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
 import {
+  BotConsent,
   currentProjectAtom,
   I18n,
   pageCrumbAtom,
@@ -192,6 +193,7 @@ describe("ProjectPrompt", () => {
       .with(MemberFeedHub);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

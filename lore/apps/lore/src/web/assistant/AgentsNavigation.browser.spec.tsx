@@ -2,6 +2,7 @@ import { DialogProvider, SidebarProvider, Toaster } from "@alepha/ui";
 import { ChatFeedHub, ToolTrace } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
+  BotConsent,
   AssistantSuggestionRegistry,
   currentProjectAtom,
   ElementReferenceRegistry,
@@ -273,6 +274,7 @@ describe("AgentsNavigation (#Q5667)", () => {
       roles: ["admin"],
     });
     alepha.store.set(currentProjectAtom, project);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
@@ -550,6 +552,7 @@ describe("AgentsNavigation (#Q5667)", () => {
       roles: ["admin"],
     });
     alepha.store.set(currentProjectAtom, project);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

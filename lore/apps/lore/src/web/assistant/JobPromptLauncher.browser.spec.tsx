@@ -1,7 +1,7 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { BotConsent, currentProjectAtom, I18n } from "@lore/core/web";
 import { PromptsI18n } from "@lore/prompts/web";
 import {
   cleanup,
@@ -103,6 +103,7 @@ describe("JobPromptLauncher (#Q5655)", () => {
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
     alepha.inject(AppI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 

@@ -1,7 +1,7 @@
 import { type ButtonProps, DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { BotConsent, currentProjectAtom, I18n } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -100,6 +100,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
@@ -223,6 +224,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
@@ -300,6 +302,7 @@ describe("PromptPinsMenu on a blocked item", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

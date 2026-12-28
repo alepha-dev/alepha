@@ -1,7 +1,7 @@
 import { DialogProvider } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { I18n, currentProjectAtom } from "@lore/core/web";
+import { BotConsent, I18n, currentProjectAtom } from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -136,6 +136,7 @@ describe("ProjectSettingsPromptsPage", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {

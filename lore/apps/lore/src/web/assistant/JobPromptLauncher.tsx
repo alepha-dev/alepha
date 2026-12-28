@@ -1,9 +1,15 @@
 import { Button, Input, useToast } from "@alepha/ui";
 import type { PromptResource } from "@lore/core/schemas";
-import { BotAvatar, useRank } from "@lore/core/web";
+import { BotAvatar, BotConsent, useRank } from "@lore/core/web";
 import type { PromptController } from "@lore/prompts/api";
 import { PromptRunDialog } from "@lore/prompts/web";
-import { useAction, useClient, useQuery, useQueryClient } from "alepha/react";
+import {
+  useAction,
+  useClient,
+  useInject,
+  useQuery,
+  useQueryClient,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -38,6 +44,7 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
   const botHandle = props.bot?.id ?? RUNNER_AGENT_ID;
   const botName = props.bot?.name ?? tr("assistant.job.title");
   const api = useClient<PromptController>();
+  const consent = useInject(BotConsent);
   const queries = useQueryClient();
   const toaster = useToast();
   const [selected, setSelected] = useState<PromptResource | undefined>();
@@ -87,6 +94,7 @@ const JobPromptLauncher = (props: JobPromptLauncherProps) => {
   >(
     {
       handler: async (_ctx, promptName, body) => {
+        if (!(await consent.ask())) return;
         const res = await api.runPrompt({
           params: { projectId: props.projectId, name: promptName },
           body,

@@ -1,7 +1,12 @@
 import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { BrowserDownload, currentProjectAtom, I18n } from "@lore/core/web";
+import {
+  BotConsent,
+  BrowserDownload,
+  currentProjectAtom,
+  I18n,
+} from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -140,6 +145,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
       .with(StubRoutes);
     alepha.inject(I18n);
     alepha.inject(PromptsI18n);
+    alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(

@@ -30,6 +30,7 @@ import { QualityRouter } from "./app/QualityRouter.ts";
 import { AccountProviderUiRegistry } from "./app/registries/AccountProviderUiRegistry.ts";
 import { AgentTextRunSlot } from "./app/registries/AgentTextRunSlot.ts";
 import { AssistantSuggestionRegistry } from "./app/registries/AssistantSuggestionRegistry.ts";
+import { BotConsent } from "./app/registries/BotConsent.ts";
 import { CapabilityRowRegistry } from "./app/registries/CapabilityRowRegistry.ts";
 import { CardBlockViewRegistry } from "./app/registries/CardBlockViewRegistry.ts";
 import { ComposerTrayRegistry } from "./app/registries/ComposerTrayRegistry.ts";
@@ -135,6 +136,8 @@ export const LoreCoreWeb = $module({
     alepha.inject(PinnedPromptsSlot);
     // Read by the home and sign-in pages, filled by the mobile app (#Q5947).
     alepha.inject(SignedOutScreenSlot);
+    // Asked before a message goes to a bot, replaced by the mobile app.
+    alepha.inject(BotConsent);
     alepha.inject(SpotlightSourceRegistry);
     // A machine alerts' Run on an Agent host (#Q5854).
     alepha.inject(AgentTextRunSlot);
@@ -198,6 +201,7 @@ export { MachineShell } from "./app/shell/MachineShell.ts";
 export { default as MachineModuleBadge } from "./app/components/machine/MachineModuleBadge.tsx";
 export { QualityRouter } from "./app/QualityRouter.ts";
 export { QualityShell } from "./app/shell/QualityShell.ts";
+export { BotConsent } from "./app/registries/BotConsent.ts";
 export { projectCreateMenuAtom } from "./app/atoms/projectCreateMenuAtom.ts";
 export { projectCreateOpenAtom } from "./app/atoms/projectCreateOpenAtom.ts";
 export {
