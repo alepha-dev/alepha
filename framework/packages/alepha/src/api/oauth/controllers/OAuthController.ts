@@ -1255,6 +1255,16 @@ export class OAuthController {
           // minutes, so `lastUsedAt` tracks the app rather than only its
           // first authorization.
           await this.clients.markClientUsed(client.clientId);
+
+          // As the authorization_code branch: only a grant holding `openid`
+          // says who the user is. The consent screen listed no such scope for
+          // the others, and a session that recorded no scope proves none
+          // (#Q6451).
+          if (!tokens.scopes?.includes("openid")) {
+            reply.body = JSON.stringify(response);
+            return;
+          }
+
           // Re-mint an OIDC `id_token` so id_token-based relying parties (e.g. a
           // stateless OIDC RP that forwards the id_token as the request Bearer)
           // actually renew their identity on refresh: without it the RP keeps

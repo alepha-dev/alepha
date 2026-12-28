@@ -582,6 +582,11 @@ export class IssuerPrimitive extends Primitive<IssuerPrimitiveOptions> {
      * one. Always undefined on the token-only path, which has no session row.
      */
     clientId?: string;
+    /**
+     * The scope ids the session's OAuth grant was given, when the store
+     * records them. Undefined on the token-only path too.
+     */
+    scopes?: string[];
   }> {
     // -----------------------------------------------------------------------------------------------------------------
     // session based
@@ -606,7 +611,7 @@ export class IssuerPrimitive extends Primitive<IssuerPrimitiveOptions> {
         { clientId, scopes, resource },
       );
 
-      return { user, tokens, clientId };
+      return { user, tokens, clientId, scopes };
     }
 
     // -----------------------------------------------------------------------------------------------------------------

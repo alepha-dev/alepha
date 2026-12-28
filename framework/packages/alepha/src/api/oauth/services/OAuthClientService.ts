@@ -329,12 +329,18 @@ export class OAuthClientService {
      * can refuse a client refreshing someone else's session.
      */
     clientId?: string;
+    /**
+     * The scopes the session's grant was given, so the token endpoint answers
+     * a refresh with an `id_token` only when they hold `openid`. Undefined for
+     * a session that recorded none.
+     */
+    scopes?: string[];
   }> {
     const entry = this.issuers.get(realm);
     if (!entry) {
       throw new AlephaError(`No issuer registered for realm '${realm}'`);
     }
-    const { tokens, user, clientId } =
+    const { tokens, user, clientId, scopes } =
       await entry.issuer.refreshToken(refreshToken);
     return {
       access_token: tokens.access_token,
@@ -342,6 +348,7 @@ export class OAuthClientService {
       refresh_token: tokens.refresh_token,
       userId: user.id,
       clientId,
+      scopes,
     };
   }
 

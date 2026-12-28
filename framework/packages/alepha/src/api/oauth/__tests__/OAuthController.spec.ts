@@ -521,7 +521,10 @@ describe("OAuthController refresh_token grant", () => {
   const boot = async () => {
     // refresh_token -> the session row, including the OAuth client it was
     // minted for. Mirrors `sessions.clientId` in `alepha/api/users`.
-    const sessions = new Map<string, { userId: string; clientId?: string }>();
+    const sessions = new Map<
+      string,
+      { userId: string; clientId?: string; scopes?: string[] }
+    >();
 
     class App {
       issuer = $issuer({
@@ -533,6 +536,7 @@ describe("OAuthController refresh_token grant", () => {
             sessions.set(refreshToken, {
               userId: user.id,
               clientId: config.clientId,
+              scopes: config.scopes,
             });
             return { refreshToken, sessionId: randomUUID() };
           },
@@ -543,6 +547,7 @@ describe("OAuthController refresh_token grant", () => {
               user: { id: session.userId, roles: [] } as UserAccount,
               expiresIn: 3600,
               clientId: session.clientId,
+              scopes: session.scopes,
             };
           },
         },
@@ -570,7 +575,7 @@ describe("OAuthController refresh_token grant", () => {
     );
 
     const { hostname } = alepha.inject(ServerProvider);
-    return { alepha, app, hostname, service };
+    return { alepha, app, hostname, service, sessions };
   };
 
   const registerClient = async (
@@ -653,6 +658,7 @@ describe("OAuthController refresh_token grant", () => {
     clientId: string,
     redirectUri: string,
     clientSecret?: string,
+    scopes = ["openid"],
   ): Promise<string> => {
     const verifier = "the-code-verifier-value-1234567890";
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -661,7 +667,7 @@ describe("OAuthController refresh_token grant", () => {
       clientId,
       redirectUri,
       codeChallenge: challenge,
-      scopes: ["openid"],
+      scopes,
     });
     const resp = await fetch(`${hostname}/oauth/token`, {
       method: "POST",
@@ -808,7 +814,59 @@ describe("OAuthController refresh_token grant", () => {
 
     expect(resp.status).toBe(200);
     const body = (await resp.json()) as Record<string, string>;
-    expect(decodeJwtPayload(body.id_token).aud).toBe(clientId);
+    const claims = decodeJwtPayload(body.id_token);
+    expect(claims.aud).toBe(clientId);
+    expect(claims.sub).toBe(decodeJwtPayload(body.access_token).sub);
+  });
+
+  /**
+   * #Q6451: the refresh used to answer an `id_token`, with the user's email
+   * and name, to a client whose consent screen never listed `openid`.
+   */
+  it("answers no id_token to a refreshed grant that never held openid", async ({
+    expect,
+  }) => {
+    const { hostname, service } = await boot();
+    const redirectUri = "https://mcp.example/cb";
+    const clientId = await registerClient(hostname, redirectUri);
+    const refreshToken = await mintRefreshToken(
+      hostname,
+      service,
+      clientId,
+      redirectUri,
+      undefined,
+      ["mcp"],
+    );
+
+    const resp = await refresh(hostname, refreshToken, clientId);
+
+    expect(resp.status).toBe(200);
+    const body = (await resp.json()) as Record<string, string>;
+    expect(typeof body.access_token).toBe("string");
+    expect(body.refresh_token).toBe(refreshToken);
+    expect(body.id_token).toBeUndefined();
+  });
+
+  it("answers no id_token to a session that recorded no scopes", async ({
+    expect,
+  }) => {
+    const { hostname, service, sessions } = await boot();
+    const redirectUri = "https://old.example/cb";
+    const clientId = await registerClient(hostname, redirectUri);
+    const refreshToken = await mintRefreshToken(
+      hostname,
+      service,
+      clientId,
+      redirectUri,
+    );
+    delete sessions.get(refreshToken)?.scopes;
+
+    const resp = await refresh(hostname, refreshToken, clientId);
+
+    expect(resp.status).toBe(200);
+    const body = (await resp.json()) as Record<string, string>;
+    expect(typeof body.access_token).toBe("string");
+    expect(body.id_token).toBeUndefined();
   });
 
   /**
