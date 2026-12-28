@@ -106,7 +106,20 @@ async function createLocalGitRepo(
   return { origin, sha };
 }
 
-async function bootBay(base: string) {
+/**
+ * A job's PATH with `node` on it: the folder of the one running these tests,
+ * then the system's. A job does not get the tests' own PATH, and a version
+ * manager (nvm) keeps `node` in none of the folders it gets by default. Node
+ * answers for itself, since the `node` first on the PATH may be Yarn's shim.
+ */
+function pathWithNode(): string {
+  const node = execFileSync("node", ["-p", "process.execPath"], {
+    encoding: "utf8",
+  }).trim();
+  return [dirname(node), "/usr/local/bin", "/usr/bin", "/bin"].join(":");
+}
+
+async function bootBay(base: string, runners: { path?: string } = {}) {
   const paths: BayPathSet = {
     mode: "user",
     config: join(base, "config.json"),
@@ -125,6 +138,7 @@ async function bootBay(base: string) {
         enabled: true,
         workDir: join(base, "jobs"),
         concurrency: { write: 1, read: 2, chat: 1 },
+        ...runners,
       },
     }),
   );
@@ -469,7 +483,9 @@ console.log("bundle=" + Alepha.create().name);
         // name did not.
         "renamed",
       );
-      const { alepha, runner } = await bootBay(base);
+      const { alepha, runner } = await bootBay(base, {
+        path: pathWithNode(),
+      });
       try {
         const modules = join(import.meta.dir, "../../node_modules");
         const manifest = `node -p '"manifest=" + JSON.parse(require("fs").readFileSync("dist/manifest.json")).project'`;
@@ -705,7 +721,9 @@ node dist/index.node.js`,
     const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-nm-")));
     try {
       const { origin, sha } = await createLocalGitRepo(base);
-      const { alepha, runner } = await bootBay(base);
+      const { alepha, runner } = await bootBay(base, {
+        path: pathWithNode(),
+      });
       try {
         const ci = alepha.inject(CiDispatcher);
         let count = 0;
