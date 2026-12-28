@@ -40,6 +40,7 @@ export class OtaAdminService {
   public listApps(): Promise<OtaAppEntity[]> {
     return this.apps.findMany({
       orderBy: { column: "appId", direction: "asc" },
+      limit: 1000,
     });
   }
 

@@ -731,6 +731,29 @@ describe.each(["sqlite", "postgres"] as const)("ota-api on %s", (dialect) => {
       ).toBe(200);
     });
 
+    it("lists the apps with a bounded read", async ({ expect }) => {
+      const ctx = await createOtaTestApp(dialect, (alepha) => {
+        alepha.inject(RuntimeViolationRecorder);
+      });
+      const app = await ctx.app();
+      const { token } = await ctx.apiKeys.create({
+        userId: randomUUID(),
+        name: "reader",
+        roles: ["viewer"],
+      });
+      const recorder = ctx.alepha.inject(RuntimeViolationRecorder);
+      recorder.clear();
+
+      const response = await fetch(`${ctx.hostname}/api/ota/apps`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(await response.json()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: app.id })]),
+      );
+
+      recorder.expectNone("db.unbounded-read");
+    });
+
     it("bounds a rollout to 0-100", async ({ expect }) => {
       const ctx = await createOtaTestApp(dialect);
       const app = await ctx.app();
