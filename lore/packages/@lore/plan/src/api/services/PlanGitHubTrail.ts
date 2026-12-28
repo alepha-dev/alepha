@@ -15,7 +15,7 @@ import { QuestLandingService } from "./QuestLandingService.ts";
  * A push to the default branch, on GitHub, GitLab or Lore Git, attaches each
  * commit naming `#Q<n>` to that quest's commit trail, with the dedupe of
  * `quest_commit_add`, and hands those quests to `QuestLandingService`, which
- * clears `landingAt` (Quest Flow, #E246). Lore no longer attaches pull
+ * clears `landingAt` on those the push landed (Quest Flow, #E246). Lore no longer attaches pull
  * requests: the `pullRequests` a quest or epic holds are read-only history.
  */
 export class PlanGitHubTrail {
@@ -73,12 +73,13 @@ export class PlanGitHubTrail {
       await this.quests.updateById(quest.id, { commits });
     }
     // Quest Flow on GitHub/GitLab (#E244, #Q5750): commits naming `#Q<n>`
-    // reaching the default branch clear `landingAt` and complete their epics.
+    // reaching the default branch clear `landingAt` and complete their epics,
+    // unless they only mention the quest (#Q6468).
     // The forge does not say which job pushed: the running one is asked.
     await this.landing.onCommitsLanded(
       change.connection.projectId,
       [...byQuest.keys()],
-      { by: "running" },
+      { by: "running", commits: change.commits },
     );
   }
 

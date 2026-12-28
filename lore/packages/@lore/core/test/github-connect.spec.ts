@@ -977,6 +977,23 @@ describe("github code accounts", () => {
     expect(
       await branches.unmergedCommits(ctx.project.id, "b/ffffffff"),
     ).toBeUndefined();
+
+    // The other way round, where a landed copy is found (#Q6468).
+    expect(
+      await branches.defaultCommitsSince(ctx.project.id, branch),
+    ).toBeUndefined();
+    ctx.github.on("GET", /compare\/b\/1a2b3c4d\.\.\.main$/, {
+      json: {
+        ahead_by: 1,
+        behind_by: 1,
+        commits: [
+          { sha: "b".repeat(40), commit: { message: "fix: one (#Q1)" } },
+        ],
+      },
+    });
+    expect(await branches.defaultCommitsSince(ctx.project.id, branch)).toEqual([
+      { sha: "b".repeat(40), message: "fix: one (#Q1)" },
+    ]);
   });
 
   it("tells a branch GitHub has from a deleted one, and never reads a failed call as deleted (#Q6193)", async ({

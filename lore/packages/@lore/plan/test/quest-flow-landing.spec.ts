@@ -65,6 +65,15 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
     roles: ["user"],
   });
 
+  /**
+   * The commits of a push that lands these quests, one each.
+   */
+  const carrying = (shortIds: number[]) =>
+    shortIds.map((shortId) => ({
+      sha: "9".repeat(40),
+      message: `feat: it (#Q${shortId})`,
+    }));
+
   it("discovers landing e/<n> and q/<id> branches and completes them when commits land on main", async ({
     expect,
   }) => {
@@ -389,6 +398,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       commitSha: "d".repeat(40),
       branch: "main",
       numbers: [onBranch.shortId, stranded.shortId],
+      commits: carrying([onBranch.shortId, stranded.shortId]),
     });
     for (const quest of [onBranch, stranded]) {
       const after = await quests.getQuestByShortId(
@@ -640,6 +650,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       commitSha: "b".repeat(40),
       branch: "main",
       numbers: [worked.shortId],
+      commits: carrying([worked.shortId]),
     });
     expect(await statusOf(epic)).toBe("completed");
 
@@ -959,6 +970,7 @@ describe("Quest Flow: branch-native Lander discovery & commit-based landing comp
       commitSha: "e".repeat(40),
       branch: "main",
       numbers: [first.shortId, second.shortId],
+      commits: carrying([first.shortId, second.shortId]),
     });
     expect(
       (await landing.discoverLandingBranches(project.id)).map(

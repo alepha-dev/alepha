@@ -359,6 +359,11 @@ them, do not change.
   dated hold lifted, an ended job's hand back), which may run inside a bot's
   request. `test/quest-bot-signatures.spec.ts` scans the sources for an entry
   built anywhere else.
+- **Being named is not having landed (#Q6468).** A pushed commit lands the
+  quests its subject carries (`QuestLandingService.carriedBy`). A quest named
+  anywhere else, or by a whole-history set (an artifact push, `lore commits
+  push`), stays `landing` until each of its own commits is on the default
+  branch, itself or a copy told by its subject (`stillToLand`).
 - **A landing is signed only when the landing job is known (#Q5921)**, by
   `signedAs`, since no job key makes that write: Lore does, seeing a push. On
   Lore Git the push's git token names its job; another forge's push does not,

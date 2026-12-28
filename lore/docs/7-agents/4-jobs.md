@@ -515,7 +515,11 @@ recorded branch is looked for on its epic's `e/<n>`, or its own `q/<id>`.
    past a red or missing check. It deletes the branches
    whose quests all landed.
 4. **Landed.** The push to the default branch records each commit on the
-   quest it names, and completes the landing quests and their epics.
+   quest it names, and completes the landing quests and their epics. A quest
+   lands with the commit whose subject carries it, `fix: the login (#Q12)`. A
+   commit that only mentions it, and a deploy or `lore commits push` whose
+   history does, leave it **Landing** while the default branch lacks its own
+   commit.
 
 Lore lands quest by quest. A quest whose commit is too hard to land with the
 others (a conflict, or a red check whose fix is not plain) is **dropped**, with

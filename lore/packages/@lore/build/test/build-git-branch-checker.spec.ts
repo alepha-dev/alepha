@@ -82,6 +82,43 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     ).toBeUndefined();
   });
 
+  it("reads the commits the default branch has and a branch or a commit lacks (#Q6468)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const registry = ctx.alepha.inject(GitBranchRegistry);
+
+    h.commit("base", { "a.txt": "1\n" });
+    h.checkout("-b", "b/1a2b3c4d");
+    const own = h.commit("fix: one (#Q1)", { "one.txt": "1\n" });
+    h.checkout("main");
+    h.commit("fix: other (#Q2)", { "two.txt": "2\n" });
+    const copy = h.commit("fix: one (#Q1)", { "one.txt": "1\n" });
+    h.push();
+
+    for (const ref of ["b/1a2b3c4d", own]) {
+      expect(
+        (await registry.defaultCommitsSince(ctx.projectId, ref))?.map(
+          (it) => it.message,
+        ),
+      ).toEqual(["fix: one (#Q1)", "fix: other (#Q2)"]);
+      expect(await registry.unmergedCommits(ctx.projectId, ref)).toEqual([
+        { sha: own, message: "fix: one (#Q1)" },
+      ]);
+    }
+    expect(
+      await registry.defaultCommitsSince(ctx.projectId, copy),
+    ).toBeUndefined();
+    expect(
+      await registry.defaultCommitsSince(ctx.projectId, "b/ffffffff"),
+    ).toBeUndefined();
+    const checker = ctx.alepha.inject(BuildGitBranchChecker);
+    expect(
+      await checker.defaultCommitsSince(ctx.projectId, "b/1a2b3c4d", 1),
+    ).toBeUndefined();
+  });
+
   it("tells a branch the repository has, merged or not, from one it does not have (#Q6193)", async ({
     expect,
   }) => {

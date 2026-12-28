@@ -49,6 +49,9 @@ export class ForgeGitBranchChecker {
       this.registry.registerCommitsReader((projectId, branch) =>
         this.unmergedCommits(projectId, branch),
       );
+      this.registry.registerDefaultCommitsReader((projectId, ref) =>
+        this.defaultCommitsSince(projectId, ref),
+      );
       this.registry.registerPresenceReader((projectId, branch) =>
         this.holdsBranch(projectId, branch),
       );
@@ -76,6 +79,18 @@ export class ForgeGitBranchChecker {
   }
 
   /**
+   * The commits the default branch has and `ref` lacks (#Q6468), or
+   * undefined when the forge does not say, or lists only a part of them.
+   */
+  public async defaultCommitsSince(
+    projectId: number,
+    ref: string,
+  ): Promise<GitUnmergedCommit[] | undefined> {
+    return (await this.compare(projectId, ref, { reverse: true }))
+      ?.aheadCommits;
+  }
+
+  /**
    * Whether the connected repository has this branch (#Q6193), or undefined
    * without an external forge that says. A failed call throws.
    */
@@ -91,14 +106,16 @@ export class ForgeGitBranchChecker {
   }
 
   /**
-   * `head` against the default branch, or undefined when the project has no
-   * external forge that compares, or the forge says `head` does not exist.
+   * `ref` against the default branch (the other way round with `reverse`), or
+   * undefined when the project has no
+   * external forge that compares, or the forge says `ref` does not exist.
    * A forge that does not answer throws (#Q6371), after one more try when
    * the failure is its own (a 5xx) and came back fast.
    */
   protected async compare(
     projectId: number,
-    head: string,
+    ref: string,
+    options: { reverse?: boolean } = {},
   ): Promise<CodeForgeCompareResult | undefined> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection || connection.codeProvider === "lore") return undefined;
@@ -106,7 +123,9 @@ export class ForgeGitBranchChecker {
     if (!forge?.compareCommits) return undefined;
     const { compareCommits } = forge;
     const ask = () =>
-      compareCommits(connection, connection.defaultBranch, head);
+      options.reverse
+        ? compareCommits(connection, ref, connection.defaultBranch)
+        : compareCommits(connection, connection.defaultBranch, ref);
     const startedAt = this.dateTime.nowMillis();
     try {
       return await ask().catch((error) => {

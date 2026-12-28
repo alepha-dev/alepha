@@ -33,9 +33,9 @@ export class CommitReferenceRegistry {
   }
 
   /**
-   * A commit reached the project's default branch, with every quest its
-   * history names (its whole-history set). Ship calls it after a push of
-   * that branch recorded the set.
+   * A commit reached the project's default branch. Build calls it with the
+   * commits a push brought and the quests they name; Ship with every quest
+   * the commit's whole history names, after a push recorded that set.
    */
   public async landed(input: CommitLanding): Promise<void> {
     for (const handler of this.landings) {
@@ -94,7 +94,17 @@ export interface CommitLanding {
   projectId: number;
   commitSha: string;
   branch: string;
+  /**
+   * The quests named, in a subject or in a body: naming one is not carrying
+   * its work (#Q6468).
+   */
   numbers: number[];
+  /**
+   * The commits the push brought, for Plan to tell the quests they carry
+   * from those they only mention. Absent from a whole-history set, which
+   * cannot tell a new landing from an old mention.
+   */
+  commits?: Array<{ sha: string; message: string }>;
   /**
    * The job whose push it was, on Lore Git only: another forge's push does
    * not say.

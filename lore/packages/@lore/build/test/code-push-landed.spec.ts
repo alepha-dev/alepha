@@ -27,6 +27,7 @@ describe("CodePushRecorder: Quest Flow default-branch landing hook (#Q5761)", ()
       commitSha: string;
       branch: string;
       numbers: number[];
+      commits?: Array<{ sha: string; message: string }>;
       jobId?: string;
     }> = [];
     ctx.alepha
@@ -63,6 +64,8 @@ describe("CodePushRecorder: Quest Flow default-branch landing hook (#Q5761)", ()
         commitSha: nextSha,
         branch: "main",
         numbers: [6],
+        // For Plan to tell a quest carried from one mentioned (#Q6468).
+        commits: [{ sha: nextSha, message: "feat(api): add /api/ping (#Q6)" }],
       },
     ]);
 

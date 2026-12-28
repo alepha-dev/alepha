@@ -32,6 +32,9 @@ export class BuildGitBranchChecker {
       this.registry.registerCommitsReader((projectId, branch) =>
         this.unmergedCommits(projectId, branch),
       );
+      this.registry.registerDefaultCommitsReader((projectId, ref) =>
+        this.defaultCommitsSince(projectId, ref),
+      );
       this.registry.registerPresenceReader((projectId, branch) =>
         this.holdsBranch(projectId, branch),
       );
@@ -74,8 +77,8 @@ export class BuildGitBranchChecker {
   }
 
   /**
-   * The branch's commits the default branch lacks (#Q6062),
-   * or undefined when they cannot all be told: no such repository or branch,
+   * The commits of a branch, or of a sha's history, the default branch lacks
+   * (#Q6062), or undefined when they cannot all be told: no such repository or branch,
    * or more than `limit`, which the backend answers with an
    * empty list.
    */
@@ -95,19 +98,39 @@ export class BuildGitBranchChecker {
   }
 
   /**
-   * The branch's tip and the default branch's, or undefined without a
-   * repository or a branch of that name.
+   * The commits the default branch has and `ref` lacks (#Q6468), or
+   * undefined when there are none, or they cannot all be told.
+   */
+  public async defaultCommitsSince(
+    projectId: number,
+    ref: string,
+    limit = BuildGitBranchChecker.COMMITS_READ,
+  ): Promise<GitUnmergedCommit[] | undefined> {
+    const tips = await this.tipsOf(projectId, ref);
+    if (!tips?.base) return undefined;
+    const since = await this.backend.commits(tips.backendRef, {
+      from: tips.head,
+      to: tips.base,
+      limit,
+    });
+    return since.length > 0 ? since : undefined;
+  }
+
+  /**
+   * The commit `ref` names, a branch or a full sha, and the default branch's
+   * tip, or undefined without a repository or such a ref.
    */
   protected async tipsOf(
     projectId: number,
-    branch: string,
+    ref: string,
   ): Promise<{ backendRef: string; head: string; base?: string } | undefined> {
     const repo = await this.repositories.findByProject(projectId);
     if (!repo) return undefined;
-    const head = await this.backend.resolve(
-      repo.backendRef,
-      `refs/heads/${branch}`,
-    );
+    const head =
+      (await this.backend.resolve(repo.backendRef, `refs/heads/${ref}`)) ??
+      (GitBackend.isSha(ref)
+        ? await this.backend.resolve(repo.backendRef, ref)
+        : undefined);
     if (!head) return undefined;
     const base = await this.backend.resolve(
       repo.backendRef,

@@ -146,6 +146,10 @@ export class CodePushRecorder {
           commitSha: defaultBranchTip,
           branch: push.repository.defaultBranch,
           numbers,
+          commits: defaultBranchCommits.map(({ sha, message }) => ({
+            sha,
+            message,
+          })),
           ...(push.jobId ? { jobId: push.jobId } : {}),
         });
       }

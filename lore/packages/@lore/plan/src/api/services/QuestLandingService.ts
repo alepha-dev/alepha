@@ -3,6 +3,7 @@ import {
   GitBranchRegistry,
   JobKeyService,
   Lander,
+  type GitUnmergedCommit,
   type LandingRun,
   type QuestFlowBranchPlanState,
   type QuestFlowDiscoverOptions,
@@ -49,8 +50,10 @@ import { QuestStatusEvents } from "./QuestStatusEvents.ts";
  *   {@link discoverLandingBranches} lists on `lore/land` and fast-forwards
  *   the default branch.
  * - **On landed** ({@link onCommitsLanded}): commits naming `#Q<n>` reach
- *   the default branch, which clears `landingAt` on those quests and
- *   completes their epics once none of their quests is landing.
+ *   the default branch, which clears `landingAt` on the quests they carry
+ *   and completes their epics once none of their quests is landing. A quest
+ *   they only mention stays `landing` while its own work is off the default
+ *   branch (#Q6468).
  * - **Mark landed** ({@link markLanded}): a member clears `landing` by hand.
  *   Refused to job keys, so no agent goes round the landing job.
  */
@@ -88,11 +91,10 @@ export class QuestLandingService {
         this.branchStates(projectId, targets),
       );
       this.commitRefs.registerLanding(async (landing) => {
-        await this.onCommitsLanded(
-          landing.projectId,
-          landing.numbers,
-          landing.jobId ? { by: { jobId: landing.jobId } } : {},
-        ).catch((error) =>
+        await this.onCommitsLanded(landing.projectId, landing.numbers, {
+          ...(landing.jobId ? { by: { jobId: landing.jobId } } : {}),
+          ...(landing.commits ? { commits: landing.commits } : {}),
+        }).catch((error) =>
           this.log.warn(
             "Landing not updated from landed default-branch commits",
             {
@@ -350,6 +352,12 @@ export class QuestLandingService {
    * the default branch (e.g. Lander fast-forwarding `lore/land` -> `main`),
    * clear `landingAt` on those quests and complete their epics once cleared.
    *
+   * Being named is not having landed (#Q6468). A quest one of the pushed
+   * `commits` carries ({@link carriedBy}) landed. Any other, mentioned in a
+   * body or named somewhere in a whole history (an artifact push,
+   * `lore commits push`), is cleared only when the repository holds nothing
+   * of it left to land ({@link stillToLand}).
+   *
    * A landing is signed by the Lander only when its job is known (#Q5921):
    * `by` names the job that pushed (Lore Git), or is `running` when the
    * forge does not say and the landing job running now may have. That one
@@ -359,7 +367,10 @@ export class QuestLandingService {
   async onCommitsLanded(
     projectId: number,
     numbers: number[],
-    options: { by?: { jobId: string } | "running" } = {},
+    options: {
+      by?: { jobId: string } | "running";
+      commits?: ReadonlyArray<{ message: string }>;
+    } = {},
   ): Promise<number[]> {
     if (numbers.length === 0) return [];
     const landing = await this.quests.findMany({
@@ -371,6 +382,13 @@ export class QuestLandingService {
       limit: 500,
     });
     if (landing.length === 0) return [];
+    const carried = new Set(
+      (options.commits ?? []).flatMap((commit) =>
+        QuestLandingService.carriedBy(commit.message),
+      ),
+    );
+    const mentioned = landing.filter((it) => !carried.has(it.shortId));
+    const epicNumbers = await this.epicNumbersOf(mentioned);
     const run = options.by
       ? await this.lander.landingRun(
           projectId,
@@ -380,6 +398,12 @@ export class QuestLandingService {
     const cleared: number[] = [];
     const epicIds = new Set<number>();
     for (const quest of landing) {
+      if (!carried.has(quest.shortId)) {
+        const epicNumber = quest.epicId
+          ? epicNumbers.get(quest.epicId)
+          : undefined;
+        if (await this.stillToLand(quest, epicNumber)) continue;
+      }
       const known =
         run && (options.by !== "running" || quest.landingAt! <= run.startedAt);
       if (await this.land(quest, known ? { run } : {})) {
@@ -391,6 +415,150 @@ export class QuestLandingService {
       await this.workflow.landIfCleared(epicId);
     }
     return cleared;
+  }
+
+  protected async epicNumbersOf(
+    landing: ReadonlyArray<Pick<Quest, "epicId">>,
+  ): Promise<Map<number, number>> {
+    const ids = [...new Set(landing.flatMap((it) => it.epicId ?? []))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.epics.findMany({
+      where: { id: { inArray: ids } },
+      columns: ["id", "number"],
+      limit: ids.length,
+    });
+    return new Map(rows.map((it) => [it.id, it.number]));
+  }
+
+  /**
+   * The quests a commit carries, read from its subject (#Q6468): those of
+   * the parentheses that end it, `fix: it (#Q12, #E3)`, with a pull request's
+   * number after them or not, else the only quest it names when it opens or
+   * ends the subject, `#Q12: fix it`. One named anywhere else is a mention: a
+   * revert quotes the subject it undoes.
+   */
+  public static carriedBy(message: string): number[] {
+    const subject = (message.split("\n", 1)[0] ?? "").trim();
+    const namedIn = (text: string) =>
+      [...text.matchAll(QuestLandingService.NAMED)].map((it) => Number(it[1]));
+    const carried = new Set<number>();
+    let rest = subject;
+    while (rest.endsWith(")")) {
+      const open = rest.lastIndexOf("(");
+      if (open < 0) break;
+      const group = rest.slice(open + 1, -1);
+      // References alone: `(follow-up of #Q12)` is a mention.
+      if (/[^\s,;&]/.test(group.replace(/#[a-z]?\d+/gi, ""))) break;
+      for (const number of namedIn(group)) carried.add(number);
+      rest = rest.slice(0, open).trimEnd();
+    }
+    if (carried.size > 0) return [...carried];
+    const named = new Set(namedIn(subject));
+    const apart = /^\[?#Q\d+\b|(?<![\w#])#Q\d+\.?$/i.test(rest);
+    return named.size === 1 && apart ? [...named] : [];
+  }
+
+  /**
+   * Whether an unmerged commit holds none of the quest's work to land
+   * (#Q6468): it names the quest and carries another, which it lands with,
+   * or it merges a branch, which a landing never copies.
+   */
+  protected holdsNoWorkOf(
+    quest: Pick<Quest, "shortId">,
+    commit: GitUnmergedCommit,
+  ): boolean {
+    if (/^Merge (remote-tracking )?branch /.test(commit.message)) return true;
+    const carried = QuestLandingService.carriedBy(commit.message);
+    return (
+      carried.length > 0 &&
+      !carried.includes(quest.shortId) &&
+      [...commit.message.matchAll(QuestLandingService.NAMED)].some(
+        (match) => Number(match[1]) === quest.shortId,
+      )
+    );
+  }
+
+  /**
+   * Whether a landing quest that was only mentioned still has work to land
+   * (#Q6468): a commit of its own on its branch, or recorded on it, that the
+   * default branch holds neither as it is nor as a copy
+   * ({@link isCopied}). The branch is what the landing run stacks, so the
+   * recorded commits are asked about only when no branch holds any of its
+   * own. True when the repository does not say.
+   */
+  protected async stillToLand(
+    quest: Quest,
+    epicNumber?: number,
+  ): Promise<boolean> {
+    const { projectId } = quest;
+    const named =
+      epicNumber === undefined
+        ? questFlowBranchOf({ kind: "quest", shortId: quest.shortId })
+        : questFlowBranchOf({ kind: "epic", number: epicNumber });
+    let landed = false;
+    for (const branch of new Set([quest.branch ?? named, named])) {
+      const unmerged = await this.gitBranches.hasUnmergedBranch(
+        projectId,
+        branch,
+      );
+      if (unmerged === undefined) return true;
+      if (!unmerged) continue;
+      const commits = await this.gitBranches.unmergedCommits(projectId, branch);
+      if (!commits) return true;
+      const own = this.ownCommits(quest, branch, commits).filter(
+        (commit) => !this.holdsNoWorkOf(quest, commit),
+      );
+      if (own.length === 0) continue;
+      if (!(await this.isCopied(projectId, branch, own))) return true;
+      landed = true;
+    }
+    if (landed) return false;
+    for (const { sha } of this.recordedToLand(quest)) {
+      const unmerged = await this.gitBranches.hasUnmergedCommit(projectId, sha);
+      if (unmerged === undefined) return true;
+      if (!unmerged) continue;
+      const commits = await this.gitBranches.unmergedCommits(projectId, sha);
+      const commit = commits?.find((it) =>
+        it.sha.toLowerCase().startsWith(sha.toLowerCase()),
+      );
+      if (!commit) return true;
+      if (this.holdsNoWorkOf(quest, commit)) continue;
+      if (!(await this.isCopied(projectId, sha, [commit]))) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether the default branch holds a copy of each of these commits of
+   * `ref`: landing cherry-picks, so the original's sha stays off it. A copy
+   * is told by its subject, alone or followed by a pull request's number, or
+   * listed in the body of the pull request's squash that took it. Another
+   * commit's body may quote a subject to say it was left out.
+   */
+  protected async isCopied(
+    projectId: number,
+    ref: string,
+    commits: GitUnmergedCommit[],
+  ): Promise<boolean> {
+    const since = await this.gitBranches.defaultCommitsSince(projectId, ref);
+    if (!since) return false;
+    const subjects = new Set(
+      since.flatMap(({ message }) => {
+        const [first = "", ...body] = message
+          .split("\n")
+          .map((line) => line.trim());
+        const title = first.replace(/ \(#\d+\)$/, "");
+        if (title === first) return [first];
+        const listed = body
+          .filter((line) => line.startsWith("* "))
+          .map((line) => line.slice(2));
+        return [first, title, ...listed];
+      }),
+    );
+    return commits.every((commit) => {
+      const subject = (commit.message.split("\n", 1)[0] ?? "").trim();
+      return subject !== "" && subjects.has(subject);
+    });
   }
 
   /**
@@ -469,18 +637,10 @@ export class QuestLandingService {
     quest: Pick<Quest, "projectId"> & {
       commits?: Quest["commits"];
       history?: Quest["history"];
+      landingAt?: Quest["landingAt"];
     },
   ): Promise<boolean | undefined> {
-    const landedAt = [
-      ...(quest.commits ?? []).filter((it) => it.source).map((it) => it.at),
-      ...(quest.history ?? [])
-        .filter((it) => it.action === "landed")
-        .map((it) => it.at),
-    ].reduce((latest, at) => (at > latest ? at : latest), "");
-    const recorded = (quest.commits ?? [])
-      .filter((it) => !it.source && it.at > landedAt)
-      .slice(-QuestLandingService.COMMITS_CHECKED);
-    for (const commit of recorded) {
+    for (const commit of this.recordedToLand(quest)) {
       const unmerged = await this.gitBranches.hasUnmergedCommit(
         quest.projectId,
         commit.sha,
@@ -491,16 +651,32 @@ export class QuestLandingService {
   }
 
   /**
+   * The newest commits recorded on the quest since it last landed. A commit
+   * a push attached while the quest is `landing` only mentions it, or it
+   * would have landed (#Q6468): it says nothing of those recorded before.
+   */
+  protected recordedToLand(quest: {
+    commits?: Quest["commits"];
+    history?: Quest["history"];
+    landingAt?: Quest["landingAt"];
+  }): NonNullable<Quest["commits"]> {
+    const { landingAt } = quest;
+    const landedAt = [
+      ...(quest.commits ?? [])
+        .filter((it) => it.source && (!landingAt || it.at <= landingAt))
+        .map((it) => it.at),
+      ...(quest.history ?? [])
+        .filter((it) => it.action === "landed")
+        .map((it) => it.at),
+    ].reduce((latest, at) => (at > latest ? at : latest), "");
+    return (quest.commits ?? [])
+      .filter((it) => !it.source && it.at > landedAt)
+      .slice(-QuestLandingService.COMMITS_CHECKED);
+  }
+
+  /**
    * Whether `branch` has commits the default branch lacks that are this
-   * quest's. Every commit of its `q/<id>` is. A run's shared `b/<job>`
-   * (#Q6062) and an epic's `e/<n>` (#Q6193) hold other quests' commits, which
-   * nothing would clear its `landing` for; there, one of them is this
-   * quest's when it:
-   *
-   * - names it (`#Q<n>`);
-   * - is recorded on it, whatever the length of the sha;
-   * - names no quest, so nobody can say whose it is: `landing` shows it to a
-   *   person, where `completed` would hide work that never landed.
+   * quest's ({@link ownCommits}).
    *
    * The branch itself is read, not only the quest's trail, which may not
    * hold a commit pushed a moment ago. A repository that cannot list the
@@ -525,8 +701,29 @@ export class QuestLandingService {
       branch,
     );
     if (!commits) return true;
+    return this.ownCommits(quest, branch, commits).length > 0;
+  }
+
+  /**
+   * Which of a branch's unmerged commits are this quest's. Every commit of
+   * its `q/<id>` is. A run's shared `b/<job>` (#Q6062) and an epic's `e/<n>`
+   * (#Q6193) hold other quests' commits, which nothing would clear its
+   * `landing` for; there, one of them is this quest's when it:
+   *
+   * - names it (`#Q<n>`);
+   * - is recorded on it, whatever the length of the sha;
+   * - names no quest, so nobody can say whose it is: `landing` shows it to a
+   *   person, where `completed` would hide work that never landed.
+   */
+  protected ownCommits(
+    quest: Pick<Quest, "shortId"> & { commits?: Quest["commits"] },
+    branch: string,
+    commits: GitUnmergedCommit[],
+  ): GitUnmergedCommit[] {
+    const kind = parseQuestFlowBranch(branch)?.kind;
+    if (kind !== "batch" && kind !== "epic") return commits;
     const recorded = (quest.commits ?? []).map((it) => it.sha.toLowerCase());
-    return commits.some((commit) => {
+    return commits.filter((commit) => {
       const named = [...commit.message.matchAll(QuestLandingService.NAMED)];
       return (
         named.length === 0 ||

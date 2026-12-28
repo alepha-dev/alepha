@@ -41,6 +41,16 @@ export type GitBranchUnmergedCommitsReader = (
 ) => Promise<GitUnmergedCommit[] | undefined>;
 
 /**
+ * The commits the default branch has and `ref` (a branch or a commit sha)
+ * lacks, or undefined when the repository cannot say, as for
+ * {@link GitBranchUnmergedCommitsReader}.
+ */
+export type GitDefaultBranchCommitsReader = (
+  projectId: number,
+  ref: string,
+) => Promise<GitUnmergedCommit[] | undefined>;
+
+/**
  * Whether the project's repository has a branch of this name, or undefined
  * when this reader is not the one of its forge. A forge that does not answer
  * throws, so a failed call is never read as "gone".
@@ -64,6 +74,7 @@ export class GitBranchRegistry {
   protected checkers: GitBranchUnmergedChecker[] = [];
   protected commitCheckers: GitCommitUnmergedChecker[] = [];
   protected commitsReaders: GitBranchUnmergedCommitsReader[] = [];
+  protected defaultCommitsReaders: GitDefaultBranchCommitsReader[] = [];
   protected presenceReaders: GitBranchPresenceReader[] = [];
 
   public register(checker: GitBranchUnmergedChecker): void {
@@ -85,6 +96,15 @@ export class GitBranchRegistry {
       throw new AlephaError("Git branch commits reader already registered");
     }
     this.commitsReaders.push(reader);
+  }
+
+  public registerDefaultCommitsReader(
+    reader: GitDefaultBranchCommitsReader,
+  ): void {
+    if (this.defaultCommitsReaders.includes(reader)) {
+      throw new AlephaError("Git default commits reader already registered");
+    }
+    this.defaultCommitsReaders.push(reader);
   }
 
   public registerPresenceReader(reader: GitBranchPresenceReader): void {
@@ -127,21 +147,41 @@ export class GitBranchRegistry {
   }
 
   /**
-   * The branch's commits the default branch lacks (#Q6062),
-   * read from the repository itself, so a commit pushed a moment ago is in
-   * them. Undefined when no reader can say, or one failed, which is never
-   * "none".
+   * The commits the default branch lacks of a branch, or of a commit's
+   * history (#Q6062), read from the repository itself, so a commit pushed a
+   * moment ago is in them. Undefined when no reader can say, or one failed,
+   * which is never "none".
    */
   public async unmergedCommits(
     projectId: number,
-    branch: string,
+    ref: string,
   ): Promise<GitUnmergedCommit[] | undefined> {
-    for (const reader of this.commitsReaders) {
+    return await this.firstCommits(this.commitsReaders, projectId, ref);
+  }
+
+  /**
+   * The commits the default branch has and `ref`, a branch or a sha, lacks
+   * (#Q6468): where the copy a cherry-pick made of one of `ref`'s commits
+   * is found. Undefined when no reader can say, or one failed.
+   */
+  public async defaultCommitsSince(
+    projectId: number,
+    ref: string,
+  ): Promise<GitUnmergedCommit[] | undefined> {
+    return await this.firstCommits(this.defaultCommitsReaders, projectId, ref);
+  }
+
+  protected async firstCommits(
+    readers: GitBranchUnmergedCommitsReader[],
+    projectId: number,
+    ref: string,
+  ): Promise<GitUnmergedCommit[] | undefined> {
+    for (const reader of readers) {
       try {
-        const commits = await reader(projectId, branch);
+        const commits = await reader(projectId, ref);
         if (commits) return commits;
       } catch (error) {
-        this.unanswered(projectId, branch, error);
+        this.unanswered(projectId, ref, error);
         return undefined;
       }
     }

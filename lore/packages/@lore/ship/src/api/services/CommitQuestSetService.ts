@@ -41,8 +41,9 @@ export class CommitQuestSetService {
 
   /**
    * A recorded set, told to Plan when its commit is on the default branch
-   * (#Q4234): the quests an automation built that it names complete. A push
-   * from any other branch, or naming none, completes nothing.
+   * (#Q4234), which completes the landing quests it names that have nothing
+   * left to land: the set holds old mentions too (#Q6468). A push from any
+   * other branch, or naming none, completes nothing.
    */
   public async landed(input: {
     projectId: number;

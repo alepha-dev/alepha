@@ -105,7 +105,8 @@ A landing quest is cleared in one of two ways:
 
 - Lore lands the branch (see
   [How work lands](/lore/docs/agents-jobs#how-work-lands)): the push to the
-  default branch completes its quests, and their epic once none is landing;
+  default branch completes the quests its commits carry, not those they only
+  mention, and their epic once none is landing;
 - a member marks it landed, when the work reached the default branch another
   way: **Mark landed** on the quest's or the epic's page, a landing card
   dropped on the board's Completed column, `lore quest landed 12`, or

@@ -158,6 +158,7 @@ const setup = async () => {
     deliver,
     questOf,
     pushes,
+    github,
   };
 };
 
@@ -246,6 +247,46 @@ describe("pushes from GitHub and GitLab", () => {
     expect(later.landingAt).toBeUndefined();
     expect(later.history.at(-1)?.action).toBe("landed");
     expect(later.history.at(-1)?.bot).toBeUndefined();
+  });
+
+  it("keeps a quest landing when a push only mentions it, and completes it when its commit lands cherry-picked (#Q6468)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const at = "2026-12-28T20:53:37.000Z";
+    await ctx.rows.quests.updateById(ctx.quest5.id, {
+      acceptedAt: at,
+      completedAt: at,
+      landingAt: at,
+      branch: "b/98c7a39b",
+    });
+    // Its branch stays, before and after its copy lands.
+    ctx.github.on("GET", /compare\/main\.\.\.b(\/|%2F)98c7a39b$/, {
+      json: {
+        ahead_by: 1,
+        behind_by: 1,
+        commits: [
+          { sha: "a".repeat(40), commit: { message: "chore: cron (#Q5)" } },
+        ],
+      },
+    });
+    const mention = "chore: the rest (#Q12)\n\nLeft out: cron (#Q5).";
+    ctx.github.on("GET", /compare\/b(\/|%2F)98c7a39b\.\.\.main$/, {
+      json: {
+        ahead_by: 1,
+        behind_by: 1,
+        commits: [{ sha: "6".repeat(40), commit: { message: mention } }],
+      },
+    });
+    const push = (id: string, message: string) =>
+      ctx.deliver("push", {
+        ref: "refs/heads/main",
+        commits: [{ id: id.repeat(40), message }],
+      });
+    await push("6", mention);
+    expect((await ctx.questOf(ctx.quest5.id))!.landingAt).toBe(at);
+    await push("7", "chore: cron (#Q5)");
+    expect((await ctx.questOf(ctx.quest5.id))!.landingAt).toBeUndefined();
   });
 
   it("attaches a GitLab push's commits with GitLab as their source and the project's full path (#Q4971)", async ({
