@@ -227,6 +227,75 @@ describe("PaymentService", () => {
     expect(["partially_refunded", "refunded"]).toContain(updated.status);
   });
 
+  it("should end refunded when a refund started first finishes last", async ({
+    expect,
+  }) => {
+    const firstCall = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let calls = 0;
+    class HeldRefundProvider extends MemoryPaymentProvider {
+      public override async refundPayment(
+        ...args: Parameters<MemoryPaymentProvider["refundPayment"]>
+      ) {
+        if (++calls === 1) {
+          firstCall.resolve();
+          await release.promise;
+        }
+        return super.refundPayment(...args);
+      }
+    }
+
+    const alepha = Alepha.create()
+      .with(AlephaOrmTestPostgres)
+      .with({ provide: PaymentProvider, use: HeldRefundProvider })
+      .with(AlephaApiPayments);
+    const payments = alepha.inject(PaymentService);
+    await alepha.start();
+
+    const intent = await payments.createIntent(1000, "eur");
+    await payments.createSession(intent.id, "https://example.com");
+    await payments.handleWebhookEvent(intent.id, "captured");
+
+    const first = payments.refund(intent.id, 500);
+    await firstCall.promise;
+    await payments.refund(intent.id, 500);
+    release.resolve();
+    await first;
+
+    expect((await payments.getIntent(intent.id)).status).toBe("refunded");
+  });
+
+  it("should read the intent and its refunds once for a full refund", async ({
+    expect,
+  }) => {
+    const { alepha, payments } = await setup();
+    const totals: number[] = [];
+    alepha.events.on("payments:refunded", ({ refundedTotal }) => {
+      totals.push(refundedTotal);
+    });
+    const intent = await payments.recordCashPayment(1000, "eur");
+
+    const reads: string[] = [];
+    alepha.events.on("repository:read:before", ({ tableName }) => {
+      reads.push(tableName);
+    });
+    const spent = async (amount: number) => {
+      reads.length = 0;
+      await payments.refund(intent.id, amount);
+      return [
+        reads.filter((it) => it === "payment_intents").length,
+        reads.filter((it) => it === "refunds").length,
+      ];
+    };
+
+    // A partial one reads the refunds again: another may have run beside it.
+    expect(await spent(400)).toEqual([1, 2]);
+    expect(await spent(600)).toEqual([1, 1]);
+
+    expect(totals).toEqual([400, 1000]);
+    expect((await payments.getIntent(intent.id)).status).toBe("refunded");
+  });
+
   it("should not create two provider sessions for one intent", async ({
     expect,
   }) => {

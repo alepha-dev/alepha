@@ -696,8 +696,6 @@ export class PaymentService {
       stripeAccount?: string;
     } = {},
   ): Promise<RefundEntity> {
-    const intent = await this.getIntent(intentId);
-
     // Reserve the refund with a version-guarded claim. Two concurrent refunds
     // both reading the same refunded total would otherwise both pass the
     // remaining-amount check and over-refund (a verified race for cash
@@ -708,22 +706,25 @@ export class PaymentService {
     // so one loser's rollback would erase the winner's reservation. The
     // version-guarded UPDATE is itself atomic, which is all the mutual
     // exclusion this needs, exactly one caller wins per version.
-    const fresh = await this.getIntent(intentId);
+    const intent = await this.getIntent(intentId);
 
     // Allow refunds from both "captured" and "partially_refunded" states
-    if (fresh.status !== "captured" && fresh.status !== "partially_refunded") {
+    if (
+      intent.status !== "captured" &&
+      intent.status !== "partially_refunded"
+    ) {
       throw new PaymentError(
-        `Cannot refund: intent ${fresh.id} is '${fresh.status}', expected 'captured' or 'partially_refunded'`,
+        `Cannot refund: intent ${intent.id} is '${intent.status}', expected 'captured' or 'partially_refunded'`,
       );
     }
 
     // Validate refund amount against remaining refundable amount.
     // Pending refunds count as reserved; failed ones never happened.
     const existingRefunds = await this.refundRepo.findMany({
-      where: { intentId: { eq: fresh.id }, status: { ne: "failed" } },
+      where: { intentId: { eq: intent.id }, status: { ne: "failed" } },
     });
     const totalRefunded = existingRefunds.reduce((sum, r) => sum + r.amount, 0);
-    const remaining = fresh.amount - totalRefunded;
+    const remaining = intent.amount - totalRefunded;
 
     if (amount > remaining) {
       throw new PaymentError(
@@ -738,17 +739,17 @@ export class PaymentService {
     // where a competitor sees the new version but not yet the new refund,
     // three concurrent 500s then all pass a "1000 remaining" check.
     const pending = await this.refundRepo.create({
-      intentId: fresh.id,
+      intentId: intent.id,
       amount,
-      currency: fresh.currency,
+      currency: intent.currency,
       status: "pending",
       reason,
     });
 
     try {
       await this.intentRepo.updateOne(
-        { id: { eq: fresh.id }, version: { eq: fresh.version } },
-        { version: (fresh.version ?? 0) + 1 },
+        { id: { eq: intent.id }, version: { eq: intent.version } },
+        { version: (intent.version ?? 0) + 1 },
       );
     } catch (error) {
       // Lost the claim, release the reservation so it stops counting
@@ -760,7 +761,7 @@ export class PaymentService {
       });
       if (error instanceof DbEntityNotFoundError) {
         throw new PaymentError(
-          `Concurrent refund in progress for intent ${fresh.id}, retry`,
+          `Concurrent refund in progress for intent ${intent.id}, retry`,
         );
       }
       throw error;
@@ -796,11 +797,22 @@ export class PaymentService {
       providerRef: refundProviderRef,
     });
 
-    // Set status from the refunded total as recorded in the database.
-    const allRefunds = await this.refundRepo.findMany({
-      where: { intentId: { eq: intent.id }, status: { ne: "failed" } },
-    });
-    const newTotalRefunded = allRefunds.reduce((sum, r) => sum + r.amount, 0);
+    // Read the refunds again for the total: another one may have been reserved,
+    // completed or failed during the PSP call, and the status written last has
+    // to count it. Two halves refunded at once end "refunded" whichever of the
+    // two finishes first. Nothing can have changed when this refund completes
+    // the full amount on top of refunds that are all completed: a completed
+    // refund stays so, and no other fits.
+    const completesInFull =
+      amount === remaining &&
+      existingRefunds.every((it) => it.status === "completed");
+    const newTotalRefunded = completesInFull
+      ? intent.amount
+      : (
+          await this.refundRepo.findMany({
+            where: { intentId: { eq: intent.id }, status: { ne: "failed" } },
+          })
+        ).reduce((sum, r) => sum + r.amount, 0);
     const newStatus =
       newTotalRefunded >= intent.amount ? "refunded" : "partially_refunded";
     await this.intentRepo.updateOne(
