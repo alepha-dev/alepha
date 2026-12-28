@@ -6,6 +6,7 @@ import {
 import { z } from "alepha";
 
 import { artifactGroupSchema } from "../../api/schemas/artifactGroupSchema.ts";
+import { artifactResourceSchema } from "../../api/schemas/artifactResourceSchema.ts";
 
 /**
  * The bounds are imported rather than restated: the server enforces them on the
@@ -27,6 +28,24 @@ const tagParam = z
   .describe(
     "The version the build is named by. CASE-SENSITIVE, because it is the join key to a release's tag and CI derives both from a git tag byte for byte: `RC1` and `rc1` are different tags.",
   );
+
+const runtimeParam = z
+  .string()
+  .min(1)
+  .max(32)
+  .describe(
+    "Narrow to the builds that carry this runtime: `node`, `bun`, `workerd` or `static`, matched against every slice of an archive. Omit to get every runtime under this tag, which is usually what you want - a tag names one release, and its variants are the same release built twice.",
+  )
+  .optional();
+
+const formatParam = z
+  .string()
+  .min(1)
+  .max(16)
+  .describe(
+    "Narrow to one KIND of build: `archive` for a packed tarball Lore stores, `image` for a container image Lore records the reference of and holds no bytes for. A tag may carry both of one runtime - Lore's own `node` build is packed AND published to ghcr - so `runtime` alone no longer names a single variant. Omit to get both, which is usually what you want. Only an `archive` can be deployed.",
+  )
+  .optional();
 
 // -----------------------------------------------------------------------------
 // artifact_list
@@ -65,22 +84,8 @@ export const artifactListResultSchema = z.object({
 export const artifactGetParamsSchema = projectParamsSchema.extend({
   app: appParam,
   tag: tagParam,
-  runtime: z
-    .string()
-    .min(1)
-    .max(32)
-    .describe(
-      "Narrow to the builds that carry this runtime: `node`, `bun`, `workerd` or `static`, matched against every slice of an archive. Omit to get every runtime under this tag, which is usually what you want - a tag names one release, and its variants are the same release built twice.",
-    )
-    .optional(),
-  format: z
-    .string()
-    .min(1)
-    .max(16)
-    .describe(
-      "Narrow to one KIND of build: `archive` for a packed tarball Lore stores, `image` for a container image Lore records the reference of and holds no bytes for. A tag may carry both of one runtime - Lore's own `node` build is packed AND published to ghcr - so `runtime` alone no longer names a single variant. Omit to get both, which is usually what you want. Only an `archive` can be deployed.",
-    )
-    .optional(),
+  runtime: runtimeParam,
+  format: formatParam,
   manifest: z
     .boolean()
     .describe(
@@ -91,4 +96,45 @@ export const artifactGetParamsSchema = projectParamsSchema.extend({
 
 export const artifactGetResultSchema = z.object({
   artifact: artifactGroupSchema,
+});
+
+// -----------------------------------------------------------------------------
+// artifact_delete
+// -----------------------------------------------------------------------------
+
+export const artifactDeleteParamsSchema = projectParamsSchema.extend({
+  app: appParam,
+  tag: tagParam,
+  runtime: runtimeParam.describe(
+    "Delete only the builds that carry this runtime: `node`, `bun`, `workerd` or `static`, matched against every slice of an archive. Omit to delete every runtime under this tag.",
+  ),
+  format: formatParam.describe(
+    "Delete only one KIND of build: `archive` for a packed tarball, `image` for a recorded container image, whose registry is left alone. Omit to delete both.",
+  ),
+  confirm: z
+    .boolean()
+    .describe(
+      "Confirms the delete: without it nothing goes, and the refusal lists the builds that would. Pass it only when the person asked for that very delete.",
+    )
+    .optional(),
+});
+
+export const artifactDeleteResultSchema = z.object({
+  ok: z.boolean(),
+  app: z.string(),
+  tag: z.string(),
+  deleted: z.array(
+    artifactResourceSchema
+      .pick({
+        runtimes: true,
+        format: true,
+        sha256: true,
+        size: true,
+        commitSha: true,
+      })
+      .extend({ pushedAt: z.string() }),
+  ),
+  warnings: z
+    .array(z.string())
+    .describe("What the delete costs beyond the builds. Say it to the person."),
 });

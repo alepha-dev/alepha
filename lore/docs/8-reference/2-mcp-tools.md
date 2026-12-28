@@ -418,18 +418,23 @@ See [Deploying an app](/lore/docs/ship-deploying),
 [Artifacts](/lore/docs/ship-artifacts), [Stacks](/lore/docs/ship-stacks) and
 [Machines](/lore/docs/project-hosts).
 
-| Tool              | What it does                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `artifact_list`   | What a project has built, one entry per tag.                                                |
-| `artifact_get`    | One tag's builds, with their digests.                                                       |
-| `deploy_start`    | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.     |
-| `deploy_status`   | Where a run got to, and the tail of its log.                                                |
-| `deploy_rollback` | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema. |
-| `stack_list`      | Every stack with its environments.                                                          |
-| `stack_get`       | One stack: services and newest deploys.                                                     |
-| `stack_deploy`    | Deploy a revision, or one app service alone.                                                |
-| `stack_rollback`  | Deploy an earlier revision again.                                                           |
-| `stack_logs`      | Ask for a service's logs, then read them.                                                   |
+| Tool              | What it does                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `artifact_list`   | What a project has built, one entry per tag.                                                                 |
+| `artifact_get`    | One tag's builds, with their digests.                                                                        |
+| `artifact_delete` | Delete a tag's builds, or one with `runtime` and `format`. Refused without `confirm`, listing what would go. |
+| `deploy_start`    | Deploy a stored build onto a copy. Nothing is built, and an omitted tag means `latest`.                      |
+| `deploy_status`   | Where a run got to, and the tail of its log.                                                                 |
+| `deploy_rollback` | Point a copy back at an earlier build. Refuses once if the build no longer fits the schema.                  |
+| `stack_list`      | Every stack with its environments.                                                                           |
+| `stack_get`       | One stack: services and newest deploys.                                                                      |
+| `stack_deploy`    | Deploy a revision, or one app service alone.                                                                 |
+| `stack_rollback`  | Deploy an earlier revision again.                                                                            |
+| `stack_logs`      | Ask for a service's logs, then read them.                                                                    |
+
+`artifact_delete` needs `artifact:delete`, and is refused when called with an
+agent job's own key. A bot answering in a chat calls it as the member who asked,
+once they approve its confirmation card.
 
 ## Prompts and agent jobs
 

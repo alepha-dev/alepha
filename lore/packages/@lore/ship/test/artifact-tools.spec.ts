@@ -1,20 +1,33 @@
-import { ProjectController } from "@lore/core/api";
+import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
 import { Alepha } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp, type ToolPrimitive } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity, currentUserAtom } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
-import { ArtifactController, RegistryTransport } from "../src/api/index.ts";
+import {
+  AppController,
+  ArtifactController,
+  RegistryTransport,
+} from "../src/api/index.ts";
 import { LoreShipApi } from "../src/api/index.ts";
 import { LoreShipMcp } from "../src/mcp/index.ts";
 import { ArtifactTools } from "../src/mcp/index.ts";
-import { packedArtifact } from "../src/testing/index.ts";
+import { artifacts, deployments } from "../src/schemas/index.ts";
+import {
+  createTestMemberByProjectId,
+  packedArtifact,
+} from "../src/testing/index.ts";
 import { MemoryRegistryTransport } from "../src/testing/index.ts";
+
+class TestRows {
+  public readonly artifacts = $repository(artifacts);
+  public readonly deployments = $repository(deployments);
+}
 
 /**
  * The registry over MCP: what has this project built, and is the tag I am
@@ -41,6 +54,7 @@ const setup = async () => {
   alepha.with({ provide: RegistryTransport, use: MemoryRegistryTransport });
   alepha.with(LoreShipApi);
   alepha.with(LoreShipMcp);
+  alepha.with(TestRows);
 
   const tools = alepha.inject(ArtifactTools);
   const artifactApi = alepha.inject(ArtifactController);
@@ -101,6 +115,40 @@ const setup = async () => {
     );
   };
 
+  // Ship is what `deleteArtifact` is a write under.
+  await asUser(OWNER, () =>
+    alepha.inject(ProjectCapabilityController).setCapability({
+      params: { projectId: project.id, key: "ship" },
+      body: { enabled: true },
+    }),
+  );
+
+  const rows = alepha.inject(TestRows);
+
+  /**
+   * A deployed copy of `my-app` whose newest run shipped `artifact`.
+   */
+  const running = async (
+    env: string,
+    artifact: { tag: string; sha256: string },
+  ) => {
+    const copy = await asUser(OWNER, () =>
+      alepha.inject(AppController).createApp({
+        params: { projectId: project.id },
+        body: { app: "my-app", env },
+      }),
+    );
+    await rows.deployments.create({
+      projectId: project.id,
+      instanceId: copy.id,
+      app: "my-app",
+      tag: artifact.tag,
+      sha256: artifact.sha256,
+      status: "succeeded",
+      log: [],
+    });
+  };
+
   const registry = alepha.inject(MemoryRegistryTransport);
 
   /**
@@ -130,6 +178,9 @@ const setup = async () => {
     push,
     pushImage,
     registry,
+    rows,
+    running,
+    users,
     stranger: stranger.id,
   };
 };
@@ -390,6 +441,170 @@ describe("Lore MCP — artifacts", () => {
     });
   });
 
+  describe("artifact_delete (#Q6452)", () => {
+    const target = (ctx: { project: { id: number } }) => ({
+      project: ctx.project.id,
+      app: "my-app",
+      tag: "1.2.3",
+    });
+
+    it("refuses without confirm, listing every build that would go", async () => {
+      const ctx = await setup();
+      await ctx.push({ runtime: "node", commitSha: "0b35cb375" });
+      await ctx.push({ runtime: "workerd" });
+
+      for (const confirm of [undefined, false]) {
+        const refusal: Error = await ctx
+          .call(ctx.tools.artifact_delete, { ...target(ctx), confirm })
+          .then(
+            () => expect.unreachable(),
+            (error: Error) => error,
+          );
+        expect(refusal.message).toContain("Nothing was deleted");
+        expect(refusal.message).toContain("2 build(s) of my-app@1.2.3");
+        expect(refusal.message).toMatch(
+          /- node archive, \d+ bytes, commit 0b35cb375, pushed 20/,
+        );
+        expect(refusal.message).toMatch(/- workerd archive, .*no commit/);
+        expect(refusal.message).not.toContain("⚠️");
+      }
+      expect(await ctx.rows.artifacts.findMany({})).toHaveLength(2);
+    });
+
+    it("deletes every build of the tag once confirmed, and no other tag", async () => {
+      const ctx = await setup();
+      await ctx.push({ runtime: "node" });
+      await ctx.push({ runtime: "workerd" });
+      await ctx.push({ tag: "1.2.4", filler: "// next" });
+
+      const res: any = await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        confirm: true,
+      });
+
+      expect(res).toMatchObject({ ok: true, app: "my-app", tag: "1.2.3" });
+      expect(res.deleted.map((it: any) => it.runtimes)).toEqual([
+        ["node"],
+        ["workerd"],
+      ]);
+      expect(res.warnings).toEqual([]);
+      expect(
+        (await ctx.rows.artifacts.findMany({})).map((row) => row.tag),
+      ).toEqual(["1.2.4"]);
+    });
+
+    it("deletes one variant of a tag, by runtime and by format", async () => {
+      const ctx = await setup();
+      await ctx.push({ runtime: "node" });
+      await ctx.push({ runtime: "workerd" });
+      await ctx.pushImage();
+      const left = async () =>
+        (await ctx.rows.artifacts.findMany({}))
+          .map((row) => `${row.runtime} ${row.format}`)
+          .sort();
+
+      await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        runtime: "node",
+        format: "image",
+        confirm: true,
+      });
+      expect(await left()).toEqual(["node archive", "workerd archive"]);
+
+      await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        runtime: "workerd",
+        confirm: true,
+      });
+      expect(await left()).toEqual(["node archive"]);
+
+      await expect(
+        ctx.call(ctx.tools.artifact_delete, {
+          ...target(ctx),
+          format: "image",
+          confirm: true,
+        }),
+      ).rejects.toThrow(/has no image build.*It has: node archive\./);
+      expect(await left()).toEqual(["node archive"]);
+    });
+
+    it("warns when the build is latest", async () => {
+      const ctx = await setup();
+      await ctx.push({ tag: "latest" });
+
+      await expect(
+        ctx.call(ctx.tools.artifact_delete, { ...target(ctx), tag: "latest" }),
+      ).rejects.toThrow(/⚠️ Deploys that name no tag use latest/);
+    });
+
+    it("warns when a copy runs a build that goes, and not for one that stays", async () => {
+      const ctx = await setup();
+      const { artifact } = await ctx.push({ runtime: "node" });
+      await ctx.push({ runtime: "workerd" });
+      await ctx.running("production", artifact);
+
+      await expect(
+        ctx.call(ctx.tools.artifact_delete, target(ctx)),
+      ).rejects.toThrow(/⚠️ This tag is running on my-app\/production/);
+
+      const other: any = await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        runtime: "workerd",
+        confirm: true,
+      });
+      expect(other.warnings).toEqual([]);
+
+      // The answer says it too, to a caller who confirmed straight away.
+      const run: any = await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        confirm: true,
+      });
+      expect(run.warnings).toEqual([
+        expect.stringContaining("running on my-app/production"),
+      ]);
+    });
+
+    it("warns when a copy runs the tag from before it was moved", async () => {
+      const ctx = await setup();
+      await ctx.push({ runtime: "node" });
+      await ctx.running("production", { tag: "1.2.3", sha256: "f".repeat(64) });
+      await ctx.running("staging", { tag: "1.2.2", sha256: "e".repeat(64) });
+
+      const run: any = await ctx.call(ctx.tools.artifact_delete, {
+        ...target(ctx),
+        confirm: true,
+      });
+      expect(run.warnings).toHaveLength(1);
+      expect(run.warnings[0]).toContain("running on my-app/production:");
+    });
+
+    it("refuses a member whose rank reads and pushes but does not delete", async () => {
+      const ctx = await setup();
+      await ctx.push({});
+      const member = await ctx.users.createUser({ username: "member" });
+      await createTestMemberByProjectId(ctx.alepha, ctx.project.id, member.id, {
+        rank: "member",
+      });
+
+      await expect(
+        ctx.call(
+          ctx.tools.artifact_delete,
+          { ...target(ctx), confirm: true },
+          member.id,
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(await ctx.rows.artifacts.findMany({})).toHaveLength(1);
+    });
+
+    it("404s a tag that was never pushed", async () => {
+      const ctx = await setup();
+
+      await expect(
+        ctx.call(ctx.tools.artifact_delete, { ...target(ctx), confirm: true }),
+      ).rejects.toThrow(/No artifact tagged "1\.2\.3"/);
+    });
+  });
+
   /**
    * Pushing is CI's job and the credential for it lives in CI. A tool that
    * uploaded a tarball out of an agent session would be a surface with no
@@ -406,7 +621,11 @@ describe("Lore MCP — artifacts", () => {
       .map((tool) => tool.name)
       .filter((name) => name.startsWith("artifact"));
 
-    expect(registered.sort()).toEqual(["artifact_get", "artifact_list"]);
+    expect(registered.sort()).toEqual([
+      "artifact_delete",
+      "artifact_get",
+      "artifact_list",
+    ]);
   });
 
   it("leaves the manifest out of artifact_get until it is asked for", async ({

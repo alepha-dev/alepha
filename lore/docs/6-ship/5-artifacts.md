@@ -228,19 +228,33 @@ and a [rank](/lore/docs/project-members) can be given. Pushing does not need
 it, unless with `--force`.
 
 ⚠️ This cannot be undone. The build leaves Lore with its stored bytes. The
-deploy history keeps its records. Two deletes are allowed and
-named in the confirmation before they happen:
+deploy history keeps its records. Deleting a version frees its tag for a new
+push. Two deletes are allowed and named before they happen:
 
 - **A build a deployed copy runs.** A redeploy or a rollback that needs it has
   nothing to deploy afterwards.
 - **`latest`.** Deploys that name no tag fail until CI pushes it again.
 
+From a shell, name the app and the tag, then type both again:
+
+```bash
+lore artifacts delete checkout 1.2.3
+lore artifacts delete checkout 1.2.3 --confirm checkout@1.2.3
+```
+
+The first command deletes nothing: it prints the builds that would go, and
+warns about the two cases above. Every build of the tag goes, unless
+`--runtime` or `--format` narrows it; naming one build can take both.
+
 ## From an agent
 
 An agent reads builds with `artifact_list` and `artifact_get`, and ships one
-with `deploy_start`. Pushing has no tool: it needs the build on disk, so it is
-the CLI's job. `lore artifacts list` and `lore artifacts get` read the same
-from a shell. See [MCP tools](/lore/docs/reference-mcp-tools) and
+with `deploy_start`. It deletes one with `artifact_delete`, which refuses
+without `confirm` and lists what would go, so the agent can show you first. An
+[agent job](/lore/docs/agents-jobs) cannot delete a build. A bot in a chat can,
+as the member who asked, once they approve its card. Pushing has no tool: it
+needs the build on disk, so it is the CLI's job. `lore artifacts list` and
+`lore artifacts get` read the same from a shell. See [MCP tools](/lore/docs/reference-mcp-tools) and
 [The lore CLI](/lore/docs/reference-cli).
 
 ## Next

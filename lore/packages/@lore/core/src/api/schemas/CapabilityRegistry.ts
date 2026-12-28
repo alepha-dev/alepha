@@ -610,6 +610,7 @@ export class CapabilityRegistry {
         "app_move",
         "artifact_list",
         "artifact_get",
+        "artifact_delete",
         "error_list",
         "error_get",
         "error_comment_add",

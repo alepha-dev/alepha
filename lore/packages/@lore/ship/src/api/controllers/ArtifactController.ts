@@ -583,8 +583,9 @@ export class ArtifactController {
    * `artifact:delete`, which no member holds by default and the Admin preset
    * carries. And, unlike the two pushes, the Ship capability is required: the
    * reason they skip it (a switch must never turn a CI run red) does not
-   * apply to a delete, which a person makes from the Artifacts page, so this
-   * is a write under a capability like every other one.
+   * apply to a delete, which a person asks for (the Artifacts page, `lore
+   * artifacts delete`, `artifact_delete` over MCP) and no pipeline makes, so
+   * this is a write under a capability like every other one.
    *
    * The lookup goes through {@link ArtifactService.findById} with the path's
    * project, so an id from another project is a 404 here, never a delete: the
@@ -594,8 +595,8 @@ export class ArtifactController {
    *
    * `deployments.artifactId` is a soft reference with no foreign key, so the
    * deploy history keeps every row and cascades nothing. Deleting the build a
-   * copy is running, or `latest`, is allowed: the Artifacts page's confirm
-   * says what that costs rather than this endpoint refusing it.
+   * copy is running, or `latest`, is allowed: each of the three callers says
+   * what that costs before it deletes, rather than this endpoint refusing it.
    */
   deleteArtifact = $action({
     use: [

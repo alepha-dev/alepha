@@ -265,6 +265,49 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     );
   });
 
+  it("answers an unconfirmed artifact_delete at once, holds a confirmed one on the card, then lets the bot past the job key's refusal once approved (#Q6452)", async ({
+    expect,
+  }) => {
+    const { session, job, token } = await startLiveChatJob(
+      "@lore delete web 1.2.3",
+    );
+    const preview = { project: w.projectId, app: "web", tag: "1.2.3" };
+    const args = { ...preview, confirm: true };
+
+    // Unconfirmed, it deletes nothing: it answers at once, with no card.
+    const shown = await w.mcp(token, "artifact_delete", preview);
+    expect(shown.result?.content?.[0]?.text).toContain(
+      'No artifact tagged "1.2.3"',
+    );
+    expect(await w.repos.chatPendingCalls.findMany({})).toHaveLength(0);
+
+    const held = await w.mcp(token, "artifact_delete", args);
+    expect(held.result?.content?.[0]?.text).toContain(
+      "approval on the confirmation card in Lore",
+    );
+    await emitClaudeTurnEnd(job.id, "Waiting for your confirmation.");
+    const [pending] = await w.repos.chatPendingCalls.findMany({
+      where: { sessionId: { eq: session.sessionId } },
+    });
+    await w.alepha.inject(ChatMessageController).decideBotCall.run(
+      {
+        params: {
+          projectId: w.projectId,
+          roomId: generalRoomId,
+          messageId: pending!.messageId,
+        },
+        body: { decision: "approve" },
+      },
+      { user: w.owner },
+    );
+
+    // Past the job key's gate, to the registry: nothing is stored here.
+    const ran = await w.mcp(token, "artifact_delete", args);
+    expect(ran.result?.content?.[0]?.text).toContain(
+      'No artifact tagged "1.2.3"',
+    );
+  });
+
   it("matches an approved grant across a job --resume after the live job ended, and denies cleanly without creating a grant", async ({
     expect,
   }) => {

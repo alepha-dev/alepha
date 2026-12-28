@@ -453,6 +453,21 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(ChatToolPolicy.needsConfirmation("job_move", {}, "running")).toBe(
       false,
     );
+    // A delete that previews without `confirm` waits only once it deletes
+    // (#Q6452). `args` is raw, so anything but absent or `false` waits.
+    const removing = (args?: Record<string, unknown>) =>
+      ChatToolPolicy.needsConfirmation(
+        "artifact_delete",
+        { destructiveHint: true },
+        undefined,
+        args,
+      );
+    expect(removing({ app: "web", tag: "1.2.3" })).toBe(false);
+    expect(removing({ confirm: false })).toBe(false);
+    for (const confirm of [true, "true", 1, null]) {
+      expect(removing({ confirm })).toBe(true);
+    }
+    expect(removing()).toBe(true);
     expect(
       ChatToolPolicy.needsConfirmation("quest_delete", {
         destructiveHint: true,

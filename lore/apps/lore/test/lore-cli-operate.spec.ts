@@ -1,12 +1,13 @@
 import { AlephaLoreCli } from "@alepha/lore/cli";
 import { ProjectController } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import {
   EpicController,
   FeedbackCommentController,
   FeedbackController,
   QuestController,
 } from "@lore/plan/api";
-import { projectErrors } from "@lore/ship/schemas";
+import { artifacts, deployments, projectErrors } from "@lore/ship/schemas";
 import { Alepha, AlephaError, z } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -45,6 +46,8 @@ const adminUser = { id: crypto.randomUUID(), roles: ["admin"] };
 
 class Rows {
   projectErrors = $repository(projectErrors);
+  artifacts = $repository(artifacts);
+  deployments = $repository(deployments);
 }
 
 interface TestContext {
@@ -132,7 +135,7 @@ const cliFor = (ctx: TestContext, token: string, project: string) => {
     return error as CommandError | undefined;
   };
 
-  return { cli, run, json, fail, fs };
+  return { cli, run, json, fail, fs, text: () => out.text };
 };
 
 describe("the rest of MCP, from the lore CLI, against Lore", () => {
@@ -563,6 +566,105 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
     expect(keep?.message).toContain("--yes");
     await lore.run("apps instance delete", [...pair, "--yes"]);
     expect(await lore.run("apps instance list")).not.toContain("acme/staging");
+  });
+
+  it("deletes a build only once its app@tag is typed, after saying what goes (#Q6452)", async () => {
+    const { project, lore } = await ownProject();
+    const rows = ctx.alepha.inject(Rows);
+    const build = (tag: string, runtime: string, digit: string) =>
+      rows.artifacts.create({
+        projectId: project.id,
+        app: "acme",
+        tag,
+        runtime,
+        format: "image",
+        reference: `ghcr.io/acme/web:${tag}`,
+        sha256: digit.repeat(64),
+        ...(runtime === "node" ? { size: 2048, commitSha: "0b35cb375" } : {}),
+      });
+    const left = async () =>
+      (await rows.artifacts.findMany({}))
+        .map((row) => `${row.tag} ${row.runtime}`)
+        .sort();
+    const node = await build("1.2.3", "node", "a");
+    await build("1.2.3", "bun", "b");
+    await build("latest", "node", "c");
+    const copy = await lore.json("apps instance create", [
+      "--app",
+      "acme",
+      "--env",
+      "staging",
+    ]);
+    await rows.deployments.create({
+      projectId: project.id,
+      instanceId: copy.id,
+      app: "acme",
+      tag: "1.2.3",
+      sha256: node.sha256,
+      status: "succeeded",
+      log: [],
+    });
+    const all = ["1.2.3 bun", "1.2.3 node", "latest node"];
+
+    // No confirmation, or a wrong one: what goes is printed, nothing does.
+    const missing = await lore.fail("artifacts delete", ["acme", "1.2.3"]);
+    expect(missing?.message).toContain("--confirm acme@1.2.3");
+    const printed = lore.text();
+    expect(printed).toContain("these 2 builds");
+    expect(printed).toContain("node image  2048 bytes  commit 0b35cb375");
+    expect(printed).toContain("bun image  size unknown  no commit");
+    expect(printed).toContain("Warning: this tag is running on acme/staging");
+    const wrong = await lore.fail("artifacts delete", [
+      "acme",
+      "1.2.3",
+      "--confirm",
+      "acme@1.2.4",
+    ]);
+    expect(wrong?.message).toContain("nothing was deleted");
+    expect(await left()).toEqual(all);
+
+    await lore.fail("artifacts delete", ["acme", "latest"]);
+    expect(lore.text()).toContain("Warning: deploys that name no tag");
+
+    const none = await lore.fail("artifacts delete", [
+      "acme",
+      "1.2.3",
+      "--format",
+      "archive",
+      "--confirm",
+      "acme@1.2.3",
+    ]);
+    expect(none?.message).toContain("It has: bun image, node image");
+
+    // A rank that reads and pushes, and may not delete.
+    const member = await createUser();
+    await createTestMemberByProjectId(ctx.alepha, project.id, member.id, {
+      rank: "member",
+    });
+    const key = await ctx.alepha
+      .inject(ApiKeyController)
+      .createApiKey.fetch({ body: { name: "member" } }, { user: member });
+    const theirs = cliFor(ctx, key.data.token, project.slug);
+    clis.push(theirs.cli);
+    const confirmed = ["acme", "1.2.3", "--confirm", "acme@1.2.3"];
+    const denied = await theirs.fail("artifacts delete", confirmed);
+    expect(denied?.message).toContain("artifact:delete");
+    expect(await left()).toEqual(all);
+
+    // One variant, which the copy does not run, then the rest of the tag.
+    const one = await lore.json("artifacts delete", [
+      ...confirmed,
+      "--runtime",
+      "bun",
+    ]);
+    expect(one).toMatchObject({ ok: true, app: "acme", tag: "1.2.3" });
+    expect(one.deleted).toHaveLength(1);
+    expect(one.warnings).toEqual([]);
+    expect(await left()).toEqual(["1.2.3 node", "latest node"]);
+    expect(await lore.run("artifacts delete", confirmed)).toContain(
+      "Deleted acme@1.2.3.",
+    );
+    expect(await left()).toEqual(["latest node"]);
   });
 
   it("plans a project merge by default, and applies it only when told to", async () => {

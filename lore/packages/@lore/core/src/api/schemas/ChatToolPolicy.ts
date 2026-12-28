@@ -53,6 +53,14 @@ export class ChatToolPolicy {
   };
 
   /**
+   * The deletes that take `confirm` and, without it, delete nothing and
+   * answer what would go (#Q6452). That answer reaches the chat at once, so
+   * the member reads it before the card of the call that deletes.
+   */
+  public static readonly PREVIEWS_WITHOUT_CONFIRM: ReadonlySet<string> =
+    new Set(["artifact_delete"]);
+
+  /**
    * Whether a chat job key's call to `name` is held for the member's approval
    * on a confirmation card before it runs (#Q4896): a tool declaring
    * `destructiveHint: true`, which every tool that deletes, removes or revokes
@@ -69,6 +77,15 @@ export class ChatToolPolicy {
     jobStatus?: string,
     args?: Record<string, unknown>,
   ): boolean {
+    // ⚠️ Absent or `false`, nothing else: `args` is what the caller sent,
+    // before the tool's schema read it.
+    if (
+      ChatToolPolicy.PREVIEWS_WITHOUT_CONFIRM.has(name) &&
+      args !== undefined &&
+      (args.confirm === undefined || args.confirm === false)
+    ) {
+      return false;
+    }
     if (annotations?.destructiveHint === true) return true;
     if (name === "prompt_run" && args?.confirm === true) return true;
     const removing = ChatToolPolicy.REMOVING_VERBS[name];

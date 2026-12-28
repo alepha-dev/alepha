@@ -1,6 +1,7 @@
 import { JobKeyService, RunKeyService } from "@lore/core/api";
 import { jobKeys } from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
+import { artifacts } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
 import { ApiKeyService, apiKeyEntity } from "alepha/api/keys";
 import { AlephaApiUsers } from "alepha/api/users";
@@ -16,6 +17,7 @@ import { bootLore } from "./fixtures/bootLore.ts";
 class Rows {
   keys = $repository(jobKeys);
   apiKeys = $repository(apiKeyEntity);
+  artifacts = $repository(artifacts);
 }
 
 /**
@@ -221,6 +223,35 @@ describe("the run key", () => {
     const list = await w.mcp("project_list", {});
     expect(list.refused).toBe(true);
     expect(list.text).toContain("names no project");
+  });
+
+  it("never deletes a build, over the API or MCP, though its owner may (#Q6452)", async ({
+    expect,
+  }) => {
+    expect(RunKeyService.PERMISSIONS).not.toContain("artifact:delete");
+    const row = await w.rows.artifacts.create({
+      projectId: w.acme.id,
+      app: "web",
+      tag: "1.2.3",
+      runtime: "node",
+      format: "image",
+      reference: "ghcr.io/acme/web:1.2.3",
+      sha256: "a".repeat(64),
+    });
+
+    const api = await w.call(`/api/projects/${w.acme.id}/artifacts/${row.id}`, {
+      method: "DELETE",
+    });
+    expect(api.status).toBe(403);
+    const mcp = await w.mcp("artifact_delete", {
+      project: w.acme.id,
+      app: "web",
+      tag: "1.2.3",
+      confirm: true,
+    });
+    expect(mcp.refused).toBe(true);
+    expect(mcp.text).toContain("An agent job cannot delete a build");
+    expect(await w.rows.artifacts.findMany({})).toHaveLength(1);
   });
 
   it("stops working once its job's keys are revoked", async ({ expect }) => {

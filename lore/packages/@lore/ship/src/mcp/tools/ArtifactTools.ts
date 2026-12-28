@@ -1,10 +1,15 @@
+import { JobKeyService } from "@lore/core/api";
 import { ProjectTools } from "@lore/core/mcp";
 import { $inject } from "alepha";
 import { $tool } from "alepha/mcp";
-import { NotFoundError } from "alepha/server";
+import { BadRequestError, ForbiddenError, NotFoundError } from "alepha/server";
 
 import { ArtifactController } from "../../api/controllers/ArtifactController.ts";
+import type { ArtifactDetail } from "../../api/schemas/artifactDetailSchema.ts";
+import type { ArtifactResource } from "../../api/schemas/artifactResourceSchema.ts";
 import {
+  artifactDeleteParamsSchema,
+  artifactDeleteResultSchema,
   artifactGetParamsSchema,
   artifactGetResultSchema,
   artifactListParamsSchema,
@@ -20,14 +25,18 @@ import {
  * TAG EQUALITY, with no join table and no foreign key, so a typo does not fail
  * anywhere - it just produces a release that will never show a build, forever.
  *
- * ## ⚠️ Read-only, and there is no `artifact_push`
+ * ## ⚠️ One write, `artifact_delete`, and there is no `artifact_push`
+ *
+ * A build pushed by mistake blocks its tag, which is write-once, so removing
+ * one is worth a tool (#Q6452). It needs `artifact:delete` and `confirm`, and
+ * an agent job is refused it: see {@link refuseJobKey}.
  *
  * Pushing is CI's job and the credential for it lives in CI. A tool that
  * uploaded a tarball out of an agent session would be a surface with no
  * caller, and one holding a project-wide credential at that. `lore artifacts
  * push` is the way in.
  *
- * ## ⚠️ Neither tool ever returns the body
+ * ## ⚠️ No tool here ever returns the body
  *
  * An MCP response is a token budget and an artifact is a multi-megabyte
  * tarball. These return metadata and a digest; the bytes come back through an
@@ -36,6 +45,7 @@ import {
 export class ArtifactTools {
   protected readonly artifacts = $inject(ArtifactController);
   protected readonly projects = $inject(ProjectTools);
+  protected readonly keys = $inject(JobKeyService);
 
   artifact_list = $tool({
     title: "List artifacts",
@@ -107,30 +117,167 @@ export class ArtifactTools {
         return { artifact: group };
       }
 
-      const variants = group.variants.filter(
-        (variant) =>
-          // Any slice, not the primary: a `node,workerd` archive is the
-          // workerd build of this tag too (#Q2462).
-          (!params.runtime || variant.runtimes.includes(params.runtime)) &&
-          (!params.format || variant.format === params.format),
+      return { artifact: { ...group, variants: this.narrow(group, params) } };
+    },
+  });
+
+  artifact_delete = $tool({
+    title: "Delete an artifact",
+    description:
+      "⚠️ Delete one tag's builds from the project's registry, with their stored bytes. It cannot be undone; the deploy history keeps its records. Without `runtime` or `format`, EVERY build of the tag goes; each narrows, and it takes both to name a single variant. Refused without `confirm: true`, and the refusal lists the builds that would go, with a warning when the tag is `latest` (deploys that name no tag fail until the next push) or when a deployed copy runs one (a redeploy or a rollback of it has nothing to deploy). So call it without `confirm` first and show the person that list; pass `confirm` only when the person asked for that very delete. It frees a version tag, which is otherwise write-once, for a new push. Needs `artifact:delete`. An agent job cannot call it; a chat bot can, as its member.",
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    schema: {
+      params: artifactDeleteParamsSchema,
+      result: artifactDeleteResultSchema,
+    },
+    handler: async ({ params }) => {
+      await this.refuseJobKey();
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
       );
-      if (variants.length === 0) {
-        // Naming what DOES exist, because the answer to "1.2.3 has no workerd
-        // build" is almost always "it was built for something else", and a
-        // bare 404 makes that a second round trip.
-        //
-        // ⚠️ Both axes, on both sides of the sentence. A `runtime`-only list
-        // reads "It has: node, node" for a tag carrying a node tarball and a
-        // node image, which tells the reader nothing and looks like a bug.
-        const asked = [params.runtime, params.format].filter(Boolean).join(" ");
-        throw new NotFoundError(
-          `"${params.tag}" has no ${asked} build of "${params.app}". It has: ${group.variants
-            .map((variant) => `${variant.runtimes.join("+")} ${variant.format}`)
-            .join(", ")}.`,
+
+      // The detail and not the listing: it also answers what each copy of the
+      // app runs. It throws the 404 of a tag this project does not have.
+      const detail = await this.artifacts.getArtifact({
+        params: { projectId, app: params.app, tag: params.tag },
+      });
+      const variants = this.narrow(detail, params);
+      const warnings = this.deleteWarnings(detail, variants);
+
+      if (!params.confirm) {
+        throw new BadRequestError(
+          [
+            `Nothing was deleted. This would delete ${variants.length} build(s) of ${detail.app}@${detail.tag}, for good:`,
+            ...variants.map((variant) => `- ${this.describe(variant)}`),
+            ...warnings.map((warning) => `⚠️ ${warning}`),
+            "Pass `confirm: true` only when the person asked for that very delete.",
+          ].join("\n"),
         );
       }
 
-      return { artifact: { ...group, variants } };
+      for (const variant of variants) {
+        await this.artifacts.deleteArtifact({
+          params: { projectId, artifactId: variant.id },
+        });
+      }
+
+      return {
+        ok: true,
+        app: detail.app,
+        tag: detail.tag,
+        deleted: variants.map((variant) => ({
+          runtimes: variant.runtimes,
+          format: variant.format,
+          sha256: variant.sha256,
+          size: variant.size,
+          commitSha: variant.commitSha,
+          pushedAt: variant.updatedAt,
+        })),
+        warnings,
+      };
     },
   });
+
+  /**
+   * An agent job never deletes a build (#Q6452), except from a chat: its key
+   * carries its member's whole rank, nobody is there to read what would go,
+   * and `confirm` would be the job's own word. A chat bot's call is held on
+   * the member's confirmation card (`destructiveHint`).
+   *
+   * A run key is a job's too, and is refused here in the same words; its
+   * scope holds no `artifact:delete` either (`RunKeyService.PERMISSIONS`),
+   * which is what refuses it on the API.
+   */
+  protected async refuseJobKey(): Promise<void> {
+    const key = await this.keys.current();
+    if (!key || this.keys.isChatCall(key)) return;
+    throw new ForbiddenError(
+      "An agent job cannot delete a build: a member does it",
+    );
+  }
+
+  /**
+   * The variants of a tag that carry `runtime` and are of `format`, each
+   * optional. Never empty: a filter matching nothing is a 404.
+   */
+  protected narrow<T extends ArtifactResource>(
+    group: { variants: T[] },
+    asked: { app: string; tag: string; runtime?: string; format?: string },
+  ): T[] {
+    const variants = group.variants.filter(
+      (variant) =>
+        // Any slice, not the primary: a `node,workerd` archive is the
+        // workerd build of this tag too (#Q2462).
+        (!asked.runtime || variant.runtimes.includes(asked.runtime)) &&
+        (!asked.format || variant.format === asked.format),
+    );
+    if (variants.length === 0) {
+      // Naming what DOES exist, because the answer to "1.2.3 has no workerd
+      // build" is almost always "it was built for something else", and a
+      // bare 404 makes that a second round trip.
+      //
+      // ⚠️ Both axes, on both sides of the sentence. A `runtime`-only list
+      // reads "It has: node, node" for a tag carrying a node tarball and a
+      // node image, which tells the reader nothing and looks like a bug.
+      const wanted = [asked.runtime, asked.format].filter(Boolean).join(" ");
+      throw new NotFoundError(
+        `"${asked.tag}" has no ${wanted} build of "${asked.app}". It has: ${group.variants
+          .map((variant) => `${variant.runtimes.join("+")} ${variant.format}`)
+          .join(", ")}.`,
+      );
+    }
+    return variants;
+  }
+
+  /**
+   * What deleting `variants` costs beyond the builds, the two cases the
+   * Artifacts page's confirm names (`useDeleteArtifact`).
+   *
+   * ⚠️ A copy counts by its TAG, as on the page, since a rollback looks the
+   * build up by tag even when `--force` moved it onto other bytes. It is left
+   * out only when the very build it runs is a variant that stays.
+   */
+  protected deleteWarnings(
+    detail: ArtifactDetail,
+    variants: ArtifactResource[],
+  ): string[] {
+    const going = new Set(variants.map((variant) => variant.sha256));
+    const kept = new Set(
+      detail.variants
+        .map((variant) => variant.sha256)
+        .filter((sha256) => !going.has(sha256)),
+    );
+    const running = detail.copies
+      .filter(
+        ({ deployed }) =>
+          deployed?.tag === detail.tag && !kept.has(deployed.sha256),
+      )
+      .map((copy) => `${detail.app}/${copy.env}`);
+
+    return [
+      ...(running.length > 0
+        ? [
+            `This tag is running on ${running.join(", ")}: a redeploy or a rollback that needs this build will have nothing to deploy.`,
+          ]
+        : []),
+      ...(detail.tag === "latest"
+        ? [
+            "Deploys that name no tag use latest, and fail until it is pushed again.",
+          ]
+        : []),
+    ];
+  }
+
+  /**
+   * One build, in the line a refusal lists it by.
+   */
+  protected describe(variant: ArtifactResource): string {
+    return [
+      `${variant.runtimes.join("+")} ${variant.format}`,
+      variant.size === undefined ? "size unknown" : `${variant.size} bytes`,
+      variant.commitSha ? `commit ${variant.commitSha}` : "no commit",
+      `pushed ${variant.updatedAt}`,
+    ].join(", ");
+  }
 }

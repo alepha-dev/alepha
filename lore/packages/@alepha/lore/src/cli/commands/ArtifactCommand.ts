@@ -323,18 +323,10 @@ export class ArtifactCommand {
         );
       }
 
-      const variants = group.variants.filter(
-        (variant) =>
-          (!flags.runtime || variant.runtimes.includes(flags.runtime)) &&
-          (!flags.format || variant.format === flags.format),
-      );
-      if (variants.length === 0) {
-        throw new UsageError(
-          `"${flags.tag}" has no such build of "${flags.app}". It has: ${group.variants
-            .map((v) => `${v.runtimes.join("+")} ${v.format}`)
-            .join(", ")}.`,
-        );
-      }
+      const variants = this.narrow(group.variants, flags, {
+        app: flags.app,
+        tag: flags.tag,
+      });
 
       if (flags.output === "json") {
         this.render.json(print, { ...group, variants });
@@ -373,10 +365,168 @@ export class ArtifactCommand {
     },
   });
 
+  /**
+   * `lore artifacts delete <app> <tag> --confirm <app>@<tag>` (#Q6452): a
+   * build pushed by mistake leaves the registry, which frees its tag.
+   *
+   * ⚠️ No `--yes`: the delete is irreversible, so the build is typed twice, as
+   * for `lore project delete`. What goes is printed first, and what it costs
+   * beyond the build, whether the confirmation matches or not.
+   */
+  public readonly delete = $command({
+    name: "delete",
+    description:
+      "Delete one tag's builds, with their stored bytes. Prints what goes first; needs --confirm <app>@<tag>",
+    use: [$projectFlag()],
+    args: z.tuple([
+      z.text({ title: "app", description: "Which app." }),
+      z.text({ title: "tag", description: "Which tag." }),
+    ]),
+    flags: z.object({
+      runtime: z
+        .text({ description: "Only the builds carrying this runtime." })
+        .optional(),
+      format: z
+        .enum(["archive", "image"])
+        .describe("Only this format.")
+        .optional(),
+      confirm: z
+        .text({
+          description:
+            "The build again, as <app>@<tag>. Required: this cannot be undone.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const [app, tag] = args;
+      const { projectId } = await this.projects.named(flags.project);
+
+      // The detail and not the listing: it also answers what each copy of the
+      // app runs. It throws the 404 of a tag this project does not have.
+      const detail = await this.api.getArtifact({
+        params: { projectId, app, tag },
+      });
+      const variants = this.narrow(detail.variants, flags, { app, tag });
+      const warnings = this.deleteWarnings(detail, variants);
+      const expected = `${detail.app}@${detail.tag}`;
+      const confirmed = flags.confirm === expected;
+
+      if (!confirmed || flags.output !== "json") {
+        print(
+          `Deleting ${expected} takes ${variants.length === 1 ? "this build" : `these ${variants.length} builds`}:`,
+        );
+        for (const v of variants) {
+          print(
+            `  ${[
+              `${v.runtimes.join("+")} ${v.format}`,
+              v.size === undefined ? "size unknown" : `${v.size} bytes`,
+              v.commitSha ? `commit ${v.commitSha}` : "no commit",
+              `pushed ${v.updatedAt}`,
+            ].join("  ")}`,
+          );
+        }
+        for (const warning of warnings) {
+          print(`Warning: ${warning}`);
+        }
+      }
+      if (!confirmed) {
+        throw new UsageError(
+          flags.confirm === undefined
+            ? `Deleting a build cannot be undone; nothing was deleted. Pass --confirm ${expected} to delete it.`
+            : `--confirm ${flags.confirm} does not match ${expected}; nothing was deleted.`,
+        );
+      }
+
+      for (const variant of variants) {
+        await this.api.deleteArtifact({
+          params: { projectId, artifactId: variant.id },
+        });
+      }
+
+      if (flags.output === "json") {
+        this.render.json(print, {
+          ok: true,
+          app: detail.app,
+          tag: detail.tag,
+          deleted: variants.map(({ manifest: _, ...variant }) => variant),
+          warnings,
+        });
+        return;
+      }
+      print(`Deleted ${expected}.`);
+    },
+  });
+
+  /**
+   * The variants carrying `runtime` and of `format`, each optional. Never
+   * empty: a filter matching nothing is refused, naming what the tag has.
+   */
+  protected narrow<T extends { runtimes: string[]; format: string }>(
+    all: T[],
+    asked: { runtime?: string; format?: string },
+    named: { app: string; tag: string },
+  ): T[] {
+    const variants = all.filter(
+      (variant) =>
+        (!asked.runtime || variant.runtimes.includes(asked.runtime)) &&
+        (!asked.format || variant.format === asked.format),
+    );
+    if (variants.length === 0) {
+      throw new UsageError(
+        `"${named.tag}" has no such build of "${named.app}". It has: ${all
+          .map((v) => `${v.runtimes.join("+")} ${v.format}`)
+          .join(", ")}.`,
+      );
+    }
+    return variants;
+  }
+
+  /**
+   * What deleting `variants` costs beyond the builds, as `artifact_delete`
+   * says it. A copy counts by its tag, which a rollback looks the build up by,
+   * unless the very build it runs is a variant that stays.
+   */
+  protected deleteWarnings(
+    detail: {
+      app: string;
+      tag: string;
+      variants: Array<{ sha256: string }>;
+      copies: Array<{
+        env: string;
+        deployed?: { tag: string; sha256: string };
+      }>;
+    },
+    variants: Array<{ sha256: string }>,
+  ): string[] {
+    const going = new Set(variants.map((v) => v.sha256));
+    const kept = new Set(
+      detail.variants.map((v) => v.sha256).filter((it) => !going.has(it)),
+    );
+    const running = detail.copies
+      .filter(
+        ({ deployed }) =>
+          deployed?.tag === detail.tag && !kept.has(deployed.sha256),
+      )
+      .map((copy) => `${detail.app}/${copy.env}`);
+    const warnings: string[] = [];
+    if (running.length > 0) {
+      warnings.push(
+        `this tag is running on ${running.join(", ")}: a redeploy or a rollback that needs this build will have nothing to deploy.`,
+      );
+    }
+    if (detail.tag === ArtifactCommand.DEFAULT_TAG) {
+      warnings.push(
+        "deploys that name no tag use latest, and fail until it is pushed again.",
+      );
+    }
+    return warnings;
+  }
+
   public readonly artifacts = $command({
     name: "artifacts",
     description: "Builds this project has kept",
-    children: [this.push, this.pushImage, this.list, this.get],
+    children: [this.push, this.pushImage, this.list, this.get, this.delete],
     handler: async ({ help }) => {
       help();
     },

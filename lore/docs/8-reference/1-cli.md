@@ -127,8 +127,8 @@ branch of its repository rather than the command: `setup`, `verify` and
 - **A delete needs `--yes`**, and refuses without it rather than prompting: a
   script has nothing to answer with. Two commands do ask in a terminal, and
   `--yes` answers for a script: `lore stack destroy` and `delete`.
-  `lore project delete` and
-  `lore apps destroy` want a name typed again in `--confirm` instead.
+  `lore project delete`, `lore apps destroy` and `lore artifacts delete` want a
+  name typed again in `--confirm` instead.
 - **Long text** (descriptions, folio content, comments, a rule's JSON) can be
   read from a file with `@file`, or from standard input with `@-`, on the flags
   whose help says so.
@@ -744,12 +744,13 @@ names another app than the current directory's.
 
 ## Artifacts
 
-| Command                     | What it does                                                     | Flags                                                                   |
-| --------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `lore artifacts push`       | Pack the current build and push it.                              | `--tag` (default `latest`), `--app`, `--force`                          |
-| `lore artifacts push-image` | Record a container image that CI pushed, by reference.           | `--image`, `--digest`, `--tag` (default `latest`), `--app`, `--force`   |
-| `lore artifacts list`       | What the project has built, newest push first, one line per tag. | `--app`, `--tag`, `--limit`                                             |
-| `lore artifacts get`        | One tag's builds: runtimes, formats, sizes, digests and commits. | `--app`, `--tag` (both required), `--runtime`, `--format`, `--manifest` |
+| Command                             | What it does                                                                                  | Flags                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `lore artifacts push`               | Pack the current build and push it.                                                           | `--tag` (default `latest`), `--app`, `--force`                          |
+| `lore artifacts push-image`         | Record a container image that CI pushed, by reference.                                        | `--image`, `--digest`, `--tag` (default `latest`), `--app`, `--force`   |
+| `lore artifacts list`               | What the project has built, newest push first, one line per tag.                              | `--app`, `--tag`, `--limit`                                             |
+| `lore artifacts get`                | One tag's builds: runtimes, formats, sizes, digests and commits.                              | `--app`, `--tag` (both required), `--runtime`, `--format`, `--manifest` |
+| `lore artifacts delete <app> <tag>` | Delete a tag's builds. Prints what goes first, and deletes only with `--confirm <app>@<tag>`. | `--confirm`, `--runtime`, `--format`                                    |
 
 `latest` is the one tag that may be replaced. `--force` moves any other tag
 that already holds different bytes, or names a different image. `--digest` is

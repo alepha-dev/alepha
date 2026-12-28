@@ -140,6 +140,8 @@ const POSITIONAL = new Set([
 const NOT_A_FLAG: Record<string, string[]> = {
   // Positional: `lore apps move <app>`.
   app_move: ["app"],
+  // Positional: `lore artifacts delete <app> <tag>` (#Q6452).
+  artifact_delete: ["app", "tag"],
   // Positional: `lore chat attachment get <file>` (#Q5160).
   chat_attachment_get: ["file"],
   // Positional: `lore machine config set <machine> <config>` (#Q4951).

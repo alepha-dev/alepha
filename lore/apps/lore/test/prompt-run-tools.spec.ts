@@ -23,6 +23,7 @@ import {
   PromptTriggers,
 } from "@lore/prompts/api";
 import { prompts } from "@lore/prompts/schemas";
+import { artifacts } from "@lore/ship/schemas";
 import { Alepha, RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { ApiKeyController } from "alepha/api/keys";
 import { RankService } from "alepha/api/organizations";
@@ -49,6 +50,7 @@ class Repos {
   jobs = $repository(hostJobs);
   projects = $repository(projects);
   prompts = $repository(prompts);
+  artifacts = $repository(artifacts);
 }
 
 const setup = async () => {
@@ -351,6 +353,35 @@ describe("lore prompt run, and prompt_run", () => {
       id: first.jobId,
     });
     expect(JSON.stringify(answer)).toContain("An agent job cannot poke a job");
+  });
+
+  it("refuses artifact_delete called with a job's own key, whatever its member's rank (#Q6452)", async ({
+    expect,
+  }) => {
+    await w.repos.artifacts.create({
+      projectId: w.projectId,
+      app: "web",
+      tag: "1.2.3",
+      runtime: "node",
+      format: "image",
+      reference: "ghcr.io/acme/web:1.2.3",
+      sha256: "a".repeat(64),
+    });
+    const first = await run(w, "security-check");
+    const row = await w.repos.jobs.getOne({
+      where: { id: { eq: first.jobId } },
+    });
+    const spec = await w.alepha.inject(HostJobService).spec(row, w.baseUrl);
+    const answer = await mcp(w, String(spec.key), "artifact_delete", {
+      project: w.projectId,
+      app: "web",
+      tag: "1.2.3",
+      confirm: true,
+    });
+    expect(JSON.stringify(answer)).toContain(
+      "An agent job cannot delete a build",
+    );
+    expect(await w.repos.artifacts.findMany({})).toHaveLength(1);
   });
 
   it("refuses agent_run called with a job's own key: a job never starts a job (#Q4674)", async ({
