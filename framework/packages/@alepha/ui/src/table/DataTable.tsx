@@ -581,6 +581,7 @@ export const DataTable = <
     !props.hideToolbar &&
     (Boolean(props.filters) ||
       Boolean(props.leading) ||
+      Boolean(props.afterFilters) ||
       Boolean(props.toolbar) ||
       Boolean(props.sortMenu?.items.length) ||
       Boolean(props.actions?.length) ||
@@ -770,6 +771,7 @@ export const DataTable = <
           headerPopup={props.headerPopup}
           canResetFilters={hasActiveFilters}
           leading={props.leading}
+          afterFilters={props.afterFilters}
           toolbar={props.toolbar}
           sortControl={
             props.sortMenu?.items.length ? (

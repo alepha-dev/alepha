@@ -162,7 +162,8 @@ export interface DataTableBaseProps<
   onPage?: (state: { page: number; totalPages: number }) => void;
   /**
    * Hide the toolbar band entirely: no search, no filter bar, no column
-   * picker, no actions menu, no `actions`, `toolbar`, `leading` or `help`.
+   * picker, no actions menu, no `actions`, `toolbar`,
+   * `leading`, `afterFilters` or `help`.
    *
    * For a table inside a dialog or a settings section, where the section's
    * own heading already names the list and the band is chrome over five
@@ -329,6 +330,16 @@ export interface DataTableBaseProps<
    * bottom edge and a labelled filter dragged the button down with it.
    */
   toolbar?: ReactNode;
+  /**
+   * Free-form content drawn right after the filters, against the last one,
+   * while `toolbar` sits at the far end of the row: a switch between the views
+   * of the list ("Upcoming / Past"), which narrows the rows as the search
+   * beside it does.
+   *
+   * On a phone, where the filters collapse into a dialog, it stays on the
+   * row.
+   */
+  afterFilters?: ReactNode;
   /**
    * Standalone actions rendered in the toolbar's right-hand icon group,
    * before the column picker and separated from the filter area by a

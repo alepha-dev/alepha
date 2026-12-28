@@ -55,6 +55,10 @@ export interface DataTableToolbarProps<T> {
    * The table's `leading` slot, drawn first on the row.
    */
   leading?: ReactNode;
+  /**
+   * The table's `afterFilters` slot, drawn against the last filter.
+   */
+  afterFilters?: ReactNode;
   toolbar?: ReactNode;
   /**
    * The table's sort menu button, drawn before `toolbar`.
@@ -121,8 +125,8 @@ export interface DataTableToolbarProps<T> {
 
 /**
  * The bar above the rows: the caller's `leading` slot, the filter form (or its
- * dialog on a phone), the caller's `toolbar` slot and `actions`, then the
- * column picker, the filter menu, refresh and help.
+ * dialog on a phone), the caller's `afterFilters` and `toolbar` slots and
+ * `actions`, then the column picker, the filter menu, refresh and help.
  */
 export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
   const {
@@ -205,6 +209,18 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
     );
   };
 
+  // Against the filters, taking the room they leave. On a phone they are in
+  // the dialog, so it opens the row, before the sort button: a button that
+  // comes and goes with the rows would otherwise move it.
+  const afterFilters = props.afterFilters && (
+    <div
+      data-slot="data-table-after-filters"
+      className="flex grow items-center gap-2 self-center"
+    >
+      {props.afterFilters}
+    </div>
+  );
+
   return (
     // `bg-muted`, paired with the pagination footer below: the filter bar
     // and the footer are the table's chrome and bracket it top and
@@ -255,6 +271,8 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
     <div
       className={cn(
         "[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background dark:[&_:is(input,[role=combobox],[data-slot=date-trigger])]:bg-background chrome flex flex-wrap items-end gap-2 rounded-md rounded-b-none border p-2",
+        // What wraps under the filters keeps to the end of the row.
+        props.afterFilters && "justify-end",
         props.className,
       )}
     >
@@ -269,19 +287,28 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
           {props.leading}
         </div>
       )}
+      {isMobile && afterFilters}
       {isMobile && props.mobileFeed && props.mobileSortControl && (
         <div className="self-center">{props.mobileSortControl}</div>
       )}
       {props.filters && form && !isMobile ? (
         <form
           {...form.props}
-          className="flex min-w-[13.2rem] flex-1 flex-wrap items-end gap-2 self-stretch"
+          className={cn(
+            "flex min-w-[13.2rem] flex-wrap items-end gap-2 self-stretch",
+            // With `afterFilters`, the form is as wide as its filters and
+            // that slot takes the free room, so it starts where they end.
+            // `me-auto` keeps the form at the start when it is alone on a
+            // line, under the bar's `justify-end`.
+            props.afterFilters ? "me-auto" : "flex-1",
+          )}
         >
           {filterControls("bar")}
         </form>
       ) : (
-        <div className="flex flex-1" />
+        !props.afterFilters && <div className="flex flex-1" />
       )}
+      {!isMobile && afterFilters}
       {/*
         `self-center`, against the bar's own `items-end`.
 
