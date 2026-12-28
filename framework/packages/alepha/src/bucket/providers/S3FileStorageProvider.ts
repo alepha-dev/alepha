@@ -16,7 +16,7 @@ import { S3mini } from "s3mini";
 
 import { FileNotFoundError } from "../errors/FileNotFoundError.ts";
 import { MultipartChunker } from "../helpers/MultipartChunker.ts";
-import { s3EnvSchema } from "../schemas/s3EnvSchema.ts";
+import { type S3Env, s3EnvSchema } from "../schemas/s3EnvSchema.ts";
 import type { FileStorageProvider } from "./FileStorageProvider.ts";
 
 /**
@@ -45,7 +45,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
   protected readonly chunker = new MultipartChunker();
 
   protected readonly log = $logger();
-  protected readonly env = $env(s3EnvSchema);
+  protected readonly env = this.readEnv();
   protected readonly alepha = $inject(Alepha);
   protected readonly fileSystem = $inject(FileSystemProvider);
   protected readonly fileDetector = $inject(FileDetector);
@@ -62,6 +62,15 @@ export class S3FileStorageProvider implements FileStorageProvider {
    */
   public get prefix(): string {
     return this.env.S3_KEY_PREFIX || this.alepha.name;
+  }
+
+  /**
+   * Where the bucket and its key come from: the `S3_*` variables. A subclass
+   * for a second bucket reads its own names here, and the app then needs no
+   * `S3_*` one.
+   */
+  protected readEnv(): S3Env {
+    return $env(s3EnvSchema);
   }
 
   protected getClient(): S3Client {

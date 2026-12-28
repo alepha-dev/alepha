@@ -52,6 +52,8 @@ export const s3EnvSchema = z.object({
   S3_KEY_PREFIX: z.string().meta({ secret: false }).optional(),
 });
 
+export type S3Env = Infer<typeof s3EnvSchema>;
+
 declare module "alepha" {
-  interface Env extends Partial<Infer<typeof s3EnvSchema>> {}
+  interface Env extends Partial<S3Env> {}
 }

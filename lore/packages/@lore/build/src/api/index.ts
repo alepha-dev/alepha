@@ -337,6 +337,7 @@ export {
 } from "./services/GitAccessService.ts";
 export { GitBrowserRedirect } from "./services/GitBrowserRedirect.ts";
 export { GitBundleStorage } from "./services/GitBundleStorage.ts";
+export { GitDailyBundleStorage } from "./services/GitDailyBundleStorage.ts";
 export {
   type GitHeadRewrite,
   GitReceivePack,

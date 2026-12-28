@@ -235,8 +235,17 @@ refuses a push that would rewrite the copy's history.
 ## Backups and automatic hydration
 
 After pushes (debounced) and on a daily sweep, Lore writes each repository as a
-git bundle into its object storage, keeping the last seven backups. A bundle is
-one file `git clone` reads, so a repository comes back without a running Lore:
+git bundle into its object storage, keeping the last seven backups. A busy hour
+can replace all seven, so the nightly sweep also keeps one bundle per repository
+per day, for 30 days. A repository nobody pushes to always keeps at least one.
+
+Deleting a project deletes its seven recent bundles. Its daily ones stay until
+their 30 days end, so a repository deleted by mistake can still be brought back.
+They are under `code-backup-daily-<id>/`, in the same storage or in
+[a bucket of their own](/lore/docs/start-self-hosting#daily-repository-backups).
+
+A bundle is one file `git clone` reads, so a repository comes back without a
+running Lore:
 
 ```bash
 git clone code-backup.bundle restored

@@ -10,6 +10,7 @@ import {
   type CodeRepository,
   codeRepositories,
 } from "../entities/codeRepositories.ts";
+import { CodeBackupJobs } from "../jobs/CodeBackupJobs.ts";
 import type { gitRepositorySchema } from "../schemas/gitRepositorySchema.ts";
 import { gitRepositorySlugSchema } from "../schemas/gitRepositorySlugSchema.ts";
 import { CodeBlameService } from "./CodeBlameService.ts";
@@ -30,6 +31,7 @@ export class GitRepositoryService {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly index = $inject(CodeCommitIndex);
   protected readonly blames = $inject(CodeBlameService);
+  protected readonly backups = $inject(CodeBackupJobs);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly projects = $repository(projects);
 
@@ -168,6 +170,7 @@ export class GitRepositoryService {
 
   /**
    * Delete every repository of a project (called by `BuildProjectDeletion`).
+   * Its recent bundles go with it, its daily ones stay until they expire.
    */
   public async deleteAll(projectId: number): Promise<number> {
     const rows = await this.database.transactional(async () => {
@@ -182,6 +185,14 @@ export class GitRepositoryService {
       if (found.length > 0) {
         await this.database.afterCommit(async () => {
           for (const row of found) {
+            await this.backups
+              .expireDailyLater(row.backendRef)
+              .catch((error) => {
+                this.log.warn("Could not schedule the end of daily bundles", {
+                  backendRef: row.backendRef,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              });
             await this.backend.delete(row.backendRef).catch((error) => {
               this.log.warn(
                 "Could not delete git repository storage after commit",

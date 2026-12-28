@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import { LoreCoreApi, ProjectSecurityService } from "@lore/core/api";
 import { Alepha } from "alepha";
+import { jobExecutionEntity } from "alepha/api/jobs";
 import {
   AlephaBucket,
   FileStorageProvider,
@@ -16,17 +17,25 @@ import {
   LogDestinationProvider,
   MemoryDestinationProvider,
 } from "alepha/logger";
+import { $repository } from "alepha/orm";
+import { FileSystemProvider } from "alepha/system";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { GitBackend } from "../src/api/backends/GitBackend.ts";
 import { LocalGitBackend } from "../src/api/backends/LocalGitBackend.ts";
 import { LoreBuildApi } from "../src/api/index.ts";
 import { CodeBackupJobs } from "../src/api/jobs/CodeBackupJobs.ts";
+import { CodeBackupS3Provider } from "../src/api/providers/CodeBackupS3Provider.ts";
 import { GitBundleStorage } from "../src/api/services/GitBundleStorage.ts";
+import { GitDailyBundleStorage } from "../src/api/services/GitDailyBundleStorage.ts";
 import { GitRepositoryService } from "../src/api/services/GitRepositoryService.ts";
 import { GitHistory } from "./fixtures/codeRepo.ts";
 
 const execFileAsync = promisify(execFile);
+
+class JobProbe {
+  readonly executions = $repository(jobExecutionEntity);
+}
 
 const runGit = async (cwd: string, args: string[]): Promise<string> => {
   const { stdout } = await execFileAsync("git", args, {
@@ -69,6 +78,7 @@ describe("Git bundle backups and atomic auto-hydrate", () => {
       })
       .with(LoreCoreApi)
       .with(LoreBuildApi);
+    alepha.inject(JobProbe);
     await alepha.start();
     backend = alepha.inject(GitBackend) as LocalGitBackend;
     bundles = alepha.inject(GitBundleStorage);
@@ -251,5 +261,171 @@ describe("Git bundle backups and atomic auto-hydrate", () => {
     }
     expect(await bundles.list(dirtyRepo.backendRef)).toHaveLength(1);
     expect(await bundles.list(cleanRepo.backendRef)).toHaveLength(1);
+  });
+
+  describe("the daily tier", () => {
+    const repository = async (slug: string) => {
+      const project = await alepha
+        .inject(ProjectSecurityService)
+        .projects.create({
+          title: slug,
+          slug,
+          createdBy: crypto.randomUUID(),
+        });
+      const repo = await repoService.create({ projectId: project.id, slug });
+      const bare = backend.pathOf(repo.backendRef);
+      const history = new GitHistory(join(tempRoot, `work-${slug}`), bare);
+      const shas = history.commits(
+        Array.from({ length: 3 }, (_, i) => ({
+          message: `commit ${i + 1}`,
+          files: { "a.txt": `${i + 1}\n` },
+        })),
+      );
+      history.push();
+      return {
+        project,
+        repo,
+        moveMainTo: (n: number) =>
+          runGit(bare, ["update-ref", "refs/heads/main", shas[n - 1]!]),
+      };
+    };
+
+    /**
+     * A daily bundle written `days` ago, by its name alone: travelling there
+     * would run the nightly sweep on the way.
+     */
+    const writtenAgo = async (
+      backendRef: string,
+      days: number,
+      digest = "0123456789ab",
+    ): Promise<string> => {
+      const daily = alepha.inject(GitDailyBundleStorage);
+      const at = alepha.inject(DateTimeProvider).now().subtract(days, "day");
+      const name = `${at.toISOString().replace(/\D/g, "").slice(0, 14)}-${digest}.bundle`;
+      await alepha
+        .inject(FileStorageProvider)
+        .upload(
+          daily.container(backendRef),
+          alepha
+            .inject(FileSystemProvider)
+            .createFile({ text: "bundle", name }),
+          name,
+        );
+      return name;
+    };
+
+    it("keeps one bundle a day whatever is pushed, and drops it after 30 days", async ({
+      expect,
+    }) => {
+      const daily = alepha.inject(GitDailyBundleStorage);
+      const { repo, moveMainTo } = await repository("busy");
+      await writtenAgo(repo.backendRef, 31);
+      const kept = await writtenAgo(repo.backendRef, 29);
+
+      await moveMainTo(1);
+      const today = await backupJobs.backupForToday(repo);
+      expect(today).toMatch(/^\d{14}-[0-9a-f]{12}\.bundle$/);
+      for (const n of [2, 3]) {
+        await moveMainTo(n);
+        expect(await backupJobs.backupForToday(repo)).toBeUndefined();
+      }
+      expect(await daily.list(repo.backendRef)).toEqual([today, kept]);
+
+      // The one written is a whole repository.
+      const file = await daily.download(repo.backendRef, today!);
+      const path = join(tempRoot, "restored.bundle");
+      await writeFile(path, Buffer.from(await file.arrayBuffer()));
+      await runGit(tempRoot, ["clone", "-q", path, "restored"]);
+      expect(await readdir(join(tempRoot, "restored"))).toContain("a.txt");
+    });
+
+    it("writes a quiet repository's bundle again before the last one expires", async ({
+      expect,
+    }) => {
+      const daily = alepha.inject(GitDailyBundleStorage);
+      const { repo } = await repository("quiet");
+      const digest = await bundles.digest(await backend.refs(repo.backendRef));
+      await writtenAgo(repo.backendRef, 19, digest);
+      expect(await backupJobs.backupForToday(repo)).toBeUndefined();
+
+      const other = await repository("quieter");
+      const same = await bundles.digest(
+        await backend.refs(other.repo.backendRef),
+      );
+      const old = await writtenAgo(other.repo.backendRef, 20, same);
+      const fresh = await backupJobs.backupForToday(other.repo);
+      expect(await daily.list(other.repo.backendRef)).toEqual([fresh, old]);
+    });
+
+    it("outlives the repository until its 30 days end, and tolerates a bucket that refuses deletes", async ({
+      expect,
+    }) => {
+      const daily = alepha.inject(GitDailyBundleStorage);
+      const storage = alepha.inject(FileStorageProvider);
+      const { project, repo } = await repository("deleted");
+      await backupJobs.backup(repo);
+      await backupJobs.backupForToday(repo);
+      const expired = await writtenAgo(repo.backendRef, 31);
+
+      expect(await repoService.deleteAll(project.id)).toBe(1);
+      expect(await bundles.list(repo.backendRef)).toHaveLength(0);
+      expect(await daily.list(repo.backendRef)).toHaveLength(2);
+
+      const remove = storage.delete.bind(storage);
+      storage.delete = async () => {
+        throw new Error("AccessDenied: object is locked");
+      };
+      await expect(daily.prune(repo.backendRef)).resolves.toBeUndefined();
+      expect(await daily.list(repo.backendRef)).toContain(expired);
+      storage.delete = remove;
+
+      await daily.prune(repo.backendRef);
+      expect(await daily.list(repo.backendRef)).not.toContain(expired);
+
+      // What is left goes once the last one has expired. Not travelled to:
+      // 31 days of every cron job take longer than the test may.
+      const [expiry] = await alepha.inject(JobProbe).executions.findMany({
+        where: { jobName: { eq: backupJobs.expireDaily.name } },
+      });
+      expect(expiry).toMatchObject({
+        status: "scheduled",
+        payload: { backendRef: repo.backendRef },
+      });
+      const now = alepha.inject(DateTimeProvider).nowMillis();
+      expect(
+        Math.round((Date.parse(expiry!.scheduledAt!) - now) / 86_400_000),
+      ).toBe(31);
+    });
+
+    it("goes to its own bucket and key when CODE_BACKUP_S3_* is set", async ({
+      expect,
+    }) => {
+      const env = {
+        DATABASE_URL: ":memory:",
+        DATA_DIR: tempRoot,
+        CODE_BACKUP_S3_ENDPOINT: "https://s3.example.test",
+        CODE_BACKUP_S3_BUCKET_NAME: "bundles",
+        CODE_BACKUP_S3_ACCESS_KEY_ID: "id",
+        CODE_BACKUP_S3_SECRET_ACCESS_KEY: "secret",
+      };
+      class Probe extends GitDailyBundleStorage {
+        public target = this.storage;
+      }
+      const memory = () =>
+        Alepha.create({ env }).with({
+          provide: FileStorageProvider,
+          use: MemoryFileStorageProvider,
+        });
+      const target = memory().inject(Probe).target;
+      expect(target).toBeInstanceOf(CodeBackupS3Provider);
+      expect(alepha.inject(GitBundleStorage)).toBe(bundles);
+
+      const incomplete = Alepha.create({
+        env: { ...env, CODE_BACKUP_S3_SECRET_ACCESS_KEY: undefined },
+      }).with({ provide: FileStorageProvider, use: MemoryFileStorageProvider });
+      expect(() => incomplete.inject(Probe)).toThrow(
+        /CODE_BACKUP_S3_SECRET_ACCESS_KEY/,
+      );
+    });
   });
 });

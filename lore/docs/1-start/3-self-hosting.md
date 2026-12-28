@@ -225,6 +225,30 @@ domain your instance sends mail from. That domain needs SPF or DKIM.
 Without these, avatars, project icons and the files attached to folios and
 quests all live under `/data`, which is where the backup already is.
 
+### Daily repository backups
+
+| Variable                           | Description                                                      |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `CODE_BACKUP_S3_ENDPOINT`          | S3-compatible endpoint. Setting it moves the daily bundles there |
+| `CODE_BACKUP_S3_BUCKET_NAME`       | Bucket holding the daily bundles                                 |
+| `CODE_BACKUP_S3_REGION`            | Region, when the provider needs one                              |
+| `CODE_BACKUP_S3_ACCESS_KEY_ID`     | Access key                                                       |
+| `CODE_BACKUP_S3_SECRET_ACCESS_KEY` | Secret key                                                       |
+
+Lore keeps [one bundle per hosted repository per day](/lore/docs/build-repositories#backups-and-automatic-hydration)
+for 30 days. Without these variables they sit beside your other files, and
+whoever holds the `S3_*` key, or the volume, can delete them.
+
+To make them safe from that, use another bucket, at another provider if you can:
+
+- a key that lists, reads and writes files, and **cannot delete** them or change
+  the bucket's settings;
+- a retention lock of 30 days on every file;
+- a lifecycle rule that deletes files after 31 days, since Lore's key cannot.
+
+Lore writes a fresh bundle every 20 days for a repository nobody pushes to, so
+the lifecycle rule never removes the last one.
+
 ### Captcha
 
 | Variable               | Description                                  |
