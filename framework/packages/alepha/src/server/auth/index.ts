@@ -4,6 +4,7 @@ import { AlephaServerCookies } from "alepha/server/cookies";
 import { $auth } from "./primitives/$auth.ts";
 import { ServerAuthProvider } from "./providers/ServerAuthProvider.ts";
 import { ServerAuthEmailCodeService } from "./services/ServerAuthEmailCodeService.ts";
+import { ServerAuthIdTokenService } from "./services/ServerAuthIdTokenService.ts";
 import { ServerAuthMfaService } from "./services/ServerAuthMfaService.ts";
 import { ServerAuthOAuthService } from "./services/ServerAuthOAuthService.ts";
 import { ServerAuthPasskeyService } from "./services/ServerAuthPasskeyService.ts";
@@ -25,6 +26,7 @@ export * from "./primitives/$authGoogle.ts";
 export * from "./primitives/$authMicrosoft.ts";
 export * from "./providers/ServerAuthProvider.ts";
 export * from "./services/BackchannelLogoutRegistry.ts";
+export * from "./services/IdTokenRegistry.ts";
 export * from "./services/SessionStore.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -56,6 +58,7 @@ export const AlephaServerAuth = $module({
     ServerAuthOAuthService,
     ServerAuthPasskeyService,
     ServerAuthEmailCodeService,
+    ServerAuthIdTokenService,
     ServerAuthProvider,
   ],
 });

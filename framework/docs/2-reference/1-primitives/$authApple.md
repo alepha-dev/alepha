@@ -48,3 +48,7 @@ Environment Variables:
 - `APPLE_PRIVATE_KEY`: The contents of that key's `.p8` file. Line breaks may
   be written as `\n`.
 - `APPLE_CLIENT_SECRET`: Instead of the three above, a signed ES256 JWT.
+- `APPLE_NATIVE_CLIENT_IDS`: The bundle identifiers of your own apps that
+  sign in with the iPhone's sheet, separated by commas. The App ID needs the
+  "Sign in with Apple" capability, and the Services ID must be grouped with
+  it, or Apple gives the same person two accounts.

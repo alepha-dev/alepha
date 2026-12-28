@@ -2,6 +2,7 @@ import { $context, AlephaError, z } from "alepha";
 import type { IssuerPrimitive } from "alepha/security";
 
 import { signAppleClientSecret } from "../helpers/appleClientSecret.ts";
+import { clientIdList } from "../helpers/clientIdList.ts";
 import type { OAuth2Profile } from "../providers/ServerAuthProvider.ts";
 import {
   $auth,
@@ -50,6 +51,10 @@ import {
  * - `APPLE_PRIVATE_KEY`: The contents of that key's `.p8` file. Line breaks may
  *   be written as `\n`.
  * - `APPLE_CLIENT_SECRET`: Instead of the three above, a signed ES256 JWT.
+ * - `APPLE_NATIVE_CLIENT_IDS`: The bundle identifiers of your own apps that
+ *   sign in with the iPhone's sheet, separated by commas. The App ID needs the
+ *   "Sign in with Apple" capability, and the Services ID must be grouped with
+ *   it, or Apple gives the same person two accounts.
  */
 export const $authApple = (
   realm: IssuerPrimitive & WithLinkFn,
@@ -93,6 +98,14 @@ export const $authApple = (
             "Instead of the team, key ID and private key: an ES256 JWT signed ahead of time, valid for 6 months at most.",
         })
         .optional(),
+      APPLE_NATIVE_CLIENT_IDS: z
+        .text({
+          secret: false,
+          size: "long",
+          description:
+            "The bundle identifiers of the apps that sign in with the iPhone's own sheet, separated by commas.",
+        })
+        .optional(),
     }),
   );
 
@@ -124,6 +137,7 @@ export const $authApple = (
       scope: "name email",
       responseMode: "form_post",
       revokeOnUnlink: true,
+      nativeClientIds: clientIdList(env.APPLE_NATIVE_CLIENT_IDS),
       ...options,
       account,
     },
@@ -151,8 +165,14 @@ const appleClientSecret = (env: {
 
   if (serviceId && teamId && keyId && privateKey) {
     const privateKeyPem = privateKey.replaceAll("\\n", "\n");
-    return () =>
-      signAppleClientSecret({ privateKeyPem, teamId, serviceId, keyId });
+    // For one of the native clients, Apple wants its own id as the subject.
+    return (clientId) =>
+      signAppleClientSecret({
+        privateKeyPem,
+        teamId,
+        serviceId: clientId,
+        keyId,
+      });
   }
 
   return env.APPLE_CLIENT_SECRET;

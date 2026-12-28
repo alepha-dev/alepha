@@ -92,6 +92,25 @@ of your own. Without one the app works, and offers no notification.
    account of that Firebase project.
 5. Run `yarn alepha capacitor sync` again.
 
+### Sign-in sheets on your own build
+
+The app signs in through the phone's browser. With accounts of your own at
+Apple and Google, it can offer their sheets as well, without leaving the app.
+Android has Google's only.
+
+- **Apple**: turn on **Sign in with Apple** for the app's identifier in your
+  Apple developer account, and group your Services ID with it, or the same
+  person gets two accounts. Set `APPLE_NATIVE_CLIENT_IDS` to that identifier on
+  the instance, and `LORE_MOBILE_APPLE_SIGN_IN=true` when you build.
+- **Google**: in the Google Cloud project of your `GOOGLE_CLIENT_ID`, create an
+  OAuth client of type **iOS** for the app's identifier, and one of type
+  **Android** with the SHA-1 of the key that signs your build. Set
+  `GOOGLE_NATIVE_CLIENT_IDS` to the iOS client's ID on the instance. When you
+  build, set `LORE_MOBILE_GOOGLE_IOS_CLIENT_ID` to the same ID, and
+  `LORE_MOBILE_GOOGLE_WEB_CLIENT_ID` to the instance's `GOOGLE_CLIENT_ID`.
+
+Then run `yarn alepha capacitor sync` again and build the app.
+
 ### Live updates on your own build
 
 An app already on a phone can take a new version of its pages from your

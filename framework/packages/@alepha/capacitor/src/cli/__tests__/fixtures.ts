@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
 /**
  * The native files the plugin edits, as `cap add` writes them with
  * Capacitor 8.5.2 (trimmed to the parts that matter).
@@ -78,4 +83,21 @@ android {
     <uses-permission android:name="android.permission.INTERNET" />
 </manifest>
 `,
+};
+
+/**
+ * The project file of the template `cap add ios` unpacks, from the installed
+ * `@capacitor/cli`: an update that moves an anchor fails here.
+ */
+export const xcodeTemplate = async (name: "spm" | "pods"): Promise<string> => {
+  // The CLI is a dependency of the apps, hoisted beside this package.
+  const cli = createRequire(import.meta.url).resolve(
+    "@capacitor/cli/package.json",
+  );
+  const { stdout } = await promisify(execFile)("tar", [
+    "-xzOf",
+    join(cli, "..", "assets", `ios-${name}-template.tar.gz`),
+    "App/App.xcodeproj/project.pbxproj",
+  ]);
+  return stdout;
 };

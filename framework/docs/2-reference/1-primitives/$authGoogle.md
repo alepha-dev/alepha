@@ -17,3 +17,5 @@ Environment Variables:
 
 - `GOOGLE_CLIENT_ID`: The client ID obtained from the Google Developer Console.
 - `GOOGLE_CLIENT_SECRET`: The client secret obtained from the Google Developer Console.
+- `GOOGLE_NATIVE_CLIENT_IDS`: The client IDs of your own iOS and Android apps
+  that sign in with the phone's sheet, separated by commas.

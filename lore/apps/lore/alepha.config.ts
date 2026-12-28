@@ -126,6 +126,16 @@ export default defineConfig({
         },
       },
       push: {},
+      // The phone's own sign-in sheets (#Q6169), each once its account exists:
+      // Apple's entitlement fails the signing of an App ID without the
+      // capability, and Google's client ids are made for one app and one key.
+      signIn: {
+        apple: process.env.LORE_MOBILE_APPLE_SIGN_IN === "true",
+        google: {
+          iosClientId: process.env.LORE_MOBILE_GOOGLE_IOS_CLIENT_ID,
+          webClientId: process.env.LORE_MOBILE_GOOGLE_WEB_CLIENT_ID,
+        },
+      },
       // Live updates (#Q6174): what the app checks every one against. An app
       // built for another instance names its own key.
       ota: {

@@ -12,7 +12,8 @@ export interface AppleClientSecretOptions {
   teamId: string;
 
   /**
-   * Apple Service ID, which is the OAuth `client_id`: the token's `sub`.
+   * The OAuth `client_id` the request is made for, the token's `sub`: the
+   * Service ID, or an app's bundle identifier for a code its sheet gave.
    */
   serviceId: string;
 

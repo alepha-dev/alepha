@@ -347,6 +347,17 @@ export class CapacitorProject {
       mode,
       apiUrl,
       ...(otaUrl ? { ota: { url: otaUrl } } : {}),
+      ...(options.signIn
+        ? {
+            signIn: {
+              apple: options.signIn.apple,
+              google: options.signIn.google && {
+                iosClientId: options.signIn.google.iosClientId,
+                webClientId: options.signIn.google.webClientId,
+              },
+            },
+          }
+        : {}),
       env: { ...options.env },
     };
   }

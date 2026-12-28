@@ -795,7 +795,7 @@ Security section, which calls `MyIdentityController.linkMyIdentity`. It asks for
 the account's password or a passkey first, and compares no email, so an Apple
 account that hides its address can be added too.
 
-Three of them have quirks worth knowing before you enable them:
+Some of them have quirks worth knowing before you enable them:
 
 - **Apple** requires `response_mode=form_post` and the scope `name email`
   (there is no standard `profile` scope), and it sends the user's name **only on
@@ -810,6 +810,11 @@ Three of them have quirks worth knowing before you enable them:
   `APPLE_CLIENT_SECRET`, until the day it expires. Apple's refresh token is kept
   encrypted with the identity and revoked when the identity is removed or the
   account deleted. Apple redirects to an https domain only, never to localhost.
+- **Apple and Google in a native app** also give an ID token through the phone's
+  own sheet. `APPLE_NATIVE_CLIENT_IDS` and `GOOGLE_NATIVE_CLIENT_IDS` (or
+  `oidc.nativeClientIds` for another OIDC provider) name the apps whose tokens
+  the server takes, see
+  [Native apps](/docs/guides-deployment-capacitor#the-phones-own-sign-in-sheets).
 - **Microsoft** defaults to the `common` tenant, which accepts personal,
   work and school accounts. Set `MICROSOFT_TENANT_ID` to restrict it. Its
   discovery document for `common` returns a literal `{tenantid}` placeholder as
@@ -878,6 +883,8 @@ only when several realms register a provider under the same name.
 | `POST /_auth/code/complete`                       | Takes `{ username?, firstName?, lastName? }` after a `PROFILE_REQUIRED` answer, creates the account and opens the session                                  |
 | `GET /oauth/login?provider=google&redirect_uri=/` | Redirects (302) to the provider                                                                                                                            |
 | `GET` or `POST /oauth/callback`                   | Exchanges the code, links the account, sets the `tokens` cookie and redirects to `redirect_uri` (`POST` serves Apple's `form_post`)                        |
+| `GET /_auth/id-token/nonce`                       | A nonce for a native app's sign-in sheet, and the `providers` it may use. 404 when no provider has `nativeClientIds`                                       |
+| `POST /_auth/id-token?provider=google`            | Checks the `idToken` a phone's sheet gave for that `nonce` and answers as `/_auth/token` does, without a cookie                                            |
 | `POST /_auth/refresh?provider=...`                | Trades `refresh_token` (plus `access_token` for an issuer without sessions) for new tokens                                                                 |
 | `GET /_auth/userinfo`                             | The current user and the API links it may call                                                                                                             |
 | `POST /oauth/logout`                              | Deletes the cookie and the session, then redirects to `post_logout_redirect_uri`, through the provider's end-session endpoint when it has one              |

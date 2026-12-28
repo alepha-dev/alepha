@@ -1,8 +1,3 @@
-import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
-import { join } from "node:path";
-import { promisify } from "node:util";
-
 import { Alepha } from "alepha";
 import {
   LogDestinationProvider,
@@ -13,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CapacitorOptions } from "../atoms/capacitorOptions.ts";
 import { NativePush } from "../services/NativePush.ts";
+import { xcodeTemplate } from "./fixtures.ts";
 
 const PLIST = "GoogleService-Info.plist";
 const PROJECT = "/app/ios/App/App.xcodeproj/project.pbxproj";
@@ -21,23 +17,6 @@ const options: CapacitorOptions = {
   appName: "Acme",
   scheme: "acme",
   push: {},
-};
-
-/**
- * The project file of the template `cap add ios` unpacks, from the installed
- * `@capacitor/cli`: an update that moves an anchor fails here.
- */
-const template = async (name: "spm" | "pods"): Promise<string> => {
-  // The CLI is a dependency of the apps, hoisted beside this package.
-  const cli = createRequire(import.meta.url).resolve(
-    "@capacitor/cli/package.json",
-  );
-  const { stdout } = await promisify(execFile)("tar", [
-    "-xzOf",
-    join(cli, "..", "assets", `ios-${name}-template.tar.gz`),
-    "App/App.xcodeproj/project.pbxproj",
-  ]);
-  return stdout;
 };
 
 const boot = async (pbxproj: string, files: Record<string, string> = {}) => {
@@ -75,7 +54,7 @@ const added = (previous: string, next: string): string[] => {
 describe("NativeXcodeProject", () => {
   for (const name of ["spm", "pods"] as const) {
     it(`names both push files in Capacitor's ${name} template, once`, async () => {
-      const original = await template(name);
+      const original = await xcodeTemplate(name);
       const { sync } = await boot(original, { [`/app/${PLIST}`]: "<plist/>" });
 
       const first = await sync();
@@ -103,7 +82,7 @@ describe("NativeXcodeProject", () => {
   }
 
   it("keeps entitlements the target already names, and says what they need", async () => {
-    const original = (await template("spm")).replaceAll(
+    const original = (await xcodeTemplate("spm")).replaceAll(
       "\t\t\t\tCODE_SIGN_STYLE = Automatic;",
       "\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/Acme.entitlements;\n\t\t\t\tCODE_SIGN_STYLE = Automatic;",
     );
@@ -119,7 +98,7 @@ describe("NativeXcodeProject", () => {
 
   it("leaves a plist added in Xcode as it is, and one missing from the resources gets there", async () => {
     const reference = `\t\tAAAAAAAAAAAAAAAAAAAAAAAA /* ${PLIST} */ = {isa = PBXFileReference; path = "${PLIST}"; sourceTree = "<group>"; };\n/* End PBXFileReference section */`;
-    const original = (await template("spm")).replace(
+    const original = (await xcodeTemplate("spm")).replace(
       "/* End PBXFileReference section */",
       () => reference,
     );
@@ -135,7 +114,7 @@ describe("NativeXcodeProject", () => {
   });
 
   it("takes the plist out again when the file is not there, so the app still builds", async () => {
-    const original = await template("spm");
+    const original = await xcodeTemplate("spm");
     const { fs, sync } = await boot(original, {
       [`/app/${PLIST}`]: "<plist/>",
     });

@@ -36,6 +36,9 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
   before the one importing `AlephaReactAuth`;
 - natively, `NativeBrowserSignIn`: the website's own sign-in page in
   the phone's browser (`SystemBrowserProvider`), and back;
+- natively, `NativeSignIn`: the phone's own Apple and Google sheets
+  (`IdentitySheetProvider`), once `capacitor({ signIn })` declares
+  them;
 - natively, `NativeWebSocketConnection`: every `$channel` connects to
   the API with that session;
 - natively, `NativeFileSources`: the API's files are loaded with that
@@ -68,6 +71,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`DeepLinkProvider`](/docs/reference-providers-deeplinkprovider) - Custom-scheme deep links: `<scheme>://app/<path>?query#hash` opens that
 - [`DeviceProvider`](/docs/reference-providers-deviceprovider) - What the app runs on. The web implementation (this class) says only what a
 - [`HapticsProvider`](/docs/reference-providers-hapticsprovider) - Touch feedback. A no-op on the web, where there is nothing to vibrate
+- [`IdentitySheetProvider`](/docs/reference-providers-identitysheetprovider) - The phone's own sheets to pick an Apple or Google account, in front of the
 - [`MemoryAppStateProvider`](/docs/reference-providers-memoryappstateprovider) - An app state a spec moves by hand.
 - [`MemoryBackButtonProvider`](/docs/reference-providers-memorybackbuttonprovider) - Records the exits a spec's presses caused, instead of closing anything.
 - [`MemoryBadgeProvider`](/docs/reference-providers-memorybadgeprovider) - Keeps the icon's number in memory, for specs.
@@ -76,6 +80,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryDeepLinkProvider`](/docs/reference-providers-memorydeeplinkprovider) - Deep links a spec plays: a launch URL, and links opened later.
 - [`MemoryDeviceProvider`](/docs/reference-providers-memorydeviceprovider) - A device a spec describes.
 - [`MemoryHapticsProvider`](/docs/reference-providers-memoryhapticsprovider) - Records every haptic a spec triggered.
+- [`MemoryIdentitySheetProvider`](/docs/reference-providers-memoryidentitysheetprovider) - A phone whose sheets a spec answers.
 - [`MemoryPushNotificationsProvider`](/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemoryShareProvider`](/docs/reference-providers-memoryshareprovider) - Records the files a spec's app offered.
 - [`MemorySplashScreenProvider`](/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
@@ -90,6 +95,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeDeepLinkProvider`](/docs/reference-providers-nativedeeplinkprovider) - Deep links from `@capacitor/app`: the launch URL and `appUrlOpen`.
 - [`NativeDeviceProvider`](/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build
+- [`NativeIdentitySheetProvider`](/docs/reference-providers-nativeidentitysheetprovider) - The sheets through this package's own plugin, `IdentitySheet`:
 - [`NativePushNotificationsProvider`](/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeShareProvider`](/docs/reference-providers-nativeshareprovider) - The share sheet through `@capacitor/share`. The sheet takes a file on the
 - [`NativeSplashScreenProvider`](/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web

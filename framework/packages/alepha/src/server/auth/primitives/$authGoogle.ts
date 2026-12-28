@@ -1,6 +1,7 @@
 import { $context, AlephaError, z } from "alepha";
 import type { IssuerPrimitive } from "alepha/security";
 
+import { clientIdList } from "../helpers/clientIdList.ts";
 import {
   $auth,
   type LinkAccountFn,
@@ -17,6 +18,8 @@ import {
  * Environment Variables:
  * - `GOOGLE_CLIENT_ID`: The client ID obtained from the Google Developer Console.
  * - `GOOGLE_CLIENT_SECRET`: The client secret obtained from the Google Developer Console.
+ * - `GOOGLE_NATIVE_CLIENT_IDS`: The client IDs of your own iOS and Android apps
+ *   that sign in with the phone's sheet, separated by commas.
  */
 export const $authGoogle = (
   realm: IssuerPrimitive & WithLinkFn,
@@ -38,6 +41,14 @@ export const $authGoogle = (
         .text({
           description:
             "The OAuth 2.0 client secret obtained from the Google Developer Console.",
+        })
+        .optional(),
+      GOOGLE_NATIVE_CLIENT_IDS: z
+        .text({
+          secret: false,
+          size: "long",
+          description:
+            "The client IDs of the iOS and Android apps that sign in with the phone's own sheet, separated by commas.",
         })
         .optional(),
     }),
@@ -63,6 +74,7 @@ export const $authGoogle = (
       issuer: "https://accounts.google.com",
       clientId: env.GOOGLE_CLIENT_ID!,
       clientSecret: env.GOOGLE_CLIENT_SECRET,
+      nativeClientIds: clientIdList(env.GOOGLE_NATIVE_CLIENT_IDS),
       ...options,
       account,
     },

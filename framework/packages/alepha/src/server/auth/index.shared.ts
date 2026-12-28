@@ -6,6 +6,7 @@ export * from "./errors/ProfileRequiredError.ts";
 export * from "./errors/SignInEmailError.ts";
 export * from "./schemas/authenticationProviderSchema.ts";
 export * from "./schemas/codeSignInResponseSchema.ts";
+export * from "./schemas/idTokenNonceResponseSchema.ts";
 export * from "./schemas/mfaChallengeSchema.ts";
 export * from "./schemas/mfaResendResponseSchema.ts";
 export * from "./schemas/profileRequiredSchema.ts";

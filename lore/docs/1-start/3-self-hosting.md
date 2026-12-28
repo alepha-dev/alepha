@@ -208,6 +208,10 @@ It needs a paid Apple Developer account and an instance on an https domain. In
 
 Lore signs what Apple asks for from that key, so nothing expires.
 
+To let your own build of the mobile app use the iPhone's sheet too, set
+`APPLE_NATIVE_CLIENT_IDS` to the app's identifier: see
+[Sign-in sheets on your own build](/lore/docs/start-mobile-app#sign-in-sheets-on-your-own-build).
+
 People may hide their email from you: their account then has an
 `@privaterelay.appleid.com` address. Apple delivers to it only from a sender it
 knows: under **Services ▸ Sign in with Apple for Email Communication**, add the

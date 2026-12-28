@@ -22,6 +22,7 @@ import {
   allowInsecureRequests,
   Configuration,
   discovery,
+  genericGrantRequest,
   refreshTokenGrant,
   tokenRevocation,
 } from "openid-client";
@@ -30,6 +31,7 @@ import type { OAuth2Profile } from "../providers/ServerAuthProvider.ts";
 import type { SecondFactorMethod } from "../schemas/secondFactorMethodSchema.ts";
 import type { Tokens } from "../schemas/tokensSchema.ts";
 import { BackchannelLogoutRegistry } from "../services/BackchannelLogoutRegistry.ts";
+import { IdTokenRegistry } from "../services/IdTokenRegistry.ts";
 import { OAuthTokenNormalizer } from "../services/OAuthTokenNormalizer.ts";
 
 /**
@@ -210,9 +212,22 @@ export interface OidcOptions {
    * Optional if PKCE (Proof Key for Code Exchange) is used.
    *
    * A function is called on every request that authenticates the client, for
-   * a provider whose secret is a short-lived signed token.
+   * a provider whose secret is a short-lived signed token. It is given the
+   * client id the request is made for: `clientId`, or one of
+   * `nativeClientIds`.
    */
-  clientSecret?: string | (() => Async<string>);
+  clientSecret?: string | ((clientId: string) => Async<string>);
+
+  /**
+   * The client ids this provider knows your native apps by. With at least
+   * one, `/_auth/id-token` signs in with an ID token the phone's own sheet
+   * gave the app, issued to one of them or to `clientId`, into the account and
+   * session the browser flow gives. Only for a provider with an `issuer`.
+   *
+   * Each token is taken once, against a nonce kept in a `$cache`: with the
+   * memory cache that holds for one process, two instances need `REDIS_URL`.
+   */
+  nativeClientIds?: string[];
 
   /**
    * Redirect URI for the OIDC client.
@@ -303,7 +318,7 @@ export interface OAuth2Options {
    * Client secret for the OAuth2 client, or a function called on every
    * request that authenticates it.
    */
-  clientSecret: string | (() => Async<string>);
+  clientSecret: string | ((clientId: string) => Async<string>);
 
   /**
    * URL of the OAuth2 authorization endpoint.
@@ -397,10 +412,23 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
     );
   }
 
+  /**
+   * The native apps whose ID tokens this provider takes: `nativeClientIds`,
+   * for a provider that opens this app's own sessions.
+   */
+  public get nativeClientIds(): string[] {
+    return "oidc" in this.options && "issuer" in this.options
+      ? (this.options.oidc.nativeClientIds ?? [])
+      : [];
+  }
+
   protected onInit() {
     // The denylist and its `$cache` exist only for an app that opts in.
     if (this.backchannelLogout) {
       this.alepha.inject(BackchannelLogoutRegistry);
+    }
+    if (!this.options.disabled && this.nativeClientIds.length > 0) {
+      this.alepha.inject(IdTokenRegistry);
     }
   }
 
@@ -574,14 +602,51 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
    * does not answer.
    */
   public async revoke(refreshToken: string): Promise<boolean> {
-    const oauth = await this.getOAuth();
+    // One from `exchangeNativeCode` names the client it was issued to, the
+    // only one that may revoke it.
+    const native = this.nativeClientIds.find((it) =>
+      refreshToken.startsWith(`native:${it}:`),
+    );
+    const oauth = native
+      ? await this.discoverOidc(native)
+      : await this.getOAuth();
     if (!oauth?.serverMetadata().revocation_endpoint) {
       return false;
     }
-    await tokenRevocation(oauth as Configuration, refreshToken, {
-      token_type_hint: "refresh_token",
-    });
+    await tokenRevocation(
+      oauth as Configuration,
+      native ? refreshToken.slice(`native:${native}:`.length) : refreshToken,
+      { token_type_hint: "refresh_token" },
+    );
     return true;
+  }
+
+  /**
+   * Trade the authorization code a native sheet gave beside its ID token for
+   * what {@link revoke} takes. `undefined` when this provider keeps nothing to
+   * revoke, or has no secret of its own for that client.
+   */
+  public async exchangeNativeCode(
+    clientId: string,
+    code: string,
+  ): Promise<string | undefined> {
+    if (
+      !("oidc" in this.options) ||
+      !this.options.oidc.revokeOnUnlink ||
+      typeof this.options.oidc.clientSecret !== "function" ||
+      !this.nativeClientIds.includes(clientId)
+    ) {
+      return undefined;
+    }
+    // No redirect URI: no redirect brought this code.
+    const tokens = await genericGrantRequest(
+      (await this.discoverOidc(clientId)) as Configuration,
+      "authorization_code",
+      { code },
+    );
+    return tokens.refresh_token
+      ? `native:${clientId}:${tokens.refresh_token}`
+      : undefined;
   }
 
   // Security note: No JWT signature verification here is intentional and safe.
@@ -608,7 +673,7 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
    * function is sent as `client_secret_post`, made for that very request.
    */
   protected clientCredentials(
-    secret: string | (() => Async<string>) | undefined,
+    secret: string | ((clientId: string) => Async<string>) | undefined,
   ): [
     metadata: { client_secret?: string },
     authentication: ClientSecretAuth | undefined,
@@ -620,46 +685,53 @@ export class AuthPrimitive extends Primitive<AuthPrimitiveOptions> {
       {},
       async (_server, client, body) => {
         body.set("client_id", client.client_id);
-        body.set("client_secret", await secret());
+        body.set("client_secret", await secret(client.client_id));
       },
     ];
   }
 
+  /**
+   * The provider's configuration for one of this app's client ids.
+   */
+  protected async discoverOidc(
+    clientId: string,
+  ): Promise<OAuthClientConfiguration> {
+    if (!("oidc" in this.options)) {
+      throw new AlephaError(`Auth provider '${this.name}' is not OIDC`);
+    }
+    const { oidc } = this.options;
+    const execute: Array<(config: Configuration) => void> = [];
+    // Only relax TLS for local/dev issuers. Applying it unconditionally
+    // disabled HTTPS enforcement on the OIDC discovery + token exchange
+    // for every deployment, including production.
+    const issuerUrl = new URL(oidc.issuer);
+    const isLocalIssuer =
+      issuerUrl.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(
+        issuerUrl.hostname,
+      );
+    if (isLocalIssuer || !this.alepha.isProduction()) {
+      execute.push(allowInsecureRequests);
+    }
+
+    return discovery(
+      new URL(oidc.issuer),
+      clientId,
+      ...this.clientCredentials(oidc.clientSecret),
+      { execute },
+    );
+  }
+
   public async prepare() {
     if ("oidc" in this.options) {
-      const { oidc } = this.options;
-
-      const discoverOidc = async () => {
-        const execute: Array<(config: Configuration) => void> = [];
-        // Only relax TLS for local/dev issuers. Applying it unconditionally
-        // disabled HTTPS enforcement on the OIDC discovery + token exchange
-        // for every deployment, including production.
-        const issuerUrl = new URL(oidc.issuer);
-        const isLocalIssuer =
-          issuerUrl.protocol === "http:" &&
-          ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(
-            issuerUrl.hostname,
-          );
-        if (isLocalIssuer || !this.alepha.isProduction()) {
-          execute.push(allowInsecureRequests);
-        }
-
-        return discovery(
-          new URL(oidc.issuer),
-          oidc.clientId,
-          ...this.clientCredentials(oidc.clientSecret),
-          {
-            execute,
-          },
-        );
-      };
+      const { clientId } = this.options.oidc;
 
       // OIDC discovery is always lazy (resolved on first auth-flow use by
       // `getOAuth()`). It must never be a hard boot dependency:
       // a relying party has to boot even when its IdP is briefly unreachable
       // (cross-service start order, deploys), and deferring also avoids the
       // serverless cold-start fetch.
-      this.oauthInitializer = discoverOidc;
+      this.oauthInitializer = () => this.discoverOidc(clientId);
     }
 
     if ("oauth" in this.options) {

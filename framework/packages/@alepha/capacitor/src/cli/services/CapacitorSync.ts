@@ -10,6 +10,7 @@ import { CapacitorProject } from "./CapacitorProject.ts";
 import { LinkedManifests } from "./LinkedManifests.ts";
 import { NativeGuard } from "./NativeGuard.ts";
 import { NativePush } from "./NativePush.ts";
+import { NativeSignInSetup } from "./NativeSignInSetup.ts";
 
 /**
  * `alepha capacitor sync`: build the app shell and copy it into the native
@@ -40,6 +41,7 @@ export class CapacitorSync {
   protected readonly manifests = $inject(LinkedManifests);
   protected readonly guard = $inject(NativeGuard);
   protected readonly nativePush = $inject(NativePush);
+  protected readonly nativeSignIn = $inject(NativeSignInSetup);
 
   public async run(opts: {
     root: string;
@@ -101,6 +103,7 @@ export class CapacitorSync {
     }
 
     await this.nativePush.sync(root, options, platforms);
+    await this.nativeSignIn.sync(root, options, platforms);
 
     if (platforms.includes("ios")) {
       await this.manifests.keep(root);

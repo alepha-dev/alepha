@@ -68,6 +68,36 @@ export const capacitorOptions = $atom({
         .optional(),
 
       /**
+       * Sign-in with the phone's own sheets, for `NativeSignIn`. The server
+       * takes their ID tokens once `APPLE_NATIVE_CLIENT_IDS` and
+       * `GOOGLE_NATIVE_CLIENT_IDS` name this app.
+       *
+       * - `apple`: Apple's sheet on iOS. Sync adds the "Sign in with Apple"
+       *   entitlement, which the App ID needs too. Android has no such sheet;
+       * - `google.iosClientId`: the OAuth client of type iOS, for this `appId`;
+       * - `google.webClientId`: the server's own `GOOGLE_CLIENT_ID`, which
+       *   Android asks the token for. An OAuth client of type Android, with
+       *   this `appId` and the signing key's SHA-1, must exist beside it.
+       */
+      signIn: z
+        .object({
+          apple: z.boolean().optional(),
+          google: z
+            .object({
+              iosClientId: z
+                .string()
+                .regex(
+                  /^[\w-]+\.apps\.googleusercontent\.com$/,
+                  "iosClientId looks like 123-abc.apps.googleusercontent.com",
+                )
+                .optional(),
+              webClientId: z.string().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+
+      /**
        * Other installable apps built from this one, by name: each overrides
        * identity keys of the base (`appId`, `appName`, `scheme`, `apiUrl`,
        * `icon`, `iosTeamId`, `env`). Once any is declared, every command

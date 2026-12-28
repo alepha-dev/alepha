@@ -54,6 +54,22 @@ export const capacitorPublicConfigSchema = z.object({
     .optional(),
 
   /**
+   * The phone's own sign-in sheets the app declared (`capacitor({ signIn })`).
+   * OAuth client ids are public: they travel in every sign-in.
+   */
+  signIn: z
+    .object({
+      apple: z.boolean().optional(),
+      google: z
+        .object({
+          iosClientId: z.text().optional(),
+          webClientId: z.text().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+
+  /**
    * Public values the app declared for the browser, by name.
    */
   env: z.record(z.text(), z.text()),

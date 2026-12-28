@@ -28,6 +28,7 @@ import {
 } from "../primitives/$auth.ts";
 import type { AuthenticationProvider } from "../schemas/authenticationProviderSchema.ts";
 import { codeSignInResponseSchema } from "../schemas/codeSignInResponseSchema.ts";
+import { idTokenNonceResponseSchema } from "../schemas/idTokenNonceResponseSchema.ts";
 import { mfaResendResponseSchema } from "../schemas/mfaResendResponseSchema.ts";
 import type { SecondFactorMethod } from "../schemas/secondFactorMethodSchema.ts";
 import { sessionReferenceSchema } from "../schemas/sessionReferenceSchema.ts";
@@ -39,6 +40,10 @@ import {
   type ServerAuthEmailCodeHost,
   ServerAuthEmailCodeService,
 } from "../services/ServerAuthEmailCodeService.ts";
+import {
+  type ServerAuthIdTokenHost,
+  ServerAuthIdTokenService,
+} from "../services/ServerAuthIdTokenService.ts";
 import {
   type ServerAuthMfaHost,
   ServerAuthMfaService,
@@ -70,6 +75,7 @@ export class ServerAuthProvider {
   protected readonly mfaService = $inject(ServerAuthMfaService);
   protected readonly passkeyService = $inject(ServerAuthPasskeyService);
   protected readonly emailCodeService = $inject(ServerAuthEmailCodeService);
+  protected readonly idTokenService = $inject(ServerAuthIdTokenService);
 
   public get identities(): Array<AuthPrimitive> {
     return this.alepha
@@ -165,6 +171,11 @@ export class ServerAuthProvider {
     findProvider: (opts) => this.findProvider(opts),
     setTokens: (tokens, cookies, options) =>
       this.setTokens(tokens, cookies, options),
+  };
+
+  protected readonly idTokenHost: ServerAuthIdTokenHost = {
+    getIdentities: () => this.identities,
+    findProvider: (opts) => this.findProvider(opts),
   };
 
   // --- Lifecycle hooks -------------------------------------------------------------------------------------------
@@ -600,6 +611,61 @@ export class ServerAuthProvider {
         url,
         cookies,
       }),
+  });
+
+  // --- Native ID token routes ------------------------------------------------------------------------------------
+
+  public readonly idTokenNonce = $route({
+    path: alephaServerAuthRoutes.idTokenNonce,
+    schema: {
+      query: z.object({
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      response: idTokenNonceResponseSchema,
+    },
+    handler: ({ query, reply }) =>
+      this.idTokenService.nonce(this.idTokenHost, { query, reply }),
+  });
+
+  public readonly idToken = $route({
+    path: alephaServerAuthRoutes.idToken,
+    method: "POST",
+    rules: {
+      "security.open-write": {
+        enabled: false,
+        reason:
+          "Native sign-in authenticates via the provider-signed ID token and a one-time nonce",
+      },
+    },
+    schema: {
+      query: z.object({
+        provider: z.text(),
+        realm: z
+          .text({ description: "Realm name for multi-realm setups" })
+          .optional(),
+      }),
+      body: z.object({
+        idToken: z.text({ size: "rich" }),
+        nonce: z.text({
+          description:
+            "The nonce the sign-in was started with. The token's `nonce` claim is its SHA-256, in hexadecimal.",
+        }),
+        authorizationCode: z
+          .text({
+            size: "rich",
+            description:
+              "The code Apple gives beside the token, exchanged for what revokes the sign-in when the account is deleted.",
+          })
+          .optional(),
+        givenName: z.text().optional(),
+        familyName: z.text().optional(),
+      }),
+      response: tokenResponseSchema,
+    },
+    handler: ({ query, body }) =>
+      this.idTokenService.signIn(this.idTokenHost, { query, body }),
   });
 
   // --- OAuth2 / OIDC routes --------------------------------------------------------------------------------------

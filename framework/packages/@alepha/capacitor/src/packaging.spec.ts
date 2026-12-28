@@ -93,6 +93,7 @@ describe("@alepha/capacitor packaging", () => {
       expect.arrayContaining([
         "android/src/main",
         "android/build.gradle",
+        "android/consumer-rules.pro",
         "ios/Sources",
         "Package.swift",
       ]),

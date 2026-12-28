@@ -5,6 +5,7 @@ android {
     compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
     defaultConfig {
         minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+        consumerProguardFiles 'consumer-rules.pro'
     }
     lintOptions {
         abortOnError = false
@@ -23,4 +24,11 @@ repositories {
 dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:${rootProject.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.8.0'}"
+
+    // Google's sign-in sheet (IdentitySheetPlugin), in the app only when `alepha capacitor sync`
+    // says it uses it.
+    def googleSheet = rootProject.findProperty('alepha.googleSignIn') == 'true' ? 'implementation' : 'compileOnly'
+    add(googleSheet, 'androidx.credentials:credentials:1.6.0')
+    add(googleSheet, 'androidx.credentials:credentials-play-services-auth:1.6.0')
+    add(googleSheet, 'com.google.android.libraries.identity.googleid:googleid:1.2.1')
 }

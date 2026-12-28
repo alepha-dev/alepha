@@ -1,10 +1,20 @@
 import { Alepha, z } from "alepha";
 import { AlephaServer, $route, ServerProvider } from "alepha/server";
-import { exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from "jose";
+import {
+  exportJWK,
+  exportPKCS8,
+  generateKeyPair,
+  jwtVerify,
+  SignJWT,
+} from "jose";
 
 export const TEAM_ID = "TEAM123456";
 export const KEY_ID = "KEY1234567";
 export const SERVICE_ID = "app.example.web";
+/**
+ * The bundle identifier of the application's own iPhone app.
+ */
+export const BUNDLE_ID = "app.example";
 
 export interface AppleAccount {
   sub: string;
@@ -17,6 +27,16 @@ export interface AppleAccount {
    * Sent in the form, the first time the account authorizes the app only.
    */
   name?: { firstName: string; lastName: string };
+}
+
+export interface IdTokenOptions {
+  nonce?: string;
+  audience: string;
+  /**
+   * Signs with another key than the one Apple publishes.
+   */
+  key?: CryptoKey;
+  expiresIn?: string;
 }
 
 /**
@@ -44,8 +64,9 @@ class AppleProvider {
   protected readonly authorized = new Set<string>();
   protected readonly codes = new Map<
     string,
-    { redirectUri: string; nonce?: string }
+    { redirectUri?: string; nonce?: string; clientId: string }
   >();
+  protected readonly owners = new Map<string, string>();
   protected counter = 0;
 
   discovery = $route({
@@ -66,6 +87,14 @@ class AppleProvider {
     }),
   });
 
+  keys = $route({
+    path: "/auth/keys",
+    schema: { response: z.record(z.text(), z.any()) },
+    handler: async () => ({
+      keys: [{ ...(await exportJWK(this.publicKey!)), kid: "apple" }],
+    }),
+  });
+
   token = $route({
     path: "/auth/token",
     method: "POST",
@@ -80,18 +109,26 @@ class AppleProvider {
         reply.status = 400;
         return { error: "invalid_client" };
       }
-      if (!code || code.redirectUri !== body.redirect_uri) {
+      if (
+        !code ||
+        code.redirectUri !== body.redirect_uri ||
+        code.clientId !== body.client_id
+      ) {
         reply.status = 400;
         return { error: "invalid_grant" };
       }
       const refreshToken = `apple-refresh-${++this.counter}`;
+      this.owners.set(refreshToken, body.client_id);
       this.granted.push(refreshToken);
       return {
         access_token: `apple-access-${this.counter}`,
         token_type: "Bearer",
         expires_in: 3600,
         refresh_token: refreshToken,
-        id_token: await this.idToken(code.nonce),
+        id_token: await this.idToken({
+          nonce: code.nonce,
+          audience: code.clientId,
+        }),
       };
     },
   });
@@ -102,6 +139,11 @@ class AppleProvider {
     schema: { body: z.record(z.text(), z.any()) },
     handler: async ({ body, reply }) => {
       if (!(await this.authenticated(body))) {
+        reply.status = 400;
+        return;
+      }
+      // A token is revoked by the client it was issued to, and no other.
+      if (this.owners.get(body.token) !== body.client_id) {
         reply.status = 400;
         return;
       }
@@ -133,6 +175,7 @@ class AppleProvider {
     this.codes.set(code, {
       redirectUri: url,
       nonce: query.get("nonce") ?? undefined,
+      clientId: SERVICE_ID,
     });
     form.set("code", code);
     const user =
@@ -147,6 +190,35 @@ class AppleProvider {
     return { url, form };
   }
 
+  /**
+   * What the iPhone's sheet gives the app: the token and a code, with no
+   * redirect, and the name the first time only.
+   */
+  public async sheet(
+    nonce: string,
+    token: Partial<IdTokenOptions> = {},
+  ): Promise<{
+    idToken: string;
+    authorizationCode: string;
+    givenName?: string;
+    familyName?: string;
+  }> {
+    const authorizationCode = `code-${++this.counter}`;
+    this.codes.set(authorizationCode, { nonce, clientId: BUNDLE_ID });
+    const first = !this.authorized.has(this.account.sub);
+    this.authorized.add(this.account.sub);
+    return {
+      idToken: await this.idToken({ nonce, audience: BUNDLE_ID, ...token }),
+      authorizationCode,
+      ...(first && this.account.name
+        ? {
+            givenName: this.account.name.firstName,
+            familyName: this.account.name.lastName,
+          }
+        : {}),
+    };
+  }
+
   protected async authenticated(body: Record<string, string>) {
     try {
       const { payload, protectedHeader } = await jwtVerify(
@@ -155,13 +227,13 @@ class AppleProvider {
         {
           algorithms: ["ES256"],
           issuer: TEAM_ID,
-          subject: SERVICE_ID,
+          subject: body.client_id,
           audience: "https://appleid.apple.com",
         },
       );
       if (protectedHeader.kid !== KEY_ID) return false;
       if (payload.exp! - Date.now() / 1000 > 15_777_000) return false;
-      if (body.client_id !== SERVICE_ID) return false;
+      if (![SERVICE_ID, BUNDLE_ID].includes(body.client_id!)) return false;
     } catch {
       return false;
     }
@@ -169,8 +241,9 @@ class AppleProvider {
     return true;
   }
 
-  protected idToken(nonce?: string): Promise<string> {
+  protected idToken(options: IdTokenOptions): Promise<string> {
     const { account } = this;
+    const { nonce, audience, key, expiresIn } = options;
     return new SignJWT({
       ...(account.email
         ? {
@@ -183,14 +256,15 @@ class AppleProvider {
     })
       .setProtectedHeader({ alg: "RS256", kid: "apple" })
       .setIssuer(this.origin)
-      .setAudience(SERVICE_ID)
+      .setAudience(audience)
       .setSubject(account.sub)
       .setIssuedAt()
-      .setExpirationTime("10m")
-      .sign(this.signKey!);
+      .setExpirationTime(expiresIn ?? "10m")
+      .sign(key ?? this.signKey!);
   }
 
   public signKey?: CryptoKey;
+  public publicKey?: CryptoKey;
 }
 
 export const startApple = async () => {
@@ -202,7 +276,9 @@ export const startApple = async () => {
 
   const p8 = await generateKeyPair("ES256", { extractable: true });
   apple.verifyKey = p8.publicKey;
-  apple.signKey = (await generateKeyPair("RS256")).privateKey;
+  const rsa = await generateKeyPair("RS256", { extractable: true });
+  apple.signKey = rsa.privateKey;
+  apple.publicKey = rsa.publicKey;
 
   await alepha.start();
   apple.origin = alepha

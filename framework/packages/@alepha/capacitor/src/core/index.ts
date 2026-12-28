@@ -12,6 +12,7 @@ import { ContentInspector } from "./providers/ContentInspector.ts";
 import { DeepLinkProvider } from "./providers/DeepLinkProvider.ts";
 import { DeviceProvider } from "./providers/DeviceProvider.ts";
 import { HapticsProvider } from "./providers/HapticsProvider.ts";
+import { IdentitySheetProvider } from "./providers/IdentitySheetProvider.ts";
 import { NativeAppStateProvider } from "./providers/NativeAppStateProvider.ts";
 import { NativeAuthTransport } from "./providers/NativeAuthTransport.ts";
 import { NativeBackButtonProvider } from "./providers/NativeBackButtonProvider.ts";
@@ -19,6 +20,7 @@ import { NativeBadgeProvider } from "./providers/NativeBadgeProvider.ts";
 import { NativeDeepLinkProvider } from "./providers/NativeDeepLinkProvider.ts";
 import { NativeDeviceProvider } from "./providers/NativeDeviceProvider.ts";
 import { NativeHapticsProvider } from "./providers/NativeHapticsProvider.ts";
+import { NativeIdentitySheetProvider } from "./providers/NativeIdentitySheetProvider.ts";
 import { NativePushNotificationsProvider } from "./providers/NativePushNotificationsProvider.ts";
 import { NativeShareProvider } from "./providers/NativeShareProvider.ts";
 import { NativeSplashScreenProvider } from "./providers/NativeSplashScreenProvider.ts";
@@ -36,6 +38,7 @@ import { NativeBrowserSignIn } from "./services/NativeBrowserSignIn.ts";
 import { NativeChrome } from "./services/NativeChrome.ts";
 import { NativeFileSources } from "./services/NativeFileSources.ts";
 import { NativeSession } from "./services/NativeSession.ts";
+import { NativeSignIn } from "./services/NativeSignIn.ts";
 import { NativeSwipeBack } from "./services/NativeSwipeBack.ts";
 import { NativeWebSocketConnection } from "./services/NativeWebSocketConnection.ts";
 
@@ -53,6 +56,7 @@ export * from "./providers/ContentInspector.ts";
 export * from "./providers/DeepLinkProvider.ts";
 export * from "./providers/DeviceProvider.ts";
 export * from "./providers/HapticsProvider.ts";
+export * from "./providers/IdentitySheetProvider.ts";
 export * from "./providers/MemoryAppStateProvider.ts";
 export * from "./providers/MemoryBackButtonProvider.ts";
 export * from "./providers/MemoryBadgeProvider.ts";
@@ -61,6 +65,7 @@ export * from "./providers/MemoryContentInspector.ts";
 export * from "./providers/MemoryDeepLinkProvider.ts";
 export * from "./providers/MemoryDeviceProvider.ts";
 export * from "./providers/MemoryHapticsProvider.ts";
+export * from "./providers/MemoryIdentitySheetProvider.ts";
 export * from "./providers/MemoryPushNotificationsProvider.ts";
 export * from "./providers/MemorySplashScreenProvider.ts";
 export * from "./providers/MemoryStatusBarProvider.ts";
@@ -75,6 +80,7 @@ export * from "./providers/NativeBadgeProvider.ts";
 export * from "./providers/NativeDeepLinkProvider.ts";
 export * from "./providers/NativeDeviceProvider.ts";
 export * from "./providers/NativeHapticsProvider.ts";
+export * from "./providers/NativeIdentitySheetProvider.ts";
 export * from "./providers/NativePushNotificationsProvider.ts";
 export * from "./providers/NativeSplashScreenProvider.ts";
 export * from "./providers/NativeStatusBarProvider.ts";
@@ -93,6 +99,7 @@ export * from "./services/NativeBrowserSignIn.ts";
 export * from "./services/NativeChrome.ts";
 export * from "./services/NativeFileSources.ts";
 export * from "./services/NativeSession.ts";
+export * from "./services/NativeSignIn.ts";
 export * from "./services/NativeSwipeBack.ts";
 export * from "./services/NativeWebSocketConnection.ts";
 
@@ -184,6 +191,9 @@ declare module "alepha" {
  *   before the one importing `AlephaReactAuth`;
  * - natively, {@link NativeBrowserSignIn}: the website's own sign-in page in
  *   the phone's browser ({@link SystemBrowserProvider}), and back;
+ * - natively, {@link NativeSignIn}: the phone's own Apple and Google sheets
+ *   ({@link IdentitySheetProvider}), once `capacitor({ signIn })` declares
+ *   them;
  * - natively, {@link NativeWebSocketConnection}: every `$channel` connects to
  *   the API with that session;
  * - natively, {@link NativeFileSources}: the API's files are loaded with that
@@ -236,6 +246,10 @@ export const AlephaCapacitor = $module({
         provide: SystemBrowserProvider,
         use: NativeSystemBrowserProvider,
       });
+      alepha.with({
+        provide: IdentitySheetProvider,
+        use: NativeIdentitySheetProvider,
+      });
       alepha.with({ provide: ShareProvider, use: NativeShareProvider });
       alepha.with({ provide: FileSources, use: NativeFileSources });
       alepha.with({
@@ -264,6 +278,8 @@ export const AlephaCapacitor = $module({
     ShareProvider,
     NativeSession,
     NativeBrowserSignIn,
+    IdentitySheetProvider,
+    NativeSignIn,
     DeepLinkProvider,
     SplashScreenProvider,
     BackButtonProvider,

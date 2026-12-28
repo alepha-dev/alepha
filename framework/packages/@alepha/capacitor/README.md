@@ -38,6 +38,9 @@ the same app code runs on both, and app code never imports `@capacitor/*`.
   before the one importing `AlephaReactAuth`;
 - natively, `NativeBrowserSignIn`: the website's own sign-in page in
   the phone's browser (`SystemBrowserProvider`), and back;
+- natively, `NativeSignIn`: the phone's own Apple and Google sheets
+  (`IdentitySheetProvider`), once `capacitor({ signIn })` declares
+  them;
 - natively, `NativeWebSocketConnection`: every `$channel` connects to
   the API with that session;
 - natively, `NativeFileSources`: the API's files are loaded with that
@@ -70,6 +73,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`DeepLinkProvider`](https://alepha.dev/docs/reference-providers-deeplinkprovider) - Custom-scheme deep links: `<scheme>://app/<path>?query#hash` opens that
 - [`DeviceProvider`](https://alepha.dev/docs/reference-providers-deviceprovider) - What the app runs on. The web implementation (this class) says only what a
 - [`HapticsProvider`](https://alepha.dev/docs/reference-providers-hapticsprovider) - Touch feedback. A no-op on the web, where there is nothing to vibrate
+- [`IdentitySheetProvider`](https://alepha.dev/docs/reference-providers-identitysheetprovider) - The phone's own sheets to pick an Apple or Google account, in front of the
 - [`MemoryAppStateProvider`](https://alepha.dev/docs/reference-providers-memoryappstateprovider) - An app state a spec moves by hand.
 - [`MemoryBackButtonProvider`](https://alepha.dev/docs/reference-providers-memorybackbuttonprovider) - Records the exits a spec's presses caused, instead of closing anything.
 - [`MemoryBadgeProvider`](https://alepha.dev/docs/reference-providers-memorybadgeprovider) - Keeps the icon's number in memory, for specs.
@@ -78,6 +82,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`MemoryDeepLinkProvider`](https://alepha.dev/docs/reference-providers-memorydeeplinkprovider) - Deep links a spec plays: a launch URL, and links opened later.
 - [`MemoryDeviceProvider`](https://alepha.dev/docs/reference-providers-memorydeviceprovider) - A device a spec describes.
 - [`MemoryHapticsProvider`](https://alepha.dev/docs/reference-providers-memoryhapticsprovider) - Records every haptic a spec triggered.
+- [`MemoryIdentitySheetProvider`](https://alepha.dev/docs/reference-providers-memoryidentitysheetprovider) - A phone whose sheets a spec answers.
 - [`MemoryPushNotificationsProvider`](https://alepha.dev/docs/reference-providers-memorypushnotificationsprovider) - In-memory push notifications provider for specs.
 - [`MemoryShareProvider`](https://alepha.dev/docs/reference-providers-memoryshareprovider) - Records the files a spec's app offered.
 - [`MemorySplashScreenProvider`](https://alepha.dev/docs/reference-providers-memorysplashscreenprovider) - Counts the hides a spec caused.
@@ -92,6 +97,7 @@ The shell and its native projects are made by `@alepha/capacitor/cli`.
 - [`NativeDeepLinkProvider`](https://alepha.dev/docs/reference-providers-nativedeeplinkprovider) - Deep links from `@capacitor/app`: the launch URL and `appUrlOpen`.
 - [`NativeDeviceProvider`](https://alepha.dev/docs/reference-providers-nativedeviceprovider) - Device information from `@capacitor/device`.
 - [`NativeHapticsProvider`](https://alepha.dev/docs/reference-providers-nativehapticsprovider) - Haptics through `@capacitor/haptics`, loaded on first use so a web build
+- [`NativeIdentitySheetProvider`](https://alepha.dev/docs/reference-providers-nativeidentitysheetprovider) - The sheets through this package's own plugin, `IdentitySheet`:
 - [`NativePushNotificationsProvider`](https://alepha.dev/docs/reference-providers-nativepushnotificationsprovider) - Push notifications over `@capacitor-firebase/messaging`.
 - [`NativeShareProvider`](https://alepha.dev/docs/reference-providers-nativeshareprovider) - The share sheet through `@capacitor/share`. The sheet takes a file on the
 - [`NativeSplashScreenProvider`](https://alepha.dev/docs/reference-providers-nativesplashscreenprovider) - The splash through `@capacitor/splash-screen`, loaded on first use so a web

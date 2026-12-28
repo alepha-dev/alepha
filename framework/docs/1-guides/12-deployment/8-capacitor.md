@@ -56,6 +56,7 @@ export default defineConfig({
 | `variants`           | Other installable apps from the same code, see [Variants](#variants)                                 |
 | `ota`                | Over-the-air updates: `publicKey` and the server `url`, see [Live updates](#live-updates)            |
 | `push`               | The Firebase config files of the app, see [Push notifications](#push-notifications)                  |
+| `signIn`             | The phone's own Apple and Google sheets, see [Sign-in sheets](#the-phones-own-sign-in-sheets)        |
 
 Register the native module in the browser entry, before the module that imports `AlephaReactAuth`:
 
@@ -200,6 +201,83 @@ class SignIn {
   later is refused.
 - It works even when Android ends the app while the browser is in front.
 - The session is an ordinary one: it refreshes and signs out as described above.
+
+### The phone's own sign-in sheets
+
+`NativeSignIn` signs in with the Apple or Google account of the phone, without leaving the app. The
+person ends in the account the same provider gives them in a browser.
+
+| Sheet  | iOS                                    | Android                                  |
+| ------ | -------------------------------------- | ---------------------------------------- |
+| Apple  | Apple's own sheet                      | None: use the browser                    |
+| Google | Google's page in a sheet of the system | Credential Manager, with Google services |
+
+Declare them in the config, with the client ids you created for this app at Google:
+
+```typescript
+capacitor({
+  // ...
+  signIn: {
+    apple: true,
+    google: {
+      iosClientId: "123-ios.apps.googleusercontent.com",
+      webClientId: "123-web.apps.googleusercontent.com",
+    },
+  },
+});
+```
+
+- `apple` adds the "Sign in with Apple" entitlement at the next `sync`. The App ID needs that
+  capability, and your Services ID must be grouped with the App ID: otherwise Apple gives the same
+  person two accounts.
+- `iosClientId` is an OAuth client of type iOS, for the app's `appId`.
+- `webClientId` is the server's own `GOOGLE_CLIENT_ID`. Android asks for a token made for the server;
+  an OAuth client of type Android, with the app's `appId` and the SHA-1 of its signing key, must exist
+  in the same Google project. Google's libraries ship in the Android app only when this is set.
+
+The server, whose realm has [`$authApple` or `$authGoogle`](/docs/guides-security-authentication),
+takes the phone's tokens once it knows the app:
+
+```bash
+APPLE_NATIVE_CLIENT_IDS=com.example.notes
+GOOGLE_NATIVE_CLIENT_IDS=123-ios.apps.googleusercontent.com,123-android.apps.googleusercontent.com
+```
+
+Then offer what the phone has, and keep the browser as the way that always works:
+
+```typescript
+import { NativeBrowserSignIn, NativeSignIn } from "@alepha/capacitor";
+
+class SignIn {
+  protected readonly sheets = $inject(NativeSignIn);
+  protected readonly browser = $inject(NativeBrowserSignIn);
+
+  /** `["apple", "google"]`, or fewer: what this phone has and the server takes. */
+  public available() {
+    return this.sheets.available();
+  }
+
+  public async start(provider: "apple" | "google") {
+    const outcome = await this.sheets.signIn(provider, { redirect: "/notes" });
+    if (outcome === "unavailable") {
+      await this.browser.signIn({
+        clientId: "notes-mobile",
+        redirect: "/notes",
+      });
+    }
+  }
+}
+```
+
+- `signIn` resolves with `signedIn`, `cancelled` or `unavailable`, and rejects when the server refuses
+  the person.
+- Each token opens one session at most. A forged or expired token, one used before, or one made for
+  another app is refused.
+- With several server instances, set `REDIS_URL`: a used token is remembered in the cache, and the
+  memory cache belongs to one process.
+- Deleting the account revokes Apple's grant, as for a sign-in in a browser.
+- An app built before you declared the sheets offers none, even with a live update: they are native
+  code.
 
 ### Live channels
 
@@ -757,7 +835,7 @@ approval. Read the [App Store Review Guidelines](https://developer.apple.com/app
 before submitting: 4.2 (minimum functionality) is about the experience the app gives, not about how
 its views are built, and 4.8 asks an app offering third-party sign-in to also offer an equivalent
 privacy-preserving option, with listed exceptions. A password sign-in alone is not third-party
-sign-in. Sign in with Apple is the recommended way to add social login later. The
+sign-in. An app that offers Google can offer [Apple's sheet](#the-phones-own-sign-in-sheets) beside it. The
 [`cap build` reference](https://capacitorjs.com/docs/cli/commands/build) covers the signing options
 the Android release build uses.
 
