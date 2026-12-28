@@ -92,9 +92,20 @@ export class StackComposeParser {
       volumesExternal: this.external(volumes),
       networksWithName: this.withName(networks),
       networksExternal: this.external(networks),
+      networkRefusals: Object.keys(networks)
+        .sort()
+        .flatMap((name) =>
+          ComposeServiceRules.networkProblems(this.map(networks[name]) ?? {}, {
+            uninterpolated: true,
+          }).map((reason) => ({ name, reason })),
+        ),
       hostFiles: [
         ...this.hostFiles("secret", root.secrets, bundle, problems),
         ...this.hostFiles("config", root.configs, bundle, problems),
+      ],
+      bundleFiles: [
+        ...this.bundleFiles("secret", root.secrets),
+        ...this.bundleFiles("config", root.configs),
       ],
       usesInclude: !!root.include,
       variables: this.variables(text),
@@ -504,6 +515,25 @@ export class StackComposeParser {
       }
     }
     return out;
+  }
+
+  /**
+   * The secrets or configs read from a file of the bundle, which Compose
+   * mounts as it does a bind mount.
+   */
+  protected bundleFiles(
+    kind: "secret" | "config",
+    raw: unknown,
+  ): NonNullable<StackModel["bundleFiles"]> {
+    const section = this.map(raw) ?? {};
+    return Object.keys(section)
+      .sort()
+      .flatMap((name) => {
+        const file = this.map(section[name])?.file;
+        return typeof file === "string" && !this.isOutside(file)
+          ? [{ kind, name, source: this.normalizePath(file) }]
+          : [];
+      });
   }
 
   protected isOutside(path: string): boolean {

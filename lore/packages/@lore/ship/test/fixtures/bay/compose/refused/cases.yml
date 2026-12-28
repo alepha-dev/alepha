@@ -356,3 +356,58 @@
       db:
         image: postgres:17-alpine
         x-lore: {replicas: 2}
+- name: a GPU
+  stage: bay
+  expect: "service web: gpus is not allowed: it hands the container a device of the host"
+  compose: |
+    services:
+      web: {image: nginx, gpus: all}
+- name: a reserved device, CDI
+  stage: bay
+  expect: "service web: deploy.resources.reservations.devices is not allowed"
+  compose: |
+    services:
+      web:
+        image: nginx
+        deploy:
+          resources:
+            reservations:
+              devices: [{driver: cdi, device_ids: ["vendor.com/class=dev"], capabilities: [gpu]}]
+- name: a runtime of the host
+  stage: bay
+  expect: "service web: runtime is not allowed"
+  compose: |
+    services:
+      web: {image: nginx, runtime: runc}
+- name: annotations
+  stage: bay
+  expect: "service web: annotations is not allowed"
+  compose: |
+    services:
+      web: {image: nginx, annotations: {com.example: "1"}}
+- name: a log driver writing to a host socket
+  stage: bay
+  expect: "service web: logging: driver syslog is not allowed on Bay: only json-file, local can be used"
+  compose: |
+    services:
+      web:
+        image: nginx
+        logging: {driver: syslog, options: {syslog-address: "unixgram:///dev/log"}}
+- name: a network on the host's LAN
+  stage: bay
+  expect: "network lan: driver macvlan is not allowed on Bay: only bridge can be used"
+  compose: |
+    services:
+      web: {image: nginx, networks: [lan]}
+    networks:
+      lan: {driver: macvlan}
+- name: network driver options
+  stage: bay
+  expect: "network back: driver_opts is not allowed"
+  compose: |
+    services:
+      web: {image: nginx, networks: [back]}
+    networks:
+      back:
+        driver: bridge
+        driver_opts: {com.docker.network.bridge.name: docker0}

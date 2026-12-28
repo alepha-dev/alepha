@@ -1,13 +1,14 @@
 /**
- * What Bay lets one service of a compose file write, key by key.
+ * What Bay lets a compose file write: one service key by key, a network, and
+ * which of the bundle's paths may be mounted together.
  *
  * One list for both products: Bay refuses a stack by it on the machine, and
  * Lore refuses the same file at upload, in the same words. A copy on Lore's
  * side fell behind twice, and the file then failed at deploy only (#Q6405).
  *
- * Only what the keys and their values say by themselves. What needs the
- * bundle, the other services or the environment (bind mounts, `depends_on`,
- * a missing image) stays with each side.
+ * Only what the file says by itself. What needs the bundle's content or the
+ * environment (a file the bundle lacks, `depends_on`, a missing image) stays
+ * with each side.
  */
 export class ComposeServiceRules {
   /**
@@ -17,7 +18,6 @@ export class ComposeServiceRules {
    * (#Q6395). Some are accepted for certain values only, see `problems`.
    */
   protected static readonly SERVICE_KEYS = new Set([
-    "annotations",
     "attach",
     "blkio_config",
     "cap_drop",
@@ -46,7 +46,6 @@ export class ComposeServiceRules {
     "expose",
     "extends",
     "extra_hosts",
-    "gpus",
     "group_add",
     "healthcheck",
     "hostname",
@@ -79,7 +78,6 @@ export class ComposeServiceRules {
     "pull_refresh_after",
     "read_only",
     "restart",
-    "runtime",
     "scale",
     "secrets",
     "shm_size",
@@ -119,7 +117,23 @@ export class ComposeServiceRules {
     security_opt: "security_opt is not allowed on Bay",
     sysctls: "sysctls is not allowed on Bay",
     cgroup_parent: "cgroup_parent is not allowed on Bay",
+    gpus: "gpus is not allowed: it hands the container a device of the host, as devices does",
+    runtime:
+      "runtime is not allowed: containers run with the host's default runtime",
+    annotations:
+      "annotations is not allowed: the host's container runtime reads them, and what they reach depends on it",
   };
+  /**
+   * The log drivers that write where Docker keeps a container's log. Any other
+   * sends it elsewhere, from the root daemon: `syslog` opens a socket of the
+   * host the file names.
+   */
+  protected static readonly LOG_DRIVERS = ["json-file", "local"];
+  /**
+   * The one network driver: `macvlan`, `ipvlan` and `host` put a container on
+   * the machine's own network.
+   */
+  protected static readonly NETWORK_DRIVER = "bridge";
   /**
    * The lifecycle hooks, and what one may carry: `privileged` only as `false`.
    */
@@ -228,6 +242,29 @@ export class ComposeServiceRules {
         }`,
       );
     }
+    const reservations = ComposeServiceRules.map(
+      ComposeServiceRules.map(
+        ComposeServiceRules.map(service.deploy)?.resources,
+      )?.reservations,
+    );
+    const devices = reservations?.devices;
+    if (devices && !(Array.isArray(devices) && devices.length === 0)) {
+      out.push(
+        "deploy.resources.reservations.devices is not allowed: it hands the container a device of the host, as devices does",
+      );
+    }
+    const logging = ComposeServiceRules.map(service.logging)?.driver;
+    const logDriver =
+      typeof logging === "string" ? logging : JSON.stringify(logging);
+    if (
+      logDriver &&
+      !isUnknown(logDriver) &&
+      !ComposeServiceRules.LOG_DRIVERS.includes(logDriver)
+    ) {
+      out.push(
+        `logging: driver ${logDriver} is not allowed on Bay: only ${ComposeServiceRules.LOG_DRIVERS.join(", ")} can be used`,
+      );
+    }
     const from = service.volumes_from;
     for (const f of Array.isArray(from) ? from : []) {
       if (typeof f === "string" && f.startsWith("container:")) {
@@ -237,6 +274,73 @@ export class ComposeServiceRules {
       }
     }
     return out;
+  }
+
+  /**
+   * Every reason Bay refuses this top-level network for how it is driven,
+   * without its name in front. `uninterpolated` as in {@link problems}.
+   */
+  public static networkProblems(
+    network: Record<string, unknown>,
+    options: { uninterpolated?: boolean } = {},
+  ): string[] {
+    const out: string[] = [];
+    const driver =
+      typeof network.driver === "string"
+        ? network.driver
+        : JSON.stringify(network.driver);
+    if (
+      driver &&
+      driver !== ComposeServiceRules.NETWORK_DRIVER &&
+      !(options.uninterpolated && driver.includes("$"))
+    ) {
+      out.push(
+        `driver ${driver} is not allowed on Bay: only ${ComposeServiceRules.NETWORK_DRIVER} can be used`,
+      );
+    }
+    const opts = network.driver_opts;
+    if (opts && Object.keys(opts).length > 0) {
+      out.push(
+        "driver_opts is not allowed: they reach the host's own network interfaces",
+      );
+    }
+    return out;
+  }
+
+  /**
+   * The bundle paths mounted from inside another mounted path, each as a
+   * whole message. A bind mount is writable, so the container holding the
+   * outer one can replace the inner one with a link to `/`, and Docker follows
+   * it the next time it starts the inner mount: the host's own files.
+   *
+   * `source` is relative to the bundle's root, which is the empty path. A
+   * `secret` or a `config` read from a file is mounted as a bind mount is, so
+   * it can be the inner path; `outer` is false for one.
+   */
+  public static nestedMounts(
+    mounts: Array<{ owner: string; source: string; outer: boolean }>,
+  ): string[] {
+    const out = new Set<string>();
+    for (const inner of mounts) {
+      const around = mounts.find(
+        (it) =>
+          it.outer &&
+          it.source !== inner.source &&
+          (it.source === "" || inner.source.startsWith(`${it.source}/`)),
+      );
+      if (around) {
+        out.add(
+          `${inner.owner} ./${inner.source} is inside ./${around.source}, which is mounted too: a container could replace it with a link to the host's files. Mount one or the other`,
+        );
+      }
+    }
+    return [...out];
+  }
+
+  protected static map(value: unknown): Record<string, unknown> | undefined {
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
   }
 
   /**

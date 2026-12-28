@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
 import { ComposeServiceRules } from "@lore/core/machine";
@@ -110,6 +110,13 @@ export class LoadedStack {
       return `${what} ${src} is outside the bundle: only files the bundle carries can be used`;
     if (!optional && !existsSync(path))
       return `${what} ./${rel} is not in the bundle: add it next to the compose file`;
+    // A revision runs again on a rollback, and a container that mounted part
+    // of it may have left a link there: Compose and Docker would follow it.
+    if (existsSync(path)) {
+      const real = relative(realpathSync(dir), realpathSync(path));
+      if (real === ".." || real.startsWith("../") || isAbsolute(real))
+        return `${what} ./${rel} is a link to a path outside the bundle: only files the bundle carries can be used`;
+    }
     return undefined;
   }
 
@@ -323,6 +330,7 @@ export class LoadedStack {
    */
   public validate(): void {
     const problems: string[] = [];
+    const mounts: Parameters<typeof ComposeServiceRules.nestedMounts>[0] = [];
     for (const name of this.services) {
       const svc = this.serviceDefs[name] ?? {};
       const say = (m: string) => problems.push(`service ${name}: ${m}`);
@@ -343,6 +351,12 @@ export class LoadedStack {
         }
         const p = LoadedStack.bundleProblem(this.dir, "bind mount", src);
         if (p) say(p);
+        else
+          mounts.push({
+            owner: `service ${name}: bind mount`,
+            source: this.inBundle(src),
+            outer: true,
+          });
       }
     }
     const volumes = LoadedStack.isMap(this.model.volumes)
@@ -363,6 +377,10 @@ export class LoadedStack {
       ...this.foreignNames("volume", volumes, "data"),
       ...this.foreignNames("network", networks, "services"),
     );
+    for (const name of Object.keys(networks).sort())
+      if (LoadedStack.isMap(networks[name]))
+        for (const m of ComposeServiceRules.networkProblems(networks[name]))
+          problems.push(`network ${name}: ${m}`);
     for (const kind of ["secret", "config"]) {
       const section = LoadedStack.isMap(this.model[`${kind}s`])
         ? this.model[`${kind}s`]
@@ -374,12 +392,24 @@ export class LoadedStack {
         if (typeof file !== "string" || !file) continue;
         const p = LoadedStack.bundleProblem(this.dir, "file", file);
         if (p) problems.push(`${kind} ${name}: ${p}`);
+        else
+          mounts.push({
+            owner: `${kind} ${name}: file`,
+            source: this.inBundle(file),
+            outer: false,
+          });
       }
     }
+    problems.push(...ComposeServiceRules.nestedMounts(mounts));
     if (problems.length)
       throw new ComposeRefusal(
         `the compose file cannot run on Bay:\n  ${problems.join("\n  ")}`,
       );
+  }
+
+  /** A path of the bundle, relative to its root: empty for the root itself. */
+  protected inBundle(path: string): string {
+    return relative(this.dir, isAbsolute(path) ? path : join(this.dir, path));
   }
 
   protected foreignNames(kind: string, section: Tree, reach: string): string[] {

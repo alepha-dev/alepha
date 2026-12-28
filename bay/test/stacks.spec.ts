@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { connect as connectTcp, createServer } from "node:net";
@@ -273,6 +274,106 @@ describe("compose file", () => {
         "service c: cgroup: host is not allowed",
       ])
         expect(message).toContain(part);
+    },
+  );
+
+  it.skipIf(!hasCompose)(
+    "refuses the values that reach the host: GPUs, a host runtime, a log driver, a LAN network",
+    async () => {
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        [
+          "services:",
+          "  a:",
+          "    image: busybox",
+          "    gpus: all",
+          "    annotations: {com.example: '1'}",
+          "    logging:",
+          "      driver: syslog",
+          "      options: {syslog-address: 'unixgram:///dev/log'}",
+          "    networks: [lan]",
+          "  b:",
+          "    image: busybox",
+          "    runtime: runc",
+          "    deploy:",
+          "      resources:",
+          "        reservations:",
+          "          devices: [{driver: cdi, device_ids: ['a.com/b=c'], capabilities: [gpu]}]",
+          "    networks: [back]",
+          "networks:",
+          "  lan: {driver: macvlan}",
+          "  back: {driver: bridge, driver_opts: {com.docker.network.bridge.name: docker0}}",
+        ].join("\n"),
+      );
+      const loaded = await LoadedStack.load(dir, "acme-production", {});
+      const message = await failure(() => loaded.validate());
+      for (const part of [
+        "service a: gpus is not allowed",
+        "service a: annotations is not allowed",
+        "service a: logging: driver syslog is not allowed on Bay: only json-file, local can be used",
+        "service b: runtime is not allowed",
+        "service b: deploy.resources.reservations.devices is not allowed",
+        "network lan: driver macvlan is not allowed on Bay: only bridge can be used",
+        "network back: driver_opts is not allowed",
+      ])
+        expect(message).toContain(part);
+    },
+  );
+
+  // Tried on Docker: `./d` and `./d/x` both mounted, the container swaps
+  // `/d/x` for a link to `/`, and its next start mounts the host's root.
+  it.skipIf(!hasCompose)(
+    "refuses a mount inside another one, across services and for a config file",
+    async () => {
+      mkdirSync(join(dir, "d/x"), { recursive: true });
+      mkdirSync(join(dir, "dd"), { recursive: true });
+      writeFileSync(join(dir, "d/conf"), "");
+      const compose = (lines: string[]) =>
+        writeFileSync(join(dir, "compose.yaml"), lines.join("\n"));
+      compose([
+        "services:",
+        "  a: {image: busybox, volumes: ['./d:/d']}",
+        "  b: {image: busybox, volumes: ['./d/x:/host', './dd:/dd'], configs: [c]}",
+        "configs:",
+        "  c: {file: ./d/conf}",
+      ]);
+      const nested = await LoadedStack.load(dir, "acme-production", {});
+      const message = await failure(() => nested.validate());
+      expect(message).toContain(
+        "service b: bind mount ./d/x is inside ./d, which is mounted too",
+      );
+      expect(message).toContain("config c: file ./d/conf is inside ./d");
+      expect(message).not.toContain("./dd is");
+
+      compose([
+        "services:",
+        "  a: {image: busybox, volumes: ['./d:/d', './d:/again', './dd:/dd']}",
+      ]);
+      const beside = await LoadedStack.load(dir, "acme-production", {});
+      expect(() => beside.validate()).not.toThrow();
+    },
+  );
+
+  it.skipIf(!hasCompose)(
+    "refuses a path a container turned into a link out of the bundle",
+    async () => {
+      symlinkSync("/etc/hosts", join(dir, "app.env"));
+      symlinkSync("/etc", join(dir, "conf"));
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        "services:\n  a: {image: busybox, env_file: ./app.env}\n",
+      );
+      expect(
+        await failure(() => LoadedStack.load(dir, "acme-production", {})),
+      ).toContain("env_file ./app.env is a link to a path outside the bundle");
+      writeFileSync(
+        join(dir, "compose.yaml"),
+        "services:\n  a: {image: busybox, volumes: ['./conf:/conf']}\n",
+      );
+      const loaded = await LoadedStack.load(dir, "acme-production", {});
+      expect(await failure(() => loaded.validate())).toContain(
+        "bind mount ./conf is a link to a path outside the bundle",
+      );
     },
   );
 

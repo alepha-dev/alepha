@@ -70,6 +70,34 @@ describe("the stack model", () => {
     }
   });
 
+  it("refuses a mount inside another one with Bay's words, and accepts them side by side", ({
+    expect,
+  }) => {
+    const files = ["d/x/a", "d/conf", "dd/a"];
+    const refuse = (lines: string[]) =>
+      targets.targets.bay!.refuse(parser.parse(lines.join("\n"), files));
+    expect(
+      refuse([
+        "services:",
+        "  a: {image: busybox, volumes: ['./d:/d']}",
+        "  b: {image: busybox, volumes: ['./d/x:/host', './dd:/dd'], configs: [c]}",
+        "configs:",
+        "  c: {file: ./d/conf}",
+      ]),
+    ).toEqual([
+      "service b: bind mount ./d/x is inside ./d, which is mounted too: a container could replace it with a link to the host's files. Mount one or the other",
+      "config c: file ./d/conf is inside ./d, which is mounted too: a container could replace it with a link to the host's files. Mount one or the other",
+    ]);
+    expect(
+      refuse([
+        "services:",
+        "  a: {image: busybox, volumes: ['./d:/d', './d:/again', './dd:/dd'], logging: {driver: '${LOG}'}}",
+        "networks:",
+        "  default: {driver: bridge, internal: true}",
+      ]),
+    ).toEqual([]);
+  });
+
   describe("what the model holds", () => {
     it("reads apps, routes, ports, mounts, dependencies, healthchecks and backup hooks", ({
       expect,

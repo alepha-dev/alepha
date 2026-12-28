@@ -44,6 +44,27 @@ export const stackModelSchema = z.object({
    */
   networksExternal: z.array(z.string()).optional(),
   /**
+   * What Bay refuses of how a network is driven, its `driver` or its
+   * `driver_opts`, in Bay's own words. Absent on a revision stored before Bay
+   * did.
+   */
+  networkRefusals: z
+    .array(z.object({ name: z.string(), reason: z.string() }))
+    .optional(),
+  /**
+   * The secrets and configs read from a file of the bundle, which Bay refuses
+   * inside a mounted directory. Absent on a revision stored before Bay did.
+   */
+  bundleFiles: z
+    .array(
+      z.object({
+        kind: z.enum(["secret", "config"]),
+        name: z.string(),
+        source: z.string(),
+      }),
+    )
+    .optional(),
+  /**
    * The secrets and configs read from a file outside the bundle, which Bay
    * refuses. Absent on a revision stored before Bay did.
    */

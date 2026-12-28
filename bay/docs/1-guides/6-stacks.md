@@ -84,6 +84,12 @@ and none of its own environment, then refuses, naming what it refuses:
 - `build`, `container_name` and `privileged`;
 - `devices`, `device_cgroup_rules`, `cap_add`, `security_opt`, `sysctls` and
   `cgroup_parent`;
+- a GPU or another device of the host, asked for with `gpus` or
+  `deploy.resources.reservations.devices`;
+- `runtime` and `annotations`: a container runs with the host's default
+  runtime;
+- a `logging` driver other than `json-file` and `local`: any other sends the
+  log elsewhere, from the Docker daemon, which runs as root;
 - `use_api_socket`, which mounts the Docker socket, and `provider`, which
   Compose runs as a program on the host;
 - `privileged` inside a `post_start` or `pre_stop` hook: the hook would run
@@ -103,9 +109,15 @@ and none of its own environment, then refuses, naming what it refuses:
   variables are a plain file on the host, so an `env_file` could otherwise
   read another environment's passwords, and for the same reason the path of
   an `env_file` or a `label_file` cannot hold a variable;
+- a bind mount, or a `file:` under `secrets` or `configs`, inside another bind
+  mount of the stack, such as `./data/conf` beside `./data`. A bind mount is
+  writable, so a container could replace the inner path with a link to `/`, and
+  Docker would follow it at the next start. Mount one or the other;
 - `include` and `extends` from another file: a stack is one compose file;
 - a named volume with `driver_opts`, which are mount options: a bind through
   them would reach any host path;
+- a network with a `driver` other than `bridge`, or with `driver_opts`: either
+  one reaches the machine's own network;
 - a named volume or a network marked `external`, or with a `name` of its own:
   Bay names both after the environment, and either one would reach whatever
   already carries that name, another environment's included;

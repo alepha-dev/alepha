@@ -1,3 +1,4 @@
+import { ComposeServiceRules } from "@lore/core/machine";
 import { BadRequestError } from "alepha/server";
 
 import type { StackModel } from "../schemas/stackModelSchema.ts";
@@ -126,6 +127,27 @@ export class StackTargets {
             `network ${name}: name is not allowed: Bay names networks after the stack environment, so staging never reaches production's services`,
           );
         }
+        for (const { name, reason } of model.networkRefusals ?? []) {
+          out.push(`network ${name}: ${reason}`);
+        }
+        out.push(
+          ...ComposeServiceRules.nestedMounts([
+            ...model.services.flatMap((s) =>
+              s.mounts
+                .filter((m) => m.kind === "bundle")
+                .map((m) => ({
+                  owner: `service ${s.name}: bind mount`,
+                  source: m.source ?? "",
+                  outer: true,
+                })),
+            ),
+            ...(model.bundleFiles ?? []).map((f) => ({
+              owner: `${f.kind} ${f.name}: file`,
+              source: f.source,
+              outer: false,
+            })),
+          ]),
+        );
         for (const f of model.hostFiles ?? []) {
           out.push(
             `${f.kind} ${f.name}: file ${f.source} is outside the bundle: only files the bundle carries can be used`,

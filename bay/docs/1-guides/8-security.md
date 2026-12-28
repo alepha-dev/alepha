@@ -100,11 +100,14 @@ An instance's `.env` is written at mode `0600`. The keys Bay owns
 overwrites them.
 
 A stack's compose file is checked before it runs: no `privileged`, on the
-service or on one of its `post_start` and `pre_stop` hooks, no `devices`,
-`cap_add`, `security_opt`, `sysctls`, no network, PID or IPC namespace of the
+service or on one of its `post_start` and `pre_stop` hooks, no `devices` and no
+GPU, no `cap_add`, `security_opt`, `sysctls` or `runtime`, no network, PID or IPC namespace of the
 host, of another container or of another stack, no Docker socket, mounted or
 asked for with `use_api_socket`, no `provider`, which Compose runs on the host,
-and no bind mount outside the bundle's own directory. A service key Bay does
+and no bind mount outside the bundle's own directory. A bind mount of the
+bundle is writable, so none may sit inside another: a container could swap the
+inner one for a link to the host. Networks are plain `bridge` ones, and logs
+stay with Docker (`json-file` or `local`). A service key Bay does
 not know is refused too. See
 [The compose file](/bay/docs/guides-stacks#the-compose-file).
 
