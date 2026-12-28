@@ -23,7 +23,7 @@ The full list, with each rule's description and fix as the installed version pri
 
 ## What it reads
 
-Every `.ts` and `.tsx` file from the project root down, `.d.ts` excluded. It skips `node_modules`, `dist`, `.gen` and every dot-directory, and honours the root `.gitignore`. Rules about application code skip tests (`*.spec.*`, `*.test.*`, and anything under `__tests__/`, `test/`, `e2e/` or `fixtures/`); the test rules read only those.
+Every `.ts` and `.tsx` file from the project root down, `.d.ts` excluded. It skips `node_modules`, `dist`, `.gen` and every dot-directory, and honours the root `.gitignore`. Rules about application code skip tests (`*.spec.*`, `*.test.*`, and anything under `__tests__/`, `test/`, `tests/`, `e2e/` or `fixtures/`); the test rules read only those. `describe-it` reads fewer: only the files named `*.spec.*` or `*.test.*`, and none under `e2e/`, so a helper under `test/` is not judged.
 
 ## The rules
 
