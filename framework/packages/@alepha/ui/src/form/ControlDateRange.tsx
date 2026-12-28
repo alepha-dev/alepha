@@ -302,7 +302,13 @@ export const ControlDateRange = (props: ControlDateRangeProps) => {
               `...props` straight to DayPicker and already defines
               `range_start` / `range_middle` / `range_end`, which its custom
               `DayButton` reads into styled data attributes. */}
-          <LazyCalendar mode="range" selected={shown} onSelect={handleSelect} />
+          <LazyCalendar
+            mode="range"
+            selected={shown}
+            // `selected` alone leaves the calendar on today's month.
+            defaultMonth={shown?.from}
+            onSelect={handleSelect}
+          />
         </PopoverContent>
       </Popover>
     </FormField>

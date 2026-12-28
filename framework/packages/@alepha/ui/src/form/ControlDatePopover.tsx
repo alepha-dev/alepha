@@ -200,6 +200,8 @@ export const ControlDatePopover = (props: ControlDatePopoverProps) => {
         <LazyCalendar
           mode="single"
           selected={date}
+          // `selected` alone leaves the calendar on today's month.
+          defaultMonth={date}
           onSelect={handleDate}
           captionLayout={props.captionLayout}
           startMonth={props.startMonth ?? props.min}
