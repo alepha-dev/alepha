@@ -11,6 +11,9 @@ export const ormRulesOptions = $atom({
     "db.slow-query": runtimeRuleSchema.describe(
       "One statement's duration, in ms, reported as `<op> <table>` with its call site, in a request or out of one.",
     ),
+    "db.stalled": runtimeRuleSchema.describe(
+      "The longest wait, in ms, of unrelated statements the database held up together: statements of different shapes, in flight at once, all over the limit of `db.slow-query`, that ended together. Reported once for all of them, instead of one `db.slow-query` each. Turned off, each is a `db.slow-query` again.",
+    ),
     "db.too-many-queries": runtimeRuleSchema.describe(
       "Statements one request runs, a streamed page's loaders included. Cache hits do not count. The default, 60, leaves room for a write that checks permissions, audits and emits events (40 to 60 statements in a real app), and flags the request that runs one statement per item it lists.",
     ),
@@ -46,6 +49,7 @@ export const ormRulesOptions = $atom({
   }),
   default: {
     "db.slow-query": { enabled: true, limit: 500, coldStartLimit: 2000 },
+    "db.stalled": { enabled: true, limit: 500, coldStartLimit: 2000 },
     "db.too-many-queries": { enabled: true, limit: 60, coldStartLimit: 120 },
     "db.repeated-query": { enabled: true, limit: 10 },
     "db.unbounded-read": { enabled: true, limit: 1000, fullTable: true },
@@ -65,6 +69,7 @@ declare module "alepha" {
 
   interface RuntimeRules {
     "db.slow-query": true;
+    "db.stalled": true;
     "db.too-many-queries": true;
     "db.repeated-query": true;
     "db.unbounded-read": true;

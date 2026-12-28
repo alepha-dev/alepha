@@ -926,4 +926,38 @@ describe("SigilServerErrors — process.heap-growth violations (#Q5688)", () => 
       },
     });
   });
+
+  // #Q6456
+  it("keeps one error for every stall of the database, and says how many statements waited", async () => {
+    const alepha = make();
+    alepha.inject(SigilServerErrors);
+    await alepha.start();
+
+    for (const oldest of ["select club", "insert orders"]) {
+      await alepha.events.emit("runtime:rule:violated", {
+        rule: "db.stalled",
+        measured: 702,
+        limit: 500,
+        unit: "ms",
+        coldStart: false,
+        context: {
+          target: "database",
+          statements: 4,
+          shapes: "select club, insert orders",
+          oldest,
+          oldestAt: "at ClubService.get (ClubService.ts:20:5)",
+        },
+      } as any);
+    }
+
+    const sink = alepha.inject(SigilSinkProvider) as FakeSink;
+    const reported = sink.ingested.flatMap((it) => it.errors);
+    expect(reported.map(({ action, stack }) => [action, stack])).toEqual([
+      ["db.stalled database", ""],
+      ["db.stalled database", ""],
+    ]);
+    expect(reported[0]?.message).toBe(
+      "702 ms over the limit of 500 ms (4 statements held up at once, the oldest: select club at ClubService.get (ClubService.ts:20:5))",
+    );
+  });
 });

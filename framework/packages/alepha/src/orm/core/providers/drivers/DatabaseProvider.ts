@@ -1198,6 +1198,9 @@ export abstract class DatabaseProvider {
       return fn();
     }
     const started = performance.now();
+    if (site) {
+      this.runtimeRules.sent(site);
+    }
     try {
       return await fn();
     } finally {

@@ -469,3 +469,191 @@ describe("OrmRuntimeRules Bun classless bundle stack parsing (#Q5362)", () => {
     await alepha.stop();
   });
 });
+
+/**
+ * Moves only when a spec says so.
+ */
+class ManualRuleClock extends RuntimeRulesProvider {
+  public at = 0;
+
+  public override now(): number {
+    return this.at;
+  }
+}
+
+describe("db.stalled (#Q6456)", () => {
+  const boot = async () => {
+    const alepha = Alepha.create().with({
+      provide: RuntimeRulesProvider,
+      use: ManualRuleClock,
+    });
+    const rules = alepha.inject(OrmRuntimeRules);
+    const violations = alepha.inject(RuntimeViolationRecorder);
+    const clock = alepha.inject(ManualRuleClock);
+    clock.options.coldStart = false;
+    await alepha.start();
+    /**
+     * Each statement as `shape: [sent at, answered at]`, in ms.
+     */
+    const play = (statements: Array<[string, number, number]>) => {
+      const sites = new Map<number, ReturnType<typeof rules.begin>>();
+      statements
+        .flatMap(([shape, sentAt, endedAt], index) => [
+          { at: sentAt, order: 1, index, shape, sentAt },
+          { at: endedAt, order: 0, index, shape, sentAt },
+        ])
+        .toSorted((a, b) => a.at - b.at || a.order - b.order)
+        .forEach(({ at, order, index, shape, sentAt }) => {
+          clock.at = at;
+          if (order === 1) {
+            const [op, table] = shape.split(" ");
+            const site = rules.begin(op, table);
+            sites.set(index, site);
+            rules.sent(site);
+          } else {
+            rules.end(sites.get(index)!, at - sentAt);
+          }
+        });
+    };
+    return { alepha, clock, rules, violations, play };
+  };
+
+  it("reports unrelated statements held up together once, and none of them as a slow query", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["insert job_cron_claims", 0, 702],
+      ["select club", 40, 703],
+      ["select club", 60, 703],
+      ["select parameters", 90, 704],
+      // Asked during it, and answered with the rest: too short to count.
+      ["select payments", 400, 704],
+    ]);
+    const violation = violations.expectOne("db.stalled");
+    expect(violation).toMatchObject({
+      measured: 702,
+      limit: 500,
+      unit: "ms",
+      coldStart: false,
+      context: {
+        target: "database",
+        statements: 4,
+        shapes: "insert job_cron_claims, select club, select parameters",
+        oldest: "insert job_cron_claims",
+      },
+    });
+    expect(violation.context.oldestAt).toContain("OrmRuntimeRules.spec.ts");
+    // One error whatever was held up: nothing in it tells two stalls apart.
+    expect(violation.route).toBeUndefined();
+    expect(violation.stack).toBeUndefined();
+    violations.expectNone("db.slow-query");
+    await alepha.stop();
+  });
+
+  it("still reports a statement slow by itself, with its call site, quick ones beside it", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["select bookings", 0, 900],
+      ["select club", 100, 104],
+      ["select parameters", 880, 902],
+    ]);
+    const violation = violations.expectOne("db.slow-query");
+    expect(violation).toMatchObject({
+      measured: 900,
+      context: { op: "select", table: "bookings" },
+    });
+    expect(violation.stack).toContain("OrmRuntimeRules.spec.ts");
+    violations.expectNone("db.stalled");
+    await alepha.stop();
+  });
+
+  it("reports slow statements in parallel that end apart, each by itself", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["select bookings", 0, 700],
+      ["select payments", 0, 900],
+      ["select players", 0, 1400],
+    ]);
+    expect(
+      violations.of("db.slow-query").map((it) => it.context.table),
+    ).toEqual(["bookings", "payments", "players"]);
+    violations.expectNone("db.stalled");
+    await alepha.stop();
+  });
+
+  it("reports one shape run several times at once as the slow query it is", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    play([
+      ["select bookings", 0, 700],
+      ["select bookings", 0, 701],
+    ]);
+    expect(violations.of("db.slow-query")).toHaveLength(2);
+    violations.expectNone("db.stalled");
+    await alepha.stop();
+  });
+
+  it("reports each statement again when it is turned off", async ({
+    expect,
+  }) => {
+    const { alepha, violations, play } = await boot();
+    alepha.store.mut(ormRulesOptions, (current) => ({
+      ...current,
+      "db.stalled": { ...current["db.stalled"], enabled: false },
+    }));
+    play([
+      ["select club", 0, 700],
+      ["select parameters", 0, 700],
+    ]);
+    expect(violations.of("db.slow-query")).toHaveLength(2);
+    violations.expectNone("db.stalled");
+    await alepha.stop();
+  });
+
+  it("does not wait forever for a statement that never comes back", async ({
+    expect,
+  }) => {
+    const { alepha, clock, rules, violations, play } = await boot();
+    rules.sent(rules.begin("select", "lost"));
+    play([["select bookings", 1000, 1700]]);
+    violations.expectNone("db.slow-query");
+    clock.at = 61_000;
+    play([["select club", 61_000, 61_002]]);
+    expect(violations.expectOne("db.slow-query").context.table).toBe(
+      "bookings",
+    );
+    await alepha.stop();
+  });
+
+  it("keeps a slow statement with its own request when another one's end judges it", async ({
+    expect,
+  }) => {
+    const { alepha, clock, rules, violations } = await boot();
+    const seen: Array<[unknown, unknown]> = [];
+    alepha.events.on("runtime:rule:violated", ({ context }) => {
+      seen.push([context.table, alepha.context.get("context")]);
+    });
+    const [first, second] = [
+      rules.begin("select", "bookings"),
+      rules.begin("select", "payments"),
+    ];
+    rules.sent(first);
+    rules.sent(second);
+    clock.at = 700;
+    alepha.context.run(() => rules.end(first, 700), { context: "request-1" });
+    violations.expectNone("db.slow-query");
+    clock.at = 900;
+    alepha.context.run(() => rules.end(second, 900), { context: "request-2" });
+    expect(seen).toEqual([
+      ["bookings", "request-1"],
+      ["payments", "request-2"],
+    ]);
+    await alepha.stop();
+  });
+});

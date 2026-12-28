@@ -272,6 +272,13 @@ export class SigilServerErrors {
         return `${base} (${detail})${suffix}`;
       }
     }
+    if (violation.rule === "db.stalled") {
+      const { statements, oldest, oldestAt } = violation.context ?? {};
+      if (typeof statements === "number" && typeof oldest === "string") {
+        const where = typeof oldestAt === "string" ? ` ${oldestAt}` : "";
+        return `${base} (${statements} statements held up at once, the oldest: ${oldest}${where})${suffix}`;
+      }
+    }
     return `${base}${suffix}`;
   }
 

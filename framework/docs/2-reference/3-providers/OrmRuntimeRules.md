@@ -11,6 +11,9 @@ import { OrmRuntimeRules } from "alepha/orm";
 The database's runtime rules (`alepha.orm.rules.options`):
 
 - `db.slow-query`: one statement over the limit, in a unit or not;
+- `db.stalled`: unrelated statements over that limit at once, which the
+  database held up together: one violation for all of them, and no
+  `db.slow-query`;
 - `db.too-many-queries`: one request's statements over the limit, judged
   once the response is over (a streamed page's loaders count);
 - `db.repeated-query`: the same shape from the same call site more often

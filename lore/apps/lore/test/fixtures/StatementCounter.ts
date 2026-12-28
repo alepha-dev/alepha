@@ -14,17 +14,17 @@ import { OrmRuntimeRules, type StatementSite } from "alepha/orm";
  * ```
  */
 export class StatementCounter extends OrmRuntimeRules {
-  protected sent: Array<{ route?: string; shape: string }> = [];
+  protected counted: Array<{ route?: string; shape: string }> = [];
 
   public reset(): void {
-    this.sent = [];
+    this.counted = [];
   }
 
   /**
    * How many statements the units of `route` sent since {@link reset}.
    */
   public count(route: string): number {
-    return this.sent.filter((it) => it.route === route).length;
+    return this.counted.filter((it) => it.route === route).length;
   }
 
   /**
@@ -32,7 +32,7 @@ export class StatementCounter extends OrmRuntimeRules {
    */
   public shapes(route: string): Record<string, number> {
     const counts = new Map<string, number>();
-    for (const it of this.sent) {
+    for (const it of this.counted) {
       if (it.route === route) {
         counts.set(it.shape, (counts.get(it.shape) ?? 0) + 1);
       }
@@ -42,7 +42,7 @@ export class StatementCounter extends OrmRuntimeRules {
 
   public override end(statement: StatementSite, durationMs: number): void {
     if (!statement.cached) {
-      this.sent.push({
+      this.counted.push({
         route: statement.unit?.route,
         shape: `${statement.op} ${statement.table}`.trim(),
       });

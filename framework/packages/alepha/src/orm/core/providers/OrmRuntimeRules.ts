@@ -49,6 +49,33 @@ export interface StatementSite {
    * shape (`db.repeated-query`), since the batch is one call.
    */
   batched?: boolean;
+
+  /**
+   * When it was sent to the database (`runtimeRules.now()`), while it is in
+   * flight or held for `db.stalled`.
+   */
+  sentAt?: number;
+}
+
+/**
+ * A statement over the limit of `db.slow-query`, held until the slow ones
+ * beside it are over too: only then is it slow by itself, or held up.
+ */
+interface SlowStatement {
+  statement: StatementSite;
+  site: Error;
+  sentAt: number;
+  endedAt: number;
+  durationMs: number;
+  /**
+   * The limit it crossed, its unit's.
+   */
+  limit: number;
+  /**
+   * The correlation id of its request, which may no longer be the current
+   * one when it is judged.
+   */
+  contextId?: string;
 }
 
 /**
@@ -79,6 +106,9 @@ interface UnitStatements {
  * The database's runtime rules (`alepha.orm.rules.options`):
  *
  * - `db.slow-query`: one statement over the limit, in a unit or not;
+ * - `db.stalled`: unrelated statements over that limit at once, which the
+ *   database held up together: one violation for all of them, and no
+ *   `db.slow-query`;
  * - `db.too-many-queries`: one request's statements over the limit, judged
  *   once the response is over (a streamed page's loaders count);
  * - `db.repeated-query`: the same shape from the same call site more often
@@ -118,6 +148,23 @@ export class OrmRuntimeRules {
    * async context's, then the caller's.
    */
   protected static readonly STACK_DEPTH = 30;
+
+  /**
+   * Statements held up by one stall are answered together, in ms. Slow ones
+   * in parallel, a dashboard's heavy reads, end further apart.
+   */
+  protected static readonly TOGETHER_MS = 50;
+
+  /**
+   * A statement in flight for longer than this, in ms, is waited for no
+   * more: on Workers, one whose request was cancelled never comes back.
+   */
+  protected static readonly ABANDONED_MS = 60_000;
+
+  /**
+   * How many statements a `db.stalled` violation names.
+   */
+  protected static readonly STALLED_SHAPES = 10;
 
   /**
    * Internal ORM and driver frames that are never confused with an application
@@ -227,6 +274,16 @@ export class OrmRuntimeRules {
   protected readonly tracer = $inject(Tracer);
 
   /**
+   * The statements the database has not answered yet, of every unit.
+   */
+  protected readonly inFlight = new Set<StatementSite>();
+
+  /**
+   * Slow statements waiting for the slow ones beside them to end.
+   */
+  protected held: SlowStatement[] = [];
+
+  /**
    * Current active runtime unit in ALS, if any.
    */
   public currentUnit(): RuntimeUnit | undefined {
@@ -267,6 +324,117 @@ export class OrmRuntimeRules {
         target: "postgres-pool",
       },
     });
+  }
+
+  /**
+   * Judge the slow statements held, once none that is still in flight could
+   * belong with them: each by itself, or as one stall.
+   *
+   * Needs no timer: a statement worth waiting for is in flight, so its own
+   * {@link end} comes back here.
+   */
+  protected settleSlow(): void {
+    if (this.held.length === 0) {
+      return;
+    }
+    const now = this.now();
+    const limit = Math.min(...this.held.map((it) => it.limit));
+    for (const { sentAt = now } of this.inFlight) {
+      const age = now - sentAt;
+      if (age > limit && age < OrmRuntimeRules.ABANDONED_MS) {
+        return;
+      }
+    }
+    const held = this.held.toSorted((a, b) => a.endedAt - b.endedAt);
+    this.held = [];
+    let together: SlowStatement[] = [];
+    for (const slow of held) {
+      const last = together.at(-1);
+      if (last && slow.endedAt - last.endedAt > OrmRuntimeRules.TOGETHER_MS) {
+        this.judgeSlow(together);
+        together = [];
+      }
+      together.push(slow);
+    }
+    this.judgeSlow(together);
+  }
+
+  /**
+   * Slow statements that ended together: one stall of the database when they
+   * are unrelated and were in flight at once, else each slow by itself.
+   */
+  protected judgeSlow(together: SlowStatement[]): void {
+    if (this.judgeStall(together)) {
+      return;
+    }
+    for (const { statement, site, durationMs, contextId } of together) {
+      const judge = () =>
+        this.runtimeRules.judge({
+          rule: "db.slow-query",
+          options: this.options["db.slow-query"],
+          measured: durationMs,
+          unit: "ms",
+          runtimeUnit: statement.unit,
+          stack: this.callSiteOf(site).stack,
+          context: this.contextOf(statement),
+        });
+      // Judged when another statement ends, maybe another request's: the
+      // violation still belongs to the request that ran this one.
+      if (contextId && contextId !== this.alepha.context.get("context")) {
+        this.alepha.context.run(judge, { context: contextId });
+      } else {
+        judge();
+      }
+    }
+  }
+
+  /**
+   * Report `db.stalled` when these statements are one stall, and say whether
+   * they were.
+   *
+   * It names no route and no stack, for the database is what was slow and
+   * every stall is the same one. The oldest statement is named with its call
+   * site all the same: on a database that runs one statement at a time, a
+   * truly slow one that the others waited behind is the oldest.
+   */
+  protected judgeStall(together: SlowStatement[]): boolean {
+    const shapes = new Set(together.map((it) => this.shapeOf(it.statement)));
+    if (shapes.size < 2) {
+      return false;
+    }
+    const oldest = together.reduce((a, b) => (b.sentAt < a.sentAt ? b : a));
+    const lastSentAt = Math.max(...together.map((it) => it.sentAt));
+    // One after the other, and not held up together.
+    if (together.some((it) => it.endedAt < lastSentAt)) {
+      return false;
+    }
+    const measured = Math.max(...together.map((it) => it.durationMs));
+    const limit = this.runtimeRules.limitOf(
+      "db.stalled",
+      this.options["db.stalled"],
+    );
+    if (limit === undefined || measured <= limit) {
+      return false;
+    }
+    this.runtimeRules.report({
+      rule: "db.stalled",
+      measured: Math.round(measured * 10) / 10,
+      limit,
+      unit: "ms",
+      coldStart: this.runtimeRules.isWarmingUp(),
+      context: {
+        target: "database",
+        statements: together.length,
+        shapes: [...shapes].slice(0, OrmRuntimeRules.STALLED_SHAPES).join(", "),
+        oldest: this.shapeOf(oldest.statement),
+        oldestAt: this.callSiteOf(oldest.site).key,
+      },
+    });
+    return true;
+  }
+
+  protected shapeOf({ op, table }: StatementSite): string {
+    return table ? `${op} ${table}` : op;
   }
 
   /**
@@ -323,31 +491,45 @@ export class OrmRuntimeRules {
   }
 
   /**
+   * A statement leaves for the database: {@link end} says when it is back.
+   */
+  public sent(statement: StatementSite): void {
+    if (!statement.site) {
+      return;
+    }
+    statement.sentAt = this.now();
+    this.inFlight.add(statement);
+  }
+
+  /**
    * A statement came back (or failed) after `durationMs`: judge it, and
    * count it against its unit.
    */
   public end(statement: StatementSite, durationMs: number): void {
+    this.inFlight.delete(statement);
     if (statement.cached || !statement.site) {
+      this.settleSlow();
       return;
     }
 
-    const slow = this.options["db.slow-query"];
     const limit = this.runtimeRules.limitOf(
       "db.slow-query",
-      slow,
+      this.options["db.slow-query"],
       statement.unit,
     );
     if (limit !== undefined && durationMs > limit) {
-      this.runtimeRules.judge({
-        rule: "db.slow-query",
-        options: slow,
-        measured: durationMs,
-        unit: "ms",
-        runtimeUnit: statement.unit,
-        stack: this.callSiteOf(statement.site).stack,
-        context: this.contextOf(statement),
+      const endedAt = this.now();
+      this.held.push({
+        statement,
+        site: statement.site,
+        sentAt: statement.sentAt ?? endedAt - durationMs,
+        endedAt,
+        durationMs,
+        limit,
+        contextId: this.alepha.context.get<string>("context"),
       });
     }
+    this.settleSlow();
 
     const unit = statement.unit;
     if (!unit) {
