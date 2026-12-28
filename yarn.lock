@@ -331,6 +331,7 @@ __metadata:
     hast-util-to-text: "npm:^4.0.5"
     highlight.js: "npm:^11.13.0"
     input-otp: "npm:^1.5.0"
+    libphonenumber-js: "npm:^1.13.18"
     lowlight: "npm:^3.3.0"
     lucide-react: "npm:^1.96.0"
     react: "npm:^19.3.1"
@@ -7503,6 +7504,13 @@ __metadata:
   version: 0.6.0
   resolution: "leac@npm:0.6.0"
   checksum: 10c0/5257781e10791ef8462eb1cbe5e48e3cda7692486f2a775265d6f5216cc088960c62f138163b8df0dcf2119d18673bfe7b050d6b41543d92a7b7ac90e4eb1e8b
+  languageName: node
+  linkType: hard
+
+"libphonenumber-js@npm:^1.13.18":
+  version: 1.13.19
+  resolution: "libphonenumber-js@npm:1.13.19"
+  checksum: 10c0/8d7036f982617ee490b9c37349c1f6f5c0aa856ad6a81342614db5a446cc387232f55bb40c93ac114f33a007f14fbe32db0a9a171a85ed23c86defc68dad3c7a
   languageName: node
   linkType: hard
 

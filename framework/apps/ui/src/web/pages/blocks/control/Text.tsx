@@ -35,6 +35,16 @@ const schema = z.object({
     .meta({ format: "uri", title: "Website" })
     .describe("format: uri.")
     .optional(),
+  phone: z
+    .e164()
+    .meta({ title: "Phone" })
+    .describe("z.e164(). Held as +33612345678 whatever is typed.")
+    .optional(),
+  office: z
+    .e164()
+    .meta({ title: "Office", $control: { country: "BE" } })
+    .describe("Opens on Belgium: $control.country.")
+    .optional(),
   bio: z
     .string()
     .meta({ title: "Bio" })
@@ -107,6 +117,11 @@ const Text = () => {
                 icon={v.icons ? Globe : undefined}
                 {...shared}
               />
+            </Group>
+
+            <Group title="Phone numbers">
+              <Control input={form.input.phone} {...shared} />
+              <Control input={form.input.office} {...shared} />
             </Group>
 
             <Group title="Longer, and decorated">

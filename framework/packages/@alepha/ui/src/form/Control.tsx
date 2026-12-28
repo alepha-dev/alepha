@@ -32,6 +32,7 @@ import { ControlDateRange } from "./ControlDateRange.tsx";
 import { ControlNumber } from "./ControlNumber.tsx";
 import { ControlObject } from "./ControlObject.tsx";
 import { ControlPassword } from "./ControlPassword.tsx";
+import { ControlPhone } from "./ControlPhone.tsx";
 import {
   ControlSelect,
   type ControlSelectSize,
@@ -91,6 +92,18 @@ export interface ControlProps {
    * `DEFAULT_EMAIL_DOMAINS`; `false` turns the suggestion off.
    */
   emailDomains?: readonly string[] | false;
+  /**
+   * Draw a phone field: a country picker and the number laid out as it is
+   * typed, held in E.164. The default for a schema whose format is `tel` or
+   * `phone`, `z.e164()` included; `false` keeps a plain phone input there. See
+   * {@link ControlPhone}.
+   */
+  phone?: boolean;
+  /**
+   * The country a phone field reads a number in when it carries no code, as
+   * an ISO code (`"FR"`). Defaults to the region of the browser's language.
+   */
+  country?: string;
   /**
    * Draw a boolean field as a `<Switch>` (an on/off toggle) instead of the
    * default Yes / No select.
@@ -870,6 +883,33 @@ export const Control = (props: ControlProps) => {
         icon={resolveIcon(merged.icon, guessIcon ? "password" : undefined)}
         value={String(value ?? "")}
         onChange={(v) => setValue(v)}
+      />,
+    );
+  }
+
+  // ── Phone ────────────────────────────────────────────────────────
+  // `text` and `area` name another control, so they win over the format.
+  const isPhone =
+    merged.phone ??
+    (!merged.text &&
+      !merged.area &&
+      (meta.format === "tel" || meta.format === "phone"));
+  if (isPhone) {
+    return draw(
+      <ControlPhone
+        input={props.input}
+        label={merged.label ?? props.label}
+        description={merged.description ?? props.description}
+        error={props.error}
+        country={merged.country}
+        disabled={merged.disabled}
+        clearable={merged.clearable}
+        autoComplete={merged.autoComplete}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded only when the caller asked, see `autoFocus` above
+        autoFocus={merged.autoFocus}
+        placeholder={merged.placeholder}
+        trailing={merged.trailing}
+        inputProps={merged.inputProps}
       />,
     );
   }

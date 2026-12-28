@@ -29,7 +29,7 @@ const schema = z.object({
   contact: z
     .object({
       email: z.string().meta({ format: "email", title: "Email" }),
-      phone: z.string().meta({ title: "Phone" }).optional(),
+      phone: z.e164().meta({ title: "Phone" }).optional(),
     })
     .meta({ title: "Contact" })
     .describe("Optional: absent until initialised, then complete.")

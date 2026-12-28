@@ -207,6 +207,13 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "controlPassword.hide": "Hide password",
   "controlPassword.show": "Show password",
 
+  // Phone field: the country picker, and a number its country does not use.
+  "controlPhone.countries": "Countries",
+  "controlPhone.country": "Country: $1 ($2)",
+  "controlPhone.invalid": "This phone number is not valid",
+  "controlPhone.noCountry": "No country found.",
+  "controlPhone.search": "Search for a country",
+
   // Date and date range controls: the trigger while nothing is picked.
   "controlDate.placeholder": "Pick a date",
   "controlMonth.nextYear": "Next year",

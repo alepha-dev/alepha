@@ -451,7 +451,15 @@ const binarySchema = () => strFmt(mini.string(), "binary");
 
 const durationSchema = () => strFmt(mini.string(), "duration");
 
-const e164Schema = () => textSchema({ pattern: "^\\+[1-9]\\d{1,14}$" });
+/**
+ * A phone number in E.164: `+` then the country's code and the number, no
+ * spaces (`+33612345678`).
+ *
+ * The `tel` format is what a form draws a phone field from. The pattern
+ * checks the shape only, not that the number exists in its country.
+ */
+const e164Schema = () =>
+  textSchema({ format: "tel", pattern: "^\\+[1-9]\\d{1,14}$" });
 
 const bcp47Schema = () => textSchema({ pattern: "^[a-z]{2,3}(?:-[A-Z]{2})?$" });
 

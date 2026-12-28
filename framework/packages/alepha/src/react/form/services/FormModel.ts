@@ -63,6 +63,11 @@ export class FormModel<T extends ZObject> {
    * soon as it is fixed. Cleared by a successful submit and a reset.
    */
   protected submitRefused = false;
+  /**
+   * What the mounted widgets check beside the schema, by JSON pointer. See
+   * {@link addCheck}.
+   */
+  protected readonly checks = new Map<string, Set<FieldCheck>>();
 
   public input: SchemaToInput<T>;
 
@@ -302,6 +307,82 @@ export class FormModel<T extends ZObject> {
   };
 
   /**
+   * Check a field beside its schema, for as long as the returned function is
+   * not called. A widget that knows more than the schema can say (a phone
+   * field, whether a number exists in its country) refuses a value with it,
+   * and the refusal is one more field error: it blocks the submit and shows
+   * under the field when a schema issue would (see `validate`).
+   *
+   * ```ts
+   * const remove = form.addCheck("/iban", (value) =>
+   *   isIban(String(value)) ? undefined : "This is not an IBAN",
+   * );
+   * ```
+   *
+   * An empty field is not checked (`required` is the schema's to say), nor is
+   * a value nobody changed since it was loaded: a record saved before the
+   * check existed can still be saved for another of its fields. On a field
+   * the schema refuses too, the check's message is the one shown.
+   */
+  public readonly addCheck = (
+    path: string,
+    check: FieldCheck,
+  ): (() => void) => {
+    const checks = this.checks.get(path) ?? new Set<FieldCheck>();
+    checks.add(check);
+    this.checks.set(path, checks);
+    return () => {
+      checks.delete(check);
+      if (checks.size === 0 && this.checks.get(path) === checks) {
+        this.checks.delete(path);
+      }
+    };
+  };
+
+  /**
+   * What the checks of {@link addCheck} refuse in the current values.
+   */
+  protected checkIssues(): Array<{ path: string; message: string }> {
+    if (this.checks.size === 0) {
+      return [];
+    }
+    const values = this.restructureValues(this.values);
+    const loaded = this.restructureValues(
+      this.saved?.store ?? this.initialValues,
+    );
+    const issues: Array<{ path: string; message: string }> = [];
+    for (const [path, checks] of this.checks) {
+      const value = this.valueAt(values, path);
+      if (
+        this.isEmptyValue(value) ||
+        this.sameData(value, this.valueAt(loaded, path))
+      ) {
+        continue;
+      }
+      for (const check of checks) {
+        const message = check(value);
+        if (message) {
+          issues.push({ path, message });
+          break;
+        }
+      }
+    }
+    return issues;
+  }
+
+  /**
+   * The schema's issues and the checks' as one list. A check's message
+   * replaces the schema's on the same field.
+   */
+  protected withCheckIssues(
+    issues: Array<{ path: string; message: string }>,
+  ): Array<{ path: string; message: string }> {
+    const refused = this.checkIssues();
+    const paths = new Set(refused.map((issue) => issue.path));
+    return [...issues.filter((issue) => !paths.has(issue.path)), ...refused];
+  }
+
+  /**
    * Whether a JSON pointer names a field of the form's schema: an object
    * key, or an array index followed by the element's own path. `""` (the
    * whole form) names no field.
@@ -494,13 +575,14 @@ export class FormModel<T extends ZObject> {
   };
 
   /**
-   * What the schema says about the current values: every issue, or none
-   * when they decode. The same coercion and decode a submit runs.
+   * What the schema and the checks say about the current values: every issue,
+   * or none when they are accepted. The same coercion and decode a submit
+   * runs.
    */
   protected currentIssues(): Array<{ path: string; message: string }> {
     const schema = this.options.schema;
     if (!z.schema.isSchema(schema)) {
-      return [];
+      return this.checkIssues();
     }
     try {
       this.alepha.codec.decode(
@@ -510,13 +592,15 @@ export class FormModel<T extends ZObject> {
           this.withRequiredObjects(schema, this.restructureValues(this.values)),
         ),
       );
-      return [];
+      return this.checkIssues();
     } catch (error) {
       if (error instanceof SchemaValidationError) {
-        return this.describeIssues(
-          error.data.issues ?? [
-            { path: error.data.path, message: error.data.message },
-          ],
+        return this.withCheckIssues(
+          this.describeIssues(
+            error.data.issues ?? [
+              { path: error.data.path, message: error.data.message },
+            ],
+          ),
         );
       }
       return [];
@@ -841,6 +925,11 @@ export class FormModel<T extends ZObject> {
         values = this.decodeValues(options.schema, values);
       }
 
+      const refused = this.checkIssues();
+      if (refused[0]) {
+        throw new FormValidationError({ ...refused[0], issues: refused });
+      }
+
       // A `false` from `beforeSubmit` cancels before anything is sent: no
       // handler, no success, so the form stays dirty with what was typed (or
       // rolls back when `submitOnChange` triggered the submit).
@@ -1035,10 +1124,12 @@ export class FormModel<T extends ZObject> {
         throw error;
       }
       if (error instanceof SchemaValidationError) {
-        const issues = this.describeIssues(
-          error.data.issues ?? [
-            { path: error.data.path, message: error.data.message },
-          ],
+        const issues = this.withCheckIssues(
+          this.describeIssues(
+            error.data.issues ?? [
+              { path: error.data.path, message: error.data.message },
+            ],
+          ),
         );
         const first = issues[0];
         throw new FormValidationError({
@@ -1556,6 +1647,12 @@ export class FormModel<T extends ZObject> {
 export type SchemaToInput<T extends ZObject> = {
   [K in keyof T["shape"]]: InputField<T["shape"][K]>;
 };
+
+/**
+ * Says why a field's value is refused, or `undefined` to accept it. See
+ * `FormModel.addCheck`.
+ */
+export type FieldCheck = (value: unknown) => string | undefined;
 
 export interface FormEventLike {
   preventDefault?: () => void;

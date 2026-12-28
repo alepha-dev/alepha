@@ -32,6 +32,16 @@ export interface SchemaControl {
   text?: boolean;
   area?: boolean;
   password?: boolean;
+  /**
+   * A phone field, on by default for a `tel` format; `false` keeps a plain
+   * phone input.
+   */
+  phone?: boolean;
+  /**
+   * The ISO code (`"FR"`) of the country a phone number typed without its
+   * code belongs to.
+   */
+  country?: string;
   switch?: boolean;
   number?: boolean;
   file?: boolean;

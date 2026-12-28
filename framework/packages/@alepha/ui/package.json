@@ -170,6 +170,7 @@
     "hast-util-to-text": "^4.0.5",
     "highlight.js": "^11.13.0",
     "input-otp": "^1.5.0",
+    "libphonenumber-js": "^1.13.18",
     "lowlight": "^3.3.0",
     "lucide-react": "^1.96.0",
     "react-day-picker": "^10.0.3",

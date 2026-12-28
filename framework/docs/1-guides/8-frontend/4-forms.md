@@ -195,6 +195,7 @@ Input types are automatically inferred from the schema:
 | `z.date()`             | `date`                                     |
 | `z.dateRange()`        | range picker (`@alepha/ui` `Control` only) |
 | `z.time()`             | `time`                                     |
+| `z.e164()`             | phone field (`@alepha/ui` `Control` only)  |
 | `z.datetime()`         | `datetime-local`                           |
 | `z.binary()`           | `file`                                     |
 
@@ -283,6 +284,22 @@ const form = useForm({ schema, handler, validate: "blur" });
 
 Blur and change decode the **whole** form and show only the touched field's issues, so an object-level `.refine()` (a "confirm password" match) lands on the field it names. Zod runs an object's refinements once its own fields pass, so such an error appears when the rest of the form is valid. Once a submit was refused, a field showing an error is rechecked on every change whatever the mode, so the error leaves as soon as it is fixed.
 
+### Checking a field beside the schema
+
+A widget sometimes knows more than a schema can say. `form.addCheck(path, check)` refuses a value for as long as the widget is there: `check` returns the message to show, or `undefined` to accept. The refusal is one more field error, so it blocks the submit and follows `validate`. It returns the function that removes it:
+
+```tsx
+useEffect(
+  () =>
+    form.addCheck("/iban", (value) =>
+      isIban(String(value)) ? undefined : "This is not an IBAN",
+    ),
+  [form],
+);
+```
+
+An empty field is not checked, and neither is a value nobody changed since it was loaded, so an old record can still be saved for another of its fields. This runs in the browser only: what the server must refuse belongs in the schema or the handler.
+
 ## Reading Values
 
 `useForm` keeps values in the model, not in React state, so typing does not re-render the form. Subscribe only where a component needs them:
@@ -300,6 +317,10 @@ All four are exported from `alepha/react/form`.
 Raw `<input {...props}>` is the bare layer. In an application using `@alepha/ui`, render each field with `Control` from `@alepha/ui/form`, which picks the widget from the schema (select, date, date range, number, upload, ...) and shows the label, description and field error. Flags force a variant (`<Control input={form.input.status} select />`). `AutoForm` renders a whole form from the schema; its `submitProps` disable or tag the submit button alone (`<AutoForm form={form} submitProps={{ disabled: !ready }} />`).
 
 A date or datetime field takes `min` and `max` (a `Date` or an ISO string, `YYYY-MM-DD` read as a local date): the days outside them are disabled in the calendar, a time beyond a bound on its day is moved back to it, and the calendar's months stop at the bounds (`<Control input={form.input.startsAt} min={new Date()} />`).
+
+A phone number, `z.e164()` or any string whose format is `tel` (`z.text({ format: "tel" })`), is a country picker beside the number. The number is laid out as it is typed and the form holds it in E.164: `06 12 34 56 78` in France is `+33612345678`, and one typed or pasted with its code (`+32 470...`) switches the country. A value stored in another form is left as it is until somebody edits it. A number whose length its country does not use blocks the submit; on the server, `z.e164()` checks the shape only.
+
+`country` says where a number typed without its code belongs (`<Control input={form.input.phone} country="FR" />`, or `$control: { country: "FR" }` in the schema), and defaults to the region of the browser's language. `phone` asks for the picker on any string, and `phone={false}` keeps a plain phone input. The numbering tables (`libphonenumber-js`, about 35 KB gzipped) are downloaded when the first phone field mounts, so a page without one never loads them.
 
 A boolean field is a Yes / No select: an `.optional()` one starts empty and its clear button puts it back to `undefined`, which a toggle cannot express; a `.default(x)` one starts on its default and has no clear button, since emptied it would submit the default anyway; a required one shows the required marker. Pass `switch` for an on/off toggle (`<Control input={form.input.enabled} switch />`, or `$control: { switch: true }` in the schema), which always holds `true` or `false`.
 
