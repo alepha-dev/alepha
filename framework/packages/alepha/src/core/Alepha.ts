@@ -2246,9 +2246,10 @@ export class Alepha {
     if (typeof window === "undefined") {
       return undefined;
     }
-    const fromGlobal = (globalThis as Record<string, unknown>)[
-      Alepha.BROWSER_ENV_GLOBAL
-    ];
+    // By its name, not through BROWSER_ENV_GLOBAL: a computed name on
+    // `globalThis` makes `bun build --compile --trim` keep every Bun API (#Q6460).
+    const fromGlobal = (globalThis as { __ALEPHA_ENV__?: unknown })
+      .__ALEPHA_ENV__;
     if (fromGlobal && typeof fromGlobal === "object") {
       return Alepha.stringValues(fromGlobal as Record<string, unknown>);
     }
