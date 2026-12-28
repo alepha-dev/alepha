@@ -87,13 +87,16 @@ The provider also exposes `assertCanCreate`, `assertCanDelete`, `ownedBy`, and
 | Method                                | Called when                                                                    | Default           |
 | ------------------------------------- | ------------------------------------------------------------------------------ | ----------------- |
 | `assertCanCreate(user)`               | a user creates an organization                                                 | allows            |
-| `assertCanDelete(organization, user)` | an organization is deleted                                                     | allows            |
+| `assertCanDelete(organization, user)` | a member deletes an organization                                               | allows            |
 | `assertRoom(organizationId)`          | an invitation is created, and again on accept                                  | allows            |
 | `ownedBy(userId)`                     | listing what a user owns (account deletion)                                    | owner memberships |
 | `refuse(refusal, rows)`               | a rank lacks a permission: returns the message, or `undefined` for the default | `undefined`       |
 
 Throw from an `assert*` method to refuse. The module supplies permissive
 defaults except for the structural membership, owner, and rank invariants.
+`assertCanDelete` is not asked by the back office's delete
+(`DELETE /admin/organizations/:organizationId`), which only requires
+`admin:organization:delete`.
 
 ## Resource authorization
 
@@ -149,7 +152,11 @@ also available for routes whose row belongs to another authority row.
 
 `$ownsOrganization` also passes `from`, `resolve`, `secure`, `cache` and
 `message` straight to `$owns` (see
-[Resource Authorization](/docs/guides-security-resource-authorization)). It has
+[Resource Authorization](/docs/guides-security-resource-authorization)). It
+takes `privileged` too, which says who passes this one gate without a
+membership (see
+[Privileged identities](/docs/guides-security-resource-authorization#privileged-identities)):
+set on the gate, it wins over `organizationConfigAtom.privileged`. It has
 no `owner` option: membership is the whole answer, and the owner is simply the
 member holding the `owner` rank. The default denial message is
 `Not a member of this organization`.
@@ -161,7 +168,8 @@ application-wide; ranks vary by organization for the same user.
 
 The module brings two built-ins:
 
-- `owner`, which grants `*` and cannot be edited or assigned;
+- `owner`, which grants `*`: it can be renamed, but its permissions cannot
+  change and it cannot be assigned;
 - `member`, which starts from `organizationConfigAtom.memberPermissions` and
   can be customized.
 
@@ -202,6 +210,11 @@ in `ownerOnly`. A writer also cannot grant a
 permission they do not hold, change their own assignment, remove a rank that
 somebody holds, or edit their rank into a self-lockout (dropping `rank:manage`
 from it).
+
+A writer cannot act on a rank above their own either. Editing, resetting or
+deleting a rank is refused when that rank holds a permission the writer lacks,
+and so is moving or removing a member who holds such a rank: `rank:manage` and
+`member:manage` never reach above the rank of whoever holds them.
 
 Rank definitions are cached for 30 seconds. Assignments are not: the membership
 row is read for each authorization decision, so a demotion or removal applies
@@ -316,7 +329,14 @@ $hook({
 The module emits a hook at every step: `organization:invitation:created`,
 `:accepted`, `:declined`, `:expired` and `:revoked`, plus
 `organization:member:removed` (with `leave: true` when the member left) and
-`organization:ownership:transferred`.
+`organization:ownership:transferred`. Those report what already happened.
+
+Two more run before a rank is written, once every rule of the module has
+passed, and a listener that throws refuses the write:
+
+- `organization:rank:save:before`, when a rank is created or edited, or reset to
+  its default. Renaming `owner` does not emit it.
+- `organization:rank:delete:before`, when a rank is deleted.
 
 The token is valid only while the invitation is pending, unexpired, and bound
 to the registering email address. Revocation changes status instead of
@@ -341,8 +361,10 @@ registration must present the token, as the register body's `preAuthToken`
 (`@alepha/ui`'s `AuthRegister` takes it as a prop of the same name). A verified
 OAuth address
 can use its pending invitation because the token does not survive the provider
-round trip. A valid token proves the email address and avoids sending a second
-verification message.
+round trip. A [sign-in by email code](/docs/guides-security-authentication#sign-in-methods)
+needs no token either: a pending invitation for the address is enough, since the
+code itself proves the mailbox. A valid invitation token proves the email
+address and avoids sending a second verification message.
 
 ## Configuration and jobs
 

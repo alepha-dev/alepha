@@ -341,9 +341,10 @@ class Security {
 }
 ```
 
-It is consulted only when the realm is closed, and at **both** entry points
-that can create an account: credentials registration and OAuth first login. A
-realm that is closed to one and open to the other is not closed.
+It is consulted only when the realm is closed, and at **every** entry point
+that can create an account: credentials registration, OAuth first login and
+sign-in by email code. A realm that is closed to one and open to another is not
+closed.
 
 Three things it deliberately is not:
 
