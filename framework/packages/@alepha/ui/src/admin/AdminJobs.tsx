@@ -4,7 +4,7 @@ void React;
 
 import { z } from "alepha";
 import type { AdminJobController, JobRegistration } from "alepha/api/jobs";
-import { useAction, useClient } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import {
@@ -15,7 +15,7 @@ import {
   Shapes,
   Timer,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Badge } from "../core/Badge.tsx";
 import TimeAgo from "../core/TimeAgo.tsx";
@@ -34,6 +34,9 @@ import { useJobRetentionLabels } from "./useJobRetentionLabels.ts";
 
 const POLL_MS = 30_000;
 
+// One array for every render before the first answer, so the domains' memo holds.
+const NO_JOBS: JobRegistration[] = [];
+
 /**
  * The job registry: every registered job, what it is, when it last ran and
  * what it keeps.
@@ -48,18 +51,15 @@ export const AdminJobs = () => {
   const toast = useToast();
   const retention = useJobRetentionLabels();
   const router = useRouter<any>();
-  const [jobs, setJobs] = useState<JobRegistration[]>([]);
 
-  const load = useAction(
+  const registry = useQuery(
     {
-      handler: async () => {
-        setJobs(await client.listJobs());
-      },
-      runOnInit: true,
+      handler: () => client.listJobs(),
       runEvery: POLL_MS,
     },
     [client],
   );
+  const jobs = registry.data ?? NO_JOBS;
 
   const trigger = useAction<[JobRegistration], void>(
     {
@@ -71,7 +71,7 @@ export const AdminJobs = () => {
             args: [job.name],
           }),
         );
-        await load.run();
+        await registry.refetch();
       },
     },
     [client, toast, tr],
@@ -175,6 +175,7 @@ export const AdminJobs = () => {
         persistenceKey="admin.jobs"
         rowKey={(j) => j.name}
         data={jobs}
+        query={registry}
         filter={matchesJobFilters}
         onRowClick={(j) => open(j)}
         filters={{ fields: filterFields }}

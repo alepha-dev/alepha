@@ -66,10 +66,11 @@ const JOBS: JobRegistration[] = [
  */
 class Links extends LinkProvider {
   public canTrigger = true;
+  public listJobs: () => Promise<JobRegistration[]> = async () => JOBS;
 
   override client(): any {
     const actions: Record<string, any> = {
-      listJobs: async () => JOBS,
+      listJobs: () => this.listJobs(),
       getJobStats: async () => ({
         windowHours: 24,
         ok: 12,
@@ -167,6 +168,49 @@ describe("AdminJobs", () => {
     ).toBeTruthy();
     // No Type column any more.
     expect(screen.queryByRole("columnheader", { name: /^Type$/ })).toBeNull();
+  });
+
+  it("draws loading rows until the first answer, and keeps the rows through a refresh", async () => {
+    const pending: Array<(jobs: JobRegistration[]) => void> = [];
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: Links })
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n);
+    alepha.inject(Links).listJobs = () =>
+      new Promise((resolve) => {
+        pending.push(resolve);
+      });
+    await alepha.start();
+    const { container } = render(
+      <AlephaContext.Provider value={alepha}>
+        <AdminJobs />
+      </AlephaContext.Provider>,
+    );
+    const loadingRows = () =>
+      container.querySelectorAll('tbody [data-slot="skeleton"]').length;
+
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(loadingRows()).toBeGreaterThan(0);
+    expect(screen.queryByText("No items")).toBeNull();
+
+    pending[0](JOBS);
+    await waitFor(() => expect(screen.getByText("deploys.run")).toBeTruthy());
+    expect(loadingRows()).toBe(0);
+
+    // "Trigger now" reads the list again: the rows stay while it is in flight.
+    const [cron] = await rowMenuItems("system.users.purge-expired-sessions");
+    expect(cron).toBeTruthy();
+    const triggerNow = Array.from(
+      document.querySelectorAll('[role="menuitem"]'),
+    ).find((item) => /trigger/i.test(item.textContent ?? "")) as HTMLElement;
+    fireEvent.click(triggerNow);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(screen.getByText("deploys.run")).toBeTruthy();
+    expect(loadingRows()).toBe(0);
+    pending[1](JOBS);
   });
 
   it("prints a cron's schedule and nothing at all for a pushed job", async () => {
