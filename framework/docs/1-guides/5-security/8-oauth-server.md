@@ -10,9 +10,9 @@ class App {
 }
 ```
 
-That mounts the discovery documents (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/.well-known/openid-configuration`), dynamic client registration (`POST /oauth/register`), the authorization endpoint with its consent screen (`/oauth/authorize`), the token endpoint (`POST /oauth/token`, with PKCE S256 and refresh), and the device grant (`/oauth/device_authorization`, `/oauth/device`). It also turns on the MCP transport's `requireAuth`, so an unauthenticated call to the MCP endpoint gets the `401` challenge a client starts its discovery from.
+That mounts the discovery documents (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/.well-known/openid-configuration`), dynamic client registration (`POST /oauth/register`), the authorization endpoint with its consent screen (`/oauth/authorize`), the token endpoint (`POST /oauth/token`, with PKCE S256 and refresh), the public keys (`/oauth/jwks`, see [OpenID Connect](#openid-connect)), and the device grant (`/oauth/device_authorization`, `/oauth/device`). It also turns on the MCP transport's `requireAuth`, so an unauthenticated call to the MCP endpoint gets the `401` challenge a client starts its discovery from.
 
-The `oauthOptions` atom configures it: `resource` (the protected endpoint's path, `/mcp` by default), `loginPath`, `productName` and `connectionsPath` for the consent screen, and `scopes`, which declares what each scope means and which permissions a token granted it may use.
+The `oauthOptions` atom configures it: `resource` (the protected endpoint's path, `/mcp` by default), `loginPath`, `devicePath` (the page where a person approves a device, `/oauth/device` by default, which the server serves itself), `productName` and `connectionsPath` for the consent screen, and `scopes`, which declares what each scope means and which permissions a token granted it may use.
 
 ## Tokens Are Bound to the Resource
 
@@ -64,7 +64,24 @@ A registration naming no `scope` is given `mcp`, when the application declares i
 
 Registration is deduplicated: the same name, redirect URIs (as a set), scopes (as a set) and `application_type`, with no secret, answers the client already registered. Any difference in what the client is entitled to registers another client, so a client never receives an id holding fewer or more scopes than it asked for.
 
+Registration is open to anyone, so it is bounded twice:
+
+- **Rate limited.** An address may send 10 registrations per 15 minutes, refused and repeated ones included, then gets a `429`. The address is the one [`TRUST_PROXY`](/docs/guides-server-building-an-api) resolves (on by default). Turn it off behind a proxy and every client is counted under the proxy's address, or, on a runtime that gives no address at all, in one budget they all share.
+- **Purged when unused.** The daily job `system.oauth.purge-abandoned-clients` (`0 3 * * *`) deletes a dynamically registered client older than 24 hours that never received a token. One that registers and signs in two days later has to register again. A client that got a token once is kept.
+
 ## Your Own Clients
+
+There are two ways to give a client of your own its `client_id`:
+
+|                | `oauthOptions.firstPartyClients`          | `OAuthClientService.register()`                          |
+| -------------- | ----------------------------------------- | -------------------------------------------------------- |
+| For            | the application itself, on another device | another application that signs its users in through this |
+| Stored         | no row, declared in the options           | a row in `oauth_clients`                                 |
+| Its code gives | the user's ordinary session               | a grant, narrowed by the scopes the application declares |
+| Consent        | asked every time                          | asked every time, or never when `trusted`                |
+| Secret         | none, always public                       | optional (`confidential`)                                |
+
+### First-Party Clients
 
 `oauthOptions.firstPartyClients` declares the clients that are the application itself, such as its mobile app. They need no registration and have no row in `oauth_clients`:
 
@@ -86,6 +103,74 @@ alepha.set(oauthOptions, {
 - **PKCE and an exact redirect**, as for every client. Another app on a phone can claim the same private-use scheme and receive the code; without the verifier it cannot redeem it.
 - **Authorization code only.** The device grant refuses it.
 - **With a Content Security Policy**, Chrome applies `form-action` to the redirect that follows the consent form: add the scheme there (`com.example.notes:`).
+
+### Clients Registered From Code
+
+`OAuthClientService.register()` stores a client under an id you choose, such as a billing application that signs its users in here:
+
+```typescript check
+import { $env, $hook, $inject, z } from "alepha";
+import { OAuthClientService } from "alepha/api/oauth";
+
+class BillingClient {
+  env = $env(z.object({ BILLING_CLIENT_SECRET: z.text() }));
+  clients = $inject(OAuthClientService);
+
+  redirectUris = ["https://billing.example.com/auth/callback"];
+
+  register = $hook({
+    on: "ready",
+    handler: async () => {
+      if (await this.clients.findByClientId("billing")) {
+        await this.clients.updateRedirectUris("billing", this.redirectUris);
+        return;
+      }
+      await this.clients.register({
+        realm: "users",
+        clientId: "billing",
+        clientName: "Billing",
+        redirectUris: this.redirectUris,
+        scopes: ["openid"],
+        type: "confidential",
+        secret: this.env.BILLING_CLIENT_SECRET,
+        trusted: true,
+        source: "admin",
+      });
+    },
+  });
+}
+```
+
+- **`source: "admin"`.** ⚠️ Left out, it is `"dcr"`, and the client is deleted with the unused registrations when nobody signs in through it within its first day.
+- **Registered once.** A `clientId` is unique, so registering it again fails: look it up first, as above. When several instances start together, hold a [lock](/docs/guides-features-locks) around both, with `wait: true`: one that does not wait throws, and the instance fails to start. Only the redirects can be updated afterwards: a changed secret, scope list or `trusted` does not reach the stored client.
+- **`type: "confidential"`** needs a `secret`. It is stored hashed, and the client presents it as `client_secret` in the body of its requests to `/oauth/token`. PKCE is required all the same. A client is `public`, with no secret, by default.
+- **`trusted: true`** skips the consent screen: a signed-in user goes straight back with a code. Keep it for applications you run yourself.
+- **`updateRedirectUris(clientId, uris)`** replaces the redirects of a client already stored, and does nothing when they have not changed.
+- **A wildcard.** An https redirect may hold one `*`, standing for exactly one hostname label: `https://*.example.app/auth/callback` accepts `https://east.example.app/auth/callback`, and neither `https://example.app/auth/callback` nor `https://a.b.example.app/auth/callback`.
+
+## OpenID Connect
+
+The server is an OpenID Connect provider too, for an application that wants to know who signed in. A grant holding the `openid` scope is answered with an `id_token` beside the access token.
+
+- **Claims.** `iss`, `sub` (the user's id), `aud` (the `client_id`), `iat`, `exp` (the access token's lifetime) and the request's `nonce`, then what the account has of `email`, `email_verified`, `name`, `given_name`, `family_name`, `preferred_username` and `picture`.
+- **On refresh.** A registered client gets an `id_token` with each refreshed access token, without `nonce`, whatever its scopes. The device grant's first answer holds none, and a device client that is not registered never gets one. Neither does a [first-party client](#first-party-clients), which gets a session.
+- **Silent sign-in.** `prompt=none` on `/oauth/authorize` never shows the sign-in or the consent page. A user signed in goes back to a `trusted` client with a code. A visitor who is not signed in is sent back with `error=login_required`, and a client that is not `trusted` with `error=consent_required`, whatever the user allowed before.
+- **The scope itself.** An application that declares its scopes declares `openid` too, with `permissions: []`: it says who the user is and reaches nothing (see [OAuth scopes](/docs/guides-security-authentication#oauth-scopes-declare-what-a-token-reaches)). ⚠️ An application that declares no scope at all narrows nothing: a client registered for `openid` alone then gets an access token that can do everything its user can. Declare `scopes` before registering one.
+
+An application verifies the `id_token` with the keys at `/oauth/jwks`, which the discovery document names. ⚠️ The set is empty until the realm signs with a key pair: by default it signs with `APP_SECRET`, which no other application can check. Set `signing`:
+
+```typescript
+realm = $realm({
+  features: { oauth: true },
+  signing: {
+    alg: "EdDSA", // or "RS256"
+    kid: "2026-01",
+    privateKey: this.env.OIDC_PRIVATE_KEY, // PKCS#8 PEM
+  },
+});
+```
+
+Without a `privateKey`, a key pair is generated at each start, which is enough in development only.
 
 ## Codes and Their Lifetimes
 
