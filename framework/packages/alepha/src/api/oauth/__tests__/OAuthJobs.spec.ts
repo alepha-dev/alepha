@@ -6,7 +6,10 @@ import { describe, it } from "vitest";
 
 import { oauthClientEntity } from "../entities/oauthClientEntity.ts";
 import { OAuthJobs } from "../jobs/OAuthJobs.ts";
-import { OAuthClientService } from "../services/OAuthClientService.ts";
+import {
+  OAuthClientService,
+  type RegisterClientOptions,
+} from "../services/OAuthClientService.ts";
 
 /**
  * ⚠️ "Abandoned" means never used, not "no session right now" (#Q2413).
@@ -59,7 +62,20 @@ describe("OAuthJobs.purgeAbandonedClients", () => {
         .map((row) => row.clientId)
         .sort((a, b) => a.localeCompare(b));
 
-    return { jobs, client, remaining, now, twoDaysAgo };
+    // Through the service, as an application or the registration route does it.
+    const register = async (
+      options: Pick<RegisterClientOptions, "clientId" | "source">,
+    ) => {
+      const row = await service.register({
+        realm: "users",
+        redirectUris: ["https://app.example.com/callback"],
+        ...options,
+      });
+      await repos.clients.updateById(row.id, { createdAt: twoDaysAgo });
+      return row;
+    };
+
+    return { jobs, client, register, remaining, now, twoDaysAgo };
   };
 
   it("keeps a client that was used once and has no session left", async ({
@@ -107,5 +123,41 @@ describe("OAuthJobs.purgeAbandonedClients", () => {
     await jobs.purgeAbandonedClients.trigger();
 
     expect(await remaining()).toEqual(["mcp_session"]);
+  });
+
+  it("keeps a never-used client registered from code with its own id (#Q6450)", async ({
+    expect,
+  }) => {
+    const { jobs, register, remaining } = await setup();
+    const row = await register({ clientId: "partner-portal" });
+    expect(row.source).toBe("admin");
+
+    await jobs.purgeAbandonedClients.trigger();
+
+    expect(await remaining()).toEqual(["partner-portal"]);
+  });
+
+  it("deletes a never-used dynamic registration", async ({ expect }) => {
+    const { jobs, register, remaining } = await setup();
+    // With the source the registration route passes, and with none.
+    expect((await register({ source: "dcr" })).source).toBe("dcr");
+    await jobs.purgeAbandonedClients.trigger();
+    expect(await remaining()).toEqual([]);
+
+    expect((await register({})).source).toBe("dcr");
+    await jobs.purgeAbandonedClients.trigger();
+    expect(await remaining()).toEqual([]);
+  });
+
+  it("keeps the source a caller names beside its own id", async ({
+    expect,
+  }) => {
+    const { jobs, register, remaining } = await setup();
+    const row = await register({ clientId: "short-lived", source: "dcr" });
+    expect(row.source).toBe("dcr");
+
+    await jobs.purgeAbandonedClients.trigger();
+
+    expect(await remaining()).toEqual([]);
   });
 });

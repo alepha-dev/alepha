@@ -134,14 +134,13 @@ class BillingClient {
         type: "confidential",
         secret: this.env.BILLING_CLIENT_SECRET,
         trusted: true,
-        source: "admin",
       });
     },
   });
 }
 ```
 
-- **`source: "admin"`.** ⚠️ Left out, it is `"dcr"`, and the client is deleted with the unused registrations when nobody signs in through it within its first day.
+- **Kept while unused.** A client registered with its own `clientId` is stored with `source: "admin"` unless you pass another `source`, and the daily purge of [unused registrations](#dynamic-client-registration-and-application_type) leaves it alone, however long it waits for its first sign-in.
 - **Registered once.** A `clientId` is unique, so registering it again fails: look it up first, as above. When several instances start together, hold a [lock](/docs/guides-features-locks) around both, with `wait: true`: one that does not wait throws, and the instance fails to start. Only the redirects can be updated afterwards: a changed secret, scope list or `trusted` does not reach the stored client.
 - **`type: "confidential"`** needs a `secret`. It is stored hashed, and the client presents it as `client_secret` in the body of its requests to `/oauth/token`. PKCE is required all the same. A client is `public`, with no secret, by default.
 - **`trusted: true`** skips the consent screen: a signed-in user goes straight back with a code. Keep it for applications you run yourself.

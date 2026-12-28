@@ -52,6 +52,11 @@ export interface RegisterClientOptions {
    * Raw secret for a confidential client; stored as a scrypt hash.
    */
   secret?: string;
+  /**
+   * Who created the client. Defaults to `"admin"` when `clientId` is given,
+   * since naming the id is an application configuring its own client, and to
+   * `"dcr"` otherwise. Only `"dcr"` clients are purged when they stay unused.
+   */
   source?: "dcr" | "user" | "admin";
   createdByUserId?: string;
   /**
@@ -392,7 +397,7 @@ export class OAuthClientService {
       type,
       trusted: options.trusted ?? false,
       clientSecretHash,
-      source: options.source ?? "dcr",
+      source: options.source ?? (options.clientId ? "admin" : "dcr"),
       createdByUserId: options.createdByUserId,
       applicationType: options.applicationType,
     });
