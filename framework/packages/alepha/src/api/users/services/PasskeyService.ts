@@ -1,4 +1,5 @@
 import { $inject, Alepha, z } from "alepha";
+import { VerificationService } from "alepha/api/verifications";
 import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -16,7 +17,11 @@ import {
   WebAuthnError,
   WebAuthnVerifier,
 } from "alepha/security";
-import { NotFoundError, TooManyRequestsError } from "alepha/server";
+import {
+  BadRequestError,
+  NotFoundError,
+  TooManyRequestsError,
+} from "alepha/server";
 import { $cookie, type Cookies } from "alepha/server/cookies";
 
 import type { RealmAuthSettings } from "../atoms/realmAuthSettingsAtom.ts";
@@ -27,6 +32,7 @@ import {
   LastSignInMethodError,
   PasskeyAssertionProofError,
   PasskeyChallengeError,
+  PasskeyCodeProofError,
   PasskeyConflictError,
   PasskeyLimitError,
   PasskeyPasswordProofError,
@@ -39,6 +45,7 @@ import type { PasskeyIdentityData } from "../schemas/passkeyIdentityDataSchema.t
 import type { PasskeyProofKind } from "../schemas/passkeyProofKindSchema.ts";
 import type { PasskeyProof } from "../schemas/passkeyProofSchema.ts";
 import { CurrentPasswordService } from "./CurrentPasswordService.ts";
+import { MfaService } from "./MfaService.ts";
 
 /**
  * Where a ceremony runs: the relying party, and the origin rule a response
@@ -100,6 +107,8 @@ export class PasskeyService {
   protected readonly crypto = $inject(CryptoProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly currentPassword = $inject(CurrentPasswordService);
+  protected readonly verifications = $inject(VerificationService);
+  protected readonly mfa = $inject(MfaService);
 
   /**
    * The enrolment challenge, set by the registration options and read by
@@ -322,7 +331,7 @@ export class PasskeyService {
   ): Promise<IdentityEntity> {
     const settings = await this.assertEnabled(caller.realm);
     const rp = this.relyingParty(settings, this.realmName(caller.realm), url);
-    await this.assertProof(caller, input.proof, rp, cookies);
+    await this.assertPasskeyProof(caller, input.proof, rp, cookies);
 
     const challenge = this.takeChallenge("create", caller, cookies);
     const existing = await this.passkeysOf(caller.id, caller.realm);
@@ -396,8 +405,11 @@ export class PasskeyService {
     const settings = await this.settings(caller.realm);
     const rp = this.relyingParty(settings, this.realmName(caller.realm), url);
     const rows = await this.passkeysOf(caller.id, caller.realm);
+    const proof = await this.proofKind(caller.id, caller.realm, rp.rpId);
     return {
-      proof: await this.proofKind(caller.id, caller.realm, rp.rpId),
+      proof,
+      emailCode:
+        proof === "passkey" && (await this.codeAddress(caller)) !== undefined,
       items: rows.map((row) => {
         const data = this.dataOf(row);
         return {
@@ -452,7 +464,7 @@ export class PasskeyService {
     const settings = await this.settings(caller.realm);
     const rp = this.relyingParty(settings, this.realmName(caller.realm), url);
     const row = await this.ownPasskey(caller, id);
-    await this.assertProof(caller, proof, rp, cookies);
+    await this.assertPasskeyProof(caller, proof, rp, cookies);
 
     const ways = await this.waysToSignIn(caller.id, caller.realm, rp.rpId);
     const others = ways.filter((it) => it.id !== row.id);
@@ -529,6 +541,59 @@ export class PasskeyService {
       })),
       userVerification: "required",
     };
+  }
+
+  /**
+   * Email the caller a code that stands in for the assertion of
+   * {@link proofOptions}: what a user who lost their only passkey proves
+   * themself with, on a realm that signs them in by such a code anyway.
+   *
+   * A code still on cooldown is not sent again, and the one already sent
+   * stays the one to type.
+   */
+  public async sendProofCode(
+    caller: PasskeyCaller,
+    url: URL,
+  ): Promise<{ sentTo: string }> {
+    const settings = await this.settings(caller.realm);
+    const rp = this.relyingParty(settings, this.realmName(caller.realm), url);
+    const kind = await this.proofKind(caller.id, caller.realm, rp.rpId);
+    const email =
+      kind === "passkey" ? await this.codeAddress(caller) : undefined;
+    if (!email) {
+      throw new PasskeyAssertionProofError({ reason: "missing" });
+    }
+
+    const entry = this.codeEntry(caller, email);
+    let verification: Awaited<
+      ReturnType<VerificationService["createVerification"]>
+    >;
+    try {
+      verification = await this.verifications.createVerification(entry);
+    } catch (error) {
+      // On cooldown, or past the daily cap.
+      if (!(error instanceof BadRequestError)) {
+        throw error;
+      }
+      this.log.debug("Passkey proof code not sent again", { error });
+      return { sentTo: this.mfa.maskEmail(email) };
+    }
+    try {
+      await this.alepha.inject(UserNotifications).passkeyProofCode.push({
+        contact: email,
+        variables: {
+          email,
+          code: verification.token,
+          expiresInMinutes: Math.floor(verification.codeExpiration / 60),
+        },
+        inline: true,
+      });
+    } catch (error) {
+      // Or the next try would be on cooldown, and told a code is out.
+      await this.verifications.discard(entry);
+      throw error;
+    }
+    return { sentTo: this.mfa.maskEmail(email) };
   }
 
   /**
@@ -686,6 +751,90 @@ export class PasskeyService {
     const settings = await this.settings(caller.realm);
     const rp = this.relyingParty(settings, this.realmName(caller.realm), url);
     await this.assertProof(caller, proof, rp, cookies);
+  }
+
+  /**
+   * The proof of adding or removing a passkey: {@link assertProof}, or an
+   * emailed code in place of the assertion where {@link codeAddress} allows
+   * one. Not for the other writes: this only gets a lost passkey replaced.
+   */
+  protected async assertPasskeyProof(
+    caller: PasskeyCaller,
+    proof: PasskeyProof | undefined,
+    rp: PasskeyRelyingParty,
+    cookies?: Cookies,
+  ): Promise<void> {
+    if (
+      proof?.emailCode &&
+      (await this.proofKind(caller.id, caller.realm, rp.rpId)) === "passkey"
+    ) {
+      const email = await this.codeAddress(caller);
+      if (email) {
+        await this.assertCode(caller, email, proof.emailCode);
+        return;
+      }
+    }
+    await this.assertProof(caller, proof, rp, cookies);
+  }
+
+  /**
+   * The address a code may be sent to as proof: the account's own, once
+   * verified, on a realm that signs in by email code and can send mail. That
+   * code is already a way in there, so it lets nobody in who was not.
+   */
+  protected async codeAddress(
+    caller: PasskeyCaller,
+  ): Promise<string | undefined> {
+    const settings = await this.settings(caller.realm);
+    if (
+      !this.realmProvider.offersSignIn(settings, "code") ||
+      !this.realmProvider.getRealm(caller.realm).features.notifications
+    ) {
+      return undefined;
+    }
+    const user = await this.userOf(caller);
+    return user.email && user.emailVerified ? user.email : undefined;
+  }
+
+  /**
+   * The verification of a proof code, named after the account: a sign-in
+   * code proves nothing here, nor does one asked from another account.
+   */
+  protected codeEntry(caller: PasskeyCaller, email: string) {
+    return {
+      type: "code" as const,
+      target: email,
+      purpose: `passkey-proof:${caller.id}`,
+    };
+  }
+
+  /**
+   * Check a proof code, single use. Wrong guesses spend the attempts of
+   * `VerificationService`.
+   */
+  protected async assertCode(
+    caller: PasskeyCaller,
+    email: string,
+    code: string,
+  ): Promise<void> {
+    let fresh: boolean;
+    try {
+      const result = await this.verifications.verifyCode(
+        this.codeEntry(caller, email),
+        code,
+      );
+      fresh = result.ok === true && result.alreadyVerified !== true;
+    } catch (error) {
+      // Never asked for, expired, locked or wrong: all the same to the caller.
+      this.log.debug("Passkey proof code refused", {
+        userId: caller.id,
+        error,
+      });
+      fresh = false;
+    }
+    if (!fresh) {
+      throw new PasskeyCodeProofError();
+    }
   }
 
   /**

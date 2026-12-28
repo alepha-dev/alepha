@@ -102,6 +102,11 @@ export const usePasskey = (
     [api, client],
   );
 
+  const codeAction = useAction<[], { sentTo: string }>(
+    { handler: async () => api.sendMyPasskeyProofCode() },
+    [api],
+  );
+
   const signInAction = useAction<
     [options: { challenge?: string; realm?: string }],
     boolean
@@ -141,6 +146,12 @@ export const usePasskey = (
       async () => cancelledIfFalse(await proveAction.run()),
       [proveAction.run],
     ),
+    /**
+     * Email the account a code, for the `proof.emailCode` of an add or a
+     * removal when the passkey is lost. Offered when the list says so in
+     * `emailCode`.
+     */
+    sendProofCode: codeAction.run,
     signIn: useCallback(
       async (options: { challenge?: string; realm?: string } = {}) =>
         cancelledIfFalse(await signInAction.run(options)),
@@ -150,6 +161,7 @@ export const usePasskey = (
       registerAction.loading ||
       removeAction.loading ||
       proveAction.loading ||
+      codeAction.loading ||
       signInAction.loading,
   };
 };

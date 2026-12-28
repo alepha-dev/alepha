@@ -12,6 +12,7 @@ import {
   LastSignInMethodError,
   PasskeyAssertionProofError,
   PasskeyChallengeError,
+  PasskeyCodeProofError,
   PasskeyConflictError,
   PasskeyLimitError,
   PasskeyPasswordProofError,
@@ -31,7 +32,8 @@ import { PasskeyService } from "../services/PasskeyService.ts";
  * permission. Adding and removing ask for proof by what the account holds
  * (the current password, else a passkey it already has, else nothing), so
  * a borrowed session cannot plant a passkey that outlives a password
- * change. `GET /users/me/passkeys` says which proof in `proof`.
+ * change. `GET /users/me/passkeys` says which proof in `proof`, and in
+ * `emailCode` whether an emailed code may stand in for a lost passkey.
  *
  * Passkeys are not listed or unlinked through `/users/me/identities`:
  * those routes skip the proof, the audit and the email.
@@ -71,6 +73,7 @@ export class MyPasskeyController {
       PasskeyChallengeError,
       PasskeyPasswordProofError,
       PasskeyAssertionProofError,
+      PasskeyCodeProofError,
       TooManyRequestsError,
       WebAuthnError,
     ],
@@ -122,6 +125,7 @@ export class MyPasskeyController {
       LastSignInMethodError,
       PasskeyPasswordProofError,
       PasskeyAssertionProofError,
+      PasskeyCodeProofError,
       TooManyRequestsError,
     ],
     schema: {
@@ -145,5 +149,16 @@ export class MyPasskeyController {
     schema: { response: authenticationOptionsJsonSchema },
     handler: async ({ user, url, cookies }) =>
       this.passkeys.proofOptions(user, url, cookies),
+  });
+
+  sendMyPasskeyProofCode = $action({
+    method: "POST",
+    path: "/users/me/passkeys/proof/code",
+    use: [$secure({ sessionOnly: true })],
+    description:
+      "Email the caller a code that confirms a passkey change in place of a lost passkey",
+    errors: [PasskeyAssertionProofError],
+    schema: { response: z.object({ sentTo: z.text() }) },
+    handler: async ({ user, url }) => this.passkeys.sendProofCode(user, url),
   });
 }

@@ -60,10 +60,12 @@ All three are hidden when the realm does not offer passkeys or the browser canno
 A signed-in session alone does not add or remove a passkey. The account page asks for:
 
 1. the current password, when the account has one;
-2. else a confirmation with a passkey the account already holds;
+2. else a confirmation with a passkey the account already holds, or, when that passkey is lost and `signIn` lists `"code"`, a one-time code sent to the account's verified email;
 3. else nothing more than being signed in (an account that only signs in through a provider such as Google).
 
-The reason: a passkey added from a borrowed session would be a way in that outlives a password change. `GET /api/users/me/passkeys` says which proof the account owes, so the page never guesses.
+The reason: a passkey added from a borrowed session would be a way in that outlives a password change. `GET /api/users/me/passkeys` says which proof the account owes in `proof`, and in `emailCode` whether an emailed code may replace the passkey, so the page never guesses.
+
+The emailed code is asked for with `POST /api/users/me/passkeys/proof/code` and sent back as `proof.emailCode`. It opens nothing new: on such a realm a code sent to that address already signs the user in. It works once, needs the realm's `notifications` feature, and only adds or removes a passkey: turning on two-factor authentication or linking a provider still asks for the passkey itself. The account also receives an email each time a passkey is added or removed.
 
 Removing the last way to sign in is refused, and a usable passkey counts as one: a user may remove their password and keep signing in with a passkey.
 
@@ -76,7 +78,7 @@ A passkey sign-in with user verification (a fingerprint, a face, a device PIN) i
 A user who has a password and loses their passkey signs in with the password and adds a new one. For a user with no password, it depends on the realm:
 
 - **Password reset**, when `signIn` lists `"password"` and `resetPasswordAllowed` is on (it is off by default): the reset sends a code to their email and sets their first password. They sign in with it and add a new passkey.
-- **An email code**, when `signIn` lists `"code"`: they type their email, receive a one-time code and are signed in. That alone does not replace the passkey: the lost one still counts as held, so adding or removing one asks for a confirmation with it (see [the proof](#adding-or-removing-a-passkey-asks-for-proof)). They keep signing in by code until they set a password as above, or an administrator revokes the lost passkey.
+- **An email code**, when `signIn` lists `"code"`: they type their email, receive a one-time code and are signed in. On the account page they choose "Lost your passkey? Get a code by email" to add a new passkey, then once more to remove the lost one (see [the proof](#adding-or-removing-a-passkey-asks-for-proof)). In that order: an email code does not count as a way to sign in when the last one is about to be removed.
 - **Neither**: there is no self-service recovery. What is left is another passkey, a synced one restored on a new device, or an administrator, who revokes the lost passkey from the user's Security tab and sets a password.
 
 Revoking a passkey, one or all of them, does not sign the user out: revoke their sessions for that.

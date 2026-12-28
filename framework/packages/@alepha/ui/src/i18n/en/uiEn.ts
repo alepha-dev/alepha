@@ -1431,6 +1431,10 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "account.passkeys.nameLabel": "Name",
   "account.passkeys.nameTitle": "Name this passkey",
   "account.passkeys.neverUsed": "Added $1, never used",
+  "account.passkeys.proofCodeLabel": "Code",
+  "account.passkeys.proofCodeResend": "Send a new code",
+  "account.passkeys.proofCodeSend": "Lost your passkey? Get a code by email",
+  "account.passkeys.proofCodeSent": "We sent a code to $1.",
   "account.passkeys.proofContinue": "Continue",
   "account.passkeys.proofPasskey": "Confirm with a passkey you already have.",
   "account.passkeys.proofPasskeyAdd":

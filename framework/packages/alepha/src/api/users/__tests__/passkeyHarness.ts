@@ -280,7 +280,11 @@ export class PasskeyBrowser {
     return this.call("POST", `/_auth/passkey/verify${query}`, { credential });
   }
 
-  public async list(): Promise<{ proof: string; items: any[] }> {
+  public async list(): Promise<{
+    proof: string;
+    emailCode: boolean;
+    items: any[];
+  }> {
     return (await this.call("GET", "/api/users/me/passkeys")).body;
   }
 }

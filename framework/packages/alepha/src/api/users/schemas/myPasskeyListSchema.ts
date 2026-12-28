@@ -9,6 +9,11 @@ import { passkeyProofKindSchema } from "./passkeyProofKindSchema.ts";
  */
 export const myPasskeyListSchema = z.object({
   proof: passkeyProofKindSchema,
+  /**
+   * Whether a code sent to the account's email may stand in for the
+   * assertion `proof: "passkey"` asks for.
+   */
+  emailCode: z.boolean(),
   items: z.array(myPasskeySchema),
 });
 

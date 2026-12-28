@@ -39,7 +39,8 @@ export interface AccountPasskeysProps {
  *
  * Adding and removing ask first for the proof the server names in the
  * list's `proof`: the current password, a confirmation with a passkey the
- * account already holds, or nothing. Hidden when the realm does not offer
+ * account already holds (or an emailed code when that passkey is lost and
+ * the list allows it), or nothing. Hidden when the realm does not offer
  * passkeys or the browser cannot use them, except that passkeys enrolled
  * before the realm turned them off stay listed and removable.
  */
@@ -173,6 +174,7 @@ export const AccountPasskeys = (props: AccountPasskeysProps) => {
         }
         purpose={proofFor?.purpose ?? "add"}
         prove={proved.prove}
+        sendCode={list?.emailCode ? proved.sendProofCode : undefined}
         onProof={(proof: PasskeyProof) =>
           proofFor?.purpose === "remove"
             ? proved.remove(proofFor.id, proof)

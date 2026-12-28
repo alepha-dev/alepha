@@ -81,6 +81,17 @@ export type PasskeyAssertionProofError = InstanceType<
 >;
 
 /**
+ * The emailed code that stood in for a passkey was wrong, expired or
+ * already used.
+ */
+export const PasskeyCodeProofError = BadRequestError.extend({
+  name: "PASSKEY_CODE_PROOF",
+  message: "That code is not valid or has expired",
+});
+
+export type PasskeyCodeProofError = InstanceType<typeof PasskeyCodeProofError>;
+
+/**
  * Removing this passkey would leave the account with no way to sign in.
  */
 export const LastSignInMethodError = BadRequestError.extend({

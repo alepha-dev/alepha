@@ -681,6 +681,89 @@ export class UserNotifications {
     }),
   });
 
+  /**
+   * The code that confirms adding or removing a passkey in place of the
+   * passkey the user lost, for realms whose `signIn` lists `"code"`.
+   */
+  public readonly passkeyProofCode = $notification({
+    category: "security",
+    description:
+      "Email sent with a one-time code when a user confirms a passkey change without the passkey they lost.",
+    critical: true,
+    sensitive: true,
+    email: {
+      subject: "Your code to change your passkeys",
+      body: (it) => `
+				<h1>Confirm a passkey change</h1>
+				<p>Use the code below to add or remove a passkey on your account:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>This code will expire in ${it.expiresInMinutes} minutes.</p>
+				<p>If you did not ask for it, do not share this code: someone may be using a session of yours. Sign out of your other devices from your account's security page.</p>
+			`,
+    },
+    translations: {
+      fr: {
+        email: {
+          subject: "Votre code pour modifier vos clés d'accès",
+          body: (it) => `
+				<h1>Confirmez un changement de clé d'accès</h1>
+				<p>Utilisez le code ci-dessous pour ajouter ou retirer une clé d'accès de votre compte :</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Ce code expire dans ${it.expiresInMinutes} minutes.</p>
+				<p>Si vous ne l'avez pas demandé, ne le communiquez à personne : quelqu'un utilise peut-être une de vos sessions. Déconnectez vos autres appareils depuis la page de sécurité de votre compte.</p>
+			`,
+        },
+      },
+      ar: {
+        email: {
+          subject: "رمز تغيير مفاتيح المرور الخاصة بك",
+          body: (it) => `
+				<div dir="rtl" lang="ar">
+				<h1>تأكيد تغيير مفتاح المرور</h1>
+				<p>استخدم الرمز أدناه لإضافة مفتاح مرور إلى حسابك أو إزالته منه:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>تنتهي صلاحية هذا الرمز خلال ${it.expiresInMinutes} دقيقة.</p>
+				<p>إذا لم تطلبه، فلا تشاركه مع أحد: فقد يكون شخص ما يستخدم إحدى جلساتك. سجّل الخروج من أجهزتك الأخرى من صفحة أمان حسابك.</p>
+				</div>
+			`,
+        },
+      },
+      nl: {
+        email: {
+          subject: "Uw code om uw passkeys te wijzigen",
+          body: (it) => `
+				<h1>Bevestig een wijziging van uw passkeys</h1>
+				<p>Gebruik de onderstaande code om een passkey aan uw account toe te voegen of ervan te verwijderen:</p>
+				<p style="margin: 30px 0; text-align: center;">
+					<span class="alepha-email-code" style="font-size: 32px; font-weight: bold; letter-spacing: 8px; font-family: monospace; background-color: #f5f5f5; color: #18181b; padding: 16px 24px; border-radius: 8px; display: inline-block;" dir="ltr">
+						${it.code}
+					</span>
+				</p>
+				<p>Deze code verloopt over ${it.expiresInMinutes} minuten.</p>
+				<p>Hebt u hier niet om gevraagd? Deel deze code dan met niemand: iemand gebruikt mogelijk een van uw sessies. Meld uw andere apparaten af op de beveiligingspagina van uw account.</p>
+			`,
+        },
+      },
+    },
+    schema: z.object({
+      email: z.string().meta({ format: "email" }),
+      code: z.string(),
+      expiresInMinutes: z.number(),
+    }),
+  });
+
   public readonly emailVerificationLink = $notification({
     category: "security",
     description:

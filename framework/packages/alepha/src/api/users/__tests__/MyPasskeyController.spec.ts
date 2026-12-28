@@ -1,5 +1,5 @@
 import { DateTimeProvider } from "alepha/datetime";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { publicRealmSettingsSchema } from "../schemas/realmConfigSchema.ts";
 import { PasskeyService } from "../services/PasskeyService.ts";
@@ -136,6 +136,142 @@ describe.each(drivers)(
       const list = await browser.list();
       expect(list.items.map((it) => it.name)).toEqual(["Laptop", "Phone"]);
       expect(list.items[0].lastUsedAt).toBeDefined();
+    });
+
+    describe("a lost passkey, on a realm that signs in by email code", () => {
+      const lost = async (settings: Record<string, unknown> = {}) => {
+        const h = await boot({
+          settings: { signIn: ["code", "passkey", "password"], ...settings },
+          features: { notifications: true },
+        });
+        const user = await h.user();
+        const browser = await h.signIn(user, { dropPassword: true });
+        await browser.addPasskey();
+        const mails = () =>
+          h.email.records.filter((it) => it.to === user.email);
+        const code = async () => {
+          const sent = await browser.call(
+            "POST",
+            "/api/users/me/passkeys/proof/code",
+          );
+          const mail = mails().findLast(
+            (it) => it.subject === "Your code to change your passkeys",
+          );
+          return {
+            sent,
+            mail,
+            code: />\s*(\d{6})\s*</.exec(mail?.body ?? "")?.[1] ?? "",
+          };
+        };
+        return { h, user, browser, mails, code };
+      };
+
+      it("adds a new passkey, then removes the lost one, each with a fresh emailed code", async ({
+        expect,
+      }) => {
+        const { h, user, browser, mails, code } = await lost();
+        const list = await browser.list();
+        expect(list).toMatchObject({ proof: "passkey", emailCode: true });
+
+        const first = await code();
+        expect(first.sent.status).toBe(200);
+        expect(first.sent.body.sentTo).not.toBe(user.email);
+        expect(first.mail?.subject).toBe("Your code to change your passkeys");
+        const phone = h.newDevice();
+        const added = await browser.addPasskey(
+          { emailCode: first.code },
+          "Phone",
+          phone,
+        );
+        expect(added.status).toBe(200);
+        await vi.waitFor(() =>
+          expect(mails().map((it) => it.subject)).toContain(
+            "A passkey was added to your account",
+          ),
+        );
+
+        // Single use.
+        const path = `/api/users/me/passkeys/${list.items[0].id}`;
+        const again = await browser.call("DELETE", path, {
+          proof: { emailCode: first.code },
+        });
+        expect(again.body.name).toBe("PASSKEY_CODE_PROOF");
+
+        const second = await code();
+        const removed = await browser.call("DELETE", path, {
+          proof: { emailCode: second.code },
+        });
+        expect(removed.status).toBe(200);
+        await vi.waitFor(() =>
+          expect(mails().map((it) => it.subject)).toContain(
+            "A passkey was removed from your account",
+          ),
+        );
+        expect((await browser.list()).items.map((it) => it.name)).toEqual([
+          "Phone",
+        ]);
+      });
+
+      it("refuses a wrong code, and a code nobody asked for", async ({
+        expect,
+      }) => {
+        const { h, browser, code } = await lost();
+        const add = (emailCode: string) =>
+          browser.addPasskey({ emailCode }, "Phone", h.newDevice());
+        expect((await add("123456")).body.name).toBe("PASSKEY_CODE_PROOF");
+        const sent = await code();
+        const wrong = sent.code === "000000" ? "000001" : "000000";
+        expect((await add(wrong)).body.name).toBe("PASSKEY_CODE_PROOF");
+        expect((await browser.list()).items).toHaveLength(1);
+      });
+
+      it("takes no code for another change, on another realm, or for an unproven address", async ({
+        expect,
+      }) => {
+        const { browser, code } = await lost();
+        const sent = await code();
+        await browser.call("POST", "/api/users/me/mfa/totp/enroll");
+        const totp = await browser.call(
+          "POST",
+          "/api/users/me/mfa/totp/activate",
+          { code: "123456", proof: { emailCode: sent.code } },
+        );
+        expect(totp.body.name).toBe("PASSKEY_ASSERTION_PROOF");
+
+        const other = await lost({ signIn: ["passkey", "password"] });
+        expect((await other.browser.list()).emailCode).toBe(false);
+        expect((await other.code()).sent.body.name).toBe(
+          "PASSKEY_ASSERTION_PROOF",
+        );
+
+        const unproven = await lost();
+        await unproven.h.realm
+          .userRepository()
+          .updateById(unproven.user.id, { emailVerified: false });
+        expect((await unproven.browser.list()).emailCode).toBe(false);
+        expect((await unproven.code()).sent.status).toBe(400);
+      });
+
+      it("keeps asking a password account for its password", async ({
+        expect,
+      }) => {
+        const h = await boot({
+          settings: { signIn: ["code", "passkey", "password"] },
+          features: { notifications: true },
+        });
+        const browser = await h.signIn(await h.user());
+        await browser.addPasskey({ currentPassword: "Secret-123" });
+        expect(await browser.list()).toMatchObject({
+          proof: "password",
+          emailCode: false,
+        });
+        const refused = await browser.addPasskey(
+          { emailCode: "123456" },
+          "Phone",
+          h.newDevice(),
+        );
+        expect(refused.body.name).toBe("PASSKEY_PASSWORD_PROOF");
+      });
     });
 
     it("refuses a proof signed by another account's passkey", async ({

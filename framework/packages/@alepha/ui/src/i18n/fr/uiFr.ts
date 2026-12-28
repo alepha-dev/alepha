@@ -1484,6 +1484,11 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "account.passkeys.nameLabel": "Nom",
   "account.passkeys.nameTitle": "Nommer cette clé d'accès",
   "account.passkeys.neverUsed": "Ajoutée $1, jamais utilisée",
+  "account.passkeys.proofCodeLabel": "Code",
+  "account.passkeys.proofCodeResend": "Envoyer un nouveau code",
+  "account.passkeys.proofCodeSend":
+    "Clé d'accès perdue ? Recevez un code par e-mail",
+  "account.passkeys.proofCodeSent": "Nous avons envoyé un code à $1.",
   "account.passkeys.proofContinue": "Continuer",
   "account.passkeys.proofPasskey":
     "Confirmez avec une clé d'accès que vous avez déjà.",

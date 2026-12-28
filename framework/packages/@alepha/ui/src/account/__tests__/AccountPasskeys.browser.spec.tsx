@@ -29,6 +29,7 @@ const LAPTOP: MyPasskey = {
  */
 class Links extends LinkProvider {
   public proof: "password" | "passkey" | "none" = "password";
+  public emailCode = false;
   public items: MyPasskey[] = [LAPTOP];
   public writes: Array<{ name: string; input: any }> = [];
 
@@ -39,7 +40,14 @@ class Links extends LinkProvider {
         get: (_target, name: string) => {
           const action: any = async (input: any) => {
             if (name === "getMyPasskeys") {
-              return { proof: this.proof, items: this.items };
+              return {
+                proof: this.proof,
+                emailCode: this.emailCode,
+                items: this.items,
+              };
+            }
+            if (name === "sendMyPasskeyProofCode") {
+              return { sentTo: "a**@example.test" };
             }
             if (name === "createMyPasskeyOptions") {
               return {
@@ -184,6 +192,42 @@ describe("AccountPasskeys", () => {
     );
     expect(links.writes[0]!.input.body.proof.assertion.type).toBe("public-key");
     expect(client.calls.get).toBe(1);
+  });
+
+  it("removes a lost passkey with an emailed code, where the list allows one", async () => {
+    const { links, client } = await mount((it) => {
+      it.proof = "passkey";
+      it.emailCode = true;
+    });
+    fireEvent.click(screen.getByLabelText("Remove Laptop"));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Lost your passkey/ }),
+    );
+    await screen.findByText("We sent a code to a**@example.test.");
+    const submit = screen.getByRole("button", { name: "Continue" });
+    expect(submit).toHaveProperty("disabled", true);
+
+    fireEvent.change(screen.getByLabelText("Code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(links.writes.map((it) => it.name)).toEqual(["deleteMyPasskey"]),
+    );
+    expect(links.writes[0]!.input.body.proof).toEqual({ emailCode: "123456" });
+    expect(client.calls.get).toBe(0);
+  });
+
+  it("offers no code where the list allows none", async () => {
+    await mount((it) => {
+      it.proof = "passkey";
+    });
+    await confirmName();
+    expect(await screen.findByText(/two prompts/)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Lost your passkey/ }),
+    ).toBeNull();
   });
 
   it("writes nothing when the ceremony is dismissed", async () => {
