@@ -1,4 +1,8 @@
-import { ProjectSecurityService, ResourceLinkService } from "@lore/core/api";
+import {
+  collectKeysetPages,
+  ProjectSecurityService,
+  ResourceLinkService,
+} from "@lore/core/api";
 import { epics, quests, releases } from "@lore/plan/schemas";
 import { projectErrors } from "@lore/ship/schemas";
 import { $inject } from "alepha";
@@ -19,6 +23,7 @@ import type {
   RequirementCoverage,
   RequirementImpact,
 } from "../schemas/requirementCoverageSchema.ts";
+import type { RequirementGapCounts } from "../schemas/requirementGapCountsSchema.ts";
 import type { RequirementResource } from "../schemas/requirementResourceSchema.ts";
 import { PersonaRoleService } from "./PersonaRoleService.ts";
 import { RequirementService } from "./RequirementService.ts";
@@ -118,16 +123,30 @@ export class RequirementCoverageService {
     const rows = requirementsOfRelease(all, releaseId);
     const readiness = readinessOf(rows);
     const live = cases.filter((it) => it.status !== "deprecated");
-    const resources = await this.useCaseService.toResources(live);
-    const withRequirement = new Set(
-      resources
-        .filter((it) => it.criteria.some((c) => c.requirementId != null))
-        .map((it) => it.id),
-    );
+    // Only what the gaps ask of a use case (#E264): its run state, its actors,
+    // and whether a criterion of it verifies a requirement.
+    const [health, verifying] = await Promise.all([
+      this.useCaseService.toHealthSummaries(live),
+      live.length
+        ? collectKeysetPages((limit, afterId) =>
+            this.criteria.findMany({
+              where: {
+                useCaseId: { inArray: live.map((it) => it.id) },
+                requirementId: { isNotNull: true },
+                ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+              },
+              columns: ["id", "useCaseId"],
+              orderBy: [{ column: "id", direction: "asc" }],
+              limit,
+            }),
+          )
+        : [],
+    ]);
+    const withRequirement = new Set(verifying.map((it) => it.useCaseId));
     const passing = new Set(
-      resources
+      health
         .filter((it) => it.state === "passed")
-        .flatMap((it) => it.actors.map((a) => a.personaId)),
+        .flatMap((it) => it.actorPersonaIds),
     );
     const covered = new Set(
       (
@@ -167,6 +186,23 @@ export class RequirementCoverageService {
           .filter((it) => !covered.has(it.id) && !technical.has(it.id))
           .map((it) => ({ id: it.id, number: it.number, title: it.title })),
       },
+    };
+  }
+
+  /**
+   * How many of each gap, without their lists (#E264).
+   */
+  public async gapCounts(
+    projectId: number,
+    releaseId?: number,
+  ): Promise<RequirementGapCounts> {
+    const { gaps } = await this.coverage(projectId, releaseId);
+    return {
+      requirementsNotVerified: gaps.requirementsNotVerified.length,
+      useCasesWithoutRequirement: gaps.useCasesWithoutRequirement.length,
+      personasWithoutPassingUseCase: gaps.personasWithoutPassingUseCase.length,
+      personasWithUnknownRole: gaps.personasWithUnknownRole?.length ?? 0,
+      epicsWithoutUseCase: gaps.epicsWithoutUseCase.length,
     };
   }
 

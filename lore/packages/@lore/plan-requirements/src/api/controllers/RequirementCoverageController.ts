@@ -10,6 +10,7 @@ import {
   requirementCoverageSchema,
   requirementImpactSchema,
 } from "../schemas/requirementCoverageSchema.ts";
+import { requirementGapCountsSchema } from "../schemas/requirementGapCountsSchema.ts";
 import { RequirementCoverageService } from "../services/RequirementCoverageService.ts";
 import { RequirementService } from "../services/RequirementService.ts";
 
@@ -50,6 +51,20 @@ export class RequirementCoverageController {
     },
     handler: async ({ params, query }) =>
       await this.coverage.coverage(params.projectId, query.releaseId),
+  });
+
+  getRequirementGapCounts = $action({
+    method: "GET",
+    path: "/projects/:projectId/requirements/gaps",
+    description: "How many of each coverage gap, for a release or for all.",
+    use: [this.ownsProject("requirement:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ releaseId: z.integer().optional() }),
+      response: requirementGapCountsSchema,
+    },
+    handler: async ({ params, query }) =>
+      await this.coverage.gapCounts(params.projectId, query.releaseId),
   });
 
   getRequirementImpact = $action({

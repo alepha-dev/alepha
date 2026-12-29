@@ -269,10 +269,17 @@ export class UseCaseService {
     const [latest, development, actors] = await Promise.all([
       this.runService.latestOf(ids),
       this.runService.developmentOf(ids, covers),
-      this.actors.findMany({
-        where: { useCaseId: { inArray: ids } },
-        columns: ["useCaseId", "personaId"],
-      }),
+      collectKeysetPages((limit, afterId) =>
+        this.actors.findMany({
+          where: {
+            useCaseId: { inArray: ids },
+            ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+          },
+          columns: ["id", "useCaseId", "personaId"],
+          orderBy: [{ column: "id", direction: "asc" }],
+          limit,
+        }),
+      ),
     ]);
     const actorsByCase = new Map<number, number[]>();
     for (const row of actors) {

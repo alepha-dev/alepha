@@ -22,6 +22,7 @@ import { PersonaTicketService } from "./services/PersonaTicketService.ts";
 import { PlanRequirementsAudits } from "./services/PlanRequirementsAudits.ts";
 import { RequirementCoverageService } from "./services/RequirementCoverageService.ts";
 import { RequirementMetricService } from "./services/RequirementMetricService.ts";
+import { RequirementOverviewService } from "./services/RequirementOverviewService.ts";
 import { RequirementsAttentionSources } from "./services/RequirementsAttentionSources.ts";
 import { RequirementsBuckets } from "./services/RequirementsBuckets.ts";
 import { RequirementsCommentService } from "./services/RequirementsCommentService.ts";
@@ -80,6 +81,7 @@ export const LorePlanRequirementsApi = $module({
     RequirementMetricService,
     RequirementMetricJobs,
     RequirementService,
+    RequirementOverviewService,
     RequirementCoverageService,
     RequirementsReleaseGuard,
     RequirementsDashboardMetrics,

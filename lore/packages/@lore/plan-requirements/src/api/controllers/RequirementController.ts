@@ -23,12 +23,17 @@ import { type Requirement, requirements } from "../entities/requirements.ts";
 import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
 import { releaseMoveSchema } from "../schemas/releaseMoveSchema.ts";
+import { requirementFilterSchema } from "../schemas/requirementFilterSchema.ts";
 import { requirementInputSchema } from "../schemas/requirementInputSchema.ts";
+import { requirementOverviewSchema } from "../schemas/requirementOverviewSchema.ts";
 import { requirementPrioritySchema } from "../schemas/requirementPrioritySchema.ts";
 import { requirementResourceSchema } from "../schemas/requirementResourceSchema.ts";
+import { requirementRowGroupSchema } from "../schemas/requirementRowGroupSchema.ts";
+import { requirementRowsQuerySchema } from "../schemas/requirementRowsQuerySchema.ts";
 import { requirementTypeSchema } from "../schemas/requirementTypeSchema.ts";
 import { PlanRequirementsAudits } from "../services/PlanRequirementsAudits.ts";
 import { RequirementMetricService } from "../services/RequirementMetricService.ts";
+import { RequirementOverviewService } from "../services/RequirementOverviewService.ts";
 import { RequirementService } from "../services/RequirementService.ts";
 import { SourceSectionService } from "../services/SourceSectionService.ts";
 
@@ -42,6 +47,7 @@ export class RequirementController {
   protected readonly criteria = $repository(useCaseCriteria);
   protected readonly useCases = $repository(useCases);
   protected readonly service = $inject(RequirementService);
+  protected readonly overviews = $inject(RequirementOverviewService);
   protected readonly metrics = $inject(RequirementMetricService);
   protected readonly audits = $inject(PlanRequirementsAudits);
   protected readonly owned = $inject(OwnedResourceProvider);
@@ -170,6 +176,42 @@ export class RequirementController {
       });
       return await this.service.toResources(rows);
     },
+  });
+
+  /**
+   * The Requirements page's groups, counts and matrix cells (#E264). Read by
+   * POST, for its filters are lists.
+   */
+  getRequirementOverview = $action({
+    method: "POST",
+    path: "/projects/:projectId/requirements/overview",
+    description:
+      "The requirements counted by group, status, epic and persona, without their rows.",
+    use: [this.ownsProject("requirement:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: requirementFilterSchema,
+      response: requirementOverviewSchema,
+    },
+    handler: async ({ params, body }) =>
+      await this.overviews.overview(params.projectId, body),
+  });
+
+  /**
+   * The rows of the groups the reader opened (#E264).
+   */
+  getRequirementRows = $action({
+    method: "POST",
+    path: "/projects/:projectId/requirements/rows",
+    description: "The first requirements of each group asked for, compact.",
+    use: [this.ownsProject("requirement:read")],
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: requirementRowsQuerySchema,
+      response: z.array(requirementRowGroupSchema),
+    },
+    handler: async ({ params, body }) =>
+      await this.overviews.rows(params.projectId, body),
   });
 
   /**

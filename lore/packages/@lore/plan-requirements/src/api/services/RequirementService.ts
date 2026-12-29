@@ -10,11 +10,43 @@ import { personas } from "../entities/personas.ts";
 import { requirementMetricDays } from "../entities/requirementMetricDays.ts";
 import { type Requirement, requirements } from "../entities/requirements.ts";
 import { useCaseActors } from "../entities/useCaseActors.ts";
-import { useCaseCriteria } from "../entities/useCaseCriteria.ts";
+import {
+  type UseCaseCriterion,
+  useCaseCriteria,
+} from "../entities/useCaseCriteria.ts";
 import { useCases } from "../entities/useCases.ts";
+import type { CriterionResult } from "../schemas/criterionResultSchema.ts";
 import type { ReleaseMove } from "../schemas/releaseMoveSchema.ts";
 import type { RequirementResource } from "../schemas/requirementResourceSchema.ts";
+import type { UseCaseRunState } from "../schemas/useCaseRunStateSchema.ts";
 import { RunService } from "./RunService.ts";
+
+/**
+ * A requirement with everything derived about it: the criteria verifying it
+ * with their latest results, the epics, personas and release they lead to,
+ * and its status.
+ */
+export interface RequirementTrace extends Pick<
+  RequirementResource,
+  "coveringEpics" | "personas" | "targetRelease" | "status"
+> {
+  row: Requirement;
+  criteria: Array<UseCaseCriterion & { result?: CriterionResult }>;
+}
+
+export interface RequirementTraces {
+  /**
+   * One per row, in the rows' order.
+   */
+  traces: RequirementTrace[];
+  /**
+   * The use cases of their criteria, by id, with their run state.
+   */
+  useCases: Map<
+    number,
+    { number: number; title: string; state: UseCaseRunState; stale: boolean }
+  >;
+}
 
 /**
  * What a requirement is verified by, covered by and shipped in (#E153):
@@ -43,33 +75,43 @@ export class RequirementService {
   protected readonly dt = $inject(DateTimeProvider);
 
   /**
-   * Every requirement of `rows` as a resource, in a fixed number of reads.
+   * What `rows` are verified by, covered by and shipped in, with the status
+   * that follows, in a fixed number of reads. Every surface derives from
+   * this one: the resource, the page's counts and its rows.
    */
-  public async toResources(
-    rows: Requirement[],
-  ): Promise<RequirementResource[]> {
-    if (rows.length === 0) return [];
+  public async traceOf(rows: Requirement[]): Promise<RequirementTraces> {
     const ids = rows.map((it) => it.id);
     // 1-to-many child reads page by ascending `id` (#Q5441) so child
     // amplification past 1,000 rows stays within `db.unbounded-read`.
-    const criteria = await collectKeysetPages((limit, afterId) =>
-      this.criteria.findMany({
-        where: {
-          requirementId: { inArray: ids },
-          ...(afterId === undefined ? {} : { id: { gt: afterId } }),
-        },
-        orderBy: [{ column: "id", direction: "asc" }],
-        limit,
-      }),
-    );
+    const criteria = ids.length
+      ? await collectKeysetPages((limit, afterId) =>
+          this.criteria.findMany({
+            where: {
+              requirementId: { inArray: ids },
+              ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+            },
+            orderBy: [{ column: "id", direction: "asc" }],
+            limit,
+          }),
+        )
+      : [];
     criteria.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const useCaseIds = [...new Set(criteria.map((it) => it.useCaseId))];
     const [cases, actors, covers] = await Promise.all([
       useCaseIds.length
-        ? this.useCases.findMany({
-            where: { id: { inArray: useCaseIds } },
-            columns: ["id", "number", "title"],
-          })
+        ? collectKeysetPages((limit, afterId) =>
+            this.useCases.findMany({
+              where: {
+                id: {
+                  inArray: useCaseIds,
+                  ...(afterId === undefined ? {} : { gt: afterId }),
+                },
+              },
+              columns: ["id", "number", "title", "scenarioVersion"],
+              orderBy: [{ column: "id", direction: "asc" }],
+              limit,
+            }),
+          )
         : [],
       useCaseIds.length
         ? collectKeysetPages((limit, afterId) =>
@@ -85,25 +127,10 @@ export class RequirementService {
         : [],
       this.links.relationsTo("covers", "usecase", useCaseIds.map(String)),
     ]);
-    const metricIds = rows.filter((it) => it.metric).map((it) => it.id);
-    const [latest, development, days] = await Promise.all([
+    const [latest, development] = await Promise.all([
       this.runService.latestOf(useCaseIds),
       this.runService.developmentOf(useCaseIds, covers),
-      metricIds.length
-        ? collectKeysetPages((limit, afterId) =>
-            this.metricDays.findMany({
-              where: {
-                requirementId: { inArray: metricIds },
-                day: { gte: this.dayOf(-13) },
-                ...(afterId === undefined ? {} : { id: { gt: afterId } }),
-              },
-              orderBy: [{ column: "id", direction: "asc" }],
-              limit,
-            }),
-          )
-        : [],
     ]);
-    days.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     const epicIds = [...new Set(covers.map((it) => Number(it.fromId)))];
     const personaIds = [...new Set(actors.map((it) => it.personaId))];
     const [epicRows, people] = await Promise.all([
@@ -135,13 +162,18 @@ export class RequirementService {
         })
       : [];
     const release = new Map(releaseRows.map((it) => [it.id, it]));
-    const useCase = new Map(cases.map((it) => [it.id, it]));
     const epic = new Map(epicRows.map((it) => [it.id, it]));
     const person = new Map(people.map((it) => [it.id, it]));
 
-    return rows.map((row) => {
-      const { deletedAt: _deleted, ...rest } = row;
-      const mine = criteria.filter((c) => c.requirementId === row.id);
+    const traces = rows.map((row): RequirementTrace => {
+      const mine = criteria
+        .filter((c) => c.requirementId === row.id)
+        .map((c) => ({
+          ...c,
+          result: latest
+            .get(c.useCaseId)
+            ?.results.find((r) => r.criterionKey === c.key)?.result,
+        }));
       const myCases = new Set(mine.map((c) => c.useCaseId));
       const myEpics = [
         ...new Set(
@@ -169,20 +201,8 @@ export class RequirementService {
         : undefined;
       const target = auto ?? byHand;
       return {
-        ...rest,
-        criteria: mine.map((c) => ({
-          result: latest
-            .get(c.useCaseId)
-            ?.results.find((r) => r.criterionKey === c.key)?.result,
-          useCaseId: c.useCaseId,
-          useCaseNumber: useCase.get(c.useCaseId)?.number ?? 0,
-          useCaseTitle: useCase.get(c.useCaseId)?.title ?? "",
-          key: c.key,
-          summary:
-            c.text ??
-            [c.givenText, c.whenText, c.thenText].filter(Boolean).join(" · "),
-          method: c.method,
-        })),
+        row,
+        criteria: mine,
         coveringEpics: myEpics.map((it) => ({
           id: it.id,
           number: it.number,
@@ -203,7 +223,70 @@ export class RequirementService {
           : undefined,
         status: row.metric
           ? (row.metricStatus ?? "no_data")
-          : this.statusOf(mine, latest, development),
+          : this.statusOf(mine, development),
+      };
+    });
+    return {
+      traces,
+      useCases: new Map(
+        cases.map((it) => [
+          it.id,
+          {
+            number: it.number,
+            title: it.title,
+            ...this.runService.stateOf(
+              it,
+              latest.get(it.id),
+              development.get(it.id),
+            ),
+          },
+        ]),
+      ),
+    };
+  }
+
+  /**
+   * Every requirement of `rows` as a resource, in a fixed number of reads.
+   */
+  public async toResources(
+    rows: Requirement[],
+  ): Promise<RequirementResource[]> {
+    if (rows.length === 0) return [];
+    const metricIds = rows.filter((it) => it.metric).map((it) => it.id);
+    const [{ traces, useCases }, days] = await Promise.all([
+      this.traceOf(rows),
+      metricIds.length
+        ? collectKeysetPages((limit, afterId) =>
+            this.metricDays.findMany({
+              where: {
+                requirementId: { inArray: metricIds },
+                day: { gte: this.dayOf(-13) },
+                ...(afterId === undefined ? {} : { id: { gt: afterId } }),
+              },
+              orderBy: [{ column: "id", direction: "asc" }],
+              limit,
+            }),
+          )
+        : [],
+    ]);
+    days.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+
+    return traces.map(({ row, criteria, ...trace }) => {
+      const { deletedAt: _deleted, ...rest } = row;
+      return {
+        ...rest,
+        ...trace,
+        criteria: criteria.map((c) => ({
+          result: c.result,
+          useCaseId: c.useCaseId,
+          useCaseNumber: useCases.get(c.useCaseId)?.number ?? 0,
+          useCaseTitle: useCases.get(c.useCaseId)?.title ?? "",
+          key: c.key,
+          summary:
+            c.text ??
+            [c.givenText, c.whenText, c.thenText].filter(Boolean).join(" · "),
+          method: c.method,
+        })),
         metricDays: days
           .filter((it) => it.requirementId === row.id)
           .map((it) => ({ day: it.day, value: it.value, status: it.status })),
@@ -225,29 +308,17 @@ export class RequirementService {
    * not; verified when every one passed; covered otherwise (never run).
    */
   protected statusOf(
-    criteria: Array<{ useCaseId: number; key: string }>,
-    latest: Map<
-      number,
-      { results: Array<{ criterionKey: string; result: string }> }
-    >,
+    criteria: Array<{ useCaseId: number; result?: CriterionResult }>,
     development: Map<number, { done: boolean }>,
   ): RequirementResource["status"] {
     if (criteria.length === 0) return "not_covered";
-    const results = criteria.map(
-      (c) =>
-        [
-          c,
-          latest.get(c.useCaseId)?.results.find((r) => r.criterionKey === c.key)
-            ?.result,
-        ] as const,
-    );
-    const failed = results.filter(([, result]) => result === "failed");
+    const failed = criteria.filter((it) => it.result === "failed");
     if (failed.length) {
-      return failed.some(([c]) => development.get(c.useCaseId)?.done)
+      return failed.some((it) => development.get(it.useCaseId)?.done)
         ? "failing"
         : "in_development";
     }
-    return results.every(([, result]) => result === "passed")
+    return criteria.every((it) => it.result === "passed")
       ? "verified"
       : "covered";
   }
