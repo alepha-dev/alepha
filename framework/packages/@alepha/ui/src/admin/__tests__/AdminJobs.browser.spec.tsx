@@ -213,6 +213,19 @@ describe("AdminJobs", () => {
     pending[1](JOBS);
   });
 
+  it("cuts a long description instead of widening the table, and keeps it whole on hover (#Q6493)", async () => {
+    await mount();
+
+    // jsdom has no layout: the classes are what makes the ellipsis apply.
+    const description = screen.getByText("Runs one deployment.");
+    expect(description.className).toContain("truncate");
+    expect(description.title).toBe("Runs one deployment.");
+    expect(screen.getByText("deploys.run").title).toBe("deploys.run");
+    const cell = description.closest("td") as HTMLTableCellElement;
+    expect(cell.className).toContain("w-full");
+    expect(cell.className).toContain("max-w-0");
+  });
+
   it("prints a cron's schedule and nothing at all for a pushed job", async () => {
     await mount();
 

@@ -234,13 +234,22 @@ export const AdminJobs = () => {
             label: tr("admin.jobs.colName", { default: "Name" }),
             sortable: true,
             sortValue: (j) => j.name,
+            // Auto layout: `max-w-0` keeps the content from setting the
+            // column's width, `w-full` lets it take what the others leave,
+            // and only then do the `truncate`s below cut.
+            className: "w-full max-w-0 min-w-48",
             cell: (j) => (
               <div className="flex min-w-0 items-center gap-2">
                 <AdminJobsTypeIcon type={j.type} />
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">{j.name}</span>
+                  <span className="truncate font-medium" title={j.name}>
+                    {j.name}
+                  </span>
                   {j.description && (
-                    <span className="text-muted-foreground truncate text-xs">
+                    <span
+                      className="text-muted-foreground truncate text-xs"
+                      title={j.description}
+                    >
                       {j.description}
                     </span>
                   )}
