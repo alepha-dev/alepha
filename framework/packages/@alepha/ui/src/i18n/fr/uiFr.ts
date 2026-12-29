@@ -101,6 +101,7 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "dataTable.bulkMenu.loading": "Chargement…",
   "dataTable.clearSelection": "Annuler la sélection",
   "dataTable.columnMoved": "$1 déplacée en position $2 sur $3",
+  "dataTable.groupMore": "Afficher plus ($1 restants)",
   "dataTable.hideColumn": "Masquer la colonne",
   "dataTable.moveDown": "Descendre",
   "dataTable.moveLeft": "Déplacer à gauche",

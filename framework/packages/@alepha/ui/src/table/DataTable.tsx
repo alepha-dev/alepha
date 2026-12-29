@@ -570,7 +570,8 @@ export const DataTable = <
   // The empty state is showing, as opposed to the skeleton that also renders
   // on `data.length === 0`. Read by the `<Table>` height as well as the body,
   // so the two cannot disagree.
-  const isEmptyState = !firstLoad && data.length === 0;
+  const isEmptyState =
+    !firstLoad && data.length === 0 && !props.groupBy?.groups?.length;
 
   // A node that draws nothing is no help and no content: the `?` and the
   // band would open on an empty card. Decided here, once, and handed down

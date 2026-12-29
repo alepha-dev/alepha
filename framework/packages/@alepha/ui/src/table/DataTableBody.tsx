@@ -1,14 +1,15 @@
 import { useI18n } from "alepha/react/i18n";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 
 import { Checkbox } from "../core/Checkbox.tsx";
 import { TableBody, TableCell, TableRow } from "../core/Table.tsx";
 import { cn } from "../core/utils.ts";
+import { resolveDataTableEmptyState } from "./dataTableEmptyState.ts";
+import { DataTableGroupMoreButton } from "./DataTableGroupMoreButton.tsx";
 import {
-  groupDataTableRows,
-  resolveDataTableEmptyState,
-} from "./dataTableEmptyState.ts";
-import { DataTableGroupRow } from "./DataTableGroupRow.tsx";
+  DataTableGroupRow,
+  type DataTableGroupRowProps,
+} from "./DataTableGroupRow.tsx";
 import { splitPrimaryRowActions } from "./DataTableRowActionPrimary.tsx";
 import { DataTableRowActionPrimary } from "./DataTableRowActionPrimary.tsx";
 import { DataTableRowActionsInline } from "./DataTableRowActionsInline.tsx";
@@ -22,6 +23,7 @@ import type {
   RowActionContext,
   RowActionEntry,
 } from "./dataTableTypes.ts";
+import { useDataTableGroups } from "./useDataTableGroups.ts";
 import { useRowMotion } from "./useRowMotion.ts";
 
 export interface DataTableBodyProps<T> {
@@ -140,9 +142,13 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const leaving = props.leaving ?? NO_KEYS;
   const rowStyle = resolveRowStyle(props.rowMinHeight);
-  // The groups the reader flipped from the default (open, or folded under
-  // `defaultCollapsed`). Not stored: a reload shows the default again.
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(NO_KEYS);
+  // Each group's rows as indexes into `data`, so a row keeps its key,
+  // selection and motion.
+  const groups = useDataTableGroups({
+    data,
+    groupBy: props.groupBy,
+    groupCounts: props.groupCounts,
+  });
   const colSpan =
     visibleCols.length + (hasCheckbox ? 1 : 0) + (hasRowActions ? 1 : 0);
   useRowMotion({
@@ -281,12 +287,6 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
     );
   };
 
-  // Groups in row order (or `groupBy.order`), each with its rows' indexes
-  // into `data`, so a row keeps its key, selection and motion.
-  const groups = props.groupBy
-    ? groupDataTableRows(data, props.groupBy)
-    : undefined;
-
   return (
     <TableBody ref={bodyRef}>
       {firstLoad && data.length === 0 ? (
@@ -294,11 +294,9 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
           cellClassName={props.cellClassName}
           rowStyle={rowStyle}
           rows={3}
-          cols={
-            visibleCols.length + (hasCheckbox ? 1 : 0) + (hasRowActions ? 1 : 0)
-          }
+          cols={colSpan}
         />
-      ) : data.length === 0 ? (
+      ) : data.length === 0 && !groups?.length ? (
         <TableRow className="hover:bg-transparent">
           <TableCell
             colSpan={
@@ -340,45 +338,91 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
           </TableCell>
         </TableRow>
       ) : groups ? (
-        groups.map((group) => {
-          const collapsed =
-            (props.groupBy?.defaultCollapsed ?? false) !==
-            flipped.has(group.key);
-          return [
-            <DataTableGroupRow
-              key={`group:${group.key}`}
-              groupKey={group.key}
-              label={
-                props.groupBy?.label
-                  ? props.groupBy.label(
-                      group.key,
-                      group.indexes.map((index) => data[index]),
-                    )
-                  : group.key
-              }
-              count={props.groupCounts?.[group.key] ?? group.indexes.length}
-              collapsed={collapsed}
-              colSpan={colSpan}
+        groups.map((group) => [
+          <DataTableGroupRow
+            key={`group:${group.key}`}
+            groupKey={group.key}
+            label={
+              props.groupBy?.label
+                ? props.groupBy.label(
+                    group.key,
+                    group.indexes.map((index) => data[index]),
+                  )
+                : group.key
+            }
+            count={group.count}
+            collapsed={group.collapsed}
+            colSpan={colSpan}
+            cells={spanGroupCells(
+              props.groupBy?.cells?.(group.key),
+              visibleCols.map(([key]) => key),
+              hasCheckbox ? 1 : 0,
+              hasRowActions ? 1 : 0,
+            )}
+            cellClassName={props.cellClassName}
+            onToggle={group.toggle}
+          />,
+          ...(group.collapsed
+            ? []
+            : group.indexes.map((index) => renderRow(data[index], index))),
+          group.collapsed || group.missing === 0 ? null : group.indexes
+              .length === 0 ? (
+            <DataTableSkeletonRows
+              key={`loading:${group.key}`}
               cellClassName={props.cellClassName}
-              onToggle={() =>
-                setFlipped((previous) => {
-                  const next = new Set(previous);
-                  if (next.has(group.key)) next.delete(group.key);
-                  else next.add(group.key);
-                  return next;
-                })
-              }
-            />,
-            ...(collapsed
-              ? []
-              : group.indexes.map((index) => renderRow(data[index], index))),
-          ];
-        })
+              rowStyle={rowStyle}
+              rows={Math.min(group.missing, 3)}
+              cols={colSpan}
+            />
+          ) : props.groupBy?.onLoadMore ? (
+            <TableRow
+              key={`more:${group.key}`}
+              className="hover:bg-transparent"
+            >
+              <TableCell colSpan={colSpan} className={props.cellClassName}>
+                <DataTableGroupMoreButton
+                  groupKey={group.key}
+                  missing={group.missing}
+                  onLoadMore={props.groupBy.onLoadMore}
+                />
+              </TableCell>
+            </TableRow>
+          ) : null,
+        ])
       ) : (
         data.map((item, rowIndex) => renderRow(item, rowIndex))
       )}
     </TableBody>
   );
+};
+
+/**
+ * Lays `groupBy.cells` over the visible columns: the label runs up to the
+ * first column holding a cell (at least over the first one), and each cell
+ * up to the next. `undefined` when no visible column holds one.
+ */
+const spanGroupCells = (
+  cells: Record<string, ReactNode> | undefined,
+  columns: string[],
+  before: number,
+  after: number,
+): DataTableGroupRowProps["cells"] => {
+  if (!cells) return undefined;
+  const starts = columns.flatMap((key, index) =>
+    index > 0 && cells[key] !== undefined ? [index] : [],
+  );
+  if (starts.length === 0) return undefined;
+  return {
+    labelSpan: before + starts[0],
+    cells: starts.map((start, i) => ({
+      key: columns[start],
+      span:
+        i + 1 < starts.length
+          ? starts[i + 1] - start
+          : columns.length - start + after,
+      content: cells[columns[start]],
+    })),
+  };
 };
 
 const NO_KEYS: ReadonlySet<string> = new Set();

@@ -142,6 +142,111 @@ describe("DataTable groups and filtering tiles", () => {
     });
   });
 
+  describe("groupBy.groups (counted by the server)", () => {
+    const wide = {
+      title: { label: "Title", cell: (r: Row) => r.title },
+      kind: { label: "Kind", cell: () => "kind" },
+      state: { label: "State", cell: (r: Row) => r.state },
+    };
+
+    it("draws every counted group, opens one on demand and says which are open", async () => {
+      const opened: string[][] = [];
+      const groups = [
+        { key: "passed", count: 2 },
+        { key: "failed", count: 40 },
+      ];
+      const table = (data: Row[], expanded: string[]) => (
+        <DataTable<Row>
+          data={data}
+          pagination={false}
+          columns={wide}
+          groupBy={{
+            key: (row) => row.state,
+            groups,
+            expanded: new Set(expanded),
+            onExpandedChange: (next) => opened.push([...next]),
+          }}
+        />
+      );
+      const view = await mount(table([], []));
+      await waitFor(() =>
+        expect(
+          [...document.querySelectorAll('[data-slot="data-table-group"]')].map(
+            (row) => row.textContent,
+          ),
+        ).toEqual(["passed2", "failed40"]),
+      );
+      expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(
+        0,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /failed/ }));
+      expect(opened).toEqual([["failed"]]);
+
+      // Open, its rows still on their way.
+      const rerender = (ui: React.ReactNode) =>
+        view.rerender(
+          <AlephaContext.Provider value={alepha!}>{ui}</AlephaContext.Provider>,
+        );
+      rerender(table([], ["failed"]));
+      expect(
+        document.querySelectorAll('[data-slot="skeleton"]').length,
+      ).toBeGreaterThan(0);
+
+      rerender(table([ROWS[1]], ["failed"]));
+      expect(titles()).toEqual(["Betakindfailed"]);
+      expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(
+        0,
+      );
+    });
+
+    it("lines a header's cells up with the visible columns", async () => {
+      await mount(
+        <DataTable<Row>
+          data={ROWS}
+          pagination={false}
+          columns={wide}
+          groupBy={{
+            key: (row) => row.state,
+            cells: (key) => ({ state: `worst of ${key}` }),
+          }}
+        />,
+      );
+      await waitFor(() => expect(screen.getByText("Alpha")).toBeTruthy());
+      const cells = [
+        ...document.querySelectorAll<HTMLTableCellElement>(
+          '[data-slot="data-table-group"][data-group="failed"] td',
+        ),
+      ];
+      expect(cells.map((it) => [it.colSpan, it.textContent])).toEqual([
+        [2, "failed1"],
+        [1, "worst of failed"],
+      ]);
+    });
+
+    it("offers the rest of a partly loaded group", async () => {
+      const asked: string[] = [];
+      await mount(
+        <DataTable<Row>
+          data={[ROWS[1]]}
+          pagination={false}
+          columns={wide}
+          groupBy={{
+            key: (row) => row.state,
+            groups: [{ key: "failed", count: 40 }],
+            onLoadMore: (key) => {
+              asked.push(key);
+            },
+          }}
+        />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Show more (39 left)" }),
+      );
+      await waitFor(() => expect(asked).toEqual(["failed"]));
+    });
+  });
+
   describe("groupBy over pages (static rows)", () => {
     it("pages the whole set group by group, and counts each group over every page", async () => {
       await mount(

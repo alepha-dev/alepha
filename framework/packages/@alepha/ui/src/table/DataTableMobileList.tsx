@@ -1,10 +1,8 @@
 import { useI18n } from "alepha/react/i18n";
-import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useRef } from "react";
 
-import {
-  groupDataTableRows,
-  resolveDataTableEmptyState,
-} from "./dataTableEmptyState.ts";
+import { resolveDataTableEmptyState } from "./dataTableEmptyState.ts";
+import { DataTableGroupMoreButton } from "./DataTableGroupMoreButton.tsx";
 import { resolveMobileColumns } from "./dataTableMobile.ts";
 import { DataTableMobileGroupHeader } from "./DataTableMobileGroupHeader.tsx";
 import { DataTableMobileRow } from "./DataTableMobileRow.tsx";
@@ -18,6 +16,7 @@ import type {
   RowActionContext,
   RowActionEntry,
 } from "./dataTableTypes.ts";
+import { useDataTableGroups } from "./useDataTableGroups.ts";
 import { useRowMotion } from "./useRowMotion.ts";
 
 export interface DataTableMobileListProps<T> {
@@ -74,7 +73,11 @@ export const DataTableMobileList = <T,>(props: DataTableMobileListProps<T>) => {
   const { tr } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
   const leaving = props.leaving ?? NO_KEYS;
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(NO_KEYS);
+  const groups = useDataTableGroups({
+    data,
+    groupBy: props.groupBy,
+    groupCounts: props.groupCounts,
+  });
 
   useRowMotion({
     body: listRef,
@@ -101,7 +104,7 @@ export const DataTableMobileList = <T,>(props: DataTableMobileListProps<T>) => {
     return <DataTableMobileSkeleton />;
   }
 
-  if (data.length === 0) {
+  if (data.length === 0 && !groups?.length) {
     const EmptyIcon = emptyResolved.Icon;
     return (
       <div
@@ -156,10 +159,6 @@ export const DataTableMobileList = <T,>(props: DataTableMobileListProps<T>) => {
     );
   };
 
-  const groups = props.groupBy
-    ? groupDataTableRows(data, props.groupBy)
-    : undefined;
-
   return (
     <div
       ref={listRef}
@@ -168,41 +167,39 @@ export const DataTableMobileList = <T,>(props: DataTableMobileListProps<T>) => {
       className="divide-border divide-y"
     >
       {groups
-        ? groups.map((group) => {
-            const collapsed =
-              (props.groupBy?.defaultCollapsed ?? false) !==
-              flipped.has(group.key);
-            return (
-              <Fragment key={`group:${group.key}`}>
-                <DataTableMobileGroupHeader
-                  groupKey={group.key}
-                  label={
-                    props.groupBy?.label
-                      ? props.groupBy.label(
-                          group.key,
-                          group.indexes.map((index) => data[index]),
-                        )
-                      : group.key
-                  }
-                  count={props.groupCounts?.[group.key] ?? group.indexes.length}
-                  collapsed={collapsed}
-                  onToggle={() =>
-                    setFlipped((previous) => {
-                      const next = new Set(previous);
-                      if (next.has(group.key)) next.delete(group.key);
-                      else next.add(group.key);
-                      return next;
-                    })
-                  }
-                />
-                {collapsed
-                  ? null
-                  : group.indexes.map((index) =>
-                      renderItem(data[index], index),
-                    )}
-              </Fragment>
-            );
-          })
+        ? groups.map((group) => (
+            <Fragment key={`group:${group.key}`}>
+              <DataTableMobileGroupHeader
+                groupKey={group.key}
+                label={
+                  props.groupBy?.label
+                    ? props.groupBy.label(
+                        group.key,
+                        group.indexes.map((index) => data[index]),
+                      )
+                    : group.key
+                }
+                count={group.count}
+                collapsed={group.collapsed}
+                onToggle={group.toggle}
+              />
+              {group.collapsed
+                ? null
+                : group.indexes.map((index) => renderItem(data[index], index))}
+              {group.collapsed || group.missing === 0 ? null : group.indexes
+                  .length === 0 ? (
+                <DataTableMobileSkeleton />
+              ) : props.groupBy?.onLoadMore ? (
+                <div className="p-2">
+                  <DataTableGroupMoreButton
+                    groupKey={group.key}
+                    missing={group.missing}
+                    onLoadMore={props.groupBy.onLoadMore}
+                  />
+                </div>
+              ) : null}
+            </Fragment>
+          ))
         : data.map((item, rowIndex) => renderItem(item, rowIndex))}
     </div>
   );

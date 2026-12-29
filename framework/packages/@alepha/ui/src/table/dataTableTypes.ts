@@ -1181,6 +1181,36 @@ export interface DataTableGroupBy<T> {
    * Every group starts folded. The reader's folding is not stored.
    */
   defaultCollapsed?: boolean;
+  /**
+   * Every group with its row count, in the order they are drawn, for a page
+   * whose server counts the groups and sends a group's rows on demand. Each
+   * header is drawn even while `data` holds none of its rows, and shows this
+   * count; an open group with no row yet draws placeholder rows. `order` is
+   * then the order of the rows only.
+   */
+  groups?: ReadonlyArray<{ key: string; count: number }>;
+  /**
+   * The keys of the open groups, held by the caller: it knows which rows to
+   * read. Absent, the table holds the folding itself.
+   */
+  expanded?: ReadonlySet<string>;
+  /**
+   * The reader folded or opened a group: the open groups after it.
+   */
+  onExpandedChange?: (expanded: ReadonlySet<string>) => void;
+  /**
+   * What a group's header shows under the table's columns, by column key:
+   * figures that line up with the cells below. The label takes the columns
+   * before the first of them, and each cell runs up to the next one. A
+   * hidden column's cell is not drawn, and a phone draws none.
+   */
+  cells?: (key: string) => Record<string, ReactNode>;
+  /**
+   * Reads more rows of an open group holding fewer than its count in
+   * `groups`: the table offers it under the group's rows, busy until the
+   * promise settles.
+   */
+  onLoadMore?: (key: string) => void | Promise<void>;
 }
 
 /**

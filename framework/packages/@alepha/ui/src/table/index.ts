@@ -47,6 +47,7 @@ export type {
   DataTablePresets,
   DataTableSource,
   DataTableGroupBy,
+  SortState,
   DataTableKeyBinding,
   DataTableKeyboard,
   DataTableMobileColumnRole,

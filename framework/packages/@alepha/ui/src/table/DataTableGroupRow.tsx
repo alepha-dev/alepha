@@ -18,6 +18,14 @@ export interface DataTableGroupRowProps {
    * spans them all.
    */
   colSpan: number;
+  /**
+   * `groupBy.cells` over the visible columns: the label's span, then each
+   * cell with the columns it runs over.
+   */
+  cells?: {
+    labelSpan: number;
+    cells: Array<{ key: string; span: number; content: ReactNode }>;
+  };
   cellClassName?: string;
 }
 
@@ -25,22 +33,23 @@ export interface DataTableGroupRowProps {
  * The header of one group of a grouped table (`groupBy`): a full-width row
  * with a chevron, the group's label and its row count, which folds the
  * rows under it. A `<button>` in the cell, so the fold is reachable by
- * keyboard and announced as expanded or collapsed.
+ * keyboard and announced as expanded or collapsed; its click bubbles to the
+ * row, which folds from anywhere on it.
  */
 export const DataTableGroupRow = (props: DataTableGroupRowProps) => (
   <TableRow
     data-slot="data-table-group"
     data-group={props.groupKey}
-    className="bg-muted/40 hover:bg-hover-weak"
+    className="bg-muted/40 hover:bg-hover-weak cursor-pointer"
+    onClick={props.onToggle}
   >
     <TableCell
-      colSpan={props.colSpan}
+      colSpan={props.cells?.labelSpan ?? props.colSpan}
       className={cn(props.cellClassName, "py-0")}
     >
       <button
         type="button"
         aria-expanded={!props.collapsed}
-        onClick={props.onToggle}
         className="focus-visible:ring-ring/50 flex h-9 w-full items-center gap-2 rounded-sm text-start text-sm font-medium outline-none focus-visible:ring-[3px]"
       >
         <ChevronRight
@@ -56,5 +65,14 @@ export const DataTableGroupRow = (props: DataTableGroupRowProps) => (
         </span>
       </button>
     </TableCell>
+    {props.cells?.cells.map((it) => (
+      <TableCell
+        key={it.key}
+        colSpan={it.span}
+        className={cn(props.cellClassName, "py-0")}
+      >
+        {it.content}
+      </TableCell>
+    ))}
   </TableRow>
 );

@@ -90,6 +90,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "dataTable.bulkMenu.loading": "Loading…",
   "dataTable.clearSelection": "Clear selection",
   "dataTable.columnMoved": "$1 moved to position $2 of $3",
+  "dataTable.groupMore": "Show more ($1 left)",
   "dataTable.hideColumn": "Hide column",
   "dataTable.moveDown": "Move down",
   "dataTable.moveLeft": "Move left",
