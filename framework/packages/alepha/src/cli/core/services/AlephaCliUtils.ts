@@ -30,6 +30,7 @@ export class AlephaCliUtils {
   protected readonly boot = $inject(AppEntryProvider);
   protected readonly shell = $inject(ShellProvider);
   protected readonly viteUtils = $inject(ViteUtils);
+  protected readonly platform: string = process.platform;
 
   // ===========================================
   // Command Execution
@@ -158,29 +159,37 @@ export class AlephaCliUtils {
   }
 
   /**
-   * Point oxlint at the native `tsgolint` binary embedded in `alepha`, the
-   * type-aware half that `alepha lint` (with `options.typeAware`) and
-   * `alepha typecheck` both run.
+   * Point oxlint at the `tsrs-lint` embedded in `alepha`, the type-aware half
+   * that `alepha lint` (with `options.typeAware`) and `alepha typecheck` both
+   * run.
    *
    * oxlint looks for it in the project's `node_modules/.bin`, where an
    * embedded dependency of `alepha` is not hoisted under pnpm or a global
-   * install. Resolved the way the `oxlint-tsgolint` bin shim does, without the
-   * node process the shim spawns. A value the user already set wins, and a
-   * platform with no binary leaves oxlint to its own lookup and its own error.
+   * install. It is a script rather than the native binary, which needs a
+   * `--lint` that oxlint does not pass. Windows cannot start a script, so
+   * there oxlint gets a `.cmd` that runs it.
+   *
+   * A value the user already set wins, and without `tsrs` oxlint is left to
+   * its own lookup and its own error.
    */
-  public useEmbeddedTsgolint(): void {
+  public async useEmbeddedTsrs(root = process.cwd()): Promise<void> {
     if (process.env.OXLINT_TSGOLINT_PATH) {
       return;
     }
+    let path: string;
     try {
-      const dir = this.resolvePackageDir("oxlint-tsgolint");
-      const exe = process.platform === "win32" ? "tsgolint.exe" : "tsgolint";
-      process.env.OXLINT_TSGOLINT_PATH = createRequire(
-        join(dir, "package.json"),
-      ).resolve(`@oxlint-tsgolint/${process.platform}-${process.arch}/${exe}`);
+      path = this.resolveBin("tsrs", "tsrs-lint");
     } catch {
-      // no binary for this platform
+      return;
     }
+    if (this.platform === "win32") {
+      path = await this.writeConfigFile(
+        "tsrs-lint.cmd",
+        `@node "${path}" %*\r\n`,
+        root,
+      );
+    }
+    process.env.OXLINT_TSGOLINT_PATH = path;
   }
 
   /**

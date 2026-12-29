@@ -448,8 +448,8 @@ describe("HostBackups (#Q5434)", () => {
     // refused, and would leave no trace in the list.
     const asked: string[] = [];
     const backup = hostBackups.backup.bind(hostBackups);
-    hostBackups.backup = (trigger = "manual") => {
-      asked.push(trigger);
+    hostBackups.backup = (trigger?: string) => {
+      asked.push(trigger ?? "manual");
       return backup(trigger);
     };
 

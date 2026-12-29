@@ -58,7 +58,7 @@ export class OxcConfigService {
       },
       options: {
         // Rules that read types, such as `no-floating-promises`, through the
-        // `tsgolint` binary that ships embedded in `alepha`.
+        // `tsrs` checker that ships embedded in `alepha`.
         typeAware: true,
       },
       ignorePatterns: ["node_modules", "dist", ".gen"],

@@ -50,7 +50,7 @@ Uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [o
 
 ### typecheck
 
-Runs the TypeScript 7 checker through the `tsgolint` binary embedded in `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
+Runs [tsrs](https://github.com/oxc-project/tsrs), a TypeScript 7 checker embedded in `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
 
 ### test
 

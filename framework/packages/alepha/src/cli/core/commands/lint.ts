@@ -37,7 +37,7 @@ export class LintCommand {
       const oxfmt = this.utils.resolveBin("oxfmt");
 
       // The type-aware rules, on when the merged lint config sets `typeAware`.
-      this.utils.useEmbeddedTsgolint();
+      await this.utils.useEmbeddedTsrs(root);
 
       // Lint first, format second, and the order matters: `oxlint --fix`
       // rewrites code (dropping an unused import, unwrapping a useless spread)

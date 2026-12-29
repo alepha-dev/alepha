@@ -21,12 +21,13 @@ export class TypecheckCommand {
         tsconfigJson: true,
       });
 
-      // The compiler's own diagnostics, through the `tsgolint` binary that
+      // The compiler's own diagnostics, through the `tsrs` checker that
       // `alepha lint` already runs for type-aware rules: one embedded build of
-      // the TypeScript 7 checker instead of two (#Q3085 removed the last other
+      // a TypeScript 7 checker instead of two (#Q3085 removed the last other
       // user of `typescript`, about 30 MB). Measured against `tsc --noEmit` on 4001 seeded errors across
       // `packages/alepha` and Lore (#Q3073): the same file, line, column and
-      // code for every one, as fast or faster, with less memory.
+      // code for every one, as fast or faster, with less memory. `tsrs` gives the
+      // same as the `tsgolint` measured there, on 13,103 seeded errors (#Q6497).
       //
       // One difference, by design: each file is checked under its nearest
       // `tsconfig.json` and reported only when it sits under the directory
@@ -35,7 +36,7 @@ export class TypecheckCommand {
       //
       // An empty rule set, so that typecheck reports types and nothing else:
       // lint findings are `alepha lint`'s.
-      this.utils.useEmbeddedTsgolint();
+      await this.utils.useEmbeddedTsrs(root);
       const oxlint = this.utils.resolveBin("oxlint");
       const config = await this.utils.writeConfigFile(
         "oxlint-typecheck.json",

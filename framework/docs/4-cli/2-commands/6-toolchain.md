@@ -42,7 +42,7 @@ Lint findings in the `correctness` category are **errors**, so `alepha lint` exi
 
 Alepha owns the base oxlint and oxfmt configurations, so projects carry no `.oxlintrc.json` or `.oxfmtrc.json` of their own and upgrading `alepha` brings updated rules automatically:
 
-- **Linter base**: `correctness` as errors across TypeScript, React, import, promise, unicorn and Vitest plugins, with `typeAware: true` (`tsgolint`, embedded in `alepha`) and a handful of rules tuned for Alepha's DI container and Vitest fixtures (`typescript/unbound-method` is off in spec files).
+- **Linter base**: `correctness` as errors across TypeScript, React, import, promise, unicorn and Vitest plugins, with `typeAware: true` (`tsrs`, embedded in `alepha`) and a handful of rules tuned for Alepha's DI container and Vitest fixtures (`typescript/unbound-method` is off in spec files).
 - **Formatter base**: two spaces at 80 columns, double quotes, semicolons, trailing commas, and `sortImports`.
 
 To override rules or formatter options for one project, add `lint` or `fmt` to `alepha.config.ts`:
@@ -83,7 +83,7 @@ It exits non-zero on any finding, and reads the source without booting the app. 
 
 Run the TypeScript 7 type checker with no emit. Alias: `alepha tc`.
 
-It runs through `tsgolint`, the same embedded binary that runs `alepha lint`'s type-aware rules, and reports the same diagnostics as `tsc --noEmit`. Each file is checked under its nearest `tsconfig.json`, and only files under the current directory are reported: in a monorepo, run it in each workspace or once at the root.
+It runs through [tsrs](https://github.com/oxc-project/tsrs), the same embedded checker that runs `alepha lint`'s type-aware rules, and reports the same diagnostics as `tsc --noEmit`. Each file is checked under its nearest `tsconfig.json`, and only files under the current directory are reported: in a monorepo, run it in each workspace or once at the root.
 
 ```bash
 alepha typecheck
