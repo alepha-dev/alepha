@@ -22,7 +22,7 @@ export class TypecheckCommand {
       });
 
       // The compiler's own diagnostics, through the `tsrs` checker that
-      // `alepha lint` already runs for type-aware rules: one embedded build of
+      // `alepha lint` already runs for type-aware rules: one build of
       // a TypeScript 7 checker instead of two (#Q3085 removed the last other
       // user of `typescript`, about 30 MB). Measured against `tsc --noEmit` on 4001 seeded errors across
       // `packages/alepha` and Lore (#Q3073): the same file, line, column and
@@ -37,7 +37,7 @@ export class TypecheckCommand {
       // An empty rule set, so that typecheck reports types and nothing else:
       // lint findings are `alepha lint`'s.
       await this.utils.useEmbeddedTsrs(root);
-      const oxlint = this.utils.resolveBin("oxlint");
+      const oxlint = await this.utils.resolveToolBin("oxlint", "oxlint", root);
       const config = await this.utils.writeConfigFile(
         "oxlint-typecheck.json",
         JSON.stringify({ plugins: [], categories: {}, rules: {} }),

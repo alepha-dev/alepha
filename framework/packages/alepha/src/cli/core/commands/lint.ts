@@ -31,10 +31,9 @@ export class LintCommand {
         );
       }
 
-      // oxlint and oxfmt ship embedded in `alepha`: resolved and run from
-      // alepha's own install, so the project never declares them.
-      const oxlint = this.utils.resolveBin("oxlint");
-      const oxfmt = this.utils.resolveBin("oxfmt");
+      // The project never declares oxlint and oxfmt: `SharedTools` finds them.
+      const oxlint = await this.utils.resolveToolBin("oxlint", "oxlint", root);
+      const oxfmt = await this.utils.resolveToolBin("oxfmt", "oxfmt", root);
 
       // The type-aware rules, on when the merged lint config sets `typeAware`.
       await this.utils.useEmbeddedTsrs(root);

@@ -584,11 +584,13 @@ export class PackageManagerUtils {
       alepha: `^${version}`,
     };
 
-    // The toolchain (typescript, vite, vitest, oxlint/oxfmt, drizzle-kit) is NOT
-    // pinned here: it ships embedded as `dependencies` of `alepha`, so the
-    // `alepha` CLI resolves and runs it from its own install. The project
-    // never declares those versions; upgrading `alepha` moves the whole
-    // toolchain atomically. See `AlephaCliUtils.resolveBin`.
+    // The build tools (vite, vitest, oxlint, oxfmt, tsrs) are NOT pinned here:
+    // `alepha` names their versions and installs them once per machine, so
+    // upgrading `alepha` moves them all at once. See `SharedTools`.
+    //
+    // ⚠️ Nor is a package with one of them as a peer dependency, such as
+    // `@tailwindcss/vite`: npm installs the peer, so the app would have its
+    // own Vite again.
     const devDependencies: Record<string, string> = {};
 
     const scripts: Record<string, string> = {
@@ -602,7 +604,6 @@ export class PackageManagerUtils {
 
     if (modes.tailwind) {
       devDependencies.tailwindcss = alephaDeps.tailwindcss;
-      devDependencies["@tailwindcss/vite"] = alephaDeps["@tailwindcss/vite"];
     }
 
     if (modes.react) {

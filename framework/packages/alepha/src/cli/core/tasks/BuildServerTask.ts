@@ -79,7 +79,8 @@ export class BuildServerTask extends BuildTask {
   protected readonly hostCollection = $inject(ActorHostCollection);
 
   /**
-   * Memoized chunk parser, resolved on first use by {@link importParseAst}.
+   * The chunk parser of the Vite that runs the build, or, for a chunk parsed
+   * outside of one, what {@link importParseAst} finds.
    */
   protected parseAst?: (code: string) => any;
 
@@ -296,8 +297,12 @@ export class BuildServerTask extends BuildTask {
     } else if (opts.runtime === "workerd") {
       conditions.push("workerd");
     }
-    const { build: viteBuild, resolveConfig } =
-      await this.viteUtils.importVite();
+    const {
+      build: viteBuild,
+      resolveConfig,
+      parseAst,
+    } = await this.viteUtils.importVite();
+    this.parseAst ??= parseAst;
     const plugins: any[] = [];
 
     const viteReact = await this.viteUtils.importViteReact();
@@ -881,15 +886,12 @@ export class BuildServerTask extends BuildTask {
   }
 
   /**
-   * Lazily resolve the parser, mirroring {@link ViteUtils.importVite}'s
-   * rolldown-vite-first resolution so both halves of the build agree on one
-   * parser rather than disagreeing about what is valid syntax.
+   * The parser beside `alepha`, mirroring {@link ViteUtils.importVite}'s
+   * rolldown-vite-first resolution.
    */
   protected importParseAst(): (code: string) => any {
-    // Resolved inline, exactly as `ViteUtils.importVite` does it: neither
-    // package is a declared dependency of this workspace (the CLI runs against
-    // whichever the host app installed), so a bare `require("…")` literal only
-    // teaches depcheck to demand one that must not be added.
+    // Resolved inline: a bare `require("...")` literal teaches depcheck to
+    // demand a dependency that must not be added.
     try {
       return createRequire(import.meta.url)("rolldown-vite").parseAst;
     } catch {

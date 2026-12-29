@@ -2,7 +2,7 @@
 
 Every code change must pass linting, type checking, and tests before being committed.
 
-A project created by `alepha init` has a script for each check in its `package.json`: `lint`, `typecheck`, `test`, `build` and `verify` each run the `alepha` command of the same name. The toolchain (oxlint, oxfmt, TypeScript, Vitest) ships inside `alepha`, so there is nothing else to install or configure.
+A project created by `alepha init` has a script for each check in its `package.json`: `lint`, `typecheck`, `test`, `build` and `verify` each run the `alepha` command of the same name. The toolchain (oxlint, oxfmt, TypeScript, Vitest) comes with `alepha`, so there is nothing else to install or configure. To keep it between CI runs, see [Where the tools live](/docs/cli-commands-toolchain#where-the-tools-live).
 
 ## Required Checks
 
@@ -50,7 +50,7 @@ Uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) with `--fix`, then [o
 
 ### typecheck
 
-Runs [tsrs](https://github.com/oxc-project/tsrs), a TypeScript 7 checker embedded in `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
+Runs [tsrs](https://github.com/oxc-project/tsrs), a TypeScript 7 checker that comes with `alepha` (`oxlint --type-aware --type-check`, with no lint rules), not `tsc`. Catches type errors without producing output files. Each file is checked under its nearest `tsconfig.json`.
 
 ### test
 

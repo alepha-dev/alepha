@@ -168,7 +168,7 @@ Under the hood, the dev server is Vite, fully configured by the Alepha CLI:
 - **API Routes**: Define `$action` endpoints that work seamlessly
 - **Static Assets**: Import images, fonts, and other assets directly
 
-You need no `vite.config.ts`: Alepha wires React, Tailwind (`@tailwindcss/vite`), tsconfig path aliases and the SSR pipeline automatically. To add extra Vite plugins, declare `vite.plugins` in `alepha.config.ts` (a project that keeps its own `vite.config.ts` still merges in too):
+You need no `vite.config.ts`: Alepha wires React, Tailwind (when `tailwindcss` is installed), tsconfig path aliases and the SSR pipeline automatically. To add extra Vite plugins, declare `vite.plugins` in `alepha.config.ts` (a project that keeps its own `vite.config.ts` still merges in too):
 
 ```typescript check
 import { defineConfig } from "alepha/cli/config";

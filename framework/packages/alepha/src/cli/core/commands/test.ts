@@ -9,12 +9,16 @@ import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
+import { SharedTools } from "../services/SharedTools.ts";
+import { ViteUtils } from "../services/ViteUtils.ts";
 
 export class TestCommand {
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
   protected readonly scaffolder = $inject(ProjectScaffolder);
+  protected readonly tools = $inject(SharedTools);
+  protected readonly viteUtils = $inject(ViteUtils);
 
   protected readonly configFileNames = [
     "vitest.config.ts",
@@ -87,8 +91,9 @@ export class TestCommand {
     root: string,
     existingConfig?: string,
   ): Promise<string> {
-    const viteEntry = createRequire(import.meta.url).resolve("vite");
-    const viteUrl = pathToFileURL(viteEntry).href;
+    const { from } = await this.tools.locate("vite", root);
+    const viteUrl = pathToFileURL(createRequire(from).resolve("vite")).href;
+    const tailwindUrl = await this.viteUtils.resolveTailwindcss(root);
 
     const resolvedRoot = this.fs.resolve(root);
     const alephaConfigPath = this.fs.join(resolvedRoot, "alepha.config.ts");
@@ -102,14 +107,13 @@ export class TestCommand {
       : `const alephaConfigExport = undefined;`;
 
     const source = `import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(viteUrl)};
 ${alephaConfigImport}
 
 const root = ${JSON.stringify(resolvedRoot)};
 const existingConfig = ${JSON.stringify(existingConfig ? this.fs.resolve(existingConfig) : null)};
+const tailwindUrl = ${JSON.stringify(tailwindUrl ?? null)};
 
 const createTsconfigPathsPlugin = () => ({
   name: "alepha-tsconfig-paths",
@@ -168,18 +172,6 @@ const hasTailwindPlugin = async (plugins) => {
   );
 };
 
-const loadTailwindPlugin = async () => {
-  try {
-    const resolved = createRequire(join(root, "package.json")).resolve(
-      "@tailwindcss/vite",
-    );
-    const mod = await import(pathToFileURL(resolved).href);
-    return mod.default;
-  } catch {
-    return undefined;
-  }
-};
-
 export default async (env) => {
   let config = {
     root,
@@ -206,8 +198,8 @@ export default async (env) => {
   }
 
   if (!(await hasTailwindPlugin(config.plugins))) {
-    const tailwindcss = await loadTailwindPlugin();
-    if (tailwindcss) {
+    if (tailwindUrl) {
+      const { default: tailwindcss } = await import(tailwindUrl);
       config = mergeConfig(config, { plugins: [tailwindcss()] });
     }
   }
@@ -365,9 +357,8 @@ export default async (env) => {
       // refused outright by vitest when the count exceeds the files.
       const shard = flags.shard ? `--shard=${flags.shard}` : "";
 
-      // Vitest ships embedded in `alepha` (paired with vite): resolve and
-      // run it from alepha's own install, so the project never declares it.
-      const vitest = this.utils.resolveBin("vitest", "vitest");
+      // The project never declares Vitest: `SharedTools` finds it.
+      const vitest = await this.utils.resolveToolBin("vitest", "vitest", root);
 
       // `VITEST_ARGS` stays last on the line. Nothing here is precedence in
       // the API sense: this is one concatenated string, so the only thing

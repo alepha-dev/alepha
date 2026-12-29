@@ -538,7 +538,8 @@ describe("alepha init", () => {
         devDependencies?: Record<string, string>;
       }>("/project/package.json");
       expect(pkg.devDependencies?.tailwindcss).toBeDefined();
-      expect(pkg.devDependencies?.["@tailwindcss/vite"]).toBeDefined();
+      // Its Vite peer would make npm install Vite in the app (#Q6498).
+      expect(pkg.devDependencies?.["@tailwindcss/vite"]).toBeUndefined();
     });
 
     it("should add @import tailwindcss to main.css without writing vite.config.ts", async () => {

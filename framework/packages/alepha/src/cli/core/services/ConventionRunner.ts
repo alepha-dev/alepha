@@ -1,5 +1,3 @@
-import { createRequire } from "node:module";
-
 import { $inject, Alepha, AlephaError } from "alepha";
 import { FileSystemProvider } from "alepha/system";
 
@@ -9,6 +7,7 @@ import type {
   ConventionRule,
 } from "../conventions/ConventionRule.ts";
 import { ConventionRegistry } from "./ConventionRegistry.ts";
+import { SharedTools } from "./SharedTools.ts";
 
 /**
  * One violation, as `alepha check` prints it and `--json` emits it.
@@ -128,8 +127,7 @@ interface IgnorePattern {
  * neither applied nor reported.
  *
  * The parser is the one `vite` re-exports (`parseSync`), reached through
- * `createRequire` as `BuildServerTask` reaches it, never by importing
- * `rolldown` by name: `vite` is a dependency of `alepha`, `rolldown` is not.
+ * {@link SharedTools}, never by importing `rolldown` by name.
  */
 export class ConventionRunner {
   /**
@@ -146,6 +144,7 @@ export class ConventionRunner {
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly registry = $inject(ConventionRegistry);
+  protected readonly tools = $inject(SharedTools);
 
   /**
    * Directory names never walked into, whatever the ignore files say.
@@ -153,7 +152,7 @@ export class ConventionRunner {
   protected readonly pruned = new Set(["node_modules", "dist", ".gen"]);
 
   /**
-   * Memoized `parseSync`, resolved on first use by {@link importParser}.
+   * Memoized `parseSync`, loaded by {@link run} through {@link importParser}.
    */
   protected parser?: ParseSync;
 
@@ -171,6 +170,7 @@ export class ConventionRunner {
       ...this.compileIgnore(config.ignore ?? []),
     ];
 
+    this.parser ??= await this.importParser(options.root);
     const files = await this.collect(options.root, options.paths, ignore);
     const findings: ConventionFinding[] = [];
     for (const relativePath of files) {
@@ -405,7 +405,9 @@ export class ConventionRunner {
     source: string,
     lang: "ts" | "tsx",
   ): { program: any; comments: any[]; errors: any[] } {
-    this.parser ??= this.importParser();
+    if (!this.parser) {
+      throw new AlephaError("The parser is loaded by run()");
+    }
     try {
       const result = this.parser(filename, source, { lang });
       return {
@@ -423,13 +425,10 @@ export class ConventionRunner {
   }
 
   /**
-   * Resolve `parseSync` from `vite`, inline, exactly as
-   * `BuildServerTask.importParseAst` reaches `parseAst`: a bare import
-   * literal would teach depcheck to demand a dependency, and `rolldown` is
-   * not one of `alepha`'s.
+   * `parseSync` of the Vite the project is built with.
    */
-  protected importParser(): ParseSync {
-    return createRequire(import.meta.url)("vite").parseSync;
+  protected async importParser(root: string): Promise<ParseSync> {
+    return (await this.tools.load("vite", root)).parseSync;
   }
 
   // -------------------------------------------------------------------------------------------------------------------

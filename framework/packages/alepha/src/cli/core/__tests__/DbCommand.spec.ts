@@ -1177,7 +1177,7 @@ describe("DbCommand", () => {
         .with({ provide: OxcConfigService, use: FixedOxcConfigService });
       const db = alepha.inject(TestDbCommand);
       const shell = alepha.inject(MemoryShellProvider);
-      const command = `node "${alepha.inject(AlephaCliUtils).resolveBin("oxfmt")}" -c "/app/.alepha-oxfmt.test.json" --disable-nested-config '/app/migrations/sqlite/0001_new'`;
+      const command = `node "${await alepha.inject(AlephaCliUtils).resolveToolBin("oxfmt")}" -c "/app/.alepha-oxfmt.test.json" --disable-nested-config '/app/migrations/sqlite/0001_new'`;
       shell.configure({ errors: { [command]: "oxfmt exploded" } });
 
       await expect(

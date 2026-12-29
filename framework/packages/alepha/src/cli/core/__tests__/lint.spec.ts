@@ -106,7 +106,7 @@ describe("alepha lint", () => {
     const shell = alepha.inject(MemoryShellProvider);
     const cli = alepha.inject(CliProvider);
     const cmd = alepha.inject(LintCommand);
-    const oxlint = alepha.inject(AlephaCliUtils).resolveBin("oxlint");
+    const oxlint = await alepha.inject(AlephaCliUtils).resolveToolBin("oxlint");
     shell.errors.set(
       `node "${oxlint}" -c "./.alepha-oxlint.test.json" --disable-nested-config --fix --ignore-pattern node_modules`,
       "one unfixable finding",

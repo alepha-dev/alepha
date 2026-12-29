@@ -20,6 +20,7 @@ import { configuredDialects, type DbOptions } from "../atoms/dbOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
 import type { AppEntry } from "../providers/AppEntryProvider.ts";
 import { McpViewPlugin } from "./McpViewPlugin.ts";
+import { SharedTools } from "./SharedTools.ts";
 
 // -----------------------------------------------------------------------------------------------------------------
 // Types
@@ -105,6 +106,7 @@ export class ViteUtils {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly log = $logger();
   protected readonly mcpViewPlugin = $inject(McpViewPlugin);
+  protected readonly tools = $inject(SharedTools);
   protected viteDevServer?: ViteDevServer;
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -113,54 +115,57 @@ export class ViteUtils {
 
   /**
    * Lazy-load Vite: `rolldown-vite` when the project has it installed, else
-   * `vite`.
+   * `vite`, from wherever {@link SharedTools} finds it.
    */
   public async importVite(): Promise<typeof import("vite")> {
     try {
       return createRequire(import.meta.url)("rolldown-vite");
     } catch {
-      try {
-        return createRequire(import.meta.url)("vite");
-      } catch {
-        throw new AlephaError(
-          "Vite is not installed. Please install it with `npm install vite`.",
-        );
-      }
+      return await this.tools.load("vite");
     }
   }
 
   /**
-   * Lazy-load @vitejs/plugin-react (optional).
+   * Lazy-load @vitejs/plugin-react.
    */
   public async importViteReact(): Promise<any> {
-    try {
-      const { default: viteReact } = createRequire(import.meta.url)(
-        "@vitejs/plugin-react",
-      );
-      return viteReact;
-    } catch {
-      // @vitejs/plugin-react not installed, skip
-    }
+    const { default: viteReact } = await this.tools.load(
+      "@vitejs/plugin-react",
+    );
+    return viteReact;
   }
 
   /**
-   * Lazy-load `@tailwindcss/vite` (optional).
-   *
-   * Resolved from the project root first (since `@tailwindcss/vite` lives in
-   * the project's `devDependencies`), falling back to `alepha`'s own install.
+   * The URL of `@tailwindcss/vite`, for a project that uses Tailwind: one that
+   * installed the plugin, or `tailwindcss` alone. Undefined for any other,
+   * unless the plugin sits beside `alepha`, as in this repository.
+   */
+  public async resolveTailwindcss(
+    root = process.cwd(),
+  ): Promise<string | undefined> {
+    const project = createRequire(join(root, "package.json"));
+    const resolve = (require: NodeJS.Require, name: string) => {
+      try {
+        return require.resolve(name);
+      } catch {
+        return undefined;
+      }
+    };
+    let path = resolve(project, "@tailwindcss/vite");
+    if (!path && resolve(project, "tailwindcss/package.json")) {
+      const { from } = await this.tools.locate("@tailwindcss/vite", root);
+      path = resolve(createRequire(from), "@tailwindcss/vite");
+    }
+    path ??= resolve(createRequire(import.meta.url), "@tailwindcss/vite");
+    return path && pathToFileURL(path).href;
+  }
+
+  /**
+   * Lazy-load `@tailwindcss/vite`, see {@link resolveTailwindcss}.
    */
   public async importTailwindcss(root = process.cwd()): Promise<any> {
-    const candidates = [join(root, "package.json"), import.meta.url];
-    for (const from of candidates) {
-      try {
-        const resolved = createRequire(from).resolve("@tailwindcss/vite");
-        const mod = await import(pathToFileURL(resolved).href);
-        return mod.default;
-      } catch {
-        // try next resolution origin
-      }
-    }
-    return undefined;
+    const url = await this.resolveTailwindcss(root);
+    return url && (await import(url)).default;
   }
 
   /**
@@ -190,7 +195,7 @@ export class ViteUtils {
 
   /**
    * Resolve the project's Vite plugins: Alepha's default Tailwind plugin (when
-   * `@tailwindcss/vite` is installed and neither `alepha.config.ts` nor an
+   * the project uses Tailwind and neither `alepha.config.ts` nor an
    * existing `vite.config.*` already registers it) followed by any `vite.plugins`
    * declared in `alepha.config.ts` and caller-supplied extra plugins.
    */

@@ -763,7 +763,7 @@ export class DbMigrationService {
       return;
     }
 
-    const oxfmt = this.utils.resolveBin("oxfmt");
+    const oxfmt = await this.utils.resolveToolBin("oxfmt", "oxfmt", rootDir);
     const paths = entries
       .map((entry) =>
         this.runner.quoteShellArg(this.fs.join(migrationsDir, entry)),

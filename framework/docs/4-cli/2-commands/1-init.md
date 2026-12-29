@@ -99,9 +99,9 @@ my-app/
 
 The router is wired to the API out of the box - `AppRouter.ts` calls `HelloController` through `$client`, giving you an end-to-end type-safe request on the first run.
 
-**Dependencies:** `alepha`, `react`, `react-dom` and, as dev dependencies, `@types/react`, `tailwindcss`, `@tailwindcss/vite`.
+**Dependencies:** `alepha`, `react`, `react-dom` and, as dev dependencies, `@types/react` and `tailwindcss`.
 
-The toolchain - TypeScript, Vite, Vitest, oxlint, oxfmt, drizzle-kit - ships embedded in `alepha` and never appears in your `package.json`. Upgrading `alepha` moves the whole toolchain at once.
+The toolchain - TypeScript, Vite, Vitest, oxlint, oxfmt, drizzle-kit - comes with `alepha` and never appears in your `package.json`. Upgrading `alepha` moves the whole toolchain at once. The build tools are installed [once per machine](/docs/cli-commands-toolchain#where-the-tools-live), not in every project.
 
 ## The `saas` Preset
 
@@ -218,7 +218,7 @@ Step 3 reads `npm_config_user_agent`, which every package manager sets when it s
 
 ## Testing
 
-Vitest ships embedded in `alepha`, so `alepha test` works with nothing to install or configure:
+Vitest comes with `alepha`, so `alepha test` works with nothing to install or configure:
 
 - `alepha test` supplies the Vitest defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`
 - `test/dummy.spec.ts`: A starter test, also a worked example
@@ -276,7 +276,7 @@ Your package.json gets these scripts:
 }
 ```
 
-Every script delegates to the `alepha` CLI - there are no raw `tsc` / `vite` / `vitest` / `oxlint` invocations, because the toolchain is embedded in `alepha`.
+Every script delegates to the `alepha` CLI - there are no raw `tsc` / `vite` / `vitest` / `oxlint` invocations, because the toolchain comes with `alepha`.
 
 ## Workspace Awareness
 

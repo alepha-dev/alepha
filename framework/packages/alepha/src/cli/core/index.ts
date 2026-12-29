@@ -68,6 +68,7 @@ import { MigrationSafetyChecker } from "./services/MigrationSafetyChecker.ts";
 import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
+import { SharedTools } from "./services/SharedTools.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
 import { WorkspaceCompiler } from "./services/WorkspaceCompiler.ts";
 import { WorkspacePacker } from "./services/WorkspacePacker.ts";
@@ -149,6 +150,7 @@ export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
 export * from "./services/DocsLibrary.ts";
 export * from "./services/OxcConfigService.ts";
+export * from "./services/SharedTools.ts";
 export * from "./services/WorkspaceCompiler.ts";
 export * from "./services/WorkspacePacker.ts";
 export * from "./tasks/BuildClientTask.ts";
@@ -209,6 +211,7 @@ export const AlephaCliServices = $module({
     AlephaCliUtils,
     PackageManagerUtils,
     ViteUtils,
+    SharedTools,
     ProjectScaffolder,
     AppEntryProvider,
     ViteDevServerProvider,

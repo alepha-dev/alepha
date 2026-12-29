@@ -1,0 +1,14 @@
+{
+  "name": "alepha-tools",
+  "private": true,
+  "dependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.99.0",
+    "tsrs": "7.1.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

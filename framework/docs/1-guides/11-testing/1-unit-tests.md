@@ -1,6 +1,6 @@
 # Unit Tests
 
-Alepha uses Vitest as the test runner. Every new project works out of the box with a starter test file - Vitest ships embedded in `alepha`, and `alepha test` provides its defaults without a separate Vite or Vitest config file.
+Alepha uses Vitest as the test runner. Every new project works out of the box with a starter test file - Vitest comes with `alepha`, and `alepha test` provides its defaults without a separate Vite or Vitest config file.
 
 Alepha's test defaults turn on Vitest's `globals: true`, and Alepha relies on it at runtime: that is how `Alepha.create()` finds `beforeAll` and `afterAll` (see [Lifecycle Management](#lifecycle-management)). The scaffolded `tsconfig.json` does not declare the global types, though, so specs import what they use, as the starter spec does:
 
@@ -8,7 +8,7 @@ Alepha's test defaults turn on Vitest's `globals: true`, and Alepha relies on it
 import { describe, expect, it } from "vitest";
 ```
 
-To write specs without that line, add `"types": ["vitest/globals"]` to `compilerOptions` in your `tsconfig.json`. That entry resolves from the hoisted `node_modules` the scaffold sets up: under a strict layout, such as pnpm's isolated linker, `vitest` is not visible from your project, so it fails like the import above. The examples below leave the import out for brevity.
+To write specs without that line, add `"types": ["vitest/globals"]` to `compilerOptions` in your `tsconfig.json`. Both resolve through the link `alepha` puts in your `node_modules` (see [Where the tools live](/docs/cli-commands-toolchain#where-the-tools-live)). The examples below leave the import out for brevity.
 
 ## Setup
 

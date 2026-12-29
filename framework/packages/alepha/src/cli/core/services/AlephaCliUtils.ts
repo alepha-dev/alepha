@@ -12,6 +12,7 @@ import {
   type AppEntry,
   AppEntryProvider,
 } from "../providers/AppEntryProvider.ts";
+import { SharedTools } from "./SharedTools.ts";
 import { ViteUtils } from "./ViteUtils.ts";
 
 /**
@@ -19,7 +20,7 @@ import { ViteUtils } from "./ViteUtils.ts";
  *
  * Provides:
  * - Command execution
- * - Resolution of the bins and packages embedded in `alepha`
+ * - Resolution of the bins of the build tools and of the packages embedded in `alepha`
  * - Generated config files under `node_modules/.alepha`
  * - Environment loading and git metadata
  */
@@ -30,6 +31,7 @@ export class AlephaCliUtils {
   protected readonly boot = $inject(AppEntryProvider);
   protected readonly shell = $inject(ShellProvider);
   protected readonly viteUtils = $inject(ViteUtils);
+  protected readonly tools = $inject(SharedTools);
   protected readonly platform: string = process.platform;
 
   // ===========================================
@@ -57,9 +59,24 @@ export class AlephaCliUtils {
   }
 
   /**
-   * Resolve the absolute path to a toolchain binary that ships embedded in
-   * `alepha`'s own `dependencies` (typescript, vite, vitest, oxlint, oxfmt,
-   * drizzle-kit).
+   * Resolve the absolute path to the bin of one of the build tools: vitest,
+   * oxlint, oxfmt, tsrs. {@link SharedTools} says which copy, and installs
+   * the shared one the first time.
+   *
+   * Like {@link resolveBin}, the CLI runs the result via `node <path>`.
+   */
+  public async resolveToolBin(
+    tool: string,
+    binName?: string,
+    root?: string,
+  ): Promise<string> {
+    const { dir } = await this.tools.locate(tool, root);
+    return this.binOf(tool, dir, binName);
+  }
+
+  /**
+   * Resolve the absolute path to a binary that ships embedded in `alepha`
+   * itself (drizzle-kit). The build tools have {@link resolveToolBin}.
    *
    * The CLI runs the result via `node <path>` so the toolchain works under
    * every package manager, including pnpm with a strict node-linker, where
@@ -72,8 +89,10 @@ export class AlephaCliUtils {
    *   package's only/first bin
    */
   public resolveBin(pkg: string, binName?: string): string {
-    const pkgDir = this.resolvePackageDir(pkg);
+    return this.binOf(pkg, this.resolvePackageDir(pkg), binName);
+  }
 
+  protected binOf(pkg: string, pkgDir: string, binName?: string): string {
     // A vendored copy carries `vendor.json`, not `package.json`: see
     // resolveVendoredPackageDir.
     const manifest = existsSync(join(pkgDir, "package.json"))
@@ -159,13 +178,12 @@ export class AlephaCliUtils {
   }
 
   /**
-   * Point oxlint at the `tsrs-lint` embedded in `alepha`, the type-aware half
+   * Point oxlint at the `tsrs-lint` it is installed with, the type-aware half
    * that `alepha lint` (with `options.typeAware`) and `alepha typecheck` both
    * run.
    *
-   * oxlint looks for it in the project's `node_modules/.bin`, where an
-   * embedded dependency of `alepha` is not hoisted under pnpm or a global
-   * install. It is a script rather than the native binary, which needs a
+   * oxlint looks for it in the project's `node_modules/.bin`, where a shared
+   * tool never is. It is a script rather than the native binary, which needs a
    * `--lint` that oxlint does not pass. Windows cannot start a script, so
    * there oxlint gets a `.cmd` that runs it.
    *
@@ -178,7 +196,7 @@ export class AlephaCliUtils {
     }
     let path: string;
     try {
-      path = this.resolveBin("tsrs", "tsrs-lint");
+      path = await this.resolveToolBin("tsrs", "tsrs-lint", root);
     } catch {
       return;
     }

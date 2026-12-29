@@ -176,7 +176,7 @@ ${saas}
 ## Testing
 
 - Specs live in \`test/\`, named \`*.spec.ts\`.
-- Run with \`alepha test\` (Vitest, embedded in alepha: nothing to install).
+- Run with \`alepha test\` (Vitest, which comes with alepha: nothing to install).
 - \`test/dummy.spec.ts\` is the starting example; \`Alepha.create()\` is the
   entry point and \`.inject(...)\` resolves providers.
 

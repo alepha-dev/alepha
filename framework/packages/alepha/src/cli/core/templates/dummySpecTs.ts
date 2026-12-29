@@ -6,7 +6,7 @@
  * the scaffold's tsconfig carries no `vitest/globals` types, so the spec
  * imports them and typechecks as it stands.
  *
- * Tests run with `alepha test` (Vitest, embedded in alepha). Replace this
+ * Tests run with `alepha test` (Vitest, which comes with alepha). Replace this
  * with real specs as the project grows.
  */
 export const dummySpecTs = () =>

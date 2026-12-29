@@ -100,8 +100,9 @@ export interface AlephaCliConfig {
    * Extra Vite configuration merged into `alepha dev`, `alepha build` and
    * `alepha test`.
    *
-   * Tailwind (`@tailwindcss/vite`) is wired in automatically when installed, so
-   * most projects need no `vite.config.ts` and nothing here.
+   * Tailwind (`@tailwindcss/vite`) is wired in automatically when
+   * `tailwindcss` is installed, so most projects need no `vite.config.ts` and
+   * nothing here.
    *
    * @example vite: { plugins: [myVitePlugin()] }
    */

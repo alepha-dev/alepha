@@ -301,6 +301,11 @@ class AlephaPackageBuilderCli {
         // `import { atRule, AtRule, ... }` (no `type` modifier), which
         // rolldown's dts bundler rejects with [MISSING_EXPORT].
         toExternalPattern("vite"),
+        // The other build tools a declaration names. `alepha` links them into
+        // the app instead of depending on them (#Q6498).
+        toExternalPattern("vitest"),
+        toExternalPattern("oxlint"),
+        toExternalPattern("oxfmt"),
         // Types-only package: rolldown's dts bundler can't import its
         // interfaces (e.g. `R2Bucket`) as values.
         toExternalPattern("@cloudflare/workers-types"),

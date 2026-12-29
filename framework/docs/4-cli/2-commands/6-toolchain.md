@@ -1,6 +1,6 @@
 # Toolchain Commands
 
-Test, lint, typecheck, clean. The everyday commands, each backed by a tool that ships embedded in `alepha` - your project never declares Vitest, oxlint, oxfmt, or a TypeScript checker as dependencies, and upgrading `alepha` moves the whole toolchain at once.
+Test, lint, typecheck, clean. The everyday commands, each backed by a tool that comes with `alepha` - your project never declares Vitest, oxlint, oxfmt, or a TypeScript checker as dependencies, and upgrading `alepha` moves the whole toolchain at once.
 
 ## test
 
@@ -42,7 +42,7 @@ Lint findings in the `correctness` category are **errors**, so `alepha lint` exi
 
 Alepha owns the base oxlint and oxfmt configurations, so projects carry no `.oxlintrc.json` or `.oxfmtrc.json` of their own and upgrading `alepha` brings updated rules automatically:
 
-- **Linter base**: `correctness` as errors across TypeScript, React, import, promise, unicorn and Vitest plugins, with `typeAware: true` (`tsrs`, embedded in `alepha`) and a handful of rules tuned for Alepha's DI container and Vitest fixtures (`typescript/unbound-method` is off in spec files).
+- **Linter base**: `correctness` as errors across TypeScript, React, import, promise, unicorn and Vitest plugins, with `typeAware: true` (through `tsrs`) and a handful of rules tuned for Alepha's DI container and Vitest fixtures (`typescript/unbound-method` is off in spec files).
 - **Formatter base**: two spaces at 80 columns, double quotes, semicolons, trailing commas, and `sortImports`.
 
 To override rules or formatter options for one project, add `lint` or `fmt` to `alepha.config.ts`:
@@ -83,7 +83,7 @@ It exits non-zero on any finding, and reads the source without booting the app. 
 
 Run the TypeScript 7 type checker with no emit. Alias: `alepha tc`.
 
-It runs through [tsrs](https://github.com/oxc-project/tsrs), the same embedded checker that runs `alepha lint`'s type-aware rules, and reports the same diagnostics as `tsc --noEmit`. Each file is checked under its nearest `tsconfig.json`, and only files under the current directory are reported: in a monorepo, run it in each workspace or once at the root.
+It runs through [tsrs](https://github.com/oxc-project/tsrs), the same checker that runs `alepha lint`'s type-aware rules, and reports the same diagnostics as `tsc --noEmit`. Each file is checked under its nearest `tsconfig.json`, and only files under the current directory are reported: in a monorepo, run it in each workspace or once at the root.
 
 ```bash
 alepha typecheck
@@ -98,6 +98,40 @@ Remove the build output directory (`dist/` by default, or `build.output.dist` fr
 ```bash
 alepha clean
 ```
+
+## Where the tools live
+
+Vite, Vitest, oxlint, oxfmt, `tsrs` and their plugins are about 120 MB, so `alepha` keeps one copy per machine instead of one per project. The first command that needs them installs them, at the exact versions your version of `alepha` was tested with:
+
+```
+~/.cache/alepha/tools/<hash>-<platform>-<arch>/
+```
+
+Projects whose versions of `alepha` use the same tools share a folder. The install uses npm, or Bun where npm is missing, and reads the registry from your project's `.npmrc`. It needs the network once; after that, commands work offline.
+
+Specs import `vitest`, so `alepha` links `vite`, `vitest`, `oxlint` and `oxfmt` into your project's `node_modules`. Installing your dependencies may remove the links, and the next `alepha` command puts them back. If your editor cannot find `vitest` in a fresh clone, run any of `alepha lint`, `alepha typecheck` or `alepha test`.
+
+| To                          | Do                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| Use your own copy of a tool | Add it to your `package.json`, at the same major version. It is used instead of the shared one |
+| Move the folder             | Set `ALEPHA_TOOLS_DIR`, or `XDG_CACHE_HOME` for every cache                                    |
+| Free the space              | Delete `~/.cache/alepha/tools`. The next command installs what it needs                        |
+
+`@tailwindcss/vite` and `@vitest/coverage-v8` are among the shared tools: a project that uses Tailwind only needs `tailwindcss`. If yours still lists them, remove them, since npm installs Vite and Vitest in the project to satisfy them.
+
+### In CI
+
+A CI runner starts with an empty cache, so it downloads the tools on every run. Cache the folder to avoid it, on GitHub Actions for example:
+
+```yaml
+- uses: actions/cache@v6
+  with:
+    path: ~/.cache/alepha/tools
+    key: alepha-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    restore-keys: alepha-tools-${{ runner.os }}-${{ runner.arch }}-
+```
+
+Your lockfile pins `alepha`, and `alepha` pins the tools: it ships the lockfile their install follows, so they do not change until you upgrade it.
 
 ## Together
 

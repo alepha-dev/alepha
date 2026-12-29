@@ -33,10 +33,12 @@
  */
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
 import {
   chmod,
   copyFile,
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -69,11 +71,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const thisFile = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(thisFile), "../../.."); // apps/e2e-cli/src -> monorepo root
-// A SUBDIRECTORY of `.e2e-tmp`, not `.e2e-tmp` itself: vitest runs spec files
-// in parallel workers and each suite wipes its work directory on the way in,
-// so a second suite sharing the root would delete this one's tarballs
-// mid-install. A new spec here takes a sibling directory of its own.
-const WORK_DIR = join(ROOT, ".e2e-tmp", "cli");
+// OUTSIDE the repository, unlike the other suites' `.e2e-tmp`: a project under
+// it finds the repository's own Vite, Vitest and oxlint by walking up, and the
+// CLI would never install the shared ones an app runs on (#Q6498). One
+// directory per checkout, so two worktrees do not wipe each other's.
+const WORK_DIR = join(
+  realpathSync(tmpdir()),
+  `alepha-e2e-cli-${createHash("sha256").update(ROOT).digest("hex").slice(0, 8)}`,
+);
+const TOOLS_DIR = join(WORK_DIR, "tools");
 const TARBALL_DIR = join(WORK_DIR, "tarballs");
 const PROJECT_DIR = join(WORK_DIR, "proj");
 const isWindows = process.platform === "win32";
@@ -340,6 +346,8 @@ function startMcp(
 
 describe("Alepha CLI E2E", () => {
   beforeAll(async () => {
+    // Empty at first, whatever this machine already has in `~/.cache`.
+    process.env.ALEPHA_TOOLS_DIR = TOOLS_DIR;
     if (existsSync(WORK_DIR)) {
       await rm(WORK_DIR, { recursive: true, force: true });
     }
@@ -514,12 +522,36 @@ describe("Alepha CLI E2E", () => {
           console.log(JSON.stringify({ missing, failed }));
         })();
       `;
-      await writeFile(join(PROJECT_DIR, "probe.cjs"), probe);
+      // An app of its own, with the packages some entries leave to the app:
+      // `init` has to find the other one bare.
+      const dir = join(WORK_DIR, "exports");
+      await mkdir(dir);
+      const { devDependencies } = JSON.parse(
+        await readFile(join(ROOT, "packages/alepha/package.json"), "utf-8"),
+      );
+      await writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({
+          private: true,
+          dependencies: {
+            alepha: `file:${join(TARBALL_DIR, "alepha.tgz")}`,
+            ...Object.fromEntries(
+              [
+                "@playwright/test",
+                "@testing-library/dom",
+                "@testing-library/react",
+                "react",
+                "react-dom",
+              ].map((name) => [name, devDependencies[name]]),
+            ),
+          },
+        }),
+      );
+      const installed = await run("npm install --ignore-scripts", dir);
+      expect(installed.exitCode, installed.stderr).toBe(0);
+      await writeFile(join(dir, "probe.cjs"), probe);
 
-      const result = await run("node probe.cjs", PROJECT_DIR);
-      // The scaffold `init` writes over this directory is verified later, and
-      // its lint would read a probe left behind.
-      await rm(join(PROJECT_DIR, "probe.cjs"));
+      const result = await run("node probe.cjs", dir);
       const report = JSON.parse(
         result.stdout.trim().split("\n").pop() as string,
       );
@@ -593,7 +625,7 @@ describe("Alepha CLI E2E", () => {
       expect(existsSync(join(PROJECT_DIR, "src/main.server.ts"))).toBe(true);
       expect(existsSync(join(PROJECT_DIR, "src/api/index.ts"))).toBe(true);
       expect(existsSync(join(PROJECT_DIR, "src/web/index.ts"))).toBe(true);
-      // Test scaffolding is now always-on (vitest ships embedded in alepha).
+      // Test scaffolding is now always-on (vitest comes with alepha).
       expect(existsSync(join(PROJECT_DIR, "test/dummy.spec.ts"))).toBe(true);
     });
 
@@ -626,6 +658,49 @@ describe("Alepha CLI E2E", () => {
         "alepha.tgz",
       );
     });
+
+    it("installs the build tools once for the machine, and links what specs import", async () => {
+      const modules = join(PROJECT_DIR, "node_modules");
+      const isLink = async (name: string) =>
+        (
+          await lstat(join(modules, name)).catch(() => undefined)
+        )?.isSymbolicLink() ?? false;
+
+      // `init` ends on a lint, the first command to need them.
+      expect(await readdir(TOOLS_DIR)).toHaveLength(1);
+      for (const name of ["vite", "vitest", "oxlint", "oxfmt"]) {
+        expect([name, await isLink(name)]).toEqual([name, true]);
+      }
+      expect(existsSync(join(modules, "tsrs"))).toBe(false);
+
+      // npm removes what its lockfile does not list; the next command puts
+      // the links back, and the tools themselves are still there.
+      expect((await run("npm install", PROJECT_DIR)).exitCode).toBe(0);
+      expect(await isLink("vitest")).toBe(false);
+      const result = await run(`"${CLI}" typecheck`, PROJECT_DIR);
+      expect(result.stdout + result.stderr).not.toContain("Installing Vite");
+      expect(result.exitCode).toBe(0);
+      expect(await isLink("vitest")).toBe(true);
+    }, 120_000);
+
+    it("lets two commands start together on a machine with no tools yet", async () => {
+      const empty = join(WORK_DIR, "tools-race");
+      process.env.ALEPHA_TOOLS_DIR = empty;
+      try {
+        const results = await Promise.all([
+          run(`"${CLI}" check`, PROJECT_DIR),
+          run(`"${CLI}" typecheck`, PROJECT_DIR),
+        ]);
+
+        expect(results.map((it) => it.exitCode)).toEqual([0, 0]);
+        expect(results.map((it) => it.stdout + it.stderr).join()).toContain(
+          "Installing Vite",
+        );
+        expect(await readdir(empty)).toHaveLength(1);
+      } finally {
+        process.env.ALEPHA_TOOLS_DIR = TOOLS_DIR;
+      }
+    }, 180_000);
 
     it("passes alepha check as scaffolded", async () => {
       const result = await run(`"${CLI}" check`, PROJECT_DIR);

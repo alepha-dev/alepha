@@ -17,7 +17,7 @@ class PosixCliUtils extends AlephaCliUtils {
 }
 
 class NoTsrsCliUtils extends AlephaCliUtils {
-  public override resolveBin(): string {
+  public override async resolveToolBin(): Promise<string> {
     throw new Error("not installed");
   }
 }
@@ -64,7 +64,7 @@ describe("AlephaCliUtils.useEmbeddedTsrs", () => {
     const path = process.env.OXLINT_TSGOLINT_PATH!;
     expect(path).toBe("/project/node_modules/.alepha/tsrs-lint.cmd");
     expect(await fs.readTextFile(path)).toBe(
-      `@node "${utils.resolveBin("tsrs", "tsrs-lint")}" %*\r\n`,
+      `@node "${await utils.resolveToolBin("tsrs", "tsrs-lint")}" %*\r\n`,
     );
   });
 
