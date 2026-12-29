@@ -929,7 +929,7 @@ agent reads it until a member trusts it.**
   do not arrive. A browser error and an uptime outage start untrusted. A group
   reported again keeps its trust. To have a member decide on server errors
   too, turn off **Trust server errors on arrival** in **Settings ▸
-  Quests** (under **Errors**): new server groups then wait like browser ones, and the groups
+  Quests ▸ Feedback** (under **Errors**): new server groups then wait like browser ones, and the groups
   already trusted stay trusted.
 - **Withdraw trust** puts a trusted group back out of an agent's reach, for
   a server error whose message carries outside text (a driver message

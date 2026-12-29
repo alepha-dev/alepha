@@ -8,7 +8,7 @@ import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 /**
- * Plan > Errors: quiet hours after a linked fix quest goes live before Lore
+ * Quests > Feedback, Errors: quiet hours after a linked fix quest goes live before Lore
  * auto-resolves the error (#Q5388). Empty uses the 24-hour default; `0`
  * disables auto-resolve.
  */

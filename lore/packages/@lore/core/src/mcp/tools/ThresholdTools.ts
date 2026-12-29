@@ -11,8 +11,8 @@ import { ProjectTools } from "./ProjectTools.ts";
 
 /**
  * The coverage and open-errors thresholds over MCP (#Q3914), on the actions
- * Settings > Apps and Settings > Errors call. Who is told when one is
- * crossed is `subscription_set`.
+ * Settings > Apps and Settings > Quests > Feedback call. Who is told when one
+ * is crossed is `subscription_set`.
  */
 export class ThresholdTools {
   protected readonly thresholds = $inject(ProjectThresholdController);

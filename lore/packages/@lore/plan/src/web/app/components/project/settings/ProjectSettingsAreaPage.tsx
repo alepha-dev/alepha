@@ -55,7 +55,7 @@ const ProjectSettingsAreaPage = (props: ProjectSettingsAreaPageProps) => {
         });
         if (!ok) return;
         await areaApi.deleteArea({ params: { id: props.area.id } });
-        await router.push("projectSettingsWork", {
+        await router.push("projectSettingsAreas", {
           params: { projectSlug: router.state.params.projectSlug },
           force: true,
         });

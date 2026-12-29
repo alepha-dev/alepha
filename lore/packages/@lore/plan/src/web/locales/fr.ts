@@ -352,6 +352,10 @@ export default {
   "quest.view.actions.assignToMe": "M'assigner",
   "quest.view.assignedTo": "Assignée à $1, qui la démarre",
   "project.settings.tab.quests": "Quêtes",
+  "project.settings.tab.kanban": "Kanban",
+  "project.settings.tab.areas": "Domaines",
+  "project.settings.tab.tags": "Étiquettes",
+  "project.settings.tab.feedback": "Retours",
   "project.settings.tab.requirements": "Exigences",
   "project.settings.areas.title": "Domaines",
   "project.settings.areas.description":
@@ -838,7 +842,7 @@ export default {
     "Faire confiance à la personne dans ce projet : ses retours en attente maintenant, et ce qu'elle enverra ensuite, sans un clic par retour.",
   "feedback.trust.reporter.confirmTitle": "Faire confiance à $1 ?",
   "feedback.trust.reporter.confirm":
-    "Ses retours en attente dans ce projet reçoivent votre confiance maintenant, et ce qu'elle enverra ensuite arrive avec : un agent le lit sans qu'un membre l'ait lu d'abord. Vous pouvez la retirer dans Paramètres > Quêtes ; les retours qui l'ont déjà reçue la gardent.",
+    "Ses retours en attente dans ce projet reçoivent votre confiance maintenant, et ce qu'elle enverra ensuite arrive avec : un agent le lit sans qu'un membre l'ait lu d'abord. Vous pouvez la retirer dans Paramètres > Quêtes > Retours ; les retours qui l'ont déjà reçue la gardent.",
   "feedback.trust.reporter.confirmLabel": "Faire confiance",
   "feedback.trust.reporter.done": "$1 a votre confiance dans ce projet",
   "feedback.invite.reporter": "Inviter $1",

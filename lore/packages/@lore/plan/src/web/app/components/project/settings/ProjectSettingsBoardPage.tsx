@@ -16,7 +16,7 @@ import ProjectSettingsBoardColumnRow from "./ProjectSettingsBoardColumnRow.tsx";
 const MAX_COLUMNS = 5;
 
 /**
- * Quests > Board: the kanban columns, their order, the lifecycle state each
+ * Quests > Kanban: the kanban columns, their order, the lifecycle state each
  * one collapses to and its WIP limit.
  *
  * Split off the Work page (#Q2565), which had grown into the capability's

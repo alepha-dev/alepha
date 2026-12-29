@@ -93,7 +93,7 @@ export class WorkShell {
       order: 10,
       useTray: useEpicReviewTray,
     });
-    // Plan's half of Settings > Plan > Entries (#Q5174): the trusted
+    // Plan's half of Settings > Quests > Feedback (#Q5174): the trusted
     // reporters, while the inbox is on and the reader may triage it.
     this.entries.register({
       key: "feedback",
@@ -199,8 +199,9 @@ export class WorkShell {
     ]);
 
     // Settings > Quests (#Q5612): Plan's own sidebar section right after
-    // Notifications, holding Quests (with legacy work routes) and Requirements
-    // (listed only while the Requirements option is on, #Q4259).
+    // Notifications, one tab per subject (#Q6488). Feedback is listed only
+    // while a module has a section to show in it, and Requirements only while
+    // the Requirements option is on (#Q4259).
     this.shell.registerSettings({
       key: "quests",
       capability: "plan",
@@ -211,15 +212,27 @@ export class WorkShell {
         {
           route: "projectSettingsWork",
           labelKey: "project.settings.tab.quests",
-          alsoOn: [
-            "projectSettingsArea",
-            "projectSettingsAreas",
-            "projectSettingsBoard",
-            "projectSettingsTagColors",
-            "projectSettingsEntries",
-            "projectSettingsFeedback",
-            "projectSettingsErrors",
-          ],
+        },
+        {
+          route: "projectSettingsBoard",
+          labelKey: "project.settings.tab.kanban",
+        },
+        {
+          route: "projectSettingsAreas",
+          labelKey: "project.settings.tab.areas",
+          requires: "area:read",
+          alsoOn: ["projectSettingsArea"],
+        },
+        {
+          route: "projectSettingsTagColors",
+          labelKey: "project.settings.tab.tags",
+        },
+        {
+          route: "projectSettingsFeedback",
+          labelKey: "project.settings.tab.feedback",
+          visible: (project) => this.entries.sections(project).length > 0,
+          // Both only redirect here.
+          alsoOn: ["projectSettingsEntries", "projectSettingsErrors"],
         },
         {
           route: "projectSettingsRequirements",

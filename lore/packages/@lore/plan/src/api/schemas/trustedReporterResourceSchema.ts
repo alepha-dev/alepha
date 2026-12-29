@@ -1,7 +1,7 @@
 import { type Infer, z } from "alepha";
 
 /**
- * A reporter the project trusts (#Q4725), as Plan > Feedback in the settings
+ * A reporter the project trusts (#Q4725), as Quests > Feedback in the settings
  * lists it: who, since when, and the member who trusted them.
  */
 export const trustedReporterResourceSchema = z.object({

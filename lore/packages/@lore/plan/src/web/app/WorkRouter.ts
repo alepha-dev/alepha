@@ -11,6 +11,7 @@ import {
   RedirectPage,
   ReportsTabRegistry,
   ReportsUrlQuery,
+  SettingsEntriesRegistry,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
@@ -45,6 +46,7 @@ export class WorkRouter {
   projectReportsApi = $client<ProjectReportsController>();
   reportsUrl = $inject(ReportsUrlQuery);
   reportsTabs = $inject(ReportsTabRegistry);
+  settingsEntries = $inject(SettingsEntriesRegistry);
   feedbackApi = $client<FeedbackController>();
   epicApi = $client<EpicController>();
   areaApi = $client<AreaController>();
@@ -470,19 +472,17 @@ export class WorkRouter {
   });
 
   /**
-   * The old Plan > Areas tab, consolidated into Plan > Quests (#Q5501): the
-   * route stays for links people hold and redirects to `/work#areas`.
+   * Quests > Areas: the project's areas, their stats, bulk merge and delete.
+   * A tab again since #Q6488, at the address it always had.
    */
   projectSettingsAreas = $pageProjectSettings({
     name: "projectSettingsAreas",
     path: "/areas",
-    component: RedirectPage,
-    // Annotated `Promise<void>` because it always throws.
-    loader: async ({ url }): Promise<void> => {
-      throw new Redirection({
-        redirect: url.pathname.replace(/\/areas\/?$/, "/work#areas"),
-      });
-    },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Areas`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsAreasPage.tsx"),
   });
 
   /**
@@ -562,55 +562,54 @@ export class WorkRouter {
   });
 
   /**
-   * The old Plan > Tags tab (#Q4061), consolidated into Plan > Quests
-   * (#Q5501): the route stays for links people hold and redirects to
-   * `/work#tags`.
+   * Quests > Tags (#Q4061): a palette colour per quest tag.
    */
   projectSettingsTagColors = $pageProjectSettings({
     name: "projectSettingsTagColors",
     path: "/work/tags",
-    component: RedirectPage,
-    // Annotated `Promise<void>` because it always throws.
-    loader: async ({ url }): Promise<void> => {
-      throw new Redirection({
-        redirect: url.pathname.replace(/\/work\/tags\/?$/, "/work#tags"),
-      });
-    },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Tags`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsTagColors.tsx"),
   });
 
   /**
-   * The old Plan > Feedback tab (#Q4725), consolidated into General > Quests
-   * (#Q5574): the route stays for the links people hold, and lands on `#feedback`.
+   * Quests > Feedback (#Q4725, #Q6488): what comes into the project from
+   * outside, one section per module that registers one (`SettingsEntriesRegistry`):
+   * Plan's trusted reporters, Ship's Errors on `#errors`. With no section for
+   * this project or this reader the tab is not listed, and a link to it opens
+   * the first tab rather than an empty page.
    */
   projectSettingsFeedback = $pageProjectSettings({
     name: "projectSettingsFeedback",
     path: "/work/feedback",
-    component: RedirectPage,
-    // Annotated `Promise<void>` because it always throws.
     loader: async ({ url }): Promise<void> => {
-      throw new Redirection({
-        redirect: url.pathname.replace(
-          /\/work\/feedback\/?$/,
-          "/work#feedback",
-        ),
-      });
+      const project = this.alepha.store.get(currentProjectAtom);
+      if (this.settingsEntries.sections(project).length === 0) {
+        throw new Redirection({
+          redirect: url.pathname.replace(/\/feedback\/?$/, ""),
+        });
+      }
     },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Feedback`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsEntriesPage.tsx"),
   });
 
   /**
-   * The old Plan > Board tab, consolidated into Plan > Quests (#Q5501): the
-   * route stays for links people hold and redirects to `/work#board`.
+   * Quests > Kanban: the board's columns.
    */
   projectSettingsBoard = $pageProjectSettings({
     name: "projectSettingsBoard",
     path: "/work/board",
-    component: RedirectPage,
-    // Annotated `Promise<void>` because it always throws.
-    loader: async ({ url }): Promise<void> => {
-      throw new Redirection({
-        redirect: url.pathname.replace(/\/work\/board\/?$/, "/work#board"),
-      });
-    },
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Kanban`,
+    }),
+    lazy: () =>
+      import("./components/project/settings/ProjectSettingsBoardPage.tsx"),
   });
 
   /**

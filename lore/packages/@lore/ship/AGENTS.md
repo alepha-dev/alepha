@@ -278,7 +278,7 @@ needs `deploy:manage` and Ship's `deploy` option; a refusal is kept in
 
 The two thresholds (table `project_thresholds`, #Q3894) are core's since
 #E162 (`ProjectThresholds`, `ProjectThresholdController`, `threshold_*`), and
-still set on Settings ▸ Apps (coverage) and Settings ▸ Errors (open errors).
+still set on Settings ▸ Apps (coverage) and Settings ▸ Quests ▸ Feedback (open errors).
 Ship checks open errors by core's hourly job (`ErrorThreshold`); coverage is
 core's Quality (`CoverageThreshold`, on a push on `main`, #Q4217). Both are edge-triggered:
 an armed flag fires `errors.threshold_crossed` or `coverage.dropped` once, and

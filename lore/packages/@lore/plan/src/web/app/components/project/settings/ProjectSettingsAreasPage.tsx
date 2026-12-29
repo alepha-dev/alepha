@@ -139,114 +139,109 @@ const ProjectSettingsAreasPage = (props: ProjectSettingsAreasPageProps) => {
         title={tr("project.settings.areas.title")}
         description={tr("project.settings.areas.description")}
       >
-        <div
-          data-testid="settings-areas-scroll"
-          className="max-h-96 overflow-y-auto"
-        >
-          <DataTable<AreaResource>
-            flat
-            data={areas}
-            query={
-              props.areas === undefined
-                ? { data: areasQuery.data, loading: areasQuery.loading }
-                : undefined
-            }
-            pagination={false}
-            rowKey={(area) => String(area.id)}
-            bulkActions={bulkActions}
-            emptyState={{
-              icon: MapPin,
-              title: tr("project.settings.areas.empty"),
-            }}
-            columns={{
-              name: {
-                label: tr("project.settings.areas.column.name"),
-                sortable: true,
-                mobile: "title",
-                sortValue: (area) => area.name,
-                cell: (area) => (
-                  <Link
-                    href={router.path("projectSettingsArea", {
-                      params: {
-                        projectSlug: router.state.params.projectSlug,
-                        areaId: area.id,
-                      },
-                    })}
-                    className={cn(
-                      textLinkUnderlineClassName,
-                      "hover:text-foreground font-medium",
-                    )}
+        <DataTable<AreaResource>
+          flat
+          data={areas}
+          query={
+            props.areas === undefined
+              ? { data: areasQuery.data, loading: areasQuery.loading }
+              : undefined
+          }
+          pagination={false}
+          rowKey={(area) => String(area.id)}
+          bulkActions={bulkActions}
+          emptyState={{
+            icon: MapPin,
+            title: tr("project.settings.areas.empty"),
+          }}
+          columns={{
+            name: {
+              label: tr("project.settings.areas.column.name"),
+              sortable: true,
+              mobile: "title",
+              sortValue: (area) => area.name,
+              cell: (area) => (
+                <Link
+                  href={router.path("projectSettingsArea", {
+                    params: {
+                      projectSlug: router.state.params.projectSlug,
+                      areaId: area.id,
+                    },
+                  })}
+                  className={cn(
+                    textLinkUnderlineClassName,
+                    "hover:text-foreground font-medium",
+                  )}
+                >
+                  {area.name}
+                </Link>
+              ),
+            },
+            summary: {
+              label: tr("project.settings.areas.column.summary"),
+              mobile: "body",
+              cell: (area) => (
+                <span className="text-muted-foreground block max-w-64 truncate text-xs">
+                  {descriptionSnippet(area.description)}
+                </span>
+              ),
+            },
+            open: {
+              label: tr("project.settings.areas.column.open"),
+              sortable: true,
+              sortValue: (area) => area.openQuestCount,
+              cell: (area) => (
+                <Badge variant="outline">{area.openQuestCount}</Badge>
+              ),
+            },
+            total: {
+              label: tr("project.settings.areas.column.total"),
+              sortable: true,
+              sortValue: (area) => area.questCount,
+              cell: (area) => (
+                <span className="text-muted-foreground text-xs">
+                  {area.questCount}
+                </span>
+              ),
+            },
+            lastActivity: {
+              label: tr("project.settings.areas.column.lastActivity"),
+              sortable: true,
+              mobile: "meta",
+              sortValue: (area) => area.lastQuestAt ?? "",
+              cell: (area) => (
+                <span className="text-muted-foreground text-xs">
+                  {area.lastQuestAt
+                    ? dt.of(area.lastQuestAt).fromNow()
+                    : tr("project.settings.areas.never")}
+                </span>
+              ),
+            },
+            // The delete stays a button on the row, offered only on an area
+            // that holds no quests: it is the row's one write.
+            actions: {
+              label: "",
+              mobile: "meta",
+              cell: (area) =>
+                area.questCount === 0 && canManage ? (
+                  <Button
+                    variant="minimal"
+                    size="sm"
+                    disabled={removeAction.loading}
+                    loading={removeAction.loading && removingId === area.id}
+                    onClick={() => {
+                      setRemovingId(area.id);
+                      void removeAction
+                        .run(area)
+                        .finally(() => setRemovingId(undefined));
+                    }}
                   >
-                    {area.name}
-                  </Link>
-                ),
-              },
-              summary: {
-                label: tr("project.settings.areas.column.summary"),
-                mobile: "body",
-                cell: (area) => (
-                  <span className="text-muted-foreground block max-w-64 truncate text-xs">
-                    {descriptionSnippet(area.description)}
-                  </span>
-                ),
-              },
-              open: {
-                label: tr("project.settings.areas.column.open"),
-                sortable: true,
-                sortValue: (area) => area.openQuestCount,
-                cell: (area) => (
-                  <Badge variant="outline">{area.openQuestCount}</Badge>
-                ),
-              },
-              total: {
-                label: tr("project.settings.areas.column.total"),
-                sortable: true,
-                sortValue: (area) => area.questCount,
-                cell: (area) => (
-                  <span className="text-muted-foreground text-xs">
-                    {area.questCount}
-                  </span>
-                ),
-              },
-              lastActivity: {
-                label: tr("project.settings.areas.column.lastActivity"),
-                sortable: true,
-                mobile: "meta",
-                sortValue: (area) => area.lastQuestAt ?? "",
-                cell: (area) => (
-                  <span className="text-muted-foreground text-xs">
-                    {area.lastQuestAt
-                      ? dt.of(area.lastQuestAt).fromNow()
-                      : tr("project.settings.areas.never")}
-                  </span>
-                ),
-              },
-              // The delete stays a button on the row, offered only on an area
-              // that holds no quests: it is the row's one write.
-              actions: {
-                label: "",
-                mobile: "meta",
-                cell: (area) =>
-                  area.questCount === 0 && canManage ? (
-                    <Button
-                      variant="minimal"
-                      size="sm"
-                      disabled={removeAction.loading}
-                      loading={removeAction.loading && removingId === area.id}
-                      onClick={() => {
-                        setRemovingId(area.id);
-                        void removeAction
-                          .run(area)
-                          .finally(() => setRemovingId(undefined));
-                      }}
-                    >
-                      {tr("project.settings.areas.delete.action")}
-                    </Button>
-                  ) : null,
-              },
-            }}
-          />
-        </div>
+                    {tr("project.settings.areas.delete.action")}
+                  </Button>
+                ) : null,
+            },
+          }}
+        />
       </SettingsSection>
 
       <AreaMergeDialog

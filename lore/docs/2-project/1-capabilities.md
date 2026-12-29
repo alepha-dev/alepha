@@ -125,9 +125,10 @@ given that right in the **Ranks** tab ("Turn capabilities on and off").
 Only the owner can do it.
 
 Three capabilities have a settings section of their own: Plan has **Quests**
-(with a **Requirements** tab when that option is on), Build has **Pipelines**
+(the tabs **Quests**, **Kanban**, **Areas**, **Tags** and **Feedback**, and
+**Requirements** when that option is on), Build has **Pipelines**
 and Prompts has **Prompts**. Two add to an existing section: Ship adds its
-**Errors** settings to **Settings ▸ Quests** when Plan is on too, and Reports'
+**Errors** settings to **Settings ▸ Quests ▸ Feedback** when Plan is on too, and Reports'
 Quality option adds a **Reports** tab to **General**. **Bots** is a section too,
 with Chat on or off, once the project can run a
 [bot](/lore/docs/project-bots).

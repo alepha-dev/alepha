@@ -9,7 +9,7 @@ import type { FeedbackController } from "../../../../../api/controllers/Feedback
 import type { TrustedReporterResource } from "../../../../../api/schemas/trustedReporterResourceSchema.ts";
 
 /**
- * Plan > Feedback (#Q4725): the reporters the project trusts, trusted from
+ * The Feedback section of Quests > Feedback (#Q4725): the reporters the project trusts, trusted from
  * an item's `...` menu in the inbox, and the place a member withdraws one.
  * Withdrawing changes what the reporter sends next: the items already
  * trusted stay trusted. Both the list and the withdraw need

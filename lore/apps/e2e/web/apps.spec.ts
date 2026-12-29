@@ -400,7 +400,7 @@ test.describe("Apps", () => {
 
       // Ship has no Features tab since #Q4059: the switches are in General
       // (#Q3702), the coverage target and alert in General > Quality, and the
-      // ignore rules in Plan > Errors (#Q3703). A settings page rendering at
+      // ignore rules in Quests > Feedback (#Q6488). A settings page rendering at
       // all is still worth asserting: removing a route without editing the
       // nav table crashed every settings page once.
       await page.goto(`/${projectSlug}/settings/quality`);
@@ -413,10 +413,10 @@ test.describe("Apps", () => {
       await expect(
         page.getByRole("button", { name: "Enroll", exact: true }),
       ).toHaveCount(0);
-      // Errors and Feedback are sections of General > Quests (#Q5574): the old URL
-      // lands there.
+      // Errors is a section of Quests > Feedback (#Q6488): the old URL lands on
+      // it.
       await page.goto(`/${projectSlug}/settings/errors`);
-      await page.waitForURL(`**/${projectSlug}/settings/work#errors`, {
+      await page.waitForURL(`**/${projectSlug}/settings/work/feedback#errors`, {
         timeout: 15_000,
       });
       await expect(page.getByText(/Ignore rules/i)).toBeVisible({

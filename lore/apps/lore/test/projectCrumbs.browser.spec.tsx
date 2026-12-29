@@ -250,6 +250,10 @@ describe("the leaf crumb of a detail page", () => {
       projectSettingsNotifications: "Notifications",
       projectSettingsNotificationChannels: "Notifications › Channels",
       projectSettingsWork: "Quests",
+      projectSettingsBoard: "Quests › Kanban",
+      projectSettingsAreas: "Quests › Areas",
+      projectSettingsTagColors: "Quests › Tags",
+      projectSettingsFeedback: "Quests › Feedback",
       projectSettingsRequirements: "Quests › Requirements",
       projectSettingsPrompts: "Prompts",
       projectSettingsPromptJobs: "Prompts › Jobs",
@@ -403,8 +407,13 @@ describe("the leaf crumb of a detail page", () => {
 
     const crumbs = trail.crumbs("projectSettingsArea", { areaId: "3" });
 
-    expect(crumbs[0]).toEqual({ label: "Acme", href: "/project" });
-    expect(crumbs.at(-1)).toEqual({ label: "alepha/api/users" });
+    expect(crumbs).toEqual([
+      { label: "Acme", href: "/project" },
+      { label: "Settings" },
+      { label: "Quests", href: "/projectSettingsWork" },
+      { label: "Areas", href: "/projectSettingsAreas" },
+      { label: "alepha/api/users" },
+    ]);
     expect(trail.title("projectSettingsArea", { areaId: "3" })).toBe(
       crumbs.map((crumb) => crumb.label).join(" › "),
     );

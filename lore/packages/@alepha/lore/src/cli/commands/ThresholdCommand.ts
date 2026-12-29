@@ -10,7 +10,8 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
  * `lore threshold get` and `lore threshold set` (#Q3914): the coverage and
- * open-errors alert thresholds Settings > Apps and Settings > Errors set.
+ * open-errors alert thresholds Settings > Apps and Settings > Quests >
+ * Feedback set.
  */
 export class ThresholdCommand {
   protected readonly client = $inject(LoreClientService);

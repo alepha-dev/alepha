@@ -15,10 +15,10 @@ import ProjectSettingsErrorAutoResolve from "./ProjectSettingsErrorAutoResolve.t
 import ProjectSettingsTrustServerErrors from "./ProjectSettingsTrustServerErrors.tsx";
 
 /**
- * Plan > Errors (#Q3703): whether server errors are trusted on arrival
- * (#Q4257) and the error Ignore rules, where the Errors inbox's settings
- * belong, beside the other Plan tabs. The page is Ship's, since the
- * rules and their dialog are, and Ship adds the tab to Plan's section.
+ * The Errors section of Settings > Quests > Feedback (#Q3703, #Q6488):
+ * whether server errors are trusted on arrival (#Q4257) and the error Ignore
+ * rules. The section is Ship's, since the rules and their dialog are, and
+ * Ship adds it to the tab through `SettingsEntriesRegistry`.
  *
  * Ignore rules are standing configuration, not triage: the inbox is where
  * you decide about one failure that already happened, and a rule decides

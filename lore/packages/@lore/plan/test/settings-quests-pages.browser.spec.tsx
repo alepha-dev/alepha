@@ -14,7 +14,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -24,14 +23,34 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 
 import { currentAreasAtom } from "../src/web/app/atoms/currentAreasAtom.ts";
+import ProjectSettingsAreasPage from "../src/web/app/components/project/settings/ProjectSettingsAreasPage.tsx";
+import ProjectSettingsBoardPage from "../src/web/app/components/project/settings/ProjectSettingsBoardPage.tsx";
+import ProjectSettingsEntriesPage from "../src/web/app/components/project/settings/ProjectSettingsEntriesPage.tsx";
+import ProjectSettingsTagColors from "../src/web/app/components/project/settings/ProjectSettingsTagColors.tsx";
 import ProjectSettingsWorkPage from "../src/web/app/components/project/settings/ProjectSettingsWorkPage.tsx";
 import { PlanI18n } from "../src/web/app/services/PlanI18n.ts";
 import { WorkShell } from "../src/web/app/shell/WorkShell.ts";
 
 class FakeRouter {
+  projectSettingsWork = $page({
+    name: "projectSettingsWork",
+    path: "/:projectSlug/settings/work",
+    component: () => null,
+  });
+  projectSettingsTagColors = $page({
+    name: "projectSettingsTagColors",
+    path: "/:projectSlug/settings/work/tags",
+    component: () => null,
+  });
+  projectSettingsFeedback = $page({
+    name: "projectSettingsFeedback",
+    path: "/:projectSlug/settings/work/feedback",
+    component: () => null,
+  });
   projectSettingsArea = $page({
     name: "projectSettingsArea",
     path: "/:projectSlug/settings/areas/:areaId",
@@ -88,7 +107,10 @@ class FakeLinkProvider extends LinkProvider {
   }
 }
 
-describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
+/**
+ * The pages behind Settings > Quests' tabs (#Q6488), one component each.
+ */
+describe("Settings > Quests' pages", () => {
   let alepha: Alepha | undefined;
 
   beforeAll(() => {
@@ -107,7 +129,7 @@ describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
     alepha = undefined;
   });
 
-  const mount = async () => {
+  const mount = async (page: ReactNode, prepare?: (alepha: Alepha) => void) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -124,6 +146,7 @@ describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
       .with(FakeRouter);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
+    prepare?.(alepha);
     alepha.store.set(currentProjectAtom, {
       ...projectFixture({ capabilities: ["plan"] }),
       kanbanColumns: ["In Progress", "Review"],
@@ -131,48 +154,80 @@ describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
 
     return render(
       <AlephaContext.Provider value={alepha}>
-        <DialogProvider>
-          <ProjectSettingsWorkPage />
-        </DialogProvider>
+        <DialogProvider>{page}</DialogProvider>
       </AlephaContext.Provider>,
     );
   };
 
-  it("renders Quests options, Board, Areas, and Tags in categorized SettingsSections with bounded scroll containers and syncs currentAreasAtom", async ({
+  it("Quests holds Plan's options alone, without Requirements' own", async ({
     expect,
   }) => {
-    const { container } = await mount();
+    const { container } = await mount(<ProjectSettingsWorkPage />);
 
     expect(container.querySelector("#quests")).toBeTruthy();
-    expect(container.querySelector("#board")).toBeTruthy();
-    expect(container.querySelector("#areas")).toBeTruthy();
-    expect(container.querySelector("#tags")).toBeTruthy();
+    expect(screen.getByText("Estimates")).toBeTruthy();
+    expect(screen.getByText("Hide My quests")).toBeTruthy();
+    expect(screen.queryByText("Block a release on a failing Must")).toBeNull();
+    for (const id of ["#board", "#areas", "#tags", "#feedback"]) {
+      expect(container.querySelector(id), id).toBeNull();
+    }
+  });
+
+  it("an anchor of the page's sections opens the tab each became, and nothing else moves", async ({
+    expect,
+  }) => {
+    const open = async (address: string) => {
+      window.history.replaceState(null, "", address);
+      await mount(<ProjectSettingsWorkPage />);
+      // Long enough for a push to have written the address.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const { pathname, hash } = window.location;
+      cleanup();
+      await alepha?.stop();
+      return pathname + hash;
+    };
+    const work = "/acme/settings/work";
+
+    expect(await open(`${work}#tags`)).toBe(`${work}/tags`);
+    expect(await open(`${work}#errors`)).toBe(`${work}/feedback#errors`);
+    expect(await open(`${work}#quests`)).toBe(`${work}#quests`);
+    // The address of the tab being left, while this page renders.
+    expect(await open(`${work}/feedback#errors`)).toBe(
+      `${work}/feedback#errors`,
+    );
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("Kanban lists the project's columns", async ({ expect }) => {
+    await mount(<ProjectSettingsBoardPage />);
+
+    expect(screen.getAllByTestId("kanban-settings-column")).toHaveLength(2);
+  });
+
+  it("Tags lists every tag, with no scroll box of its own", async ({
+    expect,
+  }) => {
+    const { container } = await mount(<ProjectSettingsTagColors />);
 
     await waitFor(() => {
-      expect(screen.getByText("alepha/core")).toBeTruthy();
-      expect(screen.getByText("lore/quests")).toBeTruthy();
       expect(screen.getAllByTestId("tag-color-row")).toHaveLength(3);
     });
+    expect(container.querySelector("[class*=max-h-]")).toBeNull();
+  });
 
+  it("Areas lists the areas, and a delete refetches them into currentAreasAtom", async ({
+    expect,
+  }) => {
+    await mount(<ProjectSettingsAreasPage />);
+
+    expect(await screen.findByText("alepha/core")).toBeTruthy();
+    expect(screen.getByText("lore/quests")).toBeTruthy();
     expect(alepha!.store.get(currentAreasAtom)?.map((a) => a.name)).toEqual([
       "alepha/core",
       "lore/quests",
     ]);
 
-    const areasScroll = screen.getByTestId("settings-areas-scroll");
-    expect(areasScroll.className).toContain("max-h-");
-    expect(areasScroll.className).toContain("overflow-y-auto");
-
-    const tagsScroll = screen.getByTestId("settings-tags-scroll");
-    expect(tagsScroll.className).toContain("max-h-");
-    expect(tagsScroll.className).toContain("overflow-y-auto");
-
-    expect(screen.getAllByTestId("kanban-settings-column")).toHaveLength(2);
-
-    // Deleting an empty area refetches and keeps currentAreasAtom in sync.
-    fireEvent.click(
-      within(areasScroll).getByRole("button", { name: "Delete" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
 
     await waitFor(() => {
@@ -183,67 +238,34 @@ describe("Settings > General > Quests (#Q5501, #Q5574)", () => {
     });
   });
 
-  it("skips fetching and hides the Areas section when the member lacks area:read", async ({
+  it("Areas fetches and draws nothing for a member without area:read", async ({
     expect,
   }) => {
     FakeLinkProvider.canReadAreas = false;
-    const { container } = await mount();
+    const { container } = await mount(<ProjectSettingsAreasPage />);
 
-    expect(container.querySelector("#quests")).toBeTruthy();
-    expect(container.querySelector("#board")).toBeTruthy();
     expect(container.querySelector("#areas")).toBeNull();
-    expect(container.querySelector("#tags")).toBeTruthy();
     expect(FakeLinkProvider.getAreasCalls).toBe(0);
   });
 
-  it("renders registered Entries sections (Feedback and Errors) below Tags (#Q5574)", async ({
+  it("Feedback draws the registered sections, in their order", async ({
     expect,
   }) => {
-    alepha = Alepha.create()
-      .with(AlephaLogger)
-      .with(AlephaDateTime)
-      .with({ provide: LinkProvider, use: FakeLinkProvider })
-      .with(AlephaReact)
-      .with(AlephaReactRouter)
-      .with(AlephaReactI18n)
-      .with(I18n)
-      .with(PlanI18n)
-      .with(ProjectShellRegistry)
-      .with(CapabilityRowRegistry)
-      .with(ProjectBlockerRegistry)
-      .with(WorkShell)
-      .with(FakeRouter);
-    await alepha.start();
-    await alepha.inject(I18nProvider).setLang("en");
-    alepha.inject(SettingsEntriesRegistry).register({
-      key: "errors-stub",
-      order: 20,
-      visible: () => true,
-      component: () => (
-        <section id="errors" data-testid="errors-entry">
-          Errors
-        </section>
-      ),
-    });
-    alepha.store.set(currentProjectAtom, {
-      ...projectFixture({
-        capabilities: ["plan"],
-        options: { plan: { feedback: true } },
+    const { container } = await mount(<ProjectSettingsEntriesPage />, (app) =>
+      app.inject(SettingsEntriesRegistry).register({
+        key: "errors-stub",
+        order: 20,
+        visible: () => true,
+        component: () => <section id="errors">Errors</section>,
       }),
-      kanbanColumns: ["In Progress"],
-    });
-
-    const { container } = render(
-      <AlephaContext.Provider value={alepha}>
-        <DialogProvider>
-          <ProjectSettingsWorkPage />
-        </DialogProvider>
-      </AlephaContext.Provider>,
     );
 
     await waitFor(() => {
-      expect(container.querySelector("#feedback")).toBeTruthy();
-      expect(container.querySelector("#errors")).toBeTruthy();
+      expect(
+        [...container.querySelectorAll("#feedback, #errors")].map(
+          (it) => it.id,
+        ),
+      ).toEqual(["feedback", "errors"]);
     });
     expect(screen.getByText("Trusted reporters")).toBeTruthy();
   });

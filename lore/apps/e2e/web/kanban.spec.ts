@@ -330,8 +330,7 @@ test.describe("Kanban", () => {
 
     await addKanbanColumn(page, projectId, "Review");
 
-    // The board's column configuration is its own tab under Quests since
-    // #Q2565, listed while `plan.board` is on.
+    // The board's column configuration is its own tab under Quests (#Q6488).
     await page.goto(`/${projectSlug}/settings/work/board`);
     const rows = page.getByTestId("kanban-settings-column");
     await expect(rows).toHaveCount(2, { timeout: 10_000 });
@@ -350,8 +349,6 @@ test.describe("Kanban", () => {
     // is viewport relative and `mouse.move` takes viewport coordinates, and
     // "if needed" is satisfied by a grip sitting three pixels off the bottom
     // edge - where the pointerdown lands nowhere and the drag never starts.
-    // The columns section sits under seven switches on the Work page, where
-    // it used to be the second thing on a page of its own.
     //
     // ⚠️ And the drop lands ON the first row, never past it: `handleReorder`
     // returns early when `over` is null, so a move that clears both rows

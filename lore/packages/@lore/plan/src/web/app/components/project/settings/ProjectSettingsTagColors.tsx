@@ -105,10 +105,7 @@ const ProjectSettingsTagColors = () => {
             {tr("project.settings.kanban.tagColors.empty")}
           </span>
         ) : (
-          <div
-            data-testid="settings-tags-scroll"
-            className="flex max-h-72 flex-col gap-2 overflow-y-auto"
-          >
+          <div className="flex flex-col gap-2">
             {tags.map((tag) => (
               <div
                 key={tag}

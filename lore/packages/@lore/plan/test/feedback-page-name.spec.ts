@@ -27,6 +27,11 @@ describe("FeedbackPageName", () => {
 
     expect(of(url, "/acme/quests/12")).toBe("quests");
     expect(of(url, "/acme/settings/work")).toBe("settings/work");
+    expect(of(url, "/acme/settings/work/board")).toBe("settings/work/board");
+    expect(of(url, "/acme/settings/work/feedback#errors")).toBe(
+      "settings/work/feedback",
+    );
+    expect(of(url, "/acme/settings/areas/12")).toBe("settings/areas");
     expect(of(url, "/acme/settings")).toBe("settings");
     expect(of(url, "/acme")).toBe(":project");
     expect(of(url, "/")).toBe("/");

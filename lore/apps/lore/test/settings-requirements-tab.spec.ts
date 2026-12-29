@@ -7,12 +7,11 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 /**
- * Settings > Quests' Quests and Requirements tabs (#Q4259, #Q5574, #Q5612):
- * "Block a release on a failing Must" sits on its own tab listed only while
- * the Requirements option is on, under the Quests sidebar section gated on
- * the `plan` capability.
+ * Settings > Quests' tabs (#Q6488): Quests, Kanban, Areas, Tags, Feedback,
+ * then Requirements while its option is on (#Q4259), under the section gated
+ * on the `plan` capability.
  */
-describe("Settings > Quests > Quests & Requirements", () => {
+describe("Settings > Quests' tabs", () => {
   let alepha: Alepha;
   let shell: ProjectShellRegistry;
 
@@ -31,52 +30,70 @@ describe("Settings > Quests > Quests & Requirements", () => {
     await alepha.stop();
   });
 
-  const questsTabs = (requirements: boolean, plan = true) => {
+  const questsTabs = (over: Parameters<typeof projectFixture>[0]) => {
     const quests = shell.settingsSections().find((it) => it.key === "quests")!;
-    return visibleSettingsTabs(
-      quests,
-      projectFixture({
-        capabilities: plan ? ["plan"] : ["remember"],
-        options: plan ? { plan: { requirements } } : {},
-      }),
-    ).map((tab) => tab.route);
+    return visibleSettingsTabs(quests, projectFixture(over)).map(
+      (tab) => tab.route,
+    );
   };
 
-  it("lists Requirements under Quests while Requirements is on, and hides it while off", ({
+  it("lists the tabs in order, Requirements last while its option is on", ({
     expect,
   }) => {
+    const tabs = [
+      "projectSettingsWork",
+      "projectSettingsBoard",
+      "projectSettingsAreas",
+      "projectSettingsTagColors",
+      "projectSettingsFeedback",
+    ];
+
+    expect(questsTabs({ capabilities: ["plan"] })).toEqual([
+      ...tabs,
+      "projectSettingsRequirements",
+    ]);
     expect(
-      shell.settingsSections().find((it) => it.key === "plan"),
-    ).toBeUndefined();
-    expect(questsTabs(true)).toContain("projectSettingsRequirements");
-    expect(questsTabs(false)).not.toContain("projectSettingsRequirements");
-    expect(questsTabs(false)).toContain("projectSettingsWork");
-    expect(questsTabs(false, false)).toEqual([]);
+      questsTabs({
+        capabilities: ["plan"],
+        options: { plan: { requirements: false } },
+      }),
+    ).toEqual(tabs);
+    expect(questsTabs({ capabilities: ["remember"] })).toEqual([]);
   });
 
-  it("places Quests in its own section and routes legacy Areas, Board, Tags, Entries, Feedback, and Errors to it (#Q5501, #Q5574, #Q5612)", ({
+  it("lists Feedback only while Feedback or Errors has a section to show", ({
     expect,
   }) => {
-    const work = shell.findSettingsTab("projectSettingsWork");
-    expect(work?.section.key).toBe("quests");
-    expect(work?.section.labelKey).toBe("project.settings.nav.quests");
-    expect(work?.tab.labelKey).toBe("project.settings.tab.quests");
-    expect(questsTabs(false)).not.toContain("projectSettingsAreas");
-    expect(questsTabs(false)).not.toContain("projectSettingsBoard");
-    expect(questsTabs(false)).not.toContain("projectSettingsTagColors");
-    expect(questsTabs(false)).not.toContain("projectSettingsEntries");
-    for (const legacy of [
-      "projectSettingsArea",
-      "projectSettingsAreas",
-      "projectSettingsBoard",
-      "projectSettingsTagColors",
-      "projectSettingsEntries",
-      "projectSettingsFeedback",
-      "projectSettingsErrors",
-    ]) {
-      expect(shell.findSettingsTab(legacy)?.tab.route).toBe(
-        "projectSettingsWork",
-      );
-    }
+    const inboxOff = { plan: { feedback: false } };
+
+    expect(
+      questsTabs({ capabilities: ["plan"], options: inboxOff }),
+    ).not.toContain("projectSettingsFeedback");
+    expect(
+      questsTabs({ capabilities: ["plan", "ship"], options: inboxOff }),
+    ).toContain("projectSettingsFeedback");
+    // A reader who may not triage has no Feedback section, nor Ship's here.
+    expect(
+      questsTabs({ capabilities: ["plan"], permissions: ["project:read"] }),
+    ).not.toContain("projectSettingsFeedback");
+  });
+
+  it("lists Areas only for a reader who may read them", ({ expect }) => {
+    expect(
+      questsTabs({ capabilities: ["plan"], permissions: ["project:read"] }),
+    ).not.toContain("projectSettingsAreas");
+  });
+
+  it("lights Areas on an area's page, and Feedback on the old addresses", ({
+    expect,
+  }) => {
+    const lit = (route: string) => shell.findSettingsTab(route)?.tab.route;
+
+    expect(lit("projectSettingsArea")).toBe("projectSettingsAreas");
+    expect(lit("projectSettingsEntries")).toBe("projectSettingsFeedback");
+    expect(lit("projectSettingsErrors")).toBe("projectSettingsFeedback");
+    expect(shell.findSettingsTab("projectSettingsWork")?.section.key).toBe(
+      "quests",
+    );
   });
 });

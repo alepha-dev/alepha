@@ -15,7 +15,7 @@ import type { KanbanController } from "../../../../api/controllers/KanbanControl
  * Create, rename, recolour and delete an in-progress column, from wherever
  * the operator happens to be looking.
  *
- * Extracted so the board (#1511) and Settings ▸ Quests ▸ Board drive the SAME four
+ * Extracted so the board (#1511) and Settings ▸ Quests ▸ Kanban drive the SAME four
  * endpoints. That is what the quest meant by no second source of truth: the
  * validation is the server's - name length, uniqueness, the five-column cap,
  * and the refusal to delete a column that still holds quests - so whatever

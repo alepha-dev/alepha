@@ -328,8 +328,8 @@ These events fire when a number crosses a line you set:
 
 - **Coverage under its threshold**: set on **Settings ▸ General ▸ Reports**. It is checked
   when a push on `main` reports its coverage.
-- **Open errors over their threshold**: set on **Settings ▸ Quests**,
-  under **Errors**. It is checked every hour.
+- **Open errors over their threshold**: set on **Settings ▸ Quests ▸
+  Feedback**, under **Errors**. It is checked every hour.
 - **Machine over a resource threshold** and **Machine back under a resource
   threshold**: set per machine, on its page's **Settings** tab, under
   **Resource alerts** (disk and memory, in percent). They are checked at each

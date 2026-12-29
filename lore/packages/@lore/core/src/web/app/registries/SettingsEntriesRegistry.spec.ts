@@ -20,7 +20,7 @@ const projectWith = (
   }) as unknown as SettingsEntriesProject;
 
 /**
- * Settings > Plan > Entries (#Q5174): each module lends its section under
+ * Settings > Quests > Feedback (#Q5174): each module lends its section under
  * its own gate, and the tab is listed while one of them shows.
  */
 describe("SettingsEntriesRegistry", () => {

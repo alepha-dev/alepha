@@ -8,7 +8,8 @@ import type { FeedbackSource } from "../schemas/feedbackSourceSchema.ts";
  *
  * On this very instance the first segment is a project, which every page has,
  * so it is dropped: `/acme/quests/12` is `quests`, and a settings page keeps
- * its tab, `settings/work`.
+ * its tab, `settings/areas`, or `settings/work/board` under Quests, whose
+ * tabs share that first segment.
  *
  * ⚠️ The path is the embedding page's own word, so anything: the answer is
  * plain text, capped, and never a link.
@@ -33,11 +34,16 @@ export class FeedbackPageName {
     if (!this.isOwn(source.hostUrl)) {
       return segments.slice(0, 2).join("/").slice(0, 100);
     }
-    const [, page, tab] = segments;
+    const [, page, tab, subtab] = segments;
     if (!page) {
       return ":project";
     }
-    return (page === "settings" && tab ? `${page}/${tab}` : page).slice(0, 100);
+    if (page !== "settings" || !tab) {
+      return page.slice(0, 100);
+    }
+    return [page, tab, ...(tab === "work" && subtab ? [subtab] : [])]
+      .join("/")
+      .slice(0, 100);
   }
 
   protected isOwn(url: string): boolean {

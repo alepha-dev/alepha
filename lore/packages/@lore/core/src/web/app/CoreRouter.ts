@@ -751,8 +751,8 @@ export class CoreRouter {
   });
 
   /**
-   * The old Plan > Entries tab (#Q5174), consolidated into General > Quests
-   * (#Q5574): the route stays for links people hold and redirects to `/work`.
+   * The old Plan > Entries tab (#Q5174), Quests > Feedback today (#Q6488):
+   * the route stays for the links people hold.
    */
   projectSettingsEntries = $pageProjectSettings({
     name: "projectSettingsEntries",
@@ -761,7 +761,7 @@ export class CoreRouter {
     // Annotated `Promise<void>` because it always throws.
     loader: async ({ url }): Promise<void> => {
       throw new Redirection({
-        redirect: url.pathname.replace(/\/entries\/?$/, "/work"),
+        redirect: url.pathname.replace(/\/entries\/?$/, "/work/feedback"),
       });
     },
   });

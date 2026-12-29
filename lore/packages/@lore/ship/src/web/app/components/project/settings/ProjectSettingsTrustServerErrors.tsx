@@ -8,7 +8,7 @@ import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 
 /**
- * Plan > Errors: whether a server error is trusted on arrival (#Q4257), so
+ * Quests > Feedback, Errors: whether a server error is trusted on arrival (#Q4257), so
  * agents read it at once, or waits for a member's trust like a browser one.
  * On by default. The switch decides new groups only; one already trusted
  * stays trusted. A one-field form whose change is the write.

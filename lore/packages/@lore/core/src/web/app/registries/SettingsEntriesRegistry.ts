@@ -5,7 +5,7 @@ import type { ProjectResource } from "../../../api/schemas/projectResourceSchema
 import type { ProjectRankSource } from "../helpers/projectRank.ts";
 
 /**
- * The entries sections of Settings > General > Quests (#Q5174, #Q5574), as
+ * The sections of Settings > Quests > Feedback (#Q5174, #Q6488), as
  * each module registers them: Plan's trusted reporters (Feedback), Ship's
  * error trust, auto-resolve, ignore rules and alert threshold (Errors). Both
  * configure what comes into the project from outside, while each stays its
@@ -27,7 +27,7 @@ export class SettingsEntriesRegistry {
 
   /**
    * The sections this project and this reader get, in order. Empty means
-   * the Entries tab is not listed.
+   * the Feedback tab is not listed.
    */
   public sections(
     project: SettingsEntriesProject | undefined,

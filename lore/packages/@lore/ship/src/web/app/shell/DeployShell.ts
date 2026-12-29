@@ -150,7 +150,7 @@ export class DeployShell {
       },
     ]);
 
-    // Ship's half of Settings > Plan > Entries (#Q5174): whether server
+    // Ship's half of Settings > Quests > Feedback (#Q5174): whether server
     // errors are trusted on arrival and the Ignore rules, Ship's code lent
     // to the tab Plan lists, so Plan never imports it.
     this.entries.register({
