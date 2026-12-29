@@ -15,6 +15,76 @@ import { NamingService } from "../services/NamingService.ts";
 import { WranglerBundleAssembler } from "../services/WranglerBundleAssembler.ts";
 
 /**
+ * An account that refuses what Cloudflare refuses: deleting a Worker that
+ * consumes a queue, or a queue that is consumed. Answered at the HTTP level,
+ * so the client's own matching of a consumer by script is under test too.
+ */
+class ConsumedAccount extends CloudflareProvisionClient {
+  public workers = ["w"];
+  public queueNames = ["q", "q-dlq"];
+  /**
+   * The consumers of the queue `q`.
+   */
+  public consumers: Array<{ id: string; script: string }> = [];
+  public refuseUnbind = false;
+
+  protected override async fetch<T>(
+    path: string,
+    options: { method?: string } = {},
+  ): Promise<T> {
+    const [kind, id, child, consumerId] = path
+      .replace("/accounts/host-account/", "")
+      .replace("workers/scripts", "scripts")
+      .split("/");
+    const answer = (value: unknown) => value as T;
+
+    if (options.method !== "DELETE") {
+      return answer(
+        child === "consumers"
+          ? (id === "id-q" ? this.consumers : []).map((it) => ({
+              consumer_id: it.id,
+              script: it.script,
+            }))
+          : this.queueNames.map((name) => ({
+              queue_id: `id-${name}`,
+              queue_name: name,
+            })),
+      );
+    }
+    if (child === "consumers") {
+      if (this.refuseUnbind) {
+        throw new AlephaError("unbind refused");
+      }
+      this.consumers = this.consumers.filter((it) => it.id !== consumerId);
+    } else if (kind === "scripts") {
+      if (this.consumers.some((it) => it.script === id)) {
+        throw new AlephaError(
+          "Cannot delete this Worker as it is a consumer for a Queue. [code: 10064]",
+        );
+      }
+      this.workers = this.workers.filter((it) => it !== id);
+    } else {
+      if (id === "id-q" && this.consumers.length > 0) {
+        throw new AlephaError("The queue still has a consumer.");
+      }
+      this.queueNames = this.queueNames.filter((it) => `id-${it}` !== id);
+    }
+    return answer(undefined);
+  }
+}
+
+class ConsumedAdapter extends WorkerCloudflareAdapter {
+  public readonly account = new ConsumedAccount({
+    apiToken: "host-token",
+    accountId: "host-account",
+  });
+
+  protected override provisioner() {
+    return this.account;
+  }
+}
+
+/**
  * The adapter that lets `orchestrator.up()` run inside a Worker.
  *
  * ⚠️ **The order is the whole of it.** A packed `wrangler.jsonc` carries no
@@ -110,6 +180,8 @@ describe("the worker-side Cloudflare adapter", () => {
         deleteWorker: remove("worker"),
         deleteQueue: remove("queue"),
         deleteKV: remove("kv"),
+        // An account whose queues nothing consumes.
+        listQueues: async () => [],
       },
     };
   };
@@ -1343,6 +1415,68 @@ describe("the worker-side Cloudflare adapter", () => {
       await adapter.teardownRecorded({ queue: "q" });
 
       expect(calls).toEqual(["queue:q"]);
+    });
+  });
+
+  /**
+   * Cloudflare deletes neither a Worker that consumes a queue (10064) nor the
+   * queue it consumes, so a teardown that does not unbind first never
+   * converges.
+   */
+  describe("a Worker that consumes its queue", () => {
+    const consumed = (consumers: Array<{ id: string; script: string }>) => {
+      const { alepha } = setup();
+      const adapter = alepha.inject(ConsumedAdapter).use(credential);
+      adapter.account.consumers.push(...consumers);
+      return { adapter, account: adapter.account };
+    };
+    const record = { worker: "w", queue: "q", dlq: "q-dlq" };
+
+    it("is unbound first, so everything goes", async ({ expect }) => {
+      const { adapter, account } = consumed([{ id: "c1", script: "w" }]);
+
+      const result = await adapter.teardownRecorded(record);
+
+      expect(result.failed).toEqual([]);
+      expect(result.removed).toEqual(["worker", "queue", "dlq"]);
+      expect(account.workers).toEqual([]);
+      expect(account.queueNames).toEqual([]);
+    });
+
+    it("never loses another Worker's consumer", async ({ expect }) => {
+      const { adapter, account } = consumed([{ id: "c2", script: "other" }]);
+
+      const result = await adapter.teardownRecorded(record);
+
+      expect(account.consumers).toEqual([{ id: "c2", script: "other" }]);
+      expect(result.removed).toEqual(["worker", "dlq"]);
+      expect(result.failed.map((it) => it.resource)).toEqual(["queue"]);
+    });
+
+    it("reports a refused unbind, and a retry removes what is left", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([{ id: "c1", script: "w" }]);
+      account.refuseUnbind = true;
+
+      const first = await adapter.teardownRecorded(record);
+
+      expect(first.removed).toEqual(["dlq"]);
+      expect(first.failed.map((it) => it.resource)).toEqual([
+        "queue consumer",
+        "worker",
+        "queue",
+      ]);
+      expect(first.failed[0].message).toContain("unbind refused");
+      expect(first.failed[1].message).toContain("10064");
+
+      account.refuseUnbind = false;
+      const retry = await adapter.teardownRecorded({ worker: "w", queue: "q" });
+
+      expect(retry.failed).toEqual([]);
+      expect(retry.removed).toEqual(["worker", "queue"]);
+      expect(account.workers).toEqual([]);
+      expect(account.queueNames).toEqual([]);
     });
   });
 

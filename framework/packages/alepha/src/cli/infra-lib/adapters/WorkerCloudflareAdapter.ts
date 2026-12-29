@@ -1005,7 +1005,12 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
    *
    * ## The order is the safety property
    *
-   * Worker first, so nothing is serving against a queue or a cache that is
+   * The queue's consumer first: Cloudflare refuses to delete a Worker that
+   * still consumes a queue (code 10064), forced or not, and refuses the queue
+   * while it is consumed, so with the consumer bound neither ever goes. Only
+   * this Worker's consumer is removed, never another's.
+   *
+   * Then the Worker, so nothing is serving against a queue or a cache that is
    * about to go, then the queue, then its dead-letter queue - the queue's
    * consumer is what names it - then the namespace.
    *
@@ -1064,6 +1069,19 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       }
     };
 
+    // Not a resource of the record, so it is never in `removed`. A failure is
+    // reported and the rest still attempted: the Worker and the queue then
+    // stay recorded with Cloudflare's own refusal, and a retry unbinds again.
+    if (record.worker && record.queue) {
+      try {
+        await this.unbindQueueConsumer(api, record.queue, record.worker);
+      } catch (error) {
+        failed.push({
+          resource: "queue consumer",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     if (record.worker) {
       await attempt("worker", () => api.deleteWorker(record.worker as string));
     }
@@ -1116,6 +1134,23 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     ].filter((it): it is string => !!it);
 
     return { removed, kept, failed };
+  }
+
+  /**
+   * Remove `worker`'s consumer from the queue of that name, and no other
+   * Worker's. Quiet when the queue, or the consumer, is already gone.
+   */
+  protected async unbindQueueConsumer(
+    api: CloudflareProvisionClient,
+    queueName: string,
+    worker: string,
+  ): Promise<void> {
+    const queue = (await api.listQueues()).find(
+      (it) => it.queue_name === queueName,
+    );
+    if (queue) {
+      await api.deleteQueueConsumer(queue.queue_id, worker);
+    }
   }
 
   /**

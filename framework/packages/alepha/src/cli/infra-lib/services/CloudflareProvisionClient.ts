@@ -47,8 +47,8 @@ import { PostgresUrlReader } from "./PostgresUrlReader.ts";
  *
  * The CLI's `CloudflareAdapter` provisions, inspects and tears down through
  * this class too, with the credential `CloudflareCredentialSource` resolved:
- * Hyperdrive, the R2 token a teardown mints, the plain bucket delete and the
- * queue consumer unbinding are here for it. Lore calls none of those.
+ * the R2 token a teardown mints and the plain bucket delete are here for it.
+ * Lore calls neither.
  *
  * ## It is also the migration transport
  *
@@ -626,10 +626,11 @@ export class CloudflareProvisionClient {
   /**
    * Remove this Worker's consumer from a queue, if it holds one.
    *
-   * A queue cannot be deleted while a Worker consumes it, so `alepha infra
-   * down` unbinds first. Matched by script, never "the queue's consumer":
-   * another Worker's consumer is not this teardown's to remove. The field is
-   * spelled three ways across the API, the SDK and wrangler; all are read.
+   * Cloudflare deletes neither a queue a Worker consumes nor that Worker, so
+   * every teardown unbinds first. Matched by script, never "the queue's
+   * consumer": another Worker's consumer is not this teardown's to remove. The
+   * field is spelled three ways across the API, the SDK and wrangler; all are
+   * read.
    */
   public async deleteQueueConsumer(
     queueId: string,

@@ -1231,11 +1231,7 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
         name: `unbind queue consumer ${queueName}`,
         handler: async () => {
           try {
-            const queues = await api.listQueues();
-            const queue = queues.find((q) => q.queue_name === queueName);
-            if (queue) {
-              await api.deleteQueueConsumer(queue.queue_id, workerName);
-            }
+            await this.unbindQueueConsumer(api, queueName, workerName);
           } catch (error) {
             this.log.warn(
               `Failed to unbind queue consumer: ${error instanceof Error ? error.message : String(error)}`,
