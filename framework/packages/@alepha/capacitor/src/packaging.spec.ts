@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
 
@@ -87,14 +87,16 @@ describe("@alepha/capacitor packaging", () => {
     for (const path of pkg.files.filter(
       (it: string) => it.startsWith("android/") || it.startsWith("ios/"),
     )) {
-      expect(existsSync(join(root, path)), path).toBe(true);
+      expect(globSync(path, { cwd: root }), path).not.toEqual([]);
     }
+    // The sources are named by pattern: `yarn npm publish` leaves out a nested
+    // folder named bare, where `npm publish` includes it.
     expect(pkg.files).toEqual(
       expect.arrayContaining([
-        "android/src/main",
+        "android/src/main/**/*",
         "android/build.gradle",
         "android/consumer-rules.pro",
-        "ios/Sources",
+        "ios/Sources/**/*",
         "Package.swift",
       ]),
     );

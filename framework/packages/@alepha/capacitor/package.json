@@ -23,10 +23,10 @@
     "!src/**/__tests__",
     "!src/**/*.spec.*",
     "docs",
-    "android/src/main",
+    "android/src/main/**/*",
     "android/build.gradle",
     "android/consumer-rules.pro",
-    "ios/Sources",
+    "ios/Sources/**/*",
     "Package.swift"
   ],
   "type": "module",
