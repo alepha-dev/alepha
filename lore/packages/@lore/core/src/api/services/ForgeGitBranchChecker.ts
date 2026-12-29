@@ -9,6 +9,7 @@ import {
   CodeForgeRegistry,
 } from "./CodeForgeRegistry.ts";
 import {
+  type GitAnswers,
   GitBranchRegistry,
   type GitUnmergedCommit,
 } from "./GitBranchRegistry.ts";
@@ -24,6 +25,9 @@ import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
  * is a 404, which answers false. A branch's unmerged commits
  * come from the same comparison (#Q6062). Any other failure throws, which
  * the registry reads as "cannot say", never as "nothing to land" (#Q6371).
+ *
+ * Within one operation, given its {@link GitAnswers}, a comparison is asked
+ * once, and the default branch is checked once (#Q6528).
  */
 export class ForgeGitBranchChecker {
   /**
@@ -40,14 +44,14 @@ export class ForgeGitBranchChecker {
   protected readonly onStart = $hook({
     on: "start",
     handler: () => {
-      this.registry.register((projectId, branch) =>
-        this.hasUnmergedBranch(projectId, branch),
+      this.registry.register((projectId, branch, answers) =>
+        this.hasUnmergedBranch(projectId, branch, answers),
       );
-      this.registry.registerCommitChecker((projectId, sha) =>
-        this.hasUnmergedBranch(projectId, sha),
+      this.registry.registerCommitChecker((projectId, sha, answers) =>
+        this.hasUnmergedBranch(projectId, sha, answers),
       );
-      this.registry.registerCommitsReader((projectId, branch) =>
-        this.unmergedCommits(projectId, branch),
+      this.registry.registerCommitsReader((projectId, branch, answers) =>
+        this.unmergedCommits(projectId, branch, answers),
       );
       this.registry.registerDefaultCommitsReader((projectId, ref) =>
         this.defaultCommitsSince(projectId, ref),
@@ -62,8 +66,9 @@ export class ForgeGitBranchChecker {
     projectId: number,
     /** A branch name or a commit sha. */
     branch: string,
+    answers?: GitAnswers,
   ): Promise<boolean> {
-    const result = await this.compare(projectId, branch);
+    const result = await this.compare(projectId, branch, { answers });
     return !!result && result.aheadBy > 0;
   }
 
@@ -74,8 +79,9 @@ export class ForgeGitBranchChecker {
   public async unmergedCommits(
     projectId: number,
     branch: string,
+    answers?: GitAnswers,
   ): Promise<GitUnmergedCommit[] | undefined> {
-    return (await this.compare(projectId, branch))?.aheadCommits;
+    return (await this.compare(projectId, branch, { answers }))?.aheadCommits;
   }
 
   /**
@@ -110,12 +116,41 @@ export class ForgeGitBranchChecker {
    * undefined when the project has no
    * external forge that compares, or the forge says `ref` does not exist.
    * A forge that does not answer throws (#Q6371), after one more try when
-   * the failure is its own (a 5xx) and came back fast.
+   * the failure is its own (a 5xx) and came back fast. Asked once per
+   * `answers`, a failure included.
    */
-  protected async compare(
+  protected compare(
     projectId: number,
     ref: string,
-    options: { reverse?: boolean } = {},
+    options: { reverse?: boolean; answers?: GitAnswers } = {},
+  ): Promise<CodeForgeCompareResult | undefined> {
+    return this.once(
+      options.answers,
+      `${projectId}:compare:${options.reverse ? "reverse:" : ""}${ref}`,
+      () => this.askComparison(projectId, ref, options),
+    );
+  }
+
+  /**
+   * The answer `answers` holds for this question, or the one `ask` gets now,
+   * kept there for the next time.
+   */
+  protected once<T>(
+    answers: GitAnswers | undefined,
+    question: string,
+    ask: () => Promise<T>,
+  ): Promise<T> {
+    const known = answers?.get(question) as Promise<T> | undefined;
+    if (known) return known;
+    const answer = ask();
+    answers?.set(question, answer);
+    return answer;
+  }
+
+  protected async askComparison(
+    projectId: number,
+    ref: string,
+    options: { reverse?: boolean; answers?: GitAnswers },
   ): Promise<CodeForgeCompareResult | undefined> {
     const connection = await this.repositories.connectionOf(projectId);
     if (!connection || connection.codeProvider === "lore") return undefined;
@@ -139,7 +174,9 @@ export class ForgeGitBranchChecker {
       });
     } catch (error) {
       if (!(error instanceof HttpError) || error.status !== 404) throw error;
-      await this.requireDefaultBranch(forge, connection);
+      await this.once(options.answers, `${projectId}:default-branch`, () =>
+        this.requireDefaultBranch(forge, connection),
+      );
       return undefined;
     }
   }

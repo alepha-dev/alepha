@@ -1,5 +1,6 @@
 import {
   CommitReferenceRegistry,
+  type GitAnswers,
   GitBranchRegistry,
   JobKeyService,
   Lander,
@@ -591,6 +592,9 @@ export class QuestLandingService {
    *
    * A repository that does not answer leaves the quest `landing` (#Q6371):
    * read as "nothing to land", its commit would never be stacked.
+   *
+   * Somebody waits on the answer, and each question may be a call to a forge:
+   * what it already said is kept for the length of this check (#Q6528).
    */
   async landsOnComplete(
     quest: Pick<Quest, "shortId" | "projectId"> & {
@@ -610,13 +614,15 @@ export class QuestLandingService {
     const named = epic
       ? questFlowBranchOf({ kind: "epic", number: epic.number })
       : questFlowBranchOf({ kind: "quest", shortId: quest.shortId });
+    const answers: GitAnswers = new Map();
     for (const branch of new Set([quest.branch ?? named, named])) {
-      const holds = await this.holdsWorkOf(quest, branch);
+      const holds = await this.holdsWorkOf(quest, branch, answers);
       if (holds === undefined) return this.landsUnanswered(quest);
       if (holds) return true;
     }
     return (
-      (await this.holdsRecordedCommit(quest)) ?? this.landsUnanswered(quest)
+      (await this.holdsRecordedCommit(quest, answers)) ??
+      this.landsUnanswered(quest)
     );
   }
 
@@ -639,11 +645,13 @@ export class QuestLandingService {
       history?: Quest["history"];
       landingAt?: Quest["landingAt"];
     },
+    answers?: GitAnswers,
   ): Promise<boolean | undefined> {
     for (const commit of this.recordedToLand(quest)) {
       const unmerged = await this.gitBranches.hasUnmergedCommit(
         quest.projectId,
         commit.sha,
+        answers,
       );
       if (unmerged !== false) return unmerged;
     }
@@ -688,10 +696,12 @@ export class QuestLandingService {
       commits?: Quest["commits"];
     },
     branch: string,
+    answers?: GitAnswers,
   ): Promise<boolean | undefined> {
     const unmerged = await this.gitBranches.hasUnmergedBranch(
       quest.projectId,
       branch,
+      answers,
     );
     if (!unmerged) return unmerged;
     const kind = parseQuestFlowBranch(branch)?.kind;
@@ -699,6 +709,7 @@ export class QuestLandingService {
     const commits = await this.gitBranches.unmergedCommits(
       quest.projectId,
       branch,
+      answers,
     );
     if (!commits) return true;
     return this.ownCommits(quest, branch, commits).length > 0;

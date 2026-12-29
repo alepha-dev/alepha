@@ -2,6 +2,15 @@ import { AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
 /**
+ * What a repository already answered while one operation asks it several
+ * questions (#Q6528), by question: a forge is an HTTP call away, and "has it
+ * unmerged commits" and "which ones" are the same comparison. A caller makes
+ * one per operation and drops it with it, so an answer is never stale. A
+ * reader that keeps nothing in it is free to ignore it.
+ */
+export type GitAnswers = Map<string, Promise<unknown>>;
+
+/**
  * Whether a branch has commits the default branch lacks. A branch the
  * repository does not have answers false, and so does a checker that is not
  * the one of its forge. A forge that does not answer throws, so a failed call
@@ -10,6 +19,7 @@ import { $logger } from "alepha/logger";
 export type GitBranchUnmergedChecker = (
   projectId: number,
   branch: string,
+  answers?: GitAnswers,
 ) => Promise<boolean>;
 
 /**
@@ -21,6 +31,7 @@ export type GitBranchUnmergedChecker = (
 export type GitCommitUnmergedChecker = (
   projectId: number,
   sha: string,
+  answers?: GitAnswers,
 ) => Promise<boolean>;
 
 /**
@@ -38,6 +49,7 @@ export interface GitUnmergedCommit {
 export type GitBranchUnmergedCommitsReader = (
   projectId: number,
   branch: string,
+  answers?: GitAnswers,
 ) => Promise<GitUnmergedCommit[] | undefined>;
 
 /**
@@ -142,8 +154,9 @@ export class GitBranchRegistry {
   public async hasUnmergedBranch(
     projectId: number,
     branch: string,
+    answers?: GitAnswers,
   ): Promise<boolean | undefined> {
-    return await this.anyUnmerged(this.checkers, projectId, branch);
+    return await this.anyUnmerged(this.checkers, projectId, branch, answers);
   }
 
   /**
@@ -155,8 +168,14 @@ export class GitBranchRegistry {
   public async unmergedCommits(
     projectId: number,
     ref: string,
+    answers?: GitAnswers,
   ): Promise<GitUnmergedCommit[] | undefined> {
-    return await this.firstCommits(this.commitsReaders, projectId, ref);
+    return await this.firstCommits(
+      this.commitsReaders,
+      projectId,
+      ref,
+      answers,
+    );
   }
 
   /**
@@ -175,10 +194,11 @@ export class GitBranchRegistry {
     readers: GitBranchUnmergedCommitsReader[],
     projectId: number,
     ref: string,
+    answers?: GitAnswers,
   ): Promise<GitUnmergedCommit[] | undefined> {
     for (const reader of readers) {
       try {
-        const commits = await reader(projectId, ref);
+        const commits = await reader(projectId, ref, answers);
         if (commits) return commits;
       } catch (error) {
         this.unanswered(projectId, ref, error);
@@ -196,22 +216,24 @@ export class GitBranchRegistry {
   public async hasUnmergedCommit(
     projectId: number,
     sha: string,
+    answers?: GitAnswers,
   ): Promise<boolean | undefined> {
-    return await this.anyUnmerged(this.commitCheckers, projectId, sha);
+    return await this.anyUnmerged(this.commitCheckers, projectId, sha, answers);
   }
 
   /**
    * True once one checker says so, undefined when none did and one failed.
    */
   protected async anyUnmerged(
-    checkers: Array<(projectId: number, ref: string) => Promise<boolean>>,
+    checkers: Array<GitBranchUnmergedChecker | GitCommitUnmergedChecker>,
     projectId: number,
     ref: string,
+    answers?: GitAnswers,
   ): Promise<boolean | undefined> {
     let answer: false | undefined = false;
     for (const checker of checkers) {
       try {
-        if (await checker(projectId, ref)) return true;
+        if (await checker(projectId, ref, answers)) return true;
       } catch (error) {
         this.unanswered(projectId, ref, error);
         answer = undefined;

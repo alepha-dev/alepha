@@ -1014,6 +1014,7 @@ export {
   CommitReferenceRegistry,
 } from "./services/CommitReferenceRegistry.ts";
 export {
+  type GitAnswers,
   GitBranchRegistry,
   type GitBranchPresenceReader,
   type GitBranchUnmergedChecker,
