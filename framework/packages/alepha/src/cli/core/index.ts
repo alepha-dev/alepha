@@ -37,6 +37,7 @@ import { InitCommand } from "./commands/init.ts";
 import { LintCommand } from "./commands/lint.ts";
 import { PackCommand } from "./commands/pack.ts";
 import { RootCommand } from "./commands/root.ts";
+import { StackTraceCommand } from "./commands/stacktrace.ts";
 import { TestCommand } from "./commands/test.ts";
 import { TypecheckCommand } from "./commands/typecheck.ts";
 import { VerifyCommand } from "./commands/verify.ts";
@@ -73,6 +74,7 @@ import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { SharedTools } from "./services/SharedTools.ts";
+import { StackTraceResolver } from "./services/StackTraceResolver.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
 import { WorkspaceCompiler } from "./services/WorkspaceCompiler.ts";
 import { WorkspacePacker } from "./services/WorkspacePacker.ts";
@@ -239,6 +241,7 @@ export const AlephaCliServices = $module({
     OxcConfigService,
     AppMapRenderer,
     WorkspaceCompiler,
+    StackTraceResolver,
     // Convention rules, and what reads them: `alepha check`, the docs
     // generator and the repository script all inject the runner, and none of
     // them wants the commands.
@@ -298,6 +301,7 @@ export const AlephaCli = $module({
     ImageCommand,
     PackCommand,
     RootCommand,
+    StackTraceCommand,
     TestCommand,
     TypecheckCommand,
     VerifyCommand,

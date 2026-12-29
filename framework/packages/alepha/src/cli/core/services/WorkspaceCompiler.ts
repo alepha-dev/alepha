@@ -133,6 +133,13 @@ export class WorkspaceCompiler {
    */
   public static readonly ENTRY = "index.compile.js";
 
+  /**
+   * Where an ahead-of-time compile keeps the server's source maps, inside
+   * `dist/`. Neither the binary nor the image holds them: `alepha stacktrace`
+   * reads them.
+   */
+  public static readonly SOURCE_MAPS = "sourcemaps";
+
   protected readonly manifestReader = $inject(BuildManifestReader);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly shell = $inject(ShellProvider);
@@ -232,6 +239,13 @@ export class WorkspaceCompiler {
       await this.fs.rm(stage, { recursive: true, force: true });
     }
 
+    await this.fs.rm(this.fs.join(dist, WorkspaceCompiler.SOURCE_MAPS), {
+      recursive: true,
+      force: true,
+    });
+    if (aot) {
+      await this.keepSourceMaps(dist);
+    }
     await this.cleanupPreCompileArtifacts(
       dist,
       publicDir,
@@ -294,6 +308,12 @@ export class WorkspaceCompiler {
       bunEntry,
     );
     await this.writeEntry(stage, bunEntry);
+
+    await this.fs.rm(this.fs.join(dist, WorkspaceCompiler.SOURCE_MAPS), {
+      recursive: true,
+      force: true,
+    });
+    await this.keepSourceMaps(dist);
   }
 
   /**
@@ -310,6 +330,21 @@ export class WorkspaceCompiler {
       .filter((file) => file.endsWith(".js.map"))
       .map((file) => `${serverDir}/${file}`)
       .sort();
+  }
+
+  /**
+   * Copy the bun slice's source maps under {@link SOURCE_MAPS}, at the path
+   * the binary's stack traces name: `./server/bun/<chunk>.js:10:7402` is read
+   * with `sourcemaps/server/bun/<chunk>.js.map`.
+   */
+  protected async keepSourceMaps(dist: string): Promise<void> {
+    for (const map of await this.serverSourceMaps(dist)) {
+      const to = this.fs.join(dist, WorkspaceCompiler.SOURCE_MAPS, map);
+      await this.fs.mkdir(to.slice(0, to.lastIndexOf("/")), {
+        recursive: true,
+      });
+      await this.fs.cp(this.fs.join(dist, map), to);
+    }
   }
 
   /**

@@ -56,6 +56,14 @@ Bun compiles the app to machine code when it builds the binary, instead of when 
 
 Class names are kept, so logs and errors name your services as usual.
 
+### Stack traces
+
+A stack trace of such a binary names the bundle, not your source: Bun applies no source map there. The build's server source maps are kept beside the binary, in `dist/sourcemaps/`. They hold your source code, so keep them as an artifact of the build and do not ship them. [`alepha stacktrace`](/docs/cli-commands-stacktrace) reads a trace back with them:
+
+```bash
+alepha stacktrace --file error.log
+```
+
 ## The health probe inside it
 
 Every binary answers one argument by itself:

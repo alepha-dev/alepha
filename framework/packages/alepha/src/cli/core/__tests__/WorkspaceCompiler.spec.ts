@@ -513,6 +513,17 @@ describe("WorkspaceCompiler", () => {
       );
     });
 
+    it("keeps the server's source maps in dist/sourcemaps, at the path a frame names", async () => {
+      const { fs, task } = await aotEnv();
+
+      await task.compile(aot);
+
+      expect(
+        await fs.exists("/project/dist/sourcemaps/server/bun/abc.js.map"),
+      ).toBe(true);
+      expect(await fs.exists("/project/dist/server")).toBe(false);
+    });
+
     it("prepares the build stage of an image without its maps, and leaves dist as it was", async () => {
       const { fs, shell, task } = await aotEnv("bun-darwin-arm64", "1.4.5");
 
@@ -526,6 +537,9 @@ describe("WorkspaceCompiler", () => {
         'import a0 from "./public/logo.svg"',
       );
       expect(fs.getFileContent("/project/dist/index.bun.js")).toBe("// entry");
+      expect(
+        await fs.exists("/project/dist/sourcemaps/server/bun/abc.js.map"),
+      ).toBe(true);
       // Docker compiles: this machine needs no Bun, whatever its platform.
       expect(shell.calls).toEqual([]);
     });

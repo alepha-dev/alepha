@@ -147,7 +147,7 @@ Compiles the binary to machine code, with the limits of [`alepha compile --aot`]
 
 - **It works from any machine Docker runs on**, a Mac included, and needs no Bun there.
 - **Several platforms need no other option.** Each one compiles its own binary in its own stage.
-- **`dist/` is left as the build wrote it**.
+- **`dist/` is left as the build wrote it**, except for `dist/sourcemaps/`, which holds the server's source maps for [`alepha stacktrace`](/docs/cli-commands-stacktrace).
 - **A hand-run `docker build`** needs the prepared folder `dist/.alepha-compile`, which `alepha image --compile --aot --dockerfile` writes and leaves in place.
 
 ### Non-root by default
