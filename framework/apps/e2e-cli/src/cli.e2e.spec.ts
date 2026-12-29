@@ -537,6 +537,7 @@ describe("Alepha CLI E2E", () => {
             alepha: `file:${join(TARBALL_DIR, "alepha.tgz")}`,
             ...Object.fromEntries(
               [
+                "@faker-js/faker",
                 "@playwright/test",
                 "@testing-library/dom",
                 "@testing-library/react",

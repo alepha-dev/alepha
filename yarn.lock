@@ -4706,12 +4706,15 @@ __metadata:
     zod: "npm:^4.6.7"
   peerDependencies:
     "@axe-core/playwright": ^4.14.0
+    "@faker-js/faker": ^10.6.0
     "@playwright/test": ^1.65.0
     axe-core: ^4.14.0
     react: ^19.3.0
     react-dom: ^19.3.0
   peerDependenciesMeta:
     "@axe-core/playwright":
+      optional: true
+    "@faker-js/faker":
       optional: true
     "@playwright/test":
       optional: true

@@ -12,6 +12,7 @@ import { FileSystemProvider } from "alepha/system";
 import type { InlineConfig } from "tsdown";
 
 import { findUnresolvedNames, restoreKindImports } from "./check-dts.ts";
+import { trimSourceMaps } from "./trim-source-maps.ts";
 
 interface Module {
   name: string;
@@ -482,6 +483,17 @@ class AlephaPackageBuilderCli {
         await removeSpecDeclarations(this.fs.join(root, this.dist));
       });
 
+      // A package that publishes `src` needs no second copy of it in its maps
+      // (#Q6499).
+      if (pkgData.files?.includes(this.src)) {
+        await run("trim source maps", async () => {
+          await trimSourceMaps(
+            this.fs.join(root, this.dist),
+            this.fs.join(root, this.src),
+          );
+        });
+      }
+
       // `tsc` drops the import of `KIND` from every primitive's declaration,
       // which made `alepha.primitives($action)` a type error for everyone who
       // installs the package (#Q6090).
@@ -857,9 +869,7 @@ function stringify(value: unknown): string {
 const CONSUMER_INSTALLED_TYPES = new Set([
   // Types only, installed by an app that targets Cloudflare Workers.
   "@cloudflare/workers-types",
-  // `alepha/testing/faker` and `alepha/testing/react`: the testing guides
-  // have the user install them.
-  "@faker-js/faker",
+  // `alepha/testing/react`: the testing guides have the user install them.
   "@testing-library/react",
   "@testing-library/dom",
 ]);
