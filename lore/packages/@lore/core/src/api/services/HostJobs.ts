@@ -47,6 +47,14 @@ declare module "alepha" {
       job: HostJobSummary;
     };
     /**
+     * A member moved a job to another machine (#Q6538), `job.machineId` the
+     * new one: a listener that keeps the job's machine on a row of its own
+     * follows it. Emitted before the new machine is offered the job.
+     */
+    "host:job:moved": {
+      job: HostJobSummary;
+    };
+    /**
      * A machine completed its WebSocket `hello` handshake and resumed its
      * queue (#Q5505): listeners (such as Lore CI's scheduler) may dispatch
      * pending work onto it.
@@ -487,6 +495,16 @@ export type HostJobSpecBuilder = (
 ) => Promise<Record<string, unknown>>;
 
 /**
+ * Why a machine reporting `version` cannot run a job of a non-agent kind
+ * (#Q6538), or nothing: read before the job moves there, and as it starts.
+ */
+export type HostJobMachineRefusal = (machine: {
+  version?: string | null;
+  slug?: string;
+  label?: string | null;
+}) => string | undefined;
+
+/**
  * What a {@link HostJobPromptRefresher} reads of the job.
  */
 export type HostJobToRefresh = Pick<HostJob, "id" | "projectId" | "input">;
@@ -520,6 +538,10 @@ export class HostJobs {
   protected agents?: AgentHostDirectory;
   protected visibilityGuards: HostJobVisibilityGuard[] = [];
   protected readonly specBuilders = new Map<HostJobKind, HostJobSpecBuilder>();
+  protected readonly machineRefusals = new Map<
+    HostJobKind,
+    HostJobMachineRefusal
+  >();
   protected readonly promptRefreshers: HostJobPromptRefresher[] = [];
 
   /**
@@ -563,6 +585,26 @@ export class HostJobs {
    */
   public specBuilder(kind: HostJobKind): HostJobSpecBuilder | undefined {
     return this.specBuilders.get(kind);
+  }
+
+  /**
+   * Registers which machines cannot run a job of `kind` (#Q6538).
+   */
+  public registerMachineRefusal(
+    kind: HostJobKind,
+    refusal: HostJobMachineRefusal,
+  ): void {
+    this.machineRefusals.set(kind, refusal);
+  }
+
+  /**
+   * Why this machine cannot run a job of `kind`, or nothing (#Q6538).
+   */
+  public machineRefusal(
+    kind: HostJobKind,
+    machine: Parameters<HostJobMachineRefusal>[0],
+  ): string | undefined {
+    return this.machineRefusals.get(kind)?.(machine);
   }
 
   public registerAgentHosts(agents: AgentHostDirectory): void {

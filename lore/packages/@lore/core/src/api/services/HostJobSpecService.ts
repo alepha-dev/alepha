@@ -233,7 +233,9 @@ export class HostJobSpecService {
       label?: string | null;
     },
   ): Promise<string | undefined> {
-    if (job.kind !== "agent") return undefined;
+    if (job.kind !== "agent") {
+      return machine && this.port.machineRefusal(job.kind, machine);
+    }
     const tools = runners?.tools;
     const ref = job.input.agentAccount;
     const agent = job.input.agent ?? HostJobSpecService.DEFAULT_AGENT;
@@ -321,7 +323,7 @@ export class HostJobSpecService {
   /**
    * What a job says on a machine whose Bay is too old for it.
    */
-  protected static tooOld(
+  public static tooOld(
     machine: { version?: string | null; slug?: string; label?: string | null },
     what: string,
     min: string,

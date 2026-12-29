@@ -172,7 +172,10 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
   free `write` slot. Lore prefers the **Default CI machine** configured in
   **Settings ▸ Pipelines ▸ Options** (falling back to the project's default
   machine and then the oldest attached runner) and fans out parallel DAG jobs across other
-  attached machines automatically.
+  attached machines automatically. A standalone job still waiting for its machine
+  moves to another one with `lore job move <id> --machine <slug>`, and its run then names
+  that machine. A
+  machine whose Bay is older than 1.3.0 cannot run CI, and is refused.
 - **Child CI runs** (`ci_run`): when an autonomous coding or landing job holds a
   machine's `write` slot on a single-runner setup, it can invoke `ci_run` for an
   enabled `pull_request` pipeline on its own pushed non-default branch. Lore

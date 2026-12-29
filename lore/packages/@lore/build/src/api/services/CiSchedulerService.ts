@@ -1,5 +1,6 @@
 import {
   HostJobs,
+  HostJobSpecService,
   HostJobStateService,
   type HostJobSummary,
   RunKeyService,
@@ -94,6 +95,15 @@ export class CiSchedulerService {
     handler: () => {
       this.hostJobsPort.registerSpecBuilder("ci", (job, origin) =>
         this.buildCiSpec(job, origin),
+      );
+      this.hostJobsPort.registerMachineRefusal("ci", (machine) =>
+        CiSchedulerService.supportsCi(machine.version ?? undefined)
+          ? undefined
+          : HostJobSpecService.tooOld(
+              machine,
+              "CI",
+              CiSchedulerService.MIN_BAY_CI_VERSION,
+            ),
       );
     },
   });
@@ -196,6 +206,23 @@ export class CiSchedulerService {
           }),
         );
       }
+    },
+  });
+
+  protected readonly onHostJobMoved = $hook({
+    on: "host:job:moved",
+    handler: async ({ job }) => {
+      if (job.kind !== "ci" || !job.machineId) return;
+      if (job.subjectType !== "ci_job" || !job.subjectId) return;
+      await this.ciJobs.updateMany(
+        {
+          id: { eq: job.subjectId },
+          status: { eq: "running" },
+          // Moved between its start and its attachment to the CI job.
+          or: [{ hostJobId: { eq: job.id } }, { hostJobId: { isNull: true } }],
+        },
+        { machineId: job.machineId },
+      );
     },
   });
 
@@ -480,7 +507,7 @@ export class CiSchedulerService {
           startedAt: { eq: ciJob.startedAt },
         },
         own
-          ? { hostJobId: own.id }
+          ? { hostJobId: own.id, machineId: own.machineId }
           : {
               status: "queued",
               machineId: null as never,

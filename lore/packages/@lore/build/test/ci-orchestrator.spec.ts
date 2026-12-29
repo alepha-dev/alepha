@@ -1085,6 +1085,117 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(finalRun.status).toBe("succeeded");
   });
 
+  describe("a CI job moved to another machine (#Q6538)", () => {
+    /**
+     * A CI job sent to `runner-a`, whose host job is put back in the queue:
+     * another job took the slot between the schedule and the start.
+     */
+    async function aQueuedCiJob(
+      world: CodeRepoContext & { probe: OrchestratorProbe },
+    ) {
+      await connectRepo(world);
+      world.history.commit("init", { "README.md": "v1\n" });
+      world.history.push();
+      await createTestMachine(world.alepha, {
+        projectId: world.projectId,
+        slug: "runner-a",
+      });
+      const pipeline = await world.alepha.inject(CiPipelineService).create(
+        world.projectId,
+        {
+          slug: "verify",
+          name: "Verify",
+          triggers: { dispatch: {} },
+          jobs: { build: { steps: [{ name: "Build", run: "echo build" }] } },
+        },
+        world.owner,
+      );
+      const run = await world.alepha
+        .inject(CiOrchestratorService)
+        .dispatch(world.projectId, pipeline.slug, { ref: "main" }, world.owner);
+      const job = run.jobs[0]!;
+      await world.probe.hostJobs.updateById(job.hostJobId!, {
+        status: "queued",
+        commandId: null as never,
+        startedAt: null as never,
+      });
+      return { runId: run.id, job };
+    }
+
+    it("names the new machine on its run, and still ends the run", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+      const { runId, job } = await aQueuedCiJob(ctx);
+      expect(job.machineSlug).toBe("runner-a");
+      const target = await createTestMachine(ctx.alepha, {
+        projectId: ctx.projectId,
+        slug: "runner-b",
+      });
+
+      const moved = await ctx.alepha
+        .inject(HostJobService)
+        .move(job.hostJobId!, target.id);
+
+      expect(moved.status).toBe("running");
+      expect(moved.machineId).toBe(target.id);
+      const after = (await orchestrator.getRun(ctx.projectId, runId)).jobs[0]!;
+      expect(after.machineId).toBe(target.id);
+      expect(after.machineSlug).toBe("runner-b");
+      expect(after.hostJobId).toBe(job.hostJobId);
+
+      await finishHostJob(ctx, job.hostJobId!, "done");
+      expect((await orchestrator.getRun(ctx.projectId, runId)).status).toBe(
+        "succeeded",
+      );
+    });
+
+    it("names the new machine when it moves before its run knows its host job", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const { job } = await aQueuedCiJob(ctx);
+      await ctx.probe.ciJobs.updateById(job.id, { hostJobId: null as never });
+      const target = await createTestMachine(ctx.alepha, {
+        projectId: ctx.projectId,
+        slug: "runner-b",
+      });
+
+      await ctx.alepha.inject(HostJobService).move(job.hostJobId!, target.id);
+
+      expect((await ctx.probe.ciJobs.getById(job.id)).machineId).toBe(
+        target.id,
+      );
+    });
+
+    it("is refused by a machine whose Bay is too old for CI, and stays where it was", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const { runId, job } = await aQueuedCiJob(ctx);
+      const old = await createTestMachine(ctx.alepha, {
+        projectId: ctx.projectId,
+        slug: "runner-old",
+        version: "1.2.9",
+      });
+
+      await expect(
+        ctx.alepha.inject(HostJobService).move(job.hostJobId!, old.id),
+      ).rejects.toThrow(
+        /cannot run on "runner-old": .*runs Bay 1\.2\.9, which does not support CI \(requires Bay >= 1\.3\.0\)/,
+      );
+
+      const hostJob = await ctx.probe.hostJobs.getById(job.hostJobId!);
+      expect(hostJob.status).toBe("queued");
+      expect(hostJob.machineId).toBe(job.machineId);
+      const run = await ctx.alepha
+        .inject(CiOrchestratorService)
+        .getRun(ctx.projectId, runId);
+      expect(run.jobs[0]!.machineSlug).toBe("runner-a");
+    });
+  });
+
   it("prevents orphan hostJobs and cancelled-job resurrection during concurrent cancel-during-dispatch (#Q5728)", async ({
     expect,
   }) => {

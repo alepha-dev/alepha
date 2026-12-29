@@ -1,4 +1,4 @@
-import { $inject, AlephaError } from "alepha";
+import { $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider, sql } from "alepha/orm";
@@ -85,6 +85,7 @@ export class HostJobQueueService {
     "Cancelled before its machine picked it up";
 
   protected readonly log = $logger();
+  protected readonly alepha = $inject(Alepha);
   protected readonly jobs = $repository(hostJobs);
   protected readonly machines = $repository(machines);
   protected readonly commandRows = $repository(machineCommands);
@@ -356,6 +357,19 @@ export class HostJobQueueService {
   }
 
   /**
+   * Tells what follows a job's machine that it changed (#Q6538). The move is
+   * written: a listener that fails does not undo it.
+   */
+  protected async announceMoved(jobId: string): Promise<void> {
+    const job = await this.state.getRow(jobId);
+    await this.alepha.events
+      .emit("host:job:moved", { job: this.state.summary(job) })
+      .catch((error) =>
+        this.log.warn("A listener failed on a moved job", { jobId, error }),
+      );
+  }
+
+  /**
    * Asks every host that ran a job for this project to delete its job
    * workspaces, or one of them (#Q4218).
    */
@@ -615,6 +629,7 @@ export class HostJobQueueService {
     });
     this.state.announce(job, "queued");
     this.state.announce({ ...job, machineId: target.id }, "queued");
+    await this.announceMoved(job.id);
     await this.pump(target.id);
     if (job.machineId) await this.pump(job.machineId);
     return this.state.getRow(job.id);
