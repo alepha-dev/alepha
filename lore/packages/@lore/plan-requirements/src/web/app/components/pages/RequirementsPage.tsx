@@ -16,6 +16,7 @@ import type { RequirementController } from "../../../../api/controllers/Requirem
 import type { RequirementOverview } from "../../../../api/schemas/requirementOverviewSchema.ts";
 import type { RequirementResource } from "../../../../api/schemas/requirementResourceSchema.ts";
 import RequirementDetail from "../requirements/RequirementDetail.tsx";
+import RequirementDetailSkeleton from "../requirements/RequirementDetailSkeleton.tsx";
 import {
   type RequirementFilterValues,
   toRequirementFilter,
@@ -122,7 +123,14 @@ const RequirementsPage = () => {
 
   if (!project) return null;
   const changed = overview.data?.sourceChanged ?? [];
-  const current = selected > 0 ? one.data : undefined;
+  // The previous requirement stays while the next one is read, never in the
+  // place of one that cannot be.
+  const unreadable = one.error && one.data?.number !== selected;
+  const current = selected > 0 && !unreadable ? one.data : undefined;
+  // The URL already says a pane opens: it takes its width at once, so the
+  // table does not move when the requirement arrives (#Q6537). A read that
+  // failed is no longer loading, and leaves no pane.
+  const reading = selected > 0 && !current && one.loading;
   const canWrite = canInProject(project, "requirement:write");
   const select = async (number?: number) =>
     await router.push("projectRequirements", {
@@ -274,20 +282,24 @@ const RequirementsPage = () => {
             releaseId={releaseId}
           />
         </aside>
-      ) : current ? (
-        // Slides in from the end as it opens; switching to another
-        // requirement keeps the pane mounted, so it does not replay.
+      ) : current || reading ? (
+        // Slides in from the end as it opens; the read's answer and switching
+        // to another requirement keep the pane mounted, so it does not replay.
         <aside className="animate-in fade-in-0 slide-in-from-end-8 w-96 shrink-0 overflow-y-auto border-l duration-200 motion-reduce:animate-none">
-          <RequirementDetail
-            key={current.id}
-            requirement={current}
-            releases={releases.data ?? []}
-            onChange={refresh}
-            onEdit={() => setEditing(true)}
-            onClose={() => void select(undefined)}
-            // Closed first: the pane must not read what is gone.
-            onDeleted={() => void select(undefined).then(refresh)}
-          />
+          {current ? (
+            <RequirementDetail
+              key={current.id}
+              requirement={current}
+              releases={releases.data ?? []}
+              onChange={refresh}
+              onEdit={() => setEditing(true)}
+              onClose={() => void select(undefined)}
+              // Closed first: the pane must not read what is gone.
+              onDeleted={() => void select(undefined).then(refresh)}
+            />
+          ) : (
+            <RequirementDetailSkeleton />
+          )}
         </aside>
       ) : null}
       <RequirementSheet

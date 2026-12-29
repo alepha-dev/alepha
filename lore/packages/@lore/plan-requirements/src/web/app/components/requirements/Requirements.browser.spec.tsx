@@ -9,13 +9,19 @@ import {
 import { PlanI18n } from "@lore/plan/web";
 import { RememberI18n } from "@lore/remember/web";
 import { ShipI18n } from "@lore/ship/web";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Alepha } from "alepha";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { $page, AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
@@ -139,6 +145,11 @@ let rowsAsked: string[][] = [];
  */
 let overview: RequirementOverview = OVERVIEW;
 
+/**
+ * What the read of one requirement waits for, nothing unless a test sets it.
+ */
+let requirementRead: Promise<void> = Promise.resolve();
+
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
@@ -153,8 +164,12 @@ class FakeLinkProvider extends LinkProvider {
           return { key, total: rows.length, rows: rows.map(asRow) };
         });
       },
-      getRequirementByNumber: async (args: { params: { number: number } }) =>
-        ROWS.find((it) => it.number === args.params.number),
+      getRequirementByNumber: async (args: { params: { number: number } }) => {
+        await requirementRead;
+        const found = ROWS.find((it) => it.number === args.params.number);
+        if (!found) throw new AlephaError("No such requirement");
+        return found;
+      },
       getRequirementReleases: async () => [
         { id: 3, number: 2, tag: "2.4.0" },
         { id: 4, number: 1, tag: "2.3.1" },
@@ -189,6 +204,7 @@ describe("Requirements screens", () => {
   beforeEach(() => {
     rowsAsked = [];
     overview = OVERVIEW;
+    requirementRead = Promise.resolve();
   });
 
   afterEach(async () => {
@@ -312,6 +328,92 @@ describe("Requirements screens", () => {
     fireEvent.click(payment);
     expect(screen.getAllByTestId("requirement-row")).toHaveLength(1);
     expect(rowsAsked).toEqual([["4. Payment"]]);
+  });
+
+  /**
+   * Opens the page on `?requirement=<number>`, its read held until `answer`.
+   */
+  const openOn = async (number: number) => {
+    let answer = () => {};
+    requirementRead = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const app = await boot(["requirement:read"]);
+    await app.inject(ReactRouter).push("/acme/requirements", {
+      query: { requirement: String(number) },
+    });
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <RequirementsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+    return answer;
+  };
+
+  it("holds the pane's place from the first render, until its requirement is read (#Q6537)", async ({
+    expect,
+  }) => {
+    const answer = await openOn(12);
+    // Nothing awaited since the render: the pane is there at once.
+    const pane = screen
+      .getByTestId("requirement-detail-skeleton")
+      .closest("aside");
+    expect(pane?.className).toContain("w-96");
+
+    answer();
+    const detail = await screen.findByTestId("requirement-detail");
+    expect(detail.textContent).toContain("#S12");
+    expect(screen.queryByTestId("requirement-detail-skeleton")).toBeNull();
+    // The same pane, so its slide-in does not replay.
+    expect(detail.closest("aside")).toBe(pane);
+  });
+
+  it("closes the pane of a requirement that does not exist (#Q6537)", async ({
+    expect,
+  }) => {
+    const answer = await openOn(999);
+    expect(screen.getByTestId("requirement-detail-skeleton")).toBeTruthy();
+
+    answer();
+    await waitFor(() =>
+      expect(screen.queryByTestId("requirement-detail-skeleton")).toBeNull(),
+    );
+    expect(screen.queryByTestId("requirement-detail")).toBeNull();
+    expect(screen.getByTestId("requirements-table")).toBeTruthy();
+  });
+
+  it("keeps the pane mounted from one requirement to the next, and closes it on one that cannot be read (#Q6537)", async ({
+    expect,
+  }) => {
+    (await openOn(12))();
+    const pane = (await screen.findByTestId("requirement-detail")).closest(
+      "aside",
+    );
+    const goTo = async (number: number) =>
+      await act(
+        async () =>
+          await alepha!.inject(ReactRouter).push("/acme/requirements", {
+            query: { requirement: String(number) },
+          }),
+      );
+
+    await goTo(5);
+    await waitFor(() =>
+      expect(screen.getByTestId("requirement-detail").textContent).toContain(
+        "#S5",
+      ),
+    );
+    expect(screen.getByTestId("requirement-detail").closest("aside")).toBe(
+      pane,
+    );
+
+    await goTo(999);
+    await waitFor(() =>
+      expect(screen.queryByTestId("requirement-detail")).toBeNull(),
+    );
+    expect(screen.queryByTestId("requirement-detail-skeleton")).toBeNull();
   });
 
   it("pluralizes the source-changed summary when multiple requirements changed (#Q5594)", async ({
