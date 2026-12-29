@@ -1,10 +1,10 @@
-import { ProjectController } from "@lore/core/api";
+import { ProjectCapabilityController, ProjectController } from "@lore/core/api";
 import { ReadCounter } from "@lore/core/testing";
 import { Alepha } from "alepha";
 import { AlephaApiUsers, UserService } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { AlephaOrm, DatabaseProvider } from "alepha/orm";
+import { AlephaOrm, DatabaseProvider, DbCacheProvider } from "alepha/orm";
 import {
   AlephaSecurity,
   ResourceGateMemoProvider,
@@ -124,6 +124,7 @@ const setup = async () => {
     questTools,
     projectApi,
     users,
+    owner,
     call,
     project,
     totalReads,
@@ -260,6 +261,53 @@ describe("MCP tool query count", () => {
       area: "app/new",
       tags: ["perf"],
     });
+    await alepha.stop();
+  });
+
+  it("lists the feedback targets of a member of 12 more projects with one read of their capabilities (#Q6489)", async () => {
+    const ctx = await setup();
+    const { alepha } = ctx;
+    const capabilities = alepha.inject(ProjectCapabilityController);
+    const make = (title: string, feedback: boolean) =>
+      ctx.asUser(ctx.owner.id, () =>
+        ctx.projectApi.createProject({
+          body: {
+            title,
+            capabilities: [{ key: "plan", options: { feedback } }],
+          },
+        }),
+      );
+    for (let i = 0; i < 12; i++) await make(`Open ${i}`, true);
+    await make("No feedback", false);
+    const bare = await make("No Plan", true);
+    await ctx.asUser(ctx.owner.id, () =>
+      capabilities.setCapability({
+        params: { projectId: bare.id, key: "plan" },
+        body: { enabled: false },
+      }),
+    );
+    const archived = await make("Archived", true);
+    await ctx.asUser(ctx.owner.id, () =>
+      ctx.projectApi.archiveProject({ params: { id: archived.id } }),
+    );
+    await alepha
+      .inject(DbCacheProvider)
+      .invalidateTable("project_capabilities");
+
+    ctx.statements.length = 0;
+    const { targets } = await ctx.call(ctx.feedbackTools.feedback_targets, {});
+
+    expect(
+      ctx.statements.filter((it) => it.endsWith(" project_capabilities")),
+      ctx.statements.join("\n"),
+    ).toHaveLength(1);
+    const titles = targets.map((it: { title: string }) => it.title);
+    expect(titles.filter((it: string) => it.startsWith("Open "))).toHaveLength(
+      12,
+    );
+    for (const title of ["No feedback", "No Plan", "Archived"]) {
+      expect(titles).not.toContain(title);
+    }
     await alepha.stop();
   });
 

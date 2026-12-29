@@ -188,26 +188,19 @@ export class FeedbackTriageService {
   public async listTargets(
     userId: string,
   ): Promise<Array<{ id: number; slug: string; title: string }>> {
-    const mine = await this.membership.listProjectsOf(userId);
-    const open = await Promise.all(
-      mine
-        .filter((it) => !it.archivedAt)
-        .map(async (it) => ({
-          project: it,
-          open: this.security.capabilityOption(
-            await this.security.capabilitiesOf(it.id),
-            "plan",
-            "feedback",
-          ),
-        })),
+    // Each project comes with its enabled capabilities, read for the whole
+    // list in one query: asking `capabilitiesOf` again was one per project
+    // (#Q6489).
+    const mine = await this.membership.listProjectsOf(userId, (all) =>
+      all.filter((it) => !it.archivedAt),
     );
-    return open
-      .filter((it) => it.open)
-      .map(({ project }) => ({
-        id: project.id,
-        slug: project.slug,
-        title: project.title,
-      }));
+    return mine
+      .filter((it) =>
+        it.capabilities.some(
+          (row) => row.key === "plan" && row.options.feedback === true,
+        ),
+      )
+      .map((it) => ({ id: it.id, slug: it.slug, title: it.title }));
   }
 
   /**
