@@ -852,7 +852,6 @@ const validateAgent = (
     fail("a job with a write source runs in the write lane");
   }
   if (spec.lane === "chat") {
-    if (mode === "write") fail("a chat job cannot take a write source");
     if (spec.output === "json") fail("a chat job runs as a stream, not json");
     if (!spec.session) fail("a chat job carries a session");
     if (!adapter.messages || !adapter.sessions) {

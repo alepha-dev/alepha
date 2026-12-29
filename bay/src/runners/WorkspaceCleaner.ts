@@ -15,6 +15,7 @@ import {
   type WorkspaceGcResult,
 } from "./GitCli.ts";
 import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { PushedBranches } from "./PushedBranches.ts";
 import { WorkspaceLocks } from "./WorkspaceLocks.ts";
 
 /**
@@ -27,6 +28,7 @@ export class WorkspaceCleaner {
   protected readonly config = $inject(ConfigStore);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly gitCli = $inject(GitCli);
+  protected readonly pushed = $inject(PushedBranches);
 
   public async removeTree(
     ctx: GitContext,
@@ -432,6 +434,17 @@ export class WorkspaceCleaner {
         }
       } finally {
         release();
+      }
+    }
+
+    if (defaultCommit) {
+      const unlock = this.locks.tryMutex(GitCli.mirrorKey(project));
+      if (unlock) {
+        try {
+          await this.pushed.prune(ctx, project, defaultCommit);
+        } finally {
+          unlock();
+        }
       }
     }
 

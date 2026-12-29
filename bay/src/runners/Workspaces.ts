@@ -10,6 +10,7 @@ import {
   type CiJobSpec,
   COMMIT_PATTERN,
   type JobSpec,
+  laneOf,
 } from "../helpers/jobSpec.ts";
 import {
   GitCli,
@@ -21,6 +22,7 @@ import {
 } from "./GitCli.ts";
 import type { JobLog } from "./JobLog.ts";
 import { type JobsUser, ProcessRunner } from "./ProcessRunner.ts";
+import { type PushedBranch, PushedBranches } from "./PushedBranches.ts";
 import { WorkspaceCleaner } from "./WorkspaceCleaner.ts";
 import { WorkspaceLocks } from "./WorkspaceLocks.ts";
 
@@ -60,6 +62,7 @@ export class Workspaces {
   protected readonly locks = $inject(WorkspaceLocks);
   protected readonly gitCli = $inject(GitCli);
   protected readonly cleaner = $inject(WorkspaceCleaner);
+  protected readonly pushed = $inject(PushedBranches);
 
   public mirrorDir(user: JobsUser, project: string): string {
     return this.gitCli.mirrorDir(user, project);
@@ -475,6 +478,10 @@ export class Workspaces {
    * job kept on its branch, as that job left it. A disposable source's
    * workspace is emptied instead of refused (#Q5748): its content is always
    * rebuilt, so a kept worktree it cannot resume holds nothing to keep.
+   *
+   * A chat that writes (#Q6476) resumes its worktree wherever its `HEAD` is,
+   * and starts a new one from the branch it last pushed while that work has
+   * not landed.
    */
   protected async prepareWrite(
     ctx: GitContext,
@@ -485,6 +492,7 @@ export class Workspaces {
     const workspace = spec.workspace!;
     const source = spec.source!;
     const branch = source.branch!;
+    const isChat = laneOf(spec) === "chat";
     const release = this.locks.tryExclusive(
       GitCli.workspaceKey(project, workspace),
     );
@@ -503,6 +511,7 @@ export class Workspaces {
           dir,
           branch,
           log,
+          isChat,
         );
       } finally {
         release();
@@ -510,13 +519,14 @@ export class Workspaces {
     };
     try {
       if (source.resume) {
-        const start = await this.keptWorktree(ctx, project, dir, branch);
-        if (start) {
+        const kept = await this.keptWorktree(ctx, project, dir);
+        if (kept && (isChat || kept.branch === branch)) {
+          const start = kept.commit;
           await this.runner
             .asJobsUser(ctx.user, "touch", "--", dir)
             .catch(() => {});
           log.step(
-            `worktree ${project}/${workspace} on ${branch}, resumed as the last job kept it`,
+            `worktree ${project}/${workspace} on ${kept.branch || `a detached HEAD at ${GitCli.shortSha(start)}`}, resumed as the last job kept it`,
           );
           const status = await this.gitCli
             .git(ctx, dir, "status", "--porcelain")
@@ -525,7 +535,19 @@ export class Workspaces {
             log.step(
               `${status.split("\n").length} uncommitted change(s) found`,
             );
-          if (source.setup) await this.runSetup(ctx, dir, source.setup, log);
+          if (source.setup) {
+            try {
+              await this.runSetup(ctx, dir, source.setup, log);
+            } catch (error) {
+              // What the chat left may be what breaks it, a lockfile out of
+              // date or in conflict: failed here, no message of its member
+              // would ever reach the worktree again (#Q6476).
+              if (!isChat || ctx.signal?.aborted) throw error;
+              log.step(
+                `${(error as Error).message}; the chat goes on in its worktree`,
+              );
+            }
+          }
           return { dir, commit: start, release: finish };
         }
       }
@@ -533,8 +555,22 @@ export class Workspaces {
         await this.discardOccupied(ctx, project, workspace, dir, log);
       }
       await this.refuseOccupied(project, workspace, dir);
-      const base = await this.gitCli.prepareMirror(ctx, spec, log);
+      let base = await this.gitCli.prepareMirror(ctx, spec, log);
       const mirror = this.gitCli.mirrorDir(ctx.user, project);
+      const delivered =
+        isChat && (await this.pushed.has(ctx, project, workspace));
+      if (delivered) {
+        // Whether the chat's own work landed is read from the remote as it
+        // is now, not as a fetch of a few minutes ago saw it.
+        await this.gitCli.syncMirror(
+          ctx,
+          project,
+          source.repository!,
+          true,
+          log,
+        );
+        base = await this.gitCli.resolveRef(ctx, mirror, source.ref);
+      }
       await this.gitCli
         .git(ctx, mirror, "check-ref-format", "--branch", branch)
         .catch((error) => {
@@ -548,6 +584,7 @@ export class Workspaces {
       );
       let start = base;
       let continued = false;
+      let onBranch = branch;
       try {
         const remote = await this.gitCli
           .git(
@@ -563,6 +600,10 @@ export class Workspaces {
           start = remote;
           continued = true;
         }
+        const pending = delivered
+          ? await this.pushed.pending(ctx, project, workspace, base)
+          : undefined;
+        if (pending && !continued) start = pending.commit;
         await this.gitCli.git(ctx, mirror, "worktree", "prune").catch(() => "");
         const local = await this.gitCli
           .git(
@@ -575,6 +616,7 @@ export class Workspaces {
           )
           .catch(() => "");
         if (local) {
+          await this.detachIdleChat(ctx, project, mirror, branch, log);
           await this.gitCli
             .git(ctx, mirror, "branch", "-D", "--", branch)
             .catch((error) => {
@@ -592,33 +634,42 @@ export class Workspaces {
           "--",
           dirname(dir),
         );
-        await this.gitCli
-          .git(
-            ctx,
-            mirror,
-            "worktree",
-            "add",
-            "--quiet",
-            "--no-track",
-            "-b",
-            branch,
-            dir,
-            start,
-          )
-          .catch((error) => {
-            throw new AlephaError(
-              `could not make the worktree of ${branch}: ${error.message}`,
-            );
-          });
+        if (
+          pending &&
+          !continued &&
+          (await this.addPushedWorktree(ctx, mirror, dir, pending))
+        ) {
+          onBranch = pending.branch;
+          continued = true;
+        } else {
+          await this.gitCli
+            .git(
+              ctx,
+              mirror,
+              "worktree",
+              "add",
+              "--quiet",
+              "--no-track",
+              "-b",
+              branch,
+              dir,
+              start,
+            )
+            .catch((error) => {
+              throw new AlephaError(
+                `could not make the worktree of ${branch}: ${error.message}`,
+              );
+            });
+        }
       } finally {
         unlock();
       }
       if (continued) {
         await this.gitCli
-          .git(ctx, dir, "branch", `--set-upstream-to=origin/${branch}`)
+          .git(ctx, dir, "branch", `--set-upstream-to=origin/${onBranch}`)
           .catch(() => "");
         log.step(
-          `worktree ${project}/${workspace} on ${branch}, continuing origin/${branch} at ${GitCli.shortSha(start)}`,
+          `worktree ${project}/${workspace} on ${onBranch}, continuing origin/${onBranch} at ${GitCli.shortSha(start)}`,
         );
       } else {
         await this.gitCli
@@ -633,6 +684,43 @@ export class Workspaces {
     } catch (error) {
       release();
       throw error;
+    }
+  }
+
+  /**
+   * Take `branch` back from the kept worktree of a chat nobody works in: it
+   * holds one for days, and an epic's build would be refused all that time.
+   * The chat stays at the same commit, its changes untouched, on a detached
+   * `HEAD` it resumes from. One a job runs in, or in the middle of a rebase,
+   * keeps its branch, and the job is refused as before.
+   */
+  protected async detachIdleChat(
+    ctx: GitContext,
+    project: string,
+    mirror: string,
+    branch: string,
+    log: JobLog,
+  ): Promise<void> {
+    const holder = await this.gitCli
+      .git(
+        ctx,
+        mirror,
+        "for-each-ref",
+        "--format=%(worktreepath)",
+        `refs/heads/${branch}`,
+      )
+      .catch(() => "");
+    const name = basename(holder);
+    if (!name.startsWith("chat-")) return;
+    const release = this.locks.tryExclusive(GitCli.workspaceKey(project, name));
+    if (!release) return;
+    try {
+      await this.gitCli.git(ctx, holder, "checkout", "--quiet", "--detach");
+      log.step(`${branch} taken back from the idle ${project}/${name}`);
+    } catch {
+      // Refused below, with git's own reason.
+    } finally {
+      release();
     }
   }
 
@@ -669,13 +757,62 @@ export class Workspaces {
     log.step("setup done");
   }
 
-  /** The commit a kept worktree of the project's mirror on `branch` is at. */
-  protected async keptWorktree(
+  /**
+   * The new worktree of a chat, on the branch it pushed and that has not
+   * landed. False when another worktree holds that branch, or when the
+   * mirror's own copy of it has commits never pushed: the chat then starts
+   * its `scratch/` branch from the same commit.
+   */
+  protected async addPushedWorktree(
     ctx: GitContext,
-    project: string,
+    mirror: string,
     dir: string,
-    branch: string,
-  ) {
+    { branch, commit }: PushedBranch,
+  ): Promise<boolean> {
+    const local = await this.gitCli
+      .git(
+        ctx,
+        mirror,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/heads/${branch}`,
+      )
+      .catch(() => "");
+    try {
+      if (local) {
+        await this.gitCli.git(
+          ctx,
+          mirror,
+          "merge-base",
+          "--is-ancestor",
+          local,
+          commit,
+        );
+      }
+      await this.gitCli.git(
+        ctx,
+        mirror,
+        "worktree",
+        "add",
+        "--quiet",
+        "--no-track",
+        "-B",
+        branch,
+        dir,
+        commit,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The commit and the branch a kept worktree of the project's mirror is at,
+   * with no branch when its `HEAD` is detached.
+   */
+  protected async keptWorktree(ctx: GitContext, project: string, dir: string) {
     if (!GitCli.isFile(join(dir, ".git"))) return undefined;
     try {
       const common = await this.gitCli.git(
@@ -690,15 +827,9 @@ export class Workspaces {
         realpathSync(this.gitCli.mirrorDir(ctx.user, project))
       )
         return undefined;
-      const head = await this.gitCli.git(
-        ctx,
-        dir,
-        "symbolic-ref",
-        "--quiet",
-        "--short",
-        "HEAD",
-      );
-      if (head !== branch) return undefined;
+      const branch = await this.gitCli
+        .git(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+        .catch(() => "");
       const sha = await this.gitCli.git(
         ctx,
         dir,
@@ -706,7 +837,7 @@ export class Workspaces {
         "--verify",
         "HEAD^{commit}",
       );
-      return COMMIT_PATTERN.test(sha) ? sha : undefined;
+      return COMMIT_PATTERN.test(sha) ? { commit: sha, branch } : undefined;
     } catch {
       return undefined;
     }
@@ -784,7 +915,8 @@ export class Workspaces {
   /**
    * End a write job's worktree, whatever the job's status: removed when
    * every commit is pushed and the tree is clean, kept otherwise, with the
-   * sentence that says so answered for the outcome's warning.
+   * sentence that says so answered for the outcome's warning. A chat's
+   * pushed branch is remembered for its next message.
    */
   public async finishWrite(
     ctx: GitContext,
@@ -793,6 +925,7 @@ export class Workspaces {
     dir: string,
     branch: string,
     log: JobLog,
+    isChat = false,
   ): Promise<string | undefined> {
     const keep = (why: string) => {
       const warning = `kept ${project}/${workspace}, ${why}`;
@@ -874,6 +1007,7 @@ export class Workspaces {
       return keep(why.join(" and "));
     }
     const unlock = await this.locks.mutex(GitCli.mirrorKey(project));
+    if (isChat) await this.pushed.remember(ctx, project, workspace, dir);
     try {
       await this.gitCli.git(ctx, mirror, "worktree", "remove", "--force", dir);
     } catch (error) {

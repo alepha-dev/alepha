@@ -432,6 +432,16 @@ The next job on a workspace that holds a kept worktree:
 - **is refused** otherwise, until someone removes the worktree: push its work
   from there first.
 
+**A chat session that writes** gets a write worktree of its own,
+`chat-<session>`, and stays in the `chat` lane. Its next message continues in the
+worktree whatever branch it is on, after a Bay restart too. When everything was
+pushed and the worktree removed, the new one starts from the branch the session
+pushed until that work is in the default branch, then from the default branch.
+An upgrade does not wait for it, as for any chat: it can stop a turn, and the
+next message finds the worktree as the turn left it.
+Between two messages the session does not hold its branch: a write job that needs
+it takes it, and the session keeps its commits and changes, on no branch.
+
 A write job on a pull request works on its branch, and is refused for a fork.
 
 ```bash
@@ -448,9 +458,11 @@ workspace itself when its quest is completed.
 the install of its lockfile. Bay runs it
 at the root of the checkout as the jobs user, before the agent starts: in
 every write worktree, a resumed one included, and once per commit in a read
-tree, when the tree is made. A chat session runs none, and neither does a
-project on GitHub or GitLab. Its output goes to the job's log. It has 30
-minutes, and a `setup` that fails fails the job before its agent runs.
+tree, when the tree is made. A chat session that only reads runs none, and
+neither does a project on GitHub or GitLab. Its output goes to the job's log. It has 30
+minutes, and a `setup` that fails fails the job before its agent runs, except in
+the worktree a writing chat session resumes: what it left there may be what
+breaks the `setup`, so the failure goes to the job's log and the session goes on.
 
 ### Repositories and git credentials
 

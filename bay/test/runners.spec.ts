@@ -1840,4 +1840,302 @@ exit 3
       await ctx.cleanup();
     }
   });
+
+  const SCRATCH = "scratch/chat-1";
+  const chatWrite = (
+    origin: string,
+    source: Record<string, unknown> = {},
+    extra: Record<string, unknown> = {},
+  ) =>
+    ({
+      ...agent({
+        workspace: "chat-1",
+        lane: "chat",
+        session: { id: SESSION, resume: true },
+        ...extra,
+      }),
+      source: {
+        mode: "write",
+        repository: origin,
+        branch: SCRATCH,
+        resume: true,
+        ...source,
+      },
+    }) as JobSpec;
+  const SESSION = "0193a9c2-6c55-7000-8000-0000000000e1";
+  const headOf = (dir: string) => git(dir, "symbolic-ref", "--short", "HEAD");
+  const commit = async (dir: string, file: string, text = `${file}\n`) => {
+    await writeFile(join(dir, file), text);
+    git(dir, "add", file);
+    git(dir, "commit", "--quiet", "-m", file);
+  };
+
+  it("starts a writing chat on its scratch branch after its setup, and resumes it wherever its HEAD is (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = (
+      spec = chatWrite(ctx.origin, { setup: "echo ran >> .ran" }),
+    ) => ctx.workspaces.prepare({ user: ctx.user }, spec, ctx.log);
+    try {
+      const first = await open();
+      expect(headOf(first.dir)).toBe(SCRATCH);
+      expect(git(first.dir, "rev-parse", "HEAD")).toBe(
+        git(ctx.origin, "rev-parse", "main"),
+      );
+      expect(await Bun.file(join(first.dir, ".ran")).text()).toBe("ran\n");
+
+      // An idle close with new, changed and committed work on `q/12`.
+      git(first.dir, "checkout", "--quiet", "-b", "q/12");
+      await commit(first.dir, "work.txt");
+      await writeFile(join(first.dir, "README.md"), "edited\n");
+      await writeFile(join(first.dir, "new.txt"), "new\n");
+      expect(await first.release()).toBe(
+        "kept acme/chat-1, 1 unpushed commit(s) and 3 uncommitted change(s)",
+      );
+      const second = await open();
+      expect(headOf(second.dir)).toBe("q/12");
+      for (const [file, text] of [
+        ["work.txt", "work.txt\n"],
+        ["README.md", "edited\n"],
+        ["new.txt", "new\n"],
+        [".ran", "ran\nran\n"],
+      ] as const) {
+        expect(await Bun.file(join(second.dir, file)).text()).toBe(text);
+      }
+
+      // A detached HEAD, as in the middle of a rebase.
+      git(second.dir, "checkout", "--quiet", "--detach");
+      expect(await second.release()).toMatch(/^kept acme\/chat-1/);
+      const third = await open();
+      expect(await Bun.file(join(third.dir, "new.txt")).text()).toBe("new\n");
+      expect(third.commit).toBe(git(third.dir, "rev-parse", "HEAD"));
+      await third.release();
+
+      // A write-lane job there keeps its own check.
+      expect(
+        (await failure(open(chatWrite(ctx.origin, {}, { lane: undefined }))))
+          .message,
+      ).toMatch(/kept with work not pushed/);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("resumes a writing chat whose own work breaks the setup (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = () =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin, { setup: "test ! -f broken" }),
+        ctx.log,
+      );
+    try {
+      const first = await open();
+      await writeFile(join(first.dir, "broken"), "x\n");
+      expect(await first.release()).toMatch(/^kept acme\/chat-1/);
+      const second = await open();
+      expect(existsSync(join(second.dir, "broken"))).toBe(true);
+      await second.release();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("gives a job the branch an idle chat holds, the chat's work kept, and not one a chat works on (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = () =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+    const build = () =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "job-9" }),
+          source: { mode: "write", repository: ctx.origin, branch: "e/9" },
+        } as JobSpec,
+        ctx.log,
+      );
+    try {
+      const chat = await open();
+      git(chat.dir, "checkout", "--quiet", "-b", "e/9");
+      await commit(chat.dir, "work.txt");
+      const mine = git(chat.dir, "rev-parse", "HEAD");
+      await writeFile(join(chat.dir, "new.txt"), "new\n");
+      expect((await failure(build())).message).toMatch(
+        /checked out elsewhere on this host/,
+      );
+      await chat.release();
+
+      const job = await build();
+      expect(headOf(job.dir)).toBe("e/9");
+      expect(existsSync(join(job.dir, "work.txt"))).toBe(false);
+      await commit(job.dir, "theirs.txt");
+
+      const again = await open();
+      expect(git(again.dir, "rev-parse", "HEAD")).toBe(mine);
+      expect(await Bun.file(join(again.dir, "new.txt")).text()).toBe("new\n");
+      // The job's own commit on `e/9` is not the chat's to count.
+      expect(await again.release()).toBe(
+        "kept acme/chat-1, 1 unpushed commit(s) and 1 uncommitted change(s)",
+      );
+      expect(await job.release()).toMatch(/^kept acme\/job-9, 1 unpushed/);
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("runs a writing chat in a chat slot, beside a write job, and holds back no upgrade (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const specs: Record<string, Record<string, unknown>> = {};
+    const ctx = await repo(specs);
+    const mcpUrl = `${ctx.loreUrl}/mcp`;
+    specs[JOB] = {
+      ...chatWrite(ctx.origin),
+      session: { id: SESSION },
+      prompt: "sleep-forever",
+      mcpUrl,
+    };
+    specs[JOB2] = agent({
+      workspace: "w2",
+      lane: "write",
+      prompt: "sleep-forever",
+      mcpUrl,
+    });
+    try {
+      const ledger = ctx.alepha.inject(Ledger);
+      ctx.start();
+      await ctx.until(() => ctx.received.some((f) => f.type === "hello"));
+      ctx.send(JOB, "job-run");
+      await ctx.until(() => ctx.runners.runningIds("chat").includes(JOB));
+      await ctx.until(() =>
+        ctx.workspaces.list(ctx.user).some((w) => w.kind === "worktree"),
+      );
+      expect(ctx.runners.runningIds("write")).toEqual([]);
+      expect(ledger.running()).toEqual([]);
+      ledger.freeze();
+      ledger.unfreeze();
+      ctx.send(JOB2, "job-run");
+      await ctx.until(() => ctx.runners.runningIds("write").includes(JOB2));
+      expect(ctx.ack(JOB)).toBeUndefined();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("resumes the worktree a stopped Bay left, and makes a new one when it is gone (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    try {
+      const left = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+      await writeFile(join(left.dir, "new.txt"), "new\n");
+
+      // Never released: another Bay, its locks empty, on the same disk.
+      const next = Alepha.create()
+        .with(AlephaServerLinksClient)
+        .with(AlephaBay);
+      await next.inject(ConfigStore).load(ctx.paths.config);
+      const workspaces = next.inject(Workspaces);
+      const resumed = await workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+      expect(await Bun.file(join(resumed.dir, "new.txt")).text()).toBe("new\n");
+      await resumed.release();
+
+      await workspaces.remove(ctx.user, "acme", "chat-1");
+      const anew = await workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+      expect(headOf(anew.dir)).toBe(SCRATCH);
+      expect(await Bun.file(join(anew.dir, "new.txt")).exists()).toBe(false);
+      expect(await anew.release()).toBeUndefined();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("goes on from the branch a chat pushed until it lands, then from the default branch (#Q6476)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = () =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+    try {
+      const first = await open();
+      git(first.dir, "checkout", "--quiet", "-b", "q/12");
+      await commit(first.dir, "work.txt");
+      git(first.dir, "push", "--quiet", "origin", "q/12");
+      expect(await first.release()).toBeUndefined();
+      expect(existsSync(first.dir)).toBe(false);
+
+      // Not landed: on `q/12`, tracking it, so a plain push continues it.
+      const second = await open();
+      expect(headOf(second.dir)).toBe("q/12");
+      expect(existsSync(join(second.dir, "work.txt"))).toBe(true);
+      await commit(second.dir, "more.txt");
+      git(second.dir, "push", "--quiet", "origin", "q/12");
+      expect(await second.release()).toBeUndefined();
+
+      // Held by another worktree: its commit, on the scratch branch.
+      const holder = await ctx.workspaces.prepare(
+        { user: ctx.user },
+        {
+          ...agent({ workspace: "q12" }),
+          source: { mode: "write", repository: ctx.origin, branch: "q/12" },
+        } as JobSpec,
+        ctx.log,
+      );
+      const beside = await open();
+      expect(headOf(beside.dir)).toBe(SCRATCH);
+      expect(existsSync(join(beside.dir, "more.txt"))).toBe(true);
+      expect(await beside.release()).toBeUndefined();
+      expect(await holder.release()).toBeUndefined();
+
+      // Landed as copies of its commits on a base that moved, `q/12` left.
+      const seed = join(ctx.dir, "seed");
+      await commit(seed, "other.txt");
+      git(seed, "fetch", "--quiet", ctx.origin, "q/12");
+      git(seed, "cherry-pick", "HEAD..FETCH_HEAD");
+      git(seed, "push", "--quiet", ctx.origin, "main");
+      const landed = await open();
+      expect(headOf(landed.dir)).toBe(SCRATCH);
+      expect(landed.commit).toBe(git(seed, "rev-parse", "HEAD"));
+
+      // Pushed under another name, then the branch deleted unlanded.
+      await commit(landed.dir, "gone.txt");
+      git(landed.dir, "push", "--quiet", "origin", "HEAD:refs/heads/q/13");
+      expect(await landed.release()).toBeUndefined();
+      const named = await open();
+      expect(headOf(named.dir)).toBe("q/13");
+      expect(await named.release()).toBeUndefined();
+      git(ctx.origin, "branch", "-D", "q/13");
+      const last = await open();
+      expect(headOf(last.dir)).toBe(SCRATCH);
+      expect(existsSync(join(last.dir, "gone.txt"))).toBe(false);
+      expect(await last.release()).toBeUndefined();
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
 });

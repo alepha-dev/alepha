@@ -74,6 +74,30 @@ describe("the job spec", () => {
     expect(laneOf(write)).toBe("write");
   });
 
+  it("accepts a write source on the chat lane, and keeps it off the write one (#Q6476)", () => {
+    const spec = {
+      lane: "chat",
+      session: { id: "0193a9c2-6c55-7000-8000-0000000000e1" },
+      source: {
+        mode: "write",
+        repository: "https://github.com/acme/app",
+        branch: "scratch/chat-1",
+        resume: true,
+        setup: "yarn install",
+      },
+    };
+    expect(laneOf(parseJobSpec(agentSpec(spec), LORE))).toBe("chat");
+    expect(() =>
+      parseJobSpec(agentSpec({ ...spec, lane: "read" }), LORE),
+    ).toThrow(/runs in the write lane/);
+    expect(() =>
+      parseJobSpec(
+        agentSpec({ ...spec, source: { ...spec.source, branch: undefined } }),
+        LORE,
+      ),
+    ).toThrow(/names its branch/);
+  });
+
   it("refuses what this Bay would not run", () => {
     const refuse = (extra: Record<string, unknown>, message: RegExp) =>
       expect(() => parseJobSpec(agentSpec(extra), LORE)).toThrow(message);
