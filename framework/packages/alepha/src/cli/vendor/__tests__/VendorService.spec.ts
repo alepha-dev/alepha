@@ -360,6 +360,58 @@ describe("VendorService", () => {
       expect(result.aborted).toBeUndefined();
     });
 
+    describe("with a newly listed package", () => {
+      const sync = async (local: string) => {
+        const { service, fs } = createTestService();
+        for (const [dir, content] of [
+          ["/tmp/test-baseline/packages/my-pkg", "same"],
+          ["/tmp/test-baseline/packages/new-pkg", "new"],
+          ["/tmp/test-clone/packages/my-pkg", "updated"],
+          ["/tmp/test-clone/packages/new-pkg", "new"],
+          ["/project/packages/my-pkg", local],
+        ]) {
+          await fs.mkdir(dir!, { recursive: true });
+          await fs.writeFile(`${dir}/index.ts`, content!);
+        }
+        await fs.writeFile(
+          "/project/packages/vendor.json",
+          JSON.stringify({ remote: "remote", commit: "old-hash" }),
+        );
+        const result = await service.sync({
+          root: "/project",
+          remote: "remote",
+          branch: "main",
+          dir: "packages",
+          packages: ["my-pkg", "new-pkg"],
+        });
+        return { result, fs };
+      };
+
+      it("should add it without --force, beside the others", async ({
+        expect,
+      }) => {
+        const { result, fs } = await sync("same");
+
+        expect(result.aborted).toBeUndefined();
+        expect(result.synced).toEqual(["my-pkg", "new-pkg"]);
+        expect(
+          await fs.readTextFile("/project/packages/new-pkg/index.ts"),
+        ).toBe("new");
+      });
+
+      it("should still abort on another package's modifications, naming that one only", async ({
+        expect,
+      }) => {
+        const { result, fs } = await sync("modified");
+
+        expect(result.synced).toEqual([]);
+        expect(result.aborted?.packages.map((it) => it.name)).toEqual([
+          "my-pkg",
+        ]);
+        expect(await fs.exists("/project/packages/new-pkg")).toBe(false);
+      });
+    });
+
     it("should skip modification check with --force even when vendor.json exists", async ({
       expect,
     }) => {

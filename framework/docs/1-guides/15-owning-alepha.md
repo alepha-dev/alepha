@@ -90,7 +90,9 @@ npx alepha vendor diff   # list the changes you made to it
 
 From then on the framework is code in your repository. A coding agent reads it beside your
 app, and a bug you hit is a local edit away from fixed, today. `vendor diff` lists the
-patches you carry, and `vendor sync` refuses to overwrite them without `--force`.
+patches you carry, and `vendor sync` refuses to overwrite them without `--force`: it lists
+them, changes nothing and exits with an error. A package you add to `packages` later is
+copied by the next `vendor sync`.
 
 A patch is yours to carry until it lands upstream, so keep the list short: substitute a
 class when that is enough, and patch the source when it is not.

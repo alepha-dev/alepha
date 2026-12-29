@@ -162,7 +162,9 @@ export class VendorService {
    *
    * Without `force`: checks for local modifications by comparing the local
    * copy against the last-synced commit (stored in `<dir>/vendor.json`).
-   * If modifications are found, aborts without touching local files.
+   * If modifications are found, aborts without touching local files. A
+   * package absent from `<dir>` (newly listed, say) has nothing local to
+   * overwrite: it is not checked, only added.
    *
    * With `force` (or first sync): replaces local copies unconditionally.
    */
@@ -172,8 +174,13 @@ export class VendorService {
 
     if (!options.force) {
       const lock = await this.readLock(options.root, options.dir);
+      const vendored: string[] = [];
+      for (const pkg of options.packages) {
+        const localPkgDir = this.fs.join(options.root, options.dir, pkg);
+        if (await this.fs.exists(localPkgDir)) vendored.push(pkg);
+      }
 
-      if (lock) {
+      if (lock && vendored.length > 0) {
         let baselineDir: string | undefined;
         try {
           baselineDir = await this.cloneAtCommit(options.remote, lock.commit);
@@ -181,7 +188,7 @@ export class VendorService {
             options.root,
             baselineDir,
             options.dir,
-            options.packages,
+            vendored,
             options.build ?? true,
           );
 

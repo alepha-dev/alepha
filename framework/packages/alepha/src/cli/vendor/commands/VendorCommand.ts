@@ -99,7 +99,11 @@ export class VendorCommand {
         }
 
         process.stdout.write("\n");
-        return;
+
+        // Nothing was synced: a script must not read that as a success.
+        throw new CommandError(
+          "Vendored packages have local modifications, nothing was synced (see the changes above)",
+        );
       }
 
       let buildResult: VendorBuildResult = {

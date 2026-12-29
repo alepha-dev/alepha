@@ -24,10 +24,16 @@ describe("VendorCommand", () => {
    * success over that is how #Q2490 went unnoticed across three consumers.
    */
   describe("sync", () => {
-    const createEnv = (buildErrors: string[], syncErrors: string[] = []) => {
+    const createEnv = (
+      buildErrors: string[],
+      syncErrors: string[] = [],
+      aborted?: VendorSyncResult["aborted"],
+    ) => {
       class FakeVendorService extends VendorService {
         public override async sync(): Promise<VendorSyncResult> {
-          return { synced: ["alepha"], errors: syncErrors };
+          return aborted
+            ? { synced: [], errors: [], aborted }
+            : { synced: ["alepha"], errors: syncErrors };
         }
 
         public override async build(
@@ -81,6 +87,22 @@ describe("VendorCommand", () => {
       await expect(
         cli.run(cmd.testSync, { root: "/project", argv: "" }),
       ).rejects.toThrow(/1 vendored package could not be synced/);
+    });
+
+    it("fails when local modifications stopped the sync", async ({
+      expect,
+    }) => {
+      const { cli, cmd, fs } = createEnv([], [], {
+        packages: [
+          { name: "alepha", added: ["src/mine.ts"], modified: [], removed: [] },
+        ],
+        totalChanges: 1,
+      });
+      await fs.writeFile("/project/yarn.lock", "");
+
+      await expect(
+        cli.run(cmd.testSync, { root: "/project", argv: "" }),
+      ).rejects.toThrow(/local modifications, nothing was synced/);
     });
 
     it("succeeds when every vendored package builds", async ({ expect }) => {
