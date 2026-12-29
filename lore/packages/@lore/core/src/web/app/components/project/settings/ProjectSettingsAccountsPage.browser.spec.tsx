@@ -808,6 +808,68 @@ describe("ProjectSettingsAccountsPage", () => {
     });
   });
 
+  it("empties what was typed for a provider when another is chosen (#Q6521)", async ({
+    expect,
+  }) => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+    const dialog = await screen.findByTestId("account-add-dialog");
+    const field = (id: string) =>
+      within(dialog).getByTestId(id) as HTMLInputElement;
+    const pick = (label: string) =>
+      fireEvent.click(within(dialog).getByText(label, { exact: true }));
+
+    pick("GitLab");
+    const address = (await within(dialog).findByLabelText(
+      /^GitLab address/,
+    )) as HTMLInputElement;
+    fireEvent.change(address, { target: { value: "https://git.example.com" } });
+    pick("Group");
+    fireEvent.change(field("account-add-name"), {
+      target: { value: "acme-gitlab" },
+    });
+    fireEvent.change(field("account-add-secret"), {
+      target: { value: "glpat-0123456789abcdef" },
+    });
+    await waitFor(() => {
+      const command = field("account-add-command").textContent;
+      expect(command).toContain('"acme-gitlab"');
+      expect(command).toContain("https://git.example.com");
+    });
+
+    // The provider already chosen, clicked again, keeps everything.
+    pick("GitLab");
+    await waitFor(() => {
+      expect(field("account-add-name").value).toBe("acme-gitlab");
+      expect(field("account-add-secret").value).toBe("glpat-0123456789abcdef");
+      expect(address.value).toBe("https://git.example.com");
+    });
+
+    pick("Claude");
+    await waitFor(() => {
+      expect(field("account-add-name").value).toBe("");
+      expect(field("account-add-secret").value).toBe("");
+    });
+    expect(field("account-add-command").textContent).toContain('"<name>"');
+    expect(
+      (field("account-add-submit") as unknown as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    pick("GitLab");
+    await waitFor(() => {
+      expect(
+        (within(dialog).getByLabelText(/^GitLab address/) as HTMLInputElement)
+          .value,
+      ).toBe("");
+    });
+    // The token kind is back on the project's.
+    expect(
+      within(dialog).getByText(/reaches one project: the one to prefer/),
+    ).toBeTruthy();
+    expect(field("account-add-name").value).toBe("");
+    expect(field("account-add-secret").value).toBe("");
+  });
+
   it("speaks French", async ({ expect }) => {
     await show("fr");
     const cf = rowOf("cf-prod").textContent ?? "";

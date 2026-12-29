@@ -13,6 +13,7 @@ import { z } from "alepha";
 import { useAction, useClient, useInject } from "alepha/react";
 import { useForm, useFormState, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { useRef } from "react";
 
 import type { AccountController } from "../../../../../api/controllers/AccountController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
@@ -60,6 +61,10 @@ const ProjectSettingsAccountAddDialog = (
   const first =
     providers.find((it) => it.provider === props.provider) ?? providers[0];
 
+  // The provider the fields were filled for: the control answers a click on
+  // the provider already chosen too, which must keep what was typed.
+  const filledFor = useRef(first?.provider);
+
   const form = useForm({
     schema: z.object({
       provider: z.string().min(1).max(32),
@@ -83,13 +88,21 @@ const ProjectSettingsAccountAddDialog = (
       capabilities: [...(first?.capabilities ?? [])],
       secret: "",
     },
-    // A provider brings its own kinds and capabilities. `form` is read
-    // when a field changes, long after it is assigned.
+    // A provider brings its own kinds and capabilities, and nothing typed for
+    // the previous one stays: a secret left in the masked field would be sent
+    // as the new provider's (#Q6521). `form` is read when a field changes,
+    // long after it is assigned.
     onChange: (key, value) => {
-      if (key !== "provider") return;
+      if (key !== "provider" || value === filledFor.current) return;
+      filledFor.current = value;
       const chosen = providers.find((it) => it.provider === value);
       form.input.kind.set(chosen?.kinds?.[0]);
       form.input.capabilities.set([...(chosen?.capabilities ?? [])]);
+      form.input.name.set("");
+      form.input.secret.set("");
+      form.input.accountId.set("");
+      form.input.baseUrl.set("");
+      form.input.tokenScope.set("project");
     },
     handler: async (values) => {
       const provider = providers.find((it) => it.provider === values.provider);
