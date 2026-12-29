@@ -190,7 +190,7 @@ describe("WorkspaceCompiler", () => {
     const calls = shell.getCallsMatching(/^bun build/);
     expect(calls).toHaveLength(1);
     expect(calls[0].command).toMatch(
-      /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-(darwin|linux|windows)-(x64|arm64) --minify --outfile=notepad index\.bun\.js$/,
+      /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-(darwin|linux|windows)-(x64|arm64) --minify --outfile=notepad index\.compile\.js$/,
     );
     expect(calls[0].command).not.toContain("musl");
     expect(calls[0].options.root).toBe(
@@ -214,7 +214,7 @@ describe("WorkspaceCompiler", () => {
 
     expect(
       shell.wasCalledMatching(
-        /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-(x64|arm64)-musl --minify --outfile=notepad index\.bun\.js$/,
+        /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-(x64|arm64)-musl --minify --outfile=notepad index\.compile\.js$/,
       ),
     ).toBe(true);
   });
@@ -226,7 +226,7 @@ describe("WorkspaceCompiler", () => {
 
     expect(
       shell.wasCalled(
-        "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 --outfile=notepad index.bun.js",
+        "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 --outfile=notepad index.compile.js",
       ),
     ).toBe(true);
   });
@@ -271,8 +271,8 @@ describe("WorkspaceCompiler", () => {
         .filter((it) => it.command.startsWith("bun build"))
         .map((it) => it.command),
     ).toEqual([
-      "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 --minify --outfile=app-amd64 index.bun.js",
-      "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-arm64 --minify --outfile=app-arm64 index.bun.js",
+      "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 --minify --outfile=app-amd64 index.compile.js",
+      "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-arm64 --minify --outfile=app-arm64 index.compile.js",
     ]);
     expect(await fs.exists("/project/dist/app-amd64")).toBe(true);
     expect(await fs.exists("/project/dist/app-arm64")).toBe(true);
@@ -365,7 +365,7 @@ describe("WorkspaceCompiler", () => {
     const entry = "/project/dist/index.bun.js";
     const before = fs.getFileContent(entry);
     shell.errors.set(
-      `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=${task.defaultBunTarget()} --minify --outfile=notepad index.bun.js`,
+      `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=${task.defaultBunTarget()} --minify --outfile=notepad index.compile.js`,
       "bun build failed",
     );
 
@@ -384,6 +384,25 @@ describe("WorkspaceCompiler", () => {
     );
     expect(staged?.data.match(/^import a0 /gm)).toHaveLength(1);
     expect(await fs.exists("/project/dist/notepad")).toBe(true);
+  });
+
+  describe("the entry", () => {
+    it("answers the one health argument before the app is loaded, and starts it otherwise", async () => {
+      const { fs, task } = await createTestEnv();
+
+      await task.compile(bare);
+
+      const entry = fs.writeFileCalls.findLast((it) =>
+        it.path.endsWith("compile-stage/dist/index.compile.js"),
+      )?.data;
+      expect(entry).toContain(
+        'process.argv.length === 3 && process.argv[2] === "--alepha-healthcheck"',
+      );
+      expect(entry).toContain("process.env.SERVER_PORT || 3000}/health");
+      // Never a static import: that would load the app to answer the probe.
+      expect(entry).not.toMatch(/^import /m);
+      expect(entry).toMatch(/await import\("\.\/index\.bun\.js"\);\n$/);
+    });
   });
 
   it("refuses dependencies Vite left external", async () => {

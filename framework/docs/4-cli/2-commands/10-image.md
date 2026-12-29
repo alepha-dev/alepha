@@ -32,7 +32,7 @@ A later run **warns** when they no longer match, and never fails. The file is yo
 
 ## Health
 
-The generated Node and Bun Dockerfiles carry a `HEALTHCHECK` on `/health`:
+The generated Dockerfiles carry a `HEALTHCHECK` on `/health`. On Node:
 
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=60s --start-interval=1s \
@@ -44,7 +44,13 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=60s --start-i
 - **The port is read when the probe runs**, from `SERVER_PORT` (3000 by default), so `docker run -e SERVER_PORT=8080` keeps it right.
 - **A one-second start interval** inside a 60-second start period. Docker's default first probe runs 30 seconds after start, so a supervisor waiting for `healthy` would wait that long for an app that is up in one. Failures during the start period do not count. `--start-interval` needs Docker Engine 25 or later.
 
-There is no `image.healthcheck` option: the line is in a file you own, so edit or delete it there. An `image.command` other than `node` or `bun` gets no `HEALTHCHECK`, and a comment in the file saying why. Neither does the compiled image: its base has no shell and no runtime besides the app, so nothing in it can run a probe. Probe `/health` from outside it.
+There is no `image.healthcheck` option: the line is in a file you own, so edit or delete it there. An `image.command` other than `node` or `bun` gets no `HEALTHCHECK`, and a comment in the file saying why.
+
+The compiled image has the same check. Its base has no shell and no runtime besides the app, so the binary [probes itself](/docs/cli-commands-compile#the-health-probe-inside-it):
+
+```dockerfile
+  CMD ["/app/app", "--alepha-healthcheck"]
+```
 
 ⚠️ **An existing Dockerfile does not get one.** It is reused untouched, so delete it and run `alepha image --dockerfile` to regenerate it with the `HEALTHCHECK`.
 
@@ -60,7 +66,7 @@ alepha image --platform linux/amd64,linux/arm64 --push --tag=ghcr.io/myorg/app:1
 - **`--compile` takes the binary's architecture from the platform, never from the host.** One platform compiles one binary for it, and the generated Dockerfile is the one of today. Several compile one binary each, from one compile, named `app-amd64` and `app-arm64`, and the Dockerfile picks one with buildx's own build argument: `ARG TARGETARCH` then `COPY app-${TARGETARCH} app`. The libc half of the Bun triple still comes from the base. A compiled image is built for `linux/amd64` and `linux/arm64`.
 - **`--platform` never goes in `image.args`**: it is refused there, naming `image.platforms`. A second source would disagree silently, and a `--platform` passed through `args` used to build the host's architecture into the image of another, a container that dies with `exec format error`.
 - **A multi-platform result is an index**, which the classic docker image store cannot load. Use `--push`, or the containerd image store; `alepha image` checks before it compiles anything.
-- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes, and every compiled image, has no `RUN` line at all.
+- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes has no `RUN` line at all, and neither has a compiled image.
 
 ⚠️ A Dockerfile you already own is reused untouched: a compiled one generated for one platform copies `app`, and a multi-platform build needs the `TARGETARCH` line. Delete it and regenerate.
 

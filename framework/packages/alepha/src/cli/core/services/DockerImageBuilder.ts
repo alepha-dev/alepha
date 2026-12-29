@@ -10,6 +10,7 @@ import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { BuildSlices } from "./BuildSlices.ts";
 import { SbomBuilder } from "./SbomBuilder.ts";
 import { StaticImageBundler } from "./StaticImageBundler.ts";
+import { WorkspaceCompiler } from "./WorkspaceCompiler.ts";
 
 /**
  * Everything `alepha image` hands the builder: what was built, where, and how
@@ -551,6 +552,8 @@ export class DockerImageBuilder {
    *
    * Any other `image.command` gets none, and a comment saying why: there is
    * no runtime known to carry a `fetch` to probe with.
+   *
+   * The compiled variant has its own: {@link renderCompiledHealthcheck}.
    */
   protected renderHealthcheck(command: string): string {
     if (command !== "node" && command !== "bun") {
@@ -562,12 +565,38 @@ export class DockerImageBuilder {
     const probe =
       "fetch('http://127.0.0.1:'+(process.env.SERVER_PORT||3000)+'/health')" +
       ".then(r=>process.exit(r.ok?0:1),()=>process.exit(1))";
+    return this.healthcheckLine([command, "-e", probe]);
+  }
+
+  /**
+   * The `HEALTHCHECK` of the compiled variant: the binary probes `/health`
+   * itself, given its one reserved argument, without starting the app. Exec
+   * form, since distroless has no shell.
+   */
+  protected renderCompiledHealthcheck(name: string): string {
+    return this.healthcheckLine([
+      `/app/${name}`,
+      WorkspaceCompiler.HEALTHCHECK_ARGUMENT,
+    ]);
+  }
+
+  /**
+   * One `HEALTHCHECK` instruction, with the timings both variants share.
+   */
+  protected healthcheckLine(argv: string[]): string {
     return (
       "HEALTHCHECK --interval=30s --timeout=5s --retries=3 " +
       "--start-period=60s --start-interval=1s \\\n" +
       // Spaced like the CMD line below it, which a reader compares it with.
-      `  CMD [${[command, "-e", probe].map((it) => JSON.stringify(it)).join(", ")}]\n\n`
+      `  CMD ${this.execForm(argv)}\n\n`
     );
+  }
+
+  /**
+   * An exec form array, spaced as Dockerfiles are written.
+   */
+  protected execForm(argv: string[]): string {
+    return `[${argv.map((it) => JSON.stringify(it)).join(", ")}]`;
   }
 
   protected async copyMigrations(
@@ -701,9 +730,7 @@ ${labelLines ? `\n${labelLines}` : ""}
 ${binaryLine}${sbomLine}${compileMigrations}
 ENV SERVER_HOST=0.0.0.0
 ${envLines}${volumeLines ? `\n${volumePrep}${volumeLines}` : ""}
-${userLine}# No HEALTHCHECK: the distroless base has no shell and no runtime besides
-# the app, so nothing in the image can run a probe. Probe /health from outside.
-ENTRYPOINT ["/app/${opts.compile.name}"]
+${userLine}${this.renderCompiledHealthcheck(opts.compile.name)}ENTRYPOINT ["/app/${opts.compile.name}"]
 `;
     } else {
       const { image, command, entry } = opts.standard;

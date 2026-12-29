@@ -687,10 +687,18 @@ describe("DockerImageBuilder", () => {
       );
     });
 
-    it("writes none in the compiled variant, and says why", async () => {
-      const dockerfile = await write({}, { runtime: "bun", compile: "app" });
-      expect(dockerfile).not.toMatch(/^HEALTHCHECK/m);
-      expect(dockerfile).toContain("# No HEALTHCHECK: the distroless base");
+    it("probes with the binary itself in the compiled variant, with the same timings", async () => {
+      const standard = await write();
+      const dockerfile = await write(
+        {},
+        { runtime: "bun", compile: "notepad" },
+      );
+      expect(dockerfile).toMatch(
+        /^ {2}CMD \["\/app\/notepad", "--alepha-healthcheck"\]\n\nENTRYPOINT/m,
+      );
+      expect(dockerfile.match(/^HEALTHCHECK .*$/m)?.[0]).toBe(
+        standard.match(/^HEALTHCHECK .*$/m)?.[0],
+      );
     });
   });
 

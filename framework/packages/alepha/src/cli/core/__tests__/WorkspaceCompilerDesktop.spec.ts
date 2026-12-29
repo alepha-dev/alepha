@@ -338,7 +338,7 @@ describe("WorkspaceCompiler.compileDesktop", () => {
 
     expect(adapter.calls).toEqual([]);
     expect(shell.calls[0].command).toMatch(
-      /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-\S+ --minify --outfile=fixture index\.bun\.js$/,
+      /^bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-\S+ --minify --outfile=fixture index\.compile\.js$/,
     );
     expect(
       fs.files.has("/my project/dist/Fixture.app/Contents/MacOS/fixture"),

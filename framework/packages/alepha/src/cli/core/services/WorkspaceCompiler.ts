@@ -106,6 +106,17 @@ export class WorkspaceCompiler {
     "--no-compile-autoload-bunfig",
   ] as const;
 
+  /**
+   * The one argument that makes a binary probe `/health` of the app already
+   * running beside it and exit 0 or 1, without starting anything.
+   */
+  public static readonly HEALTHCHECK_ARGUMENT = "--alepha-healthcheck";
+
+  /**
+   * The file `bun build --compile` starts from, written into the staged copy.
+   */
+  public static readonly ENTRY = "index.compile.js";
+
   protected readonly manifestReader = $inject(BuildManifestReader);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly shell = $inject(ShellProvider);
@@ -164,15 +175,11 @@ export class WorkspaceCompiler {
         options.builtAt ?? this.dateTime.nowMillis(),
         bunEntry,
       );
+      await this.writeEntry(stagedDist, bunEntry);
 
       for (const { name, target } of binaries) {
         await this.shell.run(
-          this.buildCompileCommand(
-            name,
-            target,
-            options.minify ?? true,
-            bunEntry,
-          ),
+          this.buildCompileCommand(name, target, options.minify ?? true),
           { root: stagedDist },
         );
         const file = this.binaryFileName(name, target);
@@ -209,6 +216,29 @@ export class WorkspaceCompiler {
       );
     }
     return binary;
+  }
+
+  /**
+   * Write {@link ENTRY}: the binary answers one reserved invocation, the
+   * health probe of an image that carries no shell and no runtime to probe
+   * with, and starts the app for any other.
+   *
+   * ⚠️ The app is imported, never listed first: a static import would load
+   * every module of the app before the argument is read, and Docker runs the
+   * probe every second while the container starts. The probe only counts as
+   * the one argument given, so an app that reads its own arguments keeps them.
+   */
+  protected async writeEntry(dist: string, bunEntry: string): Promise<void> {
+    await this.fs.writeFile(
+      this.fs.join(dist, WorkspaceCompiler.ENTRY),
+      `// Written by \`alepha compile\`.
+if (process.argv.length === 3 && process.argv[2] === "${WorkspaceCompiler.HEALTHCHECK_ARGUMENT}") {
+  const ok = await fetch(\`http://127.0.0.1:\${process.env.SERVER_PORT || 3000}/health\`).then((it) => it.ok, () => false);
+  process.exit(ok ? 0 : 1);
+}
+await import("./${bunEntry}");
+`,
+    );
   }
 
   /**
@@ -426,8 +456,8 @@ export class WorkspaceCompiler {
   }
 
   /**
-   * The `bun build --compile` invocation. Runs from `<root>/<dist>`, so the
-   * entry path stays relative and the binary lands beside the migrations.
+   * The `bun build --compile` invocation. Runs from the staged
+   * copy of `dist/`, so the entry path stays relative.
    *
    * ⚠️ No `.env` nor `bunfig.toml` autoload: Bun's default reads them from
    * the directory the binary is started in, so a stray file there would
@@ -438,7 +468,6 @@ export class WorkspaceCompiler {
     name: string,
     target: string,
     minify: boolean,
-    entry: string,
   ): string {
     return [
       "bun build",
@@ -447,7 +476,7 @@ export class WorkspaceCompiler {
       `--target=${target}`,
       minify ? "--minify" : "",
       `--outfile=${name}`,
-      entry,
+      WorkspaceCompiler.ENTRY,
     ]
       .filter(Boolean)
       .join(" ");

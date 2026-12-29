@@ -38,6 +38,16 @@ dist/
 
 Leaving a sibling `index.node.js` behind would leave a file importing a `server/` that no longer exists: it looks runnable, is not, and fails with a resolution error naming nothing about the compile that removed its chunks.
 
+## The health probe inside it
+
+Every binary answers one argument by itself:
+
+```bash
+./my-app --alepha-healthcheck; echo $?
+```
+
+It asks `/health` on `127.0.0.1`, on the port in `SERVER_PORT` (3000 by default), and exits with 0 when the app is ready and 1 otherwise. The app itself is not loaded. The image of [`alepha image --compile`](/docs/cli-commands-image#health) uses it as its `HEALTHCHECK`. Any other arguments reach the app as they are.
+
 ## `./dist` only
 
 It never unpacks an archive. If you have one, unpack it first.

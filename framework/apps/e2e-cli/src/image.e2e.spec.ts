@@ -622,10 +622,20 @@ ${await readFile(main, "utf8")}`,
       expect(read.trim()).toBe("booted 65532:65532");
     });
 
-    it("declares no healthcheck: its base has nothing to run a probe with", async () => {
-      expect(
-        await Docker.inspect(COMPILED_TAG, "{{json .Config.Healthcheck}}"),
-      ).toBe("null");
+    it("reports healthy from its own HEALTHCHECK, on a base with no shell", async () => {
+      // The port is read when the probe runs, not when the image is built.
+      for (const port of ["3000", "8080"]) {
+        const container = await Docker.start(COMPILED_TAG, [
+          "-e",
+          `SERVER_PORT=${port}`,
+        ]);
+        const status = await Docker.waitHealthStatus(
+          container.id,
+          "healthy",
+          20_000,
+        );
+        expect(status).toBe("healthy");
+      }
     });
 
     it("boots and answers /health with ready: true", async () => {
