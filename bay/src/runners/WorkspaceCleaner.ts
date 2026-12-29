@@ -244,7 +244,9 @@ export class WorkspaceCleaner {
    * Garbage-collect stale workspaces across every project under the jobs base:
    * finished one-shot `job-*` read dirs left on disk, idle `chat-*` read dirs
    * past `runners:workspaceTtl`, kept `job-*` write worktrees merged into the
-   * default branch or past `runners:workspaceTtl`, and unreferenced `.trees/`.
+   * default branch or past `runners:workspaceTtl`, kept `chat-*` ones past it
+   * and nothing sooner (#Q6478): the merged rule ignores new files, which are
+   * all the work a chat may have. Then unreferenced `.trees/`.
    * Active (locked) workspaces and persistent named worktrees are untouched.
    */
   public async gc(
@@ -361,7 +363,8 @@ export class WorkspaceCleaner {
         continue;
       }
 
-      if (!GitCli.isOneShotWorkspace(name)) continue;
+      const isChat = GitCli.isChatWorkspace(name);
+      if (!isChat && !GitCli.isOneShotWorkspace(name)) continue;
       const release = this.locks.tryExclusive(
         GitCli.workspaceKey(project, name),
       );
@@ -369,7 +372,7 @@ export class WorkspaceCleaner {
       try {
         const pastTtl = ttlMs > 0 && now - GitCli.mtimeMillis(dir) >= ttlMs;
         let prune = pastTtl;
-        if (!prune && defaultCommit) {
+        if (!prune && defaultCommit && !isChat) {
           const head = await this.gitCli
             .git(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
             .catch(() => "");
@@ -399,6 +402,12 @@ export class WorkspaceCleaner {
         const branch = await this.gitCli
           .git(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
           .catch(() => "");
+        const branches = new Set([
+          ...(branch ? [branch] : []),
+          ...(isChat ? await this.pushed.visited(ctx, dir) : []),
+          `lore/${name}`,
+          `scratch/${name}`,
+        ]);
         const unlock = this.locks.tryMutex(GitCli.mirrorKey(project));
         if (!unlock) continue;
         try {
@@ -412,20 +421,15 @@ export class WorkspaceCleaner {
                 .asJobsUser(ctx.user, "rm", "-rf", "--", dir)
                 .catch(() => {});
             });
-          if (branch) {
-            await this.gitCli
-              .git(ctx, mirror, "branch", "-D", "--", branch)
-              .catch(() => "");
-          }
-          const jobBranch = `lore/${name}`;
-          if (jobBranch !== branch) {
-            await this.gitCli
-              .git(ctx, mirror, "branch", "-D", "--", jobBranch)
-              .catch(() => "");
-          }
+          // Before the branches: git deletes none a worktree is still on.
           await this.gitCli
             .git(ctx, mirror, "worktree", "prune")
             .catch(() => "");
+          for (const left of branches) {
+            await this.gitCli
+              .git(ctx, mirror, "branch", "-D", "--", left)
+              .catch(() => "");
+          }
           if (!GitCli.pathExists(dir)) {
             removedWorkspaces.push(`${project}/${name}`);
           }

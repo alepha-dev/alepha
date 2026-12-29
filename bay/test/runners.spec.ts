@@ -2138,4 +2138,151 @@ exit 3
       await ctx.cleanup();
     }
   });
+
+  it("removes an idle chat's worktree with nothing to keep, and answers for every branch it was on (#Q6478)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = () =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(ctx.origin),
+        ctx.log,
+      );
+    const mirror = ctx.workspaces.mirrorDir(ctx.user, "acme");
+    const heads = () =>
+      git(mirror, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads");
+    try {
+      const untouched = await open();
+      expect(await untouched.release()).toBeUndefined();
+      expect(existsSync(untouched.dir)).toBe(false);
+      expect(heads()).toBe("");
+
+      // Two quests in one session: the first one's commit is not pushed.
+      const two = await open();
+      git(two.dir, "checkout", "--quiet", "-b", "q/12");
+      await commit(two.dir, "twelve.txt");
+      git(two.dir, "checkout", "--quiet", "-b", "q/13", "origin/main");
+      await commit(two.dir, "thirteen.txt");
+      git(two.dir, "push", "--quiet", "origin", "q/13");
+      expect(await two.release()).toBe(
+        "kept acme/chat-1, 1 unpushed commit(s)",
+      );
+      const again = await open();
+      git(again.dir, "push", "--quiet", "origin", "q/12");
+      expect(await again.release()).toBeUndefined();
+      expect(heads()).toBe("");
+
+      // Landed as a copy, its branch deleted and pruned, while open.
+      const third = await open();
+      expect(headOf(third.dir)).toBe("q/13");
+      const seed = join(ctx.dir, "seed");
+      await commit(seed, "other.txt");
+      git(seed, "fetch", "--quiet", ctx.origin, "q/13");
+      git(seed, "cherry-pick", "FETCH_HEAD");
+      git(seed, "push", "--quiet", ctx.origin, "main");
+      git(ctx.origin, "branch", "-D", "q/13");
+      git(third.dir, "fetch", "--quiet", "--prune", "origin");
+      expect(await third.release()).toBeUndefined();
+
+      // Stopped in a rebase with a clean tree: its commits are on `q/14`.
+      const rebasing = await open();
+      git(rebasing.dir, "checkout", "--quiet", "-b", "q/14");
+      await commit(rebasing.dir, "fourteen.txt");
+      git(rebasing.dir, "push", "--quiet", "origin", "q/14");
+      execFileSync(
+        "git",
+        ["-c", "sequence.editor=sed -i 1ibreak", "rebase", "-i", "HEAD~1"],
+        { cwd: rebasing.dir, stdio: "ignore" },
+      );
+      expect(await rebasing.release()).toBe(
+        "kept acme/chat-1, a rebase under way",
+      );
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("deletes a kept chat-* worktree with its branches 7 days after its last job, never sooner nor while it runs (#Q6478)", async () => {
+    process.env.BAY_ALLOW_LOCAL_REPOSITORIES = "1";
+    const ctx = await repo();
+    const open = (workspace: string) =>
+      ctx.workspaces.prepare(
+        { user: ctx.user },
+        chatWrite(
+          ctx.origin,
+          { branch: `scratch/${workspace}` },
+          { workspace },
+        ),
+        ctx.log,
+      );
+    const DAY = 86_400_000;
+    const gc = async (days: number, ttlMs = 7 * DAY) =>
+      (
+        await ctx.workspaces.gc(ctx.user, {
+          now: Date.now() + days * DAY,
+          ttlMs,
+        })
+      ).workspaces.sort();
+    const mirror = ctx.workspaces.mirrorDir(ctx.user, "acme");
+    try {
+      // New files alone, on the default branch's commit: kept all the same.
+      const files = await open("chat-files");
+      await writeFile(join(files.dir, "new.txt"), "new\n");
+      // The job lasted days, as far as the folder's own time says.
+      const old = new Date(Date.now() - 6 * DAY);
+      await utimes(files.dir, old, old);
+      expect(await files.release()).toContain("1 uncommitted change");
+
+      const commits = await open("chat-commits");
+      git(commits.dir, "checkout", "--quiet", "-b", "e/7");
+      await commit(commits.dir, "work.txt");
+      git(commits.dir, "checkout", "--quiet", "--detach");
+      expect(await commits.release()).toContain("1 unpushed commit");
+
+      // Left by a stopped Bay: nothing released it, no lock holds it.
+      const left = await open("chat-left");
+      await writeFile(join(left.dir, "new.txt"), "new\n");
+      const next = Alepha.create()
+        .with(AlephaServerLinksClient)
+        .with(AlephaBay);
+      await next.inject(ConfigStore).load(ctx.paths.config);
+      const later = (days: number) =>
+        next.inject(Workspaces).gc(ctx.user, {
+          now: Date.now() + days * DAY,
+          ttlMs: 7 * DAY,
+        });
+
+      expect(await gc(6)).toEqual([]);
+      expect(await gc(100, 0)).toEqual([]);
+      expect(await gc(8)).toEqual(["acme/chat-commits", "acme/chat-files"]);
+      expect(
+        git(mirror, "for-each-ref", "--format=%(refname)", "refs/heads"),
+      ).toBe("refs/heads/scratch/chat-left");
+
+      expect((await later(6)).workspaces).toEqual([]);
+      expect((await later(8)).workspaces).toEqual(["acme/chat-left"]);
+      expect(git(mirror, "for-each-ref", "refs/heads")).toBe("");
+    } finally {
+      delete process.env.BAY_ALLOW_LOCAL_REPOSITORIES;
+      await ctx.cleanup();
+    }
+  });
+
+  it("says in its inventory how long a kept worktree stays (#Q6478)", async () => {
+    const ctx = await setup({});
+    try {
+      const config = ctx.alepha.inject(ConfigStore);
+      await config.set(ctx.paths.config, "runners:workspaceTtl", "3d");
+      await config.load(ctx.paths.config);
+      const part = await (
+        ctx.runners as unknown as {
+          inventoryPart: () => Promise<Record<string, unknown>>;
+        }
+      ).inventoryPart();
+      expect(part.workspaceTtl).toBe("3d");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
 });

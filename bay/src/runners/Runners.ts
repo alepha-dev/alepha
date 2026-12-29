@@ -934,6 +934,8 @@ export class Runners {
       ...(config.path ? { path: config.path } : {}),
       running: this.runningIds(),
       lanes: config.concurrency,
+      // When Bay deletes a kept worktree: Lore names the day (#Q6478).
+      workspaceTtl: config.workspaceTtl,
       memory: this.cgroups.status(),
       tools: this.tools.list,
     };

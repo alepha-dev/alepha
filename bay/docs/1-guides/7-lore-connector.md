@@ -414,14 +414,15 @@ unknown or a CI job starts), the read trees, and each workspace,
 **A write worktree is removed when its job ends**, once every commit is pushed
 and the tree is clean. Otherwise Bay keeps it and says so in the job's warning.
 
-⚠️ **A kept worktree named `job-...` is deleted after 7 days**, with its
-branch and **the work in it that was never pushed**: push what you want to
-keep before then. The delay is `runners:workspaceTtl` (`7d` by default). It
-goes sooner when its last commit is already in the default branch and no
-tracked file has changed. A kept worktree with any other name stays until
-someone removes it, or Lore does: a quest's (`q12`) goes when the quest is
-completed, and all of a project's go when the project is deleted, work never
-pushed included.
+⚠️ **A kept worktree named `job-...` or `chat-...` is deleted after 7 days**,
+with its branches and **the work in it that was never pushed**: push what you
+want to keep before then. The delay is `runners:workspaceTtl` (`7d` by default,
+`0d` for never), counted from the end of the last job that ran in it. A `job-...`
+one goes sooner when its last commit is already in the default branch and no
+tracked file has changed; a `chat-...` one never does. A kept worktree with any
+other name stays until someone removes it, or Lore does: a quest's (`q12`) goes
+when the quest is completed, and all of a project's go when the project is
+deleted, work never pushed included.
 
 The next job on a workspace that holds a kept worktree:
 
@@ -437,8 +438,10 @@ The next job on a workspace that holds a kept worktree:
 worktree whatever branch it is on, after a Bay restart too. When everything was
 pushed and the worktree removed, the new one starts from the branch the session
 pushed until that work is in the default branch, then from the default branch.
-An upgrade does not wait for it, as for any chat: it can stop a turn, and the
-next message finds the worktree as the turn left it.
+A session's job ends 3 minutes after its last answer: with every commit pushed
+and nothing uncommitted, new files included, its worktree goes then. An upgrade
+does not wait for it, as for any chat: it can stop a turn, and the next message
+finds the worktree as the turn left it.
 Between two messages the session does not hold its branch: a write job that needs
 it takes it, and the session keeps its commits and changes, on no branch.
 

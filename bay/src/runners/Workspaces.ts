@@ -912,11 +912,33 @@ export class Workspaces {
     );
   }
 
+  protected async isRebasing(ctx: GitContext, dir: string): Promise<boolean> {
+    for (const state of ["rebase-merge", "rebase-apply"]) {
+      const path = await this.gitCli
+        .git(
+          ctx,
+          dir,
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-path",
+          state,
+        )
+        .catch(() => "");
+      if (path && GitCli.pathExists(path)) return true;
+    }
+    return false;
+  }
+
   /**
    * End a write job's worktree, whatever the job's status: removed when
    * every commit is pushed and the tree is clean, kept otherwise, with the
-   * sentence that says so answered for the outcome's warning. A chat's
-   * pushed branch is remembered for its next message.
+   * sentence that says so answered for the outcome's warning. Keeping it
+   * starts its `runners:workspaceTtl` over: the folder's own time does not
+   * move with an edit deeper in the tree (#Q6478).
+   *
+   * A chat's worktree answers for every branch it was on, and for a rebase it
+   * is in the middle of; work that landed as copies of its commits counts as
+   * pushed. Its pushed branch is remembered for its next message.
    */
   public async finishWrite(
     ctx: GitContext,
@@ -927,9 +949,12 @@ export class Workspaces {
     log: JobLog,
     isChat = false,
   ): Promise<string | undefined> {
-    const keep = (why: string) => {
+    const keep = async (why: string) => {
       const warning = `kept ${project}/${workspace}, ${why}`;
       log.step(warning);
+      await this.runner
+        .asJobsUser(ctx.user, "touch", "--", dir)
+        .catch(() => {});
       return warning;
     };
     const mirror = this.gitCli.mirrorDir(ctx.user, project);
@@ -960,6 +985,7 @@ export class Workspaces {
     }
     let status: string;
     let unpushed: string;
+    const visited = isChat ? await this.pushed.visited(ctx, dir) : [];
     try {
       status = await this.gitCli.git(ctx, dir, "status", "--porcelain");
     } catch (error) {
@@ -996,6 +1022,9 @@ export class Workspaces {
           "--remotes=origin",
         );
       }
+      if (isChat) {
+        unpushed = await this.pushed.unpushed(ctx, project, dir, visited);
+      }
     } catch (error) {
       return keep(`its commits could not be read: ${(error as Error).message}`);
     }
@@ -1005,6 +1034,9 @@ export class Workspaces {
       if (status)
         why.push(`${status.split("\n").length} uncommitted change(s)`);
       return keep(why.join(" and "));
+    }
+    if (isChat && !currentBranch && (await this.isRebasing(ctx, dir))) {
+      return keep("a rebase under way");
     }
     const unlock = await this.locks.mutex(GitCli.mirrorKey(project));
     if (isChat) await this.pushed.remember(ctx, project, workspace, dir);
@@ -1020,6 +1052,12 @@ export class Workspaces {
     if (currentBranch && currentBranch !== branch) {
       await this.gitCli
         .git(ctx, mirror, "branch", "-D", "--", currentBranch)
+        .catch(() => "");
+    }
+    for (const left of visited) {
+      if (left === branch || left === currentBranch) continue;
+      await this.gitCli
+        .git(ctx, mirror, "branch", "-D", "--", left)
         .catch(() => "");
     }
     await this.gitCli.git(ctx, mirror, "worktree", "prune").catch(() => "");

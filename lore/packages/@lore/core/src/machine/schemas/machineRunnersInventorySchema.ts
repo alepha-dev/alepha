@@ -55,6 +55,12 @@ export const machineRunnersInventorySchema = z
       })
       .loose()
       .optional(),
+    /**
+     * How long a kept `job-*` or `chat-*` worktree stays before Bay deletes
+     * it, as `runners:workspaceTtl` writes it (`7d`; `0d` is never). A Bay
+     * before #Q6478 does not say.
+     */
+    workspaceTtl: z.string().optional(),
     memory: z
       .object({ memoryMax: z.number().optional(), off: z.string().optional() })
       .loose()

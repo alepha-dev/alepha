@@ -247,7 +247,7 @@ The keys, with their defaults:
 | `runners:concurrency:write`, `:read`, `:chat` | `1`, `8`, `4` | how many jobs each lane runs at once                           |
 | `runners:fetchTtlSeconds`          | `300`              | how long a fetch of a project's repository is reused                    |
 | `runners:idleTimeout`              | `30m`              | how long an idle conversation keeps the checkout it reads on disk       |
-| `runners:workspaceTtl`             | `7d`               | how long a kept `job-*` worktree or an idle `chat-*` workspace stays before Bay deletes it, work never pushed included |
+| `runners:workspaceTtl`             | `7d`               | how long a kept `job-*` or `chat-*` worktree, or an idle `chat-*` workspace, stays after its last job before Bay deletes it, work never pushed included; `0d` keeps them |
 | `runners:copilotHost`              |                    | a GitHub Enterprise host for Copilot jobs                               |
 | `runners:memoryMax`                | `50%`              | the most memory one job may use: a share of the host's (`50%`), a size (`16G`) or `off`; see [A job's memory](/bay/docs/guides-lore-connector#a-jobs-memory) |
 
