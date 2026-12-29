@@ -44,7 +44,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
   const cleared: number[] = [];
   const stopped: number[] = [];
   const models: Array<string | null> = [];
-  const sources: Array<"none" | null> = [];
+  const sources: Array<"none" | "write" | null> = [];
   const baseProps: AssistantComposerProps = {
     busy: false,
     waiting: false,
@@ -195,6 +195,52 @@ describe("AssistantComposer (#Q5422)", () => {
       (screen.getByTestId("assistant-pill-model") as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+    expect(
+      (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("offers read-write before the first message, disabled with the reason without the rights, and locks it after (#Q6477)", async () => {
+    const { unmount, sources } = renderComposer({
+      conversationId: undefined,
+      canWrite: true,
+    });
+    fireEvent.click(screen.getByTestId("assistant-pill-source"));
+    const write = await screen.findByTestId("assistant-pill-source-write");
+    expect(screen.getByTestId("assistant-pill-source-read")).toBeTruthy();
+    expect(screen.getByTestId("assistant-pill-source-none")).toBeTruthy();
+    expect(write.getAttribute("aria-disabled")).not.toBe("true");
+    fireEvent.click(write);
+    expect(sources).toEqual(["write"]);
+    unmount();
+
+    const denied = renderComposer({ conversationId: undefined });
+    fireEvent.click(screen.getByTestId("assistant-pill-source"));
+    const off = await screen.findByTestId("assistant-pill-source-write");
+    expect(off.getAttribute("aria-disabled")).toBe("true");
+    expect(off.textContent).toContain("assistant.source.write.denied");
+    fireEvent.click(off);
+    expect(denied.sources).toEqual([]);
+    denied.unmount();
+
+    const kept = renderComposer({
+      canWrite: true,
+      session: { ...SESSION_READ, source: "write", sourceOverride: "write" },
+    });
+    const pill = screen.getByTestId(
+      "assistant-pill-source",
+    ) as HTMLButtonElement;
+    expect(pill.textContent).toContain("./src: read-write");
+    expect(pill.disabled).toBe(true);
+    kept.unmount();
+
+    // A bot that reads no code has nothing to pick.
+    renderComposer({
+      conversationId: undefined,
+      canWrite: true,
+      session: { ...SESSION_READ, source: "none", defaultSource: "none" },
+    });
     expect(
       (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
         .disabled,

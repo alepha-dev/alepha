@@ -7,7 +7,7 @@ export interface AssistantStartersProps {
    */
   routeStarters: string[];
   /**
-   * The bot reads the repository in `./src`.
+   * The bot reads the repository, in `./src` or in its worktree.
    */
   readsCode: boolean;
   /**

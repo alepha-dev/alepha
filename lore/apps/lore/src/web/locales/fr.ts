@@ -41,6 +41,19 @@ export default {
   "assistant.quote.remove": "Retirer la citation",
   "assistant.openInAgents": "Ouvrir dans Agents",
   "assistant.newSession": "Nouvelle session",
+  "assistant.source.read": "Lecture seule",
+  "assistant.source.read.hint": "Lit le code dans ./src, ne change rien.",
+  "assistant.source.write": "Lecture et écriture",
+  "assistant.source.write.hint":
+    "Travaille dans son propre worktree et pousse des branches. Vaut pour toute la session.",
+  "assistant.source.write.denied":
+    "Demande les permissions machine:read et quest:update.",
+  "assistant.source.none": "Sans code",
+  "assistant.source.none.hint": "Travaille avec Lore seulement.",
+  "assistant.source.writeKept":
+    "Cette session reste en lecture et écriture. Démarrez une nouvelle session pour changer.",
+  "assistant.source.writeLate":
+    "La lecture et écriture se choisit avant le premier message.",
   "assistant.job.title": "Runner",
   "assistant.job.newSession": "Lancer un prompt",
   "assistant.job.launcherSubtitle":

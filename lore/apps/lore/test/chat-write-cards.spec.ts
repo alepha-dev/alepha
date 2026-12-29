@@ -265,6 +265,74 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
     );
   });
 
+  it("refuses the approval of a member who may no longer write, in a session that writes (#Q6477)", async ({
+    expect,
+  }) => {
+    const target = await createQuest("Delete me");
+    const created = await w.entities.users.create({
+      roles: ["user"],
+      email: "writer@example.app",
+    });
+    const user = {
+      id: created.id,
+      email: created.email,
+      roles: ["user"],
+    } as UserAccountToken;
+    const { organizationId } = await createTestMemberByProjectId(
+      w.alepha,
+      w.projectId,
+      created.id,
+      { rank: "admin" },
+    );
+    const { session, job, token } = await startLiveChatJob(
+      `@lore delete #Q${target.shortId}`,
+      user,
+    );
+    await w.repos.chatSessions.updateById(session.id, {
+      sourceOverride: "write",
+    });
+    await w.mcp(token, "quest_delete", {
+      project: w.projectId,
+      shortId: target.shortId,
+    });
+    await emitClaudeTurnEnd(job.id, "Waiting for your confirmation.");
+    const [pending] = await w.repos.chatPendingCalls.findMany({
+      where: { sessionId: { eq: session.sessionId } },
+    });
+
+    await w.alepha.inject(RankService).save(
+      organizationId,
+      {
+        key: "no-machines",
+        name: "No machines",
+        permissions: ["project:read", "ai:chat", "chat:write", "quest:update"],
+      },
+      w.owner,
+    );
+    await createTestMemberByProjectId(w.alepha, w.projectId, created.id, {
+      rank: "no-machines",
+    });
+    // The chat's own endpoint, which does not go through the panel's service.
+    await expect(
+      w.alepha.inject(ChatMessageController).decideBotCall.run(
+        {
+          params: {
+            projectId: w.projectId,
+            roomId: generalRoomId,
+            messageId: pending!.messageId,
+          },
+          body: { decision: "approve" },
+        },
+        { user },
+      ),
+    ).rejects.toThrow(
+      "A read-write session requires the machine:read permission",
+    );
+    expect((await w.repos.chatPendingCalls.getById(pending!.id)).status).toBe(
+      "pending",
+    );
+  });
+
   it("answers an unconfirmed artifact_delete at once, holds a confirmed one on the card, then lets the bot past the job key's refusal once approved (#Q6452)", async ({
     expect,
   }) => {

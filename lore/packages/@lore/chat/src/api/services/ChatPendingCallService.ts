@@ -26,6 +26,7 @@ import { ChatHostSessions } from "./ChatHostSessions.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { ChatWriteRights } from "./ChatWriteRights.ts";
 
 /**
  * Holds risky MCP writes from chat job keys in `chat_pending_calls` until the
@@ -52,6 +53,7 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
   protected readonly rooms = $repository(chatRooms);
   protected readonly roomService = $inject(ChatRoomService);
   protected readonly hostSessions = $inject(ChatHostSessions);
+  protected readonly writeRights = $inject(ChatWriteRights);
   protected readonly keys = $inject(JobKeyService);
   protected readonly audits = $inject(ChatAudits);
   protected readonly audience = $inject(ChatAudience);
@@ -256,6 +258,11 @@ export class ChatPendingCallService implements ChatToolApprovalGate {
       throw new ForbiddenError(
         "Only members of this project may approve or deny agent writes",
       );
+    }
+
+    // Whichever page the answer comes from.
+    if (await this.writeRights.writesIn(room, user.id)) {
+      await this.writeRights.assert(projectId, user.id);
     }
 
     if (

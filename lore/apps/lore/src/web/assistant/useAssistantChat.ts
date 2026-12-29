@@ -39,7 +39,7 @@ export interface UseAssistantChat extends UseAiChat {
     files: AiChatFile[],
     overrides?: {
       modelOverride?: string | null;
-      sourceOverride?: "none" | null;
+      sourceOverride?: "none" | "write" | null;
     },
   ) => Promise<RunResult<void>>;
 }
@@ -306,7 +306,7 @@ export const useAssistantChat = (
         files?: AiChatFile[];
         overrides?: {
           modelOverride?: string | null;
-          sourceOverride?: "none" | null;
+          sourceOverride?: "none" | "write" | null;
         };
       },
     ],
@@ -422,7 +422,7 @@ export const useAssistantChat = (
       files?: AiChatFile[],
       overrides?: {
         modelOverride?: string | null;
-        sourceOverride?: "none" | null;
+        sourceOverride?: "none" | "write" | null;
       },
     ): Promise<RunResult<void>> =>
       consent.ask().then((agreed) =>
@@ -452,7 +452,7 @@ export const useAssistantChat = (
       files: AiChatFile[],
       overrides?: {
         modelOverride?: string | null;
-        sourceOverride?: "none" | null;
+        sourceOverride?: "none" | "write" | null;
       },
     ) =>
       sendToRoom(

@@ -19,6 +19,7 @@ import {
   machines,
   modelBelongsTo,
   projects,
+  scratchBranchOf,
 } from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { RankService } from "alepha/api/organizations";
@@ -62,6 +63,7 @@ import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { ChatWriteRights } from "./ChatWriteRights.ts";
 import { JobSessionService } from "./JobSessionService.ts";
 
 export interface AssistantStatusResource {
@@ -169,6 +171,7 @@ export class ChatPersonalRoomService {
   protected readonly messages = $repository(chatMessages);
   protected readonly agents = $repository(bots);
   protected readonly sessions = $repository(chatSessions);
+  protected readonly writeRights = $inject(ChatWriteRights);
   protected readonly hostJobRows = $repository(hostJobs);
   protected readonly machineRows = $repository(machines);
   protected readonly hostJobs = $inject(HostJobs);
@@ -937,7 +940,13 @@ export class ChatPersonalRoomService {
       sourceOverride,
       skills,
       ...(session?.workspace ? { workspace: session.workspace } : {}),
-      ...(session?.ref ? { ref: session.ref } : {}),
+      // The branch a session that writes started on, as a prompt's shows its
+      // own (#Q6477).
+      ...(source === "write" && session
+        ? { ref: scratchBranchOf(session.workspace) }
+        : session?.ref
+          ? { ref: session.ref }
+          : {}),
       ...(session?.commit ? { commit: session.commit } : {}),
       warm: liveJob?.status === "running",
       ...(session?.contextTokens !== undefined
@@ -965,7 +974,7 @@ export class ChatPersonalRoomService {
     user: UserAccountToken,
     patch: {
       modelOverride?: string | null;
-      sourceOverride?: "read" | "none" | null;
+      sourceOverride?: ChatSource | null;
     },
   ): Promise<AssistantSessionResource> {
     this.assertCanChat(user);
@@ -1076,7 +1085,7 @@ export class ChatPersonalRoomService {
       user.id,
     );
 
-    let room: ChatRoom;
+    let room: ChatRoom | undefined;
     let agentRow: Bot | undefined;
     const isNewRoom = !input.roomId;
     if (input.roomId) {
@@ -1098,12 +1107,30 @@ export class ChatPersonalRoomService {
       if (input.agentId && !agentRow) {
         throw new NotFoundError("Agent not found");
       }
-      room = await this.createRoom(projectId, user.id, input.agentId, agentRow);
+    }
+
+    const writes = room
+      ? await this.writeRights.writesIn(room, user.id)
+      : input.sourceOverride === "write";
+    if (
+      room &&
+      input.sourceOverride !== undefined &&
+      (writes || input.sourceOverride === "write")
+    ) {
+      throw new BadRequestError(ChatHostSessions.WRITE_IS_FOR_GOOD);
+    }
+    if (writes) {
+      await this.writeRights.assert(projectId, user.id);
     }
 
     const resolved = await this.engine.of(projectId, agentRow);
     if (!resolved.ok) {
       throw new BadRequestError(resolved.reason);
+    }
+    if (!room && writes && resolved.source !== "read") {
+      throw new BadRequestError(
+        "This bot does not read the project's code, so its session cannot write to it",
+      );
     }
 
     const trimmedModel =
@@ -1119,6 +1146,7 @@ export class ChatPersonalRoomService {
       }
     }
 
+    room ??= await this.createRoom(projectId, user.id, input.agentId, agentRow);
     const parsed = this.parser.parse(body, [], []);
     const userMessage = await this.messages.create({
       roomId: room.id,

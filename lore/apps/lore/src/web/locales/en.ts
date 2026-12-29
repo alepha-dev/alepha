@@ -41,6 +41,19 @@ export default {
   "assistant.quote.remove": "Remove quote",
   "assistant.openInAgents": "Open in Agents",
   "assistant.newSession": "New session",
+  "assistant.source.read": "Read-only",
+  "assistant.source.read.hint": "Reads the code in ./src, changes nothing.",
+  "assistant.source.write": "Read-write",
+  "assistant.source.write.hint":
+    "Works in its own worktree and pushes branches. Stays for the whole session.",
+  "assistant.source.write.denied":
+    "Needs the machine:read and quest:update permissions.",
+  "assistant.source.none": "No code",
+  "assistant.source.none.hint": "Works from Lore alone.",
+  "assistant.source.writeKept":
+    "This session stays read-write. Start a new session to change it.",
+  "assistant.source.writeLate":
+    "Read-write is picked before the first message.",
   "assistant.job.title": "Runner",
   "assistant.job.newSession": "Run prompt",
   "assistant.job.launcherSubtitle":

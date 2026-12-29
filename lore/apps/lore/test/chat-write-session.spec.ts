@@ -1,4 +1,12 @@
-import { ChatHostSessions, ChatPersonalRoomService } from "@lore/chat/api";
+import {
+  BotController,
+  BotRunner,
+  ChatAssistantController,
+  ChatHostSessions,
+  ChatMessageController,
+  ChatPersonalRoomService,
+  ChatRoomController,
+} from "@lore/chat/api";
 import {
   AgentAccountService,
   AgentJobs,
@@ -6,6 +14,7 @@ import {
   ProjectCapabilityController,
   ProjectController,
 } from "@lore/core/api";
+import { createTestMemberByProjectId } from "@lore/core/testing";
 import {
   ackMachineCommand,
   endTestJob,
@@ -13,6 +22,8 @@ import {
 } from "@lore/core/testing/machines";
 import { createTestQuest } from "@lore/plan/testing";
 import { AgentRunPreamble } from "@lore/prompts/api";
+import { RankService } from "alepha/api/organizations";
+import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import {
@@ -158,11 +169,7 @@ describe("a bot session that writes (#Q6491)", () => {
     await say(firstJob.id, [INIT, RESULT]);
     await end(firstJob.id);
 
-    // Narrowing it later is ignored: a session that writes does so for good.
-    const second = await send("And the other one", {
-      roomId: first.roomId,
-      sourceOverride: "none",
-    });
+    const second = await send("And the other one", { roomId: first.roomId });
     expect(second.session.sourceOverride).toBe("write");
     const secondJob = await jobOf(second.session.jobId);
     expect(secondJob.id).not.toBe(firstJob.id);
@@ -205,19 +212,177 @@ describe("a bot session that writes (#Q6491)", () => {
     expect(job.input.prompt).toContain("## Lore chat rules");
   });
 
-  it("does not let a conversation that reads start writing", async ({
+  it("refuses a change to or from read-write after the first message (#Q6477)", async ({
     expect,
   }) => {
-    const first = await send("What is this?");
-    await say(first.session.jobId!, [INIT, RESULT]);
-    await end(first.session.jobId!);
-    const second = await send("Fix it", {
-      roomId: first.roomId,
+    const update = (roomId: string, sourceOverride: "none" | "write" | null) =>
+      w.alepha.inject(ChatAssistantController).updateAssistantSession.run(
+        {
+          params: { projectId: w.projectId, roomId },
+          body: { sourceOverride },
+        },
+        { user: w.owner },
+      );
+    const read = await send("What is this?");
+    await say(read.session.jobId!, [INIT, RESULT]);
+    await end(read.session.jobId!);
+    const picked = ChatHostSessions.WRITE_IS_FOR_GOOD;
+    await expect(
+      send("Fix it", { roomId: read.roomId, sourceOverride: "write" }),
+    ).rejects.toThrow(picked);
+    await expect(update(read.roomId, "write")).rejects.toThrow(picked);
+    // What it could change before, it still can.
+    expect((await update(read.roomId, "none")).source).toBe("none");
+
+    const write = await send("Fix it", { sourceOverride: "write" });
+    await say(write.session.jobId!, [INIT, RESULT]);
+    await end(write.session.jobId!);
+    await expect(
+      send("Read", { roomId: write.roomId, sourceOverride: "none" }),
+    ).rejects.toThrow(picked);
+    await expect(update(write.roomId, "none")).rejects.toThrow(picked);
+    await expect(update(write.roomId, null)).rejects.toThrow(picked);
+  });
+
+  it("asks machine:read and quest:update at every message, and keeps nothing of a refused one (#Q6477)", async ({
+    expect,
+  }) => {
+    const created = await w.entities.users.create({
+      roles: ["user"],
+      email: "writer@example.app",
+    });
+    await createTestMemberByProjectId(w.alepha, w.projectId, created.id, {
+      rank: "member",
+    });
+    const user = {
+      id: created.id,
+      email: created.email,
+      roles: ["user"],
+    } as UserAccountToken;
+    const assistant = w.alepha.inject(ChatAssistantController);
+    const post = (body: Record<string, unknown>) =>
+      assistant.sendAssistantMessage.run(
+        {
+          params: { projectId: w.projectId },
+          body: { body: "Fix it", ...body },
+        },
+        { user },
+      );
+
+    const sent = await post({ sourceOverride: "write" });
+    const session = await w.repos.chatSessions.getOne({
+      where: { roomId: { eq: sent.roomId } },
+    });
+    expect(session.sourceOverride).toBe("write");
+    await say(session.jobId!, [INIT, RESULT]);
+    await end(session.jobId!);
+
+    const { organizationId } = await createTestMemberByProjectId(
+      w.alepha,
+      w.projectId,
+      w.owner.id,
+    );
+    const before = await w.repos.chatMessages.count();
+    const rooms = await w.repos.chatRooms.count();
+    for (const [held, lacks] of [
+      ["quest:update", "machine:read"],
+      ["machine:read", "quest:update"],
+    ] as const) {
+      const key = `lacks-${lacks.replace(":", "-")}`;
+      await w.alepha.inject(RankService).save(
+        organizationId,
+        {
+          key,
+          name: key,
+          permissions: ["project:read", "quest:read", "ai:chat", held],
+        },
+        w.owner,
+      );
+      await createTestMemberByProjectId(w.alepha, w.projectId, created.id, {
+        rank: key,
+      });
+      const refusal = `A read-write session requires the ${lacks} permission`;
+      await expect(post({ roomId: sent.roomId })).rejects.toThrow(refusal);
+      await expect(post({ sourceOverride: "write" })).rejects.toThrow(refusal);
+      // Reading is still theirs.
+      await expect(
+        assistant.getAssistantSession.run(
+          {
+            params: { projectId: w.projectId },
+            query: { roomId: sent.roomId },
+          },
+          { user },
+        ),
+      ).resolves.toMatchObject({ source: "write" });
+    }
+    expect(await w.repos.chatMessages.count()).toBe(before);
+    expect(await w.repos.chatRooms.count()).toBe(rooms);
+  });
+
+  it("offers it with a bot that reads the code only, and never in a chat room (#Q6477)", async ({
+    expect,
+  }) => {
+    const bots = w.alepha.inject(BotController);
+    const { id } = await bots.createBot.run(
+      {
+        params: { projectId: w.projectId },
+        body: { name: "Mute", source: "none" },
+      },
+      { user: w.owner },
+    );
+    const assistant = w.alepha.inject(ChatAssistantController);
+    await expect(
+      assistant.sendAssistantMessage.run(
+        {
+          params: { projectId: w.projectId },
+          body: { body: "Fix it", agentId: id, sourceOverride: "write" },
+        },
+        { user: w.owner },
+      ),
+    ).rejects.toThrow("does not read the project's code");
+
+    const rooms = await w.alepha
+      .inject(ChatRoomController)
+      .listChatRooms.run(
+        { params: { projectId: w.projectId } },
+        { user: w.owner },
+      );
+    const general = rooms.items.find((it) => it.name === "general")!;
+    await w.alepha.inject(ChatMessageController).sendChatMessage.run(
+      {
+        params: { projectId: w.projectId, roomId: general.id },
+        body: { body: "@lore fix it" },
+      },
+      { user: w.owner },
+    );
+    await w.alepha.inject(BotRunner).settled();
+    const session = await w.repos.chatSessions.getOne({
+      where: { roomId: { eq: general.id } },
+    });
+    expect((await jobOf(session.jobId)).input.source).toEqual({
+      mode: "read",
+    });
+  });
+
+  it("shows the branch it started on, as a prompt's session does (#Q6477)", async ({
+    expect,
+  }) => {
+    const { roomId, session } = await send("Fix it", {
       sourceOverride: "write",
     });
-    expect(second.session.sourceOverride ?? undefined).toBeUndefined();
-    const job = await jobOf(second.session.jobId);
-    expect(job.input.source).toEqual({ mode: "read" });
+    const shown = await w.alepha
+      .inject(ChatAssistantController)
+      .getAssistantSession.run(
+        { params: { projectId: w.projectId }, query: { roomId } },
+        { user: w.owner },
+      );
+    expect(shown).toMatchObject({
+      source: "write",
+      sourceOverride: "write",
+      defaultSource: "read",
+      workspace: session.workspace,
+      ref: `scratch/${session.workspace}`,
+    });
   });
 
   it("is told the write rules of a run, never that nobody reads its chat", async ({

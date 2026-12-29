@@ -19,6 +19,7 @@ import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
   BotAvatar,
+  canInProject,
   type ChatInputReference,
   currentProjectAtom,
   DiscussionAttachments,
@@ -181,7 +182,7 @@ const AssistantPanel = () => {
   const [focusedStepId, setFocusedStepId] = useState<string | undefined>();
   const [draftOverrides, setDraftOverrides] = useState<{
     modelOverride?: string | null;
-    sourceOverride?: "none" | null;
+    sourceOverride?: "none" | "write" | null;
   }>({});
   const [draftFill, setDraftFill] = useState<
     { id: number; text: string } | undefined
@@ -216,7 +217,7 @@ const AssistantPanel = () => {
     [
       body: {
         modelOverride?: string | null;
-        sourceOverride?: "none" | null;
+        sourceOverride?: "none" | "write" | null;
       },
     ],
     void
@@ -623,7 +624,7 @@ const AssistantPanel = () => {
     void updateSessionAction.run({ modelOverride });
   };
 
-  const handleSelectSource = (sourceOverride: "none" | null) => {
+  const handleSelectSource = (sourceOverride: "none" | "write" | null) => {
     if (!chat.conversationId) {
       setDraftOverrides((current) => ({ ...current, sourceOverride }));
       return;
@@ -716,6 +717,10 @@ const AssistantPanel = () => {
             sessionUpdating={updateSessionAction.loading}
             onSelectModel={handleSelectModel}
             onSelectSource={handleSelectSource}
+            canWrite={
+              canInProject(project, "machine:read") &&
+              canInProject(project, "quest:update")
+            }
             onSearchReferences={searchReferences}
             onClear={() => {
               setDraftOverrides({});
@@ -748,6 +753,14 @@ const AssistantPanel = () => {
               void chat
                 .sendWithFiles(message, files, initialOverrides)
                 .then((sent) => {
+                  // Not sent, so there is still no session: what was picked
+                  // for it holds, Read-write above all, which cannot be
+                  // picked later.
+                  if (!sent.ok && initialOverrides) {
+                    setDraftOverrides((current) =>
+                      Object.keys(current).length ? current : initialOverrides,
+                    );
+                  }
                   // The person would not have it sent: their words are back.
                   if (!sent.ok && sent.reason === "cancelled") {
                     setDraftFill((prev) => ({
@@ -798,9 +811,7 @@ const AssistantPanel = () => {
       : session?.defaultSource === "none"
         ? "none"
         : !chat.conversationId && draftOverrides.sourceOverride !== undefined
-          ? draftOverrides.sourceOverride === "none"
-            ? "none"
-            : "read"
+          ? (draftOverrides.sourceOverride ?? "read")
           : session?.sourceOverride === "none"
             ? "none"
             : (session?.source ?? "none");
@@ -836,7 +847,7 @@ const AssistantPanel = () => {
   const expandedEmptyFooter = (
     <AssistantStarters
       routeStarters={suggestions.map((s) => s.label)}
-      readsCode={effectiveSource === "read"}
+      readsCode={effectiveSource !== "none"}
       onFillDraft={(text) =>
         setDraftFill((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
       }

@@ -124,6 +124,32 @@ member does not otherwise hold Git access to the repository. Switch a bot's
 source to **No repository** (`none`) if you want it to work exclusively from
 Lore's MCP tools without reading source files.
 
+### A session that writes
+
+A bot's own source is never read-write. A member picks **Read-write** for one
+session, from the `./src` menu of the message box, before its first message.
+The session then works in a git worktree of its own instead of `./src`, for
+good: start another session to go back to read-only.
+
+- **Where**: in a private session, from the Bots page or the assistant panel,
+  with a bot that reads the code. A bot set to **No repository**, a project
+  without one, and a bot named in a chat room never write.
+- **Who**: a member holding `machine:read` and `quest:update`, as for Lore's
+  build prompts, on top of `ai:chat`. The rights are checked at every message.
+- **How it lands**: the bot accepts a quest, commits on the quest's own branch
+  `q/<number>` (its epic's `e/<number>`), pushes it and completes the quest.
+  Lore lands the branch as it lands a prompt's.
+- **Between messages**: the session pauses a few minutes after the last answer.
+  A quest it accepted stays in progress, and the next message goes on in the
+  same worktree. With everything pushed the worktree is removed, and the next
+  message starts a new one, on the branch the session last pushed until that
+  branch lands.
+- **Unpushed work is kept 7 days** after the session's last run, then deleted
+  (the host's `runners:workspaceTtl` setting changes it). Ask the bot to push
+  what you want to keep.
+
+The host must run Bay 1.8.0 or later.
+
 ## Writing a playbook
 
 The playbook is added after Lore's own chat rules, never instead of them, so a
@@ -191,7 +217,7 @@ conversations with every bot are in the list below. In **Bots** mode
 (`/<project>/agents`), the session strip and right inspector show the bot's
 active runner, host, account (or _signed in on the host_), model, `./src`
 source mode, checked-out branch and commit, turn count, and context usage, and
-let you narrow the model or `./src` source for that conversation or restart its
+let you change the model or the `./src` source for that conversation or restart its
 warm session without losing history.
 
 When no chat-ready Agent host resolves for the project, the settings page still

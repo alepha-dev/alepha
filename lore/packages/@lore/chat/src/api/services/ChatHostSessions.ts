@@ -118,6 +118,9 @@ export class ChatHostSessions {
   public static readonly WRITE_SESSION_TIMEOUT_SECONDS =
     AGENT_JOB_TIMEOUT_SECONDS;
 
+  public static readonly WRITE_IS_FOR_GOOD =
+    "Read-write is picked before a session's first message, and stays: start a new session to change it";
+
   /**
    * What each later job of a session that writes is told first (#Q6491): the
    * conversation remembers a worktree that may not be there any more.
@@ -2233,7 +2236,7 @@ export class ChatHostSessions {
     target: ChatHostTarget,
     patch: {
       modelOverride?: string | null;
-      sourceOverride?: "read" | "none" | null;
+      sourceOverride?: ChatSource | null;
     },
   ): Promise<ChatSession> {
     const agentKey = ChatHostSessions.agentKeyOf(target);
@@ -2270,6 +2273,13 @@ export class ChatHostSessions {
           agentKey: { eq: agentKey },
         },
       });
+      if (
+        patch.sourceOverride === "write" ||
+        (patch.sourceOverride !== undefined &&
+          existing?.sourceOverride === "write")
+      ) {
+        throw new BadRequestError(ChatHostSessions.WRITE_IS_FOR_GOOD);
+      }
 
       if (existing?.activeAnswerId) {
         const active = await this.messages.findOne({

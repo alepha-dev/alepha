@@ -126,7 +126,7 @@ two panes beside the project sidebar:
 A new session with Lore or one of the project's bots opens on one block in the
 middle of the page: the bot's picture, "What should Lore do?", the message box,
 and a few questions as small chips, **Explore the codebase** among them when
-`./src` is mounted read-only. A chip fills the message box without sending it.
+the bot reads the code. A chip fills the message box without sending it.
 With the first message, the box moves down to the bottom of the page.
 
 ### Composer, overrides, and queued follow-ups
@@ -159,9 +159,16 @@ browser offers speech recognition, types what you say.
   per-conversation overrides (held locally before turn 1, or saved to the
   session after turn 1, which recycles any warm process). The **Model** pill
   switches between **Default** and the runner's available models. The **`./src`**
-  pill only narrows: when the agent's base source is `read`, you can switch it
-  off (`none`) and back to `read`; when the agent's base source is `none`, it
-  stays read-only. Both pills lock while a turn is running or paused.
+  pill says what the session does with the code. Before the first message it
+  offers **Read-only**, the default, **Read-write** and **No code**. After it, a
+  session that reads can be switched off (`none`) and back to `read`; one that
+  writes stays so. When the agent's base source is `none`, the pill is locked.
+  Both pills lock while a turn is running or paused.
+- **Read-write sessions**: the bot works in a git worktree of its own, pushes
+  the branch of the quest it accepted, and Lore lands it. It takes
+  `machine:read` and `quest:update`, checked at every message. Work it did not
+  push is kept 7 days after the session's last run, then deleted. See
+  [A session that writes](/lore/docs/project-bots#a-session-that-writes).
 - **Queued follow-up & live `Runner` steering**: on **`Lore`** and custom bots,
   while a turn is running (and not paused on a confirmation card), pressing
   **Enter** or clicking the queue button beside **Stop** holds one follow-up
@@ -324,7 +331,8 @@ allows and the project's capabilities turn on: quests, epics and their reviews,
 folios, their history and tables, releases and their changelog, areas,
 requirements, personas and use cases, monitors, errors, jobs, deploys,
 dashboards and prompts. When the project has a repository and the agent's
-source is **read**, it also inspects the repository read-only at `./src`.
+source is **read**, it also inspects the repository read-only at `./src`, or
+works in a git worktree when you picked **Read-write** for the session.
 
 No MCP tool is kept from a chat: what your rank allows, the agent can call,
 from updating a prompt to restarting a machine. A bot whose **Tools** were

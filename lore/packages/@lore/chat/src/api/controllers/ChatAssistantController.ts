@@ -173,7 +173,7 @@ export class ChatAssistantController {
           })
           .optional(),
         modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
-        sourceOverride: z.enum(["read", "none"]).nullable().optional(),
+        sourceOverride: z.enum(["read", "none", "write"]).nullable().optional(),
       }),
       response: z.object({
         roomId: z.uuid(),
@@ -276,7 +276,7 @@ export class ChatAssistantController {
       }),
       body: z.object({
         modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
-        sourceOverride: z.enum(["read", "none"]).nullable().optional(),
+        sourceOverride: z.enum(["read", "none", "write"]).nullable().optional(),
       }),
       response: assistantSessionResourceSchema,
     },
