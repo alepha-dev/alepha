@@ -16,7 +16,7 @@ Each row of the list reads:
 | Column         | What it shows                                                                                                                                                                                                                                                                         |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Capacity**   | Cores, CPU and memory, as `12 × i7-8850H · 31 GB`; a Mac shows its chip                                                                                                                                                                                                               |
-| **Load**       | CPU, memory and disk as three bars; hover it for the last hour. A Mac reports load per core                                                                                                                                                                                           |
+| **Load**       | CPU, memory and disk in percent; hover it for the bars and the CPU of the last 24 hours. A Mac reports load per core                                                                                                                                                                  |
 | **Jobs**       | Jobs running over each lane's width, write · read · chat, and how many wait; **Busy** when the write lane is full                                                                                                                                                                     |
 | **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                                                                                                                                                                                                   |
 | **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it                                                                                                                                                                              |
@@ -30,16 +30,18 @@ The rail on the left narrows the list to the machines **Online**, **Offline**,
 search reads a machine's name, display name and hostname. A queued job links to
 the machines that could run it.
 
-Clicking a row opens the machine in a side panel without leaving the list: its
-last five jobs (a job killed at the memory cap says so), the apps and stacks it
-runs, the doctor's warnings, and a link to its page. On a machine another
-project lends you, the jobs are this project's own.
+Clicking a row opens the [machine's page](#the-machines-page).
+
+A machine whose health check warns or fails carries a badge with the number of
+its alerts. Hover it to read them, and to
+[have them fixed](#fix-a-machines-alerts).
 
 Tick machines to act on several at once: **Upgrade**, **Restart Bay**, **Lend
 to** or **Unlend from** a project, and **Lanes and memory cap**, which sets
 only the fields you fill in and keeps the rest of each machine's configuration.
-Each action touches the machines this project owns and may change, and its
-confirm names those it leaves out, a borrowed machine among them. The result
+A borrowed machine cannot be ticked, nor can one you may neither change nor
+lend. When an action does not apply to every machine you ticked, its confirm
+names those it leaves out. The result
 is told per machine, with the reason of any refusal, such as a machine taken
 back from a project while one of its jobs runs there. Deleting stays one
 machine at a time.
@@ -62,7 +64,10 @@ Bay's modules decide, and each is a switch in the machine's configuration:
 
 ## Add a machine
 
-1. Open **Settings ▸ Machines** and click **+** (**Add a machine**).
+1. Open **Settings ▸ Machines**, click **+** (**Add a machine**) and keep
+   **Create a new machine**. The other choice, **Borrow from another project**,
+   takes a machine you already have elsewhere: see
+   [Lend a machine](#lend-a-machine).
 2. Give it a **Name**: letters, digits and hyphens, up to 64, starting with a
    letter or a digit. It is unique among the machines of its home project.
 3. Lore shows the install command once. Run it on the server within 30 minutes,
@@ -88,8 +93,13 @@ on that server.
 
 Change the configuration in one of two places:
 
-- **In Lore**: the machine's page, **Settings** tab, **Configuration** (JSON),
-  then **Send configuration**.
+- **In Lore**: the machine's page, **Settings** tab. **Runners**, **Metrics**
+  and **Apps** each have a section, saved on its own: only the fields you
+  changed are sent, and an emptied field goes back to Bay's default. **Status**
+  says whether the machine applied the last revision. For a key no section
+  shows, unfold **Advanced**, edit the whole **Configuration** as JSON, then
+  **Send configuration**: it replaces the configuration, and a secret you leave
+  out is kept.
 - **On the server**: `sudo bay set <key> <value>`, such as
   `sudo bay set runners:enabled true`.
 
@@ -120,7 +130,7 @@ it. Without it, a first deploy needs a domain
 
 ## Ingress
 
-The **Ingress** card, on the machine's **Settings** tab, says how apps are
+The **Ingress** section, on the machine's **Settings** tab, says how apps are
 reached from outside:
 
 | Mode                  | How it serves                                                               |
@@ -147,15 +157,30 @@ Click a machine's name:
 
 | Tab          | What it shows                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview** | Bay version, platform, public address, modules, system, and the configuration revision or its refusal.                                                                                                                                                                                                                                                                                        |
+| **Overview** | Bay version, platform, public address, modules, system, the configuration revision or its refusal, and the health alerts with what [fixes them](#fix-a-machines-alerts).                                                                                                                                                                                                                      |
 | **Apps**     | The apps it runs: state, release, domains, and each replica of an app running several.                                                                                                                                                                                                                                                                                                        |
 | **Metrics**  | The page to watch a machine by: its state, last reading, uptime and Bay, then one card per gauge (CPU, memory, disk, load) with its current value, its min, average and max, and its chart with average and peak lines over the last hour (minute buckets), 24 hours, 7 or 30 days. Minute buckets are kept 48 hours, hourly 30 days and daily 400. A stretch with no reading shows as a gap. |
-| **Runners**  | What its runners module reports.                                                                                                                                                                                                                                                                                                                                                              |
+| **Runners**  | What its runners module reports. The tab shows only on a machine that reports runners.                                                                                                                                                                                                                                                                                                        |
 | **Commands** | What Lore asked of it, when, with the status and the reason, newest first and a page at a time, narrowed by command, status, day or words of the reason.                                                                                                                                                                                                                                      |
-| **Settings** | Rename it, set its resource alerts, send its configuration, set its ingress (the mode above), lend it.                                                                                                                                                                                                                                                                                        |
+| **Settings** | A section per subject: **General** (its names, and **Make default**), **Status**, **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.                                                          |
 
 A machine lent to the project is read only there: it is managed from its home
-project.
+project. Two things stay yours to do: make it this project's default, and
+**Detach** it.
+
+### Fix a machine's alerts
+
+The **Overview** tab lists the health alerts, each with its module and whether
+it is a warning or an error. The badge of the list shows the same ones when you
+hover it. Both offer:
+
+- **Fix with Lore**: a new conversation with Lore about these alerts, where the
+  assistant is available.
+- **Copy**: the same request on your clipboard, for an agent of your own.
+- **Run**: the same request as an [agent job](/lore/docs/agents-jobs), on the
+  Agent host and with the model you pick. It needs the Prompts
+  [capability](/lore/docs/project-capabilities), and `prompt:manage`,
+  `machine:update` and `machine:read` in the project.
 
 ## Scale an app
 
@@ -180,9 +205,14 @@ on, so it gets back on a release from Lore.
 
 The machine installs the new version from npm beside the running one, checks
 its provenance, and hands over without dropping a connection. It refuses while
-a deploy, a backup, a restore or a job that changes code runs, and says why: Lore
-refuses the job case before queuing anything, the machine the rest in its
-commands. A job that only reads, or a bot's reply, does not hold the upgrade:
+a deploy, a backup or a restore runs: the reason is on its **Commands** tab.
+
+While a job that changes code runs, the upgrade waits instead: the machine reads
+**Upgrade pending**, new jobs stay in its queue, and the upgrade is sent once
+those jobs end and the machine is online. **Cancel pending upgrade**, in the row
+menu and on the machine's page, drops it and lets the queue start again.
+
+A job that only reads, or a bot's reply, does not hold the upgrade:
 the upgrade stops it, and it ends failed, lost to the restart. **Restart Bay**
 is stricter: it refuses while any job runs, and while a deploy, a backup or a
 restore does. While an upgrade or a restart of Bay is under way, the machine
@@ -192,20 +222,29 @@ back. Going back to an older version is done on the server: see
 
 ## Lend a machine
 
-On the machine's **Settings** tab, under **Lent to**, pick a project and
-**Lend**; **Stop lending** takes it back. It needs `machine:lend` in both
-projects. The borrower sees the machine in its **Settings ▸ Machines**, marked
+On the machine's **Settings** tab, under **Shared with**, pick a project and
+**Lend**; **Unlend** takes it back. Lending needs `machine:lend` in both
+projects, taking back in the machine's home project only. The borrower sees the machine in its **Settings ▸ Machines**, marked
 **Lent by** your project, and may deploy onto it and run jobs on it. It cannot
 manage it.
+
+The loan can start from the borrower's side: **Add a machine ▸ Borrow from
+another project** lists the machines of your other projects where you hold
+`machine:lend`, and **Borrow machine** takes the one you pick. **Detach**, in
+the machine's row menu and in the danger zone of its **Settings** tab, ends the
+loan from the borrowing project, with `machine:lend` in it.
+
+Either way, Lore refuses to end a loan while the borrowing project still uses
+the machine, and says what uses it.
 
 ## The default machine
 
 A run that names no machine, an agent job or a bot's reply, takes the
 project's default machine, marked **Default** in **Settings ▸ Machines**. Until
 you pick one, it is the oldest machine of the project that runs jobs. **Make
-default**, in a row's menu, picks another, the project's own or a lent one. It
-must run jobs (the `runners` module), and it needs `machine:update` in this
-project. If the default stops running jobs, or its loan ends, the oldest one
+default**, in a row's menu and in **General** on the machine's **Settings** tab,
+picks another, the project's own or a lent one. It must run jobs (the `runners`
+module), and it needs `machine:update` in this project. If the default stops running jobs, or its loan ends, the oldest one
 that still does stands in.
 
 ## Delete a machine
@@ -216,15 +255,16 @@ that is the home of a machine cannot be deleted until its machines are.
 
 ## Who can do what
 
-The permissions are read in the machine's home project:
+The permissions are read in the machine's home project, except to make a machine
+a project's default or to detach it, which are read in the project that does so:
 
-| Permission       | Lets a member                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `machine:read`   | See the project's machines and their pages.                                                                  |
-| `machine:create` | Add a machine.                                                                                               |
-| `machine:update` | Rename, configure, set the ingress, upgrade, scale an app's replicas, stop a job on it and mint a new token. |
-| `machine:delete` | Delete a machine of the project.                                                                             |
-| `machine:lend`   | Lend a machine to another project, and take it back (needed in both of the two).                             |
+| Permission       | Lets a member                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `machine:read`   | See the project's machines and their pages.                                                                                          |
+| `machine:create` | Add a machine.                                                                                                                       |
+| `machine:update` | Rename, configure, set the ingress, upgrade, scale an app's replicas, stop a job on it and mint a new token.                         |
+| `machine:delete` | Delete a machine of the project.                                                                                                     |
+| `machine:lend`   | Lend a machine to another project, and take it back. Lending needs it in both projects; ending a loan, only in the one that ends it. |
 
 A plain member has `machine:read`. The owner and the **Admin** rank have all
 five (see [Members](/lore/docs/project-members)).
@@ -260,6 +300,9 @@ lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
 lore machine default web-1
 lore machine upgrade web-1
+lore machine upgrade web-1 --cancel
+lore machine upgrade-all
+lore machine upgrade-all --cancel
 lore machine restart web-1
 lore machine apps scale web-1 --app crm.web -e production --replicas 3
 lore machine commands web-1
@@ -272,6 +315,8 @@ lore machine delete web-1 --yes
 other; `null` removes one, and `--expected-revision` refuses the patch when the
 configuration moved since you read it.
 Read the current one with `lore machine get web-1 --output json`.
+`upgrade-all` upgrades every machine of the project that runs an older Bay than
+your Lore installs; `--cancel`, on either upgrade, drops the pending ones.
 `restart` restarts Bay through its supervisor, so a tool installed since or a
 config edited by hand is read again; it is refused while a job runs on the
 machine, and a Bay too old to know it says it needs an upgrade.

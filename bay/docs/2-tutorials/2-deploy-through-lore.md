@@ -97,7 +97,8 @@ runner keys that are facts of the host; the second gives it public HTTPS on :80
 and :443 through Caddy. Each answers with what it sent
 (`Sent configuration revision 1 to myvps`,
 `myvps now takes public traffic through caddy`). The same two are on the
-machine's **Settings** and **Ingress** tabs, under **Settings → Machines**.
+machine's **Settings** tab, under **Advanced** and **Ingress**, from
+**Settings → Machines**.
 
 ## 5. Deploy
 

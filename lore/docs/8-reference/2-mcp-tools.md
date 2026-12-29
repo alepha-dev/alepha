@@ -396,7 +396,7 @@ takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 | `machine_enrol`                              | A new enrolment token; the one the machine holds stops working.                                                                   |
 | `machine_update`                             | Change its slug or label, or its disk and memory alert thresholds (`alertDisk`, `alertMemory`, in percent; `null` turns one off). |
 | `machine_delete`                             | Delete it. Refused while an app, a stack or a job names it; nothing on the server stops.                                          |
-| `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every machine that runs an older one.                                   |
+| `machine_upgrade`, `machine_upgrade_all`     | Upgrade Bay on one machine (to `version` if given), or on every older one. Waits for a job that changes code; `cancel` drops it.  |
 | `machine_restart`                            | Restart its Bay through its supervisor. Refused offline and while a job runs on it.                                               |
 | `machine_commands`                           | What it was sent, newest first.                                                                                                   |
 | `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.                                            |
