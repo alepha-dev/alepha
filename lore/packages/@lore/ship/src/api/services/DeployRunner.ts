@@ -689,8 +689,14 @@ export class DeployRunner {
       the log reads in the order the steps were listed. A line is appended
       in memory and the log written by one timer per run (#Q4766), so two
       lines at once no longer lose one; the order is what this keeps.
+
+      ⚠️ A timer turn before each step (#Q6490). The steps read the build
+      from memory, so their awaits are microtasks: from the end of the unpack
+      to the first request to Cloudflare, they ran as one block and held every
+      other request of the process.
     */
     const run = async (task: Task | Task[]) => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (Array.isArray(task)) {
         for (const it of task) {
           await registry.line(deployment, it.name);

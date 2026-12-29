@@ -173,6 +173,18 @@ export class WranglerBundleAssembler {
     "preview_urls",
   ]);
 
+  /**
+   * How long {@link modules} and {@link sourceMaps} may work between two
+   * timer yields (#Q6490): well under the 200 ms `loop.blocked` rule.
+   */
+  protected static readonly YIELD_AFTER_MS = 25;
+
+  /**
+   * Modules they go through between two timer yields at most, for a clock
+   * that does not move during synchronous work (workerd).
+   */
+  protected static readonly YIELD_EVERY = 200;
+
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly assetManifest = $inject(CloudflareAssetManifest);
@@ -319,7 +331,9 @@ export class WranglerBundleAssembler {
       [];
     const entries = await this.fs.ls(distDir, { recursive: true });
     const globs = this.moduleGlobs(config);
+    const breathe = this.breather();
     for (const entry of entries) {
+      await breathe();
       if (!entry.endsWith(".js") && !entry.endsWith(".mjs")) continue;
       if (entry.startsWith("public/")) continue;
       if (
@@ -357,7 +371,9 @@ export class WranglerBundleAssembler {
     const skipped: string[] = [];
     const decoder = new TextDecoder();
     const encoder = new TextEncoder();
+    const breathe = this.breather();
     for (const module of modules) {
+      await breathe();
       const url = this.sourceMappingUrl(decoder.decode(module.bytes));
       if (!url || url.startsWith("data:")) {
         continue;
@@ -607,6 +623,30 @@ export class WranglerBundleAssembler {
       if (next === out) return out;
       out = next;
     }
+  }
+
+  /**
+   * A function to await on each turn of a loop over files, which gives the
+   * event loop a turn once enough time or enough files went by.
+   *
+   * ⚠️ A timer, not a resolved promise: Lore's deploy reads the build from a
+   * filesystem in memory, whose every `await` is a microtask that lets no I/O
+   * in. A site of 700 modules held the server 248 ms on a busy core (#Q6490).
+   */
+  protected breather(): () => Promise<void> {
+    let yieldedAt = performance.now();
+    let since = 0;
+    return async () => {
+      if (
+        ++since < WranglerBundleAssembler.YIELD_EVERY &&
+        performance.now() - yieldedAt < WranglerBundleAssembler.YIELD_AFTER_MS
+      ) {
+        return;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      yieldedAt = performance.now();
+      since = 0;
+    };
   }
 
   protected async gzippedSize(bytes: Uint8Array): Promise<number> {
