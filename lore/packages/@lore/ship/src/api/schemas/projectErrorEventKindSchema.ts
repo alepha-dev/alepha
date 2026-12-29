@@ -8,6 +8,7 @@ import { type Infer, z } from "alepha";
  * - `trusted`, `untrusted`: an agent may read the error from now on, or no
  *   longer may;
  * - `resolved`;
+ * - `reopened`: from resolved, or from the quest it was linked to (#Q6509);
  * - `forwarded`: to a quest created for it;
  * - `linked`: to a quest already filed.
  *
@@ -32,6 +33,7 @@ export const projectErrorEventKindSchema = z.enum([
   "trusted",
   "untrusted",
   "resolved",
+  "reopened",
   "forwarded",
   "linked",
   "handed_back",

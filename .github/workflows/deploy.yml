@@ -285,6 +285,71 @@ jobs:
           LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
           LORE_URL: https://lore.alepha.app
 
+      # Lore did not run this deploy, so it is told of it (#Q6509): the copy
+      # `lore/production` runs this commit from now on. That row is what lets
+      # `errors.verify-live-quests` reopen an error that recurs after its fix
+      # went live, and resolve one that stays quiet.
+      #
+      # ⚠️ Last, and only once lore.alepha.app answers with this very commit:
+      # a deploy that failed, here or in a step above, records nothing.
+      # `/version` abbreviates the commit.
+      #
+      # Before the FIRST record only, the errors that had recurred after their
+      # fix are reopened: that record becomes the "live since" of every fix
+      # already shipped, so the job cannot see those recurrences and would
+      # resolve them a day later. The quest lists 27 of them; the 7 absent
+      # here were triaged again since, each with a later fix that has shipped.
+      # An error deleted meanwhile is skipped; any other refusal records
+      # nothing, so the next deploy tries again. The block never runs again
+      # once a deployment is recorded, and can then be deleted.
+      #
+      # Lore is live by now: a record that fails is an error on the run, never
+      # a reason to hold back the three sites that deploy after this job.
+      - name: Record the deployment in Lore
+        continue-on-error: true
+        working-directory: lore/apps/lore
+        run: |
+          live=""
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            live=$(curl -fsS https://lore.alepha.app/version | jq -r '.commit // empty') || live=""
+            if [ -n "$live" ] && [ "${GITHUB_SHA#"$live"}" != "$GITHUB_SHA" ]; then break; fi
+            echo "lore.alepha.app answers '${live}', not ${GITHUB_SHA} (attempt $attempt of 12)."
+            live=""
+            sleep 5
+          done
+          if [ -z "$live" ]; then
+            echo "::error::lore.alepha.app does not run ${GITHUB_SHA}, so no deployment is recorded."
+            exit 1
+          fi
+
+          if ! last=$(yarn lore deploy status --app lore --env production 2>&1); then
+            case "$last" in
+              *"has never been deployed"*)
+                for error in 2878 2909 3042 3082 3214 3217 3222 3440 7289 7307 \
+                  7738 7797 7894 10014 11375 11383 11397 11567 11668 12089; do
+                  if ! answer=$(yarn lore error reopen "$error" 2>&1); then
+                    echo "$answer"
+                    case "$answer" in
+                      *"Error not found"*) continue ;;
+                    esac
+                    echo "::error::B$error could not be reopened, so no deployment is recorded."
+                    exit 1
+                  fi
+                  echo "$answer"
+                done
+                ;;
+              *)
+                echo "$last"
+                exit 1
+                ;;
+            esac
+          fi
+
+          yarn lore deploy record --app lore --env production --commit "$GITHUB_SHA"
+        env:
+          LORE_API_KEY: ${{ secrets.LORE_API_KEY }}
+          LORE_URL: https://lore.alepha.app
+
   # ──────────────────────────────────────────────────────────────────────
   # The framework's apps, deployed with `alepha deploy` through Lore
   # (#Q2778): each app's `lore({ project: "alepha", host: "cf-feunard" })`

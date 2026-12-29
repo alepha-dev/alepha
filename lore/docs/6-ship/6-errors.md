@@ -245,7 +245,9 @@ the report to its count, and its activity says **Lore reopened this error: its
 app reported it again**. Resolve it again once the new fix is out.
 
 An error forwarded to a quest stays with its quest when it is reported again:
-the quest is where it is followed.
+the quest is where it is followed. `lore error reopen` takes it back to the
+inbox when that quest did not fix it, and drops the link, so it can go to
+another quest.
 
 Two other kinds of error are resolved and reopened by Lore itself, because
 Lore knows when they are over:
@@ -279,8 +281,8 @@ lore error comment add 42 --body "Started with this morning's deploy."
 lore prompt run investigate-error --error 42
 ```
 
-`lore error resolve` and `lore error forward` triage from a shell. The full
-list is in [The lore CLI](/lore/docs/reference-cli).
+`lore error resolve`, `lore error reopen` and `lore error forward` triage from
+a shell. The full list is in [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
@@ -290,6 +292,7 @@ list is in [The lore CLI](/lore/docs/reference-cli).
 | `error_get`                      | One error whole: its apps, its quest, its agent job, its 30 days and its thread.                           |
 | `error_comment_add`              | A comment on its thread, marked as an agent's.                                                             |
 | `error_resolve`, `error_forward` | Close an error, or turn it into a quest, new or already filed.                                             |
+| `error_reopen`                   | Put a resolved or forwarded error back in the inbox.                                                       |
 
 Trusting, deleting and managing ignore rules have no tool. See
 [MCP tools](/lore/docs/reference-mcp-tools).

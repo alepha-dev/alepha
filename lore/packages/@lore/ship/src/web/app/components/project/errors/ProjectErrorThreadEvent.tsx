@@ -33,6 +33,7 @@ const ICONS: Record<
   trusted: ShieldCheck,
   untrusted: ShieldOff,
   resolved: CheckCircle2,
+  reopened: RotateCcw,
   forwarded: Send,
   linked: Send,
   handed_back: RotateCcw,
@@ -53,6 +54,7 @@ const MEMBER_KINDS: ReadonlySet<string> = new Set([
   "trusted",
   "untrusted",
   "resolved",
+  "reopened",
   "forwarded",
   "linked",
 ]);

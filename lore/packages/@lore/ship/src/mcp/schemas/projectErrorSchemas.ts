@@ -84,6 +84,16 @@ export const projectErrorResolveParamsSchema = projectParamsSchema.extend({
 export const projectErrorResolveResultSchema = z.object({ ok: z.boolean() });
 
 // -----------------------------------------------------------------------------
+// error_reopen
+// -----------------------------------------------------------------------------
+
+export const projectErrorReopenParamsSchema = projectParamsSchema.extend({
+  error_id: z.integer().describe("The error id, from `error_list`."),
+});
+
+export const projectErrorReopenResultSchema = z.object({ ok: z.boolean() });
+
+// -----------------------------------------------------------------------------
 // error_forward
 // -----------------------------------------------------------------------------
 

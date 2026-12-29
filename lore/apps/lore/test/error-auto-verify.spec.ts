@@ -3,13 +3,16 @@ import { comments, projects } from "@lore/core/schemas";
 import { QuestController } from "@lore/plan/api";
 import { quests } from "@lore/plan/schemas";
 import {
+  AppRedeployService,
   CommitQuestSetService,
+  DeployController,
   ProjectErrorController,
   ProjectErrorJobs,
   ProjectErrorThreadController,
 } from "@lore/ship/api";
 import {
   appInstances,
+  artifacts,
   commitQuestSets,
   deployments,
   projectErrorEvents,
@@ -40,6 +43,7 @@ class Probe {
   sigilErrorGroups = $repository(sigilErrorGroups);
   appInstances = $repository(appInstances);
   deployments = $repository(deployments);
+  artifacts = $repository(artifacts);
   commitQuestSets = $repository(commitQuestSets);
 }
 
@@ -71,7 +75,7 @@ const setup = async () => {
         title: "Acme",
         capabilities: [
           { key: "plan" },
-          { key: "ship", options: { track: true } },
+          { key: "ship", options: { track: true, deploy: true } },
         ],
       },
     },
@@ -84,6 +88,7 @@ const setup = async () => {
   const questController = alepha.inject(QuestController);
   const jobs = alepha.inject(ProjectErrorJobs);
   const commitSets = alepha.inject(CommitQuestSetService);
+  const deploys = alepha.inject(DeployController);
 
   const setNow = async (iso: string) => {
     dt.pause();
@@ -225,6 +230,7 @@ const setup = async () => {
     questController,
     jobs,
     commitSets,
+    deploys,
     createSigilAndInstance,
     deployCommit,
     fileSigilError,
@@ -978,5 +984,135 @@ describe("post-deploy error auto-verify and auto-resolve (#Q5388)", () => {
       const row = await w.probe.projectErrors.findById(item.errorId);
       expect(row?.status).toBe(`quest:${item.questId}`);
     }
+  });
+
+  describe("a copy deployed outside Lore (#Q6509)", () => {
+    const shipped = "c3".repeat(20);
+
+    /**
+     * What CI leaves behind before it records: the build with its commit,
+     * and the quests of that commit.
+     */
+    const push = async (commitSha: string, numbers: number[]) => {
+      await w.commitSets.record({
+        projectId: w.projectId,
+        commitSha,
+        numbers,
+        walked: [commitSha],
+        complete: true,
+      });
+      return await w.probe.artifacts.create({
+        projectId: w.projectId,
+        app: "web",
+        tag: "latest",
+        runtime: "bun",
+        format: "archive",
+        sha256: "d".repeat(64),
+        size: 10,
+        fileId: crypto.randomUUID(),
+        commitSha,
+        dirty: false,
+      });
+    };
+
+    const record = (instanceId: string, commitSha: string) =>
+      w.deploys.recordDeployment.run(
+        {
+          params: { projectId: w.projectId, instanceId },
+          body: { commitSha, tag: "latest" },
+        },
+        { user: w.owner },
+      );
+
+    it("reopens an error that recurs after the recorded deploy, and resolves one that stays quiet", async ({
+      expect,
+    }) => {
+      const { sigil, instance } = await w.createSigilAndInstance(
+        "web",
+        "production",
+      );
+      const before = "2026-12-10T08:00:00.000Z";
+      const file = (fingerprint: string) =>
+        w.fileSigilError({
+          fingerprint,
+          name: "TypeError",
+          groups: [{ sigilId: sigil.id, lastSeenAt: before }],
+        });
+      const recurring = await file("fp-recorded-recurs");
+      const quiet = await file("fp-recorded-quiet");
+      const { questId, questShortId } = await w.linkAndCompleteQuest([
+        recurring.id,
+        quiet.id,
+      ]);
+      const statusOf = async (id: number) =>
+        (await w.probe.projectErrors.findById(id))?.status;
+      const recur = async (at: string) => {
+        await w.probe.sigilErrorGroups.updateMany(
+          { fingerprint: { eq: "fp-recorded-recurs" } },
+          { lastSeenAt: at },
+        );
+        await w.probe.projectErrors.updateById(recurring.id, {
+          lastSeenAt: at,
+        });
+      };
+
+      // Nothing recorded: a recurrence is invisible, as it was before.
+      await w.setNow("2026-12-10T10:00:00.000Z");
+      const artifact = await push(shipped, [questShortId]);
+      await recur("2026-12-10T09:30:00.000Z");
+      await w.jobs.verifyLiveQuestErrors.trigger();
+      expect(await statusOf(recurring.id)).toBe(`quest:${questId}`);
+
+      const run = await record(instance!.id, shipped.toUpperCase());
+      expect(run.status).toBe("succeeded");
+      expect(await w.probe.deployments.findById(run.id)).toMatchObject({
+        artifactId: artifact.id,
+        sha256: artifact.sha256,
+        commitSha: shipped,
+        dirty: false,
+        finishedAt: "2026-12-10T10:00:00.000Z",
+      });
+
+      await recur("2026-12-10T11:00:00.000Z");
+      await w.setNow("2026-12-10T11:30:00.000Z");
+      await w.jobs.verifyLiveQuestErrors.trigger();
+      expect(await statusOf(recurring.id)).toBe("open");
+      expect(await statusOf(quiet.id)).toBe(`quest:${questId}`);
+
+      await w.setNow("2026-12-11T10:30:00.000Z");
+      await w.jobs.verifyLiveQuestErrors.trigger();
+      expect(await statusOf(quiet.id)).toBe("resolved");
+    });
+
+    it("owes no redeploy of a copy Lore cannot deploy, and reports none as blocked", async ({
+      expect,
+    }) => {
+      const { instance } = await w.createSigilAndInstance("web", "production");
+      await w.setNow("2026-12-10T10:00:00.000Z");
+      await push(shipped, []);
+      await record(instance!.id, shipped);
+      const redeploys = w.alepha.inject(AppRedeployService);
+      await redeploys.schedule(instance!, "protection changed");
+      await w.setNow("2026-12-10T10:05:00.000Z");
+      await redeploys.runDue();
+      const after = await w.probe.appInstances.getById(instance!.id);
+      expect(after.redeployDueAt ?? null).toBeNull();
+      expect(after.redeployError ?? null).toBeNull();
+      expect(await w.probe.deployments.findMany({})).toHaveLength(1);
+    });
+
+    it("records nothing for a commit the stored build does not come from, nor without a build", async ({
+      expect,
+    }) => {
+      const { instance } = await w.createSigilAndInstance("web", "production");
+      await expect(record(instance!.id, shipped)).rejects.toThrow(
+        "has no artifact tagged 'latest'",
+      );
+      await push(shipped, []);
+      await expect(record(instance!.id, "e4".repeat(20))).rejects.toThrow(
+        "was built from c3c3c3c3c3c3, not e4e4e4e4e4e4",
+      );
+      expect(await w.probe.deployments.findMany({})).toEqual([]);
+    });
   });
 });

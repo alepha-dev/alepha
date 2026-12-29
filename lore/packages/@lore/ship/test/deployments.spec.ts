@@ -381,6 +381,21 @@ describe("a deployment", () => {
         expect(await rows.deployments.findMany({})).toEqual([]);
       });
 
+      it("refuses to record by hand a deploy of a copy Lore deploys itself (#Q6509)", async ({
+        expect,
+      }) => {
+        const { project, instance, rows } = await onBay();
+        await expect(
+          alepha.inject(DeployService).record({
+            projectId: project.id,
+            instanceId: instance.id,
+            commitSha: "a1".repeat(20),
+            tag: "latest",
+          }),
+        ).rejects.toThrow(/^Lore deploys my-app\/east-preview itself/);
+        expect(await rows.deployments.findMany({})).toEqual([]);
+      });
+
       it("accepts a bun archive on a Bay host", async ({ expect }) => {
         const { project, instance, rows } = await onBay();
 

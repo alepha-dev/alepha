@@ -200,8 +200,8 @@ lore insights read --segment errors                  # is it still failing?
 lore error list
 ```
 
-`lore error get`, `lore error resolve` and `lore error forward` work an error
-from a shell. The full list is in [The lore CLI](/lore/docs/reference-cli).
+`lore error get`, `lore error resolve`, `lore error reopen` and `lore error
+forward` work an error from a shell. The full list is in [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent
 
@@ -211,6 +211,7 @@ from a shell. The full list is in [The lore CLI](/lore/docs/reference-cli).
 | `error_list`                                   | The open errors; `include_resolved` for the rest.                                     |
 | `error_get`, `error_comment_add`               | One error whole, and a comment on its thread.                                         |
 | `error_resolve`, `error_forward`               | Close an error, or turn it into a quest, new or already filed.                        |
+| `error_reopen`                                 | Put a resolved or forwarded error back in the inbox.                                  |
 | `sigil_list`                                   | Every sigil, its instance and when it last reported.                                  |
 | `sigil_create`, `sigil_rotate`, `sigil_delete` | Manage keys. Needs `sigil:manage`.                                                    |
 

@@ -145,6 +145,58 @@ export class DeployController {
     },
   });
 
+  /**
+   * Record a deploy Lore did not run (#Q6509): see `DeployService.record`.
+   *
+   * ⚠️ The full deploy gate: what a copy runs decides which quests are live
+   * on it and which errors resolve, so saying it is as good as shipping it.
+   */
+  recordDeployment = $action({
+    use: [this.deployGate()],
+    method: "POST",
+    path: "/projects/:projectId/apps/:instanceId/deployments/recorded",
+    description:
+      "Record that a copy Lore does not deploy now runs a stored build.",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        instanceId: z.uuid(),
+      }),
+      body: z.object({
+        /**
+         * The commit now running. Whole, never abbreviated: the quests live
+         * on a copy are read by this sha.
+         */
+        commitSha: z.string().regex(/^[0-9a-fA-F]{40}$/),
+        /**
+         * The stored build of that commit.
+         */
+        tag: releaseTagSchema.default("latest"),
+      }),
+      response: z.object({
+        id: z.uuid(),
+        status: z.string(),
+      }),
+    },
+    handler: async ({ params, body, user }) => {
+      const row = await this.deploys.record({
+        projectId: params.projectId,
+        instanceId: params.instanceId,
+        commitSha: body.commitSha,
+        tag: body.tag,
+        createdBy: user?.id,
+      });
+      await this.audits.app.logSuccess("deploy", {
+        ...auditActor(user),
+        ...auditScope(params.projectId),
+        resourceType: "app",
+        resourceId: params.instanceId,
+        description: `${row.app} ${row.tag}`,
+      });
+      return { id: row.id, status: row.status };
+    },
+  });
+
   listDeployments = $action({
     use: [this.ownsProject()],
     method: "GET",

@@ -15,7 +15,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
 
 /**
- * `lore error list | get | comment add | resolve | forward` and
+ * `lore error list | get | comment add | resolve | reopen | forward` and
  * `lore insights read`: what is failing, what was said and decided about it,
  * and whether it is still happening.
  *
@@ -344,6 +344,27 @@ export class ErrorCommand {
     },
   });
 
+  public readonly reopen = $command({
+    name: "reopen",
+    description:
+      "Put a resolved or quest-forwarded error back in the open inbox, dropping its link to the quest",
+    args: ErrorCommand.REF_ARG,
+    use: [$projectFlag()],
+    flags: z.object({
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ args, flags, print }) => {
+      const errorId = this.refs.projectError(args);
+      const { projectId } = await this.projects.named(flags.project);
+
+      const result = await this.projectErrorApi.reopenProjectError({
+        params: { projectId, errorId },
+      });
+
+      this.render.written(print, flags.output, result, `Reopened B${errorId}`);
+    },
+  });
+
   public readonly forward = $command({
     name: "forward",
     description:
@@ -388,8 +409,15 @@ export class ErrorCommand {
   public readonly projectError = $command({
     name: "error",
     description:
-      "A project's errors, the failures its apps report: list, read, discuss, resolve and forward them",
-    children: [this.list, this.get, this.comment, this.resolve, this.forward],
+      "A project's errors, the failures its apps report: list, read, discuss, resolve, reopen and forward them",
+    children: [
+      this.list,
+      this.get,
+      this.comment,
+      this.resolve,
+      this.reopen,
+      this.forward,
+    ],
     handler: async ({ help }) => {
       help();
     },

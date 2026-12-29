@@ -951,6 +951,7 @@ export default {
   "errors.thread.event.trusted": "trusted this error",
   "errors.thread.event.untrusted": "withdrew the trust",
   "errors.thread.event.resolved": "resolved this error",
+  "errors.thread.event.reopened": "reopened this error",
   "errors.thread.event.forwarded": "forwarded this error to a new quest",
   "errors.thread.event.linked": "linked this error to a quest",
   "errors.thread.event.handed_back":

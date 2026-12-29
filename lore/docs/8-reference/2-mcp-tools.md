@@ -346,6 +346,7 @@ See [Apps and instances](/lore/docs/ship-instances) and
 | `error_get`           | One error whole: its apps, quest, agent job, matching ignore rules, 30 days and thread.                                                                                                                                                          |
 | `error_comment_add`   | Comment on an error's thread. Pass `as` to say which agent wrote it.                                                                                                                                                                             |
 | `error_resolve`       | Close an error. A later report reopens it.                                                                                                                                                                                                       |
+| `error_reopen`        | Put a resolved or forwarded error back in the inbox, dropping its link to the quest.                                                                                                                                                             |
 | `error_forward`       | Turn an error into a new quest, or link one already filed with `quest_shortId`.                                                                                                                                                                  |
 
 ## Uptime

@@ -4,16 +4,19 @@ import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 
 import { $projectFlag } from "../schemas/projectFlag.ts";
+import { GitContextService } from "../services/GitContextService.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 
 /**
- * `lore deploy status` and `lore deploy rollback`: read a run, take it back.
+ * `lore deploy status`, `lore deploy rollback` and `lore deploy record`: read
+ * a run, take it back, and tell Lore of a deploy it did not run.
  *
  * ```bash
  * lore deploy status --app acme --env production -p alepha
  * lore deploy rollback --deployment 0190... -p alepha
+ * lore deploy record --env production -p alepha
  * ```
  *
  * Children of `lore deploy`, which keeps its own handler: `CliProvider` walks
@@ -30,6 +33,7 @@ export class DeployCommand {
   protected readonly client = $inject(LoreClientService);
   protected readonly projects = $inject(LoreProjectResolver);
   protected readonly render = $inject(LoreOutput);
+  protected readonly git = $inject(GitContextService);
 
   /**
    * ⚠️ Declared after `client`: a field initializer reading a field declared
@@ -156,6 +160,64 @@ export class DeployCommand {
         flags.output,
         { path: "artifact", reason: plan.reason },
         `Redeploying ${deployment.tag}, the stored build of ${deploymentId}. Follow it with lore deploy status`,
+      );
+    },
+  });
+
+  /**
+   * For a copy that ships some other way (a script, another CI): run last,
+   * once the new version answers, so a deploy that failed records nothing.
+   */
+  public readonly record = $command({
+    name: "record",
+    description:
+      "Record that a copy Lore does not deploy now runs a pushed build: run it once the new version answers",
+    use: [$projectFlag()],
+    flags: z.object({
+      env: z.text({ aliases: ["e"], description: "Which copy was deployed." }),
+      app: z
+        .text({
+          description:
+            "Which app. Defaults to the slugified `name` from package.json.",
+        })
+        .optional(),
+      tag: z
+        .text({
+          aliases: ["t"],
+          description:
+            "The stored build it runs, pushed with lore artifacts push. Defaults to `latest`.",
+        })
+        .optional(),
+      commit: z
+        .text({
+          description:
+            "The full sha of the commit deployed. Defaults to the one checked out here. Refused when the stored build comes from another.",
+        })
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
+    handler: async ({ flags, root, print }) => {
+      const { projectId } = await this.projects.named(flags.project);
+      const app = await this.projects.resolveApp(flags.app, root);
+      const commitSha =
+        flags.commit ?? (await this.git.resolve(root)).commitSha;
+      if (!commitSha) {
+        throw new UsageError(
+          "No commit to record: run this in the repository, or pass --commit.",
+        );
+      }
+      const instance = await this.appApi.getApp({
+        params: { projectId, app, env: flags.env },
+      });
+      const result = await this.deployApi.recordDeployment({
+        params: { projectId, instanceId: instance.id },
+        body: { commitSha, tag: flags.tag ?? "latest" },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        result,
+        `Recorded ${app}/${flags.env} on ${commitSha.slice(0, 12)}`,
       );
     },
   });

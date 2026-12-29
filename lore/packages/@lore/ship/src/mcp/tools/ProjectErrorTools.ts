@@ -13,6 +13,8 @@ import {
   projectErrorGetResultSchema,
   projectErrorListParamsSchema,
   projectErrorListResultSchema,
+  projectErrorReopenParamsSchema,
+  projectErrorReopenResultSchema,
   projectErrorResolveParamsSchema,
   projectErrorResolveResultSchema,
 } from "../schemas/projectErrorSchemas.ts";
@@ -152,6 +154,31 @@ export class ProjectErrorTools {
         params.project_name,
       );
       const res = await this.projectErrors.resolveProjectError({
+        params: { projectId, errorId: params.error_id },
+      });
+      return { ok: res.ok };
+    },
+  });
+
+  error_reopen = $tool({
+    title: "Reopen an error",
+    description:
+      "Put a resolved or quest-forwarded error back in the open inbox: the fix did not hold, or it was closed too early. The link to its quest is dropped (the thread keeps it), so `error_forward` can send it to another quest. An error already open is left as it is. Needs `error:triage`.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+    schema: {
+      params: projectErrorReopenParamsSchema,
+      result: projectErrorReopenResultSchema,
+    },
+    handler: async ({ params }) => {
+      const projectId = await this.projects.resolveProjectId(
+        params.project,
+        params.project_name,
+      );
+      const res = await this.projectErrors.reopenProjectError({
         params: { projectId, errorId: params.error_id },
       });
       return { ok: res.ok };

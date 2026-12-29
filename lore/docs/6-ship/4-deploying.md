@@ -564,6 +564,26 @@ lore apps instance update --app my-app --env staging --follow-tag ""
 
 `--follow-tag` makes the copy follow a tag, and an empty value stops it.
 
+### A copy deployed some other way
+
+A copy can ship without Lore: a script over ssh, another CI. Lore then does
+not know which commit it runs, so it cannot say which quests are live there,
+nor resolve or reopen the errors linked to them. Tell it, as the last step of
+that deploy:
+
+```bash
+lore artifacts push                     # the build, with its commit
+lore deploy record --env production     # this copy runs it now
+```
+
+Run it once the new version answers: a deploy that failed must record
+nothing. It is refused when the stored build comes from another commit than
+the one checked out (`--commit` names another), and for a copy Lore deploys
+itself. Pushing the same bytes again keeps the commit they were first pushed
+with, so a commit that changes nothing in the build is refused too: name the
+first one with `--commit`. It needs the same `deploy:manage` permission as a
+deploy.
+
 The full list is in [The lore CLI](/lore/docs/reference-cli).
 
 ## From an agent

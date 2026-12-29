@@ -195,6 +195,23 @@ describe("Lore MCP — errors", () => {
     expect(after.errors).toHaveLength(0);
   });
 
+  it("should reopen a forwarded error, which can then go to another quest (#Q6509)", async () => {
+    const { probe, projectErrorTools, project, call } = await setup();
+    const filed = await fileProjectError(probe, project.id);
+    const at = { project: project.id, error_id: filed.id };
+    const first = await call(projectErrorTools.error_forward, at);
+    await expect(call(projectErrorTools.error_forward, at)).rejects.toThrow();
+
+    expect((await call(projectErrorTools.error_reopen, at)).ok).toBe(true);
+
+    const inbox = await call(projectErrorTools.error_list, {
+      project: project.id,
+    });
+    expect(inbox.errors.map((it: { id: number }) => it.id)).toEqual([filed.id]);
+    const second = await call(projectErrorTools.error_forward, at);
+    expect(second.questId).not.toBe(first.questId);
+  });
+
   it("should forward an error into a quest and close it", async () => {
     const { probe, projectErrorTools, questTools, project, call } =
       await setup();

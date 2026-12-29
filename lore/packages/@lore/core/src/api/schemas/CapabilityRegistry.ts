@@ -624,6 +624,7 @@ export class CapabilityRegistry {
         "error_get",
         "error_comment_add",
         "error_resolve",
+        "error_reopen",
         "error_forward",
         "sigil_list",
         "sigil_create",

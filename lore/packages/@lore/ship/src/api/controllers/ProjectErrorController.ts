@@ -17,6 +17,7 @@ import {
 } from "alepha/orm";
 import { OwnedResourceProvider, type UserAccountToken } from "alepha/security";
 import {
+  ConflictError,
   $action,
   BadRequestError,
   NotFoundError,
@@ -480,6 +481,58 @@ export class ProjectErrorController {
           actorId: user.id,
         });
       }
+      return { ok: true };
+    },
+  });
+
+  /**
+   * Put an error back in the open inbox: one resolved too early, or one a
+   * quest was meant to fix and that recurred (#Q6509). The link to its quest
+   * is dropped, since an error holds one state; the thread still says it was
+   * linked, and the error can then be forwarded again. An open error is left as
+   * it is, and leaves no line.
+   */
+  reopenProjectError = $action({
+    use: [
+      $ownsProject({
+        requires: "error:triage",
+        param: "projectId",
+        capability: { key: "ship", action: "reopen an error" },
+      }),
+    ],
+    method: "POST",
+    path: "/projects/:projectId/errors/:errorId/reopen",
+    schema: {
+      params: z.object({
+        projectId: z.integer(),
+        errorId: z.integer(),
+      }),
+      response: okSchema,
+    },
+    handler: async ({ params, user }) => {
+      const projectError = await this.loadProjectError(
+        params.projectId,
+        params.errorId,
+      );
+      await this.assertAgentMayRead(projectError, user);
+      if (projectError.status === "open") return { ok: true };
+      // On the status read above: an error forwarded or resolved meanwhile
+      // keeps what somebody else just decided.
+      const reopened = await this.currentProjectErrors.updateMany(
+        {
+          id: { eq: projectError.id },
+          status: { eq: projectError.status },
+        },
+        { status: "open", resolvedAt: null },
+      );
+      if (reopened.length === 0) {
+        throw new ConflictError(
+          `Error ${projectError.id} changed while it was being reopened. Read it again.`,
+        );
+      }
+      await this.thread.record(projectError.id, "reopened", {
+        actorId: user.id,
+      });
       return { ok: true };
     },
   });

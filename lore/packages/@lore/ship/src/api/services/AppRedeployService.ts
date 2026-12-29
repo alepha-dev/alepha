@@ -107,8 +107,10 @@ export class AppRedeployService {
       columns: ["id"],
       limit: 1,
     });
-    if (!shipped) {
-      // Never deployed: its first deploy carries the change.
+    if (!shipped || (await this.redeployer().deployedOutside(instance))) {
+      // Never deployed: its first deploy carries the change. Deployed outside
+      // Lore (#Q6509): Lore has nothing to redeploy, and no blocked redeploy
+      // to report.
       await this.settle(instance);
       return false;
     }

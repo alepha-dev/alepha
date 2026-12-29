@@ -185,7 +185,7 @@ describe("the Lore CLI command surface", () => {
         "pipeline",
         "secret",
       ],
-      error: ["list", "get", "comment", "resolve", "forward"],
+      error: ["list", "get", "comment", "resolve", "reopen", "forward"],
       event: ["catalog", "list"],
       subscription: ["list", "set"],
       channel: ["list", "add", "update", "delete", "rotate"],
@@ -202,7 +202,7 @@ describe("the Lore CLI command surface", () => {
       ],
       inbox: ["list", "read"],
       notifications: ["get", "set"],
-      deploy: ["status", "rollback"],
+      deploy: ["status", "rollback", "record"],
       directory: ["list", "create", "rename", "move", "delete"],
       epic: [
         "list",

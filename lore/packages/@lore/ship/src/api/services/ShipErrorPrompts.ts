@@ -178,7 +178,7 @@ export class ShipErrorPrompts {
         "",
         "## This run's rules, which override the procedure below where they differ",
         "",
-        `- Your Lore key reaches error ${error.id} only: \`error_get\`, \`error_comment_add\`, \`error_resolve\` and \`error_forward\` are refused on any other.`,
+        `- Your Lore key reaches error ${error.id} only: \`error_get\`, \`error_comment_add\`, \`error_resolve\`, \`error_reopen\` and \`error_forward\` are refused on any other.`,
         "- Nobody reads this run's conversation. Your comment on the error's thread is the report.",
         forward,
         "",

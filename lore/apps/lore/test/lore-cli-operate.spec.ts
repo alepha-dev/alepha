@@ -421,6 +421,9 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
       `B${resolved.id}`,
     );
 
+    await lore.run("error reopen", [`B${resolved.id}`]);
+    expect(await lore.run("error list")).toContain(`B${resolved.id}`);
+
     const { questShortId } = await lore.json("error forward", [
       `B${forwarded.id}`,
     ]);
@@ -566,6 +569,36 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
     expect(keep?.message).toContain("--yes");
     await lore.run("apps instance delete", [...pair, "--yes"]);
     expect(await lore.run("apps instance list")).not.toContain("acme/staging");
+  });
+
+  it("records a deploy that happened outside Lore, on the commit it names (#Q6509)", async () => {
+    const { project, lore } = await ownProject();
+    const commit = "0b35cb37".repeat(5);
+    const pair = ["--app", "acme", "--env", "production"];
+    await lore.run("apps instance create", pair);
+    await ctx.alepha.inject(Rows).artifacts.create({
+      projectId: project.id,
+      app: "acme",
+      tag: "latest",
+      runtime: "node",
+      format: "archive",
+      sha256: "a".repeat(64),
+      commitSha: commit,
+    });
+
+    const other = await lore.fail("deploy record", [
+      ...pair,
+      "--commit",
+      "f".repeat(40),
+    ]);
+    expect(other?.message).toContain("was built from 0b35cb370b35");
+    expect((await lore.fail("deploy status", pair))?.message).toContain(
+      "never been deployed",
+    );
+
+    await lore.run("deploy record", [...pair, "--commit", commit]);
+    const run = await lore.json("deploy status", pair);
+    expect(run).toMatchObject({ status: "succeeded", commitSha: commit });
   });
 
   it("deletes a build only once its app@tag is typed, after saying what goes (#Q6452)", async () => {

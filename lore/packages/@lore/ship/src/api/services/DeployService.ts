@@ -269,6 +269,93 @@ export class DeployService {
   }
 
   /**
+   * Whether Lore has no way to deploy this copy: no machine, no account, no
+   * stack environment, and no stack whose service it is. Its runs are the
+   * ones {@link record} is told of.
+   */
+  public async deployedOutside(instance: AppInstance): Promise<boolean> {
+    return (
+      !instance.machineId &&
+      !instance.accountId &&
+      !instance.stackEnvironmentId &&
+      !(await this.stackDeploys.pairOf(instance))
+    );
+  }
+
+  /**
+   * Write down a deploy that happened outside Lore, already live (#Q6509): a
+   * copy shipped by a script or another CI, which Lore only hears from. Its
+   * row is what says which quests are live there, and so what lets an error
+   * linked to one reopen or resolve.
+   *
+   * The caller asserts one thing, the commit, and the stored build has to
+   * agree: the snapshot is the artifact's, never the caller's. Refused for a
+   * copy Lore deploys itself, whose rows say what Lore did.
+   */
+  public async record(input: {
+    projectId: number;
+    instanceId: string;
+    commitSha: string;
+    tag: string;
+    createdBy?: string;
+  }): Promise<Deployment> {
+    const instance = await this.instances.findOne({
+      where: {
+        id: { eq: input.instanceId },
+        projectId: { eq: input.projectId },
+      },
+    });
+    if (!instance) {
+      throw new NotFoundError("No such deployed copy in this project.");
+    }
+    if (!(await this.deployedOutside(instance))) {
+      throw new BadRequestError(
+        `Lore deploys ${instance.app}/${instance.env} itself and records each run: only a copy deployed outside Lore is recorded by hand.`,
+      );
+    }
+    const variants = await this.artifacts.findMany({
+      where: {
+        projectId: { eq: input.projectId },
+        app: { eq: instance.app },
+        tag: { eq: input.tag },
+      },
+    });
+    if (variants.length === 0) {
+      throw new NotFoundError(
+        `${instance.app} has no artifact tagged '${input.tag}'. Push the build with \`lore artifacts push\`, then record its deploy.`,
+      );
+    }
+    const commitSha = input.commitSha.toLowerCase();
+    const built = variants.filter(
+      (it) => it.commitSha?.toLowerCase() === commitSha,
+    );
+    // An archive first: it is the variant that knows whether its tree was
+    // dirty.
+    const artifact = built.find((it) => it.format === "archive") ?? built[0];
+    if (!artifact) {
+      const from = variants.find((it) => it.commitSha)?.commitSha;
+      throw new BadRequestError(
+        `${instance.app}@${input.tag} was built from ${from ? from.slice(0, 12) : "no known commit"}, not ${commitSha.slice(0, 12)}. Push the build that was deployed, then record it.`,
+      );
+    }
+    const now = new Date(this.dateTime.nowMillis()).toISOString();
+    return await this.rows.create({
+      projectId: input.projectId,
+      instanceId: instance.id,
+      artifactId: artifact.id,
+      app: artifact.app,
+      tag: artifact.tag,
+      sha256: artifact.sha256,
+      ...ArtifactService.commitOf(artifact),
+      status: "succeeded",
+      startedAt: now,
+      finishedAt: now,
+      createdBy: input.createdBy,
+      log: [{ at: now, text: "Deployed outside Lore, and recorded" }],
+    });
+  }
+
+  /**
    * Deploy again the build the copy runs (#Q4615, #Q4603): an ordinary
    * deploy, through the gate and the queue like any other, of the artifact
    * of its latest succeeded deployment, so the secret set is opened again

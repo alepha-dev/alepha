@@ -180,6 +180,7 @@ describe("JobKeyService", () => {
       "error_get",
       "error_comment_add",
       "error_resolve",
+      "error_reopen",
       "error_forward",
     ]) {
       expect(() => keys.check(pinned, tool, { error_id: 42 })).not.toThrow();

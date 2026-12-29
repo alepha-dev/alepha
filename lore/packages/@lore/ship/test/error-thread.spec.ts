@@ -418,12 +418,18 @@ describe("an error's thread", () => {
     await w.errors.untrustProjectError.run(at(w, row.id), { user: w.owner });
     await w.errors.resolveProjectError.run(at(w, row.id), { user: w.owner });
     await w.errors.resolveProjectError.run(at(w, row.id), { user: w.owner });
+    await w.errors.reopenProjectError.run(at(w, row.id), { user: w.owner });
+    await w.errors.reopenProjectError.run(at(w, row.id), { user: w.owner });
 
     expect(await events(w, row.id)).toEqual([
       ["trusted", w.owner.id],
       ["untrusted", w.owner.id],
       ["resolved", w.owner.id],
+      ["reopened", w.owner.id],
     ]);
+    const reopened = await group(w, "from a browser");
+    expect(reopened.status).toBe("open");
+    expect(reopened.resolvedAt).toBeUndefined();
   });
 
   it("signs a bot's comment and its verbs, and no change Lore makes (#Q5916)", async ({

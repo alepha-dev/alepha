@@ -970,6 +970,7 @@ export default {
   "errors.thread.event.trusted": "a fait confiance à cette erreur",
   "errors.thread.event.untrusted": "a retiré la confiance",
   "errors.thread.event.resolved": "a résolu cette erreur",
+  "errors.thread.event.reopened": "a rouvert cette erreur",
   "errors.thread.event.forwarded":
     "a transmis cette erreur à une nouvelle quête",
   "errors.thread.event.linked": "a lié cette erreur à une quête",

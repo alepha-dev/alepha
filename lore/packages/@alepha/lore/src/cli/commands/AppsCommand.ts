@@ -401,7 +401,7 @@ export class AppsCommand {
     name: "deploy",
     description: AppsCommand.DEPLOY_DESCRIPTION,
     flags: AppsCommand.DEPLOY_FLAGS,
-    children: [this.deploys.status, this.deploys.rollback],
+    children: [this.deploys.status, this.deploys.rollback, this.deploys.record],
     handler: (args) => this.runDeploy(args),
   });
 
