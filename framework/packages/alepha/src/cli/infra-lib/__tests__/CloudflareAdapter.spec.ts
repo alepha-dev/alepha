@@ -97,7 +97,7 @@ class MemoryProvisionClient extends CloudflareProvisionClient {
   public kvNamespaces: Array<{ id: string; title: string }> = [];
   public r2Buckets: Array<{ name: string; creation_date: string }> = [];
   public queues: Array<{ queue_id: string; queue_name: string }> = [];
-  public unbound: Array<{ queueId: string; script: string }> = [];
+  public consumers: Array<{ queueId: string; script: string }> = [];
   public deletedWorkers: string[] = [];
   public hyperdriveConfigs: Array<{
     id: string;
@@ -182,7 +182,9 @@ class MemoryProvisionClient extends CloudflareProvisionClient {
   }
 
   public override async deleteQueueConsumer(queueId: string, script: string) {
-    this.unbound.push({ queueId, script });
+    this.consumers = this.consumers.filter(
+      (it) => it.queueId !== queueId || it.script !== script,
+    );
   }
 
   public override async listHyperdrive() {
@@ -1653,15 +1655,45 @@ describe("CloudflareAdapter", () => {
         },
       ]);
 
+      api.consumers.push({
+        queueId: "q-acme-portal-production-id",
+        script: "acme-portal-production",
+      });
+
       await adapter.teardown(ctx, createMockRun());
 
-      expect(api.unbound).toEqual([
-        {
-          queueId: "q-acme-portal-production-id",
-          script: "acme-portal-production",
-        },
-      ]);
+      expect(api.consumers).toEqual([]);
       expect(api.queues).toEqual([]);
+    });
+
+    test("unbinds a queue the app consumes with no job queue of its own, and keeps it (#Q6485)", async ({
+      expect,
+    }) => {
+      const { adapter, naming, api } = createTestEnv();
+      const ctx = makeCtx(naming, {
+        resources: {
+          hasDatabase: false,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+        },
+      });
+      const emails = { queue_id: "emails-id", queue_name: "emails" };
+      api.queues.push(emails);
+      api.consumers.push(
+        { queueId: "emails-id", script: "acme-portal-production" },
+        { queueId: "emails-id", script: "other" },
+      );
+
+      await adapter.teardown(ctx, createMockRun());
+
+      expect(api.consumers).toEqual([
+        { queueId: "emails-id", script: "other" },
+      ]);
+      expect(api.queues).toEqual([emails]);
+      expect(api.deletedWorkers).toEqual(["acme-portal-production"]);
     });
   });
 

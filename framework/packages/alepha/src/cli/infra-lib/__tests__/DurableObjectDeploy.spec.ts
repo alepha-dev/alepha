@@ -37,6 +37,9 @@ class RecordedProvisioner extends CloudflareProvisionClient {
   public override async listSecrets() {
     return [];
   }
+  public override async listQueues() {
+    return [];
+  }
 }
 class RecordedDeployClient extends CloudflareDeployClient {
   public plans: CloudflareDeployPlan[] = [];

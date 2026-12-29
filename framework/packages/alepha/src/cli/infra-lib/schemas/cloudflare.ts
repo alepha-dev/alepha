@@ -120,18 +120,26 @@ export const cloudflareR2ListSchema = z.object({
 // Queue
 // ---------------------------------------------------------------------------
 
+/**
+ * A consumer names its Worker under one of three keys, depending on which
+ * part of the API answers; a pull consumer names none.
+ */
+export const cloudflareQueueConsumerSchema = z.object({
+  consumer_id: z.string(),
+  script_name: z.string().optional(),
+  script: z.string().optional(),
+  service: z.string().optional(),
+  environment: z.string().optional(),
+});
+
 export const cloudflareQueueSchema = z.object({
   queue_id: z.string(),
   queue_name: z.string(),
+  consumers: z.array(cloudflareQueueConsumerSchema).optional(),
+  consumers_total_count: z.number().optional(),
 });
 
 export type CloudflareQueue = Infer<typeof cloudflareQueueSchema>;
-
-export const cloudflareQueueConsumerSchema = z.object({
-  consumer_id: z.string(),
-  service: z.string(),
-  environment: z.string().optional(),
-});
 
 export type CloudflareQueueConsumer = Infer<
   typeof cloudflareQueueConsumerSchema

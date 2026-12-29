@@ -421,7 +421,7 @@ The secrets are `secret_text` bindings of that same upload, so the new version n
 
 `alepha infra down` deletes resources in dependency order:
 
-1. Queue consumers (unbind from worker)
+1. Queue consumers (the Worker is unbound from every queue it consumes, its own `queues.consumers` included; a queue Alepha did not create is kept)
 2. Workers
 3. Queues
 4. KV namespaces

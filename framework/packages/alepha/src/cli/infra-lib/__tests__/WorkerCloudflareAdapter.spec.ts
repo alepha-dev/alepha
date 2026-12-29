@@ -23,10 +23,26 @@ class ConsumedAccount extends CloudflareProvisionClient {
   public workers = ["w"];
   public queueNames = ["q", "q-dlq"];
   /**
-   * The consumers of the queue `q`.
+   * Of the queue `q`, unless one names another.
    */
-  public consumers: Array<{ id: string; script: string }> = [];
+  public consumers: Array<{ id: string; script: string; queue?: string }> = [];
   public refuseUnbind = false;
+  /**
+   * A token without the Queues permission: no queue is listed.
+   */
+  public refuseList = false;
+  /**
+   * Whether the list of queues carries each one's consumers, as Cloudflare's
+   * does, or only their count.
+   */
+  public embedConsumers = true;
+  public consumerReads = 0;
+
+  protected of(queueId: string) {
+    return this.consumers
+      .filter((it) => `id-${it.queue ?? "q"}` === queueId)
+      .map((it) => ({ consumer_id: it.id, script: it.script }));
+  }
 
   protected override async fetch<T>(
     path: string,
@@ -39,16 +55,20 @@ class ConsumedAccount extends CloudflareProvisionClient {
     const answer = (value: unknown) => value as T;
 
     if (options.method !== "DELETE") {
+      if (child === "consumers") {
+        this.consumerReads++;
+        return answer(this.of(id as string));
+      }
+      if (this.refuseList) {
+        throw new AlephaError("queues refused");
+      }
       return answer(
-        child === "consumers"
-          ? (id === "id-q" ? this.consumers : []).map((it) => ({
-              consumer_id: it.id,
-              script: it.script,
-            }))
-          : this.queueNames.map((name) => ({
-              queue_id: `id-${name}`,
-              queue_name: name,
-            })),
+        this.queueNames.map((name) => ({
+          queue_id: `id-${name}`,
+          queue_name: name,
+          consumers: this.embedConsumers ? this.of(`id-${name}`) : [],
+          consumers_total_count: this.of(`id-${name}`).length,
+        })),
       );
     }
     if (child === "consumers") {
@@ -64,7 +84,7 @@ class ConsumedAccount extends CloudflareProvisionClient {
       }
       this.workers = this.workers.filter((it) => it !== id);
     } else {
-      if (id === "id-q" && this.consumers.length > 0) {
+      if (this.of(id as string).length > 0) {
         throw new AlephaError("The queue still has a consumer.");
       }
       this.queueNames = this.queueNames.filter((it) => `id-${it}` !== id);
@@ -1424,7 +1444,7 @@ describe("the worker-side Cloudflare adapter", () => {
    * converges.
    */
   describe("a Worker that consumes its queue", () => {
-    const consumed = (consumers: Array<{ id: string; script: string }>) => {
+    const consumed = (consumers: ConsumedAccount["consumers"]) => {
       const { alepha } = setup();
       const adapter = alepha.inject(ConsumedAdapter).use(credential);
       adapter.account.consumers.push(...consumers);
@@ -1451,6 +1471,74 @@ describe("the worker-side Cloudflare adapter", () => {
       expect(account.consumers).toEqual([{ id: "c2", script: "other" }]);
       expect(result.removed).toEqual(["worker", "dlq"]);
       expect(result.failed.map((it) => it.resource)).toEqual(["queue"]);
+    });
+
+    // The app's own consumer, the email events queue, or the job queue of
+    // before a jurisdiction: none is in the record (#Q6485).
+    it.for([true, false])(
+      "is unbound from a queue the record does not name, which is kept (consumers listed: %s)",
+      async (embedConsumers, { expect }) => {
+        const { adapter, account } = consumed([
+          { id: "c1", script: "w" },
+          { id: "c2", script: "w", queue: "emails" },
+          { id: "c3", script: "other", queue: "invoices" },
+        ]);
+        account.queueNames.push("emails", "invoices", "idle");
+        account.embedConsumers = embedConsumers;
+
+        const result = await adapter.teardownRecorded(record);
+
+        expect(result.failed).toEqual([]);
+        expect(result.removed).toEqual(["worker", "queue", "dlq"]);
+        expect(account.workers).toEqual([]);
+        expect(account.queueNames).toEqual(["emails", "invoices", "idle"]);
+        expect(account.consumers.map((it) => it.id)).toEqual(["c3"]);
+        // Only a queue whose listed consumers fall short of their count is
+        // asked for them.
+        expect(account.consumerReads).toBe(embedConsumers ? 0 : 3);
+      },
+    );
+
+    it("is unbound when the record names no queue at all", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([
+        { id: "c1", script: "w", queue: "emails" },
+      ]);
+      account.queueNames.push("emails");
+
+      const result = await adapter.teardownRecorded({ worker: "w" });
+
+      expect(result).toMatchObject({ removed: ["worker"], failed: [] });
+      expect(account.queueNames).toContain("emails");
+    });
+
+    it("goes without a word on the queues when it consumes none and the token may not list them", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([]);
+      account.refuseList = true;
+
+      const result = await adapter.teardownRecorded({ worker: "w" });
+
+      expect(result).toMatchObject({ removed: ["worker"], failed: [] });
+    });
+
+    it("says why the Worker stays when a queue off the record refuses to let it go", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([
+        { id: "c1", script: "w", queue: "emails" },
+      ]);
+      account.queueNames.push("emails");
+      account.refuseUnbind = true;
+
+      const result = await adapter.teardownRecorded({ worker: "w" });
+
+      expect(result.failed).toEqual([
+        { resource: "queue consumer", message: "emails: unbind refused" },
+        { resource: "worker", message: expect.stringContaining("10064") },
+      ]);
     });
 
     it("reports a refused unbind, and a retry removes what is left", async ({

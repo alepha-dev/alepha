@@ -631,24 +631,41 @@ export class CloudflareProvisionClient {
    * consumer": another Worker's consumer is not this teardown's to remove. The
    * field is spelled three ways across the API, the SDK and wrangler; all are
    * read.
+   *
+   * `listed` is the queue as {@link listQueues} answered it. Its consumers are
+   * read there when it carries as many as it counts, each with its id and its
+   * script, which spares a teardown one request per queue of the account;
+   * otherwise the queue is asked.
+   *
+   * Quiet when the queue or the consumer went meanwhile.
    */
   public async deleteQueueConsumer(
     queueId: string,
     scriptName: string,
+    listed?: CloudflareQueue,
   ): Promise<void> {
-    const consumers = await this.paginate<
-      CloudflareQueueConsumer & { script_name?: string; script?: string }
-    >(`/accounts/${this.accountId}/queues/${queueId}/consumers`);
-    const consumer = consumers.find((it) =>
-      [it.script_name, it.script, it.service].includes(scriptName),
-    );
-    if (!consumer) {
-      return;
+    const path = `/accounts/${this.accountId}/queues/${queueId}/consumers`;
+    const scriptOf = (it: CloudflareQueueConsumer) =>
+      it.script_name ?? it.script ?? it.service;
+    const consumers =
+      listed?.consumers &&
+      listed.consumers.length === listed.consumers_total_count &&
+      listed.consumers.every((it) => it.consumer_id && scriptOf(it))
+        ? listed.consumers
+        : await this.paginate<CloudflareQueueConsumer>(path, "gone");
+    for (const consumer of consumers) {
+      if (
+        ![consumer.script_name, consumer.script, consumer.service].includes(
+          scriptName,
+        )
+      ) {
+        continue;
+      }
+      await this.fetch(`${path}/${consumer.consumer_id}`, {
+        method: "DELETE",
+        missing: "gone",
+      });
     }
-    await this.fetch(
-      `/accounts/${this.accountId}/queues/${queueId}/consumers/${consumer.consumer_id}`,
-      { method: "DELETE" },
-    );
   }
 
   // -------------------------------------------------------------------------
@@ -1029,12 +1046,14 @@ export class CloudflareProvisionClient {
    * Bounded: a list that never stops growing is a Worker burning its CPU
    * budget on a page cursor that does not advance.
    */
-  protected async paginate<T>(path: string): Promise<T[]> {
+  protected async paginate<T>(path: string, missing?: "gone"): Promise<T[]> {
     const all: T[] = [];
     for (let page = 1; page <= 50; page++) {
-      const batch = await this.fetch<T[]>(path, {
-        query: { page: String(page), per_page: "100" },
-      });
+      const batch =
+        (await this.fetch<T[] | undefined>(path, {
+          query: { page: String(page), per_page: "100" },
+          missing,
+        })) ?? [];
       all.push(...batch);
       if (batch.length < 100) {
         return all;

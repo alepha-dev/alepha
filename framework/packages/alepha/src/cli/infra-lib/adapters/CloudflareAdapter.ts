@@ -1224,39 +1224,41 @@ export class CloudflareAdapter extends WorkerCloudflareAdapter {
     run: RunnerMethod,
   ): Promise<void> {
     const api = await this.provisionerFor(ctx);
-    if (ctx.resources.hasQueue) {
-      const workerName = ctx.naming.worker();
-      const queueName = ctx.naming.queue(ctx.options.jurisdiction);
-      await run({
-        name: `unbind queue consumer ${queueName}`,
-        handler: async () => {
-          try {
-            await this.unbindQueueConsumer(api, queueName, workerName);
-          } catch (error) {
-            this.log.warn(
-              `Failed to unbind queue consumer: ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-        },
-      });
-    }
+    // Whether or not the app has a job queue: it may consume one it declared
+    // itself, and Cloudflare deletes no Worker that consumes any (#Q6485). A
+    // failure is said only when the Worker then stays: an app that consumes
+    // none may well run under a token without the Queues permission.
+    const worker = ctx.naming.worker();
+    let refusals: string[] = [];
+    await run({
+      name: `unbind queue consumers of ${worker}`,
+      handler: async () => {
+        try {
+          refusals = await this.unbindQueueConsumers(api, worker);
+        } catch (error) {
+          refusals = [error instanceof Error ? error.message : String(error)];
+        }
+      },
+    });
 
     // Delete workers
-    {
-      const name = ctx.naming.worker();
-      await run({
-        name: `delete worker ${name}`,
-        handler: async () => {
-          try {
-            await api.deleteWorker(name);
-          } catch (error) {
+    await run({
+      name: `delete worker ${worker}`,
+      handler: async () => {
+        try {
+          await api.deleteWorker(worker);
+        } catch (error) {
+          if (refusals.length > 0) {
             this.log.warn(
-              `Failed to delete worker ${name}: ${error instanceof Error ? error.message : String(error)}`,
+              `Failed to unbind queue consumers: ${refusals.join("; ")}`,
             );
           }
-        },
-      });
-    }
+          this.log.warn(
+            `Failed to delete worker ${worker}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    });
     if (ctx.resources.hasQueue) {
       // The queue, then its dead-letter queue, which `provision` made beside
       // it. `deleteQueue` resolves the name and is quiet when it is gone.

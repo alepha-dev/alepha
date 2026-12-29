@@ -1005,10 +1005,12 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
    *
    * ## The order is the safety property
    *
-   * The queue's consumer first: Cloudflare refuses to delete a Worker that
-   * still consumes a queue (code 10064), forced or not, and refuses the queue
-   * while it is consumed, so with the consumer bound neither ever goes. Only
-   * this Worker's consumer is removed, never another's.
+   * The Worker's queue consumers first: Cloudflare refuses to delete a Worker
+   * that still consumes a queue (code 10064), forced or not, and refuses a
+   * queue while it is consumed, so with a consumer bound neither ever goes.
+   * Every queue it consumes counts, recorded or not (#Q6485): the app may
+   * declare consumers of its own. Only this Worker's consumers are removed,
+   * never another's, and a queue the record does not name is never deleted.
    *
    * Then the Worker, so nothing is serving against a queue or a cache that is
    * about to go, then the queue, then its dead-letter queue - the queue's
@@ -1069,21 +1071,29 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       }
     };
 
-    // Not a resource of the record, so it is never in `removed`. A failure is
-    // reported and the rest still attempted: the Worker and the queue then
-    // stay recorded with Cloudflare's own refusal, and a retry unbinds again.
-    if (record.worker && record.queue) {
+    // Not a resource of the record, so it is never in `removed`. A failure
+    // does not stop the rest: the Worker and the queue then stay recorded with
+    // Cloudflare's own refusal, and a retry unbinds again. It is reported when
+    // the Worker is left standing: once it is gone, so are its consumers. A
+    // refused list says nothing of a copy with no queue on record, whose token
+    // may lack the Queues permission: the Worker's own refusal is the answer.
+    if (record.worker) {
+      const worker = record.worker;
+      let refusals: string[] = [];
       try {
-        await this.unbindQueueConsumer(api, record.queue, record.worker);
+        refusals = await this.unbindQueueConsumers(api, worker);
       } catch (error) {
-        failed.push({
+        if (record.queue) {
+          refusals = [error instanceof Error ? error.message : String(error)];
+        }
+      }
+      await attempt("worker", () => api.deleteWorker(worker));
+      if (refusals.length > 0 && failed.length > 0) {
+        failed.unshift({
           resource: "queue consumer",
-          message: error instanceof Error ? error.message : String(error),
+          message: refusals.join("; "),
         });
       }
-    }
-    if (record.worker) {
-      await attempt("worker", () => api.deleteWorker(record.worker as string));
     }
     // ⚠️ The namespace has no delete of its own: the forced script delete
     // above takes it. So it is reported gone whenever the Worker is not left
@@ -1137,20 +1147,28 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }
 
   /**
-   * Remove `worker`'s consumer from the queue of that name, and no other
-   * Worker's. Quiet when the queue, or the consumer, is already gone.
+   * Remove `worker`'s consumer from every queue of the account that has one,
+   * and no other Worker's. The queues themselves are left alone.
+   *
+   * Every queue is attempted, so one refusal does not leave the others bound:
+   * the refusals are answered, one message per queue. Throws only when the
+   * queues cannot be listed.
    */
-  protected async unbindQueueConsumer(
+  protected async unbindQueueConsumers(
     api: CloudflareProvisionClient,
-    queueName: string,
     worker: string,
-  ): Promise<void> {
-    const queue = (await api.listQueues()).find(
-      (it) => it.queue_name === queueName,
-    );
-    if (queue) {
-      await api.deleteQueueConsumer(queue.queue_id, worker);
+  ): Promise<string[]> {
+    const refusals: string[] = [];
+    for (const queue of await api.listQueues()) {
+      try {
+        await api.deleteQueueConsumer(queue.queue_id, worker, queue);
+      } catch (error) {
+        refusals.push(
+          `${queue.queue_name}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
+    return refusals;
   }
 
   /**
