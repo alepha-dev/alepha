@@ -1,5 +1,6 @@
 import { Alepha, AlephaError } from "alepha";
 import { CaptchaProvider, MemoryCaptchaProvider } from "alepha/captcha";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail, EmailProvider, MemoryEmailProvider } from "alepha/email";
 import { AlephaOrmTestPostgres } from "alepha/orm";
 import { AlephaSecurity, CryptoProvider } from "alepha/security";
@@ -16,6 +17,12 @@ import { RealmProvider } from "../providers/RealmProvider.ts";
  */
 export class CodeBrowser {
   public readonly jar = new Map<string, string>();
+  /**
+   * When each cookie with a `Max-Age` ends, on the harness's clock: a
+   * browser stops sending it then, which no server-side check would show.
+   */
+  protected readonly ends = new Map<string, number>();
+  protected readonly now: () => number;
   protected readonly hostname: string;
   /**
    * The network address the browser asks from, sent as `cf-connecting-ip`
@@ -23,8 +30,9 @@ export class CodeBrowser {
    */
   protected readonly ip?: string;
 
-  constructor(hostname: string, ip?: string) {
+  constructor(hostname: string, now: () => number, ip?: string) {
     this.hostname = hostname;
+    this.now = now;
     this.ip = ip;
   }
 
@@ -33,6 +41,12 @@ export class CodeBrowser {
     path: string,
     body?: unknown,
   ): Promise<{ status: number; body: any }> {
+    for (const [name, end] of this.ends) {
+      if (this.now() >= end) {
+        this.jar.delete(name);
+        this.ends.delete(name);
+      }
+    }
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
     const response = await fetch(`${this.hostname}${path}`, {
       method,
@@ -51,10 +65,15 @@ export class CodeBrowser {
       const expired = attributes.some((it) =>
         /max-age=0|expires=thu, 01 jan 1970/i.test(it.trim()),
       );
+      this.ends.delete(name);
       if (!value || expired) {
         this.jar.delete(name);
       } else {
         this.jar.set(name, value);
+        const maxAge = /max-age=(\d+)/i.exec(header)?.[1];
+        if (maxAge) {
+          this.ends.set(name, this.now() + Number(maxAge) * 1000);
+        }
       }
     }
     const text = await response.text();
@@ -111,7 +130,8 @@ export class CodeHarness {
   }
 
   public browser(ip?: string): CodeBrowser {
-    return new CodeBrowser(this.hostname, ip);
+    const dateTime = this.alepha.inject(DateTimeProvider);
+    return new CodeBrowser(this.hostname, () => dateTime.nowMillis(), ip);
   }
 
   public get realm() {

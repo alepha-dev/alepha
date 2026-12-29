@@ -305,7 +305,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
 
   // Sign-in, registration, password reset, email verification.
   "auth.login.cancel": "Annuler",
-  "auth.login.codeInvalid": "Ce code n'a pas fonctionné.",
+  "auth.login.codeInvalid":
+    "Ce code n'a pas fonctionné. Vérifiez-le, ou utilisez Renvoyer pour en recevoir un nouveau.",
   "auth.login.codeLabel": "Code de connexion",
   "auth.login.codeOtherEmail": "Utiliser une autre adresse",
   "auth.login.codeResend": "Renvoyer",

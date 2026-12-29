@@ -247,7 +247,9 @@ describe("AuthLogin - email first", () => {
     ).toBe(true);
 
     fireEvent.change(codeField()!, { target: { value: "123456" } });
-    await screen.findByText("That code did not work.");
+    await screen.findByText(
+      "That code did not work. Check it, or use Resend to get a new one.",
+    );
     expect(CodeReactAuth.codes).toEqual(["123456"]);
     expect(screen.queryByText(/account/i)).toBeNull();
 

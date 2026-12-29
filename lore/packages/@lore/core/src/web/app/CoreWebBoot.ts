@@ -60,6 +60,10 @@ export class CoreWebBoot {
   /**
    * A request refused with a 401 in the browser sends the visitor to the
    * sign-in page, carrying where they were.
+   *
+   * Not from the sign-in and register pages: a 401 there answers what the
+   * person just typed (a wrong code, or a right one whose account still owes
+   * a name), and leaving would throw their step away (#Q6523).
    */
   protected readonly onFetchError = $hook({
     on: "client:request:error",
@@ -67,20 +71,24 @@ export class CoreWebBoot {
       if (!this.alepha.isBrowser() || !isHttpError(error, 401)) return;
 
       const loginPath = this.router.path("login");
+      const signingIn = new Set<string>([
+        loginPath,
+        this.router.path("register"),
+      ]);
       // The first page of an app shell, which no server rendered, loads with
       // none committed: a push would wait for that page while it waits for
       // the push, so its own loader is what redirects (#Q6189).
       const pathname = this.router.state?.url.pathname;
       if (pathname === undefined) {
         const redirect = window.location.pathname;
-        if (redirect === loginPath) return;
+        if (signingIn.has(redirect)) return;
         this.alepha.store.set(currentUserAtom, undefined);
         throw new Redirection({
           redirect: `${loginPath}?redirect=${encodeURIComponent(redirect)}`,
         });
       }
 
-      if (pathname !== loginPath) {
+      if (!signingIn.has(pathname)) {
         this.alepha.store.set(currentUserAtom, undefined);
         await this.router.push(loginPath as `/${string}`, {
           query: { redirect: pathname },

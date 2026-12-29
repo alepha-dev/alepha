@@ -612,7 +612,8 @@ answers 200 `{ sentTo, codeExpiration, cooldown }`, whether or not the address
 has an account. It sets a short-lived encrypted `codeSignIn` cookie holding the
 address. `POST /_auth/code/verify` takes `{ code }` and checks it against that
 address, then answers what `/_auth/token` answers. `POST /_auth/code/resend`
-sends the code again within a started attempt, with no captcha.
+sends the code again within a started attempt, with no captcha. The cookie
+outlives the code by 30 minutes, so a resend still works once the code has expired.
 
 - A known address gets the code, and so does an unknown one the realm would
   create: registration open, an `adminEmails` address, the first account of a

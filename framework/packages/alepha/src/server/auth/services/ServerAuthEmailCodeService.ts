@@ -46,6 +46,13 @@ export class ServerAuthEmailCodeService {
    */
   protected readonly codeProofLifetime = 600;
 
+  /**
+   * How long an attempt outlives its code, in seconds: a mail read late
+   * finds its code expired, and Resend must still send the next one without
+   * asking the address again. Only the attempt lives on, never the code.
+   */
+  protected readonly codeResendGrace = 1800;
+
   protected readonly log = $logger();
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
   protected readonly cryptoProvider = $inject(CryptoProvider);
@@ -55,8 +62,8 @@ export class ServerAuthEmailCodeService {
 
   /**
    * A started sign-in by email code, held by the browser between the send
-   * and the verify: signed, encrypted, `httpOnly`, living as long as the
-   * code.
+   * and the verify: signed, encrypted, `httpOnly`, outliving the code by
+   * {@link codeResendGrace}.
    */
   protected readonly codeAttempt = $cookie({
     name: "codeSignIn",
@@ -337,7 +344,8 @@ export class ServerAuthEmailCodeService {
       {
         cookies,
         ttl: [
-          Math.max(started.codeExpiration, started.cooldown + 60),
+          Math.max(started.codeExpiration, started.cooldown) +
+            this.codeResendGrace,
           "seconds",
         ],
       },

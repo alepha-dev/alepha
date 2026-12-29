@@ -92,7 +92,7 @@ export interface AuthLoginCodeProps {
  * The same screen signs up: an address with no account gets one with its
  * first code, where the realm allows it. Nothing here says whether an
  * address has an account, and a refused code reads the same whatever the
- * reason.
+ * reason (wrong, expired, used): it always points to Resend.
  */
 export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   const auth = useAuth();
@@ -195,7 +195,10 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
       }
       if (err instanceof HttpError && err.status === 401) {
         setError(
-          tr("auth.login.codeInvalid", { default: "That code did not work." }),
+          tr("auth.login.codeInvalid", {
+            default:
+              "That code did not work. Check it, or use Resend to get a new one.",
+          }),
         );
       } else {
         console.error("Code sign-in failed:", err);

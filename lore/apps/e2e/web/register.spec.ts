@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { waitForEmail, waitForHydration } from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
+import { signInAsAdmin } from "./_helpers.ts";
 
 // No wipe of the dev-mail directory here: spec files run in parallel
 // workers, and deleting every `.eml.json` used to race another file's
@@ -13,7 +14,7 @@ import { expect, test } from "./_fixtures.ts";
  * instance that sends mail is the email-first flow (#E199), and the code
  * makes the account.
  */
-const sendAndEnterCode = async (page: Page, email: string) => {
+const sendCode = async (page: Page, email: string): Promise<string> => {
   const field = page.getByRole("textbox", { name: "Email", exact: true });
   const otp = page.locator("input[data-input-otp]");
   const sentAfter = Date.now();
@@ -36,12 +37,20 @@ const sendAndEnterCode = async (page: Page, email: string) => {
     timeout: 15_000,
   });
   expect(code).toHaveLength(6);
-  await otp.fill(code!);
+  return code!;
 };
 
 /**
- * The screen after the code on Lore, which asks no names: the passkey offer,
- * when the browser can make one.
+ * {@link sendCode}, then the code typed in: the sixth digit submits it.
+ */
+const sendAndEnterCode = async (page: Page, email: string) => {
+  const code = await sendCode(page, email);
+  await page.locator("input[data-input-otp]").fill(code);
+};
+
+/**
+ * The passkey offer after sign-up, when the browser can make one: the screen
+ * after the code where the realm asks no names, as here by default.
  */
 const declinePasskey = async (page: Page) => {
   const later = page.getByRole("button", { name: /^not now$/i });
@@ -88,6 +97,86 @@ test.describe("Register", () => {
     await declinePasskey(page);
 
     await page.waitForURL(/^http:\/\/[^/]+\/$/, { timeout: 15_000 });
+  });
+
+  test("a wrong code is refused on the page, which then takes the right one (#Q6523)", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const email = `wrongcode${Date.now()}@example.com`;
+    const otp = page.locator("input[data-input-otp]");
+    await page.goto("/auth/register");
+    await page.waitForLoadState("domcontentloaded");
+    const code = await sendCode(page, email);
+
+    await otp.fill(code === "000000" ? "111111" : "000000");
+    await expect(
+      page.getByText(
+        "That code did not work. Check it, or use Resend to get a new one.",
+      ),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(page).toHaveURL(/\/auth\/register$/);
+
+    await otp.fill(code);
+    await declinePasskey(page);
+    await page.waitForURL(/^http:\/\/[^/]+\/$/, { timeout: 15_000 });
+  });
+
+  test("asks the names after one email and one code where they are optional (#Q6523)", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const email = `named${Date.now()}@example.com`;
+
+    const admin = await browser.newContext({ baseURL });
+    const adminPage = await admin.newPage();
+    await signInAsAdmin(adminPage);
+    const parameterUrl = "/api/parameters/api.realms.users";
+    const currentResponse = await adminPage.request.get(parameterUrl);
+    expect(currentResponse.ok()).toBe(true);
+    const { currentValue } = (await currentResponse.json()) as {
+      currentValue: Record<string, unknown>;
+    };
+    const save = async (content: Record<string, unknown>) => {
+      const response = await adminPage.request.post(parameterUrl, {
+        data: { content, changeDescription: "Names for the register e2e" },
+      });
+      expect(response.ok()).toBe(true);
+    };
+    await save({ ...currentValue, firstNameLastName: "optional" });
+
+    try {
+      const sends: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (/^\/_auth\/(start|code|code\/resend)$/.test(path)) sends.push(path);
+      });
+      await page.goto("/auth/register");
+      await page.waitForLoadState("domcontentloaded");
+      const code = await sendCode(page, email);
+      // From here on: `sendCode` may press Continue again under load.
+      sends.length = 0;
+      await page.locator("input[data-input-otp]").fill(code);
+
+      // The first code leads straight to the names, never back to the email.
+      await expect(page.getByText("What should we call you?")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId("auth-identifier")).toHaveText(email);
+      expect(sends).toHaveLength(0);
+
+      await page.getByRole("textbox", { name: "First name" }).fill("Ada");
+      await page.getByRole("textbox", { name: "Last name" }).fill("Lovelace");
+      await page.getByRole("button", { name: /^continue$/i }).click();
+      await declinePasskey(page);
+      await page.waitForURL(/^http:\/\/[^/]+\/$/, { timeout: 15_000 });
+      expect(sends).toHaveLength(0);
+    } finally {
+      await save(currentValue);
+      await admin.close();
+    }
   });
 
   test("?intent=createProject shows banner and lands on /new-project after signup", async ({

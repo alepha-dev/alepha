@@ -303,6 +303,59 @@ describe("alepha/api/users - sign in by email code", () => {
     expect(h.mailsTo(known.email)).toHaveLength(2);
   });
 
+  it("refuses an expired code, and resends a new one without the address again", async ({
+    expect,
+  }) => {
+    const h = await CodeHarness.boot({ settings: { captchaRequired: true } });
+    const known = await h.user();
+    const browser = h.browser();
+    const dateTime = h.alepha.inject(DateTimeProvider);
+    dateTime.pause();
+    await browser.call("POST", "/_auth/code", {
+      email: known.email,
+      captchaToken: "ok",
+    });
+    const expired = h.codeFor(known.email);
+
+    await dateTime.travel([20, "minutes"]);
+    const late = await browser.call("POST", "/_auth/code/verify", {
+      code: expired,
+    });
+    expect(late.status).toBe(401);
+    // The error of every refusal, which says nothing of the expiry.
+    const wrong = await browser.call("POST", "/_auth/code/verify", {
+      code: expired === "000000" ? "000001" : "000000",
+    });
+    expect(wrong.status).toBe(401);
+    expect(late.body.name).toBe(wrong.body.name);
+    expect(late.body.message).toBe(wrong.body.message);
+
+    const again = await browser.call("POST", "/_auth/code/resend");
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ codeExpiration: 300, cooldown: 90 });
+    expect(h.mailsTo(known.email)).toHaveLength(2);
+
+    const verified = await browser.call("POST", "/_auth/code/verify", {
+      code: h.codeFor(known.email),
+    });
+    expect(verified.status).toBe(200);
+    expect(verified.body.user.id).toBe(known.id);
+  });
+
+  it("ends the attempt half an hour after its code", async ({ expect }) => {
+    const h = await CodeHarness.boot();
+    const known = await h.user();
+    const browser = h.browser();
+    const dateTime = h.alepha.inject(DateTimeProvider);
+    dateTime.pause();
+    await browser.call("POST", "/_auth/code", { email: known.email });
+
+    await dateTime.travel([36, "minutes"]);
+    const resend = await browser.call("POST", "/_auth/code/resend");
+    expect(resend.status).toBe(400);
+    expect(h.mailsTo(known.email)).toHaveLength(1);
+  });
+
   it("answers past the daily cap without sending", async ({ expect }) => {
     const h = await CodeHarness.boot();
     const known = await h.user();
