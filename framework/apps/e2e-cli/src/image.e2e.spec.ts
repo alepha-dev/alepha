@@ -259,6 +259,52 @@ class Registry {
   public static host = "";
 
   /**
+   * Start the registry on a port chosen here, and set `host`.
+   *
+   * ⚠️ Never a port Docker picks (`127.0.0.1::5000`). The daemon pushes, not
+   * this process, and on Docker Desktop it runs in a VM that reaches a fixed
+   * published port on its own loopback and an ephemeral one not at all: the
+   * push dies with `connection refused`.
+   *
+   * Another process can take the port between `freePort()` and Docker's bind.
+   * That failure alone is tried again on a new port, once the container it
+   * created is removed.
+   */
+  public static async start(attempts = 5): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const port = await freePort();
+      const name = `alepha-e2e-registry-${RUN_ID}-${attempt}`;
+      const args = [
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--label",
+        LABEL,
+        "-p",
+        `127.0.0.1:${port}:5000`,
+        "registry:2",
+      ];
+      const { code, output } = await Shell.run("docker", args);
+      if (code === 0) {
+        Registry.host = `127.0.0.1:${port}`;
+        return;
+      }
+      const taken = output.includes("address already in use");
+      if (taken) {
+        // Not `ok`: a failed removal must not hide why the start failed, and
+        // `cleanup` removes by label whatever is left.
+        await Shell.run("docker", ["rm", "-fv", name]);
+      }
+      if (!taken || attempt >= attempts) {
+        throw new AlephaError(
+          `docker ${args.join(" ")} exited ${code} (attempt ${attempt} of ${attempts}):\n${output.slice(-8000)}`,
+        );
+      }
+    }
+  }
+
+  /**
    * The media types a client must accept to see an index rather than have
    * the registry pick one platform's manifest for it.
    */
@@ -414,21 +460,7 @@ describe("alepha image on real Docker", () => {
     );
     await Shell.ok(CLI, ["init"], PROJECT);
 
-    // ⚠️ A port chosen here, never one Docker picks (`127.0.0.1::5000`).
-    // The daemon pushes, not this process, and on Docker Desktop it runs in a
-    // VM that reaches a fixed published port on its own loopback and an
-    // ephemeral one not at all: the push dies with `connection refused`.
-    const port = await freePort();
-    await Shell.ok("docker", [
-      "run",
-      "-d",
-      "--label",
-      LABEL,
-      "-p",
-      `127.0.0.1:${port}:5000`,
-      "registry:2",
-    ]);
-    Registry.host = `127.0.0.1:${port}`;
+    await Registry.start();
   }, 600_000);
 
   afterAll(async () => {
