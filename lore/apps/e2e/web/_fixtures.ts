@@ -139,7 +139,7 @@ export const test = RuntimeViolationGuard.extend(
         );
         // The helpers read verification codes off disk, so they have to look in
         // THIS worker's mail directory rather than the framework default.
-        process.env.LORE_E2E_DATA_DIR = dataDir;
+        process.env.E2E_DATA_DIR = dataDir;
 
         const { url, stop } = await startLore(port, dataDir);
 

@@ -1,9 +1,10 @@
+import { listEmails } from "alepha/testing/playwright";
+
 import { expect, test } from "./_fixtures.ts";
 import {
   apiPath,
   createProjectViaWizard,
   expectNoSidewaysScroll,
-  findLatestEmail,
   newUserContext,
   openAccount,
   registerAndVerify,
@@ -103,12 +104,10 @@ test.describe("Inbox", () => {
       */
 
       // No email (#Q4802): joining subscribed the member to their mentions
-      // in the app only. `since` is not optional: the member's verification
-      // and invitation mails are in the same directory, so the floor is the
-      // comment itself (the helper takes a second of slack off it).
-      expect(
-        await findLatestEmail(member.email, 3_000, startedAt + 1_000),
-      ).toBeNull();
+      // in the app only. The member's
+      // verification and invitation mails are older than the comment.
+      await page.waitForTimeout(3_000);
+      expect(await listEmails(member.email, { since: startedAt })).toEqual([]);
 
       // Open the bell, click the message, land on the quest.
       await member.page

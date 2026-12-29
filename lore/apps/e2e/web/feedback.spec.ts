@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
+import { waitForHydration } from "alepha/testing/playwright";
 
 import { e2eWorkerPort } from "../../../../framework/scripts/playwright.port.ts";
 import { expect, startLore, test } from "./_fixtures.ts";
@@ -523,7 +524,7 @@ test.describe("Feedback", () => {
       });
       // The server's own HTML, before the browser draws over it.
       expect(await response?.text()).not.toContain("SCHEMA_VALIDATION");
-      await page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(page);
       await expect(
         page.getByRole("button", { name: /sign in/i }).first(),
       ).toBeVisible();

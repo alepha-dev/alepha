@@ -1,3 +1,5 @@
+import { waitForHydration } from "alepha/testing/playwright";
+
 import { expect, test } from "./_fixtures.ts";
 import {
   createProjectViaWizard,
@@ -254,7 +256,7 @@ test.describe("Protected folio", () => {
     await expect(page.getByText(`FIRST-${t}`).first()).toBeVisible({
       timeout: 15_000,
     });
-    await page.waitForSelector("html[data-alepha-hydrated='true']");
+    await waitForHydration(page);
 
     const row = page
       .locator('[data-slot="tree-view-row"][aria-selected="true"]')

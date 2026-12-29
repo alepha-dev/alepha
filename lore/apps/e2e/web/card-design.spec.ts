@@ -38,8 +38,8 @@ test.describe("A bot's mockup", () => {
       join(tmpdir(), `lore-e2e-design-w${testInfo.workerIndex}-`),
     );
     const file = join(dataDir, "lore.db");
-    const mailDir = process.env.LORE_E2E_DATA_DIR;
-    process.env.LORE_E2E_DATA_DIR = dataDir;
+    const mailDir = process.env.E2E_DATA_DIR;
+    process.env.E2E_DATA_DIR = dataDir;
     const server = await startLore(
       e2eWorkerPort("lore-fresh", testInfo.workerIndex),
       dataDir,
@@ -184,7 +184,7 @@ test.describe("A bot's mockup", () => {
     } finally {
       server.stop();
       remote.close();
-      process.env.LORE_E2E_DATA_DIR = mailDir;
+      process.env.E2E_DATA_DIR = mailDir;
     }
   });
 });

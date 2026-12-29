@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { waitForHydration } from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
-import { registerAndVerify, waitForHydration } from "./_helpers.ts";
+import { registerAndVerify } from "./_helpers.ts";
 
 /**
  * Sign-in and register on a phone (#Q6085): every control is at least 44px

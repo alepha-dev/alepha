@@ -1,3 +1,5 @@
+import { waitForHydration } from "alepha/testing/playwright";
+
 import { expect, test } from "./_fixtures.ts";
 import { createProjectViaWizard, registerAndVerify } from "./_helpers.ts";
 
@@ -35,7 +37,7 @@ test.describe("an expired session", () => {
         `EX${t}`.slice(0, 20),
       );
       await page.goto(`/${slug}/quests`);
-      await page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(page);
 
       // Only the form's read is refused, once: a real expired session still
       // reaches the public reads the sign-in page makes, and a fake that

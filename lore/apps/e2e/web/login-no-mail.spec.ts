@@ -2,6 +2,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { waitForHydration } from "alepha/testing/playwright";
+
 import { e2eWorkerPort } from "../../../../framework/scripts/playwright.port.ts";
 import { expect, startLore, test } from "./_fixtures.ts";
 
@@ -26,7 +28,7 @@ test.describe("Sign-in without mail", () => {
     try {
       const page = await context.newPage();
       await page.goto("/auth/login", { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(page);
 
       await expect(
         page.getByRole("textbox", { name: /email/i }).first(),

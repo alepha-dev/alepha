@@ -1,16 +1,13 @@
-import fs from "node:fs";
+import { waitForEmail, waitForHydration } from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
 import {
   createProjectViaWizard,
-  extractCode,
-  extractInviteUrl,
-  findLatestEmail,
+  inviteUrlOf,
   newUserContext,
   openAccount,
   registerAndVerify,
   signInAsAdmin,
-  waitForHydration,
 } from "./_helpers.ts";
 
 test.describe("Invitation flow (in-app inbox)", () => {
@@ -125,15 +122,13 @@ test.describe("Invitation flow (in-app inbox)", () => {
 
     // The mail is queued by a fire-and-forget job, same as the verification
     // one, so poll generously rather than reading once.
-    const invitePath = await findLatestEmail(
-      guestEmail,
-      20_000,
-      sentAfter,
-      (raw) => extractInviteUrl(raw) !== null,
+    const inviteUrl = inviteUrlOf(
+      await waitForEmail(guestEmail, {
+        since: sentAfter,
+        match: (it) => inviteUrlOf(it) !== undefined,
+        timeout: 20_000,
+      }),
     );
-    expect(invitePath).not.toBeNull();
-    const inviteUrl = extractInviteUrl(fs.readFileSync(invitePath!, "utf-8"));
-    expect(inviteUrl).not.toBeNull();
 
     const admin = await browser.newContext({ baseURL });
     const adminPage = await admin.newPage();
@@ -187,14 +182,11 @@ test.describe("Invitation flow (in-app inbox)", () => {
           }
           await expect(otp).toBeVisible({ timeout: 2_000 });
         }).toPass({ timeout: 30_000 });
-        const codePath = await findLatestEmail(
-          guestEmail,
-          15_000,
-          codeAfter,
-          (raw) => extractCode(raw) !== null,
-        );
-        expect(codePath).not.toBeNull();
-        const code = extractCode(fs.readFileSync(codePath!, "utf-8"));
+        const { code } = await waitForEmail(guestEmail, {
+          since: codeAfter,
+          match: (it) => it.code !== undefined,
+          timeout: 15_000,
+        });
         expect(code).toHaveLength(6);
         await otp.fill(code!);
 
@@ -298,15 +290,13 @@ test.describe("Invitation flow (in-app inbox)", () => {
       await page.getByRole("button", { name: /send invitation/i }).click();
       expect((await createResp).ok()).toBe(true);
 
-      const invitePath = await findLatestEmail(
-        b.email,
-        20_000,
-        sentAfter,
-        (raw) => extractInviteUrl(raw) !== null,
+      const inviteUrl = inviteUrlOf(
+        await waitForEmail(b.email, {
+          since: sentAfter,
+          match: (it) => inviteUrlOf(it) !== undefined,
+          timeout: 20_000,
+        }),
       );
-      expect(invitePath).not.toBeNull();
-      const inviteUrl = extractInviteUrl(fs.readFileSync(invitePath!, "utf-8"));
-      expect(inviteUrl).not.toBeNull();
 
       // Same single link, opened in a browser with no session. It must NOT
       // offer a register form: with `verifyEmailRequired`, submitting one for

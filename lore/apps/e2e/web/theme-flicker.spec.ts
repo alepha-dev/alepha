@@ -1,3 +1,5 @@
+import { waitForHydration } from "alepha/testing/playwright";
+
 import { expect, test } from "./_fixtures.ts";
 
 const cookieValue = (mode: string, theme: string) =>
@@ -87,7 +89,7 @@ test.describe("theme no-flash", () => {
     // green when CI is loaded. `data-alepha-hydrated` is set by
     // `ReactBrowserRendererProvider` the moment React takes over the server
     // HTML, which is the condition the sleep was approximating.
-    await page.waitForSelector("html[data-alepha-hydrated='true']");
+    await waitForHydration(page);
 
     expect(mismatches).toEqual([]);
   });

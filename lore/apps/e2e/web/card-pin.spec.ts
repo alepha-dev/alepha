@@ -27,8 +27,8 @@ test.describe("Pin a bot's card", () => {
       join(tmpdir(), `lore-e2e-pin-w${testInfo.workerIndex}-`),
     );
     const file = join(dataDir, "lore.db");
-    const mailDir = process.env.LORE_E2E_DATA_DIR;
-    process.env.LORE_E2E_DATA_DIR = dataDir;
+    const mailDir = process.env.E2E_DATA_DIR;
+    process.env.E2E_DATA_DIR = dataDir;
     const server = await startLore(
       e2eWorkerPort("lore-fresh", testInfo.workerIndex),
       dataDir,
@@ -141,7 +141,7 @@ test.describe("Pin a bot's card", () => {
       await context.close();
     } finally {
       server.stop();
-      process.env.LORE_E2E_DATA_DIR = mailDir;
+      process.env.E2E_DATA_DIR = mailDir;
     }
   });
 });

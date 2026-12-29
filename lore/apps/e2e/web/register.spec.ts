@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-
 import type { Page } from "@playwright/test";
+import { waitForEmail, waitForHydration } from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
-import { extractCode, findLatestEmail, waitForHydration } from "./_helpers.ts";
 
 // No wipe of the dev-mail directory here: spec files run in parallel
 // workers, and deleting every `.eml.json` used to race another file's
@@ -33,9 +31,10 @@ const sendAndEnterCode = async (page: Page, email: string) => {
     await expect(otp).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 
-  const emailPath = await findLatestEmail(email, 15_000, sentAfter);
-  expect(emailPath).not.toBeNull();
-  const code = extractCode(readFileSync(emailPath!, "utf-8"));
+  const { code } = await waitForEmail(email, {
+    since: sentAfter,
+    timeout: 15_000,
+  });
   expect(code).toHaveLength(6);
   await otp.fill(code!);
 };

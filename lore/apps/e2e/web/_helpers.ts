@@ -1,111 +1,16 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
-
 import { type Browser, expect, type Page } from "@playwright/test";
+import {
+  type E2eEmail,
+  waitForEmail,
+  waitForHydration,
+} from "alepha/testing/playwright";
 import WebSocket from "ws";
 
 /**
- * Where the running instance writes mail.
- *
- * A getter rather than a constant because each Playwright worker now boots its
- * own Lore on its own `DATA_DIR` (see `_fixtures.ts`). A shared constant would
- * have every worker reading every other worker's verification codes, which is
- * the one thing that makes per-worker isolation pointless.
- *
- * Falls back to the framework's default `DATA_DIR` so a run without the
- * fixture, or a helper used outside one, behaves as it always did.
+ * The invite link of an invitation mail, or `undefined`.
  */
-export const emailDirOf = (): string =>
-  process.env.LORE_E2E_DATA_DIR
-    ? path.join(process.env.LORE_E2E_DATA_DIR, "emails")
-    : path.join(process.cwd(), "node_modules/.alepha/emails");
-
-/**
- * Poll the dev-mail directory for the most recent message addressed to `email`.
- * The local email provider writes one JSON file per email; we sort by mtime so
- * concurrent tests don't get tripped by earlier-but-renamed siblings.
- *
- * Pass `match` when `email` may already have another message on disk within the
- * 1 s mtime slack (for example, a registration/sign-in code sent just before an
- * invitation), so polling keeps waiting for the expected mail.
- */
-export const findLatestEmail = async (
-  email: string,
-  maxWaitMs = 5_000,
-  since?: number,
-  match?: (raw: string) => boolean,
-): Promise<string | null> => {
-  const start = Date.now();
-  const sanitized = email.replace(/[^a-zA-Z0-9@.-]/g, "_");
-  // 1s of slack: file mtimes are coarser than `Date.now()` on some
-  // filesystems, so an email written moments after `since` can carry a
-  // timestamp a hair before it.
-  const floor = since === undefined ? 0 : since - 1_000;
-  while (Date.now() - start < maxWaitMs) {
-    const dir = emailDirOf();
-    if (fs.existsSync(dir)) {
-      const files = fs
-        .readdirSync(dir)
-        .filter((f) => f.startsWith(sanitized) && f.endsWith(".eml.json"))
-        .map((f) => ({
-          path: path.join(dir, f),
-          mtime: fs.statSync(path.join(dir, f)).mtime.getTime(),
-        }))
-        .filter((f) => f.mtime >= floor)
-        .sort((a, b) => b.mtime - a.mtime);
-      for (const file of files) {
-        const raw = readWhole(file.path);
-        // A mail still being written reads as truncated JSON: wait for it
-        // rather than falling back to an older file.
-        if (raw === null) break;
-        if (!match || match(raw)) return file.path;
-      }
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  return null;
-};
-
-/**
- * Read a mail file once it holds its whole JSON, or `null` while still being
- * written.
- */
-const readWhole = (file: string): string | null => {
-  try {
-    const raw = fs.readFileSync(file, "utf-8");
-    JSON.parse(raw);
-    return raw;
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Pull the 6-character verification code out of the HTML body of a dev email.
- * Matches either the styled `letter-spacing` span or any 6-char span.
- */
-export const extractCode = (json: string): string | null => {
-  const body = JSON.parse(json)?.body;
-  if (typeof body !== "string") return null;
-  const m =
-    body.match(/letter-spacing:\s*8px[^>]*>[\s\n]*([A-Z0-9]{6})[\s\n]*</i) ??
-    body.match(/<span[^>]*>[\s\n]*([A-Z0-9]{6})[\s\n]*<\/span>/i);
-  return m ? m[1] : null;
-};
-
-/**
- * Pull the invite link out of the HTML body of a dev invitation email.
- *
- * Returns the PATH, not the absolute URL: `PUBLIC_URL` is unset under
- * `yarn start`, so the mail builds a root-relative address and the spec has
- * to navigate against `baseURL` anyway.
- */
-export const extractInviteUrl = (json: string): string | null => {
-  const body = JSON.parse(json)?.body;
-  if (typeof body !== "string") return null;
-  const m = body.match(/href="([^"]*\/auth\/register\?invitation=[^"]+)"/i);
-  return m ? m[1].replace(/&amp;/g, "&") : null;
-};
+export const inviteUrlOf = (email: E2eEmail): string | undefined =>
+  email.links.find((it) => it.includes("/auth/register?invitation="));
 
 /**
  * Resolve an Alepha API endpoint by inspecting the SSR-injected `apiLinks`
@@ -344,10 +249,10 @@ export const registerAndVerify = async (
   }
   const intent = (await intentRes.json()) as { intentId: string };
 
-  const emailPath = await findLatestEmail(email, 20_000, sentAfter);
-  expect(emailPath, `verification email for ${email}`).not.toBeNull();
-  const code = extractCode(fs.readFileSync(emailPath!, "utf-8"));
-  expect(code).not.toBeNull();
+  const { code } = await waitForEmail(email, {
+    since: sentAfter,
+    timeout: 20_000,
+  });
   expect(code).toHaveLength(6);
 
   const completeRes = await page.request.post("/api/users/register/complete", {
@@ -402,36 +307,13 @@ const newDeviceCodeFor = async (
   email: string,
   since: number,
 ): Promise<string> => {
-  const sanitized = email.replace(/[^a-zA-Z0-9@.-]/g, "_");
-  const latest = () => {
-    const dir = emailDirOf();
-    if (!fs.existsSync(dir)) return undefined;
-    return fs
-      .readdirSync(dir)
-      .filter((f) => f.startsWith(sanitized) && f.endsWith(".eml.json"))
-      .map((f) => path.join(dir, f))
-      .map((file) => ({ file, mtime: fs.statSync(file).mtime.getTime() }))
-      .sort((a, b) => b.mtime - a.mtime)
-      .find(({ file }) => {
-        try {
-          return /your sign-in code/i.test(
-            JSON.parse(fs.readFileSync(file, "utf-8")).subject ?? "",
-          );
-        } catch {
-          return false;
-        }
-      });
-  };
-  const deadline = Date.now() + 20_000;
-  const settle = Date.now() + 3_000;
-  while (Date.now() < deadline) {
-    const found = latest();
-    if (found && (found.mtime >= since - 1_000 || Date.now() > settle)) {
-      const code = extractCode(fs.readFileSync(found.file, "utf-8"));
-      if (code) return code;
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  const subject = /your sign-in code/i;
+  const { code } = await waitForEmail(email, {
+    subject,
+    since,
+    timeout: 3_000,
+  }).catch(() => waitForEmail(email, { subject, timeout: 17_000 }));
+  if (code) return code;
   throw new Error(`No new-device code was mailed to ${email}`);
 };
 
@@ -454,18 +336,6 @@ export const signIn = async (
   } catch {
     return false;
   }
-};
-
-/**
- * Wait until React has taken over a server-rendered page.
- *
- * ⚠️ Before the first click on a form, always. A form submitted before that is
- * posted by the browser itself (`method="post"`, which keeps a password out of
- * the URL), to a page that answers a POST with a bare "Not Found": no retry
- * finds a field on it again (#Q5998).
- */
-export const waitForHydration = async (page: Page): Promise<void> => {
-  await page.waitForSelector("html[data-alepha-hydrated='true']");
 };
 
 /**

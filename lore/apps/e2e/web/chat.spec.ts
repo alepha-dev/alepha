@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
-import { scanPageAccessibility } from "alepha/testing/playwright";
+import {
+  scanPageAccessibility,
+  waitForHydration,
+} from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
 import {
@@ -184,7 +187,7 @@ test.describe("Chat", () => {
 
       // Away from Chat, the mode switch's Chat segment counts what arrives, live.
       await member.page.goto(`/${slug}`);
-      await member.page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(member.page);
       const chatSegment = member.page
         .getByTestId("project-mode-switch")
         .getByRole("link", { name: /^Chat/ });
@@ -358,7 +361,7 @@ test.describe("Chat", () => {
     try {
       const touch = await phone.newPage();
       await touch.goto(`/${slug}/chat/general`);
-      await touch.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(touch);
       const composer = touch.getByTestId("chat-composer");
       const send = async (text: string) => {
         await composer.fill(text);
@@ -610,9 +613,9 @@ test.describe("Chat", () => {
 
       // B and C sit in Project mode.
       await memberB.page.goto(`/${slug}`);
-      await memberB.page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(memberB.page);
       await memberC.page.goto(`/${slug}`);
-      await memberC.page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(memberC.page);
 
       // A opens a direct message to B via the + button under Direct messages.
       await page.goto(`/${slug}/chat/general`);
@@ -739,7 +742,7 @@ test.describe("Chat", () => {
     });
 
     await page.goto(`/${slug}`);
-    await page.waitForSelector("html[data-alepha-hydrated='true']");
+    await waitForHydration(page);
 
     const modeSwitch = page.getByTestId("project-mode-switch");
     const projectTab = modeSwitch.getByRole("link", { name: /^Project/ });

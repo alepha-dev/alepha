@@ -1,12 +1,9 @@
-import * as fs from "node:fs";
-
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./_fixtures.ts";
 import {
   apiPost,
   createProjectViaWizard,
-  emailDirOf,
   expectNoSidewaysScroll,
   fillMarkdownEditor,
   registerAndVerify,
@@ -69,10 +66,6 @@ const newInTree = async (page: Page, kind: string): Promise<void> => {
 
 test.describe("Folio workspace", () => {
   test.setTimeout(180_000);
-
-  test.beforeAll(() => {
-    fs.mkdirSync(emailDirOf(), { recursive: true });
-  });
 
   let page: Page;
   let projectId: number;

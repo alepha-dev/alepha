@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { waitForHydration } from "alepha/testing/playwright";
 
 import { expect, test } from "./_fixtures.ts";
 import { registerAndVerify } from "./_helpers.ts";
@@ -52,7 +53,7 @@ test.describe("sign-in page hydration", () => {
         const mismatches = watchMismatches(page);
 
         await page.goto(path, { waitUntil: "domcontentloaded" });
-        await page.waitForSelector("html[data-alepha-hydrated='true']");
+        await waitForHydration(page);
 
         expect(mismatches).toEqual([]);
       });
@@ -66,7 +67,7 @@ test.describe("sign-in page hydration", () => {
       const mismatches = watchMismatches(page);
 
       await page.goto("/auth/login", { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(page);
 
       expect(mismatches).toEqual([]);
     });
@@ -82,7 +83,7 @@ test.describe("sign-in page hydration", () => {
 
     for (const path of ["/auth/login", "/auth/login?redirect=%2F"]) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("html[data-alepha-hydrated='true']");
+      await waitForHydration(page);
     }
 
     expect(mismatches).toEqual([]);

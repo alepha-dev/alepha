@@ -1,3 +1,5 @@
+import { waitForHydration } from "alepha/testing/playwright";
+
 import { expect, type Page, test } from "./fixtures.ts";
 
 test.describe("Page Rendering", () => {
@@ -75,13 +77,6 @@ test.describe("Counter Functionality", () => {
   async function getCount(page: Page) {
     const text = await page.locator("button").textContent();
     return parseInt(text!.replace("Click ", ""), 10);
-  }
-
-  /**
-   * Wait until React has taken over the page: a click before that is lost.
-   */
-  async function waitForHydration(page: Page) {
-    await page.waitForSelector("html[data-alepha-hydrated='true']");
   }
 
   /**

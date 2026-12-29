@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 
 export * from "./accessible.ts";
 export * from "./CspGuard.ts";
+export * from "./emails.ts";
+export * from "./hydration.ts";
 export * from "./RuntimeViolationGuard.ts";
 
 /**

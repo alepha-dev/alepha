@@ -5,7 +5,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./_fixtures.ts";
 import {
   createProjectViaWizard,
-  emailDirOf,
   registerAndVerify,
   signIn,
 } from "./_helpers.ts";
@@ -59,10 +58,6 @@ const retype = async (page: Page, name: string, type: string) => {
 };
 
 test.describe("table folios", () => {
-  test.beforeEach(() => {
-    fs.mkdirSync(emailDirOf(), { recursive: true });
-  });
-
   test("is made from the tree and typed by keyboard, and survives a reload", async ({
     page,
   }) => {
