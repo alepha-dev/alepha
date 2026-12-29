@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -49,6 +52,13 @@ export interface WorkspaceCompileOptions {
    * Minify the compiled output.
    */
   minify?: boolean;
+
+  /**
+   * Compile to machine code ahead of time (`bun build --compile --aot`),
+   * keeping class and function names. Experimental in Bun: it needs Bun 1.5,
+   * and builds for the machine it runs on only.
+   */
+  aot?: boolean;
 
   /**
    * `dist` and `public` directory names, when they are not the defaults.
@@ -107,6 +117,12 @@ export class WorkspaceCompiler {
   ] as const;
 
   /**
+   * The first Bun release that compiles ahead of time. An older one ignores
+   * `--aot` and writes an ordinary binary, without a word.
+   */
+  public static readonly AOT_BUN_VERSION = "1.5.0";
+
+  /**
    * The one argument that makes a binary probe `/health` of the app already
    * running beside it and exit 0 or 1, without starting anything.
    */
@@ -139,6 +155,7 @@ export class WorkspaceCompiler {
 
     await this.assertBunSlice(dist, bunEntry);
     await this.assertNoExternals(dist);
+    const aot = options.aot ?? false;
 
     // Staged, like the desktop path: `dist/` is copied, the public files are
     // embedded into the COPY's entry and the copy is compiled, so a failure
@@ -146,21 +163,31 @@ export class WorkspaceCompiler {
     // appended the imports to `dist/index.bun.js` before `bun build`, nothing
     // rolled it back on failure, and a retry appended `import a0` again: a
     // SyntaxError that only a rebuild cured.
-    const stage = this.fs.join(
-      options.root,
-      "node_modules",
-      ".alepha",
-      "compile-stage",
-    );
+    //
+    // ⚠️ Ahead of time, staged OUTSIDE the project. That compiler also follows
+    // a `require` made with `createRequire`, and puts in the binary whatever
+    // it finds in a `node_modules` above the bundle: Lore's grew from 146 to
+    // 240 MB with Vite and drizzle-kit, which a built server never loads.
+    const stage = aot
+      ? this.fs.join(tmpdir(), `alepha-compile-${randomUUID()}`)
+      : this.fs.join(options.root, "node_modules", ".alepha", "compile-stage");
     const stagedDist = this.fs.join(stage, "dist");
     const binaries = options.binaries?.length
       ? options.binaries
       : [
           {
             name: options.name,
-            target: options.target ?? this.defaultBunTarget(),
+            target:
+              options.target ??
+              this.defaultBunTarget({ musl: aot && this.hostUsesMusl() }),
           },
         ];
+    if (aot) {
+      for (const { target } of binaries) {
+        this.assertAotTarget(target);
+      }
+      await this.assertAotBun();
+    }
     const binary = this.fs.join(
       dist,
       this.binaryFileName(binaries[0].name, binaries[0].target),
@@ -179,7 +206,12 @@ export class WorkspaceCompiler {
 
       for (const { name, target } of binaries) {
         await this.shell.run(
-          this.buildCompileCommand(name, target, options.minify ?? true),
+          this.compileCommand({
+            outfile: name,
+            target,
+            minify: options.minify ?? true,
+            aot,
+          }).join(" "),
           { root: stagedDist },
         );
         const file = this.binaryFileName(name, target);
@@ -238,6 +270,49 @@ if (process.argv.length === 3 && process.argv[2] === "${WorkspaceCompiler.HEALTH
 }
 await import("./${bunEntry}");
 `,
+    );
+  }
+
+  /**
+   * Refuse a Bun that has no `--aot`, by version.
+   *
+   * ⚠️ Bun 1.4 accepts the flag and ignores it: the build succeeds and the
+   * binary is an ordinary one.
+   */
+  protected async assertAotBun(): Promise<void> {
+    const wanted = WorkspaceCompiler.AOT_BUN_VERSION;
+    const { exitCode, stdout } = await this.shell.capture(["bun", "--version"]);
+    const found = stdout.trim();
+    const [major = 0, minor = 0] = found.split(".").map(Number);
+    const [wantedMajor, wantedMinor] = wanted.split(".").map(Number);
+    if (
+      exitCode === 0 &&
+      (major > wantedMajor || (major === wantedMajor && minor >= wantedMinor))
+    ) {
+      return;
+    }
+    throw new AlephaError(
+      `\`--aot\` needs Bun ${wanted} or later, and ${
+        exitCode === 0 && found
+          ? `this machine has ${found}`
+          : "`bun --version` did not answer"
+      }. Upgrade Bun, or drop \`--aot\`.`,
+    );
+  }
+
+  /**
+   * Refuse a target that is not this machine: Bun has no cross-compilation
+   * ahead of time. `-baseline` and `-modern` name a processor generation, not
+   * another platform.
+   */
+  protected assertAotTarget(target: string): void {
+    const host = this.defaultBunTarget({ musl: this.hostUsesMusl() });
+    if (target.replace(/-(baseline|modern)(?=-|$)/, "") === host) {
+      return;
+    }
+    throw new AlephaError(
+      `\`--aot\` cannot compile for another platform: this machine is '${host}', and the target is '${target}'. ` +
+        "Run the command on a machine of that platform.",
     );
   }
 
@@ -414,6 +489,20 @@ await import("./${bunEntry}");
   }
 
   /**
+   * Whether this machine is a Linux with musl rather than glibc. A method, so
+   * a spec can play another one.
+   */
+  protected hostUsesMusl(): boolean {
+    if (this.hostPlatform() !== "linux") {
+      return false;
+    }
+    const report = process.report?.getReport() as
+      | { header?: { glibcVersionRuntime?: string } }
+      | undefined;
+    return !!report?.header && !report.header.glibcVersionRuntime;
+  }
+
+  /**
    * The Bun target triple when the caller names none: this machine.
    *
    * ⚠️ **A caller that is not targeting this machine must say so.** `alepha
@@ -456,30 +545,39 @@ await import("./${bunEntry}");
   }
 
   /**
-   * The `bun build --compile` invocation. Runs from the staged
-   * copy of `dist/`, so the entry path stays relative.
+   * The `bun build --compile` invocation, one word per entry. Runs from the
+   * staged copy of `dist/`, so the entry path stays relative. The one place
+   * its flags are written: `alepha compile` runs it, and the build stage of
+   * an ahead-of-time image holds it.
+   *
+   * No `target` means the platform it runs on, which is what a build stage
+   * wants.
+   *
+   * ⚠️ `--keep-names` goes with `--aot`: without it the logs name a service
+   * `Lebl` or `fsJ`.
    *
    * ⚠️ No `.env` nor `bunfig.toml` autoload: Bun's default reads them from
    * the directory the binary is started in, so a stray file there would
    * silently reconfigure a deployed app. Its configuration is its
    * environment, as with `node dist`.
    */
-  protected buildCompileCommand(
-    name: string,
-    target: string,
-    minify: boolean,
-  ): string {
+  public compileCommand(options: {
+    outfile: string;
+    target?: string;
+    minify: boolean;
+    aot: boolean;
+  }): string[] {
     return [
-      "bun build",
+      "bun",
+      "build",
       "--compile",
+      ...(options.aot ? ["--aot", "--keep-names"] : []),
       ...WorkspaceCompiler.NO_AUTOLOAD,
-      `--target=${target}`,
-      minify ? "--minify" : "",
-      `--outfile=${name}`,
+      ...(options.target ? [`--target=${options.target}`] : []),
+      ...(options.minify ? ["--minify"] : []),
+      `--outfile=${options.outfile}`,
       WorkspaceCompiler.ENTRY,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    ];
   }
 
   /**

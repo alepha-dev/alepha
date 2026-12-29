@@ -38,6 +38,24 @@ dist/
 
 Leaving a sibling `index.node.js` behind would leave a file importing a `server/` that no longer exists: it looks runnable, is not, and fails with a resolution error naming nothing about the compile that removed its chunks.
 
+## Ahead of time
+
+⚠️ **Experimental.** It relies on a Bun feature that is itself experimental.
+
+```bash
+alepha compile --aot --output my-app
+```
+
+Bun compiles the app to machine code when it builds the binary, instead of when the binary runs. The app starts faster, uses less memory and, for a server, often answers its first requests sooner. A server that runs for days gains less: Bun's ordinary engine optimizes the code it runs often, and catches up. Measure your own app before you choose.
+
+- **Bun 1.5 or later**, checked before anything is compiled. An older Bun accepts the flag and ignores it, so the command refuses it and names the version it found.
+- **This machine only.** Bun cannot compile ahead of time for another system, architecture or libc, so a `--target` naming one is refused.
+- **Only the code in the build is in the binary.** An `import()` or a `require()` whose path is computed at run time throws when it names a file that is not in it.
+- **Code made from a string still works, but is not compiled**: `eval` and `new Function` run in an interpreter.
+- **Not with `--desktop`.**
+
+Class names are kept, so logs and errors name your services as usual.
+
 ## The health probe inside it
 
 Every binary answers one argument by itself:
@@ -59,9 +77,10 @@ It never unpacks an archive. If you have one, unpack it first.
 | `--output`, `-o` | File name of the binary inside `dist/` (default: `app`). Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or a digit                                                                |
 | `--target`       | Bun target triple, e.g. `bun-linux-arm64-musl` (default: this machine)                                                                                                                                 |
 | `--minify`       | Minify the compiled output (default: on); `--no-minify` turns it off                                                                                                                                   |
+| `--aot`          | Experimental: compile to machine code [ahead of time](#ahead-of-time). Needs Bun 1.5, and builds for this machine only                                                                                 |
 | `--desktop`      | Build a native macOS app, `dist/<name>.app`, from the top-level `desktop` config. Needs `@alepha/desktop`; macOS only, for this Mac's architecture. See [Desktop App](/docs/guides-deployment-desktop) |
 
-⚠️ There is no `compile:` config key. Three settings, all flags (`--desktop` reads the top-level `desktop` key, and nothing else does): a key nobody sets is worse than three flags, and `alepha image` drives the triple itself rather than reading one from config.
+⚠️ There is no `compile:` config key. Four settings, all flags (`--desktop` reads the top-level `desktop` key, and nothing else does): a key nobody sets is worse than four flags, and `alepha image` drives the triple itself rather than reading one from config.
 
 ⚠️ **The triple picks the libc.** A Bun `--compile` binary is not static: it needs an interpreter, `libstdc++` and `libgcc`. Building for a container means naming the triple its base provides, which is what [`alepha image`](/docs/cli-commands-image) does for you.
 

@@ -149,6 +149,7 @@ The compiler is `bun build --compile`, so the build needs a **bun slice** (`--ru
 | `--output`, `-o` | `app`        | File name of the binary inside `dist/`: lowercase letters, digits, `.`, `_` and `-` |
 | `--target`       | this machine | Bun target triple, such as `bun-linux-x64` or `bun-linux-arm64-musl`                |
 | `--no-minify`    | minified     | Keep the compiled output readable                                                   |
+| `--aot`          | off          | Experimental: compile to machine code, for a faster start and less memory           |
 | `--desktop`      | off          | Build a [macOS app](/docs/guides-deployment-desktop) instead of a plain binary      |
 
 The binary carries its own runtime: nothing has to be installed where it runs. `dist/` then holds the binary, `manifest.json` and, when the app has a database, `migrations/`.
@@ -163,6 +164,7 @@ cd dist && APP_SECRET=... SERVER_HOST=127.0.0.1 ./myapp
 - The binary serves its assets from inside itself, ETag and precompressed brotli included, and ignores any `public/` directory next to it.
 - It targets the machine that builds it (`bun-darwin-arm64` on an Apple Silicon Mac). Cross-compile with `--target`, for example `alepha compile --target bun-linux-x64` for a Linux server built on a Mac. A Bun binary is not fully static: the triple also picks the libc, so a binary for an Alpine (musl) machine needs a `-musl` triple.
 - Expect about 60 MB, almost all of it the Bun runtime. On Windows, or with a `bun-windows-*` target, the file is `myapp.exe`, and Alepha's nightly run compiles an app there.
+- `alepha compile --aot` compiles to machine code with Bun 1.5, for the machine that builds it only. It is experimental: read [its limits](/docs/cli-commands-compile#ahead-of-time) first.
 - `alepha compile --desktop` builds a [native macOS app](/docs/guides-deployment-desktop) instead, `dist/<Name>.app`, from a top-level `desktop: { name, identifier }` in `alepha.config.ts` and the `@alepha/desktop` package. Declaring `desktop` changes nothing else: only the flag reads it. Like an ordinary compile, it consumes `dist/`, but only once the app is complete; a failure leaves `dist/` as the build wrote it.
 
 Declare the slice in `alepha.config.ts` so the build needs no flag:
@@ -177,7 +179,7 @@ export default defineConfig({
 });
 ```
 
-⚠️ **Compiling has no config key**, on purpose. Its three settings are the binary name, the Bun triple and minification, and all three are flags: a key nobody sets is worse than three flags. `alepha image --compile` drives the triple itself, from the base image. See the [Docker guide](/docs/guides-deployment-docker).
+⚠️ **Compiling has no config key**, on purpose. Its four settings are the binary name, the Bun triple, minification and ahead-of-time compilation, and all four are flags: a key nobody sets is worse than four flags. `alepha image --compile` drives the triple itself, from the base image. See the [Docker guide](/docs/guides-deployment-docker).
 
 ## Deployment
 

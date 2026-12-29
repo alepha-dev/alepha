@@ -39,6 +39,17 @@ class CompilingShell extends MemoryShellProvider {
 }
 
 /**
+ * A compiler on the machine a spec names.
+ */
+class HostedCompiler extends WorkspaceCompiler {
+  public host = "bun-linux-x64";
+
+  public override defaultBunTarget(): string {
+    return this.host;
+  }
+}
+
+/**
  * `alepha compile`, as a service (epic #E63).
  *
  * It used to be `alepha build --compile`, a build option that reached back to
@@ -402,6 +413,104 @@ describe("WorkspaceCompiler", () => {
       // Never a static import: that would load the app to answer the probe.
       expect(entry).not.toMatch(/^import /m);
       expect(entry).toMatch(/await import\("\.\/index\.bun\.js"\);\n$/);
+    });
+  });
+
+  describe("ahead of time (--aot)", () => {
+    const aotEnv = async (host = "bun-linux-x64", bun = "1.5.0") => {
+      const alepha = Alepha.create()
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+        .with({ provide: ShellProvider, use: CompilingShell })
+        .with({ provide: WorkspaceCompiler, use: HostedCompiler });
+      const env = {
+        fs: alepha.inject(MemoryFileSystemProvider),
+        shell: alepha.inject(ShellProvider) as CompilingShell,
+        task: alepha.inject(WorkspaceCompiler) as HostedCompiler,
+      };
+      env.task.host = host;
+      env.shell.outputs.set("bun --version", `${bun}\n`);
+      await env.fs.writeFile("/project/dist/index.bun.js", "// entry");
+      await env.fs.writeFile("/project/dist/server/bun/abc.js", "// chunk");
+      await env.fs.writeFile("/project/dist/server/bun/abc.js.map", "{}");
+      await env.fs.writeFile("/project/dist/public/logo.svg", "<svg/>");
+      return env;
+    };
+    const aot: WorkspaceCompileOptions = {
+      ...bare,
+      aot: true,
+      runtimes: ["bun"],
+    };
+
+    it("compiles with --aot and keeps the names", async () => {
+      const { shell, task } = await aotEnv();
+
+      await task.compile(aot);
+
+      expect(
+        shell.wasCalled(
+          "bun build --compile --aot --keep-names --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64 --minify --outfile=notepad index.compile.js",
+        ),
+      ).toBe(true);
+    });
+
+    it("compiles outside the project, where no node_modules can be found, and cleans up", async () => {
+      const { fs, shell, task } = await aotEnv();
+
+      await task.compile(aot);
+
+      const [{ options }] = shell.getCallsMatching(/^bun build/);
+      expect(options.root).toMatch(/alepha-compile-[^/]+\/dist$/);
+      expect(options.root).not.toContain("/project/");
+      expect(await fs.exists(String(options.root))).toBe(false);
+      expect(await fs.exists("/project/dist/notepad")).toBe(true);
+    });
+
+    it("never adds either flag to an ordinary compile, nor asks for a Bun version", async () => {
+      const { shell, task } = await aotEnv("bun-linux-x64", "1.4.5");
+
+      await task.compile({ ...aot, aot: false });
+
+      expect(shell.wasCalledMatching(/--aot|--keep-names/)).toBe(false);
+      expect(shell.wasCalled("bun --version")).toBe(false);
+    });
+
+    it("refuses a Bun older than 1.5, naming the version it found", async () => {
+      // 1.4 accepts the flag and ignores it: nothing would ever say so.
+      const { shell, task } = await aotEnv("bun-linux-x64", "1.4.5");
+
+      await expect(task.compile(aot)).rejects.toThrow(
+        /Bun 1\.5\.0 or later.*1\.4\.5/,
+      );
+      expect(shell.wasCalledMatching(/^bun build/)).toBe(false);
+    });
+
+    it("takes a later Bun, a canary included", async () => {
+      for (const version of ["1.5.3", "1.10.0", "2.0.0", "1.6.0-canary.4"]) {
+        const { task } = await aotEnv("bun-linux-x64", version);
+        await expect(task.compile(aot)).resolves.toBe("/project/dist/notepad");
+      }
+    });
+
+    it("refuses another platform, architecture or libc by name, before compiling", async () => {
+      for (const target of [
+        "bun-darwin-x64",
+        "bun-linux-arm64",
+        "bun-linux-x64-musl",
+      ]) {
+        const { shell, task } = await aotEnv();
+        await expect(task.compile({ ...aot, target })).rejects.toThrow(
+          new RegExp(`'bun-linux-x64'.*'${target}'`),
+        );
+        expect(shell.calls).toEqual([]);
+      }
+    });
+
+    it("takes this machine named with its processor generation", async () => {
+      const { shell, task } = await aotEnv();
+      await task.compile({ ...aot, target: "bun-linux-x64-baseline" });
+      expect(shell.wasCalledMatching(/--target=bun-linux-x64-baseline /)).toBe(
+        true,
+      );
     });
   });
 

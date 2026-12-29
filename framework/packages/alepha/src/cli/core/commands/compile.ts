@@ -37,11 +37,18 @@ import { WorkspaceCompiler } from "../services/WorkspaceCompiler.ts";
  * complete. macOS only, for this Mac's architecture. See
  * `WorkspaceCompiler.compileDesktop`.
  *
+ * ## `--aot`: machine code, experimental
+ *
+ *     alepha compile --aot
+ *
+ * Bun 1.5 compiles the app ahead of time, for this machine only. See
+ * `WorkspaceCompiler.compileCommand`.
+ *
  * ## The options are flags, and there is no `compile:` config key
  *
- * Three settings (the binary name, the Bun triple, minification) and a key
- * nobody sets is worse than three flags. Measured before deciding: no app in
- * this monorepo set `build.compile`, so the rename this would have cost
+ * Four settings (the binary name, the Bun triple, minification, ahead of
+ * time) and a key nobody sets is worse than four flags. Measured before
+ * deciding: no app in this monorepo set `build.compile`, so the rename this would have cost
  * downstream is zero, and the reason to keep it in config (repeating it on
  * every invocation) never applied. `alepha image` drives the triple itself
  * rather than reading one from config, which was the other candidate reason.
@@ -73,6 +80,12 @@ export class CompileCommand {
         .boolean()
         .describe("Minify the compiled output (default: on).")
         .optional(),
+      aot: z
+        .boolean()
+        .describe(
+          "Experimental: compile to machine code ahead of time, for a faster start and less memory. Needs Bun 1.5 and builds for this machine only.",
+        )
+        .optional(),
       desktop: z
         .boolean()
         .describe(
@@ -89,6 +102,11 @@ export class CompileCommand {
       }
 
       if (flags.desktop) {
+        if (flags.aot) {
+          throw new AlephaError(
+            "`--aot` cannot be used with `--desktop`: a desktop app is not compiled ahead of time. Drop one of them.",
+          );
+        }
         let app = "";
         await run({
           name: `compile --desktop → ${name}`,
@@ -107,17 +125,22 @@ export class CompileCommand {
         return;
       }
 
-      const target = flags.target ?? this.compiler.defaultBunTarget();
+      // Ahead of time, the compiler names this machine itself: it has to tell
+      // musl from glibc, which the ordinary default does not.
+      const target =
+        flags.target ??
+        (flags.aot ? undefined : this.compiler.defaultBunTarget());
 
       let binary = "";
       await run({
-        name: `compile → ${name} (${target})`,
+        name: `compile${flags.aot ? " --aot" : ""} → ${name}${target ? ` (${target})` : ""}`,
         handler: async () => {
           binary = await this.compiler.compile({
             root,
             name,
             target,
             minify: flags.minify ?? true,
+            aot: flags.aot ?? false,
           });
         },
       });
