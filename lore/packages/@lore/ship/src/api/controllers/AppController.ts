@@ -743,6 +743,18 @@ export class AppController {
     ],
     method: "POST",
     path: "/projects/:projectId/apps/:app/:env/destroy",
+    // About seven Cloudflare calls still wait on one another for a copy with
+    // every resource (list the queues, unbind, the Worker, the queue then its
+    // dead-letter queue, the bucket's listing then its delete), at about half a
+    // second each (#Q6496). The rest is room for a bucket to empty: two more
+    // calls per 1000 objects, with no upper bound.
+    rules: {
+      "request.slow-action": {
+        limit: 10_000,
+        reason:
+          "deletes the copy's resources over several outbound Cloudflare calls that must follow one another, and empties its bucket when the copy is ephemeral",
+      },
+    },
     description:
       "Delete the Worker, queue and cache this copy uses (its database and bucket are kept), or, on a machine, queue the removal of the copy from the machine, its data kept.",
     schema: {

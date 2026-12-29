@@ -967,10 +967,15 @@ export class CloudflareProvisionClient {
    *
    * Answers quietly when no queue of that name is left: a teardown that
    * already removed it, or a queue somebody deleted by hand, is the state this
-   * is trying to reach.
+   * is trying to reach. So is one that went after the list was read.
+   *
+   * @param listed the account's queues, for a caller that already read them.
    */
-  public async deleteQueue(name: string): Promise<void> {
-    const found = (await this.listQueues()).find(
+  public async deleteQueue(
+    name: string,
+    listed?: CloudflareQueue[],
+  ): Promise<void> {
+    const found = (listed ?? (await this.listQueues())).find(
       (it) => it.queue_name === name,
     );
     if (!found) {
@@ -978,6 +983,7 @@ export class CloudflareProvisionClient {
     }
     await this.fetch(`/accounts/${this.accountId}/queues/${found.queue_id}`, {
       method: "DELETE",
+      missing: "gone",
     });
   }
 

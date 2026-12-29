@@ -37,6 +37,7 @@ class ConsumedAccount extends CloudflareProvisionClient {
    */
   public embedConsumers = true;
   public consumerReads = 0;
+  public listReads = 0;
 
   protected of(queueId: string) {
     return this.consumers
@@ -59,6 +60,7 @@ class ConsumedAccount extends CloudflareProvisionClient {
         this.consumerReads++;
         return answer(this.of(id as string));
       }
+      this.listReads++;
       if (this.refuseList) {
         throw new AlephaError("queues refused");
       }
@@ -1393,7 +1395,10 @@ describe("the worker-side Cloudflare adapter", () => {
 
       // The queue first: its consumer is what names the dead-letter queue, so
       // the referrer goes before what it refers to.
-      expect(calls).toEqual(["worker:w", "queue:q", "queue:q-dlq", "kv:kv-id"]);
+      expect(calls.filter((it) => it.startsWith("queue:"))).toEqual([
+        "queue:q",
+        "queue:q-dlq",
+      ]);
       expect(result.removed).toEqual(["worker", "queue", "dlq", "kv"]);
     });
 
@@ -1461,6 +1466,35 @@ describe("the worker-side Cloudflare adapter", () => {
       expect(result.removed).toEqual(["worker", "queue", "dlq"]);
       expect(account.workers).toEqual([]);
       expect(account.queueNames).toEqual([]);
+    });
+
+    it("reads the account's queues once for the whole teardown (#Q6496)", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([{ id: "c1", script: "w" }]);
+      await adapter.teardownRecorded(record);
+      expect(account.listReads).toBe(1);
+
+      // A retry whose Worker already went has no consumer to unbind.
+      const retry = consumed([]);
+      await retry.adapter.teardownRecorded({ queue: "q", dlq: "q-dlq" });
+      expect(retry.account.listReads).toBe(1);
+    });
+
+    it("keeps the queues recorded when they cannot be listed", async ({
+      expect,
+    }) => {
+      const { adapter, account } = consumed([]);
+      account.refuseList = true;
+
+      expect(await adapter.teardownRecorded(record)).toEqual({
+        removed: ["worker"],
+        kept: [],
+        failed: [
+          { resource: "queue", message: "queues refused" },
+          { resource: "dlq", message: "queues refused" },
+        ],
+      });
     });
 
     it("never loses another Worker's consumer", async ({ expect }) => {
@@ -1565,6 +1599,109 @@ describe("the worker-side Cloudflare adapter", () => {
       expect(retry.removed).toEqual(["worker", "queue"]);
       expect(account.workers).toEqual([]);
       expect(account.queueNames).toEqual([]);
+    });
+  });
+
+  /**
+   * A person waits on every call (#Q6496), so what does not depend on each
+   * other runs together, and the answer reads the same as one by one.
+   */
+  describe("the deletes that run together", () => {
+    /**
+     * A Cloudflare whose deletes finish in the reverse of the order they are
+     * reported in, but for those in `refused`, which throw.
+     */
+    const slowAccount = (refused: string[] = []) => {
+      const events: string[] = [];
+      const remove = (kind: string, ms: number) => async (id: string) => {
+        const name = kind === "queue" ? id : kind;
+        events.push(`${name} starts`);
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        events.push(`${name} ends`);
+        if (refused.includes(name)) {
+          throw new AlephaError(`${name} refused`);
+        }
+      };
+      const { adapter } = setup();
+      adapter.use(credential);
+      Object.assign(adapter as unknown as Record<string, unknown>, {
+        provisioner: () => ({
+          listQueues: async () => [],
+          deleteWorker: remove("worker", 5),
+          deleteQueue: remove("queue", 40),
+          deleteHyperdrive: remove("hyperdrive", 5),
+          deleteKV: remove("kv", 20),
+          deleteR2: remove("r2", 40),
+          deleteD1: remove("d1", 5),
+        }),
+      });
+      return { adapter, events };
+    };
+    const record = {
+      worker: "w",
+      queue: "queue",
+      dlq: "dlq",
+      kv: { name: "k", id: "kv-id" },
+      hyperdrive: { name: "h", id: "hd-id" },
+      r2: "bucket",
+      d1: { name: "d", id: "d1-id" },
+    };
+
+    it("keep the Worker first, the queue before its dead-letter queue and the stores last", async ({
+      expect,
+    }) => {
+      const { adapter, events } = slowAccount();
+
+      const result = await adapter.teardownRecorded(record, {
+        purgeStores: true,
+      });
+
+      const at = (event: string) => events.indexOf(event);
+      expect(events.slice(0, 2)).toEqual(["worker starts", "worker ends"]);
+      // All three wait at once, in whichever order they were sent.
+      expect(events.slice(2, 5).sort()).toEqual([
+        "hyperdrive starts",
+        "kv starts",
+        "queue starts",
+      ]);
+      expect(at("dlq starts")).toBeGreaterThan(at("queue ends"));
+      expect(events.slice(-5)).toEqual([
+        "dlq ends",
+        "r2 starts",
+        "d1 starts",
+        "d1 ends",
+        "r2 ends",
+      ]);
+      expect(result).toEqual({
+        removed: ["worker", "queue", "dlq", "kv", "hyperdrive", "r2", "d1"],
+        kept: [],
+        failed: [],
+      });
+    });
+
+    it("report each refusal in the same order, and stop nothing else", async ({
+      expect,
+    }) => {
+      const one = slowAccount(["kv"]);
+      expect(
+        await one.adapter.teardownRecorded(record, { purgeStores: true }),
+      ).toEqual({
+        removed: ["worker", "queue", "dlq", "hyperdrive", "r2", "d1"],
+        kept: [],
+        failed: [{ resource: "kv", message: "kv refused" }],
+      });
+
+      const several = slowAccount(["queue", "hyperdrive", "r2", "d1"]);
+      expect(
+        await several.adapter.teardownRecorded(record, { purgeStores: true }),
+      ).toEqual({
+        removed: ["worker", "dlq", "kv"],
+        kept: [],
+        failed: ["queue", "hyperdrive", "r2", "d1"].map((resource) => ({
+          resource,
+          message: `${resource} refused`,
+        })),
+      });
     });
   });
 

@@ -432,6 +432,18 @@ describe("tearing a copy's resources down", () => {
       ).toEqual(["worker"]);
     });
 
+    it("declares a reasoned request.slow-action override (#Q6496)", ({
+      expect,
+    }) => {
+      const rule =
+        alepha.inject(AppController).destroyAppResources.options.rules?.[
+          "request.slow-action"
+        ];
+
+      expect(rule?.limit).toBe(10_000);
+      expect(rule?.reason).toBeTruthy();
+    });
+
     /**
      * ⚠️ Separate from the case above, and it has to be. The handler no longer
      * lets a bookkeeping failure fail the request, so an undeclared action is

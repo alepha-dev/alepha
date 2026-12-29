@@ -5,6 +5,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
+import type { CloudflareQueue } from "../schemas/cloudflare.ts";
 import {
   type EnvironmentOptions,
   environmentOptionsSchema,
@@ -1014,7 +1015,12 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
    *
    * Then the Worker, so nothing is serving against a queue or a cache that is
    * about to go, then the queue, then its dead-letter queue - the queue's
-   * consumer is what names it - then the namespace.
+   * consumer is what names it.
+   *
+   * What does not depend on each other runs together, since a person waits on
+   * every call (#Q6496): the queue pair, the cache and the Hyperdrive config,
+   * then the bucket and the database. The answer lists them in that fixed
+   * order, whichever finished first.
    *
    * ## ⚠️ It takes a RECORD, not a context
    *
@@ -1057,19 +1063,37 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
   }> {
     const api = this.provisioner();
     const removed: string[] = [];
-    const failed: Array<{ resource: string; message: string }> = [];
+    type Refusal = { resource: string; message: string };
+    const failed: Refusal[] = [];
 
-    const attempt = async (resource: string, act: () => Promise<void>) => {
+    const attempt = async (
+      resource: string,
+      act: () => Promise<void>,
+    ): Promise<Refusal | string> => {
       try {
         await act();
-        removed.push(resource);
+        return resource;
       } catch (error) {
-        failed.push({
+        return {
           resource,
           message: error instanceof Error ? error.message : String(error),
-        });
+        };
       }
     };
+    const report = (outcomes: Array<Refusal | string>) => {
+      for (const outcome of outcomes) {
+        if (typeof outcome === "string") {
+          removed.push(outcome);
+        } else {
+          failed.push(outcome);
+        }
+      }
+    };
+
+    // The account's queues, read once for the whole teardown. A refused list
+    // is not kept: the next step that needs it asks again.
+    let listed: CloudflareQueue[] | undefined;
+    const queues = async () => (listed ??= await api.listQueues());
 
     // Not a resource of the record, so it is never in `removed`. A failure
     // does not stop the rest: the Worker and the queue then stay recorded with
@@ -1081,13 +1105,13 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
       const worker = record.worker;
       let refusals: string[] = [];
       try {
-        refusals = await this.unbindQueueConsumers(api, worker);
+        refusals = await this.unbindQueueConsumers(api, worker, await queues());
       } catch (error) {
         if (record.queue) {
           refusals = [error instanceof Error ? error.message : String(error)];
         }
       }
-      await attempt("worker", () => api.deleteWorker(worker));
+      report([await attempt("worker", () => api.deleteWorker(worker))]);
       if (refusals.length > 0 && failed.length > 0) {
         failed.unshift({
           resource: "queue consumer",
@@ -1106,33 +1130,54 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
     ) {
       removed.push("durableObjects");
     }
-    if (record.queue) {
-      await attempt("queue", () => api.deleteQueue(record.queue as string));
-    }
-    if (record.dlq) {
-      await attempt("dlq", () => api.deleteQueue(record.dlq as string));
-    }
-    if (record.kv) {
-      await attempt("kv", () => api.deleteKV(record.kv!.id));
-    }
-    // The config only, recreated by the next deploy: the Postgres database
-    // behind it is the operator's, outside this account, and never touched.
-    if (record.hyperdrive) {
-      await attempt("hyperdrive", () =>
-        api.deleteHyperdrive(record.hyperdrive!.id),
-      );
-    }
+
+    const { queue, dlq, kv, hyperdrive, r2, d1 } = record;
+
+    const deleteQueues = async () => {
+      const outcomes: Array<Refusal | string> = [];
+      if (queue) {
+        outcomes.push(
+          await attempt("queue", async () =>
+            api.deleteQueue(queue, await queues()),
+          ),
+        );
+      }
+      if (dlq) {
+        outcomes.push(
+          await attempt("dlq", async () =>
+            api.deleteQueue(dlq, await queues()),
+          ),
+        );
+      }
+      return outcomes;
+    };
+    report(
+      (
+        await Promise.all([
+          deleteQueues(),
+          kv ? attempt("kv", () => api.deleteKV(kv.id)) : [],
+          // The config only, recreated by the next deploy: the Postgres
+          // database behind it is the operator's, outside this account, and
+          // never touched.
+          hyperdrive
+            ? attempt("hyperdrive", () => api.deleteHyperdrive(hyperdrive.id))
+            : [],
+        ])
+      ).flat(),
+    );
 
     // ⚠️ LAST, and only for an ephemeral copy. Everything above is recreated by
     // the next deploy; these two are not, so they are attempted only once the
     // cheap things have already gone.
     if (options.purgeStores) {
-      if (record.r2) {
-        await attempt("r2", () => api.deleteR2(record.r2 as string));
-      }
-      if (record.d1) {
-        await attempt("d1", () => api.deleteD1(record.d1!.id));
-      }
+      report(
+        (
+          await Promise.all([
+            r2 ? attempt("r2", () => api.deleteR2(r2)) : [],
+            d1 ? attempt("d1", () => api.deleteD1(d1.id)) : [],
+          ])
+        ).flat(),
+      );
       return { removed, kept: [], failed };
     }
 
@@ -1153,13 +1198,16 @@ export class WorkerCloudflareAdapter extends InfraAdapter<EnvironmentOptions> {
    * Every queue is attempted, so one refusal does not leave the others bound:
    * the refusals are answered, one message per queue. Throws only when the
    * queues cannot be listed.
+   *
+   * @param queues the account's queues, for a caller that already read them.
    */
   protected async unbindQueueConsumers(
     api: CloudflareProvisionClient,
     worker: string,
+    queues?: CloudflareQueue[],
   ): Promise<string[]> {
     const refusals: string[] = [];
-    for (const queue of await api.listQueues()) {
+    for (const queue of queues ?? (await api.listQueues())) {
       try {
         await api.deleteQueueConsumer(queue.queue_id, worker, queue);
       } catch (error) {

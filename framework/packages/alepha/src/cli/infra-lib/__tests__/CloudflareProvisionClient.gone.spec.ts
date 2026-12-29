@@ -50,6 +50,10 @@ describe("CloudflareProvisionClient deletes of a missing resource", () => {
     [string, (api: CloudflareProvisionClient) => Promise<void>]
   > = [
     ["deleteWorker", (api) => api.deleteWorker("w")],
+    [
+      "deleteQueue",
+      (api) => api.deleteQueue("q", [{ queue_id: "q-1", queue_name: "q" }]),
+    ],
     ["deleteKV", (api) => api.deleteKV("kv-1")],
     ["deleteHyperdrive", (api) => api.deleteHyperdrive("hd-1")],
     ["deleteR2", (api) => api.deleteR2("bucket")],
