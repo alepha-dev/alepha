@@ -239,6 +239,15 @@ export class CapabilityRegistry {
           preselected: false,
         },
         {
+          // The My quests pane beside the Quests pages, taken away (#Q6487).
+          key: "hideQuestLog",
+          labelKey: "project.capability.plan.option.hideQuestLog.label",
+          descriptionKey:
+            "project.capability.plan.option.hideQuestLog.description",
+          wizard: false,
+          preselected: false,
+        },
+        {
           // Support until #E143: the public request form, the triage inbox
           // and feedback comments, folded into Plan as one switch. Offered in
           // the wizard, never preselected, as the capability was not.

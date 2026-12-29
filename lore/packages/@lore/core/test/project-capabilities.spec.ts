@@ -108,6 +108,7 @@ describe("Project capabilities", () => {
       chrono: false,
       reminder: false,
       cost: false,
+      hideQuestLog: false,
       feedback: false,
       requirements: false,
       blockFailingMust: false,

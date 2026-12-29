@@ -1,4 +1,5 @@
 import { PaneResizer } from "@alepha/ui";
+import { capabilityOption, currentProjectAtom } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { lazy, Suspense, useState } from "react";
 
@@ -22,12 +23,21 @@ import QuestLogSkeleton from "./QuestLogSkeleton.tsx";
  * that gate would introduce 36px of chrome on mobile where there is
  * otherwise nothing, and a control that expands a pane the viewport then
  * refuses to show.
+ *
+ * A project may hide it for everybody (Plan's `hideQuestLog`, #Q6487):
+ * neither pane nor rail then. The project is in its atom before the first
+ * render, so the pane is never drawn and then taken away.
  */
 const ProjectQuestLogAside = () => {
+  const [project] = useStore(currentProjectAtom);
   const [state, setState] = useStore(questLogCollapsedAtom);
   // The width while dragging, so a drag repaints without writing the cookie
   // on every pointer move. Written to the atom once, on release.
   const [dragWidth, setDragWidth] = useState<number | undefined>();
+
+  if (capabilityOption(project, "plan", "hideQuestLog")) {
+    return null;
+  }
 
   if (state.collapsed) {
     return (

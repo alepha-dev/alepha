@@ -1,4 +1,5 @@
-import { I18n } from "@lore/core/web";
+import { projectFixture } from "@lore/core/testing";
+import { currentProjectAtom, I18n } from "@lore/core/web";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -32,7 +33,10 @@ describe("ProjectQuestLogAside", () => {
     document.cookie = "lor.quests.log-collapsed=; max-age=0; path=/";
   });
 
-  const mount = async (persisted?: { collapsed: boolean }) => {
+  const mount = async (
+    persisted?: { collapsed: boolean },
+    options?: Record<string, boolean>,
+  ) => {
     if (persisted) {
       document.cookie = `lor.quests.log-collapsed=${encodeURIComponent(
         JSON.stringify(persisted),
@@ -48,6 +52,16 @@ describe("ProjectQuestLogAside", () => {
       .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
+    if (options) {
+      alepha.store.set(currentProjectAtom, {
+        ...projectFixture({ title: "Acme", slug: "acme" }),
+        // Set here rather than through the fixture, which turns every option
+        // it is not given ON, so it cannot say "never set".
+        capabilities: [
+          { key: "plan", enabledAt: "2026-01-01T00:00:00.000Z", options },
+        ],
+      });
+    }
     render(
       <AlephaContext.Provider value={alepha}>
         <ProjectQuestLogAside />
@@ -88,5 +102,34 @@ describe("ProjectQuestLogAside", () => {
     expect(pane.className).toContain("bg-background");
     expect(pane.className).not.toContain("chrome");
     expect(screen.queryByTestId("quest-log-rail")).toBeNull();
+  });
+
+  it("draws neither pane nor rail for a project that hides it (#Q6487)", async () => {
+    for (const collapsed of [true, false]) {
+      const app = await mount({ collapsed }, { hideQuestLog: true });
+
+      expect(screen.queryByTestId("quest-log-rail")).toBeNull();
+      expect(screen.queryByTestId("quest-log")).toBeNull();
+      // The reader's own state waits untouched, for the day it is shown again.
+      expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(collapsed);
+
+      cleanup();
+      await app.stop();
+    }
+  });
+
+  it("keeps the pane for a project with the switch off, or that never set it", async () => {
+    const stored: Array<Record<string, boolean>> = [
+      { hideQuestLog: false },
+      {},
+    ];
+    for (const options of stored) {
+      const app = await mount({ collapsed: false }, options);
+
+      expect(await screen.findByTestId("quest-log")).toBeDefined();
+
+      cleanup();
+      await app.stop();
+    }
   });
 });
