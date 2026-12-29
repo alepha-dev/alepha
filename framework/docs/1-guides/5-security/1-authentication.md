@@ -958,17 +958,17 @@ have their own permissions.
 Declared paths are shown; as `$action`s they serve under the `/api` prefix
 (`GET /api/users/me`).
 
-| Controller               | Endpoints                                                                                                                                                                                             |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                                                              |
-| `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                                                      |
-| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                                                                   |
-| `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                                                                |
-| `MySessionController`    | `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`, `POST /users/me/sessions/revoke-others`                                                                                                    |
-| `MyConnectionController` | `GET /users/me/connections`, `DELETE /users/me/connections/:id`                                                                                                                                       |
-| `MyAccountController`    | `DELETE /users/me`                                                                                                                                                                                    |
-| `MyMfaController`        | `GET /users/me/mfa`, `POST /users/me/mfa/totp/enroll`, `POST /users/me/mfa/totp/activate`, `DELETE /users/me/mfa/totp`, `POST /users/me/mfa/totp/recovery-codes`                                      |
-| `MyPasskeyController`    | `GET`/`POST /users/me/passkeys`, `POST /users/me/passkeys/options`, `PATCH`/`DELETE /users/me/passkeys/:id`, `POST /users/me/passkeys/proof/options` (see [Passkeys](/docs/guides-security-passkeys)) |
+| Controller               | Endpoints                                                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MyProfileController`    | `GET`/`PATCH /users/me`, `POST /users/me/email-verification`, `POST /users/me/email-verification/verify`                                                                                                                                    |
+| `MyAvatarController`     | `POST`/`DELETE /users/me/avatar`                                                                                                                                                                                                            |
+| `MyIdentityController`   | `GET /users/me/identities`, `POST /users/me/identities/password`, `DELETE /users/me/identities/:id`                                                                                                                                         |
+| `MyPasswordController`   | `POST /users/me/password`, `DELETE /users/me/password`                                                                                                                                                                                      |
+| `MySessionController`    | `GET /users/me/sessions`, `DELETE /users/me/sessions/:id`, `POST /users/me/sessions/revoke-others`                                                                                                                                          |
+| `MyConnectionController` | `GET /users/me/connections`, `DELETE /users/me/connections/:id`                                                                                                                                                                             |
+| `MyAccountController`    | `DELETE /users/me`                                                                                                                                                                                                                          |
+| `MyMfaController`        | `GET /users/me/mfa`, `POST /users/me/mfa/totp/enroll`, `POST /users/me/mfa/totp/activate`, `DELETE /users/me/mfa/totp`, `POST /users/me/mfa/totp/recovery-codes`                                                                            |
+| `MyPasskeyController`    | `GET`/`POST /users/me/passkeys`, `POST /users/me/passkeys/options`, `PATCH`/`DELETE /users/me/passkeys/:id`, `POST /users/me/passkeys/proof/options`, `POST /users/me/passkeys/proof/code` (see [Passkeys](/docs/guides-security-passkeys)) |
 
 The second-factor endpoints are covered in
 [Two-factor authentication](/docs/guides-security-two-factor-authentication).
@@ -981,8 +981,8 @@ A few rules are worth knowing before you wire a UI to them:
   every other session. Using the first to change a password would make an
   unattended signed-in browser a full account takeover.
 - **Unlinking the last identity is refused.** An account with no sign-in method
-  is not locked, it is unreachable - and password reset cannot recover it,
-  because that needs a `credentials` identity to reset.
+  is not locked, it is unreachable, unless the realm offers a password reset
+  (which sets a first password) or sign-in by email code.
 - **Removing the password asks for it.** `DELETE /users/me/password` takes
   `{ currentPassword }`, refuses the last way to sign in, and signs the other
   sessions out. `DELETE /users/me/identities/:id` unlinks a provider identity
@@ -998,9 +998,16 @@ A few rules are worth knowing before you wire a UI to them:
 - **An admin password reset signs the account out everywhere.**
 - **The proof is what the account holds, and two cases follow from that.** An
   account whose only proof is a passkey of this host that it has lost cannot
-  give it: an administrator revokes the passkey first, and then the account
-  changes how it signs in. An account that holds no usable proof (it signs in
-  through a provider only, or its only passkey was made for another host)
+  give it. On a realm whose `signIn` lists `"code"`, with `notifications` on,
+  an account with a verified email confirms with an emailed code instead: it
+  adds a new passkey, removes the lost one, then makes its other changes with
+  the new passkey, since the code only adds or removes a passkey (see
+  [Passkeys](/docs/guides-security-passkeys)). Otherwise, where the realm
+  allows password reset (`signIn` lists `"password"` and `resetPasswordAllowed`
+  is on), a reset sets a first password, which is then the proof. With neither,
+  an administrator revokes the passkey first, and then the account changes how
+  it signs in. An account that holds no usable proof (it signs in through a
+  provider only, or its only passkey was made for another host)
   turns two-factor on and sets a first password with its session alone, and
   setting the password signs out every other session.
 
