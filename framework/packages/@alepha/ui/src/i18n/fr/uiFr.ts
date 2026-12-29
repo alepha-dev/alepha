@@ -71,6 +71,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "ai.chat.resize": "Redimensionner l'assistant",
   "ai.chat.restore": "Ouvrir $1",
   "ai.chat.running": "Exécution de $1",
+  "ai.chat.inBackground": "$1 en cours en arrière-plan",
+  "ai.chat.background": "Arrière-plan",
   "ai.chat.send": "Envoyer",
   "ai.chat.stop": "Arrêter",
   "ai.chat.thinking": "Réflexion…",

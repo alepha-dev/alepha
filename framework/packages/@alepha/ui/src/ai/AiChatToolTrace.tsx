@@ -40,6 +40,11 @@ export interface AiChatToolTraceProps {
    */
   busy?: boolean;
   /**
+   * What a `busy` turn does while no call is in flight, in place of
+   * "Thinking…".
+   */
+  busyLabel?: string;
+  /**
    * ISO timestamp when this turn started, for the live elapsed timer and
    * completed turn duration (#Q5419).
    */
@@ -115,6 +120,11 @@ export interface AiChatToolStep {
   id?: string;
   name: string;
   state: "running" | "done" | "failed" | "denied";
+  /**
+   * The call was answered and its work goes on in the background: while it
+   * is `running`, the turn does something else.
+   */
+  background?: boolean;
   kind?: AiChatToolStepKind;
   /**
    * The short of the call's input (a command, a path with optional `#L` range,
@@ -188,8 +198,13 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
   const listRef = useRef<HTMLOListElement>(null);
   const listId = useId();
 
-  const running = props.tools.findLast((step) => step.state === "running");
-  const working = Boolean(running) || Boolean(props.busy);
+  const running = props.tools.findLast(
+    (step) => step.state === "running" && !step.background,
+  );
+  const inBackground = props.tools.filter(
+    (step) => step.state === "running" && step.background,
+  ).length;
+  const working = Boolean(running) || inBackground > 0 || Boolean(props.busy);
   // Seen at work here: only then does its icon ease in as the run ends, so
   // a thread that opens on past runs does not fade each of them in.
   const [worked, setWorked] = useState(working);
@@ -278,7 +293,12 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
   const activity = working
     ? running
       ? labelOf(running)
-      : tr("ai.chat.thinking", { default: "Thinking…" })
+      : props.busy
+        ? (props.busyLabel ?? tr("ai.chat.thinking", { default: "Thinking…" }))
+        : tr("ai.chat.inBackground", {
+            default: "Running $1 in background",
+            args: [String(inBackground)],
+          })
     : undefined;
 
   const elapsedLabel = hasStart
@@ -441,6 +461,14 @@ export const AiChatToolTrace = (props: AiChatToolTraceProps) => {
                   <code className="bg-muted rounded px-1 font-mono text-[10px]">
                     {step.name}
                   </code>
+                )}
+                {step.background && step.state === "running" && (
+                  <span
+                    data-testid="ai-chat-tool-background"
+                    className="shrink-0 text-[11px]"
+                  >
+                    {tr("ai.chat.background", { default: "Background" })}
+                  </span>
                 )}
                 {step.state === "failed" && (
                   <span

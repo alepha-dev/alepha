@@ -54,6 +54,11 @@ import { useSessionCode } from "./files/useSessionCode.ts";
 import { useSessionFiles } from "./files/useSessionFiles.ts";
 import { jobGitHubCredential } from "./jobGitHubCredential.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
+import { SessionLive } from "./live/SessionLive.ts";
+import SessionLiveHeader from "./live/SessionLiveHeader.tsx";
+import SessionLiveStrip from "./live/SessionLiveStrip.tsx";
+import SessionRunningNow from "./live/SessionRunningNow.tsx";
+import { useLiveLabel } from "./live/useLiveLabel.ts";
 import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
 
@@ -356,6 +361,7 @@ const AgentsPage = (props: AgentsPageProps) => {
             : item.isError
               ? "failed"
               : "done",
+        ...(item.background ? { background: true } : {}),
         ...(item.detail ? { detail: item.detail } : {}),
         ...(item.result !== undefined ? { result: item.result } : {}),
         ...(item.summary ? { summary: item.summary } : {}),
@@ -386,6 +392,24 @@ const AgentsPage = (props: AgentsPageProps) => {
     [hostJobApi, isJobSession, primaryHostJobId],
   );
   const hostJobDetail = hostJobQuery.data;
+  // What the job does now (#Q6540), read from its running answer.
+  const liveLabel = useLiveLabel();
+  const sessionLive = useMemo(
+    () =>
+      isJobSession &&
+      effectiveSession?.hostJob?.status !== "queued" &&
+      hostJobDetail?.status !== "queued"
+        ? SessionLive.read(chatMessages ?? NO_MESSAGES)
+        : undefined,
+    [
+      isJobSession,
+      chatMessages,
+      effectiveSession?.hostJob?.status,
+      hostJobDetail?.status,
+    ],
+  );
+  const waitingLive =
+    sessionLive?.phase === "waiting" ? sessionLive : undefined;
   // The quest the job works (#Q5765): its subject when it is a quest, else
   // the quest its key is pinned to.
   const jobQuestNumber =
@@ -462,10 +486,12 @@ const AgentsPage = (props: AgentsPageProps) => {
     trayJob?.status !== "queued" &&
     !trayJob?.awaitsMachine &&
     !(trayJob?.status === "running" && !trayJob.pokeable);
-  const composerWithTray =
-    reviewEpicNumber !== undefined
-      ? (composer: AiChatComposerProps) => (
-          <div className="flex flex-col gap-2">
+  // The same function for a job's whole session: what is above the box comes
+  // and goes with it mounted, so a message being typed is kept.
+  const composerWithTray = isJobSession
+    ? (composer: AiChatComposerProps) => (
+        <div className="flex flex-col gap-2">
+          {reviewEpicNumber !== undefined && (
             <ComposerTray
               context={{
                 projectId,
@@ -477,14 +503,16 @@ const AgentsPage = (props: AgentsPageProps) => {
                 ...(traySends ? { send: composer.onSend } : {}),
               }}
             />
-            {renderComposer ? (
-              renderComposer(composer)
-            ) : (
-              <AiChatComposer {...composer} />
-            )}
-          </div>
-        )
-      : undefined;
+          )}
+          {waitingLive && <SessionLiveStrip live={waitingLive} />}
+          {renderComposer ? (
+            renderComposer(composer)
+          ) : (
+            <AiChatComposer {...composer} />
+          )}
+        </div>
+      )
+    : undefined;
 
   const sessionJobStatus = effectiveSession?.hostJob?.status;
   // A queued job runs no agent yet (#Q5812), nor does one its machine has not
@@ -624,6 +652,9 @@ const AgentsPage = (props: AgentsPageProps) => {
       onFloat={!isJobSession && runtime.chatAllowed ? handleFloat : undefined}
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
+      headerState={
+        sessionLive ? <SessionLiveHeader live={sessionLive} /> : undefined
+      }
       headerActions={
         isJobSession && hostJobDetail ? (
           <JobSessionActions
@@ -720,6 +751,7 @@ const AgentsPage = (props: AgentsPageProps) => {
               );
             }}
             renderAfterItems={jobChildCards.renderAfterItems}
+            busyLabel={waitingLive ? liveLabel(waitingLive) : undefined}
             busyIndicator={
               queuedJob ? (
                 <JobQueuedCard
@@ -756,6 +788,14 @@ const AgentsPage = (props: AgentsPageProps) => {
             isJobSession
               ? jobGitHubCredential(hostJobDetail, project?.repositoryUrl)
               : undefined
+          }
+          liveSections={
+            sessionLive && sessionLive.steps.length > 0 ? (
+              <SessionRunningNow
+                steps={sessionLive.steps}
+                onFocusStep={runtime.focusStep}
+              />
+            ) : undefined
           }
           jobOperational={
             isJobSession && hostJobDetail ? (

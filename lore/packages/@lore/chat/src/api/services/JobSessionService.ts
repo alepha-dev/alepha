@@ -244,6 +244,7 @@ export class JobSessionService implements JobSessionHandler {
             assistantFallback: "",
             sawStreamDelta: false,
             keepNarration: true,
+            keepsTasks: true,
             tools: [],
             lastTextFlushedAt: 0,
             startedAt: now,
@@ -398,7 +399,11 @@ export class JobSessionService implements JobSessionHandler {
    * be exiting: a live message would reach nobody (#Q5764).
    */
   public turnEnded(jobId: string): boolean {
-    return this.trackers.get(jobId)?.state.finishedAt !== undefined;
+    const state = this.trackers.get(jobId)?.state;
+    // Its input stays open while a background task runs (#Q6540).
+    return (
+      state?.finishedAt !== undefined && !this.streamParser.waitsOnTasks(state)
+    );
   }
 
   /**
@@ -722,6 +727,7 @@ export class JobSessionService implements JobSessionHandler {
         assistantFallback: "",
         sawStreamDelta: false,
         keepNarration: true,
+        keepsTasks: true,
         tools: [],
         lastTextFlushedAt: 0,
         startedAt: answer.agentRun?.startedAt,
@@ -831,6 +837,9 @@ export class JobSessionService implements JobSessionHandler {
               ? { startedAt: tracker.state.startedAt }
               : {}),
             ...(storedTools.length ? { tools: storedTools } : {}),
+            ...(tracker.state.waits?.length
+              ? { waits: tracker.state.waits }
+              : {}),
           },
         };
       },
@@ -851,11 +860,11 @@ export class JobSessionService implements JobSessionHandler {
 
     const now = this.dateTime.nowISOString();
     const succeeded = job.status === "succeeded";
-    for (const tool of tracker.state.tools) {
-      if (tool.state === "running") {
-        tool.state = succeeded ? "done" : "failed";
-      }
-    }
+    this.streamParser.endRunning(
+      tracker.state,
+      succeeded ? "done" : "failed",
+      Date.parse(job.endedAt ?? now),
+    );
     const text = tracker.state.text;
     const streamed = (text || tracker.state.assistantFallback).trim();
     const fallbackResult = job.result?.trim() ?? "";
@@ -899,6 +908,9 @@ export class JobSessionService implements JobSessionHandler {
           ...(startedAt ? { startedAt } : {}),
           finishedAt: job.endedAt ?? now,
           ...(storedTools.length ? { tools: storedTools } : {}),
+          ...(tracker.state.waits?.length
+            ? { waits: tracker.state.waits }
+            : {}),
         },
       };
     });

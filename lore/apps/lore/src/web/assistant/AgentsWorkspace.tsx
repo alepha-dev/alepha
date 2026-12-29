@@ -40,6 +40,10 @@ export interface AgentsWorkspaceProps {
    * for `Job` Agent Sessions, #E236, #Q5600).
    */
   headerActions?: ReactNode;
+  /**
+   * What the session's job does now (#Q6540), before its machine and model.
+   */
+  headerState?: ReactNode;
   center: ReactNode;
   inspector?: ReactNode;
   /**
@@ -87,6 +91,13 @@ const AgentsWorkspace = (props: AgentsWorkspaceProps) => {
             {props.title}
           </h2>
           <div className="flex-1" />
+          {props.headerState}
+          {props.headerState && sessionParts.length > 0 && (
+            <span
+              aria-hidden="true"
+              className="bg-border mx-1 h-3.5 w-px shrink-0 max-md:hidden"
+            />
+          )}
           {sessionParts.length > 0 && (
             <div
               data-testid="assistant-harness-session-strip"

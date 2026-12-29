@@ -74,6 +74,10 @@ export interface AssistantHarnessInspectorProps {
    */
   jobOperational?: ReactNode;
   /**
+   * What the job runs now (#Q6540), first in the Touched pane.
+   */
+  liveSections?: ReactNode;
+  /**
    * The GitHub credential the session's job ran with (#Q6032), absent when
    * its project's repository is not on GitHub.
    */
@@ -270,7 +274,11 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
             data-testid="inspector-panel-touched"
             className="flex flex-col gap-3"
           >
-            <InspectorSection title="Items">
+            {props.liveSections}
+            <InspectorSection
+              title="Items"
+              separator={Boolean(props.liveSections)}
+            >
               {touched.refs.length === 0 ? (
                 <p className="text-muted-foreground flex min-h-[30px] items-center text-[13px]">
                   No items referenced yet.

@@ -1,0 +1,102 @@
+import type { ChatMessageResource } from "@lore/chat/schemas";
+import { describe, it } from "vitest";
+
+import { SessionLive } from "./SessionLive.ts";
+
+type Run = NonNullable<ChatMessageResource["agentRun"]>;
+type Tool = NonNullable<Run["tools"]>[number];
+
+const T0 = "2026-12-29T22:48:00.000Z";
+const at = (seconds: number) =>
+  new Date(Date.parse(T0) + seconds * 1000).toISOString();
+
+const answer = (run: Partial<Run>): ChatMessageResource[] => [
+  {
+    id: "m1",
+    roomId: "r1",
+    createdAt: T0,
+    agent: "runner",
+    body: "",
+    mentions: [],
+    references: [],
+    reactions: [],
+    attachments: [],
+    agentRun: { status: "running", startedAt: T0, ...run } as Run,
+  } as unknown as ChatMessageResource,
+];
+
+const bash = (command: string, more: Partial<Tool> = {}): Tool =>
+  ({
+    id: "t1",
+    name: "host_bash",
+    state: "running",
+    kind: "shell",
+    target: command,
+    startedAt: at(0),
+    ...more,
+  }) as Tool;
+
+describe("SessionLive (#Q6540)", () => {
+  it("says nothing of a job that does not run", ({ expect }) => {
+    expect(SessionLive.read([])).toBeUndefined();
+    expect(SessionLive.read(answer({ status: "done" }))).toBeUndefined();
+  });
+
+  it("thinks since the last call ended", ({ expect }) => {
+    const live = SessionLive.read(
+      answer({ tools: [bash("ls", { state: "done", durationMs: 4000 })] }),
+    );
+    expect(live).toEqual({ phase: "thinking", since: at(4), steps: [] });
+  });
+
+  it("names the call in flight, over one in the background", ({ expect }) => {
+    const live = SessionLive.read(
+      answer({
+        tools: [
+          bash("yarn build", { id: "bg", background: true }),
+          bash("yarn vitest run", { id: "fg", startedAt: at(9) }),
+        ],
+      }),
+    );
+    expect(live?.phase).toBe("running");
+    expect(live?.since).toBe(at(9));
+    expect(live?.main).toMatchObject({ id: "fg", topic: "tests" });
+    expect(live?.steps.map((step) => step.id)).toEqual(["bg", "fg"]);
+  });
+
+  it("thinks while a command runs in the background", ({ expect }) => {
+    const live = SessionLive.read(
+      answer({ tools: [bash("yarn build", { background: true })] }),
+    );
+    expect(live?.phase).toBe("thinking");
+    expect(live?.steps).toHaveLength(1);
+  });
+
+  it("waits once its turn ended on a background command", ({ expect }) => {
+    const live = SessionLive.read(
+      answer({
+        tools: [bash("cd lore && yarn v > v.log 2>&1", { background: true })],
+        waits: [{ from: at(30) }],
+      }),
+    );
+    expect(live).toMatchObject({
+      phase: "waiting",
+      since: at(30),
+      main: { topic: "verify", label: "yarn v > v.log 2>&1" },
+    });
+  });
+
+  it("reads what a command runs past how it is started", ({ expect }) => {
+    expect(
+      SessionLive.commandLabel(
+        "cd /work/lore\nenv -u LORE_URL -u LORE_API_KEY LOG=1 timeout 200 yarn vitest run chat",
+      ),
+    ).toBe("yarn vitest run chat");
+    expect(SessionLive.topicOf("env -u A timeout 9 yarn vitest run")).toBe(
+      "tests",
+    );
+    expect(SessionLive.topicOf("yarn alepha verify")).toBe("verify");
+    expect(SessionLive.topicOf("cd framework && yarn v")).toBe("verify");
+    expect(SessionLive.topicOf("git log --grep 'yarn v'")).toBe("command");
+  });
+});

@@ -145,6 +145,7 @@ export const deriveView = (
         name: step.name,
         isError: step.state === "failed",
         running: step.state === "running",
+        ...(step.background ? { background: true } : {}),
         ...(step.id ? { stepId: step.id } : {}),
         ...(step.kind ? { kind: step.kind } : {}),
         ...(step.target ? { detail: step.target } : {}),
@@ -191,7 +192,11 @@ export const deriveView = (
       for (let t = 0; t < tools.length; t += 1) {
         const step = tools[t];
         if (flowing) pushText(Math.min(step.at ?? 0, msg.body.length));
-        if (step.state === "running" && run?.status === "running") {
+        if (
+          step.state === "running" &&
+          !step.background &&
+          run?.status === "running"
+        ) {
           activity = step.name;
         }
         pushToolStep(step, t);
@@ -209,7 +214,9 @@ export const deriveView = (
       hasActiveRun = true;
       activeAnswerId = msg.id;
       for (let t = 0; t < tools.length; t += 1) {
-        if (tools[t].state === "running") activity = tools[t].name;
+        if (tools[t].state === "running" && !tools[t].background) {
+          activity = tools[t].name;
+        }
       }
       pushSteps();
       const live = rest();

@@ -1210,6 +1210,9 @@ export class ChatMessageService {
               ...(message.agentRun.tools
                 ? { tools: message.agentRun.tools }
                 : {}),
+              ...(message.agentRun.waits
+                ? { waits: message.agentRun.waits }
+                : {}),
               ...(message.agentRun.pending
                 ? { pending: message.agentRun.pending }
                 : {}),

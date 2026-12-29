@@ -13,6 +13,10 @@ export interface JobChildCardStep {
   id?: string;
   name: string;
   state: "running" | "done" | "failed" | "denied";
+  /**
+   * Its command goes on in the background (#Q6540).
+   */
+  background?: boolean;
   detail?: string;
   result?: string;
   summary?: string;

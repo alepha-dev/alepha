@@ -512,6 +512,11 @@ export interface AiChatItem {
   durationMs?: number;
   previewTruncated?: boolean;
   running?: boolean;
+  /**
+   * A running `tool` line whose work goes on in the background while the
+   * turn does something else.
+   */
+  background?: boolean;
   turnStartedAt?: string;
   turnFinishedAt?: string;
   jobUrl?: string;

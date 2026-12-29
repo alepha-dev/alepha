@@ -60,6 +60,8 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "ai.chat.resize": "Resize the assistant",
   "ai.chat.restore": "Open $1",
   "ai.chat.running": "Running $1",
+  "ai.chat.inBackground": "Running $1 in background",
+  "ai.chat.background": "Background",
   "ai.chat.send": "Send",
   "ai.chat.stop": "Stop",
   "ai.chat.thinking": "Thinking…",

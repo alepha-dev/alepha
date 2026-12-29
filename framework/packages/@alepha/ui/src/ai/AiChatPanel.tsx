@@ -212,6 +212,11 @@ export interface AiChatViewProps {
    */
   busyIndicator?: ReactNode;
   /**
+   * What the turn does while no call is in flight, in place of "Thinking…":
+   * an app whose turn waits on work it started says so.
+   */
+  busyLabel?: string;
+  /**
    * The app's own mark for a working turn, in place of the default spinner:
    * on the thinking row and on the line of a run of tool calls. Give it a
    * spinner's size (`size-3.5`), and hide it from assistive tech, since the
@@ -577,6 +582,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     key={row.key}
                     tools={row.tools}
                     busy={row === turnTrace}
+                    busyLabel={props.busyLabel}
                     startedAt={row.startedAt}
                     finishedAt={row.finishedAt}
                     jobUrl={row.jobUrl}
@@ -650,7 +656,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     aria-live="polite"
                   >
                     {props.spinner ?? <Spinner className="size-3.5" />}
-                    {tr("ai.chat.thinking", { default: "Thinking…" })}
+                    {props.busyLabel ??
+                      tr("ai.chat.thinking", { default: "Thinking…" })}
                   </div>
                 )}
               {chat.pending?.kind === "confirm" && Card && (
@@ -798,6 +805,7 @@ const groupToolRuns = (
             : item.isError
               ? "failed"
               : "done",
+        ...(item.background ? { background: true } : {}),
         ...(item.kind ? { kind: item.kind } : {}),
         ...(item.detail ? { detail: item.detail } : {}),
         ...(item.result !== undefined ? { result: item.result } : {}),
@@ -833,7 +841,7 @@ const groupToolRuns = (
   const lastRow = rows[rows.length - 1];
   const alreadyHasRunning =
     lastRow?.kind === "tools" &&
-    lastRow.tools.some((step) => step.state === "running");
+    lastRow.tools.some((step) => step.state === "running" && !step.background);
   if (activity && !alreadyHasRunning) {
     add({ name: activity, state: "running" });
   }

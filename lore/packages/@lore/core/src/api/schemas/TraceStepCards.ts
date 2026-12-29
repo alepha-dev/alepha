@@ -460,21 +460,44 @@ export class TraceStepCards {
    * `npx vitest`, `yarn v`, or `yarn w <workspace> test|vitest` (#Q5768).
    */
   public static isTestCommand(command: string): boolean {
-    for (const raw of command.split(/&&|\|\||;|\||\n/)) {
-      const part = raw
-        .trim()
-        .replace(/^\(+/, "")
-        .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "")
-        .replace(/^timeout\s+\S+\s+/, "");
-      if (
-        /^(?:bun\s+test|vitest|npx\s+vitest|yarn\s+(?:test|vitest|v)|yarn\s+(?:w|workspace)\s+\S+\s+(?:test|vitest))(?:\s|$)/.test(
-          part,
-        )
-      ) {
-        return true;
-      }
-    }
-    return false;
+    return TraceStepCards.programs(command).some((part) =>
+      /^(?:bun\s+test|vitest|npx\s+vitest|yarn\s+(?:test|vitest|v)|yarn\s+(?:w|workspace)\s+\S+\s+(?:test|vitest))(?:\s|$)/.test(
+        part,
+      ),
+    );
+  }
+
+  /**
+   * A command that runs a project's whole check: `alepha verify`, or a
+   * `verify` or `v` script (#Q6540).
+   */
+  public static isVerifyCommand(command: string): boolean {
+    return TraceStepCards.programs(command).some((part) =>
+      /^(?:(?:npx|yarn|bunx|pnpm)\s+)?(?:alepha\s+verify|(?:yarn|(?:npm|pnpm|bun)\s+run)\s+(?:(?:w|workspace)\s+\S+\s+)?(?:v|verify))(?:\s|$)/.test(
+        part,
+      ),
+    );
+  }
+
+  /**
+   * What each `&&`, `;`, `|` or line of a command runs, without the
+   * variables, `env` and `timeout` it is started with.
+   */
+  public static programs(command: string): string[] {
+    return command
+      .split(/&&|\|\||;|\||\n/)
+      .map((raw) => {
+        let part = raw.trim().replace(/^\(+\s*/, "");
+        for (;;) {
+          const next = part
+            .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "")
+            .replace(/^env\s+(?:-u\s+\S+\s+)*/, "")
+            .replace(/^timeout\s+\S+\s+/, "");
+          if (next === part) return part;
+          part = next;
+        }
+      })
+      .filter(Boolean);
   }
 
   /**

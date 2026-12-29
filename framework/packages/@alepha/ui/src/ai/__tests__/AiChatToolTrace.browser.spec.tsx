@@ -26,6 +26,54 @@ describe("AiChatToolTrace (#Q5419)", () => {
     cleanup();
   });
 
+  it("says what runs in the background, and names a call over it", () => {
+    const background = {
+      id: "b1",
+      name: "Bash",
+      kind: "shell" as const,
+      detail: "yarn build",
+      state: "running" as const,
+      background: true,
+    };
+    const { unmount } = wrap(
+      <AiChatToolTrace
+        tools={[{ id: "s1", name: "Read", state: "done" }, background]}
+      />,
+    );
+    expect(screen.getByTestId("ai-chat-tool-trace-activity").textContent).toBe(
+      "·Running 1 in background",
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByTestId("ai-chat-tool-background").textContent).toBe(
+      "Background",
+    );
+    unmount();
+
+    const busy = wrap(<AiChatToolTrace tools={[background]} busy />);
+    expect(screen.getByTestId("ai-chat-tool-trace-activity").textContent).toBe(
+      "Thinking…",
+    );
+    busy.unmount();
+
+    const waiting = wrap(
+      <AiChatToolTrace tools={[background]} busy busyLabel="Waiting" />,
+    );
+    expect(screen.getByTestId("ai-chat-tool-trace-activity").textContent).toBe(
+      "Waiting",
+    );
+    waiting.unmount();
+
+    wrap(
+      <AiChatToolTrace
+        tools={[background, { id: "s2", name: "Grep", state: "running" }]}
+        busy
+      />,
+    );
+    expect(screen.getByTestId("ai-chat-tool-trace-activity").textContent).toBe(
+      "Running Grep",
+    );
+  });
+
   it("ticks a live elapsed timer while running and shows total turn duration once done", async () => {
     const alepha = Alepha.create().with(AlephaReactI18n);
     const dateTime = alepha.inject(DateTimeProvider);

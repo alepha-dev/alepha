@@ -49,6 +49,24 @@ export interface TurnToolStep {
    * stored, as its result says it (#Q5914).
    */
   cardIndex?: number;
+  /**
+   * The harness's task that runs the call (Claude Code, #Q6540).
+   */
+  taskId?: string;
+  /**
+   * The call's command runs in the background (#Q6540): its result only said
+   * it started, and the step runs until its task ends.
+   */
+  background?: boolean;
+}
+
+/**
+ * A time the agent had ended its turn and only waited on what it runs in the
+ * background (#Q6540). Without `to`, it waits now.
+ */
+export interface TurnWait {
+  from: string;
+  to?: string;
 }
 
 export interface TurnStreamState {
@@ -100,6 +118,17 @@ export interface TurnStreamState {
    * job's checkout, which card paths are made relative to (#Q5768).
    */
   cwd?: string;
+  /**
+   * The process lives past a turn's end while something runs in the
+   * background (a Job session's, #Q6540): such a step stays running until its
+   * task ends, and the next turn follows in the same log. A chat's turn is
+   * over at its `result`.
+   */
+  keepsTasks?: boolean;
+  /**
+   * When the agent waited on its background tasks, oldest first.
+   */
+  waits?: TurnWait[];
 }
 
 export interface TurnParseResult {
@@ -129,6 +158,10 @@ export class ChatStreamParser {
   public static readonly TOOL_TARGET_MAX = 200;
   public static readonly TOOL_PREVIEW_MAX = 1000;
   public static readonly FALLBACK_TOOL_NAME = "tool";
+  /**
+   * The waits an answer keeps, the latest ones.
+   */
+  public static readonly WAITS_MAX = 100;
 
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly titles = $inject(ChatSessionTitle);
@@ -191,6 +224,147 @@ export class ChatStreamParser {
     state.text = kept ? `${kept}\n\n${reply}` : reply;
   }
 
+  /**
+   * When the harness wrote an event, by its own clock: a log read late, after
+   * a restart, still says when each step ran. The time it is read without one.
+   */
+  protected writtenAt(event: Record<string, unknown>): number {
+    const now = this.dateTime.nowMillis();
+    const said =
+      typeof event.timestamp === "string"
+        ? event.timestamp
+        : typeof event.written_at === "string"
+          ? event.written_at
+          : undefined;
+    const ms = said === undefined ? Number.NaN : Date.parse(said);
+    return Number.isFinite(ms) ? Math.min(ms, now) : now;
+  }
+
+  /**
+   * Something started in the background still runs (#Q6540).
+   */
+  public waitsOnTasks(state: TurnStreamState): boolean {
+    return state.tools.some(
+      (tool) => tool.background && tool.state === "running",
+    );
+  }
+
+  /**
+   * Ends every step still running, and the wait on them: the job is over.
+   */
+  public endRunning(
+    state: TurnStreamState,
+    outcome: "done" | "failed",
+    atMs: number,
+  ): void {
+    for (const tool of state.tools) {
+      if (tool.state !== "running") continue;
+      tool.state = outcome;
+      if (tool.startedAtMs !== undefined) {
+        tool.durationMs ??= Math.max(0, atMs - tool.startedAtMs);
+      }
+    }
+    this.endWait(state, atMs);
+  }
+
+  protected startWait(state: TurnStreamState, atMs: number): void {
+    const waits = (state.waits ??= []);
+    if (waits.length > 0 && waits.at(-1)!.to === undefined) return;
+    waits.push({ from: this.dateTime.of(atMs).toISOString() });
+    if (waits.length > ChatStreamParser.WAITS_MAX) waits.shift();
+  }
+
+  protected endWait(state: TurnStreamState, atMs: number): void {
+    const open = state.waits?.at(-1);
+    if (!open || open.to !== undefined) return;
+    open.to = this.dateTime.of(atMs).toISOString();
+  }
+
+  /**
+   * Reads what Claude Code says of the tasks its calls run in (#Q6540): a
+   * background command's step runs until its task ends, not until the call
+   * answered. Returns whether a step changed.
+   */
+  protected readTaskEvent(
+    event: Record<string, unknown>,
+    state: TurnStreamState,
+    atMs: number,
+  ): boolean {
+    const text = (value: unknown) =>
+      typeof value === "string" && value ? value : undefined;
+    const taskId = text(event.task_id);
+    const callId = text(event.tool_use_id);
+    const stepOf = () =>
+      (callId ? state.tools.find((it) => it.id === callId) : undefined) ??
+      (taskId ? state.tools.find((it) => it.taskId === taskId) : undefined);
+    const end = (step: TurnToolStep, outcome: "done" | "failed") => {
+      step.state = outcome;
+      if (step.startedAtMs !== undefined) {
+        step.durationMs = Math.max(0, atMs - step.startedAtMs);
+      }
+      if (!this.waitsOnTasks(state)) this.endWait(state, atMs);
+    };
+
+    if (event.subtype === "task_started") {
+      const step = stepOf();
+      if (!step || !taskId) return false;
+      step.taskId = taskId;
+      if (event.is_backgrounded !== true || step.state !== "running") {
+        return false;
+      }
+      step.background = true;
+      return true;
+    }
+
+    if (event.subtype === "background_tasks_changed") {
+      const listed = new Set(
+        (Array.isArray(event.tasks) ? event.tasks : []).map(
+          (task: { task_id?: unknown }) => task?.task_id,
+        ),
+      );
+      let changed = false;
+      for (const step of state.tools) {
+        if (!step.taskId) continue;
+        if (listed.has(step.taskId)) {
+          if (step.background) continue;
+          // A command moved to the background once it ran: its call answered,
+          // and it goes on.
+          step.background = true;
+          step.state = "running";
+          delete step.durationMs;
+          changed = true;
+        } else if (step.background && step.state === "running") {
+          // Its notification comes first; one that never came ends here.
+          end(step, "done");
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
+    if (event.subtype === "task_notification") {
+      const step = stepOf();
+      if (!step?.background) return false;
+      const exit = /\(exit code (-?\d+)\)/.exec(text(event.summary) ?? "");
+      const exitCode = exit ? Number(exit[1]) : undefined;
+      if (
+        exitCode !== undefined &&
+        step.card &&
+        (step.card.type === "shell" || step.card.type === "git")
+      ) {
+        step.card = { ...step.card, exitCode };
+      }
+      end(
+        step,
+        event.status === "failed" || (exitCode !== undefined && exitCode !== 0)
+          ? "failed"
+          : "done",
+      );
+      return true;
+    }
+    return false;
+  }
+
   protected normalizeToolName(raw: string): string {
     const firstLine =
       raw
@@ -243,6 +417,7 @@ export class ChatStreamParser {
           ? { at: Math.max(0, tool.at - textShift) }
           : {}),
         ...(tool.cardIndex !== undefined ? { cardIndex: tool.cardIndex } : {}),
+        ...(tool.background ? { background: true } : {}),
       };
     });
     return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
@@ -267,6 +442,8 @@ export class ChatStreamParser {
     let error: string | undefined;
 
     state.startedAt ??= this.dateTime.nowISOString();
+    // When the event being read was written.
+    let clock = this.dateTime.nowMillis();
     const format: "claude" | "acp" = agentCli === "claude" ? "claude" : "acp";
 
     const appendText = (chunk: string) => {
@@ -286,11 +463,17 @@ export class ChatStreamParser {
         step.startedAtMs !== undefined &&
         Number.isFinite(step.startedAtMs)
       ) {
-        step.durationMs = Math.max(
-          0,
-          this.dateTime.nowMillis() - step.startedAtMs,
-        );
+        step.durationMs = Math.max(0, clock - step.startedAtMs);
       }
+    };
+
+    // A turn after one that ended, in the same log: the job goes on.
+    const startTurn = () => {
+      if (!state.keepsTasks || state.finishedAt === undefined) return;
+      state.finishedAt = undefined;
+      if (state.text.trim()) state.needsParagraphBreak = true;
+      this.endWait(state, clock);
+      toolChanged = true;
     };
 
     // What each tool call's terminal printed so far (Codex, #Q6073).
@@ -359,8 +542,8 @@ export class ChatStreamParser {
         if (state.text.trim().length > 0) {
           state.needsParagraphBreak = true;
         }
-        const startedAtMs = this.dateTime.nowMillis();
-        const startedAt = this.dateTime.nowISOString();
+        const startedAtMs = clock;
+        const startedAt = this.dateTime.of(clock).toISOString();
         const normalized = normalizeTraceStep({
           format,
           name: rawName || cleanName,
@@ -426,11 +609,26 @@ export class ChatStreamParser {
       }
       if (!event || typeof event !== "object" || Array.isArray(event)) continue;
       const rec = event as Record<string, unknown>;
+      clock = this.writtenAt(rec);
 
       if (agentCli === "claude") {
         if (rec.isMeta === true || rec.isSynthetic === true) continue;
+        if (
+          rec.type === "assistant" ||
+          rec.type === "user" ||
+          (rec.type === "system" && rec.subtype === "init")
+        ) {
+          startTurn();
+        }
 
-        if (rec.type === "system" && rec.subtype === "init") {
+        if (rec.type === "system" && rec.subtype !== "init") {
+          if (state.keepsTasks && this.readTaskEvent(rec, state, clock)) {
+            toolChanged = true;
+          }
+          continue;
+        }
+
+        if (rec.type === "system") {
           if (typeof rec.model === "string" && rec.model) {
             state.model = rec.model;
           }
@@ -521,6 +719,9 @@ export class ChatStreamParser {
                 state.tools.toReversed().find((it) => it.state === "running");
               if (!target) continue;
               const isErr = block.is_error === true;
+              // The command started in the background: this answer only says
+              // so, and its task says when it ends (#Q6540).
+              if (target.background && !isErr) continue;
               target.state = isErr ? "failed" : "done";
               finishStepTiming(target);
               const normalized = normalizeTraceStep({
@@ -614,10 +815,14 @@ export class ChatStreamParser {
             state.text = state.text || state.assistantFallback;
           }
           for (const tool of state.tools) {
-            if (tool.state === "running") {
-              tool.state = failed ? "failed" : "done";
-              finishStepTiming(tool);
-            }
+            if (tool.state !== "running") continue;
+            if (state.keepsTasks && tool.background) continue;
+            tool.state = failed ? "failed" : "done";
+            finishStepTiming(tool);
+          }
+          if (this.waitsOnTasks(state)) {
+            this.startWait(state, clock);
+            toolChanged = true;
           }
           break;
         }

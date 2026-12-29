@@ -113,8 +113,20 @@ export const chatMessageResourceSchema = z.object({
              * (#Q5914). Absent on an older answer's.
              */
             cardIndex: z.integer().min(0).optional(),
+            /**
+             * Its command runs in the background (#Q6540): the step runs
+             * until its task ends.
+             */
+            background: z.boolean().optional(),
           }),
         )
+        .optional(),
+      /**
+       * When the agent only waited on what it ran in the background
+       * (#Q6540), oldest first. One with no `to`: it waits now.
+       */
+      waits: z
+        .array(z.object({ from: z.datetime(), to: z.datetime().optional() }))
         .optional(),
     })
     .optional(),
