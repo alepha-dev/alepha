@@ -4,7 +4,6 @@ import {
   canInProject,
   capabilityOption,
   currentProjectAtom,
-  formatReference,
 } from "@lore/core/web";
 import { useClient, useQuery, useQueryClient, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -13,15 +12,9 @@ import { useRouter, useRouterState } from "alepha/react/router";
 import { BookOpen, Download, Grid3x3, List, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
-import type { PersonaController } from "../../../../api/controllers/PersonaController.ts";
 import type { RequirementController } from "../../../../api/controllers/RequirementController.ts";
-import type { RequirementCoverageController } from "../../../../api/controllers/RequirementCoverageController.ts";
-import type { UseCaseController } from "../../../../api/controllers/UseCaseController.ts";
-import type { PersonaResource } from "../../../../api/schemas/personaResourceSchema.ts";
-import type { RequirementCoverage } from "../../../../api/schemas/requirementCoverageSchema.ts";
 import type { RequirementOverview } from "../../../../api/schemas/requirementOverviewSchema.ts";
 import type { RequirementResource } from "../../../../api/schemas/requirementResourceSchema.ts";
-import type { UseCaseResource } from "../../../../api/schemas/useCaseResourceSchema.ts";
 import RequirementDetail from "../requirements/RequirementDetail.tsx";
 import {
   type RequirementFilterValues,
@@ -46,9 +39,9 @@ import TraceabilityMatrix from "../traceability/TraceabilityMatrix.tsx";
  *
  * Above it, a banner naming the requirements whose source changed, and a
  * release's readiness while a release is filtered. The Matrix view draws
- * the traceability matrix of the rows the table's filters keep, with the
- * selected requirement's impact chain and the coverage gaps in the pane
- * (#Q3774).
+ * the same groups against the epics and the personas, under the table's
+ * filters, with the selected requirement's impact chain and the coverage gaps
+ * in the pane (#Q3774).
  */
 const RequirementsPage = () => {
   const { tr } = useI18n();
@@ -126,51 +119,8 @@ const RequirementsPage = () => {
     },
     [api, projectId, selected],
   );
-  const list = useQuery<RequirementResource[]>(
-    {
-      key: ["requirements", projectId],
-      enabled: projectId > 0 && matrix,
-      handler: async () =>
-        await api.getRequirements({ params: { projectId }, query: {} }),
-    },
-    [api, projectId, matrix],
-  );
-  const useCaseApi = useClient<UseCaseController>();
-  const personaApi = useClient<PersonaController>();
-  const coverageApi = useClient<RequirementCoverageController>();
-  const useCases = useQuery<UseCaseResource[]>(
-    {
-      key: ["use-cases", projectId],
-      enabled: projectId > 0 && matrix,
-      handler: async () =>
-        await useCaseApi.getUseCases({ params: { projectId }, query: {} }),
-    },
-    [useCaseApi, projectId, matrix],
-  );
-  const personas = useQuery<PersonaResource[]>(
-    {
-      key: ["personas", projectId],
-      enabled: projectId > 0 && matrix,
-      handler: async () =>
-        await personaApi.getPersonas({ params: { projectId }, query: {} }),
-    },
-    [personaApi, projectId, matrix],
-  );
-  const coverage = useQuery<RequirementCoverage>(
-    {
-      key: ["requirement-coverage", projectId, releaseId ?? 0],
-      enabled: projectId > 0 && matrix,
-      handler: async () =>
-        await coverageApi.getRequirementCoverage({
-          params: { projectId },
-          query: releaseId ? { releaseId } : {},
-        }),
-    },
-    [coverageApi, projectId, matrix, releaseId],
-  );
 
   if (!project) return null;
-  const all = list.data ?? [];
   const changed = overview.data?.sourceChanged ?? [];
   const current = selected > 0 ? one.data : undefined;
   const canWrite = canInProject(project, "requirement:write");
@@ -282,9 +232,10 @@ const RequirementsPage = () => {
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border p-4">
                 <TraceabilityMatrix
-                  requirements={all.filter((row) => matches(row, values ?? {}))}
-                  useCases={useCases.data ?? []}
-                  personas={personas.data ?? []}
+                  key={project.id}
+                  projectId={projectId}
+                  overview={overview.data}
+                  filter={filter}
                   selected={selected || undefined}
                   onSelect={(number) => void select(number)}
                 />
@@ -317,13 +268,11 @@ const RequirementsPage = () => {
           {current ? (
             <ImpactChain projectId={projectId} requirement={current} />
           ) : null}
-          {coverage.data ? (
-            <CoverageGaps
-              projectId={projectId}
-              canWrite={canWrite}
-              coverage={coverage.data}
-            />
-          ) : null}
+          <CoverageGaps
+            projectId={projectId}
+            canWrite={canWrite}
+            releaseId={releaseId}
+          />
         </aside>
       ) : current ? (
         // Slides in from the end as it opens; switching to another
@@ -369,46 +318,3 @@ const RequirementsPage = () => {
 };
 
 export default RequirementsPage;
-
-/**
- * The table's filter, which replaces the static mode's field matching:
- * the search spans the reference, the statement and the chapter, and the
- * verification and the release are read from the row's nested fields.
- */
-const matches = (
-  row: RequirementResource,
-  values: RequirementFilterValues,
-): boolean => {
-  const search = values.search?.trim().toLowerCase();
-  if (
-    search &&
-    !`${formatReference("requirement", row.number)} ${row.statement} ${row.chapter ?? ""}`
-      .toLowerCase()
-      .includes(search)
-  ) {
-    return false;
-  }
-  if (values.status?.length && !values.status.includes(row.status)) {
-    return false;
-  }
-  if (values.type?.length && !values.type.includes(row.type)) return false;
-  if (values.priority?.length && !values.priority.includes(row.priority)) {
-    return false;
-  }
-  if (values.verifiedBy) {
-    const verified =
-      values.verifiedBy === "usecases"
-        ? row.criteria.length > 0
-        : values.verifiedBy === "metric"
-          ? !!row.metric
-          : row.criteria.length === 0 && !row.metric;
-    if (!verified) return false;
-  }
-  if (
-    values.release &&
-    String(row.targetRelease?.id ?? "") !== values.release
-  ) {
-    return false;
-  }
-  return true;
-};

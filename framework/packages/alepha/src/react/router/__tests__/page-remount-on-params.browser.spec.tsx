@@ -34,7 +34,8 @@ describe("a $page and its params", () => {
     }, [instance]);
   };
 
-  const setup = async () => {
+  const setup = async (start = "/") => {
+    window.history.replaceState({}, "", start);
     const instances = {
       layout: new Set<object>(),
       epic: new Set<object>(),
@@ -143,6 +144,22 @@ describe("a $page and its params", () => {
 
     expect(loads.epic).toBe(2);
     expect(mounts.epic).toBe(1);
+  });
+
+  it("does not remount the page the app booted on, whose first query change this is (#Q6533)", async ({
+    expect,
+  }) => {
+    const { go, router, mounts, loads } = await setup("/p/epics/51?tab=a");
+    expect(text("epic")).toBe("51");
+
+    await go("/p/epics/51?tab=b");
+    await act(async () => {
+      await router.invalidate();
+    });
+
+    expect(loads.epic).toBe(3);
+    expect(mounts.epic).toBe(1);
+    expect(mounts.layout).toBe(1);
   });
 
   it("does not remount on invalidate, which re-runs the loader", async ({

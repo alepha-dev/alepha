@@ -280,6 +280,13 @@ test.describe("Requirements", () => {
       await expect(page.locator('[data-cell="failing"]').first()).toBeVisible();
       await expect(page.getByTestId("impact-chain")).toBeVisible();
       await expect(page.getByTestId("coverage-gaps")).toBeVisible();
+
+      // A cell opens its chapter on what it counts (#E264).
+      await page.locator('[data-cell="failing"]').first().click();
+      await expect(page.getByTestId("matrix-row")).toHaveCount(1);
+      await expect(page.getByTestId("matrix-row")).toContainText(
+        "The discount is visible before payment",
+      );
       await shoot(page, "requirements-matrix");
     });
 

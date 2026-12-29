@@ -30,6 +30,7 @@ import {
 import { loginRoutesAtom } from "../atoms/loginRoutesAtom.ts";
 import { reactBootOptions } from "../atoms/reactBootOptions.ts";
 import { reactPageOptions } from "../atoms/reactPageOptions.ts";
+import BootMarker from "../components/BootMarker.tsx";
 import DeferredScript from "../components/DeferredScript.tsx";
 import ErrorViewer from "../components/ErrorViewer.tsx";
 import NestedView from "../components/NestedView.tsx";
@@ -805,6 +806,16 @@ export class ReactPageProvider {
         { disabled: this.isSSR(route) },
         rootLayer.element,
       );
+    }
+
+    // ⚠️ Every layer, on every navigation, for the same reason: the boot marks
+    // the first screen's leaf (`ReactBrowserProvider.markBootScreen`), and a
+    // marker only that screen had mounted its page again on the next query
+    // change, with all its state lost (#Q6533).
+    if (this.alepha.isBrowser()) {
+      for (const layer of state.layers) {
+        layer.element = createElement(BootMarker, {}, layer.element);
+      }
     }
 
     return { state };

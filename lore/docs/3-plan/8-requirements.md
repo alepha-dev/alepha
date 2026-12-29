@@ -15,6 +15,11 @@ requirement, numbered `#S1`, `#S2` and so on, grouped by chapter. The
 counters at the top filter by status; below them, the **Filter** menu adds
 **Type**, **Priority**, **Verified by** and **Release**.
 
+A chapter's line says how many requirements it holds, a bar of their
+statuses, how many of their criteria passed, and the worst status among them.
+With more than 50 requirements the chapters start folded: clicking one opens
+it.
+
 ![The Requirements page with a requirement open](/screenshots/lore/requirements-list-light.png)
 
 | Status             | Means                                                                           |

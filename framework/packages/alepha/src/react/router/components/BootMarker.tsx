@@ -7,7 +7,11 @@ import {
 } from "../services/ReactBootHealth.ts";
 
 export interface BootMarkerProps {
-  outcome: ReactBootOutcome;
+  /**
+   * What to report once committed. Absent on every layer but the first
+   * screen's deepest: the marker is there for the tree to keep its shape.
+   */
+  outcome?: ReactBootOutcome;
   children?: ReactNode;
 }
 
@@ -34,7 +38,7 @@ const BootMarker = (props: BootMarkerProps) => {
   const health = useInject(ReactBootHealth);
 
   useEffect(() => {
-    health.report(props.outcome);
+    if (props.outcome) health.report(props.outcome);
   }, []);
 
   return props.children;

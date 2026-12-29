@@ -1,30 +1,31 @@
-import { Button, Card, CardContent } from "@alepha/ui";
+import { Button, Card, CardContent, Skeleton } from "@alepha/ui";
 import {
   formatReference,
   type PinnedPromptItem,
   usePinnedPrompts,
 } from "@lore/core/web";
-import { useAction, useClient } from "alepha/react";
+import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Wrench } from "lucide-react";
+import { ChevronRight, Wrench } from "lucide-react";
 import { useState } from "react";
 
 import type { RequirementCoverageController } from "../../../../api/controllers/RequirementCoverageController.ts";
 import type { RequirementCoverage } from "../../../../api/schemas/requirementCoverageSchema.ts";
+import type { RequirementGapCounts } from "../../../../api/schemas/requirementGapCountsSchema.ts";
 import ReferenceLink from "../shared/ReferenceLink.tsx";
 import CoverageGapPromptsMenu from "./CoverageGapPromptsMenu.tsx";
 
 export interface CoverageGapsProps {
   projectId: number;
   canWrite: boolean;
-  coverage: RequirementCoverage;
+  releaseId?: number;
 }
 
 /**
  * The coverage gaps (#E153, #Q3774): requirements not verified, use cases
  * without a requirement, personas without a passing use case, epics
- * without a use case, each with what fixes it: an agent drafting use
- * cases, through the prompts pinned on the requirement's or the epic's
+ * without a use case. Their counts are read alone (#E264); a section opens on
+ * its list, each item with what fixes it: an agent drafting use cases, through the prompts pinned on the requirement's or the epic's
  * view on each of its rows (#Q4752, `draft-use-cases` and
  * `draft-epic-use-cases` by default), or marking an epic technical.
  *
@@ -37,17 +38,42 @@ const CoverageGaps = (props: CoverageGapsProps) => {
   const api = useClient<RequirementCoverageController>();
   // What is pinned on a gap's view, its item filled in (#Q4752).
   const pins = usePinnedPrompts();
-  const { gaps } = props.coverage;
+  const query = props.releaseId ? { releaseId: props.releaseId } : {};
+  const params = { projectId: props.projectId };
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const counts = useQuery<RequirementGapCounts>(
+    {
+      key: [
+        "requirement-coverage",
+        props.projectId,
+        "counts",
+        props.releaseId ?? 0,
+      ],
+      enabled: props.projectId > 0,
+      keepPreviousData: true,
+      handler: async () => await api.getRequirementGapCounts({ params, query }),
+    },
+    [api, props.projectId, props.releaseId],
+  );
+  const coverage = useQuery<RequirementCoverage>(
+    {
+      key: ["requirement-coverage", props.projectId, props.releaseId ?? 0],
+      enabled: props.projectId > 0 && opened.size > 0,
+      keepPreviousData: true,
+      handler: async () => await api.getRequirementCoverage({ params, query }),
+    },
+    [api, props.projectId, props.releaseId, opened.size > 0],
+  );
+  const gaps = coverage.data?.gaps;
   const canWrite = props.canWrite;
   // The sections the reader expanded past their preview.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (key: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const flip = (key: string) => (previous: ReadonlySet<string>) => {
+    const next = new Set(previous);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  };
 
   const technical = useAction<[epicNumber: number], void>(
     {
@@ -62,9 +88,11 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     [api, props.projectId],
   );
 
+  const firstEpic = gaps?.epicsWithoutUseCase[0]?.number;
   const sections: Array<{
     key: string;
     title: string;
+    count: number;
     items: Array<{
       kind: "requirement" | "usecase" | "persona" | "epic";
       number: number;
@@ -79,7 +107,8 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     {
       key: "requirements",
       title: tr("requirements.trace.gap.requirements"),
-      items: gaps.requirementsNotVerified.map((it) => ({
+      count: counts.data?.requirementsNotVerified ?? 0,
+      items: (gaps?.requirementsNotVerified ?? []).map((it) => ({
         kind: "requirement" as const,
         number: it.number,
         pins: {
@@ -91,7 +120,8 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     {
       key: "usecases",
       title: tr("requirements.trace.gap.useCases"),
-      items: gaps.useCasesWithoutRequirement.map((it) => ({
+      count: counts.data?.useCasesWithoutRequirement ?? 0,
+      items: (gaps?.useCasesWithoutRequirement ?? []).map((it) => ({
         kind: "usecase" as const,
         number: it.number,
       })),
@@ -99,7 +129,8 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     {
       key: "personas",
       title: tr("requirements.trace.gap.personas"),
-      items: gaps.personasWithoutPassingUseCase.map((it) => ({
+      count: counts.data?.personasWithoutPassingUseCase ?? 0,
+      items: (gaps?.personasWithoutPassingUseCase ?? []).map((it) => ({
         kind: "persona" as const,
         number: it.number,
         title: it.name,
@@ -109,7 +140,8 @@ const CoverageGaps = (props: CoverageGapsProps) => {
       // A role the persona's copy does not run (#Q4598).
       key: "roles",
       title: tr("requirements.trace.gap.roles"),
-      items: (gaps.personasWithUnknownRole ?? []).map((it) => ({
+      count: counts.data?.personasWithUnknownRole ?? 0,
+      items: (gaps?.personasWithUnknownRole ?? []).map((it) => ({
         kind: "persona" as const,
         number: it.number,
         title: it.alephaRole ? `${it.name} (${it.alephaRole})` : it.name,
@@ -118,7 +150,8 @@ const CoverageGaps = (props: CoverageGapsProps) => {
     {
       key: "epics",
       title: tr("requirements.trace.gap.epics"),
-      items: gaps.epicsWithoutUseCase.map((it) => ({
+      count: counts.data?.epicsWithoutUseCase ?? 0,
+      items: (gaps?.epicsWithoutUseCase ?? []).map((it) => ({
         kind: "epic" as const,
         number: it.number,
         title: it.title,
@@ -128,49 +161,64 @@ const CoverageGaps = (props: CoverageGapsProps) => {
         },
       })),
       action:
-        gaps.epicsWithoutUseCase[0] !== undefined && canWrite ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outlined"
-              loading={technical.loading}
-              onClick={() =>
-                void technical.run(gaps.epicsWithoutUseCase[0].number)
-              }
-            >
-              <Wrench className="size-4" />
-              {tr("requirements.trace.gap.technical", {
-                args: [
-                  formatReference("epic", gaps.epicsWithoutUseCase[0].number),
-                ],
-              })}
-            </Button>
-          </div>
+        firstEpic !== undefined && canWrite ? (
+          <Button
+            size="sm"
+            variant="outlined"
+            className="self-start"
+            loading={technical.loading}
+            onClick={() => void technical.run(firstEpic)}
+          >
+            <Wrench className="size-4" />
+            {tr("requirements.trace.gap.technical", {
+              args: [formatReference("epic", firstEpic)],
+            })}
+          </Button>
         ) : null,
     },
   ];
 
   return (
     <Card data-testid="coverage-gaps">
-      <CardContent className="flex flex-col gap-3 text-sm">
-        <h3 className="font-semibold">{tr("requirements.trace.gaps")}</h3>
+      <CardContent className="flex flex-col text-sm">
+        <h3 className="mb-3 font-semibold">{tr("requirements.trace.gaps")}</h3>
         {sections.map((section) => {
           const long = section.items.length > GAP_PREVIEW;
-          const open = expanded.has(section.key);
+          const all = expanded.has(section.key);
           const shown =
-            long && !open ? section.items.slice(0, GAP_PREVIEW) : section.items;
+            long && !all ? section.items.slice(0, GAP_PREVIEW) : section.items;
+          // Nothing to list: the zero is the whole answer.
+          const open = section.count > 0 && opened.has(section.key);
           return (
             <section
               key={section.key}
-              className="flex flex-col gap-1 border-t pt-2"
+              className="flex flex-col border-t"
               data-testid={`gap-${section.key}`}
             >
-              <div className="flex justify-between font-medium">
-                <span>{section.title}</span>
-                <span>{section.items.length}</span>
-              </div>
-              {section.items.length ? (
-                <>
+              {section.count > 0 ? (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  className="flex min-h-10 items-center gap-1 text-start font-medium"
+                  onClick={() => setOpened(flip(section.key))}
+                >
+                  <ChevronRight
+                    className={`text-muted-foreground size-4 shrink-0 transition-transform motion-reduce:transition-none ${
+                      open ? "rotate-90" : ""
+                    }`}
+                  />
+                  <span className="flex-1">{section.title}</span>
+                  <span className="tabular-nums">{section.count}</span>
+                </button>
+              ) : (
+                <div className="flex min-h-10 items-center gap-1 ps-5 font-medium">
+                  <span className="flex-1">{section.title}</span>
+                  <span className="tabular-nums">0</span>
+                </div>
+              )}
+              {open && !gaps ? <Skeleton className="ms-5 mb-3 h-4" /> : null}
+              {open && gaps ? (
+                <div className="flex flex-col gap-1 ps-5 pb-3">
                   <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
                     {shown.map((item) => (
                       <li
@@ -199,11 +247,11 @@ const CoverageGaps = (props: CoverageGapsProps) => {
                       variant="minimal"
                       size="sm"
                       className="self-start px-0 text-xs"
-                      aria-expanded={open}
+                      aria-expanded={all}
                       data-testid={`gap-${section.key}-toggle`}
-                      onClick={() => toggle(section.key)}
+                      onClick={() => setExpanded(flip(section.key))}
                     >
-                      {open
+                      {all
                         ? tr("requirements.trace.gap.showLess")
                         : tr("requirements.trace.gap.showAll", {
                             args: [String(section.items.length)],
@@ -211,7 +259,7 @@ const CoverageGaps = (props: CoverageGapsProps) => {
                     </Button>
                   ) : null}
                   {section.action ?? null}
-                </>
+                </div>
               ) : null}
             </section>
           );
@@ -225,6 +273,6 @@ const CoverageGaps = (props: CoverageGapsProps) => {
 /**
  * How many items a gap section lists before its Show all toggle (#Q4833).
  */
-const GAP_PREVIEW = 10;
+const GAP_PREVIEW = 30;
 
 export default CoverageGaps;

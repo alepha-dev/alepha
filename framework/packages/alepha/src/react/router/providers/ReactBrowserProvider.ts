@@ -11,14 +11,14 @@ import { $logger } from "alepha/logger";
 import { BrowserHeadProvider } from "alepha/react/head";
 import { BUILD_HEADER, buildToken } from "alepha/server";
 import { LinkProvider } from "alepha/server/links";
-import { createElement } from "react";
+import { cloneElement, createElement, isValidElement } from "react";
 
 import { reactBootOptions } from "../atoms/reactBootOptions.ts";
 import {
   type ReactBrowserRendererOptions,
   reactBrowserOptions,
 } from "../atoms/reactBrowserOptions.ts";
-import BootMarker from "../components/BootMarker.tsx";
+import BootMarker, { type BootMarkerProps } from "../components/BootMarker.tsx";
 import OfflineScreen from "../components/OfflineScreen.tsx";
 import { isChunkUnreachable } from "../errors/chunkUnreachable.ts";
 import { ReactBootHealth } from "../services/ReactBootHealth.ts";
@@ -1237,8 +1237,9 @@ export class ReactBrowserProvider {
   }
 
   /**
-   * Wrap the deepest layer of the first screen in the boot marker. Its
-   * effect reports `healthy` once that layer is on the screen, or `failed`
+   * Give the boot marker around the deepest layer of the first screen its
+   * outcome (`ReactPageProvider` puts one around every layer, the offline
+   * screen has none yet). Its effect reports `healthy` once that layer is on the screen, or `failed`
    * when the screen is an error layer. Wrapped, not paired with a sibling:
    * the layer must keep the tree position the server rendered it at, or
    * every `useId` under it misses hydration (see `BootMarker`).
@@ -1252,11 +1253,12 @@ export class ReactBrowserProvider {
     const failed = layers.some(
       (layer) => layer.error || layer.name === "error",
     );
-    leaf.element = createElement(
-      BootMarker,
-      { outcome: failed ? "failed" : "healthy" },
-      leaf.element,
-    );
+    const outcome = failed ? "failed" : "healthy";
+    leaf.element =
+      isValidElement<BootMarkerProps>(leaf.element) &&
+      leaf.element.type === BootMarker
+        ? cloneElement(leaf.element, { outcome })
+        : createElement(BootMarker, { outcome }, leaf.element);
   }
 
   /**
