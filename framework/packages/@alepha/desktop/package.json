@@ -21,6 +21,8 @@
     "assets",
     "dist",
     "src",
+    "!src/**/__tests__",
+    "!src/**/*.spec.*",
     "THIRD_PARTY_NOTICES.md",
     "docs"
   ],

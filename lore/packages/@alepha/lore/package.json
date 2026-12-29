@@ -23,7 +23,9 @@
   "bin": "./src/bin/index.ts",
   "files": [
     "dist",
-    "src"
+    "src",
+    "!src/**/__tests__",
+    "!src/**/*.spec.*"
   ],
   "type": "module",
   "exports": {

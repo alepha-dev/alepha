@@ -20,6 +20,8 @@
   "files": [
     "dist",
     "src",
+    "!src/**/__tests__",
+    "!src/**/*.spec.*",
     "docs"
   ],
   "type": "module",

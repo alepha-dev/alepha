@@ -20,6 +20,8 @@
   "files": [
     "dist",
     "src",
+    "!src/**/__tests__",
+    "!src/**/*.spec.*",
     "docs",
     "android/src/main",
     "android/build.gradle",
