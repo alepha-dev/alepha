@@ -16,28 +16,23 @@ import { createE2ePortAllocator } from "alepha/testing/playwright";
  * coordinated by comment.
  *
  * Ten slots filled a stride of 10, so the band's `stride` is 20 here, which
- * leaves room up to slot 19 (the passkey e2e of the `totp` example took
- * slot 10). Raising it moved every suite's derived port once.
+ * leaves room up to slot 19. Raising it moved every suite's derived port once.
  *
  * ⚠️ Numbers are not reshuffled when a suite goes away. Slot 2 was
  * `apps/examples/playground`, retired once `apps/ui` replaced it; slots 1, 7
  * and 8 were Lore's suite and the Bay end-to-end, which left with Lore and Bay
  * for their own repositories (#E72); Lore's suites came back on 11 to 13 when
- * it dropped its own copy of this file (#Q5145). Renumbering the survivors
- * would move every other suite's derived port for no gain.
+ * it dropped its own copy of this file (#Q5145). Slots 0, 3, 7, 8 and 10 were
+ * suites `alepha e2e` runs now, on ports of its own (#Q6515). Renumbering the
+ * survivors would move every other suite's derived port for no gain.
  */
 export const E2E_SLOTS = {
-  docs: 0,
   "actor-runtime": 1,
   mobile: 2,
-  shop: 3,
   ssr: 4,
   "ssr-dev": 5,
   ui: 6,
-  ai: 7,
-  oidc: 8,
   "mobile-api": 9,
-  totp: 10,
   // Lore's e2e (lore/apps/e2e), which boots one instance per worker.
   lore: 11,
   // A Lore instance with no mail, booted for the sign-in page it shows
@@ -71,7 +66,8 @@ export type E2eApp = keyof typeof E2E_SLOTS;
  * | 3300-3399     | dev servers (`dev.port` in each `alepha.config.ts`)       |
  * | 5173+         | dev servers with no `dev.port` (Vite default, multi-app)  |
  * | 11883/15432/16379/19090 | `compose.yml` test services                     |
- * | **4300-4999** | **e2e, and nothing else**                                 |
+ * | **4300-4999** | **the suites with a Playwright config, and nothing else** |
+ * | 7200-7899     | `alepha e2e`                                             |
  *
  * Nothing else in the repo may allocate inside the e2e band. The answer is
  * memoised per app (`E2E_PORT_<APP>`), so a suite calling this from both its config

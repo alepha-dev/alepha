@@ -8,8 +8,7 @@
     "typecheck": "tsc --noEmit",
     "start": "yarn build && node dist",
     "keycloak": "docker compose up",
-    "start:e2e": "CI=true alepha build --runtime node && APP_SECRET=e2e-test-secret node dist",
-    "e2e": "playwright test"
+    "e2e": "alepha e2e"
   },
   "dependencies": {
     "alepha": "workspace:^",

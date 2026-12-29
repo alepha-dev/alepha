@@ -14,11 +14,11 @@ export default defineConfig({
     ...repoFmt,
     ignorePatterns: [".gen", ".content"],
   },
-  // Dev ports live in the 33xx band, which `playwright.port.ts` keeps strictly
-  // DISJOINT from the 4300-4999 e2e band. The two used to be the same number,
-  // and a running `yarn dev` was then adopted by the e2e suite. Every app
+  // Dev ports live in the 33xx band, where no browser test runs. Every app
   // without a `dev.port` binds 5173.
   dev: { port: 3302 },
+  // The site keeps no state, so the spec files need not take turns.
+  e2e: { playwright: { workers: "50%" } },
   env: {
     // Here rather than in `.env.production` because the canonical URL is baked
     // into every page at prerender time, so it has to be set for a plain

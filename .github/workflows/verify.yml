@@ -358,17 +358,16 @@ jobs:
       - name: Clean
         run: yarn clean
 
-      # The three apps the step below runs that do not build themselves.
+      # The two apps the step below runs that do not build themselves.
       - name: Build Project
-        run: yarn workspaces foreach -Wpt --include '{ui,shop,ssr}' run build
+        run: yarn workspaces foreach -Wpt --include '{ui,ssr}' run build
 
       - name: Setup Playwright
         uses: ./.github/actions/playwright
         with:
           working-directory: framework
 
-      # ui, examples/shop, examples/ssr, and examples/ai, oidc and totp (which
-      # build themselves in their `start:e2e`).
+      # ui and examples/ssr, and the examples `alepha e2e` builds.
       #
       # ⚠️ **`--exclude alepha-monorepo` is load-bearing.** The root workspace
       # has an `e2e` script of its own, `foreach -Wpt run e2e`, so dropping
@@ -466,6 +465,13 @@ jobs:
       # `yarn build`: the docs `alepha docs` prints from the tarball.
       - name: Build Packages
         run: yarn alepha package:docs && yarn workspaces foreach -Wpt --include '{alepha,create-alepha,@alepha/*}' run build
+
+      # `alepha e2e` runs a browser test on the scaffolded project.
+      - name: Setup Playwright
+        if: matrix.leg == 'rest'
+        uses: ./.github/actions/playwright
+        with:
+          working-directory: framework
 
       # `image.e2e.spec.ts` builds, runs and pushes a scaffolded project's
       # images with `alepha image` (#Q3361), on the runner's Docker.
@@ -965,15 +971,13 @@ jobs:
       - name: Test Site
         run: yarn test
 
-      - name: Build Site
-        run: yarn build
-
       - name: Setup Playwright
         uses: ./.github/actions/playwright
         with:
           working-directory: docs
 
-      - name: Run E2E Tests
+      # Builds the site first, `llms.txt` included.
+      - name: Build Site and Run E2E Tests
         timeout-minutes: 8
         run: yarn e2e
 

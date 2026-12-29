@@ -9,11 +9,22 @@ import { infra } from "alepha/cli/infra";
  * through the job env, and are sealed into its Lore copy on each deploy.
  */
 export default defineConfig({
-  // Dev ports live in the 33xx band, which `playwright.port.ts` keeps strictly
-  // DISJOINT from the 4300-4999 e2e band. The two used to be the same number,
-  // and a running `yarn dev` was then adopted by the e2e suite. Every app
+  // Dev ports live in the 33xx band, where no browser test runs. Every app
   // without a `dev.port` binds 5173.
   dev: { port: 3305 },
+  e2e: {
+    env: {
+      // The built bundle, but not in production mode: `MockCheckoutController`
+      // is an unauthenticated "mark as paid", which it refuses to be there.
+      NODE_ENV: "development",
+    },
+    playwright: {
+      globalTimeout: 900_000,
+      // The interface follows the browser's language, and the specs assert
+      // French text.
+      use: { locale: "fr-FR" },
+    },
+  },
   plugins: [
     infra({
       // Deployed by Lore (#Q2778), the way `docs/alepha.config.ts` is:

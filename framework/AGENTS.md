@@ -136,10 +136,13 @@ Every workspace holding specs owns a `vitest.config.ts` calling `workspaceProjec
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `3300-3399`                           | dev servers, `dev.port` in `alepha.config.ts`: docs 3302, shop 3305, totp 3307, ui 3308, ssr 3311, 3312 reserved, mobile 3313, calculator 3314, ai 3315, oidc 3316, mcp 3317 |
 | `5173+`                               | dev servers with no `dev.port`, and `alepha dev` in multi-app mode (`5173 + index` via `SERVER_PORT`, which **overrides `dev.port`**)                                        |
-| `4300-4999`                           | **e2e, and nothing else**                                                                                                                                                    |
+| `4300-4999`                           | **the suites with a Playwright config, and nothing else**                                                                                                                    |
+| `7200-7899`                           | `alepha e2e`, which picks and holds its own port                                                                                                                             |
 | `11883` / `15432` / `16379` / `19090` | `compose.yml` test services (mosquitto / postgres / redis / versitygw)                                                                                                       |
 
 ⚠️ `check:conventions` reads this table: every dev port must appear in the `3300-3399` row.
+
+An app's browser tests run with `alepha e2e` (#Q6513), configured by the `e2e` key of its `alepha.config.ts`: docs, shop, totp, ai and oidc do. A suite it does not fit keeps a Playwright config (`ui`, `ssr`, `mobile`, Lore's): never write one for a new app without a reason it needs one.
 
 Every Playwright config takes its port from `e2ePort("<app>")` in `scripts/playwright.port.ts`, which binds this repository's registry (`E2E_SLOTS`) to `createE2ePortAllocator` from `alepha/testing/playwright`. The argument is the app name, never a port. Port logic goes in the package, suite names in `E2E_SLOTS`, and a new suite needs a slot or it will not typecheck. The slot derives from the checkout path, so two worktrees never collide, and is bind-tested. `reuseExistingServer` is `false` everywhere: an e2e run must never adopt a dev server. `E2E_PORT` overrides it all.
 
