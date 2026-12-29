@@ -601,7 +601,15 @@ describe("DockerImageBuilder", () => {
             compile: true,
             run: ["apk add --no-cache git"],
           }),
-        ).rejects.toThrow(/image\.run.*--compile/s);
+        ).rejects.toThrow(/image\.run.*--compile.*distroless.*image\.from/s);
+        // A base with a shell passes.
+        await task.preflight({
+          root: "/project",
+          distDir: "dist",
+          compile: true,
+          run: ["apk add --no-cache git"],
+          from: "alpine:3.24",
+        });
         // Empty run array or non-compile mode passes.
         await task.preflight({
           root: "/project",
@@ -802,6 +810,41 @@ describe("DockerImageBuilder", () => {
       expect(
         fs.wasWrittenMatching("/project/Dockerfile", /FROM alpine:3\.20/),
       ).toBe(true);
+    });
+
+    it("runs image.run as root before anything is copied, on a base with a shell", async () => {
+      const { fs, shell, task } = createTestEnv();
+      await task.run(
+        createCtx(
+          fs,
+          shell,
+          { from: "oven/bun:1.5.0-alpine", run: ["apk add --no-cache git"] },
+          compiled(),
+        ),
+      );
+      const dockerfile = readDockerfile(fs);
+      expect(dockerfile).toContain(
+        "FROM oven/bun:1.5.0-alpine\nRUN apk add --no-cache git\nCOPY ",
+      );
+      expect(dockerfile.indexOf("RUN ")).toBeLessThan(
+        dockerfile.indexOf("USER 65532"),
+      );
+      // That base carries the libraries already.
+      expect(dockerfile).not.toContain("libstdc++");
+    });
+
+    it("installs libstdc++ and libgcc on plain Alpine, which has neither", async () => {
+      for (const from of [
+        "alpine",
+        "alpine:3.24",
+        "docker.io/library/alpine@sha256:0",
+      ]) {
+        const { fs, shell, task } = createTestEnv();
+        await task.run(createCtx(fs, shell, { from }, compiled()));
+        expect(readDockerfile(fs)).toContain(
+          `FROM ${from}\nRUN apk add --no-cache libstdc++ libgcc\n`,
+        );
+      }
     });
 
     it("omits the migrations COPY line when no migrations directory exists", async () => {

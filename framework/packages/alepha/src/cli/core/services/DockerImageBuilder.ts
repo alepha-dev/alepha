@@ -178,16 +178,41 @@ export class DockerImageBuilder {
   public static readonly EMPTY_DIR = ".alepha-empty";
 
   /**
-   * Refuse `image.run` when compiling a minimal distroless image: distroless
-   * carries no shell, so ignoring explicit OS commands silently would produce
-   * an image missing the tools the app expects at runtime.
+   * Whether a base carries no shell, so no `RUN` line can work on it.
+   *
+   * ⚠️ Known by name: distroless, its `:debug` tags included, whose busybox
+   * is not at `/bin/sh`. Any other base is trusted to have a shell, and
+   * Docker says so when it has none.
    */
-  public assertRunAllowed(compile?: boolean, run?: string[]): void {
-    if (compile && run && run.length > 0) {
+  protected hasNoShell(base: string): boolean {
+    return base.toLowerCase().includes("distroless");
+  }
+
+  /**
+   * Whether a base is the official Alpine image, which carries musl and
+   * neither `libstdc++` nor `libgcc`, that a Bun binary needs.
+   */
+  protected isPlainAlpine(base: string): boolean {
+    return /^(docker\.io\/)?(library\/)?alpine([:@]|$)/.test(base);
+  }
+
+  /**
+   * Refuse `image.run` on a compiled image whose base has no shell: ignoring
+   * explicit OS commands silently would produce an image missing the tools
+   * the app expects at runtime.
+   */
+  public assertRunAllowed(
+    compile?: boolean,
+    run?: string[],
+    from?: string,
+  ): void {
+    const base = from ?? DockerImageBuilder.DEFAULT_COMPILE_BASE;
+    if (compile && run && run.length > 0 && this.hasNoShell(base)) {
       throw new AlephaError(
-        "`image.run` cannot be used with `--compile`: the compiled distroless " +
-          "base carries no shell to execute `RUN` instructions. Drop `--compile` " +
-          "or remove `image.run` from alepha.config.ts.",
+        `\`image.run\` cannot be used with \`--compile\` on \`${base}\`: a distroless ` +
+          "base carries no shell to execute `RUN` instructions. Set `image.from` " +
+          'to a base with a shell (e.g. "alpine:3.24"), or remove `image.run` from ' +
+          "alepha.config.ts.",
       );
     }
     for (const cmd of run ?? []) {
@@ -204,7 +229,7 @@ export class DockerImageBuilder {
    * Refuse, before anything is compiled or built, what the build would
    * refuse or silently drop after minutes of work.
    *
-   * - `image.run` in `compile` mode: distroless has no shell.
+   * - `image.run` in `compile` mode on distroless, which has no shell.
    * - `sbom` with no `dist/sbom.cdx.json`: an SBOM attestation scanned from
    *   the image lists the base and none of the bundled packages.
    * - An attestation without `--push`, on a daemon whose image store cannot
@@ -220,12 +245,13 @@ export class DockerImageBuilder {
     distDir: string;
     compile?: boolean;
     run?: string[];
+    from?: string;
     sbom?: boolean;
     provenance?: boolean;
     push?: boolean;
     platforms?: string[];
   }): Promise<void> {
-    this.assertRunAllowed(ctx.compile, ctx.run);
+    this.assertRunAllowed(ctx.compile, ctx.run, ctx.from);
     if (
       ctx.sbom &&
       !(await this.fs.exists(
@@ -286,7 +312,7 @@ export class DockerImageBuilder {
   public async run(ctx: ImageContext): Promise<void> {
     const distDir = ctx.distDir;
     const compile = this.resolveCompile(ctx);
-    this.assertRunAllowed(!!compile, ctx.image.run);
+    this.assertRunAllowed(!!compile, ctx.image.run, ctx.image.from);
 
     const dockerFrom =
       ctx.image.from ??
@@ -704,6 +730,15 @@ export class DockerImageBuilder {
       const binaryLine = opts.compile.multiArch
         ? `ARG TARGETARCH\nCOPY${chownFlag} ${opts.compile.name}-\${TARGETARCH} ${opts.compile.name}\n`
         : `COPY${chownFlag} ${opts.compile.name} .\n`;
+      // As root, before `USER`. Distroless never gets here with any.
+      const runLines = [
+        ...(this.isPlainAlpine(opts.compile.base)
+          ? ["apk add --no-cache libstdc++ libgcc"]
+          : []),
+        ...opts.run,
+      ]
+        .map((cmd) => `RUN ${cmd.trim()}\n`)
+        .join("");
       // At a fixed path, `/app/sbom.cdx.json`, as the standard variant has it.
       const sbomLine = opts.hasSbom
         ? `COPY${chownFlag} ${SbomBuilder.FILE} .\n`
@@ -725,7 +760,7 @@ export class DockerImageBuilder {
           : "# Runs as root: `image.user` says so.\n";
       // `install` is ignored in compile mode: distroless has no npm.
       dockerfile = `${header}FROM ${opts.compile.base}
-${appLine}WORKDIR /app
+${runLines}${appLine}WORKDIR /app
 ${labelLines ? `\n${labelLines}` : ""}
 ${binaryLine}${sbomLine}${compileMigrations}
 ENV SERVER_HOST=0.0.0.0

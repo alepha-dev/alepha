@@ -66,7 +66,7 @@ alepha image --platform linux/amd64,linux/arm64 --push --tag=ghcr.io/myorg/app:1
 - **`--compile` takes the binary's architecture from the platform, never from the host.** One platform compiles one binary for it, and the generated Dockerfile is the one of today. Several compile one binary each, from one compile, named `app-amd64` and `app-arm64`, and the Dockerfile picks one with buildx's own build argument: `ARG TARGETARCH` then `COPY app-${TARGETARCH} app`. The libc half of the Bun triple still comes from the base. A compiled image is built for `linux/amd64` and `linux/arm64`.
 - **`--platform` never goes in `image.args`**: it is refused there, naming `image.platforms`. A second source would disagree silently, and a `--platform` passed through `args` used to build the host's architecture into the image of another, a container that dies with `exec format error`.
 - **A multi-platform result is an index**, which the classic docker image store cannot load. Use `--push`, or the containerd image store; `alepha image` checks before it compiles anything.
-- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes has no `RUN` line at all, and neither has a compiled image.
+- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes has no `RUN` line at all, and neither has a compiled image on the default base.
 
 ⚠️ A Dockerfile you already own is reused untouched: a compiled one generated for one platform copies `app`, and a multi-platform build needs the `TARGETARCH` line. Delete it and regenerate.
 
@@ -117,11 +117,28 @@ It needs an interpreter, `libstdc++` and `libgcc`. Put it on a base that has non
 
 So `alepha image` derives the triple from the base rather than inheriting whatever the host would default to, and **refuses a base with no libc** (`scratch`, `distroless/static`) rather than building one, because no triple fixes it.
 
+Plain Alpine (`from: "alpine:3.24"`) carries the interpreter and not the two libraries, so the generated file installs them: `RUN apk add --no-cache libstdc++ libgcc`.
+
+### OS packages
+
+`image.run` works in a compiled image as in the others, as long as the base has a shell to run it: as root, before anything is copied. The default base has none, so `image.run` is refused there, and the message says to set `image.from`:
+
+```typescript check
+import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  image: {
+    from: "alpine:3.24",
+    run: ["apk add --no-cache git"],
+  },
+});
+```
+
 ### Non-root by default
 
 The compiled image runs as `65532:65532`, distroless's `nonroot` given as a number so it holds on any `image.from`. `image.user` overrides it, and `"root"` opts back.
 
-The base has no shell, so the standard variant's `RUN mkdir && chown` cannot prepare a volume there. `alepha image` creates an empty directory in `dist/` (`.alepha-empty`) and the generated file copies it with `--chown` onto `/app` and onto every `image.volumes` path, before its `VOLUME` line. A named volume takes the ownership of that directory, so it starts writable, and the file needs no `RUN` at all. A hand-run `docker build` of the generated file needs that directory too: `alepha image --dockerfile` creates it.
+The base has no shell, so the standard variant's `RUN mkdir && chown` cannot prepare a volume there. `alepha image` creates an empty directory in `dist/` (`.alepha-empty`) and the generated file copies it with `--chown` onto `/app` and onto every `image.volumes` path, before its `VOLUME` line. A named volume takes the ownership of that directory, so it starts writable, and the file needs no `RUN` for it. A hand-run `docker build` of the generated file needs that directory too: `alepha image --dockerfile` creates it.
 
 ⚠️ **Breaking for a compiled image that wrote as root.** A regenerated Dockerfile runs as `65532`, so a write anywhere but `/app` and the declared volumes fails. A Dockerfile you already own is reused untouched, so nothing changes until you delete it and regenerate.
 
@@ -184,7 +201,7 @@ These keys shape the generated Dockerfile. A Dockerfile you already own is used 
 | ------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `from`       | `node:26-alpine`, `oven/bun:alpine` for bun, `gcr.io/distroless/cc-debian12` with `--compile` | Base image (`FROM`)                                                                                                                                                                        |
 | `command`    | `node`, or `bun` for bun                                                                      | Command that runs the entry. Not used with `--compile`, where the binary is the command                                                                                                    |
-| `run`        | -                                                                                             | Shell commands emitted as early `RUN` instructions (as root, before `COPY`) for OS packages such as `apk add --no-cache git`. Refused with `--compile`                                     |
+| `run`        | -                                                                                             | Shell commands emitted as early `RUN` instructions (as root, before `COPY`) for OS packages such as `apk add --no-cache git`. With `--compile`, needs an `image.from` that has a shell     |
 | `install`    | -                                                                                             | Packages installed after the app is copied (`npm install --no-save`, `bun add --no-save` on the bun base), for CLI tools the app shells out to (e.g. `wrangler`). Ignored with `--compile` |
 | `env`        | -                                                                                             | `ENV` defaults, emitted after the built-in `SERVER_HOST=0.0.0.0`. Not secrets: `docker run -e` overrides them and `docker inspect` shows them                                              |
 | `volumes`    | -                                                                                             | `VOLUME` mount points. Each is created and owned by the container user first, so a named volume starts writable                                                                            |
