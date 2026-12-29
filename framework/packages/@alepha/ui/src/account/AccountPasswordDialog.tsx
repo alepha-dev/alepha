@@ -19,6 +19,7 @@ import {
 } from "../core/Dialog.tsx";
 import { useToast } from "../core/useToast.tsx";
 import { ControlPassword } from "../form/ControlPassword.tsx";
+import { AccountPasskeyWaiting } from "./AccountPasskeyWaiting.tsx";
 
 export interface AccountPasswordDialogProps {
   open: boolean;
@@ -85,6 +86,8 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // The browser's passkey prompt is open: the dialog says what it waits for.
+  const [awaitingPasskey, setAwaitingPasskey] = useState(false);
 
   const reset = () => {
     setCurrentPassword("");
@@ -124,7 +127,10 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
           if (confirmsWithPasskey) {
             // A dismissed prompt sets nothing; a failed one is reported by
             // the passkey action itself.
-            const assertion = await props.prove!();
+            setAwaitingPasskey(true);
+            const assertion = await props.prove!().finally(() =>
+              setAwaitingPasskey(false),
+            );
             if (!assertion.ok) {
               return;
             }
@@ -233,6 +239,13 @@ export const AccountPasswordDialog = (props: AccountPasswordDialogProps) => {
             autoComplete="new-password"
             required
           />
+          {awaitingPasskey ? (
+            <AccountPasskeyWaiting>
+              {tr("account.password.passkeyWaiting", {
+                default: "Confirm with your passkey to set the password.",
+              })}
+            </AccountPasskeyWaiting>
+          ) : null}
           <DialogFooter>
             {props.required ? null : (
               <Button type="button" variant="minimal" onClick={close}>

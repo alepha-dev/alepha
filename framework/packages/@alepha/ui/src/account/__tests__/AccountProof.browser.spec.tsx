@@ -279,6 +279,32 @@ describe("account - proof before a sign-in change", () => {
       );
     });
 
+    it("says it waits while the passkey prompt is open, until it is dismissed", async () => {
+      const { links, client } = await mount(<MfaDialog proof="passkey" />);
+      let dismiss: (() => void) | undefined;
+      client.get = () =>
+        new Promise((resolve) => {
+          dismiss = () => resolve({ ok: false, reason: "cancelled" });
+        });
+      await typeCode("123456");
+      const go = await screen.findByRole("button", { name: "Continue" });
+      expect(
+        screen.queryByText("Confirm with your passkey to continue."),
+      ).toBeNull();
+      fireEvent.click(go);
+
+      await screen.findByText("Confirm with your passkey to continue.");
+      await waitFor(() => expect(dismiss).toBeTruthy());
+      dismiss!();
+      await waitFor(() =>
+        expect(
+          screen.queryByText("Confirm with your passkey to continue."),
+        ).toBeNull(),
+      );
+      expect((go as HTMLButtonElement).disabled).toBe(false);
+      expect(links.writes).toEqual([]);
+    });
+
     it("keeps nothing of the enrollment once closed", async () => {
       const { links } = await mount(<MfaDialogToggle />);
       fireEvent.click(screen.getByRole("button", { name: "Open" }));

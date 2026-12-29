@@ -13,6 +13,7 @@ import {
 } from "../core/Dialog.tsx";
 import { ControlPassword } from "../form/ControlPassword.tsx";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "../otp/InputOTP.tsx";
+import { AccountPasskeyWaiting } from "./AccountPasskeyWaiting.tsx";
 
 export interface AccountPasskeyProofDialogProps {
   /**
@@ -63,6 +64,8 @@ export const AccountPasskeyProofDialog = (
   const [currentPassword, setCurrentPassword] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // The browser's passkey prompt is open: the dialog says what it waits for.
+  const [awaitingPasskey, setAwaitingPasskey] = useState(false);
   const [sentTo, setSentTo] = useState<string>();
   const [code, setCode] = useState("");
   const byCode = props.kind === "passkey" && sentTo !== undefined;
@@ -115,7 +118,10 @@ export const AccountPasskeyProofDialog = (
         await finish({ emailCode: code });
         return;
       }
-      const assertion = await props.prove();
+      setAwaitingPasskey(true);
+      const assertion = await props
+        .prove()
+        .finally(() => setAwaitingPasskey(false));
       if (assertion.ok) {
         await finish({
           assertion: assertion.value as PasskeyProof["assertion"],
@@ -190,6 +196,13 @@ export const AccountPasskeyProofDialog = (
             <span className="text-danger text-sm" role="alert">
               {error}
             </span>
+          ) : null}
+          {awaitingPasskey ? (
+            <AccountPasskeyWaiting>
+              {tr("account.passkeys.proofWaiting", {
+                default: "Confirm with your passkey to continue.",
+              })}
+            </AccountPasskeyWaiting>
           ) : null}
           {props.kind === "passkey" && props.sendCode ? (
             <Button

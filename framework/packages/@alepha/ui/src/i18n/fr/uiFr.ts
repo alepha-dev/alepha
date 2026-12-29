@@ -1502,6 +1502,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
     "Confirmez avec une clé d'accès que vous avez déjà.",
   "account.passkeys.proofPasskeyAdd":
     "Confirmez avec une clé d'accès que vous avez déjà. Votre navigateur vous demandera ensuite de créer la nouvelle : deux demandes, l'une après l'autre.",
+  "account.passkeys.proofWaiting":
+    "Confirmez avec votre clé d'accès pour continuer.",
   "account.passkeys.proofPassword":
     "Saisissez votre mot de passe actuel pour continuer.",
   "account.passkeys.proofTitle": "Confirmez que c'est bien vous",
@@ -1523,6 +1525,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "account.password.set": "Mot de passe défini",
   "account.password.setDescription":
     "Vous pourrez vous connecter avec votre mot de passe en plus de votre méthode actuelle.",
+  "account.password.passkeyWaiting":
+    "Confirmez avec votre clé d'accès pour définir le mot de passe.",
   "account.password.setDescriptionPasskey":
     "Vous pourrez vous connecter avec votre mot de passe en plus de votre méthode actuelle. Votre navigateur vous demande d'abord de confirmer avec une clé d'accès.",
   "account.password.setTitle": "Définir un mot de passe",

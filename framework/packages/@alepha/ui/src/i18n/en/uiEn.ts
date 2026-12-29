@@ -1447,6 +1447,7 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "account.passkeys.proofPasskey": "Confirm with a passkey you already have.",
   "account.passkeys.proofPasskeyAdd":
     "Confirm with a passkey you already have. Your browser then asks you to create the new one: two prompts, one after the other.",
+  "account.passkeys.proofWaiting": "Confirm with your passkey to continue.",
   "account.passkeys.proofPassword": "Enter your current password to continue.",
   "account.passkeys.proofTitle": "Confirm it is you",
   "account.passkeys.remove": "Remove",
@@ -1467,6 +1468,8 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "account.password.set": "Password set",
   "account.password.setDescription":
     "You will be able to sign in with your password as well as your existing method.",
+  "account.password.passkeyWaiting":
+    "Confirm with your passkey to set the password.",
   "account.password.setDescriptionPasskey":
     "You will be able to sign in with your password as well as your existing method. Your browser asks you to confirm with a passkey first.",
   "account.password.setTitle": "Set a password",
