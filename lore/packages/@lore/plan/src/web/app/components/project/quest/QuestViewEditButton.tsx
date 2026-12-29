@@ -1,10 +1,4 @@
-import {
-  Button,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@alepha/ui";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
 import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -13,6 +7,7 @@ import { Pencil } from "lucide-react";
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import QuestCreate from "./QuestCreate.tsx";
+import QuestViewRailAction from "./QuestViewRailAction.tsx";
 
 export interface QuestViewEditButtonProps {
   quest: QuestResource;
@@ -38,16 +33,13 @@ const QuestViewEditButton = (props: QuestViewEditButtonProps) => {
           Duplicate (#Q5173). It was a borderless pen in the quest header,
           beside Accept; editing a quest is not the same kind of act as
           taking one, and the rail holds the other verbs on the quest. */}
-      <Button
-        type="button"
-        variant="minimal"
-        className="[&_svg]:text-muted-foreground justify-start gap-3"
-        data-testid="quest-edit"
+      <QuestViewRailAction
+        icon={Pencil}
+        label={tr("quest.view.edit")}
+        tooltip={tr("quest.view.edit.tooltip")}
         onClick={() => setShowDialog(true)}
-      >
-        <Pencil className="size-4" />
-        {tr("quest.view.edit")}
-      </Button>
+        testId="quest-edit"
+      />
 
       <Sheet open={showDialog} onOpenChange={setShowDialog}>
         <SheetContent

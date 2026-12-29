@@ -193,4 +193,74 @@ test.describe("Quest rail", () => {
     await expect(more).toHaveCount(0);
     await expect(tagsRow.getByTestId("quest-rail-tag")).toHaveCount(3);
   });
+
+  test("an action's tooltip opens beside the list and covers no other action (#Q6526)", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+
+    const t = Date.now();
+    await registerAndVerify(page, `tip${t}@example.com`, "RailTest123!");
+    const { id: projectId, slug } = await createProjectViaWizard(
+      page,
+      `TP${t}`.slice(0, 20),
+    );
+    const quest = await apiPost<{ id: number; shortId: number }>(
+      page,
+      "createQuest",
+      {
+        projectId,
+        title: `Tip${t}`,
+        description: "",
+        area: "lore/quests",
+        priority: "high",
+        objectives: [],
+        attachments: [],
+      },
+    );
+    await page.goto(`/${slug}/quests/${quest.shortId}`);
+    await page.waitForLoadState("networkidle");
+
+    const names = [
+      "Edit",
+      "Duplicate",
+      "Mark as draft",
+      "Put on hold",
+      "Shelve",
+    ];
+    const row = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const lefts = await Promise.all(
+      names.map(async (name) => (await row(name).boundingBox())!.x),
+    );
+    const tooltip = page.locator('[data-slot="tooltip-content"][data-open]');
+    for (const name of names) {
+      await row(name).hover();
+      await expect(tooltip).toHaveCount(1);
+      await expect(tooltip).toBeVisible();
+      // Settled: the opening animation slides it.
+      await expect
+        .poll(async () => {
+          const box = await tooltip.boundingBox();
+          return box ? box.x + box.width : Number.POSITIVE_INFINITY;
+        })
+        .toBeLessThanOrEqual(Math.min(...lefts) + 1);
+      await page.mouse.move(5, 5);
+      await expect(tooltip).toHaveCount(0);
+    }
+
+    // A narrow window: the rail takes its whole width, and the tooltip opens
+    // to the right of the label rather than over the next rows.
+    await page.setViewportSize({ width: 640, height: 900 });
+    for (const name of names) {
+      await row(name).hover();
+      await expect(tooltip).toHaveCount(1);
+      const own = (await row(name).boundingBox())!;
+      await expect
+        .poll(async () => (await tooltip.boundingBox())?.x ?? 0)
+        .toBeGreaterThanOrEqual(own.x + own.width);
+      await page.mouse.move(5, 5);
+      await expect(tooltip).toHaveCount(0);
+    }
+  });
 });

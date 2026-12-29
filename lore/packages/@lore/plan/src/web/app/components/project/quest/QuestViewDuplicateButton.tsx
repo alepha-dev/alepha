@@ -1,10 +1,4 @@
-import {
-  Button,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@alepha/ui";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@alepha/ui";
 import { currentProjectAtom } from "@lore/core/web";
 import { useClient, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -14,6 +8,7 @@ import { useState } from "react";
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import QuestCreate from "./QuestCreate.tsx";
+import QuestViewRailAction from "./QuestViewRailAction.tsx";
 
 export interface QuestViewDuplicateButtonProps {
   quest: QuestResource;
@@ -45,15 +40,12 @@ const QuestViewDuplicateButton = (props: QuestViewDuplicateButtonProps) => {
           wants. There used to be a bare-square `icon` variant here too, for a
           quest header that no longer carries one; nothing had passed it in a
           long time. */}
-      <Button
-        type="button"
-        variant="minimal"
-        className="[&_svg]:text-muted-foreground justify-start gap-3"
+      <QuestViewRailAction
+        icon={Copy}
+        label={tr("quest.view.duplicate")}
+        tooltip={tr("quest.view.duplicate.tooltip")}
         onClick={() => setShowDialog(true)}
-      >
-        <Copy className="size-4" />
-        {tr("quest.view.duplicate")}
-      </Button>
+      />
 
       <Sheet open={showDialog} onOpenChange={setShowDialog}>
         <SheetContent

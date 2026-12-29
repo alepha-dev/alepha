@@ -1,4 +1,3 @@
-import { Button } from "@alepha/ui";
 import { questFlowBranchOf } from "@lore/core/schemas";
 import {
   CommitLink,
@@ -46,6 +45,7 @@ import type { QuestStatusMoves } from "./questStatusMoves.ts";
 import QuestStatusPicker from "./QuestStatusPicker.tsx";
 import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
 import QuestViewEditButton from "./QuestViewEditButton.tsx";
+import QuestViewRailAction from "./QuestViewRailAction.tsx";
 import QuestViewRailCommit from "./QuestViewRailCommit.tsx";
 import QuestViewRailCost from "./QuestViewRailCost.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
@@ -431,29 +431,23 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           <QuestViewDuplicateButton quest={quest} />
 
           {offerReady && (
-            <Button
-              type="button"
-              variant="minimal"
-              className="[&_svg]:text-muted-foreground justify-start gap-3"
+            <QuestViewRailAction
+              icon={Circle}
+              label={tr("quest.view.actions.markReady")}
+              tooltip={tr("quest.view.actions.markReady.tooltip")}
               disabled={props.readyDisabled}
               onClick={props.onReady}
-            >
-              <Circle className="size-4" />
-              {tr("quest.view.actions.markReady")}
-            </Button>
+            />
           )}
 
           {offerDraft && (
-            <Button
-              type="button"
-              variant="minimal"
-              className="[&_svg]:text-muted-foreground justify-start gap-3"
+            <QuestViewRailAction
+              icon={CircleDashed}
+              label={tr("quest.view.actions.markDraft")}
+              tooltip={tr("quest.view.actions.markDraft.tooltip")}
               disabled={props.draftDisabled}
               onClick={props.onDraft}
-            >
-              <CircleDashed className="size-4" />
-              {tr("quest.view.actions.markDraft")}
-            </Button>
+            />
           )}
 
           {/* In the verbs' place, the way to the one that applies: the
@@ -479,16 +473,13 @@ const QuestViewRail = (props: QuestViewRailProps) => {
           )}
 
           {quest.heldAt ? (
-            <Button
-              type="button"
-              variant="minimal"
-              className="[&_svg]:text-muted-foreground justify-start gap-3"
+            <QuestViewRailAction
+              icon={PlayCircle}
+              label={tr("quest.view.actions.unhold")}
+              tooltip={tr("quest.view.actions.unhold.tooltip")}
               disabled={props.unholdDisabled}
               onClick={props.onUnhold}
-            >
-              <PlayCircle className="size-4" />
-              {tr("quest.view.actions.unhold")}
-            </Button>
+            />
           ) : (
             // Not offered on a shelved quest: `holdQuest` accepts `todo` and
             // `in_progress` only, and a quest already set aside as out of scope
@@ -497,62 +488,51 @@ const QuestViewRail = (props: QuestViewRailProps) => {
             // `draftAt`, as the server does.
             !quest.shelvedAt &&
             !quest.draftAt && (
-              <Button
-                type="button"
-                variant="minimal"
-                className="[&_svg]:text-muted-foreground justify-start gap-3"
+              <QuestViewRailAction
+                icon={PauseCircle}
+                label={tr("quest.view.actions.hold")}
+                tooltip={tr("quest.view.actions.hold.tooltip")}
                 disabled={props.holdDisabled}
                 onClick={props.onHold}
-              >
-                <PauseCircle className="size-4" />
-                {tr("quest.view.actions.hold")}
-              </Button>
+              />
             )
           )}
 
           {quest.shelvedAt ? (
-            <Button
-              type="button"
-              variant="minimal"
-              className="[&_svg]:text-muted-foreground justify-start gap-3"
+            <QuestViewRailAction
+              icon={ArchiveRestore}
+              label={tr("quest.view.actions.unshelve")}
+              tooltip={tr("quest.view.actions.unshelve.tooltip")}
               disabled={props.unshelveDisabled}
               onClick={props.onUnshelve}
-            >
-              <ArchiveRestore className="size-4" />
-              {tr("quest.view.actions.unshelve")}
-            </Button>
+            />
           ) : (
             // Shelving is refused while held - it would have to clear the
             // hold, and clearing one is an explicit act, not a side effect
             // of another verb. Hiding the row says so before the 400 does.
             !quest.heldAt && (
-              <Button
-                type="button"
-                variant="minimal"
-                className="[&_svg]:text-muted-foreground justify-start gap-3"
+              <QuestViewRailAction
+                icon={Archive}
+                label={tr("quest.view.actions.shelve")}
+                tooltip={tr("quest.view.actions.shelve.tooltip")}
                 disabled={props.shelveDisabled}
                 onClick={props.onShelve}
-              >
-                <Archive className="size-4" />
-                {tr("quest.view.actions.shelve")}
-              </Button>
+              />
             )
           )}
 
           {quest.acceptedAt && (
-            <Button
-              type="button"
-              variant="minimal"
-              className="text-danger-text hover:text-danger-text justify-start gap-3"
+            <QuestViewRailAction
+              /* `user-minus`, not a trash can: the server clears the
+                  assignee and pushes an `unassigned` event. It has never
+                  deleted anything, and the old icon promised it did. */
+              icon={UserMinus}
+              label={tr("quest.view.actions.unassign")}
+              tooltip={tr("quest.view.actions.unassign.tooltip")}
+              danger
               disabled={props.unassignDisabled}
               onClick={props.onUnassign}
-            >
-              {/* `user-minus`, not a trash can: the server clears the
-                  assignee and pushes an `unassigned` event. It has never
-                  deleted anything, and the old icon promised it did. */}
-              <UserMinus className="size-4" />
-              {tr("quest.view.actions.unassign")}
-            </Button>
+            />
           )}
         </div>
       )}

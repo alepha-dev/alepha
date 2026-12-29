@@ -304,12 +304,26 @@ export default {
     "Nothing depends on this quest, and it depends on nothing.",
   "quest.view.actions.complete": "Complete quest",
   "quest.view.actions.unassign": "Unassign",
+  "quest.view.actions.unassign.tooltip":
+    "Back to the backlog, with no assignee and no reminder; nothing written on it is deleted.",
   "quest.view.actions.shelve": "Shelve",
+  "quest.view.actions.shelve.tooltip":
+    "Out of scope for now, not done: it leaves the backlog and loses its assignee.",
   "quest.view.actions.unshelve": "Unshelve",
+  "quest.view.actions.unshelve.tooltip":
+    "Back in scope: it returns to the backlog, with no assignee.",
   "quest.view.actions.hold": "Put on hold",
+  "quest.view.actions.hold.tooltip":
+    "Blocked, waiting on something: it keeps its assignee, and asks for the reason and an optional end date.",
   "quest.view.actions.unhold": "Lift hold",
+  "quest.view.actions.unhold.tooltip":
+    "No longer blocked: it goes back to the status it had, with the same assignee.",
   "quest.view.actions.markReady": "Mark as ready",
+  "quest.view.actions.markReady.tooltip":
+    "Ready to be taken: it goes to To do, where it can be accepted.",
   "quest.view.actions.markDraft": "Mark as draft",
+  "quest.view.actions.markDraft.tooltip":
+    "Not ready to be taken: nobody can accept it until it is marked ready.",
   "quest.view.draft.epic": "Draft until Epic $1 is ready",
   "quest.view.acceptDraft.title": "Mark this quest as ready?",
   "quest.view.acceptDraft.confirm":
@@ -723,7 +737,7 @@ export default {
   "quest.view.unassign.confirmButton": "Unassign",
   "quest.view.shelve.title": "Shelve this quest",
   "quest.view.shelve.confirm":
-    "Set this quest aside as out of scope? It keeps everything it has and leaves the backlog. Filter by Shelved to find it again.",
+    "Set this quest aside as out of scope? It keeps everything written on it, loses its assignee and leaves the backlog. Filter by Shelved to find it again.",
   "quest.view.shelve.confirmWithDependents":
     "Set this quest aside as out of scope? It leaves the backlog, but $1 depends on it and will stay blocked until you unshelve and complete it.",
   "quest.view.shelve.confirmButton": "Shelve quest",
@@ -736,7 +750,7 @@ export default {
   "quest.view.hold.reasonRequired": "A hold needs a reason.",
   "quest.view.hold.until": "Until (optional)",
   "quest.view.hold.untilHint":
-    "On that day the hold lifts on its own and the quest goes back to To do, unassigned. Nobody is notified.",
+    "On that day the hold lifts on its own and the quest goes back to To do, with the same assignee. Nobody is notified.",
   "quest.view.hold.untilPast": "Pick a day after today.",
   "quest.view.hold.pick.1d": "1D",
   "quest.view.hold.pick.1dLong": "1 day",
@@ -755,6 +769,8 @@ export default {
     "The quest goes back to what it was before the hold, still assigned to whoever had it. The reason stays in the discussion.",
   "quest.view.unhold.confirmButton": "Lift hold",
   "quest.view.edit": "Edit",
+  "quest.view.edit.tooltip":
+    "Change the title, description, objectives and other fields.",
   "quest.view.back": "Back",
   "quest.view.reminder.title": "Reminder",
   "quest.view.reminder.off": "Off",
@@ -765,6 +781,7 @@ export default {
     "No reminder configured. You won't receive email nudges.",
   "quest.view.reminder.next": "Next email $1.",
   "quest.view.duplicate": "Duplicate",
+  "quest.view.duplicate.tooltip": "Start a new quest from a copy of this one.",
   "quest.view.duplicate.title": "Duplicate quest",
   "quest.view.duplicate.suffix": "(Copy)",
   "quest.view.timer.pause": "Pause timer",

@@ -113,7 +113,8 @@ quest**. On a To do quest assigned to you it reads **Start the quest**; on one
 assigned to somebody else it is **Assign to me**, which makes the quest yours,
 still To do, to start. The rail holds the rest: the **Assigned** row hands the
 quest to another member, or to you, without starting it, and its last rows are **Duplicate**, **Mark as ready** or
-**Mark as draft**, **Put on hold**, **Shelve** and **Unassign**. **Edit** opens the same form as creation. When a quest depends
+**Mark as draft**, **Put on hold**, **Shelve** and **Unassign**. **Edit** opens the same form as creation. Hover
+one of them to read what it does. When a quest depends
 on another, or others depend on it, the page shows what it is blocked by and
 what it unlocks.
 

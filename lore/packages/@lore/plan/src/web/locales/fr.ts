@@ -313,12 +313,26 @@ export default {
     "Rien ne dépend de cette quête, et elle ne dépend de rien.",
   "quest.view.actions.complete": "Marquer comme accomplie",
   "quest.view.actions.unassign": "Se désassigner",
+  "quest.view.actions.unassign.tooltip":
+    "Retour au backlog, sans assignation ni rappel ; rien de ce qui y a été écrit n'est supprimé.",
   "quest.view.actions.shelve": "Mettre de côté",
+  "quest.view.actions.shelve.tooltip":
+    "Hors du périmètre pour l'instant, pas terminée : elle quitte le backlog et perd son assignation.",
   "quest.view.actions.unshelve": "Remettre en jeu",
+  "quest.view.actions.unshelve.tooltip":
+    "De nouveau dans le périmètre : elle revient dans le backlog, sans assignation.",
   "quest.view.actions.hold": "Mettre en attente",
+  "quest.view.actions.hold.tooltip":
+    "Bloquée, en attente de quelque chose : elle garde son assignation, et demande la raison et une date de fin facultative.",
   "quest.view.actions.unhold": "Lever l'attente",
+  "quest.view.actions.unhold.tooltip":
+    "Plus rien ne la bloque : elle retrouve son statut et son assignation d'avant.",
   "quest.view.actions.markReady": "Marquer comme prête",
+  "quest.view.actions.markReady.tooltip":
+    "Prête à être prise : elle passe dans À faire, où elle peut être acceptée.",
   "quest.view.actions.markDraft": "Repasser en brouillon",
+  "quest.view.actions.markDraft.tooltip":
+    "Pas prête à être prise : personne ne peut l'accepter tant qu'elle n'est pas marquée comme prête.",
   "quest.view.draft.epic": "Brouillon jusqu'à ce que l'épopée $1 soit prête",
   "quest.view.acceptDraft.title": "Marquer cette quête comme prête ?",
   "quest.view.acceptDraft.confirm":
@@ -738,7 +752,7 @@ export default {
   "quest.view.unassign.confirmButton": "Se désassigner",
   "quest.view.shelve.title": "Mettre la quête de côté",
   "quest.view.shelve.confirm":
-    "Mettre cette quête de côté ? Elle conserve tout son contenu et quitte le backlog. Filtrez sur « Mise de côté » pour la retrouver.",
+    "Mettre cette quête de côté ? Elle conserve tout son contenu, perd son assignation et quitte le backlog. Filtrez sur « Mise de côté » pour la retrouver.",
   "quest.view.shelve.confirmWithDependents":
     "Mettre cette quête de côté ? Elle quitte le backlog, mais $1 en dépend et restera bloquée tant que vous ne l'aurez pas remise en jeu puis terminée.",
   "quest.view.shelve.confirmButton": "Mettre de côté",
@@ -751,7 +765,7 @@ export default {
   "quest.view.hold.reasonRequired": "Une mise en attente exige une raison.",
   "quest.view.hold.until": "Jusqu'au (facultatif)",
   "quest.view.hold.untilHint":
-    "Ce jour-là, la mise en attente se lève d'elle-même et la quête revient dans À faire, sans assignation. Personne n'est notifié.",
+    "Ce jour-là, la mise en attente se lève d'elle-même et la quête revient dans À faire, avec la même assignation. Personne n'est notifié.",
   "quest.view.hold.untilPast": "Choisissez un jour après aujourd'hui.",
   "quest.view.hold.pick.1d": "1J",
   "quest.view.hold.pick.1dLong": "1 jour",
@@ -770,6 +784,8 @@ export default {
     "La quête revient à son état d'avant l'attente, toujours assignée à la même personne. La raison reste dans la discussion.",
   "quest.view.unhold.confirmButton": "Lever l'attente",
   "quest.view.edit": "Modifier",
+  "quest.view.edit.tooltip":
+    "Modifier le titre, la description, les objectifs et les autres champs.",
   "quest.view.back": "Retour",
   "quest.view.reminder.title": "Rappel",
   "quest.view.reminder.off": "Désactivé",
@@ -780,6 +796,8 @@ export default {
     "Aucun rappel configuré. Aucun e-mail ne vous sera envoyé.",
   "quest.view.reminder.next": "Prochain e-mail $1.",
   "quest.view.duplicate": "Dupliquer",
+  "quest.view.duplicate.tooltip":
+    "Créer une nouvelle quête à partir d'une copie de celle-ci.",
   "quest.view.duplicate.title": "Dupliquer la quête",
   "quest.view.duplicate.suffix": "(Copie)",
   "quest.view.timer.pause": "Mettre en pause",
