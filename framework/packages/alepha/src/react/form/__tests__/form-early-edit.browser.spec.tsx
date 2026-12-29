@@ -159,7 +159,7 @@ describe("an edit the form hooks could miss", () => {
   }) => {
     const view = await mount(<Widget />);
     const listeners = () =>
-      (view.alepha.events as any).events["form:changed"].normal.length;
+      (view.alepha.events as any).events["form:changed"].normal.size;
     expect(listeners()).toBeGreaterThan(0);
     view.unmount();
     expect(listeners()).toBe(0);

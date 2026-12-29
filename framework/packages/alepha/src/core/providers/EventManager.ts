@@ -34,11 +34,14 @@ export class EventManager {
   public registered?: (event: string) => void;
 
   /**
-   * Three-list storage for hooks, split by priority tier.
+   * Hooks split by priority tier, in registration order. Sets, so removing
+   * one costs the same whatever the number of hooks: a page that unmounts
+   * tens of thousands of store subscribers used to filter the whole list
+   * once per subscriber, and froze for seconds (#Q6529).
    */
   protected events: Record<
     string,
-    { first: Array<Hook>; normal: Array<Hook>; last: Array<Hook> }
+    { first: Set<Hook>; normal: Set<Hook>; last: Set<Hook> }
   > = {};
 
   /**
@@ -79,34 +82,34 @@ export class EventManager {
     HookNamePolicy.assertCurrent(event);
     this.registered?.(event as string);
     if (!this.events[event]) {
-      this.events[event] = { first: [], normal: [], last: [] };
+      this.events[event] = {
+        first: new Set(),
+        normal: new Set(),
+        last: new Set(),
+      };
     }
 
     const hook =
       typeof hookOrFunc === "function" ? { callback: hookOrFunc } : hookOrFunc;
 
-    const lists = this.events[event];
-
-    if (hook.priority === "first") {
-      lists.first.push(hook);
-    } else if (hook.priority === "last") {
-      lists.last.push(hook);
-    } else {
-      lists.normal.push(hook);
-    }
+    const tiers = this.events[event];
+    const tier =
+      hook.priority === "first"
+        ? tiers.first
+        : hook.priority === "last"
+          ? tiers.last
+          : tiers.normal;
+    tier.add(hook);
 
     this.invalidateCache(event as string);
 
     return () => {
-      const lists = this.events[event];
-      if (!lists) return;
-      for (const key of ["first", "normal", "last"] as const) {
-        // Remove by hook identity, not callback identity: two subscriptions
-        // sharing one callback function are distinct registrations, and
-        // unsubscribing one must not silently remove the other.
-        lists[key] = lists[key].filter((it) => it !== hook);
+      // Remove by hook identity, not callback identity: two subscriptions
+      // sharing one callback function are distinct registrations, and
+      // unsubscribing one must not silently remove the other.
+      if (tier.delete(hook)) {
+        this.invalidateCache(event as string);
       }
-      this.invalidateCache(event as string);
     };
   }
 
@@ -144,13 +147,13 @@ export class EventManager {
     const cached = this.sortedCache.get(event);
     if (cached) return cached;
 
-    const lists = this.events[event];
-    if (!lists) return [];
+    const tiers = this.events[event];
+    if (!tiers) return [];
 
     const sorted = [
-      ...this.topoSort(lists.first),
-      ...this.topoSort(lists.normal),
-      ...this.topoSort(lists.last),
+      ...this.topoSort([...tiers.first]),
+      ...this.topoSort([...tiers.normal]),
+      ...this.topoSort([...tiers.last]),
     ];
 
     this.sortedCache.set(event, sorted);

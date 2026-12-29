@@ -1,25 +1,25 @@
-import { useI18n } from "alepha/react/i18n";
-
 import type { MatrixCell } from "./matrixCells.ts";
 
 export interface MatrixCellDotProps {
   state: MatrixCell;
+  /**
+   * The state in words, read once by the matrix: a dot that called
+   * `useI18n()` was one store subscription per cell (#Q6529).
+   */
+  label: string;
 }
 
 /**
  * One cell of the traceability matrix (#E153), in the kit's own success,
  * danger and warning colours: the hues every status chip is drawn in.
  */
-const MatrixCellDot = (props: MatrixCellDotProps) => {
-  const { tr } = useI18n();
-  return (
-    <span
-      className={`inline-block size-5 rounded ${MATRIX_CELL_CLASS[props.state]}`}
-      title={tr(MATRIX_CELL_LABEL_KEYS[props.state])}
-      data-cell={props.state}
-    />
-  );
-};
+const MatrixCellDot = (props: MatrixCellDotProps) => (
+  <span
+    className={`inline-block size-5 rounded ${MATRIX_CELL_CLASS[props.state]}`}
+    title={props.label}
+    data-cell={props.state}
+  />
+);
 
 export default MatrixCellDot;
 

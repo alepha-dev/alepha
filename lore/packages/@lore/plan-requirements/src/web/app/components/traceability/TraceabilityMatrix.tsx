@@ -10,10 +10,12 @@ import { formatMetricValue } from "../requirements/metricText.ts";
 import ReferenceLink from "../shared/ReferenceLink.tsx";
 import MatrixCellDot, { MATRIX_CELL_LABEL_KEYS } from "./MatrixCellDot.tsx";
 import {
+  type MatrixCell,
   personaUseCaseCell,
   requirementEpicCell,
   requirementUseCaseCell,
 } from "./matrixCells.ts";
+import MatrixRowCells from "./MatrixRowCells.tsx";
 
 export interface TraceabilityMatrixProps {
   requirements: RequirementResource[];
@@ -38,6 +40,14 @@ const VIEW_LABEL_KEYS = {
 const TraceabilityMatrix = (props: TraceabilityMatrixProps) => {
   const { tr } = useI18n();
   const [view, setView] = useState<"usecase" | "epic" | "persona">("usecase");
+  const labels: Record<MatrixCell, string> = {
+    verified: tr(MATRIX_CELL_LABEL_KEYS.verified),
+    failing: tr(MATRIX_CELL_LABEL_KEYS.failing),
+    in_development: tr(MATRIX_CELL_LABEL_KEYS.in_development),
+    stale: tr(MATRIX_CELL_LABEL_KEYS.stale),
+    never_run: tr(MATRIX_CELL_LABEL_KEYS.never_run),
+    none: tr(MATRIX_CELL_LABEL_KEYS.none),
+  };
   const epics = [
     ...new Map(
       props.requirements
@@ -88,8 +98,8 @@ const TraceabilityMatrix = (props: TraceabilityMatrixProps) => {
             ] as const
           ).map((it) => (
             <span key={it} className="flex items-center gap-1">
-              <MatrixCellDot state={it} />
-              {tr(MATRIX_CELL_LABEL_KEYS[it])}
+              <MatrixCellDot state={it} label={labels[it]} />
+              {labels[it]}
             </span>
           ))}
         </span>
@@ -131,13 +141,12 @@ const TraceabilityMatrix = (props: TraceabilityMatrixProps) => {
                         {persona.name}
                       </ReferenceLink>
                     </td>
-                    {props.useCases.map((uc) => (
-                      <td key={uc.number} className="p-2 text-center">
-                        <MatrixCellDot
-                          state={personaUseCaseCell(persona.number, uc)}
-                        />
-                      </td>
-                    ))}
+                    <MatrixRowCells
+                      states={props.useCases.map((uc) =>
+                        personaUseCaseCell(persona.number, uc),
+                      )}
+                      labels={labels}
+                    />
                   </tr>
                 ))
               : props.requirements.map((req) => (
@@ -154,21 +163,18 @@ const TraceabilityMatrix = (props: TraceabilityMatrixProps) => {
                         {req.statement}
                       </ReferenceLink>
                     </td>
-                    {view === "epic"
-                      ? epics.map((epic) => (
-                          <td key={epic.number} className="p-2 text-center">
-                            <MatrixCellDot
-                              state={requirementEpicCell(req, epic.number)}
-                            />
-                          </td>
-                        ))
-                      : props.useCases.map((uc) => (
-                          <td key={uc.number} className="p-2 text-center">
-                            <MatrixCellDot
-                              state={requirementUseCaseCell(req, uc)}
-                            />
-                          </td>
-                        ))}
+                    <MatrixRowCells
+                      states={
+                        view === "epic"
+                          ? epics.map((epic) =>
+                              requirementEpicCell(req, epic.number),
+                            )
+                          : props.useCases.map((uc) =>
+                              requirementUseCaseCell(req, uc),
+                            )
+                      }
+                      labels={labels}
+                    />
                     {metric ? (
                       <td className="p-2 text-center text-xs">
                         {req.metric && req.metricValue !== undefined ? (

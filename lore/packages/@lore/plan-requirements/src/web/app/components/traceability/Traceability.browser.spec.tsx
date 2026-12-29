@@ -181,12 +181,18 @@ describe("Traceability", () => {
 
     const rows = await screen.findAllByTestId("matrix-row");
     expect(rows).toHaveLength(3);
+    // An empty cell draws nothing, and a run of them is one cell (#Q6529).
     const cells = (row: HTMLElement) =>
-      [...row.querySelectorAll("[data-cell]")].map((it) =>
-        it.getAttribute("data-cell"),
-      );
-    expect(cells(rows[0])).toEqual(["failing", "none"]);
-    expect(cells(rows[1])).toEqual(["none", "stale"]);
+      [...row.querySelectorAll<HTMLTableCellElement>("td:not(:first-child)")]
+        .filter((it) => !it.querySelector("[data-testid=matrix-metric]"))
+        .map(
+          (it) =>
+            it.querySelector("[data-cell]")?.getAttribute("data-cell") ??
+            `empty ${it.colSpan}`,
+        );
+    expect(cells(rows[0])).toEqual(["failing", "empty 1", "empty 1"]);
+    expect(cells(rows[1])).toEqual(["empty 1", "stale", "empty 1"]);
+    expect(cells(rows[2])).toEqual(["empty 2"]);
     expect(screen.getByTestId("matrix-metric").textContent).toBe("99.97%");
     fireEvent.click(rows[0]);
     expect(selected).toEqual([5]);
@@ -195,13 +201,14 @@ describe("Traceability", () => {
     await waitFor(() =>
       expect(cells(screen.getAllByTestId("matrix-row")[0])).toEqual([
         "failing",
+        "empty 1",
       ]),
     );
 
     fireEvent.click(screen.getByRole("radio", { name: "Persona × UC" }));
     await waitFor(() =>
       expect(cells(screen.getAllByTestId("matrix-row")[1])).toEqual([
-        "none",
+        "empty 1",
         "stale",
       ]),
     );

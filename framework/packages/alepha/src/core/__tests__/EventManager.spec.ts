@@ -690,6 +690,27 @@ describe("EventManager", () => {
       expect(callback).toHaveBeenCalledTimes(1);
     });
 
+    it("should remove many handlers without scanning the others each time", async ({
+      expect,
+    }) => {
+      const eventManager = new EventManager();
+      const kept = vi.fn();
+      const unsubscribes = Array.from({ length: 50_000 }, () =>
+        eventManager.on("test:echoed", () => {}),
+      );
+      eventManager.on("test:echoed", kept);
+
+      // About 10 ms, against several seconds when each one filtered the
+      // whole list (#Q6529): the bound only tells the two apart.
+      const start = performance.now();
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      expect(performance.now() - start).toBeLessThan(1500);
+
+      expect(eventManager.callers("test:echoed")).toHaveLength(1);
+      await eventManager.emit("test:echoed", {});
+      expect(kept).toHaveBeenCalledTimes(1);
+    });
+
     it("should allow multiple unsubscribe calls safely", async ({ expect }) => {
       const eventManager = new EventManager();
       const callback = vi.fn();
