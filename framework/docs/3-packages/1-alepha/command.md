@@ -30,6 +30,7 @@ Declarative CLI command framework.
 ### Providers
 
 - [`CliProvider`](/docs/reference-providers-cliprovider) - CLI provider for parsing and executing commands.
+- [`CommandProgress`](/docs/reference-providers-commandprogress) - Reports a command's steps to the file `ALEPHA_PROGRESS_FILE` names, one
 - [`ConsoleInputProvider`](/docs/reference-providers-consoleinputprovider) - What a command reads from stdin, as a seam a spec can substitute.
 - [`ConsoleOutputProvider`](/docs/reference-providers-consoleoutputprovider) - What a command _produces_, as opposed to what it _reports_.
 - [`ExclusiveProvider`](/docs/reference-providers-exclusiveprovider) - A machine-wide FIFO queue for CLI commands that must not run concurrently.

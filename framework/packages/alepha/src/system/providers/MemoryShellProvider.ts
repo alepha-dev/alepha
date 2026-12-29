@@ -168,7 +168,11 @@ export class MemoryShellProvider implements ShellProvider {
     }
 
     // Return configured output or empty string
-    return this.outputs.get(key) ?? "";
+    const output = this.outputs.get(key) ?? "";
+    if (output && options.capture) {
+      options.onOutput?.(output);
+    }
+    return output;
   }
 
   /**
@@ -192,10 +196,15 @@ export class MemoryShellProvider implements ShellProvider {
 
     const errorMsg = this.errors.get(key);
     if (errorMsg) {
+      options.onOutput?.(errorMsg);
       return { stdout: "", stderr: errorMsg, exitCode: 1 };
     }
 
-    return { stdout: this.outputs.get(key) ?? "", stderr: "", exitCode: 0 };
+    const stdout = this.outputs.get(key) ?? "";
+    if (stdout) {
+      options.onOutput?.(stdout);
+    }
+    return { stdout, stderr: "", exitCode: 0 };
   }
 
   /**

@@ -106,6 +106,32 @@ describe("VerifyCommand", () => {
     });
   });
 
+  it("reports the whole sequence before the first step runs", async () => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "silent", ALEPHA_PROGRESS_FILE: "/tmp/p.ndjson" },
+    })
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider });
+    const fs = alepha.inject(MemoryFileSystemProvider);
+    await fs.mkdir("/app/src", { recursive: true });
+    await alepha
+      .inject(CliProvider)
+      .run(alepha.inject(VerifyCommand).verify, { root: "/app" });
+
+    const [first] = (await fs.readTextFile("/tmp/p.ndjson")).split("\n");
+    expect(
+      JSON.parse(first).steps.map((step: { name: string }) => step.name),
+    ).toEqual([
+      "alepha clean",
+      "alepha lint",
+      "alepha check",
+      "alepha typecheck",
+      "alepha db migrations check",
+      "alepha build",
+      "alepha clean",
+    ]);
+  });
+
   describe("verify config overrides", () => {
     const runAll = async (
       config?: Parameters<typeof defineConfig>[0],

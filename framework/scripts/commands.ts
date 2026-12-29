@@ -126,6 +126,7 @@ export class AlephaCommands {
     // instead was a red run it would have had to re-run anyway.
     //
     // `ALEPHA_NO_EXCLUSIVE=1` bypasses the queue.
+    progress: true,
     exclusive: true,
     flags: z.object({
       fast: z

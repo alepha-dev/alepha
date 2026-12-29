@@ -420,6 +420,8 @@ export class NodeShellProvider implements ShellProvider {
     return new Promise<ShellCommandResult>((resolve, reject) => {
       const maxBuffer = 50 * 1024 * 1024;
       const chunks = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
+      // One per stream: a character split across two chunks is decoded whole.
+      const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
       let size = 0;
       let timedOut = false;
       let aborted = false;
@@ -435,6 +437,7 @@ export class NodeShellProvider implements ShellProvider {
           return;
         }
         chunks[stream].push(chunk);
+        options.onOutput?.(decoders[stream].decode(chunk, { stream: true }));
       };
 
       proc.stdout?.on("data", collect("stdout"));

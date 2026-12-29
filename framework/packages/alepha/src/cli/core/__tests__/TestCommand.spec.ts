@@ -60,6 +60,29 @@ describe("alepha test", () => {
     }
   });
 
+  it("should report the run through the project's own config when a progress file is named", async () => {
+    const alepha = Alepha.create({
+      env: { LOG_LEVEL: "silent", ALEPHA_PROGRESS_FILE: "/tmp/p.ndjson" },
+    })
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider });
+    const fs = alepha.inject(MemoryFileSystemProvider);
+    await fs.writeFile("/project/vitest.config.ts", "export default {};");
+
+    await alepha
+      .inject(CliProvider)
+      .run(alepha.inject(TestCommand).test, { root: "/project" });
+
+    const generated =
+      "/project/node_modules/.alepha/vitest.progress.config.mjs";
+    const { command } = alepha.inject(MemoryShellProvider).calls[0];
+    expect(command).toContain(`--config="${generated}"`);
+    expect(command).not.toContain("--reporter");
+    const content = await fs.readTextFile(generated);
+    expect(content).toContain("/project/vitest.config.ts");
+    expect(content).toContain("progressPlugin()");
+  });
+
   it("should generate a merged config when alepha.config.ts declares test options alongside an existing vite.config.ts", async () => {
     const { alepha, fs, shell, cli, cmd } = createTestEnv();
     await fs.writeFile("/project/vite.config.ts", "export default {};");

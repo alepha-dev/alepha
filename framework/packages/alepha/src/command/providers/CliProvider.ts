@@ -31,6 +31,7 @@ import {
   type CommandPrimitive,
 } from "../primitives/$command.ts";
 import { cliEnvSchema } from "../schemas/cliEnvSchema.ts";
+import { CommandProgress } from "./CommandProgress.ts";
 import { ConsoleInputProvider } from "./ConsoleInputProvider.ts";
 import { ConsoleOutputProvider } from "./ConsoleOutputProvider.ts";
 import { ExclusiveProvider } from "./ExclusiveProvider.ts";
@@ -108,6 +109,7 @@ export class CliProvider {
   protected readonly log = $logger();
   protected readonly color = $inject(ConsoleColorProvider);
   protected readonly runner = $inject(Runner);
+  protected readonly progress = $inject(CommandProgress);
   protected readonly asker = $inject(Asker);
   protected readonly output = $inject(ConsoleOutputProvider);
   protected readonly input = $inject(ConsoleInputProvider);
@@ -135,9 +137,36 @@ export class CliProvider {
   }
 
   /**
-   * Run a command's pipeline wrapped by all matching CLI-wide middlewares.
+   * Run a command's pipeline, reporting its steps when it asks for it (see
+   * {@link CommandProgress}).
    */
   protected async invokeCommand(
+    command: CommandPrimitive<any, any, any>,
+    args: CommandHandlerArgs<any, any, any>,
+  ): Promise<void> {
+    const reported =
+      command.options.progress === true &&
+      (await this.progress.begin(
+        [this.name, this.getCommandPath(command)].filter(Boolean).join(" "),
+        args.root,
+      ));
+    if (!reported) {
+      await this.runPipeline(command, args);
+      return;
+    }
+    let failed = true;
+    try {
+      await this.runPipeline(command, args);
+      failed = false;
+    } finally {
+      await this.progress.end({ failed });
+    }
+  }
+
+  /**
+   * Run a command's pipeline wrapped by all matching CLI-wide middlewares.
+   */
+  protected async runPipeline(
     command: CommandPrimitive<any, any, any>,
     args: CommandHandlerArgs<any, any, any>,
   ): Promise<void> {

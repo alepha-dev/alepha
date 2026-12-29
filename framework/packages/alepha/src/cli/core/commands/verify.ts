@@ -64,82 +64,85 @@ export class VerifyCommand {
     }
   }
 
+  /**
+   * The steps this project's verification runs, in order.
+   */
+  protected async tasks(root: string): Promise<VerifyTask[]> {
+    const cfg = this.alepha.store.get(verifyOptions) ?? {};
+
+    if (cfg.steps) {
+      return cfg.steps;
+    }
+
+    const tasks: VerifyTask[] = [...(cfg.before ?? [])];
+
+    if (cfg.clean !== false) {
+      tasks.push("alepha clean");
+    }
+
+    if (cfg.lint !== false) {
+      tasks.push("alepha lint");
+    }
+
+    // Between lint and typecheck: a convention finding is cheaper to read
+    // than a type error, and often explains one. On in every app, an
+    // upgraded one included, with no key to opt in: only `check: false`
+    // (or `verify.check: false`) removes the step, and `alepha check` typed
+    // by hand still runs.
+    if (
+      cfg.check !== false &&
+      this.alepha.store.get(checkOptions)?.enabled !== false
+    ) {
+      tasks.push("alepha check");
+    }
+
+    if (cfg.typecheck !== false) {
+      tasks.push("alepha typecheck");
+    }
+
+    if (cfg.test !== false && (await this.hasTests(root))) {
+      tasks.push("alepha test");
+    }
+
+    // Unconditional on purpose. This used to be gated on a `migrations/`
+    // directory existing, which inverted the check: a project that had
+    // generated migrations was verified, and one with entities and no
+    // migrations at all (the state that ships a server which boots green
+    // and 500s on its first query) was waved through. The command itself
+    // returns cleanly when the app has no database, so there is nothing
+    // left for a gate to protect.
+    if (cfg.migrations !== false) {
+      tasks.push("alepha db migrations check");
+    }
+
+    const isExpo = await this.pm.hasExpo(root);
+    if (cfg.build !== false && !isExpo) {
+      tasks.push("alepha build");
+    }
+
+    // After the build, which it then reuses, and before the last clean.
+    if (cfg.e2e !== false && !isExpo && (await this.e2e.hasSpecs(root))) {
+      tasks.push("alepha e2e");
+    }
+
+    if (cfg.clean !== false) {
+      tasks.push("alepha clean");
+    }
+
+    tasks.push(...(cfg.after ?? []));
+
+    return tasks;
+  }
+
   public readonly verify = $command({
     name: "verify",
     description: "Verify the Alepha project",
+    progress: true,
     handler: async ({ root, run }) => {
-      const cfg = this.alepha.store.get(verifyOptions) ?? {};
-
-      if (cfg.steps) {
-        for (const task of cfg.steps) {
-          await this.runVerifyTask(run, task);
-        }
-        return;
-      }
-
-      if (cfg.before) {
-        for (const task of cfg.before) {
-          await this.runVerifyTask(run, task);
-        }
-      }
-
-      if (cfg.clean !== false) {
-        await run("alepha clean");
-      }
-
-      if (cfg.lint !== false) {
-        await run("alepha lint");
-      }
-
-      // Between lint and typecheck: a convention finding is cheaper to read
-      // than a type error, and often explains one. On in every app, an
-      // upgraded one included, with no key to opt in: only `check: false`
-      // (or `verify.check: false`) removes the step, and `alepha check` typed
-      // by hand still runs.
-      if (
-        cfg.check !== false &&
-        this.alepha.store.get(checkOptions)?.enabled !== false
-      ) {
-        await run("alepha check");
-      }
-
-      if (cfg.typecheck !== false) {
-        await run("alepha typecheck");
-      }
-
-      if (cfg.test !== false && (await this.hasTests(root))) {
-        await run("alepha test");
-      }
-
-      // Unconditional on purpose. This used to be gated on a `migrations/`
-      // directory existing, which inverted the check: a project that had
-      // generated migrations was verified, and one with entities and no
-      // migrations at all (the state that ships a server which boots green
-      // and 500s on its first query) was waved through. The command itself
-      // returns cleanly when the app has no database, so there is nothing
-      // left for a gate to protect.
-      if (cfg.migrations !== false) {
-        await run("alepha db migrations check");
-      }
-
-      const isExpo = await this.pm.hasExpo(root);
-      if (cfg.build !== false && !isExpo) {
-        await run("alepha build");
-      }
-
-      // After the build, which it then reuses, and before the last clean.
-      if (cfg.e2e !== false && !isExpo && (await this.e2e.hasSpecs(root))) {
-        await run("alepha e2e");
-      }
-
-      if (cfg.clean !== false) {
-        await run("alepha clean");
-      }
-
-      if (cfg.after) {
-        for (const task of cfg.after) {
-          await this.runVerifyTask(run, task);
-        }
+      const tasks = await this.tasks(root);
+      run.plan(tasks.map((it) => (typeof it === "string" ? it : it.name)));
+      for (const task of tasks) {
+        await this.runVerifyTask(run, task);
       }
     },
   });

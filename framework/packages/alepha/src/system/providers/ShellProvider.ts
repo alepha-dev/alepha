@@ -30,6 +30,13 @@ export interface ShellRunOptions {
   capture?: boolean;
 
   /**
+   * Called with each piece of stdout and stderr as it arrives, while the
+   * command still runs. Only a captured command has an output to give: one
+   * that streams to the terminal writes there directly.
+   */
+  onOutput?: (chunk: string) => void;
+
+  /**
    * Kill the command and reject when it runs longer than this many
    * milliseconds. Without it, a hung `ssh` or a wedged build waits forever.
    */

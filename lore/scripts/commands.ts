@@ -42,6 +42,7 @@ export class LoreCommands {
         .describe("Skip the build and the e2e suites")
         .optional(),
     }),
+    progress: true,
     exclusive: true,
     handler: async ({ run, flags }) => {
       process.env.CI = "true";

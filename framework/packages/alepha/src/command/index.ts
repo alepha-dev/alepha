@@ -6,6 +6,7 @@ import { Runner } from "./helpers/Runner.ts";
 import { $command } from "./primitives/$command.ts";
 import { $commandMiddleware } from "./primitives/$commandMiddleware.ts";
 import { CliProvider } from "./providers/CliProvider.ts";
+import { CommandProgress } from "./providers/CommandProgress.ts";
 import { ConsoleInputProvider } from "./providers/ConsoleInputProvider.ts";
 import { ConsoleOutputProvider } from "./providers/ConsoleOutputProvider.ts";
 import { ExclusiveProvider } from "./providers/ExclusiveProvider.ts";
@@ -23,6 +24,7 @@ export * from "./helpers/Runner.ts";
 export * from "./primitives/$command.ts";
 export * from "./primitives/$commandMiddleware.ts";
 export * from "./providers/CliProvider.ts";
+export * from "./providers/CommandProgress.ts";
 export * from "./providers/ConsoleInputProvider.ts";
 export * from "./providers/ConsoleOutputProvider.ts";
 export * from "./providers/ExclusiveProvider.ts";
@@ -49,6 +51,7 @@ export const AlephaCommand = $module({
   primitives: [$command, $commandMiddleware],
   services: [
     CliProvider,
+    CommandProgress,
     ConsoleInputProvider,
     ConsoleOutputProvider,
     Runner,

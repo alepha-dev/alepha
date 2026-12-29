@@ -69,3 +69,46 @@ npx alepha build --verbose
 ```
 
 It raises the log level to `trace` (framework internals included), switches to the `pretty` format, and streams the output of each step (oxlint, the type checker, Vitest, Vite) live instead of capturing it. Failures keep their stack trace. It is opt-in: nothing turns it on for you, an agent session included. See [Logging](/docs/guides-core-logging) for the formats and levels.
+
+## Follow a Run from Another Program
+
+Set `ALEPHA_PROGRESS_FILE` to a file path and a run writes its progress there, one JSON object per line, while it goes on. A dashboard, an editor or an agent runner reads the file and shows the steps without parsing the terminal output.
+
+```bash
+ALEPHA_PROGRESS_FILE=/tmp/verify.ndjson npx alepha verify
+```
+
+| `kind`    | Written by      | Holds                                                                                                               |
+| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `steps`   | `alepha verify` | Every step with its `state` (`pending`, `running`, `passed`, `failed`) and its duration `ms`                        |
+| `output`  | `alepha verify` | The last lines the step at index `step` printed                                                                     |
+| `tests`   | Vitest          | `passed`, `failed` and `skipped` tests, `filesDone` out of `files`, and the `shard` when the run is one slice of it |
+| `failure` | Vitest          | A failing test: `name`, `file`, `line` and `message`, as soon as it fails                                           |
+
+Each line carries the `run` it belongs to. A Vitest run started by a step also carries `parent`, `<run>:<step index>`. A `steps` or `tests` line replaces the previous one of the same run. Without the variable nothing is written, and a file that cannot be written never fails the run.
+
+`alepha test` reports by itself. When you run `vitest` directly, add the plugin to your config, in every entry of `projects` if you have several:
+
+```ts
+import { progressPlugin } from "alepha/testing/vitest";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({ plugins: [progressPlugin()] });
+```
+
+A command of your own reports its `run` steps with `progress: true`:
+
+```ts
+class ProjectCommands {
+  verify = $command({
+    progress: true,
+    handler: async ({ run }) => {
+      run.plan(["yarn lint", "yarn test"]);
+      await run("yarn lint");
+      await run("yarn test");
+    },
+  });
+}
+```
+
+`run.plan` is optional: it names the steps before they start, so a reader sees what is left.

@@ -102,8 +102,8 @@ export class BunShellProvider extends NodeShellProvider {
     const { timedOut, aborted, cleanup } = this.armKillSwitches(proc, options);
 
     const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout as ReadableStream).text(),
-      new Response(proc.stderr as ReadableStream).text(),
+      this.readStream(proc.stdout as ReadableStream<Uint8Array>, options),
+      this.readStream(proc.stderr as ReadableStream<Uint8Array>, options),
       proc.exited,
     ]);
     cleanup();
@@ -116,6 +116,27 @@ export class BunShellProvider extends NodeShellProvider {
     }
 
     return { stdout, stderr, exitCode };
+  }
+
+  /**
+   * The whole text of a stream, handed to `onOutput` piece by piece as it
+   * arrives.
+   */
+  protected async readStream(
+    stream: ReadableStream<Uint8Array>,
+    options: ShellRunOptions,
+  ): Promise<string> {
+    if (!options.onOutput) {
+      return new Response(stream).text();
+    }
+    const decoder = new TextDecoder();
+    let text = "";
+    for await (const chunk of stream) {
+      const piece = decoder.decode(chunk, { stream: true });
+      text += piece;
+      options.onOutput(piece);
+    }
+    return text + decoder.decode();
   }
 
   /**

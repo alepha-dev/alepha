@@ -53,6 +53,57 @@ export class TestCommand {
   }
 
   /**
+   * Whether a program follows this run through its progress file.
+   */
+  protected isReported(): boolean {
+    return Boolean(
+      this.alepha.env.ALEPHA_PROGRESS_FILE ?? process.env.ALEPHA_PROGRESS_FILE,
+    );
+  }
+
+  /**
+   * Where the plugin reporting a run is, as this CLI's own copy: the project
+   * may not resolve `alepha` from its root.
+   */
+  protected progressPluginUrl(): string {
+    return pathToFileURL(
+      createRequire(import.meta.url).resolve("alepha/testing/vitest"),
+    ).href;
+  }
+
+  /**
+   * A Vitest config that is the project's own, plus the plugin reporting the
+   * run (`alepha/testing/vitest`).
+   *
+   * A plugin and not `--reporter`: a reporter named on the command line
+   * replaces the ones the project's config chose.
+   */
+  protected async writeReportedConfig(
+    root: string,
+    existingConfig: string,
+  ): Promise<string> {
+    const { from } = await this.tools.locate("vite", root);
+    const viteUrl = pathToFileURL(createRequire(from).resolve("vite")).href;
+    const source = `import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(viteUrl)};
+import { progressPlugin } from ${JSON.stringify(this.progressPluginUrl())};
+
+export default async (env) => {
+  const loaded = await loadConfigFromFile(
+    env,
+    ${JSON.stringify(this.fs.resolve(existingConfig))},
+    ${JSON.stringify(this.fs.resolve(root))},
+  );
+  return mergeConfig(loaded?.config ?? {}, { plugins: [progressPlugin()] });
+};
+`;
+    return await this.utils.writeConfigFile(
+      "vitest.progress.config.mjs",
+      source,
+      root,
+    );
+  }
+
+  /**
    * Resolve the `--config` argument for Vitest.
    *
    * - Explicit `--config` / `-c` wins untouched.
@@ -79,7 +130,11 @@ export class TestCommand {
       (this.alepha.get(viteOptions)?.plugins?.length ?? 0) > 0;
 
     if (existingConfig && !hasTestOptions && !hasVitePlugins) {
-      return "";
+      if (!this.isReported()) {
+        return "";
+      }
+      const reported = await this.writeReportedConfig(root, existingConfig);
+      return `--config=${JSON.stringify(reported)}`;
     }
 
     const configPath = await this.writeVitestConfig(root, existingConfig);
@@ -108,9 +163,15 @@ export class TestCommand {
       ? `import alephaConfigExport from "../../alepha.config.ts";`
       : `const alephaConfigExport = undefined;`;
 
+    const progressImport = this.isReported()
+      ? `import { progressPlugin } from ${JSON.stringify(this.progressPluginUrl())};
+const progressPlugins = [progressPlugin()];`
+      : "const progressPlugins = [];";
+
     const source = `import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { loadConfigFromFile, mergeConfig } from ${JSON.stringify(viteUrl)};
+${progressImport}
 ${alephaConfigImport}
 
 const root = ${JSON.stringify(resolvedRoot)};
@@ -177,7 +238,7 @@ const hasTailwindPlugin = async (plugins) => {
 export default async (env) => {
   let config = {
     root,
-    plugins: [createTsconfigPathsPlugin()],
+    plugins: [createTsconfigPathsPlugin(), ...progressPlugins],
     test: {
       root,
       globals: true,

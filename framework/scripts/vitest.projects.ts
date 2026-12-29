@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { jsdomProject } from "alepha/testing/vitest";
+import { jsdomProject, progressPlugin } from "alepha/testing/vitest";
 import type { TestProjectInlineConfiguration } from "vitest/config";
 
 /**
@@ -42,6 +42,7 @@ export const workspaceProjects = (
   const projects: TestProjectInlineConfiguration[] = [
     {
       extends: false,
+      plugins: [progressPlugin()],
       resolve: { alias },
       test: {
         ...sharedTestOptions(options),

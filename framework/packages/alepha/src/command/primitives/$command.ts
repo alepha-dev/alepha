@@ -297,6 +297,27 @@ export interface CommandPrimitiveOptions<
       ) => boolean | string | undefined);
 
   /**
+   * Report each `run` step of this command, with its state, its duration and
+   * its last output lines, to the file the `ALEPHA_PROGRESS_FILE` environment
+   * variable names. A program watching that file can show the run while it
+   * goes on. Nothing is written when the variable is not set.
+   *
+   * Call `run.plan([...])` first to name the steps before they start.
+   *
+   * @example
+   * ```ts
+   * verify = $command({
+   *   progress: true,
+   *   handler: async ({ run }) => {
+   *     await run("yarn lint");
+   *     await run("yarn test");
+   *   }
+   * });
+   * ```
+   */
+  progress?: boolean;
+
+  /**
    * Adds a `--mode, -m` flag to load environment files.
    *
    * When enabled:

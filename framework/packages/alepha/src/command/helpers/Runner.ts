@@ -7,11 +7,17 @@ import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
 import { CommandError } from "../errors/CommandError.ts";
+import { CommandProgress } from "../providers/CommandProgress.ts";
 import { ConsoleOutputProvider } from "../providers/ConsoleOutputProvider.ts";
 
 export type Task = {
   name: string;
-  handler: () => any;
+
+  /**
+   * @param step the step the progress file knows this task by, when the run
+   *   is reported.
+   */
+  handler: (step?: number) => any;
 };
 
 export interface RunOptions {
@@ -33,6 +39,13 @@ export interface RunnerMethod {
   ): Promise<string>;
   rm: (glob: string | string[], options?: RunOptions) => Promise<string>;
   cp: (source: string, dest: string, options?: RunOptions) => Promise<string>;
+
+  /**
+   * Name the steps about to run, for a command declared with
+   * `progress: true`: whoever follows the run sees what is left. The names
+   * are the ones `run` is given, alias included.
+   */
+  plan: (names: string[]) => void;
 
   /**
    * Ends the runner and prints a summary of executed tasks.
@@ -64,6 +77,7 @@ export class Runner {
   protected readonly alepha = $inject(Alepha);
   protected readonly shell = $inject(ShellProvider);
   protected readonly output = $inject(ConsoleOutputProvider);
+  protected readonly progress = $inject(CommandProgress);
   public readonly run: RunnerMethod;
 
   constructor() {
@@ -83,7 +97,10 @@ export class Runner {
       if (Array.isArray(cmd)) {
         tasks = cmd.map((it) =>
           typeof it === "string"
-            ? { name: it, handler: () => this.exec(it, { root }) }
+            ? {
+                name: it,
+                handler: (step) => this.exec(it, { root, step }),
+              }
             : it,
         );
       } else {
@@ -93,7 +110,7 @@ export class Runner {
           typeof options === "function"
             ? options
             : typeof cmd === "string"
-              ? () => this.exec(cmd, { root })
+              ? (step?: number) => this.exec(cmd, { root, step })
               : cmd.handler;
 
         tasks = { name, handler };
@@ -161,6 +178,8 @@ export class Runner {
       );
     };
 
+    runFn.plan = (names) => this.progress.plan(names);
+
     runFn.end = () => this.end();
 
     return runFn;
@@ -179,7 +198,7 @@ export class Runner {
 
   protected async exec(
     cmd: string,
-    opts: { root?: string } = {},
+    opts: { root?: string; step?: number } = {},
   ): Promise<string> {
     // Stream child output straight to the terminal only when DEBUG (or more
     // verbose) is enabled, i.e. under `--verbose` or `LOG_LEVEL=debug`; an
@@ -187,7 +206,17 @@ export class Runner {
     // so a quiet run (e.g. `alepha verify`) is not buried under sub-process
     // output; captured output is surfaced on failure by {@link executeTask}.
     const stream = this.log.isLevelEnabled("DEBUG");
-    return this.shell.run(cmd, { root: opts.root, capture: !stream });
+    const { root, step } = opts;
+    return this.shell.run(cmd, {
+      root,
+      capture: !stream,
+      ...(step === undefined
+        ? {}
+        : {
+            env: this.progress.childEnv(step),
+            onOutput: (chunk) => this.progress.output(step, chunk),
+          }),
+    });
   }
 
   /**
@@ -238,10 +267,12 @@ export class Runner {
 
     this.log.info(`Starting '${task.name}' ...`);
 
+    const step = this.progress.start(task.name);
+
     let stdout = "";
 
     try {
-      stdout = String((await task.handler()) ?? "");
+      stdout = String((await task.handler(step)) ?? "");
     } catch (error) {
       // Streamed tasks have already printed their output live and reject
       // without stdout/stderr attached; this surfaces output from captured
@@ -256,6 +287,9 @@ export class Runner {
       }
       const exitCode =
         error instanceof CommandError ? error.data.exitCode : undefined;
+      if (step !== undefined) {
+        this.progress.finish(step, { failed: true, exitCode });
+      }
       if (emitSubstep) {
         const durationMs = Math.max(0, this.dateTime.nowMillis() - now);
         this.output.print(`::substep::end:${exitCode ?? 1}:${durationMs}`);
@@ -268,6 +302,10 @@ export class Runner {
         },
         { message: `Task '${task.name}' failed`, cause: error },
       );
+    }
+
+    if (step !== undefined) {
+      this.progress.finish(step, { failed: false });
     }
 
     if (stdout) this.log.trace(stdout);

@@ -30,6 +30,31 @@ describe("NodeShellProvider", () => {
   });
 
   describe("run with capture", () => {
+    it.runIf(process.platform !== "win32")(
+      "hands over the output while the command still runs",
+      async () => {
+        let out = "";
+        const seen: string[] = [];
+        const done = shell.run(
+          ["sh", "-c", "echo one; sleep 1; echo two >&2"],
+          {
+            capture: true,
+            onOutput: (chunk) => {
+              out += chunk;
+              seen.push(settled ? "late" : chunk);
+            },
+          },
+        );
+        let settled = false;
+        void done.then(() => {
+          settled = true;
+        });
+        expect(await done).toBe("one\n");
+        expect(out).toBe("one\ntwo\n");
+        expect(seen).toEqual(["one\n", "two\n"]);
+      },
+    );
+
     it("captures stdout from a successful command", async () => {
       const cmd = `node -e "process.stdout.write('hello-node')"`;
       const out = await shell.run(cmd, { capture: true });
