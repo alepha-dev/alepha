@@ -66,6 +66,8 @@ export default {
   "requirements.run.stale": "Périmé",
   "requirements.run.staleBanner":
     "Le dernier passage est périmé : une quête qui couvre ce cas a été terminée après lui, ou le scénario a changé depuis.",
+  "requirements.run.staleHint":
+    "Une quête qui couvre ce cas a été terminée après le dernier passage, ou le scénario a changé depuis. Rejouez le cas d’usage pour lever ce statut.",
   "requirements.run.state.failed": "Échoué",
   "requirements.run.state.in_development": "En développement",
   "requirements.run.state.never_run": "Jamais joué",

@@ -65,6 +65,8 @@ export default {
   "requirements.run.stale": "Stale",
   "requirements.run.staleBanner":
     "The last run is stale: a covering quest was completed after it, or the scenario changed since.",
+  "requirements.run.staleHint":
+    "A covering quest was completed after the last run, or the scenario changed since. Run the use case again to clear it.",
   "requirements.run.state.failed": "Failed",
   "requirements.run.state.in_development": "In development",
   "requirements.run.state.never_run": "Never run",
