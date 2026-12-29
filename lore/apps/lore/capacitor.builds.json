@@ -1,0 +1,49 @@
+{
+  "records": [
+    {
+      "appId": "app.alepha.lore",
+      "platform": "ios",
+      "versionBuild": "4",
+      "variant": "base",
+      "configuration": "release",
+      "fingerprint": "d188ddd9614d8d37a17e01daa68d33fc42047f4b253b443915d3179a88e1f704",
+      "inputs": {
+        "identity:appId": "app.alepha.lore",
+        "identity:appName": "Alepha Lore",
+        "identity:scheme": "app.alepha.lore",
+        "identity:variant": "base",
+        "package:@alepha/capacitor": "0.37.0",
+        "package:@aparajita/capacitor-secure-storage": "8.0.1",
+        "package:@capacitor-firebase/messaging": "9.0.0",
+        "package:@capacitor/app": "9.0.2",
+        "package:@capacitor/browser": "9.0.2",
+        "package:@capacitor/core": "9.2.0",
+        "package:@capacitor/device": "9.0.2",
+        "package:@capacitor/filesystem": "9.0.0",
+        "package:@capacitor/haptics": "9.0.0",
+        "package:@capacitor/ios": "9.2.0",
+        "package:@capacitor/share": "9.0.2",
+        "package:@capacitor/splash-screen": "9.0.2",
+        "package:@capawesome/capacitor-badge": "9.0.0",
+        "package:@capgo/capacitor-updater": "9.1.7",
+        "file:ios/App/App.xcodeproj/project.pbxproj": "ee6770345ee07ff7555a7ee5a1a13791b852c7fcf68cc6ddc858c4ff5daf3f90",
+        "file:ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "47c5c3f4f7352f2d692bdea45aab3389cf076784a93f9189843fd54aec26e1c4",
+        "file:ios/App/App/App.entitlements": "7bf8e813b39b5382f98ced7ed4953167133f1549202cfa1583ac9ec795151059",
+        "file:ios/App/App/App.swift": "23017ab4a82ad0449e22a10117b99329cb0478b9213edc915354dad92d52d698",
+        "file:ios/App/App/AppDelegate.swift": "be9bbf02b2f8e3b236e6c4daa15f2b3ffc17a8282ab330c6669a28292a5bbcf1",
+        "file:ios/App/App/Base.lproj/LaunchScreen.storyboard": "87a42e842164d75f39cca56a2cf743652f4d8e858f2eba12ae21a8ddcd9a21c6",
+        "file:ios/App/App/CapacitorView.swift": "4a79e72b2e16d7574448cd32922dc8de2614e4655a7dabaf06bf40e17858c686",
+        "file:ios/App/App/GoogleService-Info.plist": "06a2c085ab52ab63f414b6600fa25681f5a1a062a5496cc9edcf9f0d945ab867",
+        "file:ios/App/App/Info.plist": "7443bbaf008748d180d84cd47fd609dd041ad0c2bb97736eedde8bd8e687c077",
+        "file:ios/App/App/SceneDelegate.swift": "347493114e80ffb4f3ca4e45cfb88b1ddbead70d1f1d2c79494f64170b7761c0",
+        "file:ios/App/CapApp-SPM/Package.swift": "b9ecfd69612e26feb383a4e150d43f51227e2a6e0cfb4cb29bed637b2bfcf79e"
+      },
+      "signing": "team:F67BQVPDUY",
+      "artifact": {
+        "path": "ios/App/output/App.ipa",
+        "sha256": "a9f95dce9679d36391de68208e51999fefd8f62bb7edf8a68661f073b8584570"
+      },
+      "builtAt": "2026-12-29T17:11:28.302Z"
+    }
+  ]
+}
