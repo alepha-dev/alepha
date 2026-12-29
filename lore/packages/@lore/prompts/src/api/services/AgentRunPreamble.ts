@@ -101,6 +101,59 @@ export class AgentRunPreamble {
   }
 
   /**
+   * What a chat session that writes is told (#Q6491): a write run's code
+   * lines, the temp folder and the browser. Never {@link ONE_SHOT}: somebody
+   * is there to answer.
+   */
+  public chatWriteRules(
+    source: HostJobSource,
+    repository?: string,
+    codeProvider?: CodeProvider,
+    verifyCommand?: string,
+  ): string[] {
+    return [
+      ...this.writeLines(source, repository, codeProvider, verifyCommand),
+      AgentRunPreamble.TEMP,
+      AgentRunPreamble.BROWSER,
+    ];
+  }
+
+  protected loreGitLines(codeProvider?: CodeProvider): string[] {
+    return codeProvider === "lore"
+      ? [
+          "- **Git and CI live in Lore**: use Lore's MCP tools (`code_*`, `ci_*`). Never run `gh`, and never run the `lore` CLI (a job key reaches `/mcp` only).",
+        ]
+      : [];
+  }
+
+  /**
+   * Where a write job's code is, its branch and how it lands.
+   */
+  protected writeLines(
+    source: HostJobSource,
+    repository?: string,
+    codeProvider?: CodeProvider,
+    verifyCommand?: string,
+  ): string[] {
+    const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
+    return [
+      isScratchBranch(source.branch)
+        ? `- **You are already in a git worktree of ${repository}**, on \`${source.branch}\`, a local start branch made from ${ref} that is never pushed. Accept a quest before you push its branch: Lore refuses a push for one that is not in progress. A quest of no epic goes on its own branch \`q/<id>\` (the quest's number), and a quest of an epic on \`e/<n>\` (the epic's number), never on \`q/<id>\`, which Lore refuses. Switch to that branch before the quest's first change (\`git switch -c q/<id> origin/<base>\`, or \`git switch q/<id>\` when the remote already has it), commit there, and push it (\`git push -u origin q/<id>\`). Lore lands \`q/<id>\` and \`e/<n>\` branches only. Do not make another worktree.`
+        : isBatchBranch(source.branch)
+          ? `- **You are already in a git worktree of ${repository}**, on \`${source.branch}\`, this run's one branch, made from ${ref} or continuing the branch the remote already has. Every quest this run works goes on it: one commit per quest, naming it, pushed after each quest. Lore records the branch on each quest you accept and lands them from there. Do not make another worktree or branch, and do not rename this one.`
+          : `- **You are already in a git worktree of ${repository}**, on branch \`${source.branch}\`, made from ${ref} or continuing the branch the remote already has. Do not make another worktree or branch, and do not rename this one. The repository's procedure may ask for a worktree of your own or a branch cut from the latest main: this run has both already, so skip those steps.`,
+      ...(source.resume
+        ? [
+            "- **This run continues an earlier one that ended unfinished** (a timeout, an error or a cancel): the worktree is as that run left it, uncommitted changes and unpushed commits included. Read `git status`, `git log` and the quest or epic discussion first, and carry on from there rather than starting over.",
+          ]
+        : []),
+      "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
+      ...AgentRunPreamble.landing(verifyCommand),
+      ...this.loreGitLines(codeProvider),
+    ];
+  }
+
+  /**
    * The preamble's lines for a job's source. `repository` is the URL the
    * job was prepared from, for `read` and `write`.
    */
@@ -122,34 +175,14 @@ export class AgentRunPreamble {
     memory?: string,
   ): string {
     const ref = source.ref ? `\`${source.ref}\`` : "its default branch";
-    const loreGitLine =
-      codeProvider === "lore"
-        ? [
-            "- **Git and CI live in Lore**: use Lore's MCP tools (`code_*`, `ci_*`). Never run `gh`, and never run the `lore` CLI (a job key reaches `/mcp` only).",
-          ]
-        : [];
     const code =
       source.mode === "read"
         ? [
             `- **The code of ${repository} at ${ref}** is in \`./src\`, checked out before you started (\`git -C src rev-parse HEAD\` gives the commit, \`git -C src log\` its history). It is read-only: this run writes only to Lore. Do not clone, fetch or check out anything.`,
-            ...loreGitLine,
+            ...this.loreGitLines(codeProvider),
           ]
         : source.mode === "write"
-          ? [
-              isScratchBranch(source.branch)
-                ? `- **You are already in a git worktree of ${repository}**, on \`${source.branch}\`, a local start branch made from ${ref} that is never pushed. Each quest this run works goes on its own branch \`q/<id>\` (the quest's number): switch to it before its first change (\`git switch -c q/<id> origin/<base>\`, or \`git switch q/<id>\` when the remote already has it), commit there, and push it (\`git push -u origin q/<id>\`). Lore lands \`q/<id>\` and \`e/<n>\` branches only. Do not make another worktree.`
-                : isBatchBranch(source.branch)
-                  ? `- **You are already in a git worktree of ${repository}**, on \`${source.branch}\`, this run's one branch, made from ${ref} or continuing the branch the remote already has. Every quest this run works goes on it: one commit per quest, naming it, pushed after each quest. Lore records the branch on each quest you accept and lands them from there. Do not make another worktree or branch, and do not rename this one.`
-                  : `- **You are already in a git worktree of ${repository}**, on branch \`${source.branch}\`, made from ${ref} or continuing the branch the remote already has. Do not make another worktree or branch, and do not rename this one. The repository's procedure may ask for a worktree of your own or a branch cut from the latest main: this run has both already, so skip those steps.`,
-              ...(source.resume
-                ? [
-                    "- **This run continues an earlier one that ended unfinished** (a timeout, an error or a cancel): the worktree is as that run left it, uncommitted changes and unpushed commits included. Read `git status`, `git log` and the quest or epic discussion first, and carry on from there rather than starting over.",
-                  ]
-                : []),
-              "- **Push before you finish**: unpushed work is kept on the host, not delivered.",
-              ...AgentRunPreamble.landing(verifyCommand),
-              ...loreGitLine,
-            ]
+          ? this.writeLines(source, repository, codeProvider, verifyCommand)
           : [
               "- **This project names no repository** in Lore, so the workspace holds no code. Work from Lore alone, unless the project's procedure below says where its code lives.",
             ];

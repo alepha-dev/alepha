@@ -12,6 +12,7 @@ import {
   type AgentRunOption,
   type AgentRunPick,
   type AgentRunResolved,
+  type AgentWriteRulesRequest,
   type HostJobSummary,
   HostJobs,
   JobKeyService,
@@ -138,8 +139,8 @@ export class AgentJobService {
         ...(request.agentAccount ? { agentAccount: request.agentAccount } : {}),
         ...(request.agent ? { agent: request.agent } : {}),
       }));
-    // Chat lane jobs require a chat-capable agent (Claude or Copilot),
-    // never a write source (#Q4891, #Q4892).
+    // Chat lane jobs require a chat-capable agent (Claude or Copilot,
+    // #Q4891, #Q4892).
     if (request.lane === "chat" && !agentSupportsChat(agent)) {
       throw new BadRequestError(AgentJobService.noChatFor(agent));
     }
@@ -287,10 +288,13 @@ export class AgentJobService {
         workspace,
         prompt,
         source,
-        // A write source always runs in the write lane; any other job in
-        // the lane its caller names (#Q4586), else what it asked for.
+        // A chat keeps its lane, one that writes included (#Q6491): an open
+        // conversation neither takes the write slot nor holds back a Bay
+        // upgrade. Any other write source runs in the write lane, and any
+        // other job in the lane its caller names (#Q4586), else what it
+        // asked for.
         lane:
-          source.mode === "write"
+          source.mode === "write" && request.lane !== "chat"
             ? "write"
             : (request.lane ??
               ((request.source?.mode ?? request.defaultSource) === "write"
@@ -461,6 +465,24 @@ export class AgentJobService {
       ?.projectConfig?.(projectId)
       .catch(() => undefined);
     return config?.verify;
+  }
+
+  /**
+   * What a chat session that writes is told of its worktree (#Q6491), for
+   * `ChatHostPreamble`, which cannot reach this package.
+   */
+  public async writeRules(request: AgentWriteRulesRequest): Promise<string[]> {
+    const project = await this.projectOf(request.projectId);
+    return this.preamble.chatWriteRules(
+      { mode: "write", branch: request.branch },
+      jobRepositoryOf(project?.repositoryUrl, {
+        provider: project?.repositoryProvider,
+      }),
+      project?.repositoryProvider ?? undefined,
+      project?.repositoryProvider === "lore"
+        ? await this.verifyCommandOf(request.projectId)
+        : undefined,
+    );
   }
 
   public async repositoryOf(projectId: number): Promise<string | undefined> {

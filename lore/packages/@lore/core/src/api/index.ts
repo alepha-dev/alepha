@@ -1052,6 +1052,7 @@ export type {
   AgentBuiltinRun,
   AgentBuiltinStarted,
   AgentJobRequest,
+  AgentWriteRulesRequest,
   AgentJobRunner,
   AgentRunOption,
   AgentRunPick,

@@ -187,6 +187,7 @@ export {
   type BotBody,
   type BotResource,
   type BotSource,
+  type ChatSource,
   botBodySchema,
   botResourceSchema,
 } from "./schemas/botResourceSchema.ts";

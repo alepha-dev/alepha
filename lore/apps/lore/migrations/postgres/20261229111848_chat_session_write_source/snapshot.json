@@ -1,0 +1,28 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "20a1965a-9457-49e7-ae97-1f19c01c085a",
+  "prevIds": ["ff0ecfa0-8fce-4440-a056-60dee4e2345f"],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "chat_sessions_source_override_enum"
+      ],
+      "writes": ["s|enum|public.chat_sessions_source_override_enum"],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"chat_sessions_source_override_enum\"]",
+      "set": {
+        "values": ["none", "write"]
+      }
+    }
+  ]
+}

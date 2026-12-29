@@ -190,6 +190,16 @@ export interface AgentJobRunner {
   runBuiltin(request: AgentBuiltinRun): Promise<AgentBuiltinStarted>;
   resolve(projectId: number, run: AgentRunPick): Promise<AgentRunResolved>;
   choices(projectId: number): Promise<AgentRunOption[]>;
+  writeRules(request: AgentWriteRulesRequest): Promise<string[]>;
+}
+
+/**
+ * The worktree a chat session that writes is told about (#Q6491).
+ */
+export interface AgentWriteRulesRequest {
+  projectId: number;
+  /** The session's local start branch, `scratch/chat-<id>`. */
+  branch: string;
 }
 
 /**
@@ -308,6 +318,15 @@ export class AgentJobs {
     return (await this.need(request.projectId, request.lane === "chat")).start(
       request,
     );
+  }
+
+  /**
+   * What a chat session that writes is told of its worktree, its branches,
+   * its temp folder and the browser (#Q6491): the write rules of an agent
+   * run's preamble, which is `@lore/prompts`'s, one Markdown item each.
+   */
+  public async writeRules(request: AgentWriteRulesRequest): Promise<string[]> {
+    return (await this.need(request.projectId, true)).writeRules(request);
   }
 
   /**

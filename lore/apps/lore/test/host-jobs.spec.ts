@@ -2307,6 +2307,10 @@ describe("HostJobService", () => {
       expect(await sourceOf("write", "1.4.0")).not.toHaveProperty("setup");
       expect(await sourceOf("none", "1.5.0")).toBeUndefined();
       // A chat reads code and installs nothing.
+      // A chat that writes works in a worktree like a prompt's (#Q6491).
+      expect(await sourceOf("write", "1.8.0", "chat")).toMatchObject({
+        setup: "yarn install --immutable",
+      });
       expect(await sourceOf("read", "1.5.0", "chat")).not.toHaveProperty(
         "setup",
       );

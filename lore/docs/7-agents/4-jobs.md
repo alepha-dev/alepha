@@ -380,9 +380,12 @@ sandbox: the jobs user can undo it.
 In a repository hosted in Lore, Bay installs what the code needs, the `setup`
 of `lore.json` or the install of the repository's lockfile (see
 [CI pipelines](/lore/docs/build-ci)),
-before the agent starts, a chat session aside: in a write worktree every time, and in a read
-checkout once per commit, before it is made read-only. A failing setup fails
-the job before its agent spends anything. `lore.json` is read from the default
+before the agent starts, a chat session that only reads aside: in a write
+worktree every time, and in a read checkout once per commit, before it is made
+read-only. A failing setup fails
+the job before its agent spends anything, except when a Read-write chat session
+goes on in its own worktree: what it left there may be what breaks the setup, so
+the failure is logged and the bot carries on. `lore.json` is read from the default
 branch, never from the branch the job works on.
 
 Read and write need the project's repository (see

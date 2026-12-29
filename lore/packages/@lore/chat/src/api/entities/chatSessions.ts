@@ -98,9 +98,11 @@ export const chatSessions = $entity({
      */
     modelOverride: z.text({ maxLength: 128 }).optional(),
     /**
-     * Per-conversation narrow-only source override (`"none"` when base is `"read"`).
+     * Per-conversation source, over a bot that reads the code: `"none"`
+     * leaves it out, `"write"` gives the session a worktree of its own
+     * (#E262), for good since it was picked before the first message.
      */
-    sourceOverride: z.enum(["none"]).optional(),
+    sourceOverride: z.enum(["none", "write"]).optional(),
     /**
      * Last turn's context input tokens (fresh + cache).
      */

@@ -1,0 +1,1 @@
+ALTER TYPE "chat_sessions_source_override_enum" ADD VALUE 'write';

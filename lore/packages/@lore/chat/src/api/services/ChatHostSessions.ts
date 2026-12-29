@@ -11,8 +11,10 @@ import {
   type ProjectRosterEntry,
 } from "@lore/core/api";
 import {
+  AGENT_JOB_TIMEOUT_SECONDS,
   BotSprites,
   modelBelongsTo,
+  scratchBranchOf,
   stripMcpLorePrefix,
   type TraceStepCard,
 } from "@lore/core/schemas";
@@ -32,6 +34,7 @@ import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { type ChatSession, chatSessions } from "../entities/chatSessions.ts";
+import type { ChatSource } from "../schemas/botResourceSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import {
   BotEngine,
@@ -95,6 +98,8 @@ export type ChatHostStartResult =
  * - Turns finalize from `host:job:log` while keeping `jobId` live for the next
  *   turn; `host:job:ended` clears `jobId` and marks any unfinished turn failed
  *   with its `jobId` link.
+ * - A session that writes (#E262) has a worktree of its own in its workspace,
+ *   on the local branch `scratch/chat-<id>`, resumed at each new job.
  * - Registers a `HostJobs` visibility guard so private/personal chat jobs and
  *   their logs are hidden from unauthorized `machine:read` viewers.
  */
@@ -105,6 +110,20 @@ export class ChatHostSessions {
    * before this ceiling.
    */
   public static readonly SESSION_TIMEOUT_SECONDS = 3600;
+
+  /**
+   * The same ceiling for a session that writes (#Q6491): a prompt's. Cut
+   * there, its worktree is kept and the next message resumes it.
+   */
+  public static readonly WRITE_SESSION_TIMEOUT_SECONDS =
+    AGENT_JOB_TIMEOUT_SECONDS;
+
+  /**
+   * What each later job of a session that writes is told first (#Q6491): the
+   * conversation remembers a worktree that may not be there any more.
+   */
+  public static readonly WORKTREE_NOTE =
+    "Note: this session paused since your last turn. Its worktree is either as you left it, or a new one if nothing was left to keep: run `git status` and `git branch --show-current` before you go on.";
 
   /**
    * Minimum interval between live `message.updated` text flushes (#Q4894).
@@ -171,7 +190,7 @@ export class ChatHostSessions {
    * resumed turns know when `./src` was unmounted or mounted again (#Q5417).
    * Bounded to avoid unbounded growth across long-lived processes (#Q5688).
    */
-  protected readonly lastLaunchedSource = new Map<string, "read" | "none">();
+  protected readonly lastLaunchedSource = new Map<string, ChatSource>();
 
   protected rememberTurn(answerId: string, state: TurnStreamState): void {
     this.turns.delete(answerId);
@@ -185,7 +204,7 @@ export class ChatHostSessions {
 
   protected rememberLaunchedSource(
     sessionId: string,
-    source: "read" | "none",
+    source: ChatSource,
   ): void {
     this.lastLaunchedSource.delete(sessionId);
     while (
@@ -422,7 +441,8 @@ export class ChatHostSessions {
     options?: {
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
-      sourceOverride?: "read" | "none" | null;
+      /** `write` opens a session that writes: ignored once there is one. */
+      sourceOverride?: ChatSource | null;
       resolved?: BotEngineResolved;
       /**
        * The project's members, when the caller read them already: the
@@ -529,6 +549,9 @@ export class ChatHostSessions {
         !existing.jobId &&
         !(await this.resumes.canResume(existing));
       const needsReset = !existing || moved || lost;
+      // The same host still holds the worktree of a session that writes: the
+      // conversation starts again, the work does not (#Q6491).
+      const keepsWorktree = lost && existing.sourceOverride === "write";
       // An unstarted row's last launch was refused: nothing was read either.
       const firstTurn = needsReset || !existing.started;
       const prevLastMessageId = firstTurn ? undefined : existing.lastMessageId;
@@ -544,7 +567,16 @@ export class ChatHostSessions {
           ? options.modelOverride.trim()
           : undefined;
       const initialSourceOverride =
-        options?.sourceOverride === "none" ? ("none" as const) : undefined;
+        options?.sourceOverride === "none" ||
+        (options?.sourceOverride === "write" && !existing)
+          ? options.sourceOverride
+          : undefined;
+      // A session that writes does so for good, and none starts writing
+      // halfway (#E262).
+      const setsSource =
+        options?.sourceOverride !== undefined &&
+        options.sourceOverride !== "write" &&
+        existing?.sourceOverride !== "write";
 
       // The running answer, then the claim that makes it the session's, then
       // the room sees it: the session never names an answer that is not
@@ -593,7 +625,9 @@ export class ChatHostSessions {
           started: false,
           hostId: resolved.host.id,
           agentCli: resolved.agent,
-          workspace: ChatHostSessions.workspaceOf(sessionId),
+          workspace: keepsWorktree
+            ? existing.workspace
+            : ChatHostSessions.workspaceOf(sessionId),
           jobId: null as never,
           activeAnswerId: answer.id,
           lastMessageId: trigger.id,
@@ -605,7 +639,7 @@ export class ChatHostSessions {
           ...(moved || options?.modelOverride !== undefined
             ? { modelOverride: (initialModelOverride ?? null) as never }
             : {}),
-          ...(options?.sourceOverride !== undefined
+          ...(setsSource
             ? { sourceOverride: (initialSourceOverride ?? null) as never }
             : {}),
           contextTokens: null as never,
@@ -623,7 +657,7 @@ export class ChatHostSessions {
           ...(!existing.started && options?.modelOverride !== undefined
             ? { modelOverride: (initialModelOverride ?? null) as never }
             : {}),
-          ...(!existing.started && options?.sourceOverride !== undefined
+          ...(!existing.started && setsSource
             ? { sourceOverride: (initialSourceOverride ?? null) as never }
             : {}),
         });
@@ -642,7 +676,11 @@ export class ChatHostSessions {
       const effective = this.resolveEffectiveLaunch(session, resolved);
       const prevSource = session.started
         ? (this.lastLaunchedSource.get(session.sessionId) ??
-          (session.commit ? "read" : undefined))
+          (session.sourceOverride === "write"
+            ? "write"
+            : session.commit
+              ? "read"
+              : undefined))
         : undefined;
       const sourceChanged =
         session.started &&
@@ -665,6 +703,7 @@ export class ChatHostSessions {
           ? { tools: resolved.tools }
           : {}),
         source: effective.source,
+        workspace: session.workspace,
         firstTurn: !session.started,
         prevLastMessageId,
         ...(unread.length ? { unread } : {}),
@@ -1289,11 +1328,30 @@ export class ChatHostSessions {
         session.userId,
         session.agentKey,
       );
-      await this.serialize(lockKey, () =>
+      const ended = this.serialize(lockKey, () =>
         this.handleJobEndedUnlocked(session.id, job),
       );
+      // Refused as it was dispatched, a job ends inside its own launch, which
+      // holds the lock: waited for, neither would ever finish (#Q6491). The
+      // turn is failed right after the launch instead.
+      if (job.subjectId && this.launching.has(job.subjectId)) {
+        ended.catch((error) =>
+          this.log.error("Could not end the turn of a refused chat job", {
+            jobId: job.id,
+            error,
+          }),
+        );
+        return;
+      }
+      await ended;
     },
   });
+
+  /**
+   * The sessions whose job is being started, by `sessionId`: see the end
+   * handler above.
+   */
+  protected readonly launching = new Set<string>();
 
   protected async launchJob(
     session: ChatSession,
@@ -1303,7 +1361,7 @@ export class ChatHostSessions {
       hostLogin?: boolean;
       agent: string;
       model?: string;
-      source: "read" | "none";
+      source: ChatSource;
       repository?: string | null;
       tools?: string[];
     },
@@ -1312,56 +1370,80 @@ export class ChatHostSessions {
     resume: boolean,
     agent?: Bot,
   ): Promise<HostJobSummary> {
-    return this.agentJobs.start({
-      projectId: session.projectId,
-      host: resolved.host.id,
-      ...(resolved.hostLogin || !resolved.account
-        ? { agent: resolved.agent }
-        : { agentAccount: resolved.account.id }),
-      resolved: {
-        host: resolved.host,
-        agent: resolved.agent,
+    const writes = resolved.source === "write";
+    // A conversation that started again keeps the workspace of the one before
+    // it, so its first job resumes too.
+    const again =
+      writes &&
+      (resume ||
+        session.workspace !== ChatHostSessions.workspaceOf(session.sessionId));
+    this.launching.add(session.sessionId);
+    try {
+      return await this.agentJobs.start({
+        projectId: session.projectId,
+        host: resolved.host.id,
         ...(resolved.hostLogin || !resolved.account
-          ? { hostLogin: true }
-          : {
-              account: {
-                id: resolved.account.id,
-                name: resolved.account.name,
-              },
-            }),
-      },
-      ...(resolved.repository !== undefined
-        ? { repository: resolved.repository }
-        : {}),
-      ...(resolved.model ? { model: resolved.model } : {}),
-      prompt,
-      workspace: session.workspace,
-      source: { mode: resolved.source },
-      lane: "chat",
-      session: resume
-        ? { id: session.sessionId, resume: true }
-        : { id: session.sessionId },
-      chatRoomId: session.roomId,
-      chatSessionId: session.sessionId,
-      ...(agent?.id ? { chatAgentId: agent.id } : {}),
-      // A project bot's tools, or `@lore`'s as the project overrode them
-      // (#E240).
-      ...(agent?.tools?.length
-        ? { allowedTools: agent.tools }
-        : !agent && resolved.tools?.length
-          ? { allowedTools: resolved.tools }
+          ? { agent: resolved.agent }
+          : { agentAccount: resolved.account.id }),
+        resolved: {
+          host: resolved.host,
+          agent: resolved.agent,
+          ...(resolved.hostLogin || !resolved.account
+            ? { hostLogin: true }
+            : {
+                account: {
+                  id: resolved.account.id,
+                  name: resolved.account.name,
+                },
+              }),
+        },
+        ...(resolved.repository !== undefined
+          ? { repository: resolved.repository }
           : {}),
-      // `bot` names a built-in only: a project bot is `chatAgentId`, and its
-      // handle may be one a built-in reserved since (`reviewer`), which must
-      // never earn that built-in's rights (#E240).
-      ...(agent ? {} : { bot: BuiltinBotRegistry.LORE }),
-      startedBy,
-      // A member's turn, or their answer to a pending call (#Q4917).
-      byHand: true,
-      subjectType: "chat_session",
-      subjectId: session.sessionId,
-      timeoutSeconds: ChatHostSessions.SESSION_TIMEOUT_SECONDS,
-    });
+        ...(resolved.model ? { model: resolved.model } : {}),
+        prompt: again
+          ? `${ChatHostSessions.WORKTREE_NOTE}\n\n${prompt}`
+          : prompt,
+        workspace: session.workspace,
+        source: {
+          mode: resolved.source,
+          ...(writes
+            ? {
+                branch: scratchBranchOf(session.workspace),
+                ...(again ? { resume: true } : {}),
+              }
+            : {}),
+        },
+        lane: "chat",
+        session: resume
+          ? { id: session.sessionId, resume: true }
+          : { id: session.sessionId },
+        chatRoomId: session.roomId,
+        chatSessionId: session.sessionId,
+        ...(agent?.id ? { chatAgentId: agent.id } : {}),
+        // A project bot's tools, or `@lore`'s as the project overrode them
+        // (#E240).
+        ...(agent?.tools?.length
+          ? { allowedTools: agent.tools }
+          : !agent && resolved.tools?.length
+            ? { allowedTools: resolved.tools }
+            : {}),
+        // `bot` names a built-in only: a project bot is `chatAgentId`, and its
+        // handle may be one a built-in reserved since (`reviewer`), which must
+        // never earn that built-in's rights (#E240).
+        ...(agent ? {} : { bot: BuiltinBotRegistry.LORE }),
+        startedBy,
+        // A member's turn, or their answer to a pending call (#Q4917).
+        byHand: true,
+        subjectType: "chat_session",
+        subjectId: session.sessionId,
+        timeoutSeconds: writes
+          ? ChatHostSessions.WRITE_SESSION_TIMEOUT_SECONDS
+          : ChatHostSessions.SESSION_TIMEOUT_SECONDS,
+      });
+    } finally {
+      this.launching.delete(session.sessionId);
+    }
   }
 
   protected async consumeLogUnlocked(
@@ -2071,7 +2153,7 @@ export class ChatHostSessions {
   }
 
   /**
-   * Resolves effective model and narrow-only source for a job launch, falling
+   * Resolves effective model and source for a job launch, falling
    * back cleanly if a saved model override became stale after a host change
    * (#Q5417).
    */
@@ -2083,14 +2165,14 @@ export class ChatHostSessions {
       source: "read" | "none";
       host: { hostAgentModels?: Record<string, Array<{ id: string }>> };
     },
-  ): { model?: string; source: "read" | "none" } {
+  ): { model?: string; source: ChatSource } {
     const hostModels = resolved.host.hostAgentModels?.[resolved.agent];
     const override = session.modelOverride?.trim();
     const model =
       override && modelBelongsTo(resolved.agent, override, hostModels)
         ? override
         : resolved.model;
-    const source: "read" | "none" =
+    const source: ChatSource =
       resolved.source === "none" ? "none" : (session.sourceOverride ?? "read");
     return { ...(model ? { model } : {}), source };
   }

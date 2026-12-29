@@ -209,6 +209,7 @@ describe("ProjectStatusBarController", () => {
         throw new Error("not used");
       },
       choices: async () => [{ host: "builder-1", agent: "claude" }],
+      writeRules: async () => [],
     });
 
     expect((await read()).landing?.canLand).toBe(true);

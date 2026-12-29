@@ -42,7 +42,7 @@ export const assistantSessionResourceSchema = z.object({
   ),
   source: z.enum(["write", "read", "none"]),
   defaultSource: z.enum(["write", "read", "none"]),
-  sourceOverride: z.enum(["none"]).nullable().optional(),
+  sourceOverride: z.enum(["none", "write"]).nullable().optional(),
   skills: z.array(
     z.object({
       name: z.text(),

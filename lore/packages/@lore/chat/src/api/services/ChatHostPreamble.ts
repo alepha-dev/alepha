@@ -1,4 +1,5 @@
 import {
+  AgentJobs,
   ChatSkillDirectory,
   ProjectRoster,
   type ProjectRosterEntry,
@@ -11,6 +12,7 @@ import {
   jobRepositoryOf,
   type Project,
   projects,
+  scratchBranchOf,
 } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { FileService } from "alepha/api/files";
@@ -26,6 +28,7 @@ import type { UserAccountToken } from "alepha/security";
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
+import type { ChatSource } from "../schemas/botResourceSchema.ts";
 import { BotMemoryService } from "./BotMemoryService.ts";
 import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 
@@ -43,8 +46,9 @@ export interface ChatPageContext {
  * context sent to a host-backed chat session (#Q4895).
  *
  * Deliberately does NOT reuse `AgentRunPreamble.render()`: interactive chat
- * sessions must never receive `ONE_SHOT` ("Nobody reads this run's chat...")
- * or `BROWSER` (`playwright-cli`).
+ * sessions must never receive `ONE_SHOT` ("Nobody reads this run's chat...").
+ * One that writes takes that preamble's write rules through `AgentJobs`
+ * (#Q6491), the browser included; one that reads gets no `BROWSER`.
  */
 export class ChatHostPreamble {
   /**
@@ -78,6 +82,7 @@ export class ChatHostPreamble {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
   protected readonly memory = $inject(BotMemoryService);
+  protected readonly agentJobs = $inject(AgentJobs);
   protected readonly chatSkills = $inject(ChatSkillDirectory);
   protected readonly dateTime = $inject(DateTimeProvider);
 
@@ -100,7 +105,9 @@ export class ChatHostPreamble {
      */
     playbook?: string;
     tools?: string[];
-    source: "read" | "none";
+    source: ChatSource;
+    /** The session's workspace, whose worktree a writing one is told of. */
+    workspace?: string;
     firstTurn: boolean;
     prevLastMessageId?: string;
     /**
@@ -109,7 +116,7 @@ export class ChatHostPreamble {
      */
     unread?: ChatMessage[];
     pageContext?: ChatPageContext;
-    sourceChanged?: "read" | "none";
+    sourceChanged?: ChatSource;
     project?: Project;
     /**
      * The project's members, when the caller read them already.
@@ -129,7 +136,9 @@ export class ChatHostPreamble {
         const note =
           input.sourceChanged === "none"
             ? "Note: `./src` is no longer mounted in this workspace; work from Lore's MCP tools alone."
-            : "Note: `./src` is now mounted read-only in this workspace again.";
+            : input.sourceChanged === "write"
+              ? "Note: this session's git worktree is back in this workspace."
+              : "Note: `./src` is now mounted read-only in this workspace again.";
         return `${note}\n\n${turnBody}`;
       }
       return turnBody;
@@ -138,6 +147,7 @@ export class ChatHostPreamble {
       projectId: input.room.projectId,
       project: input.project,
       source: input.source,
+      workspace: input.workspace,
       user: input.user,
       agent: input.agent,
       ...(input.playbook ? { playbook: input.playbook } : {}),
@@ -165,7 +175,8 @@ export class ChatHostPreamble {
   public async buildFirstTurnPreamble(input: {
     projectId: number;
     project?: Project;
-    source: "read" | "none";
+    source: ChatSource;
+    workspace?: string;
     user: UserAccountToken;
     agent?: Bot;
     playbook?: string;
@@ -185,16 +196,22 @@ export class ChatHostPreamble {
       : `project ${input.projectId}`;
     const contentLanguage = project?.preferredLanguage ?? "en";
 
-    const codeLine =
-      input.source === "read"
-        ? `- **The code of ${repository ?? "this project"}** is in \`./src\`, checked out before you started (\`git -C src rev-parse HEAD\` gives the commit, \`git -C src log\` its history). It is read-only: this chat session never pushes code or writes to the repository. Do not clone, fetch or check out anything.`
-        : "- **This chat session holds no code checkout** in its workspace. Work from Lore's MCP tools alone.";
+    const codeLines =
+      input.source === "write"
+        ? await this.writeRules(input.projectId, input.workspace)
+        : input.source === "read"
+          ? [
+              `- **The code of ${repository ?? "this project"}** is in \`./src\`, checked out before you started (\`git -C src rev-parse HEAD\` gives the commit, \`git -C src log\` its history). It is read-only: this chat session never pushes code or writes to the repository. Do not clone, fetch or check out anything.`,
+            ]
+          : [
+              "- **This chat session holds no code checkout** in its workspace. Work from Lore's MCP tools alone.",
+            ];
 
     const whereBlock = [
       "## Where things are",
       "",
       "- **You are in an interactive chat session** on one of the project's Agent hosts, in this conversation's workspace.",
-      codeLine,
+      ...codeLines,
       "- **Lore is reached through its MCP tools**, already configured for this session (server `lore`): every Lore read and write goes through them. The `lore` CLI is not signed in for you: do not use it.",
       '- **You act as the member speaking to you**: `assignee: "me"` on `quest_list` is them, and your permissions are theirs. The server pins every Lore MCP call to this project.',
     ].join("\n");
@@ -281,6 +298,23 @@ export class ChatHostPreamble {
     sections.push(`${speakerLine}\n\n${dateLine}`);
 
     return sections.join("\n\n");
+  }
+
+  /**
+   * What a session that writes is told of its worktree: a write run's rules,
+   * then what a conversation adds to them.
+   */
+  protected async writeRules(
+    projectId: number,
+    workspace: string | undefined,
+  ): Promise<string[]> {
+    return [
+      ...(await this.agentJobs.writeRules({
+        projectId,
+        branch: scratchBranchOf(workspace ?? "chat"),
+      })),
+      "- **The session pauses a few minutes after your last answer.** With every commit pushed and nothing uncommitted, its worktree then goes, and the member's next message gets a new one. Anything else is kept on the host for some days, then deleted: say so when you leave work unpushed. A quest you accepted stays in progress through a pause: complete it once its commit is pushed, or hand it back with `quest_unassign` when you will not finish it.",
+    ];
   }
 
   /**

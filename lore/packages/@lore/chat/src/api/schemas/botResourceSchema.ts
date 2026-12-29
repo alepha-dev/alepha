@@ -10,6 +10,12 @@ export const BOT_SOURCES = ["read", "none"] as const;
 export type BotSource = (typeof BOT_SOURCES)[number];
 
 /**
+ * Source modes a session runs with: its bot's, or `write` when its member
+ * picked Read-write for that one conversation (#E262).
+ */
+export type ChatSource = BotSource | "write";
+
+/**
  * A bot as the API answers it (#E170): a built-in registered on core's
  * `BuiltinBotRegistry` (id and handle its handle, `builtin`, with its
  * `mode` and `needs`, #E240) or one of the project's own.

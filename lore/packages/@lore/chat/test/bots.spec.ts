@@ -79,6 +79,7 @@ describe("bots", () => {
           agent: "claude",
         }),
         choices: async () => [],
+        writeRules: async () => [],
         runBuiltin: async () => ({}),
       });
       await kit.alepha.inject(AgentAccountService).create(

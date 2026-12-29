@@ -45,6 +45,7 @@ import { chatRoomMembers } from "../entities/chatRoomMembers.ts";
 import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import type { AssistantSessionResource } from "../schemas/assistantSessionResourceSchema.ts";
+import type { ChatSource } from "../schemas/botResourceSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatMessageWake } from "../schemas/chatMessageWakeSchema.ts";
 import { BotEngine } from "./BotEngine.ts";
@@ -869,7 +870,7 @@ export class ChatPersonalRoomService {
       : "none";
     const sourceOverride =
       defaultSource === "none" ? null : (session?.sourceOverride ?? null);
-    const source: "read" | "none" =
+    const source: ChatSource =
       defaultSource === "none" ? "none" : (session?.sourceOverride ?? "read");
 
     const defaultModel = resolved.ok ? resolved.model : undefined;
@@ -1028,7 +1029,7 @@ export class ChatPersonalRoomService {
       idempotencyKey?: string;
       pageContext?: ChatPageContext;
       modelOverride?: string | null;
-      sourceOverride?: "read" | "none" | null;
+      sourceOverride?: ChatSource | null;
       /**
        * Lore's own message waking the session (#Q5803), never a member's:
        * `ChatSessionWakes` passes it, no endpoint takes it.

@@ -90,6 +90,13 @@ export class HostJobSpecService {
   public static readonly MIN_BAY_RUN_KEY_VERSION = "1.5.0";
 
   /**
+   * Minimum Bay release that runs a chat with a write source (#Q6476) and
+   * cleans up its worktree (#Q6478). An older Bay refuses the spec, or would
+   * keep the worktree forever, so Lore refuses the job.
+   */
+  public static readonly MIN_BAY_CHAT_WRITE_VERSION = "1.8.0";
+
+  /**
    * Whether a Bay machine reporting `bayVersion` is at least `min`: a
    * release, a git-describe build after it, or a local `"dev"` build.
    */
@@ -283,15 +290,44 @@ export class HostJobSpecService {
     const sourceMode = job.input.source?.mode;
     if (
       machine &&
+      sourceMode === "write" &&
+      this.state.lane(job) === "chat" &&
+      !HostJobSpecService.bayAtLeast(
+        machine.version ?? undefined,
+        HostJobSpecService.MIN_BAY_CHAT_WRITE_VERSION,
+      )
+    ) {
+      return HostJobSpecService.tooOld(
+        machine,
+        "read-write bot sessions",
+        HostJobSpecService.MIN_BAY_CHAT_WRITE_VERSION,
+      );
+    }
+    if (
+      machine &&
       (sourceMode === "read" || sourceMode === "write") &&
       !HostJobSpecService.supportsOtherForge(machine.version ?? undefined) &&
       (await this.github.onOtherForge(job.projectId))
     ) {
-      const machineName = machine.label || machine.slug || "this machine";
-      const version = machine.version || "unknown";
-      return `Machine "${machineName}" runs Bay ${version}, which does not support non-GitHub forge credentials (requires Bay >= ${HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION}): upgrade the machine`;
+      return HostJobSpecService.tooOld(
+        machine,
+        "non-GitHub forge credentials",
+        HostJobSpecService.MIN_BAY_OTHER_FORGE_VERSION,
+      );
     }
     return undefined;
+  }
+
+  /**
+   * What a job says on a machine whose Bay is too old for it.
+   */
+  protected static tooOld(
+    machine: { version?: string | null; slug?: string; label?: string | null },
+    what: string,
+    min: string,
+  ): string {
+    const name = machine.label || machine.slug || "this machine";
+    return `Machine "${name}" runs Bay ${machine.version || "unknown"}, which does not support ${what} (requires Bay >= ${min}): upgrade the machine`;
   }
 
   /**
@@ -381,8 +417,12 @@ export class HostJobSpecService {
   ): Promise<string | undefined> {
     const source = job.input.source;
     if (source?.mode !== "read" && source?.mode !== "write") return undefined;
-    // A chat reads code, and installs nothing.
-    if (job.input.key?.chatSessionId || this.state.lane(job) === "chat") {
+    // A chat that reads code installs nothing; one that writes works in a
+    // worktree like a prompt's (#Q6491).
+    if (
+      source.mode === "read" &&
+      (job.input.key?.chatSessionId || this.state.lane(job) === "chat")
+    ) {
       return undefined;
     }
     if (project?.repositoryProvider !== "lore") return undefined;

@@ -14,6 +14,9 @@ import { AgentJobSteps, type AgentJobStepsJob } from "./AgentJobSteps.ts";
  * the `AgentJobSteps` port). A draft pull request was one too, before Quest
  * Flow left jobs without pull requests (#E246).
  *
+ * A chat session's job is never one (#Q6491): it ends after a few idle
+ * minutes, which is a pause, and its quest waits for the next message.
+ *
  * `steps.done < steps.total` alone is not one: a run that hands a quest back
  * with a question for its owner ends with fewer steps done, and finished.
  */
@@ -55,7 +58,7 @@ export class UnfinishedJobCheck {
 
   /**
    * The reason a write agent job that exited 0 is unfinished, or undefined
-   * when it finished (or is not a write agent job).
+   * when it finished (or is not a write agent job, or is a chat's).
    */
   async reasonOf(
     job: HostJob,
@@ -64,6 +67,7 @@ export class UnfinishedJobCheck {
     if (job.kind !== "agent") return undefined;
     const source = job.input.source;
     if (source?.mode !== "write" || !source.branch) return undefined;
+    if (job.input.lane === "chat") return undefined;
     const why: string[] = [];
     const held = await this.steps.held(stepsJob);
     if (held.length > 0) {

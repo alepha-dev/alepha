@@ -25,6 +25,11 @@ import { QuestStatusEvents } from "./QuestStatusEvents.ts";
  * so the next run finds it; Run again on the job continues its workspace
  * (#Q4340).
  *
+ * A chat session that writes keeps its quests (#Q6491): its job ends after a
+ * few idle minutes, or at its time limit, and the next message goes on in the
+ * same worktree. They stay in progress, on the member, without a comment;
+ * only the job's stamp goes, since nothing works on them meanwhile.
+ *
  * Which quests the job accepted is read from the `quest.assigned` events
  * its key recorded, which carry its id, so a quest a member accepted while
  * the job ran is left alone. The comment is written as the job's starter,
@@ -66,6 +71,16 @@ export class UnfinishedJobQuests {
    */
   public async report(job: HostJobSummary): Promise<number[]> {
     if (job.kind !== "agent") return [];
+    if (job.input.lane === "chat" && job.input.source?.mode === "write") {
+      await this.quests.updateMany(
+        {
+          projectId: { eq: job.projectId },
+          agentJobId: { eq: job.id },
+        },
+        { agentJobId: null, agentName: null, agentBot: null } as never,
+      );
+      return [];
+    }
     const how = this.endOf(job.status);
     const stamped = await this.quests.findMany({
       where: {
