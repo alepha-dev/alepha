@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1e0c3c97-524f-409a-bc4e-87f0e734f89e",
+  "prevIds": ["20a1965a-9457-49e7-ae97-1f19c01c085a"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "chat_sessions", "kept_work"],
+      "writes": [
+        "s|col|public.chat_sessions.kept_work",
+        "n|col|public.chat_sessions.kept_work",
+        "e|col|public.chat_sessions.kept_work"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "kept_work",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

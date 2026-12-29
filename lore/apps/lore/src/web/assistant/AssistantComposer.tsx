@@ -13,6 +13,7 @@ import { useI18n } from "alepha/react/i18n";
 import { AlertTriangle, Info, Pencil, Reply, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import AssistantKeptWork from "./AssistantKeptWork.tsx";
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
 import AssistantWakeBanner from "./AssistantWakeBanner.tsx";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
@@ -343,6 +344,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
 
   return (
     <div ref={root} data-testid="ai-chat-composer" className="space-y-1.5">
+      <AssistantKeptWork kept={props.busy ? undefined : props.session?.kept} />
       <AssistantWakeBanner
         conversationId={props.conversationId}
         busy={props.busy}

@@ -44,6 +44,8 @@ export interface MachineRunners {
   running?: string[];
   lanes?: { write?: number; read?: number; chat?: number };
   tools?: HostJobTool[];
+  /** When the host deletes a kept worktree, `7d`; `0d` never (#Q6478). */
+  workspaceTtl?: string;
   error?: string;
 }
 

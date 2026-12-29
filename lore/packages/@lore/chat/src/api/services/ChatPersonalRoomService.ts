@@ -59,6 +59,7 @@ import {
 } from "./ChatCardService.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
 import { ChatHostSessions } from "./ChatHostSessions.ts";
+import { ChatKeptWork } from "./ChatKeptWork.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
@@ -171,6 +172,7 @@ export class ChatPersonalRoomService {
   protected readonly messages = $repository(chatMessages);
   protected readonly agents = $repository(bots);
   protected readonly sessions = $repository(chatSessions);
+  protected readonly keptWork = $inject(ChatKeptWork);
   protected readonly writeRights = $inject(ChatWriteRights);
   protected readonly hostJobRows = $repository(hostJobs);
   protected readonly machineRows = $repository(machines);
@@ -917,6 +919,8 @@ export class ChatPersonalRoomService {
       }
     }
 
+    const kept = session ? await this.keptWork.of(session) : [];
+
     const runStatus = activeAnswer?.agentRun?.status;
     const activeStatus: "running" | "paused" | "idle" =
       runStatus === "running" || runStatus === "paused" ? runStatus : "idle";
@@ -948,6 +952,7 @@ export class ChatPersonalRoomService {
           ? { ref: session.ref }
           : {}),
       ...(session?.commit ? { commit: session.commit } : {}),
+      ...(kept.length ? { kept } : {}),
       warm: liveJob?.status === "running",
       ...(session?.contextTokens !== undefined
         ? { contextTokens: session.contextTokens }

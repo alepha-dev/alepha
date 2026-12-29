@@ -145,8 +145,12 @@ good: start another session to go back to read-only.
   message starts a new one, on the branch the session last pushed until that
   branch lands.
 - **Unpushed work is kept 7 days** after the session's last run, then deleted
-  (the host's `runners:workspaceTtl` setting changes it). Ask the bot to push
-  what you want to keep.
+  (the host's `runners:workspaceTtl` setting changes it). While the session is
+  idle, a line above the message box says how many commits and changes are not
+  pushed, and the day they are deleted. Ask the bot to push what you want to
+  keep.
+- **Moved to another host or agent**, the session starts a new worktree, and
+  the same line names the host that still holds what it left unpushed.
 
 The host must run Bay 1.8.0 or later.
 

@@ -6,6 +6,32 @@ import {
 import { type Infer, z } from "alepha";
 
 /**
+ * What a session that writes has not pushed (#Q6492).
+ */
+export const assistantKeptWorkSchema = z.object({
+  /**
+   * `kept` until `deletesAt` (absent when its host did not say), `forever`
+   * on a host that never deletes, `deleted` once the day is past.
+   */
+  state: z.enum(["kept", "forever", "deleted"]),
+  /**
+   * The session's own worktree, where its next message goes on. Otherwise
+   * one it left on `machine` when it moved to another host or agent.
+   */
+  here: z.boolean(),
+  machine: z.text().optional(),
+  commits: z.integer().optional(),
+  changes: z.integer().optional(),
+  /**
+   * The host restarted under the last job: there may be nothing to push.
+   */
+  unread: z.boolean().optional(),
+  deletesAt: z.datetime().optional(),
+});
+
+export type AssistantKeptWork = Infer<typeof assistantKeptWorkSchema>;
+
+/**
  * Caller-scoped session metadata, overrides, available models, and chat skills
  * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417) and `Job` Agent
  * Sessions (#E236, #Q5597).
@@ -58,6 +84,10 @@ export const assistantSessionResourceSchema = z.object({
   workspace: z.text().optional(),
   ref: z.text().optional(),
   commit: z.text().optional(),
+  /**
+   * Absent when nothing is kept, or while a job runs (#Q6492).
+   */
+  kept: z.array(assistantKeptWorkSchema).optional(),
   warm: z.boolean(),
   contextTokens: z.integer().optional(),
   contextWindow: z.integer().optional(),

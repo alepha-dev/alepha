@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { chatKeptWorkSchema } from "../schemas/chatKeptWorkSchema.ts";
 import { chatRooms } from "./chatRooms.ts";
 
 /**
@@ -127,6 +128,11 @@ export const chatSessions = $entity({
      * Resolved source branch/ref name reported by Bay while running.
      */
     ref: z.text({ maxLength: 200 }).optional(),
+    /**
+     * What the session left unpushed, by host and workspace (#Q6492): the
+     * entries that are not `(hostId, workspace)` were left behind by a move.
+     */
+    keptWork: z.array(chatKeptWorkSchema).max(10).optional(),
   }),
   indexes: [
     { columns: ["roomId", "userId", "agentKey"], unique: true },

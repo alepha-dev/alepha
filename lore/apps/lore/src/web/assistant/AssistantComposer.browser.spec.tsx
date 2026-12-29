@@ -247,6 +247,50 @@ describe("AssistantComposer (#Q5422)", () => {
     ).toBe(true);
   });
 
+  it("says what a session that writes has not pushed, and nothing while a turn runs (#Q6492)", () => {
+    const session: AssistantSessionResource = {
+      ...SESSION_READ,
+      source: "write",
+      sourceOverride: "write",
+      kept: [
+        {
+          state: "kept",
+          here: true,
+          machine: "builder",
+          commits: 2,
+          changes: 1,
+          deletesAt: "2026-12-30T10:00:00.000Z",
+        },
+        { state: "forever", here: false, machine: "old-host", commits: 1 },
+        { state: "deleted", here: true, deletesAt: "2026-12-01T10:00:00.000Z" },
+      ],
+    };
+    const { rerender, alepha, baseProps } = renderComposer({ session });
+    const rows = screen.getAllByTestId("assistant-kept-work");
+    expect(rows.map((it) => it.getAttribute("data-state"))).toEqual([
+      "kept",
+      "forever",
+      "deleted",
+    ]);
+    expect(rows[0]!.textContent).toContain("assistant.kept.commits.many");
+    expect(rows[0]!.textContent).toContain("assistant.kept.changes.one");
+    expect(rows[0]!.textContent).toContain("assistant.kept.until");
+    expect(rows[0]!.textContent).not.toContain("assistant.kept.elsewhere");
+    expect(rows[0]!.textContent).toContain("assistant.kept.push");
+    expect(rows[1]!.textContent).toContain("assistant.kept.elsewhere");
+    // The session no longer works there.
+    expect(rows[1]!.textContent).not.toContain("assistant.kept.push");
+    expect(rows[2]!.textContent).toContain("assistant.kept.deleted");
+    rerender(
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider>
+          <AssistantComposer {...baseProps} session={session} busy={true} />
+        </TooltipProvider>
+      </AlephaContext.Provider>,
+    );
+    expect(screen.queryByTestId("assistant-kept-work")).toBeNull();
+  });
+
   it("queues one follow-up while busy, supports Edit/Cancel, auto-sends on natural finish, holds on paused, and skips after Stop", () => {
     const alepha = Alepha.create();
     const sent: string[] = [];

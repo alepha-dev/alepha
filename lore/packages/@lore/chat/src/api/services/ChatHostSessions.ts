@@ -44,6 +44,7 @@ import {
 import { ChatAudience } from "./ChatAudience.ts";
 import { ChatCredentials } from "./ChatCredentials.ts";
 import { ChatHostPreamble, type ChatPageContext } from "./ChatHostPreamble.ts";
+import { ChatKeptWork } from "./ChatKeptWork.ts";
 import { ChatLive } from "./ChatLive.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatSerializer } from "./ChatSerializer.ts";
@@ -176,6 +177,7 @@ export class ChatHostSessions {
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly database = $inject(DatabaseProvider);
   protected readonly serializer = $inject(ChatSerializer);
+  protected readonly keptWork = $inject(ChatKeptWork);
 
   protected static readonly MAX_ACTIVE_TURNS = 200;
   protected static readonly MAX_LAUNCHED_SOURCES = 1_000;
@@ -1325,15 +1327,32 @@ export class ChatHostSessions {
           where: { sessionId: { eq: job.subjectId } },
         });
       }
+      // Moved to another host or agent while the job was still open: its own
+      // id is gone from the session, what it left on that host is not.
+      if (!session && ChatKeptWork.speaks(job)) {
+        const { chatRoomId, chatAgentId } = job.input.key ?? {};
+        session =
+          chatRoomId && job.startedBy
+            ? await this.sessions.findOne({
+                where: {
+                  roomId: { eq: chatRoomId },
+                  userId: { eq: job.startedBy },
+                  agentKey: { eq: chatAgentId ?? "lore" },
+                },
+              })
+            : undefined;
+      }
       if (!session) return;
+      const { id } = session;
       const lockKey = ChatHostSessions.lockKeyOf(
         session.roomId,
         session.userId,
         session.agentKey,
       );
-      const ended = this.serialize(lockKey, () =>
-        this.handleJobEndedUnlocked(session.id, job),
-      );
+      const ended = this.serialize(lockKey, async () => {
+        await this.keptWork.record(id, job);
+        await this.handleJobEndedUnlocked(id, job);
+      });
       // Refused as it was dispatched, a job ends inside its own launch, which
       // holds the lock: waited for, neither would ever finish (#Q6491). The
       // turn is failed right after the launch instead.

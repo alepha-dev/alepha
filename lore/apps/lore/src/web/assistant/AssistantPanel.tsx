@@ -15,6 +15,7 @@ import type {
 } from "@lore/chat/api";
 import { useChatToolSummary } from "@lore/chat/web";
 import type { SearchController } from "@lore/core/api";
+import { HOST_JOB_CHANGED } from "@lore/core/schemas";
 import {
   assistantAskAtom,
   AssistantSuggestionRegistry,
@@ -27,6 +28,7 @@ import {
   LoreLens,
   MemberFeedHub,
   sidePanelAtom,
+  useMemberFeed,
 } from "@lore/core/web";
 import {
   useAction,
@@ -319,6 +321,14 @@ const AssistantPanel = () => {
     if (!projectId || !chat.conversationId) return;
     memberFeed.refresh(["assistant-session", projectId, chat.conversationId]);
   }, [memberFeed, projectId, chat.answering, chat.conversationId]);
+
+  // A bot's job ends minutes after its last answer: what a session that
+  // writes did not push is known then (#Q6492).
+  useMemberFeed<{ jobId?: string }>(HOST_JOB_CHANGED, (frame) => {
+    if (!projectId || !chat.conversationId || session?.hostJob) return;
+    if (!session?.jobId || frame.jobId !== session.jobId) return;
+    memberFeed.refresh(["assistant-session", projectId, chat.conversationId]);
+  });
 
   // Track open -> close transitions so the floating card fades out in place.
   const [wasOpen, setWasOpen] = useState(open);

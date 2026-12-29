@@ -41,6 +41,22 @@ export default {
   "assistant.quote.remove": "Retirer la citation",
   "assistant.openInAgents": "Ouvrir dans Agents",
   "assistant.newSession": "Nouvelle session",
+  "assistant.kept.commits.one": "1 commit non poussé",
+  "assistant.kept.commits.many": "$1 commits non poussés",
+  "assistant.kept.changes.one": "1 modification non commitée",
+  "assistant.kept.changes.many": "$1 modifications non commitées",
+  "assistant.kept.work": "Travail non poussé",
+  "assistant.kept.unread":
+    "La machine a redémarré : du travail n'est peut-être pas poussé",
+  "assistant.kept.until": "Sera supprimé le $1.",
+  "assistant.kept.push": "Demandez au bot de le pousser.",
+  "assistant.kept.forever":
+    "Gardé sur la machine jusqu'à ce que quelqu'un le supprime.",
+  "assistant.kept.kept": "Gardé sur la machine pour l'instant.",
+  "assistant.kept.deleted": "Ce travail a été supprimé le $1.",
+  "assistant.kept.elsewhere": "sur $1, où cette session tournait avant",
+  "assistant.kept.elsewhereUnknown":
+    "sur la machine où cette session tournait avant",
   "assistant.source.read": "Lecture seule",
   "assistant.source.read.hint": "Lit le code dans ./src, ne change rien.",
   "assistant.source.write": "Lecture et écriture",

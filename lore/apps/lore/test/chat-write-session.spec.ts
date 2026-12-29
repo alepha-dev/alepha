@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   BotController,
   BotRunner,
@@ -11,6 +13,7 @@ import {
   AgentAccountService,
   AgentJobs,
   HostJobService,
+  MachineCommandService,
   ProjectCapabilityController,
   ProjectController,
 } from "@lore/core/api";
@@ -123,11 +126,13 @@ describe("a bot session that writes (#Q6491)", () => {
   const end = async (
     jobId: string,
     status: "done" | "failed" | "timed_out" | "cancelled" = "done",
+    warning?: string,
   ) => {
     const job = await jobOf(jobId);
     await endTestJob(w.alepha, w.machineId, job.commandId!, {
       status,
       ...(status === "done" ? { exitCode: 0 } : {}),
+      ...(warning ? { warning } : {}),
     });
     await w.alepha.inject(ChatHostSessions).settled();
   };
@@ -499,6 +504,180 @@ describe("a bot session that writes (#Q6491)", () => {
     const answer = await w.repos.chatMessages.getById(during.answer.id);
     expect(answer.body).toBe("Also done.");
     expect(answer.agentRun?.status).toBe("done");
+  });
+
+  describe("what it has not pushed (#Q6492)", () => {
+    const WARNING =
+      "kept acme/chat-x, 2 unpushed commit(s) and 3 uncommitted change(s)";
+    const ttl = async (machineId: string, workspaceTtl: string) => {
+      const row = await w.repos.inventories.getOne({
+        where: { machineId: { eq: machineId } },
+      });
+      await w.repos.inventories.updateById(row.id, {
+        data: {
+          ...row.data,
+          runners: { ...row.data.runners!, workspaceTtl },
+        },
+      });
+    };
+    const keptOf = async (roomId: string) =>
+      (
+        await w.alepha
+          .inject(ChatAssistantController)
+          .getAssistantSession.run(
+            { params: { projectId: w.projectId }, query: { roomId } },
+            { user: w.owner },
+          )
+      ).kept;
+    // Bay's running ack names the commit once the worktree is there.
+    const work = async (jobId: string) => {
+      await w.alepha.inject(MachineCommandService).ack(w.machineId, {
+        type: "ack",
+        id: (await jobOf(jobId)).commandId!,
+        status: "running",
+        commit: "a".repeat(40),
+      });
+      await say(jobId, [INIT, RESULT]);
+    };
+    const DAY = 86_400_000;
+
+    it("says how much, and the day its host's own setting deletes it, once no job runs", async ({
+      expect,
+    }) => {
+      await ttl(w.machineId, "3d");
+      const { roomId, session } = await send("Fix it", {
+        sourceOverride: "write",
+      });
+      await work(session.jobId!);
+      expect(await keptOf(roomId)).toBeUndefined();
+      await end(session.jobId!, "done", WARNING);
+
+      const { endedAt } = await jobOf(session.jobId);
+      const deletesAt = new Date(Date.parse(endedAt!) + 3 * DAY).toISOString();
+      expect(await keptOf(roomId)).toEqual([
+        expect.objectContaining({
+          state: "kept",
+          here: true,
+          commits: 2,
+          changes: 3,
+          deletesAt,
+        }),
+      ]);
+      await ttl(w.machineId, "0d");
+      expect((await keptOf(roomId))![0]).toMatchObject({ state: "forever" });
+      expect((await keptOf(roomId))![0]).not.toHaveProperty("deletesAt");
+
+      // Nothing is said while the next message is worked on, and nothing
+      // once everything is pushed.
+      const next = await send("Push it", { roomId });
+      expect(await keptOf(roomId)).toBeUndefined();
+      await work(next.session.jobId!);
+      await end(next.session.jobId!);
+      expect(await keptOf(roomId)).toBeUndefined();
+    });
+
+    it("says the work is gone once the day is past", async ({ expect }) => {
+      await ttl(w.machineId, "7d");
+      const { roomId, session } = await send("Fix it", {
+        sourceOverride: "write",
+      });
+      await work(session.jobId!);
+      await end(session.jobId!, "timed_out", WARNING);
+      const row = await w.repos.chatSessions.getById(session.id);
+      await w.repos.chatSessions.updateById(row.id, {
+        keptWork: row.keptWork!.map((it) => ({
+          ...it,
+          endedAt: new Date(Date.now() - 8 * DAY).toISOString(),
+        })),
+      });
+      expect(await keptOf(roomId)).toEqual([
+        expect.objectContaining({ state: "deleted", commits: 2 }),
+      ]);
+    });
+
+    it("keeps saying it after a job that ended before the worktree", async ({
+      expect,
+    }) => {
+      const { roomId, session } = await send("Fix it", {
+        sourceOverride: "write",
+      });
+      await work(session.jobId!);
+      await end(session.jobId!, "done", WARNING);
+      const next = await send("Go on", { roomId });
+      await end(next.session.jobId!, "failed");
+      expect(await keptOf(roomId)).toEqual([
+        expect.objectContaining({ here: true, commits: 2, changes: 3 }),
+      ]);
+    });
+
+    it("does not take a job its host lost for a clean worktree", async ({
+      expect,
+    }) => {
+      const { roomId, session } = await send("Fix it", {
+        sourceOverride: "write",
+      });
+      await work(session.jobId!);
+      await w.alepha.inject(MachineCommandService).ack(w.machineId, {
+        type: "ack",
+        id: (await jobOf(session.jobId)).commandId!,
+        status: "failed",
+        step: "lost",
+        reason: "lost: bay restarted while this job ran",
+      });
+      await w.alepha.inject(ChatHostSessions).settled();
+      expect((await jobOf(session.jobId)).status).toBe("failed");
+      expect(await keptOf(roomId)).toEqual([
+        expect.objectContaining({ state: "kept", here: true, unread: true }),
+      ]);
+    });
+
+    it("names the host a moved session left it on, the end of its open job included", async ({
+      expect,
+    }) => {
+      const { roomId, session } = await send("Fix it", {
+        sourceOverride: "write",
+      });
+      await work(session.jobId!);
+      const old = await w.repos.machines.getById(w.machineId);
+
+      // The session's host is another machine from now on.
+      const elsewhere = randomUUID();
+      const moved = randomUUID();
+      await w.repos.chatSessions.updateById(session.id, {
+        hostId: elsewhere,
+        sessionId: moved,
+        workspace: `chat-${moved}`,
+        jobId: null as never,
+      });
+      expect(await keptOf(roomId)).toBeUndefined();
+      await end(session.jobId!, "done", WARNING);
+      expect(await keptOf(roomId)).toEqual([
+        expect.objectContaining({
+          state: "kept",
+          here: false,
+          machine: old.label || old.slug,
+          commits: 2,
+          changes: 3,
+        }),
+      ]);
+
+      // Said to be gone for a while, not for good.
+      await ttl(w.machineId, "1d");
+      const age = async (days: number) => {
+        const row = await w.repos.chatSessions.getById(session.id);
+        await w.repos.chatSessions.updateById(row.id, {
+          keptWork: row.keptWork!.map((it) => ({
+            ...it,
+            endedAt: new Date(Date.now() - days * DAY).toISOString(),
+          })),
+        });
+        return keptOf(roomId);
+      };
+      expect(await age(3)).toEqual([
+        expect.objectContaining({ state: "deleted", here: false }),
+      ]);
+      expect(await age(9)).toBeUndefined();
+    });
   });
 
   it("is refused on a Bay too old for it, with the version to upgrade to", async ({
