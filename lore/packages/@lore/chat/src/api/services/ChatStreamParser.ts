@@ -1,3 +1,4 @@
+import { JOB_PROGRESS_TYPE, jobProgressLineSchema } from "@lore/core/machine";
 import {
   AgentTranscript,
   applyTracePreviewBudget,
@@ -16,6 +17,11 @@ import { DateTimeProvider } from "alepha/datetime";
 import type { ChatMessage } from "../entities/chatMessages.ts";
 import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 import type { CredentialMask } from "./CredentialMask.ts";
+import {
+  type JobRunPlace,
+  JobRunReader,
+  type UsualCheck,
+} from "./JobRunReader.ts";
 
 export interface TurnToolStep {
   id: string;
@@ -58,6 +64,11 @@ export interface TurnToolStep {
    * it started, and the step runs until its task ends.
    */
   background?: boolean;
+  /**
+   * No task says when it ends (#Q6543): what it runs goes on after its
+   * command, and the step ends with it.
+   */
+  detached?: boolean;
 }
 
 /**
@@ -129,12 +140,25 @@ export interface TurnStreamState {
    * When the agent waited on its background tasks, oldest first.
    */
   waits?: TurnWait[];
+  /**
+   * The step each run named in the job's progress lines belongs to
+   * (#Q6543), by the run's id.
+   */
+  runs?: Map<string, JobRunPlace>;
+  /**
+   * How long the project's checks usually take, by `JobRunReader.usualKey`.
+   */
+  usual?: Map<string, UsualCheck>;
 }
 
 export interface TurnParseResult {
   consumedBytes: number;
   textChanged: boolean;
   toolChanged: boolean;
+  /**
+   * Only counts or output lines moved (#Q6543): worth a write, not at once.
+   */
+  progressChanged: boolean;
   finished: boolean;
   failed?: boolean;
   error?: string;
@@ -165,6 +189,7 @@ export class ChatStreamParser {
 
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly titles = $inject(ChatSessionTitle);
+  protected readonly jobRuns = $inject(JobRunReader);
 
   /**
    * The card a `card_show` call stored, read from its result: calls made
@@ -235,7 +260,9 @@ export class ChatStreamParser {
         ? event.timestamp
         : typeof event.written_at === "string"
           ? event.written_at
-          : undefined;
+          : event.type === JOB_PROGRESS_TYPE && typeof event.at === "string"
+            ? event.at
+            : undefined;
     const ms = said === undefined ? Number.NaN : Date.parse(said);
     return Number.isFinite(ms) ? Math.min(ms, now) : now;
   }
@@ -258,6 +285,7 @@ export class ChatStreamParser {
     atMs: number,
   ): void {
     for (const tool of state.tools) {
+      this.jobRuns.close(tool, atMs);
       if (tool.state !== "running") continue;
       tool.state = outcome;
       if (tool.startedAtMs !== undefined) {
@@ -302,6 +330,7 @@ export class ChatStreamParser {
       if (step.startedAtMs !== undefined) {
         step.durationMs = Math.max(0, atMs - step.startedAtMs);
       }
+      this.jobRuns.close(step, atMs);
       if (!this.waitsOnTasks(state)) this.endWait(state, atMs);
     };
 
@@ -350,7 +379,9 @@ export class ChatStreamParser {
       if (
         exitCode !== undefined &&
         step.card &&
-        (step.card.type === "shell" || step.card.type === "git")
+        (step.card.type === "shell" ||
+          step.card.type === "tests" ||
+          step.card.type === "git")
       ) {
         step.card = { ...step.card, exitCode };
       }
@@ -424,6 +455,25 @@ export class ChatStreamParser {
   }
 
   /**
+   * Reads a line Bay wrote of a command's own progress (#Q6543).
+   */
+  protected readProgress(
+    event: Record<string, unknown>,
+    state: TurnStreamState,
+    atMs: number,
+  ): "none" | "counts" | "shown" {
+    const line = jobProgressLineSchema.safeParse(event).data;
+    if (!line) return "none";
+    const waited = this.waitsOnTasks(state);
+    const changed = this.jobRuns.read(line, state, atMs);
+    const waits = this.waitsOnTasks(state);
+    // One started, or went on, after the turn ended: the agent waits on it.
+    if (waits && !waited && state.finishedAt) this.startWait(state, atMs);
+    if (!waits && waited) this.endWait(state, atMs);
+    return changed;
+  }
+
+  /**
    * Incrementally parses newly arrived stdout JSONL lines for Claude Code
    * (`stream-json` with `--include-partial-messages`) or Copilot/ACP CLI,
    * updating `state` in place with text deltas and tool trace steps while
@@ -437,6 +487,7 @@ export class ChatStreamParser {
     let consumedBytes = 0;
     let textChanged = false;
     let toolChanged = false;
+    let progressChanged = false;
     let finished = false;
     let failed = false;
     let error: string | undefined;
@@ -503,7 +554,10 @@ export class ChatStreamParser {
           const cardIndex = this.cardIndexOf(existing.name, resultContent);
           if (cardIndex !== undefined) existing.cardIndex = cardIndex;
         }
-        if (nextState !== "running") finishStepTiming(existing);
+        if (nextState !== "running") {
+          finishStepTiming(existing);
+          this.jobRuns.close(existing, clock);
+        }
         const normalized = normalizeTraceStep({
           format,
           name: existing.rawName ?? existing.name,
@@ -536,7 +590,7 @@ export class ChatStreamParser {
             isError: nextState === "failed",
             cwd: state.cwd,
           });
-          if (card) existing.card = card;
+          if (card) existing.card = this.jobRuns.withRun(existing, card);
         }
       } else {
         if (state.text.trim().length > 0) {
@@ -610,6 +664,15 @@ export class ChatStreamParser {
       if (!event || typeof event !== "object" || Array.isArray(event)) continue;
       const rec = event as Record<string, unknown>;
       clock = this.writtenAt(rec);
+
+      // Written by Bay, not by the agent, whatever its format.
+      if (rec.type === JOB_PROGRESS_TYPE) {
+        if (!state.keepsTasks) continue;
+        const changed = this.readProgress(rec, state, clock);
+        if (changed === "shown") toolChanged = true;
+        if (changed === "counts") progressChanged = true;
+        continue;
+      }
 
       if (agentCli === "claude") {
         if (rec.isMeta === true || rec.isSynthetic === true) continue;
@@ -747,7 +810,8 @@ export class ChatStreamParser {
                 isError: isErr,
                 cwd: state.cwd,
               });
-              if (card) target.card = card;
+              if (card) target.card = this.jobRuns.withRun(target, card);
+              this.jobRuns.close(target, clock);
               if (!isErr) {
                 const cardIndex = this.cardIndexOf(target.name, block.content);
                 if (cardIndex !== undefined) target.cardIndex = cardIndex;
@@ -819,6 +883,7 @@ export class ChatStreamParser {
             if (state.keepsTasks && tool.background) continue;
             tool.state = failed ? "failed" : "done";
             finishStepTiming(tool);
+            this.jobRuns.close(tool, clock);
           }
           if (this.waitsOnTasks(state)) {
             this.startWait(state, clock);
@@ -930,10 +995,11 @@ export class ChatStreamParser {
             error = "The model refused the prompt";
           }
           for (const tool of state.tools) {
-            if (tool.state === "running") {
-              tool.state = failed ? "failed" : "done";
-              finishStepTiming(tool);
-            }
+            if (tool.state !== "running") continue;
+            if (state.keepsTasks && tool.background) continue;
+            tool.state = failed ? "failed" : "done";
+            finishStepTiming(tool);
+            this.jobRuns.close(tool, clock);
           }
           break;
         }
@@ -949,6 +1015,7 @@ export class ChatStreamParser {
             if (tool.state === "running") {
               tool.state = "failed";
               finishStepTiming(tool);
+              this.jobRuns.close(tool, clock);
             }
           }
           break;
@@ -975,6 +1042,7 @@ export class ChatStreamParser {
       consumedBytes,
       textChanged,
       toolChanged,
+      progressChanged,
       finished,
       ...(failed ? { failed: true } : {}),
       ...(error ? { error } : {}),

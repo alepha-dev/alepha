@@ -8,6 +8,7 @@ import {
 import { useStore } from "alepha/react";
 
 import JobCommandCard from "./JobCommandCard.tsx";
+import { JobRunView } from "./JobRunView.ts";
 
 /**
  * `JobChildCardRegistry` entry of the Command card (#E245, #Q5767): a Bash
@@ -35,6 +36,7 @@ export const useJobCommandCards = (
       const card = step.card as TraceStepCard | undefined;
       if (!card) return null;
       if (card.type !== "shell" && card.type !== "git") return null;
+      if (JobRunView.replaces(card, step.state)) return null;
       const failed =
         step.state === "failed" ||
         (card.exitCode !== undefined && card.exitCode !== 0);

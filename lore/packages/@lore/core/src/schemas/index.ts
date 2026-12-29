@@ -453,6 +453,17 @@ export {
   type TraceTodoCard,
   type TraceTodoItem,
 } from "../api/schemas/TraceStepCards.ts";
+export { type TraceRunCounts, TraceRuns } from "../api/schemas/TraceRuns.ts";
+export {
+  type TraceRun,
+  type TraceRunCheck,
+  type TraceRunFailure,
+  traceRunSchema,
+  type TraceRunShard,
+  type TraceRunState,
+  type TraceRunStep,
+  type TraceRunTests,
+} from "../api/schemas/traceRunSchema.ts";
 export {
   type JobStepFull,
   JobStepReader,

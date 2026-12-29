@@ -65,6 +65,8 @@ const NOT_MOVED: Record<string, string> = {
   // A host job ran for the project that started it (#Q3984), with that
   // project's key, prompt and subject: its record stays with the source.
   host_jobs: "the source's runs, as they ran",
+  // How long its checks take (#Q6543): the next run that passes says it anew.
+  job_check_times: "timings of the source's own jobs",
   // An agent account's token is its home project's to hand over (#Q4635):
   // moved, the target's members would spend a subscription nobody lent
   // them, and two names could collide. The owner adds it, or lends it, to

@@ -25,6 +25,7 @@ import { useJobCommandCards } from "./cards/useJobCommandCards.tsx";
 import { useJobDiffCards } from "./cards/useJobDiffCards.tsx";
 import { useJobLoreCards } from "./cards/useJobLoreCards.tsx";
 import { useJobPlanCards } from "./cards/useJobPlanCards.tsx";
+import { useJobRunCards } from "./cards/useJobRunCards.tsx";
 import { useJobSummaryCards } from "./cards/useJobSummaryCards.tsx";
 import { useJobTestsCards } from "./cards/useJobTestsCards.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
@@ -120,6 +121,12 @@ export class LoreAssistantShell {
       key: "diff",
       order: 19,
       useCards: useJobDiffCards,
+    });
+    // A command that says how far it is, above what is read from its output.
+    this.jobChildCards.register({
+      key: "run",
+      order: 16,
+      useCards: useJobRunCards,
     });
     this.jobChildCards.register({
       key: "command",

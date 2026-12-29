@@ -1,5 +1,11 @@
 import type { ChatMessageResource } from "@lore/chat/schemas";
-import { TraceStepCards } from "@lore/core/schemas";
+import {
+  type TraceRun,
+  type TraceStepCard,
+  TraceStepCards,
+} from "@lore/core/schemas";
+
+import { JobRunView } from "../cards/JobRunView.ts";
 
 /**
  * What a running step does, as far as its command says: it is named after it
@@ -24,6 +30,10 @@ export interface SessionLiveStep {
   label?: string;
   startedAt?: string;
   background: boolean;
+  /**
+   * How far its command says it is (#Q6543).
+   */
+  run?: TraceRun;
 }
 
 /**
@@ -85,6 +95,7 @@ export class SessionLive {
         : tool.kind === "shell"
           ? tool.target
           : undefined;
+    const run = JobRunView.runOf(tool.card as TraceStepCard | undefined);
     const label = command ? SessionLive.commandLabel(command) : tool.target;
     return {
       ...(tool.id ? { id: tool.id } : {}),
@@ -93,6 +104,7 @@ export class SessionLive {
       ...(label ? { label } : {}),
       ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
       background: tool.background === true,
+      ...(run ? { run } : {}),
     };
   }
 

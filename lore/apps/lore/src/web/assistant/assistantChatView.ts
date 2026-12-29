@@ -1,10 +1,12 @@
 import type { AiChatFile, AiChatItem, UseAiChat } from "@alepha/ui/ai";
 import type { ChatMessageResource } from "@lore/chat/schemas";
+import type { TraceStepCard } from "@lore/core/schemas";
 
 import {
   type AssistantCardStepPayload,
   AssistantCards,
 } from "./cards/AssistantCards.ts";
+import { JobRunView } from "./cards/JobRunView.ts";
 
 /**
  * The member's message drawn while its send is in flight: `idempotencyKey`
@@ -37,6 +39,13 @@ const stepTimes = (step: {
       : {}),
   };
 };
+
+/**
+ * The step's command shows how far it is in a card of its own (#Q6543): the
+ * line under the conversation would only repeat it.
+ */
+const hasLiveCard = (step: { card?: unknown }): boolean =>
+  JobRunView.runOf(step.card as TraceStepCard | undefined) !== undefined;
 
 /**
  * Projects personal chat room messages onto `<AiChatPanel>`'s `UseAiChat` view
@@ -195,6 +204,7 @@ export const deriveView = (
         if (
           step.state === "running" &&
           !step.background &&
+          !hasLiveCard(step) &&
           run?.status === "running"
         ) {
           activity = step.name;
@@ -214,7 +224,11 @@ export const deriveView = (
       hasActiveRun = true;
       activeAnswerId = msg.id;
       for (let t = 0; t < tools.length; t += 1) {
-        if (tools[t].state === "running" && !tools[t].background) {
+        if (
+          tools[t].state === "running" &&
+          !tools[t].background &&
+          !hasLiveCard(tools[t])
+        ) {
           activity = tools[t].name;
         }
       }

@@ -739,6 +739,7 @@ describe("AgentTranscript", () => {
     const claudeLog = [
       JSON.stringify({ type: "system", subtype: "init", model: "opus" }),
       JSON.stringify({ type: "tool_progress", elapsed: 30 }),
+      JSON.stringify({ type: "bay_progress", v: 1, run: "r", kind: "tests" }),
       JSON.stringify({ type: "mystery_event", n: 1 }),
       JSON.stringify({ type: "mystery_event", n: 2 }),
       JSON.stringify({}),
@@ -758,6 +759,7 @@ describe("AgentTranscript", () => {
     expect(claudeUnknown).toEqual(
       AgentTranscript.parse(claudeLog, "claude").unknown ?? [],
     );
+    expect(claudeUnknown.map((it) => it.kind)).not.toContain("bay_progress");
 
     const acpLog = `${[
       JSON.stringify({ jsonrpc: "2.0", id: 1, method: "session/load" }),

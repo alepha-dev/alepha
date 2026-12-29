@@ -72,6 +72,26 @@ describe("SessionLive (#Q6540)", () => {
     expect(live?.steps).toHaveLength(1);
   });
 
+  it("carries how far its command says it is (#Q6543)", ({ expect }) => {
+    const tests = { shards: [], failures: [] };
+    const live = SessionLive.read(
+      answer({
+        tools: [
+          bash("yarn v", {
+            card: {
+              type: "shell",
+              command: "yarn v",
+              outputTail: [],
+              outputLines: 0,
+              run: { tests },
+            },
+          }),
+        ],
+      }),
+    );
+    expect(live?.main?.run).toEqual({ tests });
+  });
+
   it("waits once its turn ended on a background command", ({ expect }) => {
     const live = SessionLive.read(
       answer({

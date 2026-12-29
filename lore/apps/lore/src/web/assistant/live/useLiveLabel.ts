@@ -1,5 +1,6 @@
 import { useI18n } from "alepha/react/i18n";
 
+import { JobRunView } from "../cards/JobRunView.ts";
 import { useAssistantToolLabel } from "../useAssistantToolLabel.ts";
 import type { SessionLiveState } from "./SessionLive.ts";
 
@@ -26,6 +27,17 @@ export const useLiveLabel = (): ((state: SessionLiveState) => string) => {
         : main.topic === "tests"
           ? tr("assistant.live.waiting.tests")
           : tr("assistant.live.waiting.command");
+    }
+    if (main.run) {
+      const name = main.run.checks?.length
+        ? tr("assistant.card.check.verify")
+        : tr("assistant.card.tests.title");
+      const failures = JobRunView.failures(main.run);
+      const detail =
+        failures > 0
+          ? tr("assistant.card.tests.failed", { args: [String(failures)] })
+          : JobRunView.at(main.run);
+      if (detail) return `${name} · ${detail}`;
     }
     return main.topic === "verify"
       ? tr("assistant.live.running.verify")

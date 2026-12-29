@@ -9,6 +9,7 @@ import {
 import { useStore } from "alepha/react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
+import { JobRunView } from "./JobRunView.ts";
 import JobTestsCard from "./JobTestsCard.tsx";
 
 /**
@@ -32,6 +33,7 @@ export const useJobTestsCards = (
     renderForStep: (step) => {
       const card = step.card as TraceStepCard | undefined;
       if (card?.type !== "tests") return null;
+      if (JobRunView.replaces(card, step.state)) return null;
       const jobId = step.jobId ?? context.hostJobId;
       return (
         <JobTestsCard

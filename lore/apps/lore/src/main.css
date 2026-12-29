@@ -70,6 +70,36 @@
   }
 }
 
+/* What runs now, on a bar: a light that crosses its filled part. */
+@keyframes loreLiveSweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.lore-live-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.35),
+    transparent
+  );
+  animation: loreLiveSweep 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lore-live-sweep::after {
+    animation: none;
+    background: none;
+  }
+}
+
 @keyframes hammerSwing {
   0%,
   100% {

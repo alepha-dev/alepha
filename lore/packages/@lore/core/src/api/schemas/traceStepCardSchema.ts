@@ -1,5 +1,7 @@
 import { type Infer, z } from "alepha";
 
+import { traceRunSchema } from "./traceRunSchema.ts";
+
 /**
  * The typed card payload of one tool step of an agent job (#E245, #Q5774):
  * what a job session's card renders (a diff, a command, a test run, a
@@ -55,6 +57,7 @@ export const traceStepCardSchema = z.object({
   exitCode: z.integer().optional(),
   outputTail: z.array(z.text({ maxLength: 400 })).optional(),
   outputLines: z.integer().min(0).optional(),
+  run: traceRunSchema.optional(),
   // tests
   passed: z.integer().min(0).optional(),
   failed: z.integer().min(0).optional(),

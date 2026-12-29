@@ -2,6 +2,7 @@ import {
   type TraceEditCard,
   type TraceGitCard,
   type TraceLoreCard,
+  type TraceRun,
   type TraceShellCard,
   TraceStepCards,
   type TraceTodoCard,
@@ -663,6 +664,42 @@ describe("TraceStepCards (#Q5774)", () => {
       expect(kept[9]!.card).toBeUndefined();
       expect(kept[9]!.kind).toBe("shell");
       expect(kept[9]!.target).toBe("cmd 9");
+    });
+
+    it("keeps the card of a command's live progress before any other (#Q6543)", () => {
+      const shell = (command: string, run?: TraceRun) => ({
+        name: "Bash",
+        card: {
+          type: "shell" as const,
+          command,
+          outputTail: ["y".repeat(300)],
+          outputLines: 1,
+          ...(run ? { run } : {}),
+        },
+      });
+      const check = (state: "running" | "failed"): TraceRun => ({
+        checks: [
+          {
+            run: "v1",
+            command: "alepha verify",
+            state,
+            startedAt: "2026-12-29T22:48:39.000Z",
+            steps: [{ name: "lint", state, output: ["z".repeat(100)] }],
+          },
+        ],
+      });
+      const steps = [
+        ...Array.from({ length: 9 }, (_, i) => shell(`cmd ${i}`)),
+        shell("yarn v", check("failed")),
+        shell("yarn v", check("running")),
+      ];
+      const kept = TraceStepCards.applyBudget(steps, 2500);
+      expect(kept[8]!.card).toBeUndefined();
+      const outputOf = (index: number) =>
+        kept[index]!.card?.run?.checks?.[0]?.steps[0]?.output;
+      expect(kept[9]!.card?.run).toBeDefined();
+      expect(outputOf(9)).toBeUndefined();
+      expect(outputOf(10)).toEqual(["z".repeat(100)]);
     });
 
     it("keeps a message's stored cards under 64 KB", () => {

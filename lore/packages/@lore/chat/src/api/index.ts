@@ -40,6 +40,8 @@ import { ChatSessionWakes } from "./services/ChatSessionWakes.ts";
 import { ChatStreamParser } from "./services/ChatStreamParser.ts";
 import { ChatTurnCalls } from "./services/ChatTurnCalls.ts";
 import { ChatTyping } from "./services/ChatTyping.ts";
+import { JobCheckTimesService } from "./services/JobCheckTimesService.ts";
+import { JobRunReader } from "./services/JobRunReader.ts";
 import { JobSessionService } from "./services/JobSessionService.ts";
 
 /**
@@ -103,6 +105,9 @@ export const LoreChatApi = $module({
     ChatChannelRooms,
     // Prompt `room` arg, `daily-brief` built-in, and prompt-reply posting (#Q4900).
     ChatPromptBridge,
+    // What a job's commands say of themselves while they run (#Q6543).
+    JobRunReader,
+    JobCheckTimesService,
     // Session-backed prompt & agent-run jobs (#E236, #Q5597).
     JobSessionService,
   ],
@@ -220,6 +225,8 @@ export {
 } from "./schemas/chatMessageWakeSchema.ts";
 export { ChatTyping } from "./services/ChatTyping.ts";
 export { ChatRoomService } from "./services/ChatRoomService.ts";
+export { type JobCheckTimes, jobCheckTimes } from "./entities/jobCheckTimes.ts";
+export { JobCheckTimesService } from "./services/JobCheckTimesService.ts";
 export { JobSessionService } from "./services/JobSessionService.ts";
 export {
   type AssistantAgentId,

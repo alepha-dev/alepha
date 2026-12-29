@@ -1,8 +1,9 @@
-import type { TraceStepCard } from "@lore/core/schemas";
+import { TraceRuns, type TraceStepCard } from "@lore/core/schemas";
 import type { JobChildCardStep } from "@lore/core/web";
 
 import { normalizeTouchedFilePath } from "../assistantTouchedFiles.ts";
 import { JobLoreItems } from "./JobLoreItems.ts";
+import { JobRunView } from "./JobRunView.ts";
 
 /**
  * One count of a finished job's summary, and the step its card sits at.
@@ -84,7 +85,20 @@ export class JobSummary {
           commitsStep ??= step.id;
         }
       }
-      if (card?.type === "tests") {
+      const run = JobRunView.runOf(card);
+      const ran = [
+        ...(run?.checks ?? []).flatMap((it) =>
+          it.steps.flatMap((step) => step.tests ?? []),
+        ),
+        ...(run?.tests ? [run.tests] : []),
+      ].map((it) => TraceRuns.counts(it));
+      if (ran.length > 0) {
+        tests = {
+          passed: ran.reduce((sum, it) => sum + it.passed, 0),
+          failed: ran.reduce((sum, it) => sum + it.failed, 0),
+          ...(step.id ? { stepId: step.id } : {}),
+        };
+      } else if (card?.type === "tests") {
         tests = {
           passed: card.passed,
           failed: card.failed,

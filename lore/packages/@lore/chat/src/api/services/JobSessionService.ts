@@ -36,6 +36,8 @@ import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatSerializer } from "./ChatSerializer.ts";
 import { ChatStreamParser, type TurnStreamState } from "./ChatStreamParser.ts";
+import { JobCheckTimesService } from "./JobCheckTimesService.ts";
+import { JobRunReader } from "./JobRunReader.ts";
 
 type AgentRunStatus = NonNullable<ChatMessage["agentRun"]>["status"];
 
@@ -45,6 +47,14 @@ interface JobStreamTracker {
   agentCli: string;
   logOffset: number;
   state: TurnStreamState;
+  /**
+   * When counts alone were last written (#Q6543).
+   */
+  progressFlushedAt?: number;
+  /**
+   * The checks whose time the project's usual ones already count.
+   */
+  timed?: Set<string>;
 }
 
 /**
@@ -61,6 +71,16 @@ interface JobStreamTracker {
  */
 export class JobSessionService implements JobSessionHandler {
   public static readonly FLUSH_MS = 400;
+  /**
+   * Counts and output lines of a running command (#Q6543) are written no
+   * more often than this: a step that starts, ends or fails goes at once.
+   */
+  public static readonly PROGRESS_FLUSH_MS = 2_000;
+  /**
+   * A check that ended longer ago is read again from the log, after a
+   * restart: its time is counted already.
+   */
+  public static readonly TIMED_WITHIN_MS = 5 * 60_000;
   public static readonly NIL_UUID = "00000000-0000-0000-0000-000000000000";
   /**
    * Rooms read per statement by `waitingRooms`, under every driver's limit
@@ -75,6 +95,8 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly streamParser = $inject(ChatStreamParser);
+  protected readonly jobRuns = $inject(JobRunReader);
+  protected readonly checkTimes = $inject(JobCheckTimesService);
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly audience = $inject(ChatAudience);
   protected readonly live = $inject(ChatLive);
@@ -763,6 +785,7 @@ export class JobSessionService implements JobSessionHandler {
     let cursor = 0;
     let textChanged = false;
     let toolChanged = false;
+    let progressChanged = false;
     while (cursor < entries.length) {
       const slice = entries.slice(cursor);
       const parsed = this.streamParser.parseTurnLines(
@@ -773,6 +796,7 @@ export class JobSessionService implements JobSessionHandler {
       tracker.logOffset += parsed.consumedBytes;
       if (parsed.textChanged) textChanged = true;
       if (parsed.toolChanged) toolChanged = true;
+      if (parsed.progressChanged) progressChanged = true;
 
       let consumedCount = 0;
       let bytesWalked = 0;
@@ -794,17 +818,22 @@ export class JobSessionService implements JobSessionHandler {
       }
     }
 
+    if (toolChanged) await this.timeChecks(tracker, room.projectId);
     if (forceFlush) return;
 
     const nowMs = this.dateTime.nowMillis();
     const shouldFlush =
       toolChanged ||
+      (progressChanged &&
+        nowMs - (tracker.progressFlushedAt ?? 0) >=
+          JobSessionService.PROGRESS_FLUSH_MS) ||
       (textChanged &&
         (tracker.state.lastTextFlushedAt === 0 ||
           nowMs - tracker.state.lastTextFlushedAt >=
             JobSessionService.FLUSH_MS));
     if (!shouldFlush) return;
     if (textChanged) tracker.state.lastTextFlushedAt = nowMs;
+    tracker.progressFlushedAt = nowMs;
 
     const text = tracker.state.text;
     const body = text || tracker.state.assistantFallback;
@@ -846,6 +875,37 @@ export class JobSessionService implements JobSessionHandler {
       logOffset,
     );
     if (updated) await this.publishUpdated(room, updated);
+  }
+
+  /**
+   * Gives each check of the job the time it usually takes in this project,
+   * and counts the time of one that just passed (#Q6543).
+   */
+  protected async timeChecks(
+    tracker: JobStreamTracker,
+    projectId: number,
+  ): Promise<void> {
+    const usual = (tracker.state.usual ??= new Map());
+    const timed = (tracker.timed ??= new Set());
+    for (const check of this.jobRuns.checks(tracker.state)) {
+      const key = this.jobRuns.usualKey(check);
+      if (!usual.has(key)) {
+        const times = await this.checkTimes.usual(projectId, check);
+        usual.set(key, times ?? { steps: [] });
+        this.jobRuns.applyUsual(check, times);
+      }
+      if (check.state !== "passed" || timed.has(check.run)) continue;
+      timed.add(check.run);
+      const endedAt = Date.parse(check.startedAt) + (check.ms ?? 0);
+      if (
+        this.dateTime.nowMillis() - endedAt >
+        JobSessionService.TIMED_WITHIN_MS
+      ) {
+        continue;
+      }
+      await this.checkTimes.record(projectId, check);
+      usual.delete(key);
+    }
   }
 
   protected async handleJobEndedUnlocked(

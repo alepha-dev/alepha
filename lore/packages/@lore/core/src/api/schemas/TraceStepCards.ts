@@ -1,5 +1,7 @@
 import { stripMcpLorePrefix } from "./chatToolSummary.ts";
 import { TestOutputParsers } from "./TestOutputParsers.ts";
+import { TraceRuns } from "./TraceRuns.ts";
+import type { TraceRun } from "./traceRunSchema.ts";
 import { traceContentText } from "./traceStepNormalizer.ts";
 
 /**
@@ -50,6 +52,11 @@ export interface TraceShellFields {
    */
   outputTail: string[];
   outputLines: number;
+  /**
+   * What the command said of itself while it ran (#Q6543): the steps of its
+   * checks and its tests. Its card is then the live one.
+   */
+  run?: TraceRun;
 }
 
 export interface TraceShellCard extends TraceShellFields {
@@ -781,9 +788,12 @@ export class TraceStepCards {
    * Keeps a message's cards under `budgetBytes` of JSON (#Q5774), apart
    * from the preview budget. First go the TodoWrite lists a later one
    * replaced (the Plan card reads the last), then edit hunks, largest first
-   * (the card keeps its path and counts, `truncated`); past that, the step
-   * that would overflow and every later one lose their `card`, and keep
-   * their `kind` and `target` for the trace line.
+   * (the card keeps its path and counts, `truncated`), then the lines the
+   * steps of a check that is over printed; past that, the step that would
+   * overflow and every later one lose their `card`, and keep their `kind`
+   * and `target` for the trace line. A command's live progress (#Q6543)
+   * keeps its card before any other, the newest first: it is what the
+   * reader looks at, and always near the end.
    */
   public static applyBudget<T extends { card?: unknown }>(
     steps: T[],
@@ -827,10 +837,33 @@ export class TraceStepCards {
       out[it.index] = { ...it.step, card: cut };
     }
     if (total <= budgetBytes) return out;
+    const runs = out
+      .map((step, index) => ({
+        index,
+        card: step.card as TraceShellCard | undefined,
+      }))
+      .filter((it) => it.card?.run)
+      .toReversed();
+    for (const it of runs) {
+      const run = it.card!.run!;
+      if (TraceRuns.live(run)) continue;
+      const card = { ...it.card!, run: TraceRuns.withoutOutput(run) };
+      const size = TraceStepCards.bytes(JSON.stringify(card));
+      total -= sizes[it.index] - size;
+      sizes[it.index] = size;
+      out[it.index] = { ...out[it.index], card };
+    }
+    if (total <= budgetBytes) return out;
+    const kept = new Set<number>();
     let used = 0;
+    for (const it of runs) {
+      if (used + sizes[it.index] > budgetBytes / 2) break;
+      used += sizes[it.index];
+      kept.add(it.index);
+    }
     let exceeded = false;
     return out.map((step, index) => {
-      if (step.card === undefined) return step;
+      if (step.card === undefined || kept.has(index)) return step;
       if (!exceeded && used + sizes[index] <= budgetBytes) {
         used += sizes[index];
         return step;

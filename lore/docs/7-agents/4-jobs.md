@@ -597,6 +597,24 @@ The inspector on the right has three tabs:
 
 The words the agent received are under **Prompt**, in the toolbar's **⋮** menu.
 
+### Follow a check while it runs
+
+A command that says how far it is gets a card that moves while it runs:
+
+- **Verify** (`alepha verify`, `yarn v`) lists its steps, each with its state
+  and its time. Click a step for the last lines it printed. Once the project
+  has a run that passed, the steps to come show how long they usually take, and
+  the header says about how long is left. The card folds to one line when the
+  check passes, and says which step failed when it does not.
+- **Tests** counts the tests passed and failed and the spec files left. Each
+  failing test is named with its file and its message as soon as it fails, not
+  at the end of the run. The shards of one suite share the card, even when the
+  agent starts each by hand or in the background.
+
+Both read what the command writes, on a machine whose Bay is recent enough: see
+[Follow a run from another program](/docs/guides-testing-before-commit#follow-a-run-from-another-program).
+Any other command keeps its line, and its card once it fails.
+
 ### What a job cost its quests
 
 When a job ends, Lore writes what it cost on each quest it accepted, as a

@@ -3,6 +3,7 @@
  * no I/O, so its spec feeds it recorded logs of real jobs.
  */
 
+import { JOB_PROGRESS_TYPE } from "../../machine/schemas/jobProgressLineSchema.ts";
 import {
   type AgentTranscriptParser,
   agentSpecOf,
@@ -116,6 +117,9 @@ export class AgentTranscript {
     // queued, started, completed, cancelled, discarded or refused. The
     // message itself shows from its replay, so the frames say nothing more.
     "command_lifecycle",
+    // What a command says of itself while it runs (#Q6543), written by Bay
+    // between the agent's own lines: its card shows it.
+    JOB_PROGRESS_TYPE,
   ]);
 
   /**
