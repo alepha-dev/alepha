@@ -469,12 +469,12 @@ class Gateway {
 }
 ```
 
-| Option    | Effect                                                                        |
-| --------- | ----------------------------------------------------------------------------- |
-| `path`    | Prefix to match. `/api` covers `/api/users`, `/api/orders`, not `/api` itself |
-| `use`     | The middleware to apply                                                       |
-| `method`  | Restrict to one HTTP method, or a list                                        |
-| `exclude` | Route paths to leave alone, each with everything under it                     |
+| Option    | Effect                                                                             |
+| --------- | ---------------------------------------------------------------------------------- |
+| `path`    | Prefix to match. `/api` covers `/api`, `/api/users` and `/api/orders`, not `/apis` |
+| `use`     | The middleware to apply                                                            |
+| `method`  | Restrict to one HTTP method, or a list                                             |
+| `exclude` | Route paths to leave alone, each with everything under it                          |
 
 It covers the route at the prefix itself and every route under it, `$route` and `$page` included, whether it was declared before or after the `$middleware`: `path: "/admin"` covers `/admin` and `/admin/users`, and leaves `/administrator` alone. Its middleware runs outside the action's own `use`, so a `$secure()` here has already refused the caller before any per-action middleware sees the call. It joins the action's own pipeline, so it also runs when the action is called in process, through `run()` or a local `$client`. [OpenAPI](/docs/guides-server-openapi) reads the action's own `use` alone, so a gate declared here is enforced but not documented.
 
