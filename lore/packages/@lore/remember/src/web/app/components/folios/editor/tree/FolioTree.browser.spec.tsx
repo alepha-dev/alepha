@@ -12,7 +12,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { $page, AlephaReactRouter } from "alepha/react/router";
+import { $page, AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -262,10 +262,75 @@ describe("FolioTree", () => {
   };
 
   /**
-   * The gesture that replaced it, asserted here rather than only in the
-   * context menu's own file: the report kept right-click to Rename, and
-   * removing the double click makes it the only way in.
+   * What a browser sends for a double click: two clicks counted by `detail`,
+   * then the `dblclick`.
    */
+  const doubleClick = async (el: Element) => {
+    await act(async () => {
+      fireEvent.click(el, { detail: 1 });
+      fireEvent.click(el, { detail: 2 });
+      fireEvent.doubleClick(el, { detail: 2 });
+    });
+  };
+
+  const renameInput = (container: HTMLElement) =>
+    container.querySelector<HTMLInputElement>("[role=tree] input");
+
+  it("renames a folio on a double click, once the first click opened it (#Q6486)", async () => {
+    const view = await mount();
+    const router = alepha!.inject(ReactRouter);
+
+    await doubleClick(rowFor("At the root"));
+
+    await waitFor(() => expect(renameInput(view.container)).not.toBeNull());
+    const input = renameInput(view.container)!;
+    await waitFor(() => expect(router.pathname).toBe("/alepha/folios/4"));
+    expect(renameInput(view.container)).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([
+      0,
+      "At the root".length,
+    ]);
+  });
+
+  it("renames a directory on a double click, and toggles it once", async () => {
+    const view = await mount();
+
+    await doubleClick(rowFor("Framework"));
+
+    await waitFor(() =>
+      expect(renameInput(view.container)?.value).toBe("Framework"),
+    );
+    expect(screen.getByText("Inside A")).toBeTruthy();
+  });
+
+  it("renames a protected folio on a double click, as its menu does", async () => {
+    const view = await mount();
+    await act(async () => {
+      alepha!.store.set(userFoliosAtom, [
+        {
+          ...folioOf("44444444-4444-4444-8444-444444444444", "Locked"),
+          protected: true,
+        },
+      ]);
+    });
+
+    await doubleClick(rowFor("Locked"));
+
+    await waitFor(() =>
+      expect(renameInput(view.container)?.value).toBe("Locked"),
+    );
+  });
+
+  it("only opens on a double click for a reader who may not write", async () => {
+    const view = await mount({}, true);
+
+    await doubleClick(rowFor("Framework"));
+
+    expect(screen.getByText("Inside A")).toBeTruthy();
+    expect(renameInput(view.container)).toBeNull();
+  });
+
   it("still opens the inline rename from the context menu", async () => {
     const view = await mount();
 

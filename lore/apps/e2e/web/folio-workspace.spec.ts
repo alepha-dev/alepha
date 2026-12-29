@@ -787,26 +787,20 @@ test.describe("Folio workspace", () => {
   });
 
   /**
-   * Double click on a tree row does NOTHING of its own.
+   * Double click on a tree row renames it in place (#Q6486).
    *
-   * ⚠️ This test used to assert the opposite, and it is kept rather than
-   * deleted because the reversal is the point. Double click WAS the rename
-   * gesture; feedback #2101 removed it ("remove double-click for rename.
-   * It's not nice. we will keep right-click to rename action for that"), so
-   * the row now has one gesture with one meaning and the context menu owns
-   * renaming.
+   * The gesture went away for a while (feedback #2101) and came back on
+   * request, WITHOUT the timer it used to need: the first click still opens
+   * the row at once, and the rename follows it.
    *
-   * It stays an e2e for the same reason it was one before: only a real
-   * browser produces the click / click / dblclick sequence with the
-   * `detail` counter `handleClick` reads. What changed is which outcome
-   * that sequence has to produce. A directory row's click toggles its
-   * disclosure, so the burst's two clicks would toggle twice and land it
-   * back closed - the same thing, done faster, giving the opposite answer.
-   * The `detail` guard is what stops that, and the child folio staying
-   * VISIBLE is the witness. It was the witness for the absence of the
-   * toggle before; it is now the witness for exactly one.
+   * It is an e2e because only a real browser produces the click / click /
+   * dblclick sequence with the `detail` counter `handleClick` reads, and only
+   * a real page loads an editor that could take the focus. A directory row's
+   * click toggles its disclosure, so the burst's two clicks would toggle twice
+   * and land it back closed: the child folio staying VISIBLE is the witness
+   * for exactly one toggle.
    */
-  test("09f - double click on a tree row does not rename, and toggles once", async () => {
+  test("09f - double click on a tree row renames it, and toggles once", async () => {
     const stampf = `${stamp}f`;
     const folioTitle = `Dbl-${stampf}`.slice(0, 24);
     const dirTitle = `DblDir-${stampf}`.slice(0, 24);
@@ -849,46 +843,26 @@ test.describe("Folio workspace", () => {
     await expect(row(dirTitle)).toBeVisible({ timeout: 15_000 });
 
     // ── A directory row, FIRST ────────────────────────────────────────
-    // Deliberately before the folio half: a directory row's click toggles
-    // and never navigates, so nothing here can be racing a route change.
     // Closed by default, so the child is the witness for the disclosure.
     await expect(row(insideTitle)).toHaveCount(0);
 
     await row(dirTitle).dblclick();
 
-    // No rename, from either click of the burst.
-    await expect(renameField(tree)).toHaveCount(0);
+    const box = renameField(tree);
+    await expect(box).toHaveValue(dirTitle);
     // Toggled exactly once, so the directory is where a single click leaves
     // it. Without the `detail` guard the second click closes it again.
     await expect(row(insideTitle)).toBeVisible({ timeout: 10_000 });
-    // And it stays there: the old wiring cancelled a 250ms timer, so waiting
-    // past that window is what proves nothing is still queued.
-    await page.waitForTimeout(600);
-    await expect(row(insideTitle)).toBeVisible();
-    await expect(renameField(tree)).toHaveCount(0);
+    await box.press("Escape");
+    await expect(box).toHaveCount(0);
 
-    // ── A folio row ───────────────────────────────────────────────────
-    // ⚠️ Open the folio BEFORE double-clicking its row. A folio row's first
-    // click navigates, and this test does not want to measure that: on a
-    // slow runner the workspace was still mounting when the assertion ran.
-    // Opening first makes the first click a same-route no-op, which is also
-    // the case the report describes: the folio you are looking at.
-    await row(folioTitle).click();
+    // ── A folio row, not open yet ─────────────────────────────────────
+    // The first click opens it, and the page arriving must not take the
+    // focus: a blur would commit the rename and close the input.
+    await row(folioTitle).dblclick();
     await expect(page).toHaveURL(/\/folios\/\d+$/, { timeout: 15_000 });
     await expect(page.locator(".cm-content")).toBeVisible({ timeout: 15_000 });
-
-    await row(folioTitle).dblclick();
-    await page.waitForTimeout(600);
-    await expect(renameField(tree)).toHaveCount(0);
-
-    // ── The gesture that replaced it ──────────────────────────────────
-    // Right-click to Rename is what the report kept, so the guarantees that
-    // used to be asserted on the double click move here rather than being
-    // dropped: the current name, fully selected, and Escape cancels.
-    await row(folioTitle).click({ button: "right" });
-    await page.getByRole("menuitem", { name: /rename|renommer/i }).click();
-
-    const box = renameField(tree);
+    await expect(box).toBeFocused();
     await expect(box).toBeVisible({ timeout: 10_000 });
     await expect(box).toHaveValue(folioTitle);
     expect(

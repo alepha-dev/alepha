@@ -106,6 +106,13 @@ export interface TreeViewProps<T = undefined> {
    */
   onSelect: (node: TreeNode<T>, options?: TreeSelectOptions) => void;
   /**
+   * A row was double-clicked, to rename it in place for instance (#Q6486).
+   * It comes AFTER the one `onSelect` of the burst, which has opened the leaf
+   * or toggled the branch already. A double click on the chevron, in the
+   * rename input or with Shift held never reports it.
+   */
+  onDoubleClick?: (node: TreeNode<T>) => void;
+  /**
    * The disclosure of a branch row was clicked. The consumer owns the
    * collapsed set, so the tree reports rather than resolves.
    */
@@ -335,6 +342,7 @@ export const TreeView = <T,>(props: TreeViewProps<T>): ReactElement => {
     () => ({
       select: (node, options) => implRef.current.onSelect(node, options),
       toggle: (id) => implRef.current.onToggle(id),
+      doubleClick: (node) => implRef.current.onDoubleClick?.(node),
       renderIcon: (node, state) => implRef.current.renderIcon?.(node, state),
       renderLabel: (node, state) =>
         implRef.current.renderLabel?.(node, state) ?? node.name,

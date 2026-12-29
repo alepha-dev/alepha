@@ -244,6 +244,38 @@ describe("TreeView", () => {
     expect(screen.getByText("Level1")).toBeTruthy();
   });
 
+  it("reports a double click on a row, and not on its chevron or with Shift", () => {
+    const events: string[] = [];
+    render(
+      <TreeView
+        label="Files"
+        rows={flattenTree(NODES, new Set())}
+        collapsed={new Set()}
+        onSelect={(node) => events.push(`select ${node.id}`)}
+        onToggle={(id) => events.push(`toggle ${id}`)}
+        onDoubleClick={(node) => events.push(`double ${node.id}`)}
+      />,
+    );
+    const doubleClick = (el: Element, shiftKey = false) => {
+      fireEvent.click(el, { detail: 1, shiftKey });
+      fireEvent.click(el, { detail: 2, shiftKey });
+      fireEvent.doubleClick(el, { detail: 2, shiftKey });
+    };
+
+    doubleClick(rowOf("Leaf"));
+    expect(events.splice(0)).toEqual(["select leaf", "double leaf"]);
+
+    // A branch as well, and its one toggle is still the first click's.
+    doubleClick(rowOf("Level0"));
+    expect(events.splice(0)).toEqual(["select d-0", "double d-0"]);
+
+    doubleClick(rowOf("Level0").querySelector("button")!);
+    expect(events.splice(0)).toEqual(["toggle d-0", "toggle d-0"]);
+
+    doubleClick(rowOf("Leaf"), true);
+    expect(events.splice(0)).toEqual(["select leaf"]);
+  });
+
   it("selects on Enter and on Space", () => {
     const selected: string[] = [];
     render(

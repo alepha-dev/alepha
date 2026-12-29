@@ -22,6 +22,7 @@ const ITEMS: TreeItem[] = [
 interface HarnessProps {
   onCommit?: (id: string, name: string) => void;
   withMenu?: boolean;
+  onDoubleClick?: (id: string) => void;
 }
 
 const Harness = (props: HarnessProps): ReactElement => {
@@ -44,6 +45,7 @@ const Harness = (props: HarnessProps): ReactElement => {
         collapsed={new Set()}
         onSelect={() => {}}
         onToggle={() => {}}
+        onDoubleClick={(node) => props.onDoubleClick?.(node.id)}
         renamingId={renamingId}
         onCommitRename={(id, name) => {
           props.onCommit?.(id, name);
@@ -81,6 +83,17 @@ describe("TreeView inline rename", () => {
 
   const input = (): HTMLInputElement =>
     screen.getByRole("textbox", { name: "New name" }) as HTMLInputElement;
+
+  it("leaves a double click in the input to the text, where it selects a word", async () => {
+    const doubled: string[] = [];
+    await mount({ onDoubleClick: (id) => doubled.push(id) });
+    openRename();
+
+    fireEvent.doubleClick(await screen.findByRole("textbox"));
+
+    expect(doubled).toEqual([]);
+    expect(screen.getByRole("textbox")).toBeTruthy();
+  });
 
   it("opens on the current name, focused and selected", async () => {
     await mount();

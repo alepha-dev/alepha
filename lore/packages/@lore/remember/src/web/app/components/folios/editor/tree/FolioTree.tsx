@@ -340,6 +340,11 @@ const FolioTree = (props: FolioTreeProps): ReactElement => {
             onSelect={(node, options) =>
               commands.select(asFolioNode(node), options)
             }
+            // The first click of the burst has opened the folio or toggled the
+            // directory already; this only adds the menu's own Rename.
+            onDoubleClick={
+              canWrite ? (node) => commands.beginRename(node.id) : undefined
+            }
             onToggle={commands.toggle}
             renderIcon={(node, state) => {
               const folio = asFolioNode(node);

@@ -98,8 +98,8 @@ menu.
 ## Directories
 
 Folios live in a tree of directories, at most 8 levels deep. Create one with
-**New ▸ Directory**, rename from the right-click menu, and move a folio or a
-directory by dragging it.
+**New ▸ Directory**, rename a folio or a directory by double-clicking it (or
+from the right-click menu), and move one by dragging it.
 
 A folio and a directory in the same parent cannot share a name, and names are
 compared without regard to case.

@@ -38,6 +38,7 @@ export interface TreeSelectOptions {
 export interface TreeViewFacade<T = undefined> {
   select: (node: TreeNode<T>, options?: TreeSelectOptions) => void;
   toggle: (id: string) => void;
+  doubleClick: (node: TreeNode<T>) => void;
   renderIcon: (node: TreeNode<T>, state: TreeRowState) => ReactNode;
   renderLabel: (node: TreeNode<T>, state: TreeRowState) => ReactNode;
   renderTrailing: (node: TreeNode<T>, state: TreeRowState) => ReactNode;
@@ -177,6 +178,15 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     facade.select(node, { shift: e.shiftKey });
   };
 
+  /**
+   * After the burst's one select, and never instead of it. A shift double
+   * click is still a range being picked.
+   */
+  const handleDoubleClick = (e: MouseEvent): void => {
+    if (props.isRenaming || e.shiftKey) return;
+    facade.doubleClick(node);
+  };
+
   const handleKeyDown = (e: KeyboardEvent): void => {
     if (props.isRenaming) return;
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -260,6 +270,7 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
     onDrop: handlesDrop ? handleDrop : undefined,
     onDragEnd: props.isDraggable ? facade.onDragEnd : undefined,
     onClick: handleClick,
+    onDoubleClick: handleDoubleClick,
     onKeyDown: handleKeyDown,
     className: cn(
       // `group/tree-row` is NAMED, not a bare `group`: a consumer's icon
@@ -311,6 +322,8 @@ const TreeViewRowImpl = <T,>(props: TreeViewRowProps<T>): ReactElement => {
           tabIndex={-1}
           aria-hidden
           onClick={handleToggle}
+          // Two quick toggles, not a double click on the row.
+          onDoubleClick={(e) => e.stopPropagation()}
           className="flex h-3.5 shrink-0 items-center justify-center"
           style={{ width: DISCLOSURE_BOX_PX }}
         >
