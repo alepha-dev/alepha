@@ -14,7 +14,7 @@ test("the home page loads", async ({ page }) => {
 
 ```bash
 alepha e2e                    # every spec
-alepha e2e checkout           # the files whose path matches "checkout"
+alepha e2e checkout login     # the files whose path matches either name
 alepha e2e --ui               # in Playwright's UI
 ```
 

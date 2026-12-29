@@ -24,7 +24,7 @@ Run tests with `alepha test`. An optional positional argument is forwarded to Vi
 
 ```bash
 alepha test                    # All tests
-alepha test auth               # Only specs whose path matches "auth"
+alepha test auth user          # Only specs whose path matches either name
 alepha test test/user.spec.ts  # A single file
 ```
 

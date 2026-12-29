@@ -276,11 +276,13 @@ export default async (env) => {
   public readonly test = $command({
     name: "test",
     description:
-      "Run tests using Vitest. Pass a filter to run only matching specs, e.g. `alepha test user` or `alepha test test/auth.spec.ts`",
+      "Run tests using Vitest. Pass a filter to run only matching specs, e.g. `alepha test user auth` or `alepha test test/auth.spec.ts`",
     args: z
-      .text({
+      .array(z.string())
+      .meta({
         title: "filter",
-        description: "Only run spec files whose path matches this string",
+        description:
+          "Only run spec files whose path matches one of these strings",
       })
       .optional(),
     flags: z.object({
@@ -346,9 +348,9 @@ export default async (env) => {
         process.env.DATABASE_TEST_DIALECT = flags.dialect;
       }
 
-      // The positional arg is forwarded to Vitest as a filename filter:
-      // `alepha test user` runs only specs whose path matches "user".
-      const filter = args ? JSON.stringify(args) : "";
+      // The positional args are forwarded to Vitest as filename filters:
+      // `alepha test user auth` runs only specs whose path matches one.
+      const filter = (args ?? []).map((it) => JSON.stringify(it)).join(" ");
 
       // Playwright's specs carry the same names, and Vitest cannot run them:
       // they belong to `alepha e2e`.

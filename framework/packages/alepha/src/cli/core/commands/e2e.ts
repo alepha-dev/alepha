@@ -9,11 +9,13 @@ export class E2eCommand {
   public readonly e2e = $command({
     name: "e2e",
     description:
-      "Run the browser tests of e2e/ with Playwright, on the built app and an empty database. Pass a filter to run only matching specs, e.g. `alepha e2e checkout`",
+      "Run the browser tests of e2e/ with Playwright, on the built app and an empty database. Pass a filter to run only matching specs, e.g. `alepha e2e checkout login`",
     args: z
-      .text({
+      .array(z.string())
+      .meta({
         title: "filter",
-        description: "Only run spec files whose path matches this string",
+        description:
+          "Only run spec files whose path matches one of these strings",
       })
       .optional(),
     flags: z.object({
@@ -70,7 +72,7 @@ export class E2eCommand {
         // The command is one string, split on its way to the child: a value
         // is quoted, and `PLAYWRIGHT_ARGS` comes last.
         args: [
-          args && JSON.stringify(args),
+          ...(args ?? []).map((it) => JSON.stringify(it)),
           flags.grep && `--grep=${JSON.stringify(flags.grep)}`,
           ...(flags.project?.split(",") ?? [])
             .map((it) => it.trim())

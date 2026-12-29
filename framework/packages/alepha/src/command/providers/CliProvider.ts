@@ -1682,7 +1682,18 @@ export class CliProvider {
       // The cast below only knows strings, numbers and booleans; the decode
       // is what applies the rest of the declaration (min/max, enums,
       // formats), which positional arguments used to bypass entirely.
-      if (this.isOptionalOrDefaulted(schema)) {
+      const base = z.schema.unwrap(schema);
+      if (z.schema.isArray(base)) {
+        // Handle a list: z.array(z.text()), every positional is one of it
+        if (argsOnly.length === 0 && this.isOptionalOrDefaulted(schema)) {
+          return z.schema.defaultValue(schema);
+        }
+        const element = z.schema.unwrap(z.schema.element(base));
+        return this.alepha.codec.decode(
+          schema,
+          argsOnly.map((it) => this.parseArgumentValue(it, element)),
+        );
+      } else if (this.isOptionalOrDefaulted(schema)) {
         // Handle optional args: z.text().optional(), z.number().default(1)
         if (argsOnly.length === 0) {
           return z.schema.defaultValue(schema);
@@ -1780,6 +1791,15 @@ export class CliProvider {
   protected generateArgsUsage(schema?: ZType): string {
     if (!schema) {
       return "";
+    }
+
+    const list = z.schema.unwrap(schema);
+    if (z.schema.isArray(list)) {
+      const typeName = this.getTypeName(
+        z.schema.unwrap(z.schema.element(list)),
+      );
+      const key = this.schemaMeta(schema).title ?? "arg1";
+      return ` [${key}${typeName}...]`;
     }
 
     if (z.schema.isOptional(schema)) {

@@ -449,6 +449,28 @@ describe("CliProvider", () => {
       expect(result).toEqual(["hello", undefined]);
     });
 
+    it("takes every positional for a list", ({ expect }) => {
+      const cli = createTestCli();
+      const parse = (argv: string[], schema: any, flags?: any) =>
+        cli.testParseCommandArgs(argv, schema, true, flags);
+      const names = z.array(z.string()).optional();
+      const flags = z.object({ grep: z.string().optional() });
+
+      expect(parse(["a", "b", "c"], names)).toEqual(["a", "b", "c"]);
+      expect(parse(["a", "--grep", "x", "b"], names, flags)).toEqual([
+        "a",
+        "b",
+      ]);
+      expect(parse([], names)).toBeUndefined();
+      expect(parse(["1", "2"], z.array(z.number()))).toEqual([1, 2]);
+      expect(() => parse(["1", "two"], z.array(z.number()))).toThrow(
+        'Expected number, got "two"',
+      );
+      expect(() => parse([], z.array(z.string()).min(1))).toThrow(
+        "Invalid argument",
+      );
+    });
+
     it("should skip flags when parsing args", ({ expect }) => {
       const cli = createTestCli();
       const schema = z.string();
@@ -720,6 +742,12 @@ describe("CliProvider", () => {
       const cli = createTestCli();
       const schema = z.string().meta({ title: "path" }).optional();
       expect(cli.testGenerateArgsUsage(schema)).toBe(" [path]");
+    });
+
+    it("marks a list", ({ expect }) => {
+      const cli = createTestCli();
+      const schema = z.array(z.number()).meta({ title: "id" }).optional();
+      expect(cli.testGenerateArgsUsage(schema)).toBe(" [id: number...]");
     });
 
     it("should generate required arg usage", ({ expect }) => {

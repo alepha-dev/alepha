@@ -172,6 +172,9 @@ export interface CommandPrimitiveOptions<
    *
    * args: z.tuple([z.text(), z.number().optional()])
    * my-cli command <arg1: string> [arg2: number]
+   *
+   * args: z.array(z.text())
+   * my-cli command [arg1...]
    */
   args?: A;
 

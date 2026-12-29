@@ -107,6 +107,14 @@ describe("alepha test", () => {
     expect(shell.calls[0].command).toMatch(/--project @alepha\/ui\*/);
   });
 
+  it("forwards every file name to vitest", async () => {
+    const { shell, cli, cmd } = createTestEnv();
+
+    await cli.run(cmd.test, { argv: ["user", "auth"], root: "/project" });
+
+    expect(shell.calls[0].command).toContain('"user" "auth"');
+  });
+
   it("should forward a single project to vitest", async () => {
     const { shell, cli, cmd } = createTestEnv();
 

@@ -136,12 +136,12 @@ describe("E2eCommand", () => {
 
   it("builds, then runs Playwright on the build", async () => {
     const { run, commands, config, shell } = create();
-    await run(["home", "--grep", "two words", "--shard", "2/3"]);
+    await run(["home", "login", "--grep", "two words", "--shard", "2/3"]);
 
     expect(commands()).toEqual([
       "alepha build --if-stale",
       "node playwright install chromium",
-      'node playwright test --config="<app>/node_modules/.alepha/playwright.config.mjs" "home" --grep="two words" --shard=2/3',
+      'node playwright test --config="<app>/node_modules/.alepha/playwright.config.mjs" "home" "login" --grep="two words" --shard=2/3',
     ]);
     const { webServer, use, testDir, projects } = await config();
     expect(testDir).toBe(join(app, "e2e"));
