@@ -116,6 +116,12 @@ export interface VendorPackageDiff {
 export interface VendorDiffResult {
   packages: VendorPackageDiff[];
   totalChanges: number;
+  /**
+   * Listed packages absent from the vendor directory: nothing local to
+   * compare, so they count for no change and are not in `packages`. The next
+   * sync adds them.
+   */
+  notVendored?: string[];
 }
 
 /**
@@ -244,12 +250,19 @@ export class VendorService {
    * Diff vendored packages against the last-synced commit.
    *
    * Reads the commit hash from `<dir>/vendor.json`, clones at that commit,
-   * and compares local files to detect modifications since last sync.
+   * and compares local files to detect modifications since last sync. A
+   * package absent from `<dir>` is named in `notVendored` instead, before the
+   * first sync too.
    */
   public async diff(options: VendorDiffOptions): Promise<VendorDiffResult> {
     const lock = await this.readLock(options.root, options.dir);
     if (!lock) {
-      return { packages: [], totalChanges: 0 };
+      const notVendored: string[] = [];
+      for (const pkg of options.packages) {
+        const localPkgDir = this.fs.join(options.root, options.dir, pkg);
+        if (!(await this.isVendored(localPkgDir))) notVendored.push(pkg);
+      }
+      return { packages: [], totalChanges: 0, notVendored };
     }
 
     let tmpDir: string | undefined;
@@ -289,6 +302,17 @@ export class VendorService {
   }
 
   /**
+   * Whether a package's local directory holds source to compare. One left with
+   * only `node_modules` or `dist`, as a branch switch does since git ignores
+   * them, was not vendored here.
+   */
+  protected async isVendored(localPkgDir: string): Promise<boolean> {
+    if (!(await this.fs.exists(localPkgDir))) return false;
+    const files = await this.fs.ls(localPkgDir, { recursive: true });
+    return files.some((file) => !this.isIgnored(file));
+  }
+
+  /**
    * Diff local packages against an already-cloned remote.
    */
   protected async diffFromClone(
@@ -299,20 +323,19 @@ export class VendorService {
     build = true,
   ): Promise<VendorDiffResult> {
     const results: VendorPackageDiff[] = [];
+    const notVendored: string[] = [];
     let totalChanges = 0;
     for (const pkg of packages) {
-      const remotePkgDir = await this.resolveRemotePackage(tmpDir, pkg);
       const localPkgDir = this.fs.join(root, dir, pkg);
-
-      const remoteExists = await this.fs.exists(remotePkgDir);
-      const localExists = await this.fs.exists(localPkgDir);
-
-      if (!remoteExists && !localExists) {
-        results.push({ name: pkg, added: [], modified: [], removed: [] });
+      if (!(await this.isVendored(localPkgDir))) {
+        // Nothing local to compare: listed and never synced, or the whole
+        // directory was removed. A sync adds it either way.
+        notVendored.push(pkg);
         continue;
       }
 
-      if (!remoteExists) {
+      const remotePkgDir = await this.resolveRemotePackage(tmpDir, pkg);
+      if (!(await this.fs.exists(remotePkgDir))) {
         // No baseline = everything local was added by user
         const localFiles = await this.fs.ls(localPkgDir, { recursive: true });
         results.push({
@@ -322,19 +345,6 @@ export class VendorService {
           removed: [],
         });
         totalChanges += localFiles.length;
-        continue;
-      }
-
-      if (!localExists) {
-        // Baseline exists but local doesn't = user deleted everything
-        const remoteFiles = await this.fs.ls(remotePkgDir, { recursive: true });
-        results.push({
-          name: pkg,
-          added: [],
-          modified: [],
-          removed: remoteFiles,
-        });
-        totalChanges += remoteFiles.length;
         continue;
       }
 
@@ -365,7 +375,7 @@ export class VendorService {
       });
     }
 
-    return { packages: results, totalChanges };
+    return { packages: results, totalChanges, notVendored };
   }
 
   /**

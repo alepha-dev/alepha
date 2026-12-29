@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from "node:util";
+
 import { Alepha } from "alepha";
 import { CliProvider } from "alepha/command";
 import {
@@ -13,6 +15,7 @@ import { VendorCommand } from "../commands/VendorCommand.ts";
 import type {
   VendorBuildOptions,
   VendorBuildResult,
+  VendorDiffResult,
   VendorSyncResult,
 } from "../services/VendorService.ts";
 import { VendorService } from "../services/VendorService.ts";
@@ -112,6 +115,84 @@ describe("VendorCommand", () => {
       await expect(
         cli.run(cmd.testSync, { root: "/project", argv: "" }),
       ).resolves.not.toThrow();
+    });
+  });
+
+  describe("diff", () => {
+    const runDiff = async (result: VendorDiffResult) => {
+      class FakeVendorService extends VendorService {
+        public override async diff(): Promise<VendorDiffResult> {
+          return result;
+        }
+      }
+
+      class TestVendorCommand extends VendorCommand {
+        public testDiff = this.diff;
+      }
+
+      const alepha = Alepha.create()
+        .with({ provide: ShellProvider, use: MemoryShellProvider })
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+        .with({ provide: VendorService, use: FakeVendorService });
+      alepha.store.set(vendorOptions, { packages: ["alepha"] });
+      const cli = alepha.inject(CliProvider);
+      const cmd = alepha.inject(TestVendorCommand);
+
+      const chunks: string[] = [];
+      const original = process.stdout.write;
+      process.stdout.write = ((chunk: string) => {
+        chunks.push(String(chunk));
+        return true;
+      }) as typeof process.stdout.write;
+      try {
+        await cli.run(cmd.testDiff, { root: "/project", argv: "" });
+      } finally {
+        process.stdout.write = original;
+      }
+      return stripVTControlCharacters(chunks.join(""));
+    };
+
+    const unchanged = { name: "alepha", added: [], modified: [], removed: [] };
+
+    it("says a listed package absent from the vendor directory is not vendored yet, and to run sync", async ({
+      expect,
+    }) => {
+      const output = await runDiff({
+        packages: [unchanged],
+        totalChanges: 0,
+        notVendored: ["@alepha/smtp"],
+      });
+
+      expect(output).toContain("No changes");
+      expect(output).toContain(
+        "@alepha/smtp: not vendored yet, run alepha vendor sync to add it",
+      );
+      expect(output).not.toContain("differ");
+    });
+
+    it("says it beside another package's changes", async ({ expect }) => {
+      const output = await runDiff({
+        packages: [{ ...unchanged, added: ["mine.ts"] }],
+        totalChanges: 1,
+        notVendored: ["@alepha/smtp"],
+      });
+
+      expect(output).toContain("alepha: 1 file differs");
+      expect(output).toContain("@alepha/smtp: not vendored yet");
+      expect(output).not.toContain("No changes");
+    });
+
+    it("does not say nothing changed when nothing is vendored", async ({
+      expect,
+    }) => {
+      const output = await runDiff({
+        packages: [],
+        totalChanges: 0,
+        notVendored: ["alepha"],
+      });
+
+      expect(output).toContain("alepha: not vendored yet");
+      expect(output).not.toContain("No changes");
     });
   });
 });

@@ -208,13 +208,20 @@ export class VendorCommand {
 
       run.end();
 
-      if (result.totalChanges === 0) {
-        process.stdout.write("\nNo changes\n\n");
-        return;
+      const notVendored = result.notVendored ?? [];
+
+      if (result.totalChanges > 0) {
+        for (const pkg of result.packages) {
+          this.printPackageDiff(pkg);
+        }
+      } else if (result.packages.length > 0 || notVendored.length === 0) {
+        process.stdout.write("\nNo changes\n");
       }
 
-      for (const pkg of result.packages) {
-        this.printPackageDiff(pkg);
+      for (const pkg of notVendored) {
+        process.stdout.write(
+          `\n${this.color.set("CYAN", pkg)}: not vendored yet, run ${this.color.set("CYAN", "alepha vendor sync")} to add it\n`,
+        );
       }
 
       process.stdout.write("\n");

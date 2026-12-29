@@ -100,7 +100,7 @@ Show your local modifications since the last sync.
 alepha vendor diff
 ```
 
-Reads the commit hash from `vendor.json`, clones the remote at that exact commit, and compares your local files against it. Shows file-level changes per package - added, modified, and removed files - with line-level detail for modifications. If you have never synced, it reports no changes.
+Reads the commit hash from `vendor.json`, clones the remote at that exact commit, and compares your local files against it. Shows file-level changes per package - added, modified, and removed files - with line-level detail for modifications. A package listed in `packages` and absent from the vendor directory is reported as not vendored yet: the next `sync` adds it.
 
 > **Before Syncing**
 >

@@ -486,6 +486,44 @@ describe("VendorService", () => {
 
       expect(result.packages).toEqual([]);
       expect(result.totalChanges).toBe(0);
+      expect(result.notVendored).toEqual(["pkg"]);
+    });
+
+    it("should name a listed package absent from the vendor directory as not vendored, not as deleted files", async ({
+      expect,
+    }) => {
+      const { service, fs } = createDiffTestService();
+      await writeVendorLock(fs);
+
+      for (const pkg of ["pkg", "new-pkg"]) {
+        await fs.mkdir(`/tmp/test-baseline/packages/${pkg}`, {
+          recursive: true,
+        });
+        await fs.writeFile(`/tmp/test-baseline/packages/${pkg}/a.ts`, "same");
+      }
+      await fs.mkdir("/project/packages/pkg", { recursive: true });
+      await fs.writeFile("/project/packages/pkg/a.ts", "same");
+
+      // What git leaves of a package vendored on another branch.
+      await fs.mkdir("/tmp/test-baseline/packages/left-pkg", {
+        recursive: true,
+      });
+      await fs.writeFile("/tmp/test-baseline/packages/left-pkg/a.ts", "same");
+      await fs.mkdir("/project/packages/left-pkg/dist", { recursive: true });
+      await fs.writeFile("/project/packages/left-pkg/dist/a.js", "built");
+
+      const result = await service.diff({
+        root: "/project",
+        remote: "remote",
+        branch: "main",
+        dir: "packages",
+        // The last one is not in the commit synced last either.
+        packages: ["pkg", "new-pkg", "left-pkg", "newer-pkg"],
+      });
+
+      expect(result.packages.map((it) => it.name)).toEqual(["pkg"]);
+      expect(result.totalChanges).toBe(0);
+      expect(result.notVendored).toEqual(["new-pkg", "left-pkg", "newer-pkg"]);
     });
 
     it("should detect locally added files", async ({ expect }) => {
