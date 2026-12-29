@@ -84,9 +84,11 @@ export interface PromptJobsRowProps {
 const PromptJobsRow = (props: PromptJobsRowProps) => {
   const { tr } = useI18n();
   const { job } = props;
-  const status = JOB_STATUS_ICON[job.status];
+  // Its machine has not picked it up (#Q6536): it waits, as a queued one.
+  const awaits = Boolean(job.awaitsMachine);
+  const status = JOB_STATUS_ICON[awaits ? "queued" : job.status];
   const Glyph = status.icon;
-  const running = job.status === "running";
+  const running = job.status === "running" && !awaits;
   const last = useJobLastLine(
     job.id,
     job.input.agent,
@@ -97,9 +99,13 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   const detail =
     job.status === "queued" || running
       ? job.machineSlug
-      : [job.machineSlug, tr(JOB_HEADER_STATUS[job.status])]
-          .filter(Boolean)
-          .join(" · ");
+      : awaits
+        ? [job.machineSlug, tr("jobs.status.awaitsMachine")]
+            .filter(Boolean)
+            .join(" · ")
+        : [job.machineSlug, tr(JOB_HEADER_STATUS[job.status])]
+            .filter(Boolean)
+            .join(" · ");
 
   const notifyLabel = props.notified
     ? tr("jobs.ping.on")
@@ -112,7 +118,7 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
         href={props.href}
         className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2 text-left"
         data-testid="jobs-header-row"
-        data-status={job.status}
+        data-status={awaits ? "awaits-machine" : job.status}
         onClick={props.onOpen}
       >
         <span className="grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-2">

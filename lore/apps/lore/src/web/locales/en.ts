@@ -232,6 +232,9 @@ export default {
   "assistant.card.command.lastLines": "Last $1 of $2 lines",
   "assistant.card.command.showAll": "Show all",
   "assistant.card.queued.title": "Waiting for a slot",
+  "assistant.card.queued.awaitsMachine": "Waiting for its machine",
+  "assistant.card.queued.sent":
+    "Sent to $1, which has not picked it up yet: it starts once it does.",
   "assistant.card.queued.waited": "queued $1",
   "assistant.card.queued.waitedNow": "queued just now",
   "assistant.card.queued.noMachine":

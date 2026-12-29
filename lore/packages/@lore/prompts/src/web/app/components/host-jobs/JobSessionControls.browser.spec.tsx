@@ -27,6 +27,7 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import { PromptsI18n } from "../../services/PromptsI18n.ts";
 import JobSessionActions from "./JobSessionActions.tsx";
 import JobSessionOperationalSection from "./JobSessionOperationalSection.tsx";
+import JobStatusBadge from "./JobStatusBadge.tsx";
 import ProjectJobRedirect from "./ProjectJobRedirect.tsx";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -224,6 +225,41 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     fireEvent.click(trigger);
     expect(await screen.findByTestId("job-move-menu")).toBeTruthy();
     expect(await screen.findByTestId("job-move-none")).toBeTruthy();
+  });
+
+  it("offers Move to… on a job its machine has not picked up, and not once it runs (#Q6536)", async ({
+    expect,
+  }) => {
+    const { alepha: app } = await boot();
+    const view = (job: HostJobResource) => (
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <JobSessionActions job={job} projectId={7} projectSlug="acme" />
+          <JobStatusBadge
+            status={job.status}
+            awaitsMachine={job.awaitsMachine}
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>
+    );
+    const { rerender } = render(
+      view(
+        makeJob({
+          status: "running",
+          awaitsMachine: true,
+          startedAt: undefined,
+          endedAt: undefined,
+        }),
+      ),
+    );
+    expect(await screen.findByTestId("job-move")).toBeTruthy();
+    expect(screen.getByTestId("job-status").textContent).toBe(
+      "waiting for its machine",
+    );
+
+    rerender(view(makeJob({ status: "running", endedAt: undefined })));
+    expect(screen.queryByTestId("job-move")).toBeNull();
+    expect(screen.getByTestId("job-status").textContent).toBe("running");
   });
 
   it("renders operational rail controls (AgentJobStepper, exit code) inside JobSessionOperationalSection", async ({

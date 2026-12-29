@@ -1,7 +1,7 @@
 import { $inject, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository, sql } from "alepha/orm";
+import { $repository, DatabaseProvider, sql } from "alepha/orm";
 import {
   BadRequestError,
   ConflictError,
@@ -51,6 +51,12 @@ export interface HostJobEndOutcome {
    * Absent, a queued or a running job.
    */
   onlyFrom?: Array<"queued" | "running">;
+  /**
+   * End the job only while it rides on this command, in the same conditional
+   * write (#Q6536): a job moved since its command was read is another
+   * machine's.
+   */
+  onlyCommand?: string;
 }
 
 /**
@@ -72,6 +78,12 @@ export class HostJobQueueService {
    */
   public static readonly RUN_MARGIN_SECONDS = 600;
 
+  /**
+   * Why a job ended that was cancelled before its machine picked it up.
+   */
+  public static readonly CANCELLED_UNCLAIMED =
+    "Cancelled before its machine picked it up";
+
   protected readonly log = $logger();
   protected readonly jobs = $repository(hostJobs);
   protected readonly machines = $repository(machines);
@@ -80,6 +92,7 @@ export class HostJobQueueService {
   protected readonly projects = $repository(projects);
   protected readonly commands = $inject(MachineCommandService);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly database = $inject(DatabaseProvider);
   protected readonly state = $inject(HostJobStateService);
   protected readonly specService = $inject(HostJobSpecService);
   protected readonly port = $inject(HostJobs);
@@ -399,7 +412,8 @@ export class HostJobQueueService {
   }
 
   /**
-   * Cancels a job: a queued one ends at once, a running one is sent a
+   * Cancels a job: a queued one ends at once, and so does one no machine has
+   * picked up, its command withdrawn (#Q6536). A running one is sent a
    * `job-cancel` and ends when the machine says it has.
    */
   public async cancel(
@@ -416,7 +430,9 @@ export class HostJobQueueService {
     const started = new ConflictError(
       `Job ${job.id} started running after this cancel was checked: stopping a running job needs the member's confirmation. Call job_cancel again to ask for it.`,
     );
-    if (options?.unlessStarted) {
+    const unclaimed =
+      HostJobStateService.awaitsMachine(job) && Boolean(job.commandId);
+    if (options?.unlessStarted && !unclaimed) {
       if (job.status !== "queued") throw started;
       // Ended only if still queued, in one write: the pump may start it
       // between this read and the end.
@@ -433,6 +449,25 @@ export class HostJobQueueService {
         status: "cancelled",
         reason: "Cancelled before it started",
       });
+    }
+    if (
+      await this.commands.withdraw(
+        job.commandId,
+        HostJobQueueService.CANCELLED_UNCLAIMED,
+      )
+    ) {
+      return this.endJob(job.id, {
+        status: "cancelled",
+        reason: HostJobQueueService.CANCELLED_UNCLAIMED,
+        onlyCommand: job.commandId,
+      });
+    }
+    // Its machine picked it up since the check.
+    if (options?.unlessStarted) throw started;
+    // Moved since it was read: it rides on another command, or on none.
+    const now = await this.state.getRow(job.id);
+    if (now.commandId !== job.commandId) {
+      return this.cancel(jobId, by, options);
     }
     const command = await this.commandRows.findOne({
       where: { id: { eq: job.commandId } },
@@ -481,13 +516,17 @@ export class HostJobQueueService {
   }
 
   /**
-   * Moves a job that is still queued to another machine (#Q5293).
+   * Moves a job that is still queued to another machine (#Q5293), or one
+   * sent to a machine that has not picked it up (#Q6536): an offline one,
+   * which never runs it once it is back.
    */
   public async move(jobId: string, machineId: string): Promise<HostJob> {
     const job = await this.state.getRow(jobId);
-    if (job.status !== "queued" || job.commandId) {
+    const unclaimed =
+      HostJobStateService.awaitsMachine(job) && Boolean(job.commandId);
+    if (!unclaimed && (job.status !== "queued" || job.commandId)) {
       throw new ConflictError(
-        `Job ${job.id} is ${job.status}: only a queued job can move to another machine`,
+        `Job ${job.id} is ${job.status}: only a queued job can move to another machine, or one its machine has not picked up`,
       );
     }
     const target = await this.machines.findOne({
@@ -541,21 +580,33 @@ export class HostJobQueueService {
         `Job ${job.id} cannot run on "${target.slug}": ${refusal}`,
       );
     }
-    const written = await this.jobs.updateMany(
-      {
-        id: { eq: job.id },
-        status: { eq: "queued" },
-        commandId: { isNull: true },
-      },
-      { machineId: target.id, busyAt: null } as Parameters<
-        typeof this.jobs.updateMany
-      >[1],
-    );
-    if (Array.isArray(written) ? written.length === 0 : !written) {
+    const written = unclaimed
+      ? await this.requeueOn(job, target)
+      : (
+          await this.jobs.updateMany(
+            {
+              id: { eq: job.id },
+              status: { eq: "queued" },
+              commandId: { isNull: true },
+            },
+            { machineId: target.id, busyAt: null },
+          )
+        ).length > 0;
+    if (!written) {
       const now = await this.state.getRow(job.id);
       throw new ConflictError(
         `Job ${job.id} is ${now.status}: it started before it could move`,
       );
+    }
+    if (unclaimed) {
+      this.log.info("Host job transition", {
+        jobId: job.id,
+        machineId: job.machineId,
+        from: "running",
+        to: "queued",
+        commandId: job.commandId,
+        reason: "moved before its machine picked it up",
+      });
     }
     this.log.info("Host job moved", {
       jobId: job.id,
@@ -567,6 +618,41 @@ export class HostJobQueueService {
     await this.pump(target.id);
     if (job.machineId) await this.pump(job.machineId);
     return this.state.getRow(job.id);
+  }
+
+  /**
+   * Withdraws the command no machine picked up and queues its job on
+   * `target` (#Q6536), both or neither: the sweep never finds a running job
+   * whose command was withdrawn. False when the machine picked it up first,
+   * or the job ended.
+   */
+  protected async requeueOn(job: HostJob, target: Machine): Promise<boolean> {
+    const commandId = job.commandId;
+    if (!commandId) return false;
+    return await this.database.transactional(async () => {
+      if (
+        !(await this.commands.withdraw(
+          commandId,
+          `Withdrawn: its job moved to machine "${target.slug}"`,
+        ))
+      ) {
+        return false;
+      }
+      const written = await this.jobs.updateMany(
+        {
+          id: { eq: job.id },
+          status: { eq: "running" },
+          commandId: { eq: commandId },
+        },
+        {
+          status: "queued",
+          machineId: target.id,
+          commandId: null,
+          busyAt: null,
+        },
+      );
+      return written.length > 0;
+    });
   }
 
   /**
@@ -648,7 +734,8 @@ export class HostJobQueueService {
  */
 export interface HostJobCancelOptions {
   /**
-   * Cancel only a job that is still queued, and refuse one that started:
+   * Cancel only a job that still waits, queued or not picked up by its
+   * machine (#Q6536), and refuse one that started:
    * a chat's cancel nobody confirmed, checked while the job was queued.
    */
   unlessStarted?: boolean;

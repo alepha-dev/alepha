@@ -172,6 +172,34 @@ describe("JobCommand and PromptCommand chunked getJobLog (#Q5494)", () => {
     expect(printed).toEqual(["first-half-second-half", "Job job-1 succeeded"]);
   });
 
+  it("says a job its machine has not picked up waits for it, not that it runs (#Q6536)", async ({
+    expect,
+  }) => {
+    const { jobs, printed, run } = create();
+    const api = (jobs as unknown as { api: Record<string, unknown> }).api;
+    const answer = (awaitsMachine: boolean) => {
+      api.getJob = async () => ({
+        id: "job-1",
+        kind: "agent",
+        status: "running",
+        ...(awaitsMachine ? { awaitsMachine } : {}),
+        queuedAt: "2026-12-29T19:00:00.000Z",
+        input: {},
+      });
+    };
+    const statusLine = () => printed.find((line) => line.includes("Status"));
+
+    answer(true);
+    await run(jobs.get, "job-1");
+    expect(statusLine()).toContain("waiting for its machine");
+    expect(statusLine()).not.toContain("running");
+
+    printed.length = 0;
+    answer(false);
+    await run(jobs.get, "job-1");
+    expect(statusLine()).toContain("running");
+  });
+
   it("supports --after-stdout and --after-stderr on lore job get (#Q5535)", async ({
     expect,
   }) => {

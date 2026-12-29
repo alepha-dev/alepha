@@ -83,8 +83,14 @@ export class MachineController {
     },
     schema: machineJobSchema,
     handler: async ({ params, reply, url }) => {
-      const job = await this.jobOf(await this.command(params.id));
+      const command = await this.command(params.id);
+      const job = await this.jobOf(command);
       if (job.status !== "running") {
+        throw this.refused();
+      }
+      // The pull is the pickup (#Q6536): from here the job is this machine's,
+      // and one cancelled or moved before it is refused.
+      if (!(await this.commands.claim(command))) {
         throw this.refused();
       }
       reply.setHeader("cache-control", "no-store");

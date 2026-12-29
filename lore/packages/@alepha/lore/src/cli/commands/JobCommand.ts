@@ -90,7 +90,7 @@ export class JobCommand {
         print,
         jobs.map((job) => ({
           handle: job.id,
-          title: `${job.kind} ${job.status}`,
+          title: `${job.kind} ${JobCommand.statusOf(job)}`,
           fields: [
             job.machineSlug ? `on ${job.machineSlug}` : "",
             job.subjectType ? `${job.subjectType} ${job.subjectId}` : "",
@@ -155,7 +155,7 @@ export class JobCommand {
         fields: [
           ["Job", job.id],
           ["Kind", job.kind],
-          ["Status", job.status],
+          ["Status", JobCommand.statusOf(job)],
           ["Machine", job.machineSlug],
           ["Agent", job.input.agent],
           // The model that ran (#Q4304): the run's, or the one its agent
@@ -255,7 +255,7 @@ export class JobCommand {
   public readonly cancel = $command({
     name: "cancel",
     description:
-      "Stop a host job: a queued one ends at once, a running one is killed on its host",
+      "Stop a host job: one that waits, queued or not picked up by its machine, ends at once, a running one is killed on its host",
     args: z.text({ title: "id", description: "The job's id." }),
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ args, flags, print }) => {
@@ -274,7 +274,7 @@ export class JobCommand {
   public readonly move = $command({
     name: "move",
     description:
-      "Move a queued host job to another machine of its project, its own or one lent to it, that runs jobs",
+      "Move a host job that waits, queued or not picked up by its machine, to another machine of its project, its own or one lent to it, that runs jobs",
     args: z.text({ title: "id", description: "The job's id." }),
     flags: z.object({
       machine: z.text({
@@ -346,6 +346,14 @@ export class JobCommand {
       this.render.written(print, flags.output, out, JobCommand.landed(out));
     },
   });
+
+  /**
+   * A job's status as a person reads it: one its machine has not picked up
+   * waits for it, whatever `running` says (#Q6536).
+   */
+  static statusOf(job: { status: string; awaitsMachine?: boolean }): string {
+    return job.awaitsMachine ? "waiting for its machine" : job.status;
+  }
 
   /**
    * What Land now did, in one line.

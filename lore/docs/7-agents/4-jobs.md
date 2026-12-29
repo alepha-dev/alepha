@@ -659,16 +659,21 @@ the job ends), and **Cancel** stops a running job. Existing `/jobs/<jobId>`
 links redirect automatically to the job session in **Bots** mode (or to
 the CI run page for CI jobs).
 
-### Move a queued job
+### Move a waiting job
 
-A job waits in the queue while its machine is busy or offline. **Move to…**,
-in the toolbar of a queued job's session, sends it to
+A job waits while its machine is busy or offline. **Move to…**,
+in the toolbar of a waiting job's session, sends it to
 another machine of the project, its own or one lent to it, that runs jobs.
 Each machine says whether it could take the job now: **Free**, **Busy** in the
 job's lane, or **Offline**, with how many jobs already wait there. A free one
 starts it at once.
 
-Only a queued job moves: once it runs, it stays where it started. A machine
+Lore sends a job to a machine as soon as its lane has room, online or not. Until
+the machine picks it up, the job reads **waiting for its machine**, not running:
+it still moves, and **Cancel** ends it at once. The first machine never runs it
+when it comes back.
+
+Once a job runs, it stays where it started. A machine
 that cannot run the job is refused with the reason, for instance when the
 job's agent is not installed or not signed in there. A chat's turn, a job
 resuming a conversation and a job continuing the worktree its machine kept
@@ -804,8 +809,8 @@ lore job logs <id> --follow
 
 `lore job get <id>` shows what a job ran (prompt, args, agent, model,
 workspace, source, branch and commit), how it ended and its reply; `lore job
-cancel <id>` stops it, and `lore job move <id> --machine <slug>` moves a
-queued one to another machine. `lore job poke <id> "<message>"` pokes a running job,
+cancel <id>` stops it, and `lore job move <id> --machine <slug>` moves one
+that waits, queued or not picked up by its machine, to another machine. `lore job poke <id> "<message>"` pokes a running job,
 and with no message sends Wake up. `lore job land-now` lands every waiting
 branch without the five-minute wait (see [How work lands](#how-work-lands)).
 A job succeeds or fails by the agent's exit code: what
@@ -883,7 +888,7 @@ twin of `lore agent run`, and answers the job's id and page; the
 `account_*` tools list, verify, set as default, lend, move, revoke and delete
 accounts by name. No tool adds one: a secret given to a tool would land in the
 agent's transcript, so adding stays with Settings and `lore account create`; `job_list`, `job_get` and
-`job_cancel` read and stop jobs, `job_move` moves a queued one to another
+`job_cancel` read and stop jobs, `job_move` moves a waiting one to another
 machine, `job_poke` pokes a running one,
 `job_landing_now` lands every waiting branch without the wait, and
 `job_freeze` and `job_unfreeze` freeze the project's jobs and let them start

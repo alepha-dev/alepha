@@ -123,7 +123,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     props.agentId === RUNNER_AGENT_ID ||
     Boolean(hostJob);
   const canSteerJob = !isJob || Boolean(hostJob?.canSteer);
-  const jobQueued = isJob && hostJob?.status === "queued";
+  const jobQueued =
+    isJob && (hostJob?.status === "queued" || Boolean(hostJob?.awaitsMachine));
   const jobRunning =
     isJob && (Boolean(props.busy) || hostJob?.status === "running");
   const liveSteer =

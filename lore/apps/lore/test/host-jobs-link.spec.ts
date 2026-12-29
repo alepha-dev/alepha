@@ -717,6 +717,37 @@ describe("an agent job over the machine link", () => {
     });
   });
 
+  describe("a machine coming back to a job taken from it (#Q6536)", () => {
+    it("is refused the pull of a job cancelled or moved since it was sent, and is not sent it again", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      expect((await ctx.jobs.cancel(job.id)).status).toBe("cancelled");
+      await expect(
+        ctx.api.machineJob({ params: { id: run.id } }),
+      ).rejects.toThrow("No such command");
+      expect(
+        await ctx.lore.inject(MachineCommandService).pendingFor(ctx.machineId),
+      ).toEqual([]);
+    });
+
+    it("owns the job from its pull, even when its running ack is still on its way", async ({
+      expect,
+    }) => {
+      const ctx = await setup();
+      const job = await ctx.start();
+      const run = await jobRunOf(ctx, job.id);
+      await ctx.api.machineJob({ params: { id: run.id } });
+      expect((await ctx.commandRow(run.id)).status).toBe("running");
+      expect((await ctx.jobRow(job.id)).startedAt).toBeDefined();
+      // No longer withdrawn: the machine is asked to stop it.
+      expect((await ctx.jobs.cancel(job.id)).status).toBe("running");
+      await ctx.received("the cancel", (f) => f.kind === "job-cancel");
+    });
+  });
+
   describe("job spec performance (#Q5431)", () => {
     it("reads the projects row once when building a job spec with source", async ({
       expect,

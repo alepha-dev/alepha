@@ -460,6 +460,7 @@ const AgentsPage = (props: AgentsPageProps) => {
   const traySends =
     Boolean(trayJob?.canSteer) &&
     trayJob?.status !== "queued" &&
+    !trayJob?.awaitsMachine &&
     !(trayJob?.status === "running" && !trayJob.pokeable);
   const composerWithTray =
     reviewEpicNumber !== undefined
@@ -486,12 +487,17 @@ const AgentsPage = (props: AgentsPageProps) => {
       : undefined;
 
   const sessionJobStatus = effectiveSession?.hostJob?.status;
-  // A queued job runs no agent yet (#Q5812): its card says what it waits
-  // on instead of "Thinking…", until either read says it started.
+  // A queued job runs no agent yet (#Q5812), nor does one its machine has not
+  // picked up (#Q6536): its card says what it waits on instead of
+  // "Thinking…", until either read says it started.
   const queuedJob =
     isJobSession &&
-    hostJobDetail?.status === "queued" &&
-    (sessionJobStatus ?? "queued") === "queued"
+    (hostJobDetail?.awaitsMachine
+      ? !effectiveSession?.hostJob ||
+        sessionJobStatus === "queued" ||
+        effectiveSession.hostJob.awaitsMachine
+      : hostJobDetail?.status === "queued" &&
+        (sessionJobStatus ?? "queued") === "queued")
       ? hostJobDetail
       : undefined;
 

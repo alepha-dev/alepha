@@ -16,6 +16,7 @@ import { LoreMachineProvisioner } from "../services/LoreMachineProvisioner.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { HostProviders } from "../services/providers/HostProviders.ts";
+import { JobCommand } from "./JobCommand.ts";
 
 /**
  * `lore machine`: the computers running the TypeScript Bay that a project
@@ -570,7 +571,7 @@ export class MachineCommand {
         print,
         jobs.map((job) => ({
           handle: job.id,
-          title: `${job.prompt ?? job.kind} ${job.status}`,
+          title: `${job.prompt ?? job.kind} ${JobCommand.statusOf(job)}`,
           fields: [`in ${job.project.slug ?? job.project.title}`, job.queuedAt],
         })),
         undefined,

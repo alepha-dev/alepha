@@ -32,6 +32,12 @@ export const hostJobResourceSchema = z.object({
   subjectType: z.string().optional(),
   subjectId: z.string().optional(),
   commandId: z.uuid().optional(),
+  /**
+   * Sent to its machine, which has not picked it up (#Q6536): an offline
+   * machine, most often. Its `status` already reads `running`, and it can
+   * still be cancelled at once or moved, as a queued one.
+   */
+  awaitsMachine: z.boolean().optional(),
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   endedAt: z.string().optional(),

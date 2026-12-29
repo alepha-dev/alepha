@@ -872,7 +872,7 @@ switch.
 | `lore job get <id>`          | One job: its prompt, args and cause, what it ran (agent, model, workspace, source, ref, branch, commit), how it ended and its reply.                                          |
 | `lore job logs <id>`         | A job's output.                                                                                                                                                               |
 | `lore job cancel <id>`       | Stop a job.                                                                                                                                                                   |
-| `lore job move <id>`         | Move a queued job to another machine of the project that runs jobs, named by `--machine` (slug or id).                                                                        |
+| `lore job move <id>`         | Move a job that waits, queued or not picked up by its machine, to another machine of the project that runs jobs, named by `--machine` (slug or id).                           |
 | `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, Antigravity, or Codex) a message, the second argument; without one, Wake up.                                                  |
 | `lore job land-now`          | Land now: every branch waiting to land, without the five-minute wait.                                                                                                         |
 | `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                       |

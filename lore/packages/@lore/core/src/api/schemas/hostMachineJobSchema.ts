@@ -29,6 +29,10 @@ export const hostMachineJobSchema = z.object({
   id: z.uuid(),
   kind: z.enum(HOST_JOB_KINDS),
   status: z.enum(HOST_JOB_STATUSES),
+  /**
+   * Sent to this machine, which has not picked it up (#Q6536).
+   */
+  awaitsMachine: z.boolean().optional(),
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   endedAt: z.string().optional(),

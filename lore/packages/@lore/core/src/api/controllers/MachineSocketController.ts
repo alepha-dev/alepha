@@ -111,7 +111,10 @@ export class MachineSocketController {
             await reply({ message: config });
           }
           for (const command of await this.commands.pendingFor(machine.id)) {
-            await this.commands.markSent(command);
+            const sent = await this.commands.markSent(command);
+            // Withdrawn since it was listed (#Q6536). One listed as `sent` is
+            // not read again: the machine is refused its pull.
+            if (sent.status === "done" || sent.status === "failed") continue;
             await reply({ message: this.commands.frameOf(command) });
           }
           // A new Bay (#Q5313): what the old one refused busy during its

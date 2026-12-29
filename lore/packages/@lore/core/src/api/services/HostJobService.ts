@@ -19,6 +19,7 @@ import { AgentJobPace } from "../schemas/AgentJobPace.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
 import { agentSpecOf } from "../schemas/agentRegistry.ts";
 import { AgentTranscript } from "../schemas/AgentTranscript.ts";
+import { HOST_COMMAND_STEP_WITHDRAWN } from "../schemas/hostCommandValues.ts";
 import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobInputRow } from "../schemas/hostJobInputSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
@@ -740,6 +741,17 @@ export class HostJobService {
       return;
     }
     if (command.status !== "done" && command.status !== "failed") return;
+    if (command.step === HOST_COMMAND_STEP_WITHDRAWN) {
+      // Its cancel withdrew the command and stopped before ending the job
+      // (#Q6536). Not a job moved since `job` was read, which rides on
+      // another command.
+      await this.end(job.id, {
+        status: "cancelled",
+        onlyCommand: command.id,
+        ...(command.reason ? { reason: command.reason } : {}),
+      });
+      return;
+    }
     if (command.step === HostJobService.STEP_LOST) {
       const asked = await this.cancelAsked(job, command.id, command.createdAt);
       await this.end(job.id, {
@@ -816,6 +828,9 @@ export class HostJobService {
     let count = 0;
     for (const job of running) {
       if (!job.machineId || !job.commandId) continue;
+      // Never picked up, so never lost (#Q6536): it waits for its machine,
+      // and its command's own time ends it.
+      if (HostJobStateService.awaitsMachine(job)) continue;
       const last = Date.parse(job.lastEventAt ?? job.startedAt ?? job.queuedAt);
       if (now - last < HostJobService.SILENT_MS) continue;
       const inventory = await this.inventories.findOne({
@@ -924,6 +939,9 @@ export class HostJobService {
     if (HOST_JOB_TERMINAL.includes(job.status)) {
       return job;
     }
+    if (outcome.onlyCommand && job.commandId !== outcome.onlyCommand) {
+      return job;
+    }
     if (outcome.status === "succeeded") {
       const isAcp =
         job.kind === "agent" &&
@@ -1003,6 +1021,7 @@ export class HostJobService {
           : { costUsd: outcome.totals.costUsd }),
       },
       outcome.onlyFrom ?? ["queued", "running"],
+      outcome.onlyCommand ? { commandId: outcome.onlyCommand } : undefined,
     );
     if (!ending) {
       return await this.getRow(job.id);

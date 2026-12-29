@@ -16,6 +16,7 @@ import { machineCommands } from "../entities/machineCommands.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { type Machine, machines } from "../entities/machines.ts";
 import type { AgentJobStepsValue } from "../schemas/agentJobStepsSchema.ts";
+import { HOST_COMMAND_STEP_WITHDRAWN } from "../schemas/hostCommandValues.ts";
 import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
 import {
   type HostJobInputRow,
@@ -137,6 +138,17 @@ export class HostJobStateService {
     if (job.kind !== "agent") return "read";
     if (job.input.lane) return job.input.lane;
     return job.input.source?.mode === "write" ? "write" : "read";
+  }
+
+  /**
+   * Whether a job was sent and no machine has picked it up yet (#Q6536): its
+   * row says `running` from its dispatch, and `startedAt` is stamped by the
+   * machine's pickup.
+   */
+  public static awaitsMachine(
+    job: Pick<HostJob, "status" | "startedAt">,
+  ): boolean {
+    return job.status === "running" && !job.startedAt;
   }
 
   /**
@@ -420,13 +432,14 @@ export class HostJobStateService {
     >,
     values: { [K in keyof HostJob]?: HostJob[K] | null },
     from?: HostJob["status"][],
-    on?: { machineId: string },
+    on?: { machineId?: string; commandId?: string },
   ): Promise<boolean> {
     const written = await this.jobs.updateMany(
       {
         id: { eq: job.id },
         ...(from ? { status: { inArray: from } } : {}),
-        ...(on ? { machineId: { eq: on.machineId } } : {}),
+        ...(on?.machineId ? { machineId: { eq: on.machineId } } : {}),
+        ...(on?.commandId ? { commandId: { eq: on.commandId } } : {}),
       },
       values as Parameters<typeof this.jobs.updateMany>[1],
     );
@@ -704,6 +717,10 @@ export class HostJobStateService {
           where: { id: { eq: job.commandId } },
         })
       : undefined;
+    // Withdrawn before a machine picked it up (#Q6536): it never started.
+    if (command?.step === HOST_COMMAND_STEP_WITHDRAWN) {
+      return undefined;
+    }
     const ran = status === "succeeded" || status === "timed_out";
     return (
       command?.runningAt ?? command?.sentAt ?? (ran ? job.queuedAt : undefined)

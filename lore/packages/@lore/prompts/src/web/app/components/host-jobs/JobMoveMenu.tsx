@@ -36,10 +36,11 @@ export interface JobMoveMenuProps {
 }
 
 /**
- * Move to… (#Q5293): a queued job sent to another machine of its project,
- * its own or one lent to it, that runs jobs. Each machine says whether it
+ * Move to… (#Q5293): a queued job, or one its machine has not picked up
+ * (#Q6536), sent to another machine of its project, its own or one lent to
+ * it, that runs jobs. Each machine says whether it
  * could take the job now: offline, busy in the job's lane, or free, with
- * its queue. Shown only while the job is queued, and never on a job tied to
+ * its queue. Shown only while the job waits, and never on a job tied to
  * its machine; the server refuses a target that cannot run it, with the
  * reason, and a job that started meanwhile.
  *
@@ -52,7 +53,9 @@ const JobMoveMenu = (props: JobMoveMenuProps) => {
   const api = useClient<HostJobController>();
   const machinesApi = useClient<ProjectMachineController>();
   const toaster = useToast();
-  const queued = job.status === "queued" && !tiedToMachine(job);
+  const queued =
+    (job.status === "queued" || Boolean(job.awaitsMachine)) &&
+    !tiedToMachine(job);
 
   const machines = useQuery(
     {

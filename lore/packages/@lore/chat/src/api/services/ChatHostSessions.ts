@@ -1356,9 +1356,13 @@ export class ChatHostSessions {
       // Refused as it was dispatched, a job ends inside its own launch, which
       // holds the lock: waited for, neither would ever finish (#Q6491). The
       // turn is failed right after the launch instead.
-      if (job.subjectId && this.launching.has(job.subjectId)) {
+      // So does one its session's lock cancels before a machine has it (#Q6536).
+      if (
+        (job.subjectId && this.launching.has(job.subjectId)) ||
+        this.cancelling.has(job.id)
+      ) {
         ended.catch((error) =>
-          this.log.error("Could not end the turn of a refused chat job", {
+          this.log.error("Could not end the turn of an ended chat job", {
             jobId: job.id,
             error,
           }),
@@ -1374,6 +1378,29 @@ export class ChatHostSessions {
    * handler above.
    */
   protected readonly launching = new Set<string>();
+
+  /**
+   * The jobs being cancelled by a caller that holds their session's lock: see
+   * the end handler above.
+   */
+  protected readonly cancelling = new Set<string>();
+
+  /**
+   * Cancels a session's job while holding that session's lock. A job no
+   * machine has picked up ends inside this call, so its end handler must not
+   * wait for the lock (#Q6536).
+   */
+  protected async cancelUnderLock(
+    jobId: string,
+    userId: string,
+  ): Promise<void> {
+    this.cancelling.add(jobId);
+    try {
+      await this.hostJobs.cancel(jobId, userId).catch(() => undefined);
+    } finally {
+      this.cancelling.delete(jobId);
+    }
+  }
 
   protected async launchJob(
     session: ChatSession,
@@ -2239,7 +2266,7 @@ export class ChatHostSessions {
         pendingMessage: null as never,
       });
       if (jobId) {
-        await this.hostJobs.cancel(jobId, userId).catch(() => undefined);
+        await this.cancelUnderLock(jobId, userId);
       }
     });
   }
@@ -2370,7 +2397,7 @@ export class ChatHostSessions {
             : {}),
         });
         if (prevJobId) {
-          await this.hostJobs.cancel(prevJobId, user.id).catch(() => undefined);
+          await this.cancelUnderLock(prevJobId, user.id);
         }
       }
       return updated;
@@ -2405,7 +2432,7 @@ export class ChatHostSessions {
           pendingMessage: null as never,
         });
         if (jobId) {
-          await this.hostJobs.cancel(jobId, userId).catch(() => undefined);
+          await this.cancelUnderLock(jobId, userId);
         }
         if (!activeAnswerId) return;
         const answer = await this.messages.findOne({

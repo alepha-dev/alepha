@@ -66,6 +66,7 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
   }) => {
     const now = new Date().toISOString();
     let status: "queued" | "running" = "queued";
+    let sent = false;
     const project = projectFixture({
       id: 1,
       slug: "acme",
@@ -82,7 +83,11 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
       status,
       input: { source: { mode: "write" } },
       queuedAt: now,
-      ...(status === "running" ? { startedAt: now } : {}),
+      ...(sent
+        ? { awaitsMachine: true }
+        : status === "running"
+          ? { startedAt: now }
+          : {}),
     });
 
     class FakeLinkProvider extends LinkProvider {
@@ -156,7 +161,12 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
             warm: false,
             activeStatus: "running" as const,
             jobId: JOB_ID,
-            hostJob: { id: JOB_ID, status, queuedAt: now },
+            hostJob: {
+              id: JOB_ID,
+              status,
+              queuedAt: now,
+              ...(sent ? { awaitsMachine: true } : {}),
+            },
           }),
           getJob: async () => hostJob(),
           listMachines: async () => ({
@@ -242,8 +252,24 @@ describe("AgentsPage, a queued Job session (#Q5827)", () => {
       "On server-1, whose write lane is full (1 of 1 running): it starts when one ends.",
     );
 
-    // The job starts: Lore sends its frame, and the page reads it again.
+    // Sent to its machine, which has not picked it up (#Q6536): the card
+    // stays, and says so.
     status = "running";
+    sent = true;
+    await act(async () => {
+      alepha!.inject(MemberFeedHub).publish({
+        kind: HOST_JOB_CHANGED,
+        data: { projectId: 1, jobId: JOB_ID, status: "running" },
+      });
+    });
+    await waitFor(() =>
+      expect(ui.getByTestId("job-queued-reason").textContent).toBe(
+        "Sent to server-1, which has not picked it up yet: it starts once it does.",
+      ),
+    );
+
+    // The job starts: Lore sends its frame, and the page reads it again.
+    sent = false;
     await act(async () => {
       alepha!.inject(MemberFeedHub).publish({
         kind: HOST_JOB_CHANGED,

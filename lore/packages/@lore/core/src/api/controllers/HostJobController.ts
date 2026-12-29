@@ -34,6 +34,7 @@ import { questFlowBranchStateSchema } from "../schemas/questFlowBranchStateSchem
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 import { HostJobService } from "../services/HostJobService.ts";
+import { HostJobStateService } from "../services/HostJobStateService.ts";
 import { JobKeyService } from "../services/JobKeyService.ts";
 import { JobSessions } from "../services/JobSessions.ts";
 import { Lander } from "../services/Lander.ts";
@@ -301,14 +302,16 @@ export class HostJobController {
   /**
    * Moves a queued job to another machine of the project, its own or one
    * lent to it (#Q5293), under Cancel's rank: like a cancel, it only steers
-   * a job somebody already started. Refused once the job runs, or when the
-   * target cannot run it, with the reason.
+   * a job somebody already started. So does one its machine has not picked
+   * up (#Q6536). Refused once the job runs, or when the target cannot run
+   * it, with the reason.
    */
   moveJob = $action({
     use: [this.ownsJob("machine:read")],
     method: "POST",
     path: "/jobs/:jobId/move",
-    description: "Move a queued job to another machine",
+    description:
+      "Move a queued job, or one its machine has not picked up, to another machine",
     schema: {
       params: z.object({ jobId: z.uuid() }),
       body: z.object({ machineId: z.uuid() }),
@@ -533,6 +536,9 @@ export class HostJobController {
         id: row.id,
         kind: row.kind,
         status: row.status,
+        ...(HostJobStateService.awaitsMachine(row)
+          ? { awaitsMachine: true }
+          : {}),
         queuedAt: row.queuedAt,
         ...(row.startedAt ? { startedAt: row.startedAt } : {}),
         ...(row.endedAt ? { endedAt: row.endedAt } : {}),
@@ -669,6 +675,10 @@ export class HostJobController {
         ? { sessionRoomId: sessionRoomIds.get(row.id) }
         : {}),
       ...(waiting.has(row.id) ? { waiting: true } : {}),
+      // Sent, and no machine has picked it up (#Q6536).
+      ...(HostJobStateService.awaitsMachine(row)
+        ? { awaitsMachine: true }
+        : {}),
       ...(ciRunTargets.has(row.id)
         ? { ciRunTarget: ciRunTargets.get(row.id) }
         : {}),

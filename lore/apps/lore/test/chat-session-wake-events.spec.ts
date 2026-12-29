@@ -231,10 +231,15 @@ describe("Agents session event wakes (#Q5804)", () => {
     expect(fired[0].wake?.event).toBe(
       `job ${run.jobId.slice(0, 8)} ended: cancelled`,
     );
+    // Once for this job. The session's own stopped turn records its own: no
+    // machine had picked it up, so it ended at once too (#Q6536).
     const cancelled = await w.repos.events.findMany({
-      where: { name: { eq: "agent.job.cancelled" } },
+      where: {
+        name: { eq: "agent.job.cancelled" },
+        subjectId: { eq: run.jobId },
+      },
     });
-    expect(cancelled.map((it) => it.subjectId)).toEqual([run.jobId]);
+    expect(cancelled).toHaveLength(1);
 
     const again = await wakeOn(roomId, { job: run.jobId });
     expect(again.wake).toBeUndefined();

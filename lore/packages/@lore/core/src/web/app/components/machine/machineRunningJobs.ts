@@ -16,6 +16,8 @@ export interface MachineRunningJob {
   id: string;
   lane: MachineLane;
   startedAt?: string;
+  /** Sent, and the machine has not picked it up (#Q6536). */
+  awaitsMachine?: boolean;
   readable: boolean;
   projectTitle: string;
   projectSlug?: string;
@@ -71,6 +73,7 @@ export const machineRunningJobs = async (
         id: job.id,
         lane: job.lane ?? "read",
         ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+        ...(job.awaitsMachine ? { awaitsMachine: true } : {}),
         readable: job.readable,
         projectTitle: job.project.title,
         ...(job.project.slug ? { projectSlug: job.project.slug } : {}),
@@ -93,6 +96,7 @@ export const machineRunningJobs = async (
     id: job.id,
     lane: laneOf(job),
     ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+    ...(job.awaitsMachine ? { awaitsMachine: true } : {}),
     readable: true,
     projectTitle: project.title,
     ...(project.slug ? { projectSlug: project.slug } : {}),

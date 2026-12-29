@@ -13,7 +13,10 @@ import {
 } from "../entities/machineCommands.ts";
 import type { Machine } from "../entities/machines.ts";
 import type { HostCommandPayload } from "../schemas/hostCommandPayloadSchema.ts";
-import type { HostCommandKind } from "../schemas/hostCommandValues.ts";
+import {
+  HOST_COMMAND_STEP_WITHDRAWN,
+  type HostCommandKind,
+} from "../schemas/hostCommandValues.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
 
 declare module "alepha" {
@@ -116,6 +119,22 @@ export class MachineCommandService {
       // acknowledges once it is welcomed.
       "bay-restart": 120,
     };
+
+  /**
+   * A command no machine has picked up: queued, or sent and not answered.
+   */
+  public static readonly UNCLAIMED: MachineCommand["status"][] = [
+    "pending",
+    "sent",
+  ];
+
+  /**
+   * A command that has not ended.
+   */
+  public static readonly OPEN: MachineCommand["status"][] = [
+    ...MachineCommandService.UNCLAIMED,
+    "running",
+  ];
 
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
@@ -242,6 +261,60 @@ export class MachineCommandService {
     return await this.commands.getOne({ where: { id: { eq: command.id } } });
   }
 
+  /**
+   * The machine takes a command (#Q6536): `running` from its first pull, in
+   * one conditional write, so it and {@link withdraw} never both win. The
+   * pull can beat the `running` ack, which then finds it running. False for
+   * a command withdrawn or ended meanwhile: the machine is answered nothing,
+   * and runs nothing.
+   */
+  async claim(command: MachineCommand): Promise<boolean> {
+    if (command.status === "running") return true;
+    const claimed = await this.commands.updateMany(
+      {
+        id: { eq: command.id },
+        status: { inArray: MachineCommandService.UNCLAIMED },
+      },
+      { status: "running", runningAt: this.now() },
+    );
+    const now = await this.commands.findOne({
+      where: { id: { eq: command.id } },
+    });
+    if (now?.status !== "running") return false;
+    if (claimed.length > 0) {
+      await this.alepha.events.emit("machine:command:progressed", {
+        command: now,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Takes back a command no machine has picked up (#Q6536), in one
+   * conditional write: a machine that comes back is not sent it, and one
+   * that was sent it already is refused its pull. False when a machine
+   * picked it up first, or when it had ended.
+   *
+   * ⚠️ Emits nothing: the caller moves what rode on the command itself.
+   */
+  async withdraw(commandId: string, reason: string): Promise<boolean> {
+    const withdrawn = await this.commands.updateMany(
+      {
+        id: { eq: commandId },
+        status: { inArray: MachineCommandService.UNCLAIMED },
+      },
+      {
+        status: "failed",
+        step: HOST_COMMAND_STEP_WITHDRAWN,
+        reason,
+        finishedAt: this.now(),
+      },
+    );
+    if (withdrawn.length === 0) return false;
+    this.log.info("Machine command withdrawn", { commandId, reason });
+    return true;
+  }
+
   async ack(machineId: string, frame: MachineAckFrame): Promise<void> {
     const command = await this.commands.findOne({
       where: { id: { eq: frame.id }, machineId: { eq: machineId } },
@@ -271,7 +344,7 @@ export class MachineCommandService {
         : {}),
     });
     const now = this.now();
-    const updated = await this.commands.updateById(command.id, {
+    const values = {
       status: frame.status,
       // A command that ended with no step of its own keeps the stage it
       // reached (`downloading`, `deploying`: where a failure happened), but
@@ -288,6 +361,28 @@ export class MachineCommandService {
       ...(frame.status === "running"
         ? { runningAt: command.runningAt ?? now }
         : { finishedAt: now }),
+    };
+    // Only while still open (#Q6536): a command withdrawn since the read
+    // above stays withdrawn.
+    const written = await this.commands.updateMany(
+      {
+        id: { eq: command.id },
+        status: { inArray: MachineCommandService.OPEN },
+      },
+      values,
+    );
+    if (written.length === 0) {
+      this.log.warn("Machine ack ignored", {
+        commandId: command.id,
+        machineId,
+        status: frame.status,
+        step: frame.step,
+        why: "the command ended meanwhile",
+      });
+      return;
+    }
+    const updated = await this.commands.getOne({
+      where: { id: { eq: command.id } },
     });
     await this.alepha.events.emit("machine:command:progressed", {
       command: updated,
@@ -371,13 +466,24 @@ export class MachineCommandService {
       );
       if (now - since < command.timeoutSeconds * 1000) continue;
       const running = command.status === "running";
-      const updated = await this.commands.updateById(command.id, {
-        status: "failed",
-        finishedAt: new Date(now).toISOString(),
-        ...(running && command.kind === "job-run" ? { step: "timed_out" } : {}),
-        reason: running
-          ? `The machine did not end the command within ${command.timeoutSeconds} s`
-          : `The machine did not pick the command up within ${command.timeoutSeconds} s`,
+      // Only as it was read (#Q6536): one picked up, ended or withdrawn
+      // meanwhile is not failed.
+      const written = await this.commands.updateMany(
+        { id: { eq: command.id }, status: { eq: command.status } },
+        {
+          status: "failed",
+          finishedAt: new Date(now).toISOString(),
+          ...(running && command.kind === "job-run"
+            ? { step: "timed_out" }
+            : {}),
+          reason: running
+            ? `The machine did not end the command within ${command.timeoutSeconds} s`
+            : `The machine did not pick the command up within ${command.timeoutSeconds} s`,
+        },
+      );
+      if (written.length === 0) continue;
+      const updated = await this.commands.getOne({
+        where: { id: { eq: command.id } },
       });
       await this.alepha.events.emit("machine:command:progressed", {
         command: updated,

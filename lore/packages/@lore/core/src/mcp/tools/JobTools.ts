@@ -43,7 +43,7 @@ export class JobTools {
   job_list = $tool({
     title: "List host jobs",
     description:
-      "The project's host jobs, newest first: agent jobs (an agent CLI on an Agent host) and capability checks, each with its status (queued, running, succeeded, failed, cancelled, timed_out), its host, who started it and what it is about. Neither the prompt nor the agent's reply is listed: job_get reads one job whole. Readable by members whose rank grants host:read.",
+      "The project's host jobs, newest first: agent jobs (an agent CLI on an Agent host) and capability checks, each with its status (queued, running, succeeded, failed, cancelled, timed_out), its host, who started it and what it is about. A running job with `awaitsMachine` was sent to its machine, which has not picked it up (offline, most often). Neither the prompt nor the agent's reply is listed: job_get reads one job whole. Readable by members whose rank grants host:read.",
     annotations: { readOnlyHint: true },
     schema: { params: jobListParamsSchema, result: jobListResultSchema },
     handler: async ({ params }) => {
@@ -82,7 +82,7 @@ export class JobTools {
   job_get = $tool({
     title: "Read a host job",
     description:
-      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, and with `log` (or `after_stdout` / `after_stderr`) its bounded output chunk with `next` byte offsets and `more` flag for paging large logs.",
+      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, `awaitsMachine` while its machine has not picked it up (offline, most often: it waits, and can be cancelled at once or moved), and with `log` (or `after_stdout` / `after_stderr`) its bounded output chunk with `next` byte offsets and `more` flag for paging large logs.",
     annotations: { readOnlyHint: true },
     schema: { params: jobGetParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
@@ -128,7 +128,7 @@ export class JobTools {
   job_cancel = $tool({
     title: "Cancel a host job",
     description:
-      "Stops a host job: a queued one ends at once, a running one is killed on its host and ends cancelled. In a chat, cancelling a running job waits for the member's confirmation.",
+      "Stops a host job: a queued one ends at once, and so does one its machine has not picked up, a running one is killed on its host and ends cancelled. In a chat, cancelling a running job waits for the member's confirmation.",
     schema: { params: jobIdParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       return this.jobs.cancelJob({ params: { jobId: params.id } });
@@ -136,9 +136,9 @@ export class JobTools {
   });
 
   job_move = $tool({
-    title: "Move a queued host job to another machine",
+    title: "Move a waiting host job to another machine",
     description:
-      "Moves a host job that is still queued to another machine of its project, its own or one lent to it, that runs jobs: one a busy or offline machine holds back. Refused once the job runs, and when the target cannot run it (jobs off, not lent, the job's agent missing or signed out there), with the reason. A chat's turn, a resumed conversation or a continued worktree stays on its machine. Only this job moves: a prompt's machine pin is unchanged. Needs host:read. Refused under a job's own key: a job never drives a job, a chat bot's call aside, as its member.",
+      "Moves a host job that is still queued, or that its machine has not picked up (`awaitsMachine`), to another machine of its project, its own or one lent to it, that runs jobs: one a busy or offline machine holds back. Refused once the job runs, and when the target cannot run it (jobs off, not lent, the job's agent missing or signed out there), with the reason. A chat's turn, a resumed conversation or a continued worktree stays on its machine. Only this job moves: a prompt's machine pin is unchanged. Needs host:read. Refused under a job's own key: a job never drives a job, a chat bot's call aside, as its member.",
     schema: { params: jobMoveParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {
       const key = await this.keys.current();

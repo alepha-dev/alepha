@@ -1,6 +1,7 @@
 import { Badge, cn } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 
+import JobAwaitsMachineBadge from "./JobAwaitsMachineBadge.tsx";
 import { JOB_STATUS_ICON } from "./jobStatusIcon.ts";
 import JobWaitingBadge from "./JobWaitingBadge.tsx";
 
@@ -11,6 +12,11 @@ export interface JobStatusBadgeProps {
    * waiting, not as its ended run's status.
    */
   waiting?: boolean;
+  /**
+   * Its machine has not picked it up (#Q6536): shown as waiting for it, not
+   * as running.
+   */
+  awaitsMachine?: boolean;
 }
 
 /**
@@ -21,6 +27,7 @@ export interface JobStatusBadgeProps {
  */
 const JobStatusBadge = (props: JobStatusBadgeProps) => {
   if (props.waiting) return <JobWaitingBadge />;
+  if (props.awaitsMachine) return <JobAwaitsMachineBadge />;
   const glyph = JOB_STATUS_ICON[props.status];
   const Icon = glyph.icon;
   return (

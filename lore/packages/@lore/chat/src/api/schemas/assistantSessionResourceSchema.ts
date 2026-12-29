@@ -105,6 +105,10 @@ export const assistantSessionResourceSchema = z.object({
     .object({
       id: z.uuid(),
       status: z.enum(HOST_JOB_STATUSES),
+      /**
+       * Sent, and its machine has not picked it up (#Q6536).
+       */
+      awaitsMachine: z.boolean().optional(),
       prompt: z.text().optional(),
       /**
        * What the session is called until somebody renames it, as the Agents

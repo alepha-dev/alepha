@@ -764,13 +764,22 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       }),
     ).toHaveLength(0);
 
+    // One its machine has not picked up waits as a queued one does (#Q6536):
+    // no card, and it ends at once. Its slot goes to the next.
+    await w.mcp(token, "job_cancel", { id: running.id });
+    expect((await w.repos.jobs.getById(running.id)).status).toBe("cancelled");
+    expect((await w.repos.jobs.getById(toMove.id)).status).toBe("running");
+
     // A running job: the cancel waits for the member's card.
-    const held = await w.mcp(token, "job_cancel", { id: running.id });
+    await w.repos.jobs.updateById(toMove.id, {
+      startedAt: new Date().toISOString(),
+    });
+    const held = await w.mcp(token, "job_cancel", { id: toMove.id });
     expect(held.result?.isError).not.toBe(true);
     expect(held.result?.content?.[0]?.text).toContain(
       "approval on the confirmation card in Lore",
     );
-    expect((await w.repos.jobs.getById(running.id)).status).toBe("running");
+    expect((await w.repos.jobs.getById(toMove.id)).status).toBe("running");
     const [pending] = await w.repos.chatPendingCalls.findMany({
       where: { sessionId: { eq: session.sessionId } },
     });
@@ -847,7 +856,10 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
       priority: "last",
       callback: async ({ name }) => {
         if (name === "job_cancel") {
-          await w.repos.jobs.updateById(running.id, { status: "running" });
+          await w.repos.jobs.updateById(running.id, {
+            status: "running",
+            startedAt: new Date().toISOString(),
+          });
         }
       },
     });

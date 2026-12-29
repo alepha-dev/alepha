@@ -83,6 +83,7 @@ A machine command's life is logged on both sides, by its id (#Q5141), so one id 
 | side | level | line                                               | fields                                                       |
 | ---- | ----- | -------------------------------------------------- | ------------------------------------------------------------ |
 | Lore | info  | `Machine command enqueued`                         | `commandId`, `kind`, `machineId`, `pushed`                   |
+| Lore | info  | `Machine command withdrawn`                        | `commandId`, `reason`                                        |
 | Lore | info  | `Machine ack`                                      | `commandId`, `kind`, `machineId`, `status`, `step`, `reason` |
 | Lore | warn  | `Machine ack ignored`                              | `commandId`, `machineId`, `status`, `step`, `why`            |
 | Lore | info  | `Host job transition`                              | `jobId`, `machineId`, `from`, `to`, `commandId`, `reason`    |

@@ -363,8 +363,8 @@ For how-to questions about Lore itself, the agent consults
 accepting, shelving or completing a quest, creating or updating an epic,
 writing or updating a folio, adding or changing a dashboard card, accepting or
 rejecting feedback, filing feedback, publishing a release, saving or running a
-prompt, running free text on an Agent host, moving a queued job, cancelling a
-queued job, deploying, rolling back and running a workflow run as soon as the
+prompt, running free text on an Agent host, moving or cancelling a
+job that waits, queued or not picked up by its machine, deploying, rolling back and running a workflow run as soon as the
 agent calls them, with your rights: what your rank cannot do, the agent cannot
 either. Expand the tool trace to see each tool call and its result. When Lore
 refuses a call, the agent reads the reason and tells you.

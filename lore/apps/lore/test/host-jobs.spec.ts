@@ -73,10 +73,15 @@ class RecordingTransport extends MachineCommandTransport {
    * when it answers at once (#Q6067).
    */
   public onPush?: () => Promise<void>;
+  /**
+   * The machines that hold no link: what they are sent stays `pending`.
+   */
+  public readonly offline = new Set<string>();
   override async push(
     machine: Machine,
     frame: Parameters<MachineCommandTransport["push"]>[1],
   ): Promise<boolean> {
+    if (this.offline.has(machine.id)) return false;
     await this.onPush?.();
     this.pushed.push({ machineId: machine.id, frame });
     return true;
@@ -1756,6 +1761,10 @@ describe("HostJobService", () => {
     const cancelled = await w.service.cancel(queued.id);
     expect(cancelled.status).toBe("cancelled");
 
+    await ack(w, {
+      id: (await commandOf(w, running.id)).id,
+      status: "running",
+    });
     await w.service.cancel(running.id);
     const cancels = await w.repos.commands.findMany({
       where: { kind: { eq: "job-cancel" } },
@@ -1868,6 +1877,10 @@ describe("HostJobService", () => {
     it("refuses a job that runs, and one that ended", async ({ expect }) => {
       const target = await other();
       const running = await start(w);
+      await ack(w, {
+        id: (await commandOf(w, running.id)).id,
+        status: "running",
+      });
       await expect(w.service.move(running.id, target.id)).rejects.toThrow(
         "only a queued job can move",
       );
@@ -2023,6 +2036,263 @@ describe("HostJobService", () => {
       await expect(w.service.move(continued.id, target.id)).rejects.toThrow(
         "continues the worktree its machine kept",
       );
+    });
+  });
+
+  describe("a job its machine has not picked up (#Q6536)", () => {
+    const jobOf = (id: string) =>
+      w.repos.jobs.getOne({ where: { id: { eq: id } } });
+    const target = () =>
+      createTestMachine(w.alepha, {
+        slug: "agent-2",
+        projectId: w.projectId,
+        createdBy: w.ownerId,
+      });
+    const cancels = () =>
+      w.repos.commands.findMany({ where: { kind: { eq: "job-cancel" } } });
+
+    it("ends at once when cancelled, its command withdrawn, and lets the next job through", async ({
+      expect,
+    }) => {
+      w.transport.offline.add(w.machineId);
+      const job = await start(w);
+      const next = await start(w);
+      const command = await commandOf(w, job.id);
+      expect(command.status).toBe("pending");
+
+      const cancelled = await w.service.cancel(job.id, w.ownerId);
+
+      expect(cancelled.status).toBe("cancelled");
+      expect(cancelled.reason).toBe(
+        "Cancelled before its machine picked it up",
+      );
+      expect(cancelled.startedAt).toBeUndefined();
+      expect(await cancels()).toEqual([]);
+      const open = await w.commands.pendingFor(w.machineId);
+      expect(open.map((it) => it.id)).toEqual([
+        (await jobOf(next.id)).commandId,
+      ]);
+    });
+
+    it("ends at once when it was sent on a link that was dead, and never started", async ({
+      expect,
+    }) => {
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      expect(command.status).toBe("sent");
+      const cancelled = await w.service.cancel(job.id);
+      expect(cancelled.status).toBe("cancelled");
+      expect(cancelled.startedAt).toBeUndefined();
+      expect(await w.commands.pendingFor(w.machineId)).toEqual([]);
+    });
+
+    it("moves, and the first machine never runs it when it comes back", async ({
+      expect,
+    }) => {
+      w.transport.offline.add(w.machineId);
+      const other = await target();
+      const job = await start(w);
+      const old = await commandOf(w, job.id);
+
+      const moved = await w.service.move(job.id, other.id);
+
+      expect(moved.machineId).toBe(other.id);
+      expect(moved.status).toBe("running");
+      const command = await commandOf(w, job.id);
+      expect(command.id).not.toBe(old.id);
+      expect(command.machineId).toBe(other.id);
+
+      // Back: nothing is sent to it again, and a late ack or a late pull of
+      // the old command moves neither it nor the job.
+      expect(await w.commands.pendingFor(w.machineId)).toEqual([]);
+      expect(await w.commands.claim(old)).toBe(false);
+      await ack(w, { id: old.id, status: "running" });
+      await ack(w, { id: old.id, status: "failed", step: "pulling" });
+      const row = await jobOf(job.id);
+      expect(row.status).toBe("running");
+      expect(row.commandId).toBe(command.id);
+      expect(row.startedAt).toBeUndefined();
+      expect(await w.repos.commands.getById(old.id)).toMatchObject({
+        status: "failed",
+        step: "withdrawn",
+        reason: 'Withdrawn: its job moved to machine "agent-2"',
+      });
+
+      await ackMachineCommand(w.alepha, other.id, {
+        id: command.id,
+        status: "running",
+      });
+      expect((await jobOf(job.id)).startedAt).toBeDefined();
+    });
+
+    it("loses its move to a machine that picks it up meanwhile: it runs there, once", async ({
+      expect,
+    }) => {
+      const other = await target();
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      const specService = w.alepha.inject(CountingHostJobSpecService);
+      specService.beforeMoveWrite = async () => {
+        expect(await w.commands.claim(command)).toBe(true);
+      };
+
+      await expect(w.service.move(job.id, other.id)).rejects.toThrow(
+        "it started before it could move",
+      );
+
+      const row = await jobOf(job.id);
+      expect(row).toMatchObject({
+        status: "running",
+        machineId: w.machineId,
+        commandId: command.id,
+      });
+      expect(row.startedAt).toBeDefined();
+      expect((await w.repos.commands.getById(command.id)).status).toBe(
+        "running",
+      );
+    });
+
+    it("asks the machine to stop it when it was picked up before the cancel, and cancels a job moved meanwhile where it went", async ({
+      expect,
+    }) => {
+      const job = await start(w);
+      await w.commands.claim(await commandOf(w, job.id));
+      expect((await w.service.cancel(job.id)).status).toBe("running");
+      expect(await cancels()).toHaveLength(1);
+      await finish(w, (await commandOf(w, job.id)).id, {
+        status: "cancelled",
+      });
+
+      const other = await target();
+      w.transport.offline.add(w.machineId);
+      w.transport.offline.add(other.id);
+      const second = await start(w);
+      const old = await commandOf(w, second.id);
+      let raced = false;
+      w.alepha.events.on("repository:update:before", async (event) => {
+        const data = event.data as { step?: string; reason?: string };
+        if (
+          raced ||
+          event.tableName !== "machine_commands" ||
+          data.reason !== "Cancelled before its machine picked it up"
+        ) {
+          return;
+        }
+        raced = true;
+        await w.service.move(second.id, other.id);
+      });
+      const cancelled = await w.service.cancel(second.id);
+      expect(raced).toBe(true);
+      expect(cancelled).toMatchObject({
+        status: "cancelled",
+        machineId: other.id,
+      });
+      expect(cancelled.commandId).not.toBe(old.id);
+      expect(await w.commands.pendingFor(other.id)).toEqual([]);
+    });
+
+    it("is not failed by a sweep or an ack that read the command before it was withdrawn", async ({
+      expect,
+    }) => {
+      const other = await target();
+      const job = await start(w);
+      const old = await commandOf(w, job.id);
+      let raced = false;
+      w.alepha.events.on("repository:update:before", async (event) => {
+        const data = event.data as { reason?: string };
+        if (
+          raced ||
+          event.tableName !== "machine_commands" ||
+          !data.reason?.startsWith("The machine did not pick")
+        ) {
+          return;
+        }
+        raced = true;
+        await w.service.move(job.id, other.id);
+      });
+      const late = Date.parse(old.createdAt) + (old.timeoutSeconds + 60) * 1000;
+      await w.commands.sweep(late);
+      expect(raced).toBe(true);
+      expect((await w.repos.commands.getById(old.id)).step).toBe("withdrawn");
+      expect(await jobOf(job.id)).toMatchObject({
+        status: "running",
+        machineId: other.id,
+      });
+    });
+
+    it("ends cancelled by the sweep when its cancel stopped halfway", async ({
+      expect,
+    }) => {
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      await w.commands.withdraw(command.id, "Cancelled before its machine");
+      expect(await w.service.reconcile()).toBe(1);
+      expect(await jobOf(job.id)).toMatchObject({
+        status: "cancelled",
+        reason: "Cancelled before its machine",
+      });
+    });
+
+    it("is not ended by a sweep that read it before it moved", async ({
+      expect,
+    }) => {
+      const other = await target();
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      let raced = false;
+      // The sweep has read the job on its old command, and asks what became
+      // of that command: the move lands in between.
+      const service = w.service as unknown as {
+        commandRows: { findMany: (...args: unknown[]) => Promise<unknown> };
+      };
+      const commandRows = service.commandRows;
+      service.commandRows = new Proxy(commandRows, {
+        get: (rows, key) =>
+          key !== "findMany" || raced
+            ? Reflect.get(rows, key, rows)
+            : async (...args: unknown[]) => {
+                raced = true;
+                await w.service.move(job.id, other.id);
+                return rows.findMany(...args);
+              },
+      });
+      await w.service.reconcile();
+      service.commandRows = commandRows;
+
+      expect(raced).toBe(true);
+      expect((await w.repos.commands.getById(command.id)).step).toBe(
+        "withdrawn",
+      );
+      expect(await jobOf(job.id)).toMatchObject({
+        status: "running",
+        machineId: other.id,
+      });
+    });
+
+    it("is never said lost by the machine it waits for", async ({ expect }) => {
+      const job = await start(w);
+      // Queued long before the machine's last report, which does not list it.
+      await w.repos.jobs.updateById(job.id, {
+        queuedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+      });
+      await setTestRunners(w.alepha, w.machineId, { running: [] });
+      expect(await w.service.endLost()).toBe(0);
+      expect((await jobOf(job.id)).status).toBe("running");
+    });
+
+    it("reads as waiting for its machine until the pickup, on its page and in the lists", async ({
+      expect,
+    }) => {
+      const jobs = w.alepha.inject(HostJobController);
+      const job = await start(w);
+      const read = async () =>
+        (await jobs.present([await jobOf(job.id)]))[0]?.awaitsMachine;
+      expect(await read()).toBe(true);
+      await ack(w, {
+        id: (await commandOf(w, job.id)).id,
+        status: "running",
+      });
+      expect(await read()).toBeUndefined();
     });
   });
 

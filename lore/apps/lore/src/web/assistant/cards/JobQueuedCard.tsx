@@ -16,7 +16,8 @@ import { useElapsed } from "./useElapsed.ts";
 
 export interface JobQueuedCardProps {
   /**
-   * The session's host job, while it is `queued`.
+   * The session's host job, while it is `queued` or its machine has not
+   * picked it up (`awaitsMachine`, #Q6536).
    */
   job: HostJobResource;
   /**
@@ -40,7 +41,8 @@ const QUEUED_CARD_POLL: DurationLike = [30, "seconds"];
  * project's jobs wait ahead of it there, with Move to… where a move applies.
  * Both reads refresh while the job waits (#Q5827), on the project's
  * `job.changed` frames and a slow poll, and stop with the card, which goes
- * as soon as the job runs.
+ * as soon as the job runs. A job sent to a machine that has not picked it up
+ * (#Q6536) holds its slot already: it waits for the machine alone.
  */
 const JobQueuedCard = (props: JobQueuedCardProps) => {
   const { tr } = useI18n();
@@ -104,7 +106,8 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
   );
 
   const own = inFlight.data?.items.find((it) => it.id === job.id);
-  const ownStarted = own !== undefined && own.status !== "queued";
+  const ownStarted =
+    own !== undefined && own.status !== "queued" && !own.awaitsMachine;
   // The card's own read sees the job past `queued`, its frame lost: the
   // page reads the job again (`AgentsPage`'s key), which takes the card
   // away and its polls with it, so none outlives the wait.
@@ -131,32 +134,35 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
       ? undefined
       : !machine.online
         ? tr("assistant.card.queued.offline", { args: [slug] })
-        : // A list read without the summary says nothing of the lanes.
-          !machine.summary
-          ? undefined
-          : // A machine whose runners report no lanes, or none of this
-            // kind, never starts the job: it is not "free".
-            !jobs || jobs.width[lane] <= 0
-            ? tr("assistant.card.queued.noLane", { args: [slug, laneName] })
-            : jobs.running[lane] >= jobs.width[lane]
-              ? tr("assistant.card.queued.busy", {
-                  args: [
-                    slug,
-                    laneName,
-                    String(jobs.running[lane]),
-                    String(jobs.width[lane]),
-                  ],
-                })
-              : tr("assistant.card.queued.free", { args: [slug] });
-  const ahead = inFlight.data
-    ? inFlight.data.items.filter(
-        (it) =>
-          it.id !== job.id &&
-          it.status === "queued" &&
-          laneOf(it) === lane &&
-          it.queuedAt < job.queuedAt,
-      ).length
-    : undefined;
+        : job.awaitsMachine
+          ? tr("assistant.card.queued.sent", { args: [slug] })
+          : // A list read without the summary says nothing of the lanes.
+            !machine.summary
+            ? undefined
+            : // A machine whose runners report no lanes, or none of this
+              // kind, never starts the job: it is not "free".
+              !jobs || jobs.width[lane] <= 0
+              ? tr("assistant.card.queued.noLane", { args: [slug, laneName] })
+              : jobs.running[lane] >= jobs.width[lane]
+                ? tr("assistant.card.queued.busy", {
+                    args: [
+                      slug,
+                      laneName,
+                      String(jobs.running[lane]),
+                      String(jobs.width[lane]),
+                    ],
+                  })
+                : tr("assistant.card.queued.free", { args: [slug] });
+  const ahead =
+    inFlight.data && !job.awaitsMachine
+      ? inFlight.data.items.filter(
+          (it) =>
+            it.id !== job.id &&
+            it.status === "queued" &&
+            laneOf(it) === lane &&
+            it.queuedAt < job.queuedAt,
+        ).length
+      : undefined;
 
   return (
     <div
@@ -168,7 +174,13 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
           aria-hidden="true"
           className="text-muted-foreground size-3.5 shrink-0"
         />
-        <span className="font-medium">{tr("assistant.card.queued.title")}</span>
+        <span className="font-medium">
+          {tr(
+            job.awaitsMachine
+              ? "assistant.card.queued.awaitsMachine"
+              : "assistant.card.queued.title",
+          )}
+        </span>
         {waitedMs !== undefined && (
           <span
             className="text-muted-foreground ms-auto shrink-0 tabular-nums"

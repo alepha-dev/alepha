@@ -134,7 +134,9 @@ const MachineRunnersLanes = (props: MachineRunnersLanesProps) => {
                       <span className="text-muted-foreground text-xs">
                         {[
                           job.readable ? job.projectTitle : undefined,
-                          elapsed(job.startedAt),
+                          job.awaitsMachine
+                            ? tr("machine.runners.awaits")
+                            : elapsed(job.startedAt),
                         ]
                           .filter(Boolean)
                           .join(" · ")}

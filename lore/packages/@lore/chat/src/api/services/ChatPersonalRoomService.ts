@@ -4,6 +4,7 @@ import {
   BuiltinBotRegistry,
   HostJobs,
   HostJobService,
+  HostJobStateService,
   JobSessions,
   LorePermissions,
   ProjectSecurityService,
@@ -86,7 +87,7 @@ export interface TitledJob extends Pick<HostJob, "prompt" | "args"> {
  * A job as the list of sessions reads it, without its prompt or its reply.
  */
 export interface ListedJob
-  extends TitledJob, Pick<HostJob, "id" | "kind" | "status"> {}
+  extends TitledJob, Pick<HostJob, "id" | "kind" | "status" | "startedAt"> {}
 
 export interface AssistantConversationResource {
   id: string;
@@ -582,9 +583,9 @@ export class ChatPersonalRoomService {
             ...(title ? { title } : {}),
             updatedAt: lastAt ?? room.updatedAt,
             status: run === "running" || run === "paused" ? run : "idle",
-            warm:
-              !!session?.jobId &&
-              jobOf.get(session.jobId)?.status === "running",
+            warm: this.isWarm(
+              session?.jobId ? jobOf.get(session.jobId) : undefined,
+            ),
           },
         ];
       }
@@ -601,13 +602,30 @@ export class ChatPersonalRoomService {
           updatedAt: room.updatedAt,
           // A question the job asked waits on a person (#Q5764).
           status: waiting.has(room.id) ? "paused" : active ? "running" : "idle",
-          warm: job?.status === "running",
-          ...(job?.status ? { jobStatus: job.status } : {}),
+          warm: this.isWarm(job),
+          // One its machine has not picked up waits, as a queued one (#Q6536).
+          ...(job
+            ? {
+                jobStatus: HostJobStateService.awaitsMachine(job)
+                  ? "queued"
+                  : job.status,
+              }
+            : {}),
           ...(job?.prompt ? { prompt: job.prompt } : {}),
           ...(room.hostJobId ? { hostJobId: room.hostJobId } : {}),
         },
       ];
     });
+  }
+
+  /**
+   * Whether a session's job is up on its machine. One its machine has not
+   * picked up runs nothing yet, so it is not (#Q6536).
+   */
+  protected isWarm(
+    job: Pick<HostJob, "status" | "startedAt"> | undefined,
+  ): boolean {
+    return job?.status === "running" && !HostJobStateService.awaitsMachine(job);
   }
 
   /**
@@ -620,7 +638,7 @@ export class ChatPersonalRoomService {
     const [rows, inputs] = await Promise.all([
       this.hostJobRows.findMany({
         where: { id: { inArray: jobIds } },
-        columns: ["id", "kind", "status", "prompt", "args"],
+        columns: ["id", "kind", "status", "startedAt", "prompt", "args"],
       }),
       this.hostJobService.inputsWithoutPrompt(jobIds),
     ]);
@@ -628,6 +646,7 @@ export class ChatPersonalRoomService {
       id: row.id,
       kind: row.kind,
       status: row.status,
+      startedAt: row.startedAt,
       prompt: row.prompt,
       args: row.args,
       input: { about: inputs.get(row.id)?.about },
@@ -953,7 +972,7 @@ export class ChatPersonalRoomService {
           : {}),
       ...(session?.commit ? { commit: session.commit } : {}),
       ...(kept.length ? { kept } : {}),
-      warm: liveJob?.status === "running",
+      warm: this.isWarm(liveJob),
       ...(session?.contextTokens !== undefined
         ? { contextTokens: session.contextTokens }
         : {}),
@@ -1674,7 +1693,7 @@ export class ChatPersonalRoomService {
       ...(job.input.workspace ? { workspace: job.input.workspace } : {}),
       ...(branch ? { ref: branch } : {}),
       ...(job.commit ? { commit: job.commit } : {}),
-      warm: job.status === "running",
+      warm: this.isWarm(job),
       ...(job.turns !== undefined ? { turns: job.turns } : {}),
       ...(job.inputTokens !== undefined
         ? { contextTokens: job.inputTokens }
@@ -1688,6 +1707,9 @@ export class ChatPersonalRoomService {
       hostJob: {
         id: job.id,
         status: job.status,
+        ...(HostJobStateService.awaitsMachine(job)
+          ? { awaitsMachine: true }
+          : {}),
         ...(job.prompt ? { prompt: job.prompt } : {}),
         ...(jobTitle ? { title: jobTitle } : {}),
         ...(job.args?.length ? { args: job.args } : {}),

@@ -123,3 +123,10 @@ export const HOST_COMMAND_STATUSES = [
 ] as const;
 
 export type HostCommandStatus = (typeof HOST_COMMAND_STATUSES)[number];
+
+/**
+ * The step of a command taken back before a machine picked it up (#Q6536).
+ * Here rather than on `MachineCommandService`, which reaches the socket and
+ * every job service: `HostJobStateService` reads it and may load neither.
+ */
+export const HOST_COMMAND_STEP_WITHDRAWN = "withdrawn";

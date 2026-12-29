@@ -258,14 +258,17 @@ describe("every bot's sessions in one list (#Q5958)", () => {
     await untitled({
       prompt: "triage",
       status: "running",
+      startedAt: new Date().toISOString(),
       input: {
         prompt: text,
         timeoutSeconds: 60,
         about: { title: "Triage", feedback: 3, errors: 1 },
       },
     });
+    // Sent, and not picked up by its machine: it waits (#Q6536).
     await untitled({
       prompt: "my-own-prompt",
+      status: "running",
       input: { prompt: text, timeoutSeconds: 60 },
     });
 
@@ -285,7 +288,7 @@ describe("every bot's sessions in one list (#Q5958)", () => {
       {
         title: "my-own-prompt",
         prompt: "my-own-prompt",
-        jobStatus: "succeeded",
+        jobStatus: "queued",
         warm: false,
       },
       {
@@ -301,7 +304,9 @@ describe("every bot's sessions in one list (#Q5958)", () => {
         warm: false,
       },
     ]);
-    expect(columns).toEqual([["id", "kind", "status", "prompt", "args"]]);
+    expect(columns).toEqual([
+      ["id", "kind", "status", "startedAt", "prompt", "args"],
+    ]);
   });
 
   it("reads a full page in as many statements as a short one", async ({

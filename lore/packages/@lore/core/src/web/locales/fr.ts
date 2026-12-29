@@ -1947,6 +1947,7 @@ export default {
   "machine.runners.minutes": "$1 min",
   "machine.runners.hours": "$1 h $2 min",
   "machine.runners.job": "Tâche d'agent",
+  "machine.runners.awaits": "pas encore prise",
   "machine.runners.otherProject": "Une tâche de $1",
   "machine.runners.agents": "Agents",
   "machine.runners.col.agent": "Agent",

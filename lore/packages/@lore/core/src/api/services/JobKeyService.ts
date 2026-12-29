@@ -22,6 +22,7 @@ import {
   type HostJobKeyScope,
   type HostJobSummary,
 } from "./HostJobs.ts";
+import { HostJobStateService } from "./HostJobStateService.ts";
 import { McpProjectScope } from "./McpProjectScope.ts";
 
 /**
@@ -582,7 +583,10 @@ export class JobKeyService {
     if (!ChatToolPolicy.CONFIRM_WHEN_RUNNING.has(name)) return undefined;
     if (typeof args.id !== "string") return undefined;
     const job = await this.port.get(args.id);
-    return job?.status;
+    // One its machine has not picked up has not started (#Q6536).
+    return job && HostJobStateService.awaitsMachine(job)
+      ? "queued"
+      : job?.status;
   }
 
   protected readonly onToolEnd = $hook({

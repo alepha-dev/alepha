@@ -1899,6 +1899,7 @@ export default {
   "machine.runners.minutes": "$1 min",
   "machine.runners.hours": "$1 h $2 min",
   "machine.runners.job": "Agent job",
+  "machine.runners.awaits": "not picked up yet",
   "machine.runners.otherProject": "A job of $1",
   "machine.runners.agents": "Agents",
   "machine.runners.col.agent": "Agent",

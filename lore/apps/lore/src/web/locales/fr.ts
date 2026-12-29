@@ -243,6 +243,9 @@ export default {
   "assistant.card.command.lastLines": "$1 dernières lignes sur $2",
   "assistant.card.command.showAll": "Tout afficher",
   "assistant.card.queued.title": "En attente d'une place",
+  "assistant.card.queued.awaitsMachine": "En attente de sa machine",
+  "assistant.card.queued.sent":
+    "Envoyée à $1, qui ne l'a pas encore prise : elle démarre dès que c'est fait.",
   "assistant.card.queued.waited": "en attente depuis $1",
   "assistant.card.queued.waitedNow": "en attente depuis un instant",
   "assistant.card.queued.noMachine":

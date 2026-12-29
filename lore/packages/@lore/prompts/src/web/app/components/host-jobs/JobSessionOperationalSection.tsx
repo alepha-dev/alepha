@@ -28,7 +28,7 @@ const JobSessionOperationalSection = (
       job.status === "running" &&
       Boolean(job.usual) &&
       Boolean(job.startedAt));
-  const isQueued = job.status === "queued";
+  const isQueued = job.status === "queued" || Boolean(job.awaitsMachine);
   const failedExit = job.exitCode !== undefined && job.exitCode !== 0;
 
   if (!hasProgress && !isQueued && !failedExit) {

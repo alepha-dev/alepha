@@ -194,6 +194,13 @@ describe("@lore/core CI seams (#Q5505)", () => {
         /child job/i,
       );
 
+      // The machine picked the child up: one it had not would end at once
+      // (#Q6536).
+      await ackMachineCommand(alepha, machine.id, {
+        id: (await jobs.getRow(child.id)).commandId!,
+        status: "running",
+      });
+
       // Ending parent cancels its queued child and sends job-cancel to its running child.
       const parentRow = await jobs.getRow(parent.id);
       await ackMachineCommand(alepha, machine.id, {

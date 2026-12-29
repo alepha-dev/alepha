@@ -316,4 +316,5 @@ export default {
   "prompts.settings.projectDefaultNone": "Project default (none)",
   "prompts.settings.projectDefaultUnread": "Project default",
   "jobs.status.waiting": "waiting on a person",
+  "jobs.status.awaitsMachine": "waiting for its machine",
 } as const;

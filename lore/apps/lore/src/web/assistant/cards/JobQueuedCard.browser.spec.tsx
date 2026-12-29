@@ -175,6 +175,31 @@ describe("JobQueuedCard (#Q5812)", () => {
     expect(screen.queryByTestId("job-queued-ahead")).toBeNull();
   });
 
+  it("says a job sent to a machine waits for that machine, not for a slot, and still moves (#Q6536)", async () => {
+    const mine = job("job-1", "2026-12-21T10:05:00.000Z", {
+      status: "running",
+      awaitsMachine: true,
+    });
+    // The job holds its slot already: the lane reads full with it alone.
+    machines = [machine()];
+    inFlight = [mine, job("job-0", "2026-12-21T10:00:00.000Z")];
+    alepha = await boot();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+        "Sent to server-1, which has not picked it up yet: it starts once it does.",
+      ),
+    );
+    expect(screen.getByText("Waiting for its machine")).toBeTruthy();
+    expect(screen.queryByTestId("job-queued-ahead")).toBeNull();
+    expect(screen.getByTestId("job-move")).toBeTruthy();
+  });
+
   it("says a slot is free when the lane has room", async () => {
     const mine = job("job-1", "2026-12-21T10:00:00.000Z", {
       input: { source: { mode: "read" } },
