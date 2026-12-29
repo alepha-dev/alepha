@@ -30,6 +30,7 @@ import type { JobSpec } from "../src/helpers/jobSpec.ts";
 import { AlephaBay } from "../src/index.ts";
 import { AgentRunner } from "../src/runners/AgentRunner.ts";
 import { JobCgroups } from "../src/runners/JobCgroups.ts";
+import { IdleGuard } from "../src/runners/JobInput.ts";
 import { JobLog } from "../src/runners/JobLog.ts";
 import { JobTemps } from "../src/runners/JobTemps.ts";
 import { ProcessRunner } from "../src/runners/ProcessRunner.ts";
@@ -323,6 +324,57 @@ exec sleep 599
   };
   const EMPTY_TURN = `echo '{"type":"system","subtype":"init"}'
 echo '{"type":"result","is_error":false,"num_turns":0,"result":""}'`;
+
+  it("puts what the job's commands say of themselves in its log, and does not take the job for idle meanwhile (#Q6542)", async () => {
+    const id = "0193a9c2-6c55-7000-8000-000000006542";
+    const ctx = await setup({ [id]: agent() });
+    // Silent for 5 s, far past its idle window, while tests run detached.
+    const guard = IdleGuard as unknown as { DEFAULT_IDLE_SECONDS: number };
+    const idleSeconds = guard.DEFAULT_IDLE_SECONDS;
+    guard.DEFAULT_IDLE_SECONDS = 2;
+    await scripted(
+      ctx.dir,
+      `echo '{"type":"system","subtype":"init"}'
+for i in 1 2 3 4 5; do
+  echo '{"v":1,"run":"r1","kind":"tests","state":"running","folder":"","files":9,"filesDone":'$i',"filesFailed":0,"passed":'$i',"failed":0,"skipped":0}' >> "$ALEPHA_PROGRESS_FILE"
+  sleep 1
+done
+echo '{"v":1,"run":"r1","kind":"failure","name":"adds","file":"a.spec.ts","message":"no","secret":"x"}' >> "$ALEPHA_PROGRESS_FILE"
+echo 'not json' >> "$ALEPHA_PROGRESS_FILE"
+echo '{"type":"result","is_error":false,"result":"all done","num_turns":2}'
+exit 0`,
+    );
+    try {
+      ctx.start();
+      ctx.send(id, "job-run");
+      await ctx.until(() => ctx.ack(id), 20_000);
+      expect(ctx.ack(id)!.status).toBe("done");
+      const lines = ctx
+        .logOf(id, "stdout")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const progress = lines.filter((line) => line.type === "bay_progress");
+      expect(progress[0]).toMatchObject({ run: "r1", kind: "tests" });
+      expect(progress[0].at).toMatch(/^\d{4}-/);
+      expect(progress.filter((line) => line.kind === "failure")).toEqual([
+        {
+          type: "bay_progress",
+          at: expect.any(String),
+          v: 1,
+          run: "r1",
+          kind: "failure",
+          name: "adds",
+          file: "a.spec.ts",
+          message: "no",
+        },
+      ]);
+      expect(ctx.logOf(id, "stderr")).not.toContain("poked");
+    } finally {
+      guard.DEFAULT_IDLE_SECONDS = idleSeconds;
+      await ctx.cleanup();
+    }
+  });
 
   it("fails a chat whose ACP conversation it has no record of, resumes a recorded one, and starts any other run anew (#Q6326)", async () => {
     const copilot = (extra: Record<string, unknown>) =>

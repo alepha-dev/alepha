@@ -17,3 +17,4 @@ export * from "./schemas/machineApiSchemas.ts";
 export * from "./schemas/machineConfigSchema.ts";
 export * from "./schemas/machineFrameSchemas.ts";
 export * from "./schemas/machineRunnersInventorySchema.ts";
+export * from "./schemas/jobProgressLineSchema.ts";

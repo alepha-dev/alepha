@@ -36,6 +36,7 @@ import {
 } from "./JobInput.ts";
 import type { JobLog } from "./JobLog.ts";
 import { type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
+import { ProgressFeed } from "./ProgressFeed.ts";
 import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -135,6 +136,7 @@ export class AgentRunner {
   public finishGraceMillis = AgentRunner.FINISH_GRACE_MILLIS;
   public settleMillis = InputCloser.SETTLE_MILLIS;
   public chatIdleMillis = AcpClient.CHAT_IDLE_MILLIS;
+  public progressTickMillis = ProgressFeed.TICK_MILLIS;
 
   public async run(job: RunJob): Promise<RunOutcome> {
     if (job.spec.kind === "ci") {
@@ -261,6 +263,13 @@ export class AgentRunner {
       log.step(`${adapter.name} ${version.stdout.trim().split("\n")[0] ?? ""}`);
     }
 
+    // What reads its output as it comes also reads what its commands say of
+    // themselves; one reply as JSON has no room for other lines.
+    const streams = isAgent && (spec.output !== "json" || adapter.acp);
+    const progressFile =
+      streams && job.temp ? ProgressFeed.path(job.temp.dir) : undefined;
+    if (progressFile) env[ProgressFeed.ENV] = progressFile;
+
     const reader = isAgent ? adapter.result() : undefined;
     let stopReason: Error | undefined;
     let lingered = false;
@@ -280,6 +289,11 @@ export class AgentRunner {
     const writeOut = (text: string) => log.write("stdout", text);
     let acp: AcpClient | undefined;
     let merger: ChunkMerger | undefined;
+    // A whole line of Bay's own between two of the agent's.
+    const writeOwn = (line: string) => {
+      merger?.flush();
+      writeOut(line);
+    };
     if (isAgent && adapter.acp) {
       merger = new ChunkMerger(writeOut, isChat);
       let session: AcpSession | undefined;
@@ -309,10 +323,7 @@ export class AgentRunner {
         session,
         keepOpen: isChat,
         idleMillis: this.chatIdleMillis,
-        logOwn: (line) => {
-          merger?.flush();
-          writeOut(line);
-        },
+        logOwn: writeOwn,
         note: (line) => log.note(line),
         onTurnEnd: () => guard?.pause(),
         onTurnStart: () => guard?.resume(),
@@ -393,7 +404,7 @@ export class AgentRunner {
     });
     const plainOut = !isAgent;
 
-    if (isAgent && (spec.output !== "json" || adapter.acp)) {
+    if (streams) {
       guard = new IdleGuard(
         idleSeconds,
         (text) => input.send(text),
@@ -424,6 +435,13 @@ export class AgentRunner {
     const sampler = cgroup
       ? setInterval(() => cgroup.sample(), AgentRunner.JOB_MEMORY_SAMPLE_MILLIS)
       : undefined;
+    const progress = progressFile
+      ? new ProgressFeed(progressFile, {
+          write: writeOwn,
+          onProgress: () => guard?.output(),
+        })
+      : undefined;
+    progress?.start(this.progressTickMillis);
     const onAbort = () =>
       stop(new AlephaError(String(job.signal.reason ?? "aborted")));
     if (job.signal.aborted) onAbort();
@@ -455,6 +473,7 @@ export class AgentRunner {
       child!.on("exit", (exit) => resolve(exit));
     })
       .catch(async (error) => {
+        progress?.end();
         await cgroup?.remove();
         throw error;
       })
@@ -481,6 +500,7 @@ export class AgentRunner {
     // them open is not waited for.
     await new Promise((resolve) => setTimeout(resolve, 50));
     lines.end();
+    progress?.end();
     merger?.flush();
     log.endRedaction();
 

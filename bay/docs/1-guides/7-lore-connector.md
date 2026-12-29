@@ -292,14 +292,19 @@ While it runs:
 
 - its output streams back to Lore as it is printed, with Bay's own steps; if
   the link drops, the job keeps running and its log waits on disk;
+- a command its agent starts can report its own progress: the job's
+  `ALEPHA_PROGRESS_FILE` names a file in its temp folder, `alepha verify` and
+  Vitest append their steps, counts and failures there, and Bay puts each valid
+  line in the job's output, so Lore shows them while the command runs, one the
+  agent left in the background included;
 - `job-message` writes a member's message to it: Claude Code reads it after
   the tool call it is running, Codex too (Bay steers it into the running
   turn), Copilot and Antigravity take it as one more prompt in the same
   session;
 - an agent job that prints nothing for its idle window (20 minutes unless the
-  job says otherwise) is poked once, as a message would; if nothing follows
-  within as long again, 10 minutes at most, it is stopped and ends
-  `timed_out`;
+  job says otherwise), and whose commands report no progress either, is poked
+  once, as a message would; if nothing follows within as long again, 10 minutes
+  at most, it is stopped and ends `timed_out`;
 - its deadline and `job-cancel` kill its whole process group. A process it
   started outside the group (a `setsid`, a daemon) survives.
 
