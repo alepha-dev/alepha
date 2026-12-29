@@ -8,6 +8,7 @@ import { FileSystemProvider } from "alepha/system";
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
+import { E2eRunner } from "../services/E2eRunner.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 import { SharedTools } from "../services/SharedTools.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
@@ -16,6 +17,7 @@ export class TestCommand {
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
+  protected readonly e2e = $inject(E2eRunner);
   protected readonly scaffolder = $inject(ProjectScaffolder);
   protected readonly tools = $inject(SharedTools);
   protected readonly viteUtils = $inject(ViteUtils);
@@ -348,6 +350,12 @@ export default async (env) => {
       // `alepha test user` runs only specs whose path matches "user".
       const filter = args ? JSON.stringify(args) : "";
 
+      // Playwright's specs carry the same names, and Vitest cannot run them:
+      // they belong to `alepha e2e`.
+      const exclude = (await this.e2e.hasSpecs(root))
+        ? `--exclude ${JSON.stringify(`${this.e2e.dir}/**`)}`
+        : "";
+
       const reports = flags.coverage ? this.reportArgs() : "";
 
       const projects = this.projectArgs(flags.project);
@@ -365,7 +373,7 @@ export default async (env) => {
       // that makes the escape hatch an escape hatch is that it is appended
       // after the flags built above.
       await run(
-        `node "${vitest}" run ${config} ${projects} ${shard} ${filter} ${reports} ${env.VITEST_ARGS}`
+        `node "${vitest}" run ${config} ${projects} ${shard} ${exclude} ${filter} ${reports} ${env.VITEST_ARGS}`
           .replace(/\s+/g, " ")
           .trim(),
         { root },

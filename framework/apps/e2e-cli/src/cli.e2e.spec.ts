@@ -669,7 +669,13 @@ describe("Alepha CLI E2E", () => {
 
       // `init` ends on a lint, the first command to need them.
       expect(await readdir(TOOLS_DIR)).toHaveLength(1);
-      for (const name of ["vite", "vitest", "oxlint", "oxfmt"]) {
+      for (const name of [
+        "@playwright/test",
+        "vite",
+        "vitest",
+        "oxlint",
+        "oxfmt",
+      ]) {
         expect([name, await isLink(name)]).toEqual([name, true]);
       }
       expect(existsSync(join(modules, "tsrs"))).toBe(false);
@@ -894,6 +900,82 @@ describe("Alepha CLI E2E", () => {
       expect(result.exitCode).toBe(0);
       expect(existsSync(join(SAAS_DIR, "dist/index.node.js"))).toBe(true);
     });
+
+    /**
+     * With no Playwright in the project, on the packed `alepha`. The `.env` is
+     * the trap: a run that read it would fail to start on that database.
+     */
+    it("runs browser tests with alepha e2e, away from the project's .env", async () => {
+      const envFile = join(SAAS_DIR, ".env");
+      const env = existsSync(envFile) ? await readFile(envFile, "utf-8") : null;
+      const configFile = join(SAAS_DIR, "alepha.config.ts");
+      const config = existsSync(configFile)
+        ? await readFile(configFile, "utf-8")
+        : null;
+      await writeFile(envFile, "DATABASE_URL=postgres://dev@127.0.0.1:1/dev\n");
+      await writeFile(
+        configFile,
+        `import { defineConfig } from "alepha/cli/config";
+
+export default defineConfig({
+  e2e: { playwright: { use: { storageState: "e2e/.auth.json" } } },
+});
+`,
+      );
+      await mkdir(join(SAAS_DIR, "e2e"), { recursive: true });
+      await writeFile(
+        join(SAAS_DIR, "e2e/auth.setup.ts"),
+        `import { test } from "@playwright/test";
+
+test("saves a session", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "seen", value: "1", url: baseURL! }]);
+  await page.context().storageState({ path: "e2e/.auth.json" });
+});
+`,
+      );
+      await writeFile(
+        join(SAAS_DIR, "e2e/home.spec.ts"),
+        `import { expect, test } from "@playwright/test";
+import { listEmails, waitForHydration } from "alepha/testing/playwright";
+
+test("serves the app, hydrated, with the saved session", async ({ page }) => {
+  await page.goto("/");
+  await waitForHydration(page);
+  expect((await page.context().cookies()).map((it) => it.name)).toContain("seen");
+  expect(await listEmails("nobody@example.com")).toEqual([]);
+});
+`,
+      );
+
+      try {
+        const result = await run(`"${SAAS_CLI}" e2e`, SAAS_DIR, 300_000);
+        const output = result.stdout + result.stderr;
+        expect(output).toContain("2 passed");
+        expect(result.exitCode).toBe(0);
+
+        // `alepha test` leaves them alone, and the project typechecks with them.
+        const test = await run(`"${SAAS_CLI}" test`, SAAS_DIR);
+        expect(test.stdout + test.stderr).not.toContain("home.spec.ts");
+        expect(test.exitCode).toBe(0);
+        const types = await run(`"${SAAS_CLI}" typecheck`, SAAS_DIR);
+        expect([types.exitCode, types.stdout]).toEqual([
+          0,
+          expect.not.stringContaining("error"),
+        ]);
+      } finally {
+        await rm(join(SAAS_DIR, "e2e"), { recursive: true, force: true });
+        for (const [file, content] of [
+          [envFile, env],
+          [configFile, config],
+        ] as const) {
+          if (content === null) {
+            await rm(file, { force: true });
+          } else {
+            await writeFile(file, content);
+          }
+        }
+      }
+    }, 400_000);
 
     /**
      * `migrations create` hands the entities to drizzle-kit in a process of

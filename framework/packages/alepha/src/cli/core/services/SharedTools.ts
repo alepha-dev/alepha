@@ -37,8 +37,8 @@ export interface ToolLocation {
 }
 
 /**
- * The build tools `alepha` runs (Vite, Vitest, oxlint, oxfmt, tsrs and the
- * plugins they need), installed once per machine instead of in every app
+ * The build tools `alepha` runs (Vite, Vitest, Playwright, oxlint, oxfmt, tsrs
+ * and the plugins they need), installed once per machine instead of in every app
  * (#Q6498).
  *
  * A tool is looked up in the app, then beside `alepha`, and only then in the
@@ -70,7 +70,13 @@ export class SharedTools {
   /**
    * The packages an app imports, or whose types its config names.
    */
-  protected static readonly LINKED = ["vite", "vitest", "oxlint", "oxfmt"];
+  protected static readonly LINKED = [
+    "@playwright/test",
+    "vite",
+    "vitest",
+    "oxlint",
+    "oxfmt",
+  ];
 
   protected readonly log = $logger();
   protected readonly shell = $inject(ShellProvider);
@@ -236,7 +242,7 @@ export class SharedTools {
     const { manifest, lock } = this.readAssets();
     const staging = `${folder}.${randomUUID().slice(0, 8)}.tmp`;
     this.log.info(
-      `Installing Vite, Vitest and oxc in ${folder}, once for every app on this machine`,
+      `Installing Vite, Vitest, Playwright and oxc in ${folder}, once for every app on this machine`,
     );
 
     try {
@@ -260,7 +266,7 @@ export class SharedTools {
       this.publish(staging, folder);
     } catch (error) {
       throw new AlephaError(
-        `Could not install Vite, Vitest and oxc in ${folder}. They are downloaded once per machine, from the npm registry. ALEPHA_TOOLS_DIR names another directory. ${error instanceof Error ? error.message : String(error)}`,
+        `Could not install Vite, Vitest, Playwright and oxc in ${folder}. They are downloaded once per machine, from the npm registry. ALEPHA_TOOLS_DIR names another directory. ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
       );
     } finally {

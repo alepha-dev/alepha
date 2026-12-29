@@ -307,6 +307,7 @@ class AlephaPackageBuilderCli {
         toExternalPattern("vitest"),
         toExternalPattern("oxlint"),
         toExternalPattern("oxfmt"),
+        toExternalPattern("@playwright/test"),
         // Types-only package: rolldown's dts bundler can't import its
         // interfaces (e.g. `R2Bucket`) as values.
         toExternalPattern("@cloudflare/workers-types"),

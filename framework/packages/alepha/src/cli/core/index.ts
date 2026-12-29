@@ -1,6 +1,6 @@
 /**
  * The Alepha CLI core: `init`, `dev`, `build`, `verify`, `check`, `db`, `test`,
- * `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean` and `docs`.
+ * `e2e`, `lint`, `typecheck`, `gen`, `pack`, `compile`, `image`, `clean` and `docs`.
  * Loaded automatically when the
  * `alepha` binary runs; each command is documented in the CLI section of the
  * docs site.
@@ -15,6 +15,7 @@ import { checkOptions } from "./atoms/checkOptions.ts";
 import { dbOptions } from "./atoms/dbOptions.ts";
 import { desktopOptions } from "./atoms/desktopOptions.ts";
 import { devOptions } from "./atoms/devOptions.ts";
+import { e2eOptions } from "./atoms/e2eOptions.ts";
 import { fmtOptions } from "./atoms/fmtOptions.ts";
 import { imageOptions } from "./atoms/imageOptions.ts";
 import { lintOptions } from "./atoms/lintOptions.ts";
@@ -29,6 +30,7 @@ import { CompileCommand } from "./commands/compile.ts";
 import { DbCommand } from "./commands/db.ts";
 import { DevCommand } from "./commands/dev.ts";
 import { DocsCommand } from "./commands/docs.ts";
+import { E2eCommand } from "./commands/e2e.ts";
 import { GenCommand } from "./commands/gen.ts";
 import { ImageCommand } from "./commands/image.ts";
 import { InitCommand } from "./commands/init.ts";
@@ -64,6 +66,8 @@ import { DesktopAdapterResolver } from "./services/DesktopAdapterResolver.ts";
 import { DockerImageBuilder } from "./services/DockerImageBuilder.ts";
 import { DocsLibrary } from "./services/DocsLibrary.ts";
 import { DrizzleKitRunner } from "./services/DrizzleKitRunner.ts";
+import { E2ePorts } from "./services/E2ePorts.ts";
+import { E2eRunner } from "./services/E2eRunner.ts";
 import { MigrationSafetyChecker } from "./services/MigrationSafetyChecker.ts";
 import { OxcConfigService } from "./services/OxcConfigService.ts";
 import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
@@ -90,6 +94,7 @@ export * from "./atoms/checkOptions.ts";
 export * from "./atoms/dbOptions.ts";
 export * from "./atoms/devOptions.ts";
 export * from "./atoms/desktopOptions.ts";
+export * from "./atoms/e2eOptions.ts";
 export * from "./atoms/fmtOptions.ts";
 export * from "./atoms/imageOptions.ts";
 export * from "./atoms/lintOptions.ts";
@@ -105,6 +110,7 @@ export * from "./commands/image.ts";
 export * from "./commands/db.ts";
 export * from "./commands/docs.ts";
 export * from "./commands/dev.ts";
+export * from "./commands/e2e.ts";
 export * from "./commands/gen/openapi.ts";
 export * from "./commands/init.ts";
 export * from "./commands/lint.ts";
@@ -145,6 +151,8 @@ export * from "./services/ConventionRunner.ts";
 export * from "./services/DbMigrationService.ts";
 export * from "./services/DockerImageBuilder.ts";
 export * from "./services/DrizzleKitRunner.ts";
+export * from "./services/E2ePorts.ts";
+export * from "./services/E2eRunner.ts";
 export * from "./services/MigrationSafetyChecker.ts";
 export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
@@ -199,6 +207,7 @@ export const AlephaCliServices = $module({
     checkOptions,
     dbOptions,
     desktopOptions,
+    e2eOptions,
     fmtOptions,
     imageOptions,
     lintOptions,
@@ -223,6 +232,8 @@ export const AlephaCliServices = $module({
     DesktopAdapterResolver,
     DocsLibrary,
     DrizzleKitRunner,
+    E2ePorts,
+    E2eRunner,
     MigrationSafetyChecker,
     DbMigrationService,
     OxcConfigService,
@@ -280,6 +291,7 @@ export const AlephaCli = $module({
     DbCommand,
     DevCommand,
     DocsCommand,
+    E2eCommand,
     InitCommand,
     LintCommand,
     CompileCommand,

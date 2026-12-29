@@ -12,7 +12,7 @@ const verifyTaskSchema = z.union([
  * Options for `alepha verify`, set from the `verify` key of `alepha.config.ts`.
  *
  * When omitted, `alepha verify` runs its built-in sequence:
- * clean, lint, check, typecheck, test, db migrations check, build, clean.
+ * clean, lint, check, typecheck, test, db migrations check, build, e2e, clean.
  */
 export const verifyOptions = $atom({
   name: "alepha.cli.verify.options",
@@ -24,7 +24,7 @@ export const verifyOptions = $atom({
     before: z.array(verifyTaskSchema).optional(),
 
     /**
-     * Extra tasks to run after the built-in verification steps (e.g. E2E tests).
+     * Extra tasks to run after the built-in verification steps (e.g. a smoke test).
      */
     after: z.array(verifyTaskSchema).optional(),
 
@@ -44,6 +44,7 @@ export const verifyOptions = $atom({
     test: z.boolean().optional(),
     migrations: z.boolean().optional(),
     build: z.boolean().optional(),
+    e2e: z.boolean().optional(),
   }),
   default: {},
   serverOnly: true,

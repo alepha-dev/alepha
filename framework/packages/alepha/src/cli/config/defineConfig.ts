@@ -12,6 +12,8 @@ import {
   desktopOptions,
   type DevOptions,
   devOptions,
+  type E2eOptions,
+  e2eOptions,
   type FmtOptions,
   fmtOptions,
   type ImageOptions,
@@ -117,11 +119,19 @@ export interface AlephaCliConfig {
   test?: TestOptions;
 
   /**
+   * Configure `alepha e2e`, the browser tests: the variables of the built app,
+   * the other servers it needs, the devices, and Playwright options.
+   *
+   * @example e2e: { env: { ADMIN_EMAIL: "admin@example.com" }, devices: ["Desktop Chrome", "Pixel 7"] }
+   */
+  e2e?: E2eOptions;
+
+  /**
    * Customize `alepha verify`: extend the built-in sequence with `before` /
    * `after` tasks, toggle individual built-in steps, or replace the entire
    * sequence with `steps`.
    *
-   * @example verify: { after: [{ name: "E2E", run: "playwright test" }] }
+   * @example verify: { after: [{ name: "Smoke", run: "node scripts/smoke.ts" }] }
    */
   verify?: VerifyOptions;
 
@@ -213,6 +223,10 @@ export const defineConfig = (input: AlephaCliConfig) => {
 
     if (config.test) {
       alepha.set(testOptions, config.test);
+    }
+
+    if (config.e2e) {
+      alepha.set(e2eOptions, config.e2e);
     }
 
     if (config.verify) {

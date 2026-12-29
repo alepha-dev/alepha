@@ -28,6 +28,16 @@ VITEST_ARGS="--coverage" alepha test
 
 Write specs in `test/` or co-locate them as `*.spec.ts` next to your source - both are picked up. `alepha test` supplies Alepha's Vitest defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) with no `vite.config.ts` required; override Vitest options under `test` in `alepha.config.ts` (or keep a `vite.config.ts`, which continues to work).
 
+## e2e
+
+Run the browser tests of `e2e/` with Playwright, on the built app and an empty database.
+
+```bash
+alepha e2e
+```
+
+[End-to-End Tests](/docs/guides-testing-e2e-tests) describes the command, its options and its helpers.
+
 ## lint
 
 Lint with [oxlint](https://oxc.rs/docs/guide/usage/linter.html), then format with [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) - two passes of one command:
@@ -101,7 +111,7 @@ alepha clean
 
 ## Where the tools live
 
-Vite, Vitest, oxlint, oxfmt, `tsrs` and their plugins are about 120 MB, so `alepha` keeps one copy per machine instead of one per project. The first command that needs them installs them, at the exact versions your version of `alepha` was tested with:
+Vite, Vitest, Playwright, oxlint, oxfmt, `tsrs` and their plugins are about 140 MB, so `alepha` keeps one copy per machine instead of one per project. The first command that needs them installs them, at the exact versions your version of `alepha` was tested with:
 
 ```
 ~/.cache/alepha/tools/<hash>-<platform>-<arch>/
@@ -109,7 +119,7 @@ Vite, Vitest, oxlint, oxfmt, `tsrs` and their plugins are about 120 MB, so `alep
 
 Projects whose versions of `alepha` use the same tools share a folder. The install uses npm, or Bun where npm is missing, and reads the registry from your project's `.npmrc`. It needs the network once; after that, commands work offline.
 
-Specs import `vitest`, so `alepha` links `vite`, `vitest`, `oxlint` and `oxfmt` into your project's `node_modules`. Installing your dependencies may remove the links, and the next `alepha` command puts them back. If your editor cannot find `vitest` in a fresh clone, run any of `alepha lint`, `alepha typecheck` or `alepha test`.
+Specs import `vitest` and `@playwright/test`, so `alepha` links `@playwright/test`, `vite`, `vitest`, `oxlint` and `oxfmt` into your project's `node_modules`. Installing your dependencies may remove the links, and the next `alepha` command puts them back. If your editor cannot find `vitest` in a fresh clone, run any of `alepha lint`, `alepha typecheck` or `alepha test`.
 
 | To                          | Do                                                                                             |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -135,4 +145,4 @@ Your lockfile pins `alepha`, and `alepha` pins the tools: it ships the lockfile 
 
 ## Together
 
-These are the building blocks of [`alepha verify`](/docs/cli-commands-verify), which runs them in order (clean → lint → check → typecheck → test → migrations check → build → clean). Use them individually for the tight inner loop, and `verify` before you commit.
+These are the building blocks of [`alepha verify`](/docs/cli-commands-verify), which runs them in order (clean → lint → check → typecheck → test → migrations check → build → e2e → clean). Use them individually for the tight inner loop, and `verify` before you commit.

@@ -17,9 +17,10 @@ Without a project override, the framework runs these steps sequentially:
 5. Run Vitest when specs exist.
 6. Check database migrations (returns cleanly when no database is declared).
 7. Build, except for Expo projects.
-8. Clean generated build artifacts again.
+8. Run the browser tests ([`alepha e2e`](/docs/guides-testing-e2e-tests)) on that build, when the app has some.
+9. Clean generated build artifacts again.
 
-The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment, browser flow or SSR response. There are no verify flags: the `verify` key of `alepha.config.ts` changes the pipeline. Project CLI extensions can replace the command.
+The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment or SSR response. There are no verify flags: the `verify` key of `alepha.config.ts` changes the pipeline. Project CLI extensions can replace the command.
 
 ## Changing the pipeline
 
@@ -29,16 +30,16 @@ import { defineConfig } from "alepha/cli/config";
 export default defineConfig({
   verify: {
     migrations: false,
-    after: [{ name: "E2E", run: "playwright test" }],
+    after: [{ name: "Smoke", run: "node scripts/smoke.ts" }],
   },
 });
 ```
 
-| Key                                                                  | Effect                                                                              |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `clean`, `lint`, `check`, `typecheck`, `test`, `migrations`, `build` | `false` skips that step. `clean: false` skips both cleans.                          |
-| `before`, `after`                                                    | Extra tasks run before the first step and after the last one.                       |
-| `steps`                                                              | Replaces the whole sequence: `before`, `after` and the keys above are then ignored. |
+| Key                                                                         | Effect                                                                              |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `clean`, `lint`, `check`, `typecheck`, `test`, `migrations`, `build`, `e2e` | `false` skips that step. `clean: false` skips both cleans.                          |
+| `before`, `after`                                                           | Extra tasks run before the first step and after the last one.                       |
+| `steps`                                                                     | Replaces the whole sequence: `before`, `after` and the keys above are then ignored. |
 
 A task is a command string, or `{ name, run }` to show it under a name. A task that fails stops the pipeline like a built-in step. The final clean runs before the `after` tasks, so one that needs the built `dist/` builds it itself, or the config sets `clean: false`.
 

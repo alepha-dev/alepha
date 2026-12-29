@@ -5,10 +5,12 @@ import { FileSystemProvider } from "alepha/system";
 import { checkOptions } from "../atoms/checkOptions.ts";
 import { type VerifyTask, verifyOptions } from "../atoms/verifyOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
+import { E2eRunner } from "../services/E2eRunner.ts";
 import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
 
 export class VerifyCommand {
   protected readonly utils = $inject(AlephaCliUtils);
+  protected readonly e2e = $inject(E2eRunner);
   protected readonly pm = $inject(PackageManagerUtils);
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
@@ -48,6 +50,7 @@ export class VerifyCommand {
    * - Run tests (skipped when the project has no spec files)
    * - Check database migrations (always; returns cleanly with no database)
    * - Build the project (skipped for Expo projects)
+   * - Run the browser tests (skipped when the project has none)
    * - Clean the project again
    */
   protected async runVerifyTask(
@@ -122,6 +125,11 @@ export class VerifyCommand {
       const isExpo = await this.pm.hasExpo(root);
       if (cfg.build !== false && !isExpo) {
         await run("alepha build");
+      }
+
+      // After the build, which it then reuses, and before the last clean.
+      if (cfg.e2e !== false && !isExpo && (await this.e2e.hasSpecs(root))) {
+        await run("alepha e2e");
       }
 
       if (cfg.clean !== false) {

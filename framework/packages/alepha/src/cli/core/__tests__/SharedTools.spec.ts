@@ -128,6 +128,7 @@ describe("SharedTools", () => {
     await tools.locate("tsrs", app);
 
     expect(readdirSync(join(app, "node_modules")).sort()).toEqual([
+      "@playwright",
       "oxfmt",
       "oxlint",
       "vite",

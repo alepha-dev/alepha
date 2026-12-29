@@ -2,6 +2,7 @@
   "name": "alepha-tools",
   "private": true,
   "dependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@vitejs/plugin-react": "6.4.0",
     "@vitest/coverage-v8": "5.1.2",

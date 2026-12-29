@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const TOOLS = [
+  "@playwright/test",
   "@tailwindcss/vite",
   "@vitejs/plugin-react",
   "@vitest/coverage-v8",

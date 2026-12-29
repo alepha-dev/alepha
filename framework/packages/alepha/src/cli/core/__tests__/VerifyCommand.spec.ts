@@ -107,7 +107,10 @@ describe("VerifyCommand", () => {
   });
 
   describe("verify config overrides", () => {
-    const runAll = async (config?: Parameters<typeof defineConfig>[0]) => {
+    const runAll = async (
+      config?: Parameters<typeof defineConfig>[0],
+      files: Record<string, string> = {},
+    ) => {
       const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
         .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
         .with({ provide: ShellProvider, use: MemoryShellProvider });
@@ -117,6 +120,9 @@ describe("VerifyCommand", () => {
       await alepha.inject(MemoryFileSystemProvider).mkdir("/app/src", {
         recursive: true,
       });
+      for (const [path, content] of Object.entries(files)) {
+        await alepha.inject(MemoryFileSystemProvider).writeFile(path, content);
+      }
       await alepha
         .inject(CliProvider)
         .run(alepha.inject(VerifyCommand).verify, { root: "/app" });
@@ -127,11 +133,11 @@ describe("VerifyCommand", () => {
       const commands = await runAll({
         verify: {
           before: ["alepha boundaries"],
-          after: [{ name: "E2E", run: "playwright test" }],
+          after: [{ name: "Smoke", run: "node smoke.ts" }],
         },
       });
       expect(commands[0]).toBe("alepha boundaries");
-      expect(commands[commands.length - 1]).toBe("playwright test");
+      expect(commands[commands.length - 1]).toBe("node smoke.ts");
       expect(commands).toContain("alepha lint");
       expect(commands).toContain("alepha build");
     });
@@ -146,6 +152,23 @@ describe("VerifyCommand", () => {
         },
       });
       expect(commands).toEqual(["alepha lint", "alepha typecheck"]);
+    });
+
+    it("runs the browser tests on the build, when the app has some", async () => {
+      const files = {
+        "/app/e2e/home.spec.ts": 'import { test } from "@playwright/test";',
+      };
+      const commands = await runAll(undefined, files);
+      expect(commands.slice(-3)).toEqual([
+        "alepha build",
+        "alepha e2e",
+        "alepha clean",
+      ]);
+
+      expect(await runAll()).not.toContain("alepha e2e");
+      expect(await runAll({ verify: { e2e: false } }, files)).not.toContain(
+        "alepha e2e",
+      );
     });
 
     it("replaces the entire sequence when verify.steps is set", async () => {

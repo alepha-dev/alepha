@@ -27,7 +27,10 @@ import { TestCommand } from "../test.ts";
  *   naming both of them work at all.
  */
 describe("TestCommand", () => {
-  const argv = async (flags: string | string[]) => {
+  const argv = async (
+    flags: string | string[],
+    files: Record<string, string> = {},
+  ) => {
     const alepha = Alepha.create()
       .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
       .with({ provide: ShellProvider, use: MemoryShellProvider });
@@ -35,6 +38,10 @@ describe("TestCommand", () => {
     const cli = alepha.inject(CliProvider);
     const test = alepha.inject(TestCommand);
     const shell = alepha.inject(MemoryShellProvider);
+
+    for (const [path, content] of Object.entries(files)) {
+      await alepha.inject(MemoryFileSystemProvider).writeFile(path, content);
+    }
 
     await cli.run(test.test, { argv: flags, root: "/app" });
     return shell.calls.map((it) => it.command).join("\n");
@@ -57,6 +64,17 @@ describe("TestCommand", () => {
     const command = await argv(["--config", "my dir/vitest.config.ts"]);
 
     expect(command).toContain(' run --config="my dir/vitest.config.ts"');
+  });
+
+  it("leaves Playwright's specs to alepha e2e", async () => {
+    const files = (source: string) => ({
+      "/app/e2e/home.spec.ts": `import { test } from "${source}";`,
+    });
+
+    expect(await argv("", files("@playwright/test"))).toContain(
+      '--exclude "e2e/**"',
+    );
+    expect(await argv("", files("vitest"))).not.toContain("--exclude");
   });
 
   describe("--coverage", () => {
