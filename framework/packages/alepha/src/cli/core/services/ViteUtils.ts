@@ -8,7 +8,6 @@ import { pathToFileURL } from "node:url";
 import { $hook, $inject, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import MagicString from "magic-string";
 import type {
   InlineConfig,
   Logger,
@@ -48,6 +47,16 @@ export interface BufferedLogger extends Logger {
    * Clear all buffered entries without printing.
    */
   clear(): void;
+}
+
+/**
+ * A replacement of `[start, end)` in a module's source; an insertion when both
+ * are the same offset.
+ */
+interface SourceEdit {
+  start: number;
+  end: number;
+  text: string;
 }
 
 /**
@@ -546,7 +555,7 @@ export class ViteUtils {
     root: string,
     preloadMap: Map<string, string>,
     build = false,
-  ): Promise<{ code: string; map: any } | null> {
+  ): Promise<{ code: string; map: null } | null> {
     if (!id.match(/\.[tj]sx?$/)) return null;
     if (id.includes("node_modules")) return null;
     if (!code.includes("$page")) return null;
@@ -562,12 +571,11 @@ export class ViteUtils {
       return null;
     }
 
-    const magic = new MagicString(code);
-    let injected = false;
+    const edits: SourceEdit[] = [];
 
     for (const page of this.findPageObjects(ast)) {
       if (stripping && this.isStaticDevOnly(page)) {
-        injected = this.stripDevOnlyPage(page, magic) || injected;
+        edits.push(...this.stripDevOnlyPage(page));
         continue;
       }
 
@@ -595,19 +603,37 @@ export class ViteUtils {
       // spellings here.
       const properties = page.properties;
       const anchor = properties[properties.length - 1].end;
-      magic.appendLeft(
-        anchor,
-        `, [Symbol.for("alepha.page.preload")]: "${key}"`,
-      );
-      injected = true;
+      edits.push({
+        start: anchor,
+        end: anchor,
+        text: `, [Symbol.for("alepha.page.preload")]: "${key}"`,
+      });
     }
 
-    if (!injected) return null;
+    if (edits.length === 0) return null;
 
-    return {
-      code: magic.toString(),
-      map: magic.generateMap({ source: id, hires: true }),
-    };
+    // No sourcemap to generate: `applyEdits` moves no line, and `null` keeps
+    // the map the module already has. Only the columns after an edit, on its
+    // own line, are off.
+    return { code: this.applyEdits(code, edits), map: null };
+  }
+
+  /**
+   * Apply edits to a source without moving any line: a replacement is followed
+   * by the newlines it removed. An edit inside an already replaced range is
+   * dropped with it.
+   */
+  protected applyEdits(code: string, edits: SourceEdit[]): string {
+    let result = "";
+    let cursor = 0;
+    for (const edit of edits.toSorted((a, b) => a.start - b.start)) {
+      if (edit.start < cursor) continue;
+      const removed = code.slice(edit.start, edit.end);
+      result += code.slice(cursor, edit.start) + edit.text;
+      result += "\n".repeat(removed.split("\n").length - 1);
+      cursor = edit.end;
+    }
+    return result + code.slice(cursor);
   }
 
   /**
@@ -723,18 +749,11 @@ export class ViteUtils {
    * `undefined`, keeping the property so commas need no care, and mark the
    * page as stripped: a built server run outside production (`NODE_ENV=
    * development` on staging) drops it too, instead of routing a page with no
-   * component. Always changes the module.
+   * component.
    */
-  protected stripDevOnlyPage(page: any, magic: MagicString): boolean {
+  protected stripDevOnlyPage(page: any): SourceEdit[] {
+    const edits: SourceEdit[] = [];
     const properties = page.properties ?? [];
-    if (!properties.some((it: any) => this.isStrippedMarker(it))) {
-      // Right of the boundary: the last property may be overwritten below,
-      // and an overwrite drops what was appended on its left.
-      magic.appendRight(
-        properties[properties.length - 1].end,
-        `, [Symbol.for("alepha.page.stripped")]: true`,
-      );
-    }
     for (const property of properties) {
       const name = this.propertyName(property);
       if (
@@ -743,10 +762,22 @@ export class ViteUtils {
         name === "loading" ||
         name === "overlay"
       ) {
-        magic.overwrite(property.start, property.end, `${name}: undefined`);
+        edits.push({
+          start: property.start,
+          end: property.end,
+          text: `${name}: undefined`,
+        });
       }
     }
-    return true;
+    if (!properties.some((it: any) => this.isStrippedMarker(it))) {
+      const { end } = properties[properties.length - 1];
+      edits.push({
+        start: end,
+        end,
+        text: `, [Symbol.for("alepha.page.stripped")]: true`,
+      });
+    }
+    return edits;
   }
 
   /**

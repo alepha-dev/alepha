@@ -78,12 +78,27 @@ describe("SsrPreloadPlugin", () => {
     );
   });
 
-  it("should keep the sourcemap instead of dropping it", async ({ expect }) => {
-    const result = await transform(`
-      const route = $page({ lazy: () => import("./pages/Home.tsx") });
-    `);
+  // The plugin returns no sourcemap: it is right without one only as long as
+  // no line moves.
+  it("should keep every line in place", async ({ expect }) => {
+    const source = `
+      const first = $page({
+        path: "/",
+        lazy: () => import("./pages/Home.tsx"),
+      });
+      const second = $page({ lazy: () => import("./pages/Legacy.js") });
+      const after = 1;
+    `;
+    const result = await transform(source);
 
-    expect(result?.map).toBeTruthy();
+    expect(result?.map).toBeNull();
+    const before = source.split("\n");
+    const after = result!.code.split("\n");
+    expect(after).toHaveLength(before.length);
+    // Only the two lines that received a key differ.
+    expect(
+      before.flatMap((line, index) => (line === after[index] ? [] : [index])),
+    ).toEqual([3, 5]);
   });
 
   it("should ignore a $page written inside a JSDoc example", async ({
@@ -192,6 +207,54 @@ describe("SsrPreloadPlugin", () => {
 
       expect(result?.code).toContain("component: undefined");
       expect(result?.code).not.toContain("StyleGuide");
+    });
+
+    it("keeps every line in place when a stripped property spans several", async ({
+      expect,
+    }) => {
+      const multiline = `
+        const styleGuide = $page({
+          devOnly: true,
+          loading: () => {
+            return Spinner;
+          },
+          path: "/style-guide",
+          lazy: () =>
+            import(
+              "./pages/Home.tsx"
+            ),
+        });
+        const after = 1;
+      `;
+      const result = await transform(multiline, undefined, "build");
+
+      const code = result?.code ?? "";
+      expect(parseSync("file.ts", code).errors).toEqual([]);
+      expect(code).not.toContain("import(");
+      expect(code).not.toContain("Spinner");
+      const lineOf = (text: string, needle: string) =>
+        text.split("\n").findIndex((line) => line.includes(needle));
+      for (const needle of ['path: "/style-guide"', "const after"]) {
+        expect(lineOf(code, needle)).toBe(lineOf(multiline, needle));
+      }
+    });
+
+    it("strips a property holding another $page", async ({ expect }) => {
+      const result = await transform(
+        `const p = $page({
+          devOnly: true,
+          component: wrap($page({ lazy: () => import("./pages/Home.tsx") })),
+          path: "/style-guide",
+        });`,
+        undefined,
+        "build",
+      );
+
+      const code = result?.code ?? "";
+      expect(parseSync("file.ts", code).errors).toEqual([]);
+      expect(code).toContain("component: undefined,");
+      expect(code).toContain('path: "/style-guide"');
+      expect(code).not.toContain("import(");
     });
 
     it("keeps the code of a computed devOnly", async ({ expect }) => {

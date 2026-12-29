@@ -4672,7 +4672,6 @@ __metadata:
     drizzle-orm: "npm:1.0.0-rc.6"
     jose: "npm:^6.3.1"
     jsdom: "npm:^31.3.0"
-    magic-string: "npm:^1.5.3"
     miniflare: "npm:^5.20261217.1"
     openid-client: "npm:^6.9.1"
     oxfmt: "npm:^0.83.0"
@@ -7849,7 +7848,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5, magic-string@npm:^1.5.3":
+"magic-string@npm:^1.1.0, magic-string@npm:^1.4.5":
   version: 1.5.3
   resolution: "magic-string@npm:1.5.3"
   dependencies:
