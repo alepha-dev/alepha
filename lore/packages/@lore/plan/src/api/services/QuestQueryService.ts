@@ -29,6 +29,7 @@ import {
 import { QUEST_STATUSES_WITH_DRAFTS } from "../schemas/questStatusesWithDrafts.ts";
 import { OpenQuestScope } from "./OpenQuestScope.ts";
 import { PlanLiveQuests } from "./PlanLiveQuests.ts";
+import { QuestCommentService } from "./QuestCommentService.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 
 /**
@@ -80,6 +81,7 @@ export class QuestQueryService {
   protected readonly liveQuests = $inject(PlanLiveQuests);
   protected readonly openQuests = $inject(OpenQuestScope);
   protected readonly questMapper = $inject(QuestResourceMapper);
+  protected readonly questComments = $inject(QuestCommentService);
 
   /**
    * The `shortId` of one quest of a project, or `undefined` when there is no
@@ -99,7 +101,9 @@ export class QuestQueryService {
   }
 
   /**
-   * Paginated, filtered quest listing with optional live-deployment enrichment.
+   * Paginated, filtered quest listing with optional live-deployment enrichment,
+   * and the reason of each held quest: a comment, behind the same `quest:read`
+   * as the list.
    */
   public async getQuests(
     projectId: number,
@@ -135,19 +139,23 @@ export class QuestQueryService {
     const live = withLive
       ? await this.liveQuests.liveByNumber(projectId)
       : undefined;
-    const resources = await this.questMapper.mapQuestsToResources(
-      result.content,
-      user,
-    );
+    const [resources, heldReasons] = await Promise.all([
+      this.questMapper.mapQuestsToResources(result.content, user),
+      this.questComments.holdReasonsFor(result.content),
+    ]);
     return {
       ...result,
-      content: resources.map((resource) => ({
-        ...resource,
-        metadata: {
-          ...resource.metadata,
-          ...(live ? { live: live.get(resource.shortId) ?? [] } : {}),
-        },
-      })),
+      content: resources.map((resource) => {
+        const heldReason = heldReasons.get(resource.id);
+        return {
+          ...resource,
+          metadata: {
+            ...resource.metadata,
+            ...(live ? { live: live.get(resource.shortId) ?? [] } : {}),
+            ...(heldReason ? { heldReason } : {}),
+          },
+        };
+      }),
     };
   }
 

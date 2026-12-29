@@ -70,6 +70,12 @@ const questMetadataSchema = z.object({
    * refused until that one is published. Absent when nothing holds it back.
    */
   waitsForRelease: questReleaseWaitSchema.optional(),
+  /**
+   * Why a held quest is held (#Q6517): the start of the comment `holdQuest`
+   * wrote, in Markdown. Only on a list read (`getQuests`), and absent when
+   * that comment cannot be found.
+   */
+  heldReason: z.string().optional(),
 });
 
 /**

@@ -2,10 +2,12 @@ import { CommentService } from "@lore/core/api";
 import { type Comment, comments } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { files } from "alepha/api/files";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError } from "alepha/server";
 
+import type { Quest } from "../entities/quests.ts";
 import { PlanCommentSubjects } from "./PlanCommentSubjects.ts";
 import { WorkFileAccess } from "./WorkFileAccess.ts";
 
@@ -15,7 +17,20 @@ import { WorkFileAccess } from "./WorkFileAccess.ts";
  * stats and tails without injecting the controller as a field.
  */
 export class QuestCommentService {
+  /**
+   * How long after `heldAt` the comment of a hold may be written, in
+   * milliseconds. `holdQuest` writes both in one call, so a later comment is
+   * the discussion going on, never the reason, even once that one is deleted.
+   */
+  protected static readonly HOLD_REASON_WINDOW = 10_000;
+
+  /**
+   * How much of a hold's reason a list carries, in characters.
+   */
+  protected static readonly HOLD_REASON_LENGTH = 500;
+
   protected readonly comments = $repository(comments);
+  protected readonly dt = $inject(DateTimeProvider);
   protected readonly fileRepo = $repository(files);
   protected readonly threads = $inject(CommentService);
 
@@ -66,6 +81,53 @@ export class QuestCommentService {
     }
 
     return stats;
+  }
+
+  /**
+   * Why each held quest of a page is held, by quest id, in one read, and in
+   * none when no quest is held (#Q6517). Nothing links a hold to its comment:
+   * it is the first one its holder wrote as the hold was set. A deleted
+   * comment or a removed account leaves the quest out.
+   */
+  public async holdReasonsFor(
+    page: ReadonlyArray<Pick<Quest, "id" | "heldAt" | "heldBy">>,
+  ): Promise<Map<number, string>> {
+    const reasons = new Map<number, string>();
+    const holds = page.flatMap(({ id, heldAt, heldBy }) => {
+      if (!heldAt || !heldBy) return [];
+      const at = this.dt.of(heldAt);
+      return [
+        {
+          subjectId: { eq: id },
+          authorId: { eq: heldBy },
+          createdAt: {
+            // SQLite's own clock can read a fraction of a millisecond early.
+            gte: at.subtract(1, "millisecond").toISOString(),
+            lte: at
+              .add(QuestCommentService.HOLD_REASON_WINDOW, "millisecond")
+              .toISOString(),
+          },
+        },
+      ];
+    });
+    if (holds.length === 0) return reasons;
+
+    const rows = await this.comments.findMany({
+      where: { subjectType: { eq: PlanCommentSubjects.QUEST }, or: holds },
+      columns: ["subjectId", "body"],
+      orderBy: [
+        { column: "createdAt", direction: "asc" },
+        { column: "id", direction: "asc" },
+      ],
+    });
+    for (const row of rows) {
+      if (reasons.has(row.subjectId)) continue;
+      reasons.set(
+        row.subjectId,
+        row.body.slice(0, QuestCommentService.HOLD_REASON_LENGTH),
+      );
+    }
+    return reasons;
   }
 
   /**

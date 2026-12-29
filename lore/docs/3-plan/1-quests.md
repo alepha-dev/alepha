@@ -193,7 +193,8 @@ flowchart LR
   its reason, because it records work that was not done. A quest completed with
   no release joins the project's default release, if it has one.
 - **Put on hold** needs a reason, posted to the Discussion. Mention whoever you
-  are waiting on with `@` and it lands in their inbox. **Lift hold** restores
+  are waiting on with `@` and it lands in their inbox. The quests table shows it
+  too, on hovering the pause sign. **Lift hold** restores
   the previous status and assignee. While on hold, a quest can be neither
   accepted nor completed. The dialog also takes an optional **Until** date,
   with quick picks for one day, one, two and three weeks and one month

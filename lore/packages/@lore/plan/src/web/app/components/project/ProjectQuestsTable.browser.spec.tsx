@@ -840,6 +840,40 @@ describe("ProjectQuestsTable - toolbar create action and bulk bar", () => {
       expect(view.getByRole("img", { name: "To do" })).toBe(dot);
     });
 
+    it("adds why a quest is held under On hold, as plain text (#Q6517)", async () => {
+      const heldQuest = (id: number, heldReason?: string) =>
+        ({
+          ...questOf(id, `Held ${id}`),
+          heldAt: "2026-09-02T10:00:00.000Z",
+          metadata: {
+            ...questOf(id, "").metadata,
+            status: "on_hold",
+            heldReason,
+          },
+        }) as QuestResource;
+      const { view } = await mount([
+        heldQuest(1, "#Q6507 waits for **1.8.0**\n\n- see [[#Q12]]"),
+        heldQuest(2),
+      ]);
+      const tooltip = () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent;
+
+      // Focus opens it at once, where a hover waits for its delay.
+      const known = await view.findByTestId("quest-status-dot-1");
+      fireEvent.focus(known);
+      await waitFor(() => {
+        expect(tooltip()).toBe("On hold#Q6507 waits for 1.8.0\n- see #Q12");
+      });
+      expect(view.getByTestId("quest-held-reason-1").textContent).toBe(
+        "#Q6507 waits for 1.8.0\n- see #Q12",
+      );
+      fireEvent.blur(known);
+
+      fireEvent.focus(view.getByTestId("quest-status-dot-2"));
+      await waitFor(() => expect(tooltip()).toBe("On hold"));
+      expect(view.queryByTestId("quest-held-reason-2")).toBeNull();
+    });
+
     it("renders landing with its own cyan tone distinct from To do / Ready (#Q5488)", async () => {
       expect(STATUS_TONE.landing).toBe("cyan");
       expect(STATUS_TONE.landing).not.toBe(STATUS_TONE.ready);

@@ -26,6 +26,7 @@ import type {
 } from "../../../../api/schemas/questResourceSchema.ts";
 import type { ReleaseResource } from "../../../../api/schemas/releaseResourceSchema.ts";
 import QuestAssignee from "../shared/QuestAssignee.tsx";
+import { holdReasonText } from "./quest/holdReasonText.ts";
 import {
   QUEST_PRIORITY_ICONS,
   QUEST_PRIORITY_TONE,
@@ -76,6 +77,7 @@ export const useQuestTableColumns = (
           shelved: "rounded-full bg-muted-foreground/50",
         };
         const label = tr(questStatusChip(quest).labelKey);
+        const heldReason = holdReasonText(quest.metadata.heldReason ?? "");
         return (
           <Tooltip>
             <TooltipTrigger
@@ -95,7 +97,17 @@ export const useQuestTableColumns = (
                 </span>
               }
             />
-            <TooltipContent>{label}</TooltipContent>
+            <TooltipContent className="flex flex-col items-start gap-0.5">
+              <span>{label}</span>
+              {heldReason && (
+                <span
+                  data-testid={`quest-held-reason-${quest.shortId}`}
+                  className="line-clamp-4 [overflow-wrap:anywhere] whitespace-pre-line opacity-80"
+                >
+                  {heldReason}
+                </span>
+              )}
+            </TooltipContent>
           </Tooltip>
         );
       },
