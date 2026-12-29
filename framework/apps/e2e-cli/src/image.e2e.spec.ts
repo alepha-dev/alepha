@@ -43,6 +43,7 @@ const RUN_ID = `${process.pid}-${Date.now().toString(36)}`;
 const LABEL = `dev.alepha.e2e=image-${RUN_ID}`;
 const STANDARD_TAG = `alepha-e2e-standard:${RUN_ID}`;
 const COMPILED_TAG = `alepha-e2e-compiled:${RUN_ID}`;
+const AOT_TAG = `alepha-e2e-aot:${RUN_ID}`;
 
 /**
  * The bases the generated Dockerfiles start from, and the registry. Pulled
@@ -52,6 +53,9 @@ const COMPILED_TAG = `alepha-e2e-compiled:${RUN_ID}`;
 const BASES = [
   "node:26-alpine",
   "gcr.io/distroless/cc-debian12",
+  // Compiles ahead of time, in the image's own build stage: this machine
+  // needs no Bun 1.5 for it.
+  "oven/bun:1.5.0",
   "registry:2",
   // Reads a named volume back, since the compiled image has no shell.
   "busybox:1.37",
@@ -686,6 +690,133 @@ ${await readFile(main, "utf8")}`,
       expect(
         sbom.components.some((it: { name: string }) => it.name === "alepha"),
       ).toBe(true);
+    });
+  });
+
+  /**
+   * ⚠️ The first case to look at after a Bun upgrade: ahead-of-time
+   * compilation is experimental there.
+   */
+  describe("the image compiled ahead of time", () => {
+    let container: { id: string; base: string };
+
+    beforeAll(async () => {
+      await rm(join(PROJECT, "Dockerfile"), { force: true });
+      // What an app most often does and a compiler could break: a migrated
+      // table, a validated body, a service that logs under its class name.
+      await writeFile(
+        join(PROJECT, "src/api/NoteController.ts"),
+        `import { z } from "alepha";
+import { $logger } from "alepha/logger";
+import { $entity, $repository, db } from "alepha/orm";
+import { $action } from "alepha/server";
+
+const notes = $entity({
+  name: "notes",
+  schema: z.object({ id: db.primaryKey(), title: z.text() }),
+});
+
+export class NoteController {
+  protected readonly log = $logger();
+  protected readonly notes = $repository(notes);
+
+  public readonly createNote = $action({
+    method: "POST",
+    path: "/notes",
+    schema: {
+      body: z.object({ title: z.text({ minLength: 3 }) }),
+      response: z.object({ id: z.text(), title: z.text() }),
+    },
+    handler: async ({ body }) => {
+      this.log.info("Creating a note");
+      return this.notes.create(body);
+    },
+  });
+}
+`,
+      );
+      const main = join(PROJECT, "src/main.server.ts");
+      await writeFile(
+        main,
+        `${await readFile(main, "utf8")}
+import { NoteController } from "./api/NoteController.ts";
+alepha.with(NoteController);
+`,
+      );
+      await Shell.ok(CLI, ["db", "migrations", "create"], PROJECT);
+      await Shell.ok(CLI, ["build", "--runtime=bun"], PROJECT);
+      await Shell.ok(
+        CLI,
+        ["image", "--compile", "--aot", `--tag=${AOT_TAG}`],
+        PROJECT,
+        600_000,
+      );
+      container = await Docker.start(AOT_TAG, [
+        "-e",
+        "DATABASE_URL=sqlite:///data/app.db",
+      ]);
+      await Docker.waitHealthy(container);
+    }, 900_000);
+
+    it("reports healthy from its own HEALTHCHECK", async () => {
+      await Docker.waitHealthStatus(container.id, "healthy", 20_000);
+    });
+
+    it("serves its page and the client files embedded in the binary", async () => {
+      const page = await (await fetch(`${container.base}/`)).text();
+      const script = page.match(/(?:src|href)="(\/[^"]+\.js)"/)?.[1];
+      expect(script).toBeDefined();
+      const asset = await fetch(`${container.base}${script}`);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("content-type")).toContain("javascript");
+      expect((await asset.text()).length).toBeGreaterThan(1000);
+    });
+
+    it("writes to the table it migrated, and refuses an invalid body", async () => {
+      const post = (body: unknown) =>
+        fetch(`${container.base}/api/notes`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const created = await post({ title: "hello" });
+      expect(await created.json()).toEqual({
+        id: expect.any(String),
+        title: "hello",
+      });
+      expect((await post({ title: "no" })).status).toBe(400);
+    });
+
+    it("logs under the names of the classes", async () => {
+      const { output } = await Shell.run("docker", ["logs", container.id]);
+      const line = output
+        .split("\n")
+        .find((it) => it.includes("Creating a note"));
+      expect(line).toContain("NoteController");
+    });
+
+    it("holds the binary only: no Bun, no bundle, no source map", async () => {
+      const files = await Shell.ok("docker", [
+        "export",
+        container.id,
+        "-o",
+        join(WORK, "aot.tar"),
+      ]).then(() => Shell.ok("tar", ["-tf", join(WORK, "aot.tar")]));
+      const app = files.split("\n").filter((it) => it.startsWith("app/"));
+      expect(app).toContain("app/app");
+      expect(files).not.toMatch(/usr\/local\/bin\/bun/);
+      expect(app.filter((it) => /\.js$|\.map$|server\//.test(it))).toEqual([]);
+      // Kept beside the build, for `alepha stacktrace`.
+      expect(existsSync(join(PROJECT, "dist/sourcemaps/server/bun"))).toBe(
+        true,
+      );
+    });
+
+    it("stops cleanly on SIGTERM", async () => {
+      await Shell.ok("docker", ["stop", "-t", "10", container.id]);
+      expect(await Docker.inspect(container.id, "{{.State.ExitCode}}")).toBe(
+        "0",
+      );
     });
   });
 });
