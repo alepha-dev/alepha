@@ -101,7 +101,11 @@ export default {
   "requirements.requirement.form.create": "Créer l’exigence",
   "requirements.requirement.form.update": "Enregistrer",
   "requirements.requirement.groupBy.chapter": "Chapitre",
+  "requirements.requirement.group.all": "Toutes les exigences",
   "requirements.requirement.noChapter": "Sans chapitre",
+  "requirements.requirement.passed": "$1 / $2 réussis",
+  "requirements.requirement.useCases": "$1 cas d’usage",
+  "requirements.requirement.useCases.one": "$1 cas d’usage",
   "requirements.requirement.release": "Version",
   "requirements.requirement.release.alsoCovers": "couvre aussi $1",
   "requirements.requirement.release.auto":

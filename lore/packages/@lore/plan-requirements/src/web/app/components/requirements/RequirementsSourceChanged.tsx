@@ -11,7 +11,9 @@ export interface RequirementsSourceChangedProps {
    * Requirements whose cited specification section was edited or removed since
    * they were last synced.
    */
-  requirements: readonly RequirementResource[];
+  requirements: ReadonlyArray<
+    Pick<RequirementResource, "number" | "statement">
+  >;
   onSelect: (number: number) => void;
   onDismiss: () => void;
 }
@@ -60,7 +62,7 @@ const RequirementsSourceChanged = (props: RequirementsSourceChangedProps) => {
           data-testid="source-changed-list"
         >
           {props.requirements.map((requirement) => (
-            <li key={requirement.id}>
+            <li key={requirement.number}>
               <button
                 type="button"
                 className="text-start hover:underline"

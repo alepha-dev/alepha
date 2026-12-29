@@ -18,9 +18,11 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { $page, AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
-import { afterEach, beforeAll, describe, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 
+import type { RequirementOverview } from "../../../../api/schemas/requirementOverviewSchema.ts";
 import type { RequirementResource } from "../../../../api/schemas/requirementResourceSchema.ts";
+import type { RequirementRow } from "../../../../api/schemas/requirementRowSchema.ts";
 import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import RequirementsPage from "../pages/RequirementsPage.tsx";
 import RequirementDetail from "./RequirementDetail.tsx";
@@ -76,11 +78,83 @@ const ROWS = [
   }),
 ];
 
+const asRow = (it: RequirementResource): RequirementRow => ({
+  ...it,
+  group: it.chapter ?? "",
+  useCases: it.criteria.map((c) => ({
+    number: c.useCaseNumber,
+    state: "never_run" as const,
+  })),
+  criteria: it.criteria.length,
+  passed: 0,
+});
+
+const NO_COUNTS = {
+  verified: 0,
+  failing: 0,
+  in_development: 0,
+  covered: 0,
+  not_covered: 0,
+  no_data: 0,
+};
+
+const OVERVIEW: RequirementOverview = {
+  total: 2,
+  matching: 2,
+  statuses: { ...NO_COUNTS, covered: 1, not_covered: 1 },
+  groups: [
+    {
+      key: "3. Promotions",
+      count: 1,
+      statuses: { ...NO_COUNTS, covered: 1 },
+      criteria: 1,
+      passed: 0,
+      epics: [{ number: 5, count: 1, status: "covered" }],
+      personas: [{ number: 2, count: 1, status: "covered" }],
+    },
+    {
+      key: "4. Payment",
+      count: 1,
+      statuses: { ...NO_COUNTS, not_covered: 1 },
+      criteria: 0,
+      passed: 0,
+      epics: [{ number: 0, count: 1, status: "not_covered" }],
+      personas: [{ number: 0, count: 1, status: "not_covered" }],
+    },
+  ],
+  epics: [{ number: 5, title: "Promotions" }],
+  personas: [{ number: 2, name: "Léa" }],
+  sourceChanged: [
+    { number: 12, statement: "A replayed webhook never charges twice" },
+  ],
+};
+
+/**
+ * The groups each rows request named.
+ */
+let rowsAsked: string[][] = [];
+
+/**
+ * What the overview answers, the small project's unless a test sets it.
+ */
+let overview: RequirementOverview = OVERVIEW;
+
 class FakeLinkProvider extends LinkProvider {
   // matches the real client's own loose virtual-action shape
   override client(): any {
     return virtualClientFake({
-      getRequirements: async () => ROWS,
+      getRequirementOverview: async () => overview,
+      getRequirementRows: async (args: {
+        body: { groups: Array<{ key: string }> };
+      }) => {
+        rowsAsked.push(args.body.groups.map((it) => it.key));
+        return args.body.groups.map(({ key }) => {
+          const rows = ROWS.filter((it) => it.chapter === key);
+          return { key, total: rows.length, rows: rows.map(asRow) };
+        });
+      },
+      getRequirementByNumber: async (args: { params: { number: number } }) =>
+        ROWS.find((it) => it.number === args.params.number),
       getRequirementReleases: async () => [
         { id: 3, number: 2, tag: "2.4.0" },
         { id: 4, number: 1, tag: "2.3.1" },
@@ -110,6 +184,11 @@ describe("Requirements screens", () => {
 
   beforeAll(() => {
     setupJsdomMocks();
+  });
+
+  beforeEach(() => {
+    rowsAsked = [];
+    overview = OVERVIEW;
   });
 
   afterEach(async () => {
@@ -162,7 +241,13 @@ describe("Requirements screens", () => {
     expect(table.textContent).toContain("4. Payment");
     expect(table.textContent).toContain("2.4.0 auto");
     expect(table.textContent).toContain("2.3.1 by hand");
-    expect(table.textContent).toContain("#U7 C2");
+    // How much verifies it, and how much of that passed: the pane names it.
+    expect(table.textContent).toContain("1 use case");
+    expect(table.textContent).toContain("0 / 1 passed");
+    // A group says the worst it holds.
+    expect(table.textContent).toContain("1 not covered");
+    // Few enough to read at once: every chapter is open.
+    expect(rowsAsked).toEqual([["3. Promotions", "4. Payment"]]);
 
     // Collapsed by default: single-line title + count, list hidden.
     const banner = screen.getByTestId("source-changed-banner");
@@ -196,6 +281,37 @@ describe("Requirements screens", () => {
     expect(
       screen.getByRole("button", { name: /New requirement/ }),
     ).toBeTruthy();
+  });
+
+  it("folds the chapters of a large project, and reads one when it opens (#E264)", async ({
+    expect,
+  }) => {
+    overview = { ...OVERVIEW, total: 260, matching: 260 };
+    const app = await boot(["requirement:read"]);
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <RequirementsPage />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    const payment = await screen.findByRole("button", { name: /4\. Payment/ });
+    expect(payment.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryAllByTestId("requirement-row")).toHaveLength(0);
+    expect(rowsAsked).toEqual([]);
+
+    fireEvent.click(payment);
+    await screen.findByText("A replayed webhook never charges twice");
+    expect(screen.getAllByTestId("requirement-row")).toHaveLength(1);
+    expect(rowsAsked).toEqual([["4. Payment"]]);
+
+    // Folded and opened again: already read.
+    fireEvent.click(payment);
+    expect(screen.queryAllByTestId("requirement-row")).toHaveLength(0);
+    fireEvent.click(payment);
+    expect(screen.getAllByTestId("requirement-row")).toHaveLength(1);
+    expect(rowsAsked).toEqual([["4. Payment"]]);
   });
 
   it("pluralizes the source-changed summary when multiple requirements changed (#Q5594)", async ({

@@ -100,7 +100,11 @@ export default {
   "requirements.requirement.form.create": "Create requirement",
   "requirements.requirement.form.update": "Save",
   "requirements.requirement.groupBy.chapter": "Chapter",
+  "requirements.requirement.group.all": "All requirements",
   "requirements.requirement.noChapter": "No chapter",
+  "requirements.requirement.passed": "$1 / $2 passed",
+  "requirements.requirement.useCases": "$1 use cases",
+  "requirements.requirement.useCases.one": "$1 use case",
   "requirements.requirement.release": "Release",
   "requirements.requirement.release.alsoCovers": "also covers $1",
   "requirements.requirement.release.auto":
