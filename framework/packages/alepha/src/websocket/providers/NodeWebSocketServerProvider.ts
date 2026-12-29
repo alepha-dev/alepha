@@ -1,7 +1,6 @@
 import type { IncomingMessage } from "node:http";
 
 import { AbortedError } from "alepha";
-import { WebSocket, WebSocketServer, type RawData } from "ws";
 
 import {
   type LiveSocket,
@@ -16,7 +15,7 @@ export { SocketWebSocketConnection as NodeWebSocketConnection };
 // ---------------------------------------------------------------------------------------------------------------------
 
 export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
-  protected wss?: WebSocketServer;
+  protected wss?: NodeWebSocketServer;
 
   /**
    * The HTTP server this provider attached its `upgrade` listener to, and the
@@ -65,7 +64,7 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
   /**
    * Wrap a Node `ws` socket as a {@link LiveSocket}.
    */
-  protected wrapSocket(ws: WebSocket): LiveSocket {
+  protected wrapSocket(ws: NodeWebSocket): LiveSocket {
     return {
       get readyState() {
         return ws.readyState;
@@ -237,13 +236,12 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
   /**
    * Decode a `ws` frame to text.
    *
-   * `RawData` is `Buffer | ArrayBuffer | Buffer[]`. With the default
-   * `binaryType` (`nodebuffer`) `ws` concatenates a fragmented message into
-   * one Buffer; the array arm only comes with `binaryType: "fragments"`,
-   * which nothing here sets, and is handled anyway because a bare
-   * `.toString()` on that list would comma-join the chunks.
+   * With the default `binaryType` (`nodebuffer`) `ws` concatenates a
+   * fragmented message into one Buffer; the array arm only comes with
+   * `binaryType: "fragments"`, which nothing here sets, and is handled anyway
+   * because a bare `.toString()` on that list would comma-join the chunks.
    */
-  protected decodeFrame(data: RawData): string {
+  protected decodeFrame(data: NodeWebSocketData): string {
     if (Buffer.isBuffer(data)) {
       return data.toString();
     }
@@ -255,7 +253,14 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
 
   // -------------------------------------------------------------------------------------------------------------------
 
+  /**
+   * `ws` is imported here, not at the top of the file: `alepha/websocket`
+   * holds this provider on every runtime, and Bun serves WebSockets itself,
+   * so an app running on Bun never reaches this line. `alepha dev` does, on
+   * Bun too, since Vite serves on `node:http`.
+   */
   protected override async onServerStart(): Promise<void> {
+    const { WebSocketServer } = await import("ws");
     // `maxPayload` is the pre-parse transport backstop (see the atom's docblock in `websocketOptions.ts`): every
     // frame over this size is rejected by `ws` itself, before `handleRoomSocket`'s
     // `JSON.parse` or any app-level per-message cap ever sees it.
@@ -323,3 +328,35 @@ export class NodeWebSocketServerProvider extends SocketWebSocketServerProvider {
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The part of a `ws` socket this provider calls.
+ *
+ * `ws` ships inside `alepha`, so a published declaration cannot name its
+ * `WebSocket`, which satisfies this. The same goes for the server below.
+ */
+export interface NodeWebSocket {
+  readonly readyState: number;
+  send(data: string, callback: (error?: Error | null) => void): void;
+  close(code?: number, reason?: string): void;
+  ping(): void;
+  terminate(): void;
+  on(event: "message", listener: (data: NodeWebSocketData) => void): unknown;
+  on(event: "close", listener: (code: number, reason: Buffer) => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "pong", listener: () => void): unknown;
+}
+
+export interface NodeWebSocketServer {
+  handleUpgrade(
+    request: IncomingMessage,
+    socket: any,
+    head: Buffer,
+    callback: (ws: NodeWebSocket) => void,
+  ): void;
+  close(callback?: (error?: Error) => void): void;
+}
+
+export type NodeWebSocketData = Buffer | ArrayBuffer | Buffer[];

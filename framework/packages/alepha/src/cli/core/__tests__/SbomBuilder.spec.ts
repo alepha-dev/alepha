@@ -8,7 +8,7 @@ import { SbomBuilder } from "../services/SbomBuilder.ts";
  * A project with four packages installed: three the bundle reaches, one it
  * never does (a test runner, the dev-only case), plus a workspace package
  * marked private, a nested `{ "type": "module" }` that names nothing, and
- * `alepha` with a library in its `dist/vendor`.
+ * `alepha` with two libraries in its `dist/vendor`.
  */
 const fixture = async () => {
   const alepha = Alepha.create().with({
@@ -54,6 +54,11 @@ const fixture = async () => {
     version: "6.3.1",
     license: "MIT",
   });
+  await json("/app/node_modules/alepha/dist/vendor/@redis/client/vendor.json", {
+    name: "@redis/client",
+    version: "6.4.0",
+    license: "MIT",
+  });
   await json("/repo/packages/internal/package.json", {
     name: "@app/internal",
     version: "1.0.0",
@@ -91,6 +96,7 @@ const fixture = async () => {
           "/app/node_modules/odd-license/index.js",
           "/app/node_modules/alepha/dist/security/index.js",
           "/app/node_modules/alepha/dist/vendor/jose/index.js",
+          "/app/node_modules/alepha/dist/vendor/@redis/client/index.js",
           "/repo/packages/internal/src/index.ts",
         ],
       },
@@ -127,6 +133,7 @@ describe("SbomBuilder", () => {
   it("lists every package the bundles reached, once, from both builds", async () => {
     const { document } = await fixture();
     expect(document.components.map((it: { purl: string }) => it.purl)).toEqual([
+      "pkg:npm/%40redis/client@6.4.0",
       "pkg:npm/%40scope/util@1.2.3",
       "pkg:npm/alepha@1.6.0",
       "pkg:npm/jose@6.3.1",

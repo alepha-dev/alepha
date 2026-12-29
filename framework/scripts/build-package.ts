@@ -43,8 +43,28 @@ const NOT_EXPORTED = new Set(["bin"]);
  * They are devDependencies: the workspace runs on the npm packages, and only
  * the published `dist` differs. `from` names the library that brings one in
  * when `alepha` does not list it.
+ *
+ * `exports` is for a CommonJS library `alepha` imports names from: built as it
+ * is, such an entry exports nothing but a default. `optional` lists the peers
+ * it loads when an app installed them, and does without otherwise: they are
+ * never bundled. `license` is the path, from the repository's `framework/`, of
+ * the license text of a package published without one.
  */
-const VENDORED: Array<{ name: string; from?: string; specifiers: string[] }> = [
+const VENDORED: Array<{
+  name: string;
+  from?: string;
+  specifiers: string[];
+  exports?: string[];
+  optional?: string[];
+  license?: string;
+}> = [
+  {
+    name: "@redis/client",
+    specifiers: ["@redis/client"],
+    exports: ["createClient", "RESP_TYPES"],
+    optional: ["@node-rs/xxhash", "@opentelemetry/api"],
+    license: "scripts/licenses/redis-client.txt",
+  },
   {
     name: "dayjs",
     specifiers: [
@@ -69,6 +89,12 @@ const VENDORED: Array<{ name: string; from?: string; specifiers: string[] }> = [
   },
   { name: "openid-client", specifiers: ["openid-client"] },
   { name: "s3mini", specifiers: ["s3mini"] },
+  {
+    name: "ws",
+    specifiers: ["ws"],
+    exports: ["WebSocketServer"],
+    optional: ["bufferutil", "utf-8-validate"],
+  },
 ];
 
 class AlephaPackageBuilderCli {
@@ -616,16 +642,32 @@ class AlephaPackageBuilderCli {
       const require = createRequire(owner);
       const dest = join(vendorDir, library.name);
 
+      let entry = Object.fromEntries(
+        library.specifiers.map((it) => [
+          vendoredFile(library.name, it),
+          require.resolve(it),
+        ]),
+      );
+      if (library.exports) {
+        const names = library.exports.join(", ");
+        const file = join(
+          tmpDir,
+          `vendor-${library.name.replace(/\W+/g, "-")}.js`,
+        );
+        await this.fs.writeFile(
+          file,
+          `export { ${names} } from ${JSON.stringify(entry.index)};\n`,
+        );
+        entry = { index: file };
+      }
+
       entries.push({
-        entry: Object.fromEntries(
-          library.specifiers.map((it) => [
-            vendoredFile(library.name, it),
-            require.resolve(it),
-          ]),
-        ),
+        entry,
         outDir: dest,
         format: ["esm"],
-        platform: "neutral",
+        // CommonJS keeps its `require("events")` of a Node builtin, which only
+        // the `node` platform gives a `require` to.
+        platform: library.exports ? "node" : "neutral",
         fixedExtension: false,
         dts: false,
         // `neutral` reads no `main`, and dayjs has nothing else: its plugins
@@ -634,9 +676,10 @@ class AlephaPackageBuilderCli {
         // An entry is all of the library's exports: the app's own bundler
         // is the one that drops what it does not use.
         deps: {
-          neverBundle: libraries
-            .filter((it) => it !== library)
-            .map((it) => toExternalPattern(it.name)),
+          neverBundle: [
+            ...libraries.filter((it) => it !== library).map((it) => it.name),
+            ...(library.optional ?? []),
+          ].map(toExternalPattern),
         },
         outputOptions: {
           paths: vendoredPaths(
@@ -650,15 +693,18 @@ class AlephaPackageBuilderCli {
       const pkg = JSON.parse(
         await readFile(join(source, "package.json"), "utf8"),
       );
-      const license = (await readdir(source)).find((file) =>
+      const shipped = (await readdir(source)).find((file) =>
         /^licen[cs]e/i.test(file),
       );
+      const license = shipped
+        ? join(source, shipped)
+        : library.license && join(import.meta.dirname, "..", library.license);
       if (!license) {
         throw new AlephaError(`${library.name} ships no license text`);
       }
       // Written after the build, which empties the folder.
       manifests.push(async () => {
-        await this.fs.cp(join(source, license), join(dest, "LICENSE"));
+        await this.fs.cp(license, join(dest, "LICENSE"));
         await this.fs.writeFile(
           join(dest, "vendor.json"),
           `${JSON.stringify(

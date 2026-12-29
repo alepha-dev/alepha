@@ -223,7 +223,7 @@ const app = Alepha.create().with({
 });
 ```
 
-- **Without `REDIS_URL`, the Redis client is never loaded.** `@redis/client` sits in a chunk of its own in `dist/` and is imported only on connect.
+- **Without `REDIS_URL`, the Redis client is never loaded.** It ships inside `alepha`, sits in a chunk of its own in `dist/` and is imported only on connect.
 
 ### Multi-replica `$job` cron jobs
 

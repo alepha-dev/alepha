@@ -1,10 +1,8 @@
 import { $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
-import {
-  type NodeRedisClient,
-  NodeRedisProvider,
-} from "./NodeRedisProvider.ts";
+import type { NodeRedisClient } from "../interfaces/NodeRedisClient.ts";
+import { NodeRedisProvider } from "./NodeRedisProvider.ts";
 import {
   RedisSubscriberProvider,
   type SubscribeCallback,
@@ -108,7 +106,7 @@ export class NodeRedisSubscriberProvider extends RedisSubscriberProvider {
 
     client.on("error", (error) => {
       if (this.alepha.isStarted()) {
-        this.log.error(error);
+        this.log.error("Subscriber connection error", error);
       }
     });
 

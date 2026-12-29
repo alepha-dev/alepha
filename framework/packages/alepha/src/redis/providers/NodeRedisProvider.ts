@@ -1,18 +1,13 @@
-import type { createClient, RedisClientType, SetOptions } from "@redis/client";
 import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
+import type {
+  NodeRedisClient,
+  NodeRedisClientOptions,
+  NodeRedisSetOptions,
+} from "../interfaces/NodeRedisClient.ts";
 import { redisEnvSchema } from "../schemas/redisEnvSchema.ts";
 import { RedisProvider, type RedisSetOptions } from "./RedisProvider.ts";
-
-export type NodeRedisClient = RedisClientType<
-  {},
-  {},
-  {},
-  3,
-  { 36: BufferConstructor }
->;
-export type NodeRedisClientOptions = Parameters<typeof createClient>[0];
 
 /**
  * Node.js Redis client provider using `@redis/client`.
@@ -95,7 +90,7 @@ export class NodeRedisProvider extends RedisProvider {
    * that must stay apart (a subscriber).
    */
   public async duplicate(
-    options?: Partial<NodeRedisClientOptions>,
+    options?: NodeRedisClientOptions,
   ): Promise<NodeRedisClient> {
     return this.createClient(options);
   }
@@ -118,8 +113,8 @@ export class NodeRedisProvider extends RedisProvider {
   ): Promise<Buffer> {
     const buf = Buffer.isBuffer(value) ? value : Buffer.from(value, "utf-8");
 
-    // Convert RedisSetOptions to @redis/client SetOptions
-    const setOptions: SetOptions = {};
+    // Convert RedisSetOptions to the client's own
+    const setOptions: NodeRedisSetOptions = {};
 
     // Handle expiration object format (from RedisCacheProvider, RedisLockProvider)
     if (options?.expiration) {
@@ -343,7 +338,7 @@ export class NodeRedisProvider extends RedisProvider {
    * this line, so the server build keeps it in a chunk nobody loads.
    */
   protected async createClient(
-    options?: Partial<NodeRedisClientOptions>,
+    options?: NodeRedisClientOptions,
   ): Promise<NodeRedisClient> {
     const { createClient, RESP_TYPES } = await import("@redis/client");
     const client = createClient({

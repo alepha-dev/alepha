@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { type AddressInfo, createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +17,11 @@ const DIST = join(APP, "dist");
  * A string literal of `@redis/client` that survives minification.
  */
 const CLIENT_MARKER = "Socket already opened";
+
+/**
+ * A string literal of `ws` that survives minification.
+ */
+const WS_MARKER = "WS_ERR_INVALID_CLOSE_CODE";
 
 class Command {
   public static async run(
@@ -76,13 +83,17 @@ class Command {
 }
 
 /**
+ * `alepha` ships `@redis/client` and `ws` in its own `dist/vendor` (#Q6475):
+ * an app installs neither, and still talks to Redis and serves WebSockets.
+ *
  * `@redis/client` is 447 KB minified, and the server build is minified and
  * bundled (`noExternal`). `NodeRedisProvider` imports it with `import()` on
  * connect, so a Node app that never sets `REDIS_URL` must carry it as a chunk
- * of its own and never load it. Proven on a packed `alepha`, as a consumer
+ * of its own and never load it. `ws` is the same for an app running on Bun,
+ * which serves WebSockets itself. Proven on a packed `alepha`, as a consumer
  * would install it.
  */
-describe("the Node Redis client loads lazily", () => {
+describe("the bundled Node.js libraries, from a packed alepha", () => {
   beforeAll(async () => {
     await readFile(join(ROOT, "packages/alepha/dist/core/index.js"));
     await rm(WORK, { recursive: true, force: true });
@@ -115,18 +126,49 @@ describe("the Node Redis client loads lazily", () => {
         },
       }),
     );
-    // Redis is reachable from the app, behind a runtime switch, so the bundler
-    // must keep it; without the switch nothing ever connects.
+    // Redis and the WebSocket are reachable from the app, behind runtime
+    // switches, so the bundler must keep them; without its switch nothing
+    // ever connects, or serves. `PROBE_WS` echoes one message to itself.
     await writeFile(
       join(APP, "src/main.server.ts"),
-      `import { Alepha } from "alepha";
+      `import { Alepha, z } from "alepha";
 import { AlephaRedis } from "alepha/redis";
+import { ServerProvider } from "alepha/server";
+import { $channel, $websocket } from "alepha/websocket";
+
+const text = z.object({ content: z.text() });
+
+class Echo {
+  channel = $channel({ path: "/ws/echo", schema: { in: text, out: text } });
+  socket = $websocket({
+    channel: this.channel,
+    handler: ({ message, reply }) => reply({ message }),
+  });
+}
 
 const app = Alepha.create();
 if (process.env.PROBE_REDIS) app.with(AlephaRedis);
+if (process.env.PROBE_WS) app.with(Echo);
 await app.start();
 console.log("STARTED");
+if (process.env.PROBE_WS) {
+  const { hostname } = app.inject(ServerProvider);
+  const socket = new WebSocket(hostname.replace("http", "ws") + "/ws/echo");
+  socket.onopen = () => socket.send(JSON.stringify({ content: "hello" }));
+  const content = await new Promise((resolve, reject) => {
+    socket.onmessage = (event) => resolve(JSON.parse(event.data).content);
+    socket.onerror = () => reject(new Error("the WebSocket failed"));
+  });
+  console.log("ECHO " + content);
+  socket.close();
+}
 await app.stop();
+`,
+    );
+    await writeFile(
+      join(APP, "alepha.config.ts"),
+      `import { defineConfig } from "alepha/cli/config";
+export default defineConfig({ build: { sbom: true } });
 `,
     );
     await Command.ok(
@@ -134,7 +176,7 @@ await app.stop();
       [
         join(APP, "node_modules/alepha/dist/bin/index.js"),
         "build",
-        "--runtime=node",
+        "--runtime=node,bun",
       ],
       APP,
     );
@@ -145,9 +187,9 @@ await app.stop();
   });
 
   /**
-   * Every JavaScript file the Node slice emitted, with its source.
+   * Every JavaScript file a slice emitted, with its source.
    */
-  const serverFiles = async () => {
+  const serverFiles = async (runtime = "node") => {
     const files: { path: string; source: string }[] = [];
     const walk = async (directory: string) => {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -159,9 +201,93 @@ await app.stop();
         }
       }
     };
-    await walk(DIST);
+    await walk(join(DIST, "server", runtime));
     return files;
   };
+
+  it("installs neither library, and lists both in the app's SBOM", async () => {
+    expect(existsSync(join(APP, "node_modules/ws"))).toBe(false);
+    expect(existsSync(join(APP, "node_modules/@redis"))).toBe(false);
+
+    const sbom = JSON.parse(
+      await readFile(join(DIST, "sbom.cdx.json"), "utf8"),
+    );
+    const listed = sbom.components.map((it: { purl: string }) => it.purl);
+    for (const name of ["@redis/client", "ws"]) {
+      const { version } = JSON.parse(
+        await readFile(
+          join(APP, "node_modules/alepha/dist/vendor", name, "vendor.json"),
+          "utf8",
+        ),
+      );
+      expect(listed).toContain(
+        `pkg:npm/${name.replace("@", "%40")}@${version}`,
+      );
+    }
+  });
+
+  it("serves a WebSocket on Node.js", async () => {
+    const { code, output } = await Command.run(
+      process.execPath,
+      [join(DIST, "index.node.js")],
+      APP,
+      { PROBE_WS: "1", SERVER_PORT: "0" },
+    );
+    expect(output).toContain("ECHO hello");
+    expect(code).toBe(0);
+  });
+
+  it("serves a WebSocket on Bun with the ws chunk deleted", async () => {
+    const holders = (await serverFiles("bun")).filter((file) =>
+      file.source.includes(WS_MARKER),
+    );
+    expect(holders).toHaveLength(1);
+    await rm(holders[0].path);
+
+    const { code, output } = await Command.run(
+      "bun",
+      [join(DIST, "index.bun.js")],
+      APP,
+      { PROBE_WS: "1", SERVER_PORT: "0" },
+    );
+    expect(output).toContain("ECHO hello");
+    expect(code).toBe(0);
+  });
+
+  it("speaks to Redis with the bundled client", async () => {
+    // No Redis runs beside this suite: a socket that reads the handshake says
+    // enough, since the providers' own specs run against a real one.
+    const received = Promise.withResolvers<string>();
+    const server = createServer((socket) => {
+      socket.on("error", () => {});
+      socket.on("data", (chunk) => {
+        received.resolve(chunk.toString());
+        socket.end("-ERR probe\r\n");
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const child = spawn(process.execPath, [join(DIST, "index.node.js")], {
+      cwd: APP,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        LOG_LEVEL: "error",
+        PROBE_REDIS: "1",
+        REDIS_URL: `redis://127.0.0.1:${port}`,
+      },
+    });
+    child.on("exit", (code) =>
+      received.reject(new AlephaError(`exited ${code} before connecting`)),
+    );
+    try {
+      expect(await received.promise).toContain("HELLO");
+    } finally {
+      child.kill();
+      server.close();
+    }
+  });
 
   it("emits the client as a chunk of its own, apart from the entry", async () => {
     const files = await serverFiles();

@@ -9,6 +9,7 @@ import { RedisSubscriberProvider } from "./providers/RedisSubscriberProvider.ts"
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+export * from "./interfaces/NodeRedisClient.ts";
 export * from "./providers/BunRedisProvider.ts";
 export * from "./providers/BunRedisSubscriberProvider.ts";
 export * from "./providers/NodeRedisProvider.ts";

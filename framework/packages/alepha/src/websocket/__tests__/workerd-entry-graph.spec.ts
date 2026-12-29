@@ -16,7 +16,7 @@ import { describe, it } from "vitest";
  * walk every relative import reachable from the workerd entry and assert the
  * `ws` specifier (and the Node provider that owns it) never appears.
  */
-describe("websocket workerd entry", () => {
+describe("websocket entries", () => {
   const root = resolve(__dirname, "..");
 
   /**
@@ -46,12 +46,26 @@ describe("websocket workerd entry", () => {
     return { visited, bare };
   };
 
-  it("never reaches the ws package or the Node provider", ({ expect }) => {
+  it("never reaches the ws package or the Node provider from the workerd entry", ({
+    expect,
+  }) => {
     const { visited, bare } = walk(join(root, "index.workerd.ts"));
     expect(bare.has("ws")).toBe(false);
     const nodeProvider = [...visited].find((file) =>
       file.endsWith("NodeWebSocketServerProvider.ts"),
     );
     expect(nodeProvider).toBeUndefined();
+  });
+
+  it("loads ws from no static import, so Bun never evaluates it", ({
+    expect,
+  }) => {
+    const { visited, bare } = walk(join(root, "index.ts"));
+    expect(
+      [...visited].some((file) =>
+        file.endsWith("NodeWebSocketServerProvider.ts"),
+      ),
+    ).toBe(true);
+    expect(bare.has("ws")).toBe(false);
   });
 });
