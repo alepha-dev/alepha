@@ -499,7 +499,7 @@ describe("WorkspaceCompiler", () => {
       ]) {
         const { shell, task } = await aotEnv();
         await expect(task.compile({ ...aot, target })).rejects.toThrow(
-          new RegExp(`'bun-linux-x64'.*'${target}'`),
+          new RegExp(`'bun-linux-x64'.*'${target}'.*alepha image`),
         );
         expect(shell.calls).toEqual([]);
       }
@@ -511,6 +511,23 @@ describe("WorkspaceCompiler", () => {
       expect(shell.wasCalledMatching(/--target=bun-linux-x64-baseline /)).toBe(
         true,
       );
+    });
+
+    it("prepares the build stage of an image without its maps, and leaves dist as it was", async () => {
+      const { fs, shell, task } = await aotEnv("bun-darwin-arm64", "1.4.5");
+
+      await task.prepareImageStage({ root: "/project", stage: ".stage" });
+
+      const stage = "/project/dist/.stage";
+      expect(await fs.exists(`${stage}/index.compile.js`)).toBe(true);
+      expect(await fs.exists(`${stage}/server/bun/abc.js`)).toBe(true);
+      expect(await fs.exists(`${stage}/server/bun/abc.js.map`)).toBe(false);
+      expect(fs.getFileContent(`${stage}/index.bun.js`)).toContain(
+        'import a0 from "./public/logo.svg"',
+      );
+      expect(fs.getFileContent("/project/dist/index.bun.js")).toBe("// entry");
+      // Docker compiles: this machine needs no Bun, whatever its platform.
+      expect(shell.calls).toEqual([]);
     });
   });
 

@@ -28,7 +28,7 @@ import { DockerImageBuilder } from "../services/DockerImageBuilder.ts";
  */
 describe("alepha image, choosing a Bun triple for a base", () => {
   class TestImageCommand extends ImageCommand {
-    public testUsesMusl = (base: string) => this.usesMusl(base);
+    public testUsesMusl = (base: string) => this.builder.usesMusl(base);
     public testPrimaryRuntime = (manifest: unknown) =>
       this.primaryRuntime(manifest as any);
     public testAssertBase = (base: string) =>
@@ -157,6 +157,61 @@ describe("alepha image, choosing a Bun triple for a base", () => {
     expect(alepha.inject(MemoryShellProvider).calls).toEqual([]);
     expect(fs.wasWritten("/app/Dockerfile")).toBe(false);
   });
+
+  it("refuses --aot without --compile", async ({ expect }) => {
+    const { alepha } = await aotApp();
+    await expect(
+      alepha.inject(CliProvider).run(alepha.inject(ImageCommand).image, {
+        root: "/app",
+        argv: "--aot --tag=my/app:v1",
+      }),
+    ).rejects.toThrow(/--aot.*--compile/);
+  });
+
+  it("compiles ahead of time in Docker, never on this machine", async ({
+    expect,
+  }) => {
+    const { alepha, fs } = await aotApp();
+    await alepha.inject(CliProvider).run(alepha.inject(ImageCommand).image, {
+      root: "/app",
+      argv: "--compile --aot --platform=linux/amd64,linux/arm64 --push --tag=my/app:v1",
+    });
+    const { calls } = alepha.inject(MemoryShellProvider);
+    expect(calls.map((it) => it.argv?.[0])).toEqual(["docker"]);
+    expect(calls[0].argv).toContain("linux/amd64,linux/arm64");
+    expect(fs.getFileContent("/app/Dockerfile")).toContain('"--aot"');
+    // Docker compiled: dist/ can be built from again.
+    expect(await fs.exists("/app/dist/index.bun.js")).toBe(true);
+  });
+
+  const aotApp = async () => {
+    const alepha = Alepha.create()
+      .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+      .with({ provide: ShellProvider, use: MemoryShellProvider });
+    const fs = alepha.inject(MemoryFileSystemProvider);
+    await fs.writeFile(
+      "/app/dist/manifest.json",
+      JSON.stringify({
+        manifestVersion: 2,
+        project: "fixture",
+        runtimes: [{ runtime: "bun", entry: "index.bun.js" }],
+        resources: {
+          hasDatabase: false,
+          hasBucket: false,
+          hasAnalytics: false,
+          hasKV: false,
+          hasQueue: false,
+          hasCron: false,
+          hasWebSocket: false,
+        },
+        crons: [],
+        secrets: [],
+        variables: [],
+      }),
+    );
+    await fs.writeFile("/app/dist/index.bun.js", "// app");
+    return { alepha, fs };
+  };
 
   const command = () => Alepha.create().inject(TestImageCommand);
 

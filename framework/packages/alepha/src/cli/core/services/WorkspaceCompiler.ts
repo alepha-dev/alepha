@@ -251,6 +251,68 @@ export class WorkspaceCompiler {
   }
 
   /**
+   * Prepare what a Dockerfile's build stage compiles, in `<dist>/<stage>`:
+   * the bun slice with its public files embedded, and nothing else. No source
+   * map: a build stage's layers can end up in a shared cache.
+   *
+   * ⚠️ Unlike {@link compile}, `dist/` is left as the build wrote it: the
+   * binary is compiled by Docker, so nothing here knows it succeeded.
+   */
+  public async prepareImageStage(options: {
+    root: string;
+    stage: string;
+    output?: { dist?: string; public?: string };
+    builtAt?: number;
+  }): Promise<void> {
+    const dist = this.fs.join(options.root, options.output?.dist ?? "dist");
+    const publicDir = options.output?.public ?? "public";
+    const bunEntry = this.slices.entryFileName("bun");
+    await this.assertBunSlice(dist, bunEntry);
+    await this.assertNoExternals(dist);
+
+    const stage = this.fs.join(dist, options.stage);
+    await this.fs.rm(stage, { recursive: true, force: true });
+    await this.fs.mkdir(stage, { recursive: true });
+    for (const name of [
+      bunEntry,
+      "package.json",
+      publicDir,
+      this.slices.serverDir("bun"),
+    ]) {
+      const from = this.fs.join(dist, name);
+      if (await this.fs.exists(from)) {
+        await this.fs.cp(from, this.fs.join(stage, name), { recursive: true });
+      }
+    }
+    for (const map of await this.serverSourceMaps(stage)) {
+      await this.fs.rm(this.fs.join(stage, map));
+    }
+    await this.embedPublicFiles(
+      stage,
+      publicDir,
+      options.builtAt ?? this.dateTime.nowMillis(),
+      bunEntry,
+    );
+    await this.writeEntry(stage, bunEntry);
+  }
+
+  /**
+   * The bun slice's source maps, relative to `dist`.
+   */
+  protected async serverSourceMaps(dist: string): Promise<string[]> {
+    const serverDir = this.slices.serverDir("bun");
+    const dir = this.fs.join(dist, serverDir);
+    if (!(await this.fs.exists(dir))) {
+      return [];
+    }
+    return (await this.fs.ls(dir, { recursive: true }))
+      .map((file) => file.replace(/\\/g, "/"))
+      .filter((file) => file.endsWith(".js.map"))
+      .map((file) => `${serverDir}/${file}`)
+      .sort();
+  }
+
+  /**
    * Write {@link ENTRY}: the binary answers one reserved invocation, the
    * health probe of an image that carries no shell and no runtime to probe
    * with, and starts the app for any other.
@@ -312,7 +374,8 @@ await import("./${bunEntry}");
     }
     throw new AlephaError(
       `\`--aot\` cannot compile for another platform: this machine is '${host}', and the target is '${target}'. ` +
-        "Run the command on a machine of that platform.",
+        "For a Linux image, use `alepha image --compile --aot`, which compiles inside Docker. " +
+        "Otherwise run the command on a machine of that platform.",
     );
   }
 

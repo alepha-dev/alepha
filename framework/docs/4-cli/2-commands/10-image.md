@@ -66,7 +66,7 @@ alepha image --platform linux/amd64,linux/arm64 --push --tag=ghcr.io/myorg/app:1
 - **`--compile` takes the binary's architecture from the platform, never from the host.** One platform compiles one binary for it, and the generated Dockerfile is the one of today. Several compile one binary each, from one compile, named `app-amd64` and `app-arm64`, and the Dockerfile picks one with buildx's own build argument: `ARG TARGETARCH` then `COPY app-${TARGETARCH} app`. The libc half of the Bun triple still comes from the base. A compiled image is built for `linux/amd64` and `linux/arm64`.
 - **`--platform` never goes in `image.args`**: it is refused there, naming `image.platforms`. A second source would disagree silently, and a `--platform` passed through `args` used to build the host's architecture into the image of another, a container that dies with `exec format error`.
 - **A multi-platform result is an index**, which the classic docker image store cannot load. Use `--push`, or the containerd image store; `alepha image` checks before it compiles anything.
-- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes has no `RUN` line at all, and neither has a compiled image on the default base.
+- **A foreign platform runs under emulation.** Every `RUN` line of the Dockerfile then needs binfmt handlers on the build machine: `image.run`, `npm install` (`bun install` on the bun base) when the artifact declares dependencies, `image.install`, and the volume preparation of the standard variant. Docker Desktop ships them; on Linux, install them once with `docker run --privileged --rm tonistiigi/binfmt --install all`. An uncompiled image with no `image.run`, no dependencies, and no volumes has no `RUN` line at all, and neither has a compiled image on the default base. An image compiled [ahead of time](#ahead-of-time) compiles in a `RUN` line, so a foreign platform compiles under emulation, which is slower.
 
 ⚠️ A Dockerfile you already own is reused untouched: a compiled one generated for one platform copies `app`, and a multi-platform build needs the `TARGETARCH` line. Delete it and regenerate.
 
@@ -134,6 +134,22 @@ export default defineConfig({
 });
 ```
 
+### Ahead of time
+
+⚠️ **Experimental.**
+
+```bash
+alepha build --runtime bun
+alepha image --compile --aot --tag
+```
+
+Compiles the binary to machine code, with the limits of [`alepha compile --aot`](/docs/cli-commands-compile#ahead-of-time). Bun can only do that for the platform it runs on, so the generated Dockerfile has a first stage, on `oven/bun:1.5.0` or its Alpine variant, that compiles the app. The final image holds the binary only: no Bun, no bundle, no source map.
+
+- **It works from any machine Docker runs on**, a Mac included, and needs no Bun there.
+- **Several platforms need no other option.** Each one compiles its own binary in its own stage.
+- **`dist/` is left as the build wrote it**.
+- **A hand-run `docker build`** needs the prepared folder `dist/.alepha-compile`, which `alepha image --compile --aot --dockerfile` writes and leaves in place.
+
 ### Non-root by default
 
 The compiled image runs as `65532:65532`, distroless's `nonroot` given as a number so it holds on any `image.from`. `image.user` overrides it, and `"root"` opts back.
@@ -167,6 +183,7 @@ docker run --read-only --cap-drop ALL -v app-data:/data -e APP_SECRET=... myorg/
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | `--tag`, `-t`     | `--tag` uses `latest`, `--tag=1.3.4` that version with the configured name, `--tag=other/img:v1` verbatim |
 | `--compile`, `-c` | Compile the bun slice first and ship an image holding the binary. `--compile name` names it               |
+| `--aot`           | Experimental: with `--compile`, compile to machine code [ahead of time](#ahead-of-time), inside Docker    |
 | `--dockerfile`    | Write the Dockerfile and stop, without building an image                                                  |
 | `--platform`      | Platforms to build for, comma-separated (`linux/amd64,linux/arm64`). Same as `image.platforms`            |
 | `--sbom`          | Attach an SBOM attestation (needs `build.sbom`). Same as `image.sbom`                                     |

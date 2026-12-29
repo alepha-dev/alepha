@@ -49,7 +49,7 @@ alepha compile --aot --output my-app
 Bun compiles the app to machine code when it builds the binary, instead of when the binary runs. The app starts faster, uses less memory and, for a server, often answers its first requests sooner. A server that runs for days gains less: Bun's ordinary engine optimizes the code it runs often, and catches up. Measure your own app before you choose.
 
 - **Bun 1.5 or later**, checked before anything is compiled. An older Bun accepts the flag and ignores it, so the command refuses it and names the version it found.
-- **This machine only.** Bun cannot compile ahead of time for another system, architecture or libc, so a `--target` naming one is refused.
+- **This machine only.** Bun cannot compile ahead of time for another system, architecture or libc, so a `--target` naming one is refused. For a Linux image, use [`alepha image --compile --aot`](/docs/cli-commands-image#ahead-of-time), which compiles inside Docker.
 - **Only the code in the build is in the binary.** An `import()` or a `require()` whose path is computed at run time throws when it names a file that is not in it.
 - **Code made from a string still works, but is not compiled**: `eval` and `new Function` run in an interpreter.
 - **Not with `--desktop`.**

@@ -847,6 +847,70 @@ describe("DockerImageBuilder", () => {
       }
     });
 
+    describe("ahead of time (--aot)", () => {
+      const aot = (name = "app"): Partial<ImageContext> => ({
+        ...compiled(name),
+        aot: true,
+      });
+      const write = async (
+        image: ImageOptions,
+        overrides: Partial<ImageContext> = {},
+      ) => {
+        const { fs, shell, task } = createTestEnv();
+        await fs.writeFile(
+          "/project/dist/.alepha-compile/index.compile.js",
+          "",
+        );
+        await task.run(createCtx(fs, shell, image, { ...aot(), ...overrides }));
+        return { fs, shell, dockerfile: readDockerfile(fs) };
+      };
+
+      it("compiles in a build stage and copies the binary only", async () => {
+        const { dockerfile } = await write({});
+        expect(dockerfile).toContain(
+          "FROM oven/bun:1.5.0 AS compile\nWORKDIR /src\nCOPY .alepha-compile .\n",
+        );
+        const run = JSON.parse(dockerfile.match(/^RUN (.*)$/m)![1]);
+        expect(run.slice(0, 5)).toEqual([
+          "bun",
+          "build",
+          "--compile",
+          "--aot",
+          "--keep-names",
+        ]);
+        expect(run).toContain("--outfile=/out/app");
+        // The stage already runs on the platform of the image.
+        expect(run.join(" ")).not.toContain("--target");
+        const final = dockerfile.slice(dockerfile.lastIndexOf("FROM "));
+        expect(final).toContain(DockerImageBuilder.DEFAULT_COMPILE_BASE);
+        expect(final).toContain(
+          "COPY --chown=65532:65532 --from=compile /out/app .\n",
+        );
+        expect(final).not.toContain(".alepha-compile");
+      });
+
+      it("compiles on musl for a musl base", async () => {
+        const { dockerfile } = await write({ from: "alpine:3.24" });
+        expect(dockerfile).toContain("FROM oven/bun:1.5.0-alpine AS compile\n");
+      });
+
+      it("needs no TARGETARCH for several platforms: each compiles its own", async () => {
+        const { dockerfile } = await write(
+          {},
+          { platforms: ["linux/amd64", "linux/arm64"] },
+        );
+        expect(dockerfile).not.toContain("TARGETARCH");
+      });
+
+      it("removes the prepared copy once the image is built, and keeps it with --dockerfile", async () => {
+        const stage = "/project/dist/.alepha-compile/index.compile.js";
+        const built = await write({ tag: "app" }, { build: true });
+        expect(await built.fs.exists(stage)).toBe(false);
+        const file = await write({});
+        expect(await file.fs.exists(stage)).toBe(true);
+      });
+    });
+
     it("omits the migrations COPY line when no migrations directory exists", async () => {
       const { fs, shell, task } = createTestEnv();
       await fs.writeFile("/project/dist/index.node.js", "// bundle");
@@ -1016,6 +1080,22 @@ describe("DockerImageBuilder", () => {
       expect(readDockerfile(fs)).toBe(standard);
       expect(warnings()).toHaveLength(1);
       expect(warnings()[0]).toContain("entry is now /app/app");
+    });
+
+    it("tells an ahead-of-time Dockerfile from a plain compiled one, both ways", async () => {
+      const plain = { runtime: "bun", compile: "app" } as const;
+      for (const [first, second, says] of [
+        [{ ...plain, aot: true }, plain, "without `--aot`"],
+        [plain, { ...plain, aot: true }, "ahead of time (--aot)"],
+      ] as const) {
+        const { fs, shell, task, warnings } = createLoggedEnv();
+        await task.run(createCtx(fs, shell, {}, first));
+        await task.run(createCtx(fs, shell, {}, first));
+        expect(warnings()).toEqual([]);
+        await task.run(createCtx(fs, shell, {}, second));
+        expect(warnings()).toHaveLength(1);
+        expect(warnings()[0]).toContain(says);
+      }
     });
   });
 

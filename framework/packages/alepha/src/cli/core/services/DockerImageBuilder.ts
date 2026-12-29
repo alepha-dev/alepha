@@ -47,6 +47,12 @@ export interface ImageContext {
   compile?: string;
 
   /**
+   * Compile inside the image build, ahead of time: the Dockerfile gets a
+   * build stage that compiles `dist/{@link DockerImageBuilder.COMPILE_STAGE}`.
+   */
+  aot?: boolean;
+
+  /**
    * `--tag`'s value, or true for `latest`. Absent writes the Dockerfile and
    * builds nothing.
    */
@@ -89,6 +95,10 @@ interface ResolvedCompile {
    * One binary per architecture, `<name>-<arch>`, picked by `TARGETARCH`.
    */
   multiArch: boolean;
+  /**
+   * Compiled by a build stage, ahead of time, rather than copied from `dist/`.
+   */
+  aot: boolean;
 }
 
 /**
@@ -110,6 +120,7 @@ interface ResolvedCompile {
  */
 export class DockerImageBuilder {
   protected readonly slices = $inject(BuildSlices);
+  protected readonly compiler = $inject(WorkspaceCompiler);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly shell = $inject(ShellProvider);
@@ -176,6 +187,12 @@ export class DockerImageBuilder {
    * directory too: run `alepha image --dockerfile` once, which creates it.
    */
   public static readonly EMPTY_DIR = ".alepha-empty";
+
+  /**
+   * What the build stage of an ahead-of-time image compiles, inside `dist/`.
+   * `alepha image` prepares it, and removes it once the image is built.
+   */
+  public static readonly COMPILE_STAGE = ".alepha-compile";
 
   /**
    * Whether a base carries no shell, so no `RUN` line can work on it.
@@ -385,6 +402,14 @@ export class DockerImageBuilder {
 
     if (ctx.build) {
       await this.buildDockerImage(ctx, distDir);
+      if (compile?.aot) {
+        // A copy of the bundle, only of use to the build that just ran.
+        // `--dockerfile` keeps it: a hand-run `docker build` needs it.
+        await this.fs.rm(
+          this.fs.join(ctx.root, distDir, DockerImageBuilder.COMPILE_STAGE),
+          { recursive: true, force: true },
+        );
+      }
     }
   }
 
@@ -409,6 +434,9 @@ export class DockerImageBuilder {
     const stale = Object.entries(declared).filter(
       ([, value]) => value && !body.includes(value),
     );
+    if (ctx.compile && !ctx.aot && body.includes('"--aot"')) {
+      stale.push(["binary", "compiled before the image, without `--aot`"]);
+    }
     if (stale.length === 0) {
       return;
     }
@@ -430,6 +458,9 @@ export class DockerImageBuilder {
       // name: `app`, the default, is in every `WORKDIR /app`, so a standard
       // Dockerfile would pass for a compiled one.
       entry: ctx.compile ? `/app/${ctx.compile}` : this.entryOf(ctx),
+      // Only for an ahead-of-time image: a compiled Dockerfile committed
+      // before `--aot` existed has no such line, and still matches.
+      ...(ctx.aot && { binary: "compiled below, ahead of time (--aot)" }),
     };
   }
 
@@ -458,7 +489,9 @@ export class DockerImageBuilder {
     return {
       name,
       base: ctx.image.from ?? DockerImageBuilder.DEFAULT_COMPILE_BASE,
-      multiArch: (ctx.platforms?.length ?? 0) > 1,
+      // A build stage compiles once per platform, on that platform.
+      multiArch: !ctx.aot && (ctx.platforms?.length ?? 0) > 1,
+      aot: ctx.aot ?? false,
     };
   }
 
@@ -625,6 +658,48 @@ export class DockerImageBuilder {
     return `[${argv.map((it) => JSON.stringify(it)).join(", ")}]`;
   }
 
+  /**
+   * The build stage of an ahead-of-time image. Bun cannot cross-compile ahead
+   * of time, so the binary is compiled where it will run: on the platform
+   * Docker builds for, with the libc of the final base.
+   *
+   * ⚠️ Pinned to one Bun version, since `--aot` is experimental. The Debian
+   * image's glibc is newer than `cc-debian12`'s and the binary starts there:
+   * Bun links against an old one.
+   */
+  protected renderCompileStage(name: string, base: string): string {
+    const bun = `oven/bun:${WorkspaceCompiler.AOT_BUN_VERSION}`;
+    const command = this.compiler.compileCommand({
+      outfile: `/out/${name}`,
+      minify: true,
+      aot: true,
+    });
+    return `FROM ${this.usesMusl(base) ? `${bun}-alpine` : bun} AS compile
+WORKDIR /src
+COPY ${DockerImageBuilder.COMPILE_STAGE} .
+RUN ${this.execForm(command)}
+
+`;
+  }
+
+  /**
+   * Bases that provide musl rather than glibc.
+   */
+  protected readonly muslBases = ["alpine", "musl"];
+
+  /**
+   * Whether this base image wants a musl-targeted binary.
+   *
+   * Substring rather than exact match, because a base carries a tag and often
+   * a registry: `alpine:3.20`, `oven/bun:alpine`. Anything unrecognised is
+   * treated as glibc, which is what `debian`, `ubuntu` and every distroless
+   * image but the alpine-flavoured ones are.
+   */
+  public usesMusl(base: string): boolean {
+    const lower = base.toLowerCase();
+    return this.muslBases.some((known) => lower.includes(known));
+  }
+
   protected async copyMigrations(
     root: string,
     distDir: string,
@@ -727,9 +802,14 @@ export class DockerImageBuilder {
       // One binary per architecture: buildx sets `TARGETARCH` for each
       // platform it builds, so one stage picks the right one. One platform,
       // or none, keeps the file of today.
-      const binaryLine = opts.compile.multiArch
-        ? `ARG TARGETARCH\nCOPY${chownFlag} ${opts.compile.name}-\${TARGETARCH} ${opts.compile.name}\n`
-        : `COPY${chownFlag} ${opts.compile.name} .\n`;
+      const binaryLine = opts.compile.aot
+        ? `COPY${chownFlag} --from=compile /out/${opts.compile.name} .\n`
+        : opts.compile.multiArch
+          ? `ARG TARGETARCH\nCOPY${chownFlag} ${opts.compile.name}-\${TARGETARCH} ${opts.compile.name}\n`
+          : `COPY${chownFlag} ${opts.compile.name} .\n`;
+      const stage = opts.compile.aot
+        ? this.renderCompileStage(opts.compile.name, opts.compile.base)
+        : "";
       // As root, before `USER`. Distroless never gets here with any.
       const runLines = [
         ...(this.isPlainAlpine(opts.compile.base)
@@ -759,7 +839,7 @@ export class DockerImageBuilder {
           ? `USER ${opts.user}\n\n`
           : "# Runs as root: `image.user` says so.\n";
       // `install` is ignored in compile mode: distroless has no npm.
-      dockerfile = `${header}FROM ${opts.compile.base}
+      dockerfile = `${header}${stage}FROM ${opts.compile.base}
 ${runLines}${appLine}WORKDIR /app
 ${labelLines ? `\n${labelLines}` : ""}
 ${binaryLine}${sbomLine}${compileMigrations}

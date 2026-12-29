@@ -55,22 +55,6 @@ export class ImageCommand {
   protected readonly build = $store(buildOptions);
 
   /**
-   * Bases that provide musl rather than glibc.
-   *
-   * ⚠️ **This is the decision the whole compiled image turns on, and getting
-   * it wrong is not a build failure.** A Bun `--compile` binary is dynamically
-   * linked and the target triple picks its interpreter: a glibc binary on a
-   * musl base, or the reverse, produces a container that exits immediately
-   * with `exec /app/app: no such file or directory`: an error naming a file
-   * that plainly exists.
-   *
-   * So `alepha image` derives the triple from the BASE rather than inheriting
-   * whatever `alepha compile` would default to, which is the host's libc and
-   * is right for almost none of these.
-   */
-  protected readonly muslBases = ["alpine", "musl"];
-
-  /**
    * Bases that carry no libc at all, and therefore cannot run a Bun binary.
    *
    * ⚠️ **Refused by name, because no triple fixes them.** Measured: a Bun
@@ -134,6 +118,12 @@ export class ImageCommand {
           "Compile the app to one binary first and ship an image holding nothing else. Needs a bun slice. `--compile name` names the binary.",
         )
         .optional(),
+      aot: z
+        .boolean()
+        .describe(
+          "Experimental, with `--compile`: compile to machine code ahead of time, inside the image build. Needs no Bun on this machine.",
+        )
+        .optional(),
     }),
     handler: async ({ flags, root, run }) => {
       const manifest = await this.readManifest(root);
@@ -152,6 +142,13 @@ export class ImageCommand {
         );
       }
 
+      const aot = flags.aot ?? false;
+      if (aot && !flags.compile) {
+        throw new AlephaError(
+          "`--aot` compiles a binary ahead of time: use it with `--compile`.",
+        );
+      }
+
       const distDir = this.build.output?.dist ?? "dist";
       const sbom = flags.sbom ?? this.options.sbom ?? false;
       const provenance = flags.provenance ?? this.options.provenance ?? false;
@@ -162,7 +159,7 @@ export class ImageCommand {
         );
       }
       const platforms = this.resolvePlatforms(flags.platform, !!flags.compile);
-      // Enforce compile + image.run refusal unconditionally before compileFirst(),
+      // Enforce compile + image.run refusal unconditionally before compiling,
       // even when --dockerfile skips the rest of preflight.
       this.builder.assertRunAllowed(
         !!flags.compile,
@@ -185,7 +182,9 @@ export class ImageCommand {
       }
 
       const compiled = flags.compile
-        ? await this.compileFirst(root, flags.compile, run, platforms)
+        ? await (aot
+            ? this.prepareAot(root, flags.compile, run)
+            : this.compileFirst(root, flags.compile, run, platforms))
         : undefined;
 
       if (runtime === "static") {
@@ -207,6 +206,7 @@ export class ImageCommand {
         // is. The label and the base defaults follow that, not the manifest.
         runtime: compiled ? "bun" : runtime,
         compile: compiled,
+        aot,
         image: this.options,
         build: flags.dockerfile ? undefined : (flags.tag ?? true),
         run,
@@ -217,9 +217,12 @@ export class ImageCommand {
   /**
    * Compile the bun slice into a binary, for an image holding nothing else.
    *
-   * ⚠️ **The triple comes from the BASE IMAGE, not from the host.** See
-   * {@link muslBases}: the triple picks the libc, and a mismatch produces a
-   * container that exits immediately rather than a build that fails.
+   * ⚠️ **The triple comes from the BASE IMAGE, not from the host.** A Bun
+   * `--compile` binary is dynamically linked and the target triple picks its
+   * interpreter: a glibc binary on a musl base, or the reverse, produces a
+   * container that exits immediately with `exec /app/app: no such file or
+   * directory`, an error naming a file that plainly exists, rather than a
+   * build that fails.
    */
   protected async compileFirst(
     root: string,
@@ -233,7 +236,7 @@ export class ImageCommand {
     // be a container that exits immediately with an error about nothing.
     const base = this.options.from ?? DockerImageBuilder.DEFAULT_COMPILE_BASE;
     this.assertBaseCanRunABinary(base);
-    const musl = this.usesMusl(base);
+    const musl = this.builder.usesMusl(base);
     // ⚠️ `linux` always: an image runs Linux whatever machine built it, and
     // the host default would hand a macOS build a `bun-darwin-arm64` binary
     // that the container cannot execute.
@@ -270,6 +273,34 @@ export class ImageCommand {
           output: this.build.output,
         });
       },
+    });
+    return name;
+  }
+
+  /**
+   * Prepare what the image's build stage compiles ahead of time.
+   *
+   * ⚠️ Bun cannot cross-compile ahead of time, so nothing is compiled here:
+   * a Mac cannot build the Linux binary, and one machine cannot build both
+   * architectures. Docker compiles, on the platform of the image.
+   */
+  protected async prepareAot(
+    root: string,
+    flag: boolean | string,
+    run: Parameters<typeof this.builder.run>[0]["run"],
+  ): Promise<string> {
+    const name = typeof flag === "string" ? flag : "app";
+    this.assertBaseCanRunABinary(
+      this.options.from ?? DockerImageBuilder.DEFAULT_COMPILE_BASE,
+    );
+    await run({
+      name: `prepare the ahead-of-time compile of ${name}`,
+      handler: () =>
+        this.compiler.prepareImageStage({
+          root,
+          stage: DockerImageBuilder.COMPILE_STAGE,
+          output: this.build.output,
+        }),
     });
     return name;
   }
@@ -334,19 +365,6 @@ export class ImageCommand {
   protected bunTargetFor(platform: string, musl: boolean): string {
     const arch = this.dockerArch(platform) === "amd64" ? "x64" : "arm64";
     return musl ? `bun-linux-${arch}-musl` : `bun-linux-${arch}`;
-  }
-
-  /**
-   * Whether this base image wants a musl-targeted binary.
-   *
-   * Substring rather than exact match, because a base carries a tag and often
-   * a registry: `alpine:3.20`, `oven/bun:alpine`. Anything unrecognised is
-   * treated as glibc, which is what `debian`, `ubuntu` and every distroless
-   * image but the alpine-flavoured ones are.
-   */
-  protected usesMusl(base: string): boolean {
-    const lower = base.toLowerCase();
-    return this.muslBases.some((known) => lower.includes(known));
   }
 
   /**
