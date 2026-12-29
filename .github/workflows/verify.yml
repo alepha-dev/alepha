@@ -427,11 +427,14 @@ jobs:
   # `yarn pack`s the workspace and installs the tarball into a throwaway
   # project, so a failure here means a packaging bug rather than a UI one.
   #
-  # Two legs (#Q3884). Vitest already runs the six spec files side by side,
-  # so the suite lasts as long as its longest file, `infra.e2e.spec.ts`
-  # (180 s on run 44310177164, against 146 s for the next): it runs alone,
-  # and the five others together. Not `--shard`: that splits by a hash of
-  # the path, and nothing would keep the long file by itself.
+  # Two legs (#Q3884), each running its spec files side by side.
+  # ⚠️ `image.e2e.spec.ts` and `cli.e2e.spec.ts` never share a leg (#Q6535):
+  # the first starts and stops Docker containers, which adds and removes
+  # network interfaces, and Chromium then aborts the page load of the
+  # second's browser test with ERR_NETWORK_CHANGED. A new spec that starts
+  # containers joins `infra`, and one that opens a browser stays in `rest`.
+  # Not `--shard`: that splits by a hash of the path, and nothing would keep
+  # the two apart.
   framework-e2e-cli:
     name: framework-e2e-cli (${{ matrix.leg }})
     if: contains(fromJSON('["all", "framework"]'), inputs.product || 'all')
@@ -445,9 +448,9 @@ jobs:
       matrix:
         include:
           - leg: infra
-            files: src/infra.e2e.spec.ts
+            files: src/infra.e2e.spec.ts src/image.e2e.spec.ts
           - leg: rest
-            files: --exclude '**/infra.e2e.spec.ts'
+            files: --exclude '**/infra.e2e.spec.ts' --exclude '**/image.e2e.spec.ts'
     steps:
       - name: Git Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
