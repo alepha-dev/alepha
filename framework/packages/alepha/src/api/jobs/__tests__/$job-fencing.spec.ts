@@ -5,6 +5,7 @@ import {
   DbEntityNotFoundError,
   AlephaOrmTestPostgres,
 } from "alepha/orm";
+import { CronProvider } from "alepha/scheduler";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -47,6 +48,14 @@ class TestJobProvider extends JobProvider {
     );
 }
 
+/**
+ * No timer: the real sweep, which falls due on a quarter hour, would promote
+ * a spec's row and claim it first.
+ */
+class SilentCronProvider extends CronProvider {
+  protected override run(): void {}
+}
+
 class App {
   executions = $repository(jobExecutionEntity);
   work = $job({
@@ -60,6 +69,7 @@ class App {
 
 const boot = async () => {
   const alepha = Alepha.create()
+    .with({ provide: CronProvider, use: SilentCronProvider })
     .with({ provide: JobProvider, use: TestJobProvider })
     .with(AlephaOrmTestPostgres)
     .with(AlephaApiJobs);
