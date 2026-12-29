@@ -74,6 +74,9 @@ export const deployments = $entity({
      * recomputed. Copied from the artifact at queue time, or from the target
      * deployment by a fast rollback, since `latest` may have moved since.
      *
+     * A copy deployed by its stack (#Q6510) takes it when the machine reports
+     * which image it pinned: the commit of the pushed image with that digest.
+     *
      * Absent on a run from before this column, or for bytes pushed without a
      * commit: the copy's live set is then UNKNOWN, never empty.
      */

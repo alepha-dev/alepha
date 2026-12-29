@@ -1,5 +1,14 @@
-import { ProjectController } from "@lore/core/api";
-import { comments, projects } from "@lore/core/schemas";
+import {
+  MachineCommandService,
+  MachineService,
+  ProjectController,
+} from "@lore/core/api";
+import {
+  comments,
+  machineCommands,
+  machines,
+  projects,
+} from "@lore/core/schemas";
 import { QuestController } from "@lore/plan/api";
 import { quests } from "@lore/plan/schemas";
 import {
@@ -9,6 +18,9 @@ import {
   ProjectErrorController,
   ProjectErrorJobs,
   ProjectErrorThreadController,
+  StackController,
+  StackDeployController,
+  StackDeployService,
 } from "@lore/ship/api";
 import {
   appInstances,
@@ -45,6 +57,8 @@ class Probe {
   deployments = $repository(deployments);
   artifacts = $repository(artifacts);
   commitQuestSets = $repository(commitQuestSets);
+  machines = $repository(machines);
+  machineCommands = $repository(machineCommands);
 }
 
 const setup = async () => {
@@ -75,7 +89,7 @@ const setup = async () => {
         title: "Acme",
         capabilities: [
           { key: "plan" },
-          { key: "ship", options: { track: true, deploy: true } },
+          { key: "ship", options: { track: true, deploy: true, stacks: true } },
         ],
       },
     },
@@ -1113,6 +1127,161 @@ describe("post-deploy error auto-verify and auto-resolve (#Q5388)", () => {
         "was built from c3c3c3c3c3c3, not e4e4e4e4e4e4",
       );
       expect(await w.probe.deployments.findMany({})).toEqual([]);
+    });
+  });
+
+  describe("a copy deployed by its stack (#Q6510)", () => {
+    /**
+     * The `web` service of the stack `shop`, on an enrolled machine of the
+     * project.
+     */
+    const createShop = async () => {
+      const service = w.alepha.inject(MachineService);
+      const { machine } = await service.create({
+        projectId: w.projectId,
+        createdBy: w.owner.id,
+        slug: "bay-shop",
+      });
+      await service.enrol(machine, {
+        version: "1.2.0",
+        platform: "linux",
+        arch: "arm64",
+      });
+      await w.probe.machines.updateById(machine.id, {
+        config: { apps: { enabled: true } },
+      });
+      const stacks = w.alepha.inject(StackController);
+      const stack = await stacks.createStack.run(
+        {
+          params: { projectId: w.projectId },
+          body: { name: "shop", machineId: machine.id },
+        },
+        { user: w.owner },
+      );
+      const params = { projectId: w.projectId, stackId: stack.id };
+      const environment = await stacks.createStackEnvironment.run(
+        { params, body: { env: "production" } },
+        { user: w.owner },
+      );
+      await stacks.uploadStackRevision.run(
+        {
+          params,
+          body: {
+            file: new File(
+              [
+                "name: shop\nservices:\n  web:\n    image: registry.example.test/web:latest\n",
+              ],
+              "compose.yml",
+            ),
+          },
+        },
+        { user: w.owner },
+      );
+      return {
+        machineId: machine.id,
+        params: { ...params, environmentId: environment.id },
+      };
+    };
+
+    it("reopens an error that recurs after the stack's deploy, and resolves one that stays quiet", async ({
+      expect,
+    }) => {
+      await w.setNow("2026-12-10T10:00:00.000Z");
+      const { sigil, instance } = await w.createSigilAndInstance(
+        "web",
+        "production",
+      );
+      const shop = await createShop();
+      const before = "2026-12-10T08:00:00.000Z";
+      const file = (fingerprint: string) =>
+        w.fileSigilError({
+          fingerprint,
+          name: "TypeError",
+          groups: [{ sigilId: sigil.id, lastSeenAt: before }],
+        });
+      const recurring = await file("fp-stack-recurs");
+      const quiet = await file("fp-stack-quiet");
+      const { questId, questShortId } = await w.linkAndCompleteQuest([
+        recurring.id,
+        quiet.id,
+      ]);
+      const statusOf = async (id: number) =>
+        (await w.probe.projectErrors.findById(id))?.status;
+
+      const commitSha = "d5".repeat(20);
+      const digest = "e6".repeat(32);
+      await w.commitSets.record({
+        projectId: w.projectId,
+        commitSha,
+        numbers: [questShortId],
+        walked: [commitSha],
+        complete: true,
+      });
+      await w.probe.artifacts.create({
+        projectId: w.projectId,
+        app: "web",
+        tag: "latest",
+        runtime: "bun",
+        format: "image",
+        sha256: digest,
+        size: 10,
+        reference: "registry.example.test/web:latest",
+        commitSha,
+        dirty: false,
+      });
+
+      const { commandId } = await w.alepha
+        .inject(StackDeployController)
+        .deployStackEnvironment.run(
+          { params: shop.params, body: {} },
+          { user: w.owner },
+        );
+      const command = await w.probe.machineCommands.getById(commandId);
+      await w.alepha.inject(StackDeployService).recordOutcome(
+        { ...command, hostId: command.machineId },
+        {
+          stack: "shop",
+          env: "production",
+          revision: 1,
+          plan: { created: ["web"], changed: [], removed: [] },
+          members: [{ service: "web", kind: "service" }],
+          digests: {
+            web: `registry.example.test/web:latest@sha256:${digest}`,
+          },
+        },
+      );
+      await w.alepha.inject(MachineCommandService).ack(shop.machineId, {
+        type: "ack",
+        id: commandId,
+        status: "done",
+      });
+      expect(
+        await w.probe.deployments.findMany({
+          where: { instanceId: { eq: instance!.id } },
+        }),
+      ).toEqual([
+        expect.objectContaining({
+          tag: "shop@r1",
+          status: "succeeded",
+          commitSha,
+          dirty: false,
+        }),
+      ]);
+
+      const at = "2026-12-10T11:00:00.000Z";
+      await w.probe.sigilErrorGroups.updateMany(
+        { fingerprint: { eq: "fp-stack-recurs" } },
+        { lastSeenAt: at },
+      );
+      await w.probe.projectErrors.updateById(recurring.id, { lastSeenAt: at });
+      await w.setNow("2026-12-10T11:30:00.000Z");
+      await w.jobs.verifyLiveQuestErrors.trigger();
+      expect(await statusOf(recurring.id)).toBe("open");
+      expect(await statusOf(quiet.id)).toBe(`quest:${questId}`);
+
+      await w.setNow("2026-12-11T10:30:00.000Z");
+      await w.jobs.verifyLiveQuestErrors.trigger();
+      expect(await statusOf(quiet.id)).toBe("resolved");
     });
   });
 });

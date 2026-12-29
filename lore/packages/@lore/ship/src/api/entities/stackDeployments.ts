@@ -24,7 +24,8 @@ import { stackEnvironments } from "./stackEnvironments.ts";
  * pruning alike.
  *
  * {@link plan}, {@link services} and {@link warnings} are what the machine
- * uploaded when the revision was applied, as JSON.
+ * uploaded when the revision was applied, as JSON. Each service carries the
+ * bare `digest` its image was pinned to, when a registry named one.
  */
 export const stackDeployments = $entity({
   name: "stack_deployments",

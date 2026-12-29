@@ -24,6 +24,7 @@ import {
 } from "../../src/api/index.ts";
 import {
   appInstances,
+  artifacts,
   deployments,
   monitors,
   stackEnvironments,
@@ -45,6 +46,7 @@ export class StackRows {
   public readonly revisions = $repository(stackRevisions);
   public readonly commands = $repository(machineCommands);
   public readonly deployments = $repository(deployments);
+  public readonly artifacts = $repository(artifacts);
   public readonly monitors = $repository(monitors);
 }
 

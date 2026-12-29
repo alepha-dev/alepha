@@ -175,7 +175,10 @@ environment's name (`hub/production` for the service `hub` of
 stack's deploy as that instance's deploy:
 
 - the instance's **Deploy** history lists each deploy of the stack, as
-  `crm@r12`;
+  `crm@r12`, with the commit the service's image was built from, so an error
+  linked to a finished quest reopens or resolves as it does on any other
+  instance. Lore knows that commit for an image recorded with `lore artifacts
+  push-image`; for any other image the deploy names no commit;
 - what Lore writes for the instance itself, such as [persona
   sign-in](/lore/docs/plan-personas), reaches the server as variables of the
   stack, each named after the service: `LORE_PERSONA_KEY_HUB` and

@@ -58,6 +58,9 @@ import { StackVariableService } from "./StackVariableService.ts";
  * (`LORE_PERSONA_KEY_HUB`), which the compose file passes on. A change to
  * such a copy's environment redeploys the stack environment's revision.
  *
+ * Which commit the copy runs is known once the machine says which image it
+ * pinned for the service (#Q6510): see {@link recordCommits}.
+ *
  * ## A rollback is a deploy of an earlier revision
  *
  * Lore sends the earlier bundle again rather than naming the machine's own
@@ -1015,9 +1018,15 @@ export class StackDeployService {
     if (!deployment) {
       return false;
     }
+    const digests = this.imageDigestsOf(outcome);
     await this.rows.updateById(deployment.id, {
       plan: JSON.stringify(outcome.plan),
-      services: JSON.stringify(outcome.members ?? []),
+      services: JSON.stringify(
+        (outcome.members ?? []).map((member) => {
+          const digest = digests.get(member.service);
+          return { ...member, ...(digest ? { digest } : {}) };
+        }),
+      ),
       warnings: JSON.stringify(outcome.warnings ?? []),
     });
     if (outcome.digests && Object.keys(outcome.digests).length > 0) {
@@ -1025,7 +1034,200 @@ export class StackDeployService {
         digests: outcome.digests,
       });
     }
+    await this.recordCommits(deployment, digests);
     return true;
+  }
+
+  /**
+   * The registry digest the machine pinned for each service, bare hex. A
+   * service it runs from an image no registry named (`pull_policy: never`)
+   * has none.
+   */
+  protected imageDigestsOf(outcome: StackDeployOutcome): Map<string, string> {
+    const digests = new Map<string, string>();
+    for (const [service, ref] of Object.entries(outcome.digests ?? {})) {
+      const digest = /@sha256:([0-9a-f]{64})$/.exec(ref)?.[1];
+      if (digest) {
+        digests.set(service, digest);
+      }
+    }
+    return digests;
+  }
+
+  /**
+   * Writes on each paired copy's deploy row the commit its image was built
+   * from (#Q6510): each copy its own, since two services of a stack may run
+   * two commits.
+   *
+   * The digest the machine pinned is the only evidence, and it is looked up
+   * twice: among the project's pushed images, then among this environment's
+   * earlier deploys, because `latest` is replaced in place and a rollback
+   * runs an image whose artifact row may name another one by now.
+   *
+   * ⚠️ With neither, the commit stays empty. Unknown must read as unknown:
+   * the newest artifact of the app would be a guess, and a wrong commit
+   * resolves errors nobody fixed.
+   */
+  protected async recordCommits(
+    deployment: StackDeployment,
+    digests: Map<string, string>,
+  ): Promise<void> {
+    if (digests.size === 0) {
+      return;
+    }
+    const copies = (
+      await this.appDeployments.findMany({
+        where: { commandId: { eq: deployment.commandId } },
+        columns: ["id", "instanceId", "app"],
+      })
+    ).flatMap((copy) => {
+      const digest = digests.get(copy.app);
+      return digest ? [{ ...copy, digest }] : [];
+    });
+    if (copies.length === 0) {
+      return;
+    }
+    const pushed = await this.artifacts.findMany({
+      where: {
+        projectId: { eq: deployment.projectId },
+        format: { eq: ArtifactService.IMAGE },
+        sha256: { inArray: [...new Set(copies.map((copy) => copy.digest))] },
+        commitSha: { isNotNull: true },
+      },
+      columns: ["sha256", "reference", "commitSha", "dirty"],
+    });
+    const images = await this.serviceImagesOf(deployment, pushed.length > 0);
+    const unknown: typeof copies = [];
+    for (const copy of copies) {
+      const same = pushed.filter((it) => it.sha256 === copy.digest);
+      if (same.length === 0) {
+        unknown.push(copy);
+        continue;
+      }
+      // One image pushed under two commits: the one the compose file names,
+      // or neither.
+      const candidates = [
+        same,
+        same.filter((it) => it.reference === images.get(copy.app)),
+      ].find(
+        (some) =>
+          new Set(some.map((it) => it.commitSha?.toLowerCase())).size === 1,
+      );
+      if (candidates) {
+        await this.appDeployments.updateById(
+          copy.id,
+          ArtifactService.commitOf(candidates[0]),
+        );
+      }
+    }
+    if (unknown.length > 0) {
+      await this.recordEarlierCommits(deployment, unknown);
+    }
+  }
+
+  /**
+   * The image each service of the deployed revision names, as written.
+   */
+  protected async serviceImagesOf(
+    deployment: StackDeployment,
+    needed: boolean,
+  ): Promise<Map<string, string | undefined>> {
+    const revision = needed
+      ? await this.revisions.findById(deployment.revisionId)
+      : undefined;
+    const model = revision
+      ? (JSON.parse(revision.model) as StackModel)
+      : undefined;
+    return new Map(
+      (model?.services ?? []).map((service) => [service.name, service.image]),
+    );
+  }
+
+  /**
+   * How many of an environment's deploys {@link recordEarlierCommits} reads.
+   * Each one carries its commit forward, so an image still running is in the
+   * newest.
+   */
+  protected static readonly EARLIER_DEPLOYS = 50;
+
+  /**
+   * The commit of an image no pushed artifact names any more: the one an
+   * earlier deploy of this environment recorded for the same copy, when its
+   * machine pinned the same digest.
+   */
+  protected async recordEarlierCommits(
+    deployment: StackDeployment,
+    copies: Array<{
+      id: string;
+      instanceId: string;
+      app: string;
+      digest: string;
+    }>,
+  ): Promise<void> {
+    const earlier = await this.rows.findMany({
+      where: {
+        environmentId: { eq: deployment.environmentId },
+        id: { ne: deployment.id },
+        services: { isNotNull: true },
+      },
+      columns: ["commandId", "services"],
+      orderBy: { column: "createdAt", direction: "desc" },
+      limit: StackDeployService.EARLIER_DEPLOYS,
+    });
+    const commandsOf = new Map(
+      copies.map((copy) => [
+        copy.id,
+        earlier
+          .filter((row) =>
+            this.pinnedServicesOf(row.services).some(
+              (it) => it.service === copy.app && it.digest === copy.digest,
+            ),
+          )
+          .map((row) => row.commandId),
+      ]),
+    );
+    const commandIds = [...new Set([...commandsOf.values()].flat())];
+    if (commandIds.length === 0) {
+      return;
+    }
+    const known = await this.appDeployments.findMany({
+      where: {
+        commandId: { inArray: commandIds },
+        instanceId: { inArray: copies.map((copy) => copy.instanceId) },
+        commitSha: { isNotNull: true },
+      },
+      columns: ["instanceId", "commandId", "commitSha", "dirty"],
+      orderBy: { column: "createdAt", direction: "desc" },
+    });
+    for (const copy of copies) {
+      const commands = commandsOf.get(copy.id) ?? [];
+      const run = known.find(
+        (it) =>
+          it.instanceId === copy.instanceId &&
+          it.commandId !== undefined &&
+          commands.includes(it.commandId),
+      );
+      if (run) {
+        await this.appDeployments.updateById(
+          copy.id,
+          ArtifactService.commitOf(run),
+        );
+      }
+    }
+  }
+
+  /**
+   * The services a deploy's row stored, with the digest each was pinned to.
+   */
+  protected pinnedServicesOf(
+    services: string | undefined,
+  ): Array<{ service?: string; digest?: string }> {
+    try {
+      const parsed: unknown = JSON.parse(services ?? "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 
   /**

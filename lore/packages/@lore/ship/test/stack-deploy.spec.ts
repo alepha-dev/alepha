@@ -6,7 +6,7 @@ import {
   machineCommandFrameSchema,
   machineStackDeployPayloadSchema,
 } from "@lore/core/machine";
-import { type Alepha, RuntimeViolationRecorder } from "alepha";
+import { type Alepha, AlephaError, RuntimeViolationRecorder } from "alepha";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -24,6 +24,7 @@ import { stackDeployOutcomeSchema } from "../src/schemas/index.ts";
 import {
   bootStackSpec,
   createEnvironment,
+  createInstance,
   createStack,
   enrolledMachine,
   stackWorld,
@@ -443,6 +444,178 @@ describe("stack deploys", () => {
         where: { commandId: { eq: deployed.commandId } },
       });
       expect(row).toMatchObject({ status: "succeeded" });
+    });
+
+    describe("the commit it runs (#Q6510)", () => {
+      const digestA = "a1".repeat(32);
+      const digestB = "b2".repeat(32);
+      const commitA = "1a".repeat(20);
+      const commitB = "2b".repeat(20);
+
+      const pushImage = (
+        w: StackWorld,
+        image: { sha256: string; commitSha?: string; reference?: string },
+      ) =>
+        w.rows.artifacts.create({
+          projectId: w.project.id,
+          app: "cache",
+          tag: `t-${crypto.randomUUID().slice(0, 8)}`,
+          runtime: "bun",
+          format: "image",
+          size: 1,
+          reference: "registry.example.test/cache:latest",
+          dirty: false,
+          ...image,
+        });
+
+      /**
+       * One stack deploy from the button to the machine's final ack, its
+       * outcome pinning `digests`. Answers the paired copies' rows by app.
+       */
+      const ship = async (
+        world: Awaited<ReturnType<typeof arrange>>,
+        digests: Record<string, string>,
+        revision?: number,
+      ) => {
+        const { w, machineId, secret, params } = world;
+        const { commandId } = (await deploy(w, params, revision)).data;
+        await running(w, commandId);
+        const stored = await pull(secret, commandId, "outcome", {
+          method: "POST",
+          body: JSON.stringify({
+            ...wire("outcome-stack-deploy.json"),
+            members: Object.keys(digests).map((service) => ({
+              service,
+              kind: "service",
+            })),
+            digests,
+          }),
+        });
+        if (!stored.ok) {
+          throw new AlephaError(`Outcome refused: ${stored.status}`);
+        }
+        await alepha.inject(MachineCommandService).ack(machineId, {
+          type: "ack",
+          id: commandId,
+          status: "done",
+        } as never);
+        const rows = await w.rows.deployments.findMany({
+          where: { commandId: { eq: commandId } },
+        });
+        return new Map(rows.map((row) => [row.app, row]));
+      };
+
+      it("is the one of the pushed image the machine pinned, each copy its own", async ({
+        expect,
+      }) => {
+        const world = await arrange();
+        await pairedCopy(world.w);
+        await createInstance(alepha, world.w, "db", "production");
+        await pushImage(world.w, {
+          sha256: digestA,
+          commitSha: commitA.toUpperCase(),
+        });
+        await pushImage(world.w, { sha256: digestB, commitSha: commitB });
+        // The newest build of the app, which this deploy does not run.
+        await pushImage(world.w, {
+          sha256: "c3".repeat(32),
+          commitSha: "3c".repeat(20),
+        });
+        const violations = alepha.inject(RuntimeViolationRecorder);
+        violations.clear();
+        const rows = await ship(world, {
+          cache: `redis:7-alpine@sha256:${digestA}`,
+          db: `postgres:17-alpine@sha256:${digestB}`,
+        });
+        violations.expectNone();
+        expect(rows.get("cache")).toMatchObject({
+          status: "succeeded",
+          commitSha: commitA,
+          dirty: false,
+        });
+        expect(rows.get("db")).toMatchObject({ commitSha: commitB });
+      });
+
+      it("stays empty when nothing says which commit the image comes from", async ({
+        expect,
+      }) => {
+        const world = await arrange();
+        await pairedCopy(world.w);
+        await pushImage(world.w, { sha256: digestA, commitSha: commitA });
+        await pushImage(world.w, { sha256: digestB });
+        const commitOf = async (ref: string) =>
+          (await ship(world, { cache: ref })).get("cache")?.commitSha;
+        // An image Lore was never told about, one pushed with no commit, one
+        // the machine built itself, and one pushed under two commits.
+        expect(await commitOf(`redis@sha256:${"d4".repeat(32)}`)).toBe(
+          undefined,
+        );
+        expect(await commitOf(`redis@sha256:${digestB}`)).toBe(undefined);
+        expect(await commitOf(`sha256:${digestA}`)).toBe(undefined);
+        await pushImage(world.w, { sha256: digestA, commitSha: commitB });
+        expect(await commitOf(`redis@sha256:${digestA}`)).toBe(undefined);
+      });
+
+      it("takes the image the Compose file names when two commits pushed the same one", async ({
+        expect,
+      }) => {
+        const world = await arrange();
+        await pairedCopy(world.w);
+        await upload(
+          world.w,
+          world.stack.id,
+          umami.replace(
+            "redis:${REDIS_TAG:-7-alpine}",
+            "registry.example.test/cache:2",
+          ),
+        );
+        await pushImage(world.w, { sha256: digestA, commitSha: commitA });
+        await pushImage(world.w, {
+          sha256: digestA,
+          commitSha: commitB,
+          reference: "registry.example.test/cache:2",
+        });
+        const rows = await ship(world, {
+          cache: `registry.example.test/cache:2@sha256:${digestA}`,
+        });
+        expect(rows.get("cache")?.commitSha).toBe(commitB);
+      });
+
+      it("is the earlier one after a rollback, though the pushed tag has moved", async ({
+        expect,
+      }) => {
+        const world = await arrange();
+        const { w } = world;
+        await pairedCopy(w);
+        const pushed = await pushImage(w, {
+          sha256: digestA,
+          commitSha: commitA,
+        });
+        await ship(world, { cache: `redis@sha256:${digestA}` });
+        await upload(
+          w,
+          world.stack.id,
+          umami.replace("redis:${REDIS_TAG:-7-alpine}", "redis:8-alpine"),
+        );
+        // `latest` is replaced in place: no row names the first image now.
+        await w.rows.artifacts.updateById(pushed.id, {
+          sha256: digestB,
+          commitSha: commitB,
+        });
+        const second = await ship(world, { cache: `redis@sha256:${digestB}` });
+        expect(second.get("cache")?.commitSha).toBe(commitB);
+
+        const rolled = await ship(
+          world,
+          { cache: `redis@sha256:${digestA}` },
+          1,
+        );
+        expect(rolled.get("cache")).toMatchObject({
+          tag: "shop@r1",
+          commitSha: commitA,
+          dirty: false,
+        });
+      });
     });
 
     it("answers the secrets a machine pulls the moment it is sent the frame, before the deploy call returns (#Q5261)", async ({
