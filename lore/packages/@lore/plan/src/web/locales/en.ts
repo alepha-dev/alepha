@@ -297,6 +297,7 @@ export default {
     "dollars by agent and model, over the window",
   "quest.rail.release": "Release",
   "quest.rail.release.none": "None",
+  "quest.rail.tags.more": "$1 tags, show all",
   "quest.rail.tags.remove": "Remove $1",
   "quest.view.description": "Description",
   "quest.questline.empty":

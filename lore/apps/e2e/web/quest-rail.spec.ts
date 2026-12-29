@@ -101,4 +101,96 @@ test.describe("Quest rail", () => {
       timeout: 10_000,
     });
   });
+
+  test("many tags keep to one line, and the card removes them one after another (#Q6527)", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+
+    const t = Date.now();
+    await registerAndVerify(page, `tags${t}@example.com`, "RailTest123!");
+    const { id: projectId, slug } = await createProjectViaWizard(
+      page,
+      `TG${t}`.slice(0, 20),
+    );
+    const tags = [
+      "a-very-long-tag-name-nobody-would-type",
+      "bug",
+      "runtime-violation-of-the-same-length",
+      "observability",
+      "bookings",
+      "d1",
+    ];
+    const quest = await apiPost<{ id: number; shortId: number }>(
+      page,
+      "createQuest",
+      {
+        projectId,
+        title: `Tags${t}`,
+        description: "",
+        area: "lore/quests",
+        priority: "high",
+        objectives: [],
+        attachments: [],
+        tags,
+      },
+    );
+
+    await page.goto(`/${slug}/quests/${quest.shortId}`);
+    await page.waitForLoadState("networkidle");
+
+    // One line, inside the rail, whatever the length of the names.
+    const rows = page.locator('[data-slot="quest-rail-row"]');
+    const tagsRow = rows.filter({ hasText: "Tags" });
+    const more = tagsRow.getByTestId("tags-more");
+    await expect(more).toHaveText("+4", { timeout: 10_000 });
+    const height = (el: Element) => el.clientHeight;
+    expect(await tagsRow.evaluate(height)).toBe(
+      await rows.first().evaluate(height),
+    );
+    const row = (await tagsRow.boundingBox())!;
+    const label = (await tagsRow
+      .getByText("Tags", { exact: true })
+      .boundingBox())!;
+    const chip = (await tagsRow
+      .getByTestId("quest-rail-tag")
+      .first()
+      .boundingBox())!;
+    const plus = (await more.boundingBox())!;
+    expect(chip.x).toBeGreaterThanOrEqual(label.x + label.width);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(row.x + row.width + 1);
+
+    const next = (await tagsRow
+      .getByTestId("quest-rail-tag")
+      .nth(1)
+      .boundingBox())!;
+    expect(chip.x + chip.width).toBeLessThanOrEqual(next.x);
+    expect(next.x + next.width).toBeLessThanOrEqual(plus.x);
+    // The short name beside a long one is not cut.
+    expect(
+      await tagsRow
+        .getByText("bug", { exact: true })
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0);
+
+    // Hovered, the card lists them all, and a removal leaves it open.
+    await tagsRow.getByTestId("tags-summary").hover();
+    const card = page.getByTestId("tags-card");
+    const items = card.getByTestId("tags-card-item");
+    await expect(items).toHaveCount(6);
+    for (const [index, tag] of ["d1", "bookings", "observability"].entries()) {
+      await card.getByText(tag, { exact: true }).hover();
+      await card.getByRole("button", { name: `Remove ${tag}` }).click();
+      await expect(items).toHaveCount(5 - index);
+    }
+    // Past the card's own closing delay.
+    await page.waitForTimeout(600);
+    await expect(items).toHaveCount(3);
+
+    // Away from the card, the three tags left show whole, as they always did.
+    await page.mouse.move(5, 5);
+    await expect(card).toHaveCount(0);
+    await expect(more).toHaveCount(0);
+    await expect(tagsRow.getByTestId("quest-rail-tag")).toHaveCount(3);
+  });
 });

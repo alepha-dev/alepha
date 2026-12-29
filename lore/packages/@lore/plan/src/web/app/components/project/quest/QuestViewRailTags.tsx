@@ -1,13 +1,20 @@
-import { Badge } from "@alepha/ui";
-import { currentProjectAtom } from "@lore/core/web";
-import { useAction, useClient, useStore } from "alepha/react";
+import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Tags as TagsIcon, X } from "lucide-react";
+import { Tags as TagsIcon } from "lucide-react";
+import { useState } from "react";
 
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
-import { tagTone } from "../../shared/areaColor.ts";
+import RailOverflow from "../../shared/RailOverflow.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
+import QuestViewRailTag from "./QuestViewRailTag.tsx";
+
+/**
+ * How many tags the line shows once it is summarised: the others are behind
+ * `+N`. One more than this still shows whole, since `+1` would take the place
+ * of the tag it hides.
+ */
+const SUMMARY_TAGS = 2;
 
 export interface QuestViewRailTagsProps {
   quest: QuestResource;
@@ -30,11 +37,14 @@ export interface QuestViewRailTagsProps {
  * `+ tag` that swapped in the create form's chip input, which put a second,
  * differently-shaped editor on a surface whose job is to be read. A removal
  * is one click on what is already there, and needs no editor.
+ *
+ * **More than three tags keep to one line** (#Q6527): the first two, `+N`,
+ * and the Commits row's card (`RailOverflow`) listing every tag, each
+ * removable there too.
  */
 const QuestViewRailTags = (props: QuestViewRailTagsProps) => {
   const { tr } = useI18n();
   const questApi = useClient<QuestController>();
-  const [project] = useStore(currentProjectAtom);
   const tags = props.quest.tags ?? [];
   const canUpdate = questApi.updateQuestById.can();
 
@@ -51,6 +61,26 @@ const QuestViewRailTags = (props: QuestViewRailTagsProps) => {
       },
     },
     [questApi, props.quest.id, tags.join(",")],
+  );
+
+  // A removal from the card that leaves three tags does not take the card away
+  // from under the pointer: the line goes back to showing them all once it
+  // closes, or once there is nothing left behind `+N`.
+  const [cardOpen, setCardOpen] = useState(false);
+  const hidden = tags.length - SUMMARY_TAGS;
+  const summarised = hidden > 1 || (cardOpen && hidden > 0);
+  // Its card went with the summary, without a close to report.
+  if (cardOpen && !summarised) setCardOpen(false);
+
+  const chip = (tag: string, on?: { shrink?: boolean; listed?: boolean }) => (
+    <QuestViewRailTag
+      key={tag}
+      tag={tag}
+      shrink={on?.shrink}
+      listed={on?.listed}
+      removing={remove.loading}
+      onRemove={canUpdate ? () => void remove.run(tag) : undefined}
+    />
   );
 
   if (tags.length === 0) {
@@ -74,36 +104,37 @@ const QuestViewRailTags = (props: QuestViewRailTagsProps) => {
             than the rail's 16px line. They reach 2px into the row's own
             padding on each side, so the Tags row stays the height of every
             other row instead of growing to fit them. */}
-        <span className="-my-0.5 flex flex-wrap justify-end gap-1">
-          {tags.map((tag) => (
-            // The project's tag colour, the same chip the board renders. It
-            // used to be a plain outline here and a tinted span there, so the
-            // colour the owner picked was visible on one surface only (#1638).
-            <Badge
-              key={tag}
-              variant="tint"
-              tone={tagTone(project?.tagColors?.[tag])}
-              className="group/tag relative"
-              data-testid="quest-rail-tag"
+        {summarised ? (
+          <span className="-my-0.5 flex justify-end">
+            <RailOverflow
+              summary={
+                // A grid, not a flex line: its tracks share the room evenly up
+                // to each name's width, so a long tag never crushes the short
+                // one beside it.
+                <span className="grid min-w-0 auto-cols-[minmax(0,auto)] grid-flow-col gap-1">
+                  {tags
+                    .slice(0, SUMMARY_TAGS)
+                    .map((tag) => chip(tag, { shrink: true }))}
+                </span>
+              }
+              count={tags.length}
+              shown={SUMMARY_TAGS}
+              label={tr("quest.rail.tags.more", { args: [tags.length] })}
+              testId="tags"
+              onOpenChange={setCardOpen}
             >
-              {tag}
-              {canUpdate && (
-                // Over the chip's own text, never beside it: shown on hover
-                // or focus, it changes no width and no wrapping.
-                <button
-                  type="button"
-                  aria-label={tr("quest.rail.tags.remove", { args: [tag] })}
-                  disabled={remove.loading}
-                  onClick={() => void remove.run(tag)}
-                  className="bg-card/90 text-foreground absolute inset-0 flex items-center justify-center rounded-[inherit] opacity-0 transition-opacity group-hover/tag:opacity-100 focus-visible:opacity-100 disabled:cursor-wait"
-                  data-testid="quest-rail-tag-remove"
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </Badge>
-          ))}
-        </span>
+              {tags.map((tag) => (
+                <div key={tag} className="flex" data-testid="tags-card-item">
+                  {chip(tag, { listed: true })}
+                </div>
+              ))}
+            </RailOverflow>
+          </span>
+        ) : (
+          <span className="-my-0.5 flex flex-wrap justify-end gap-1">
+            {tags.map((tag) => chip(tag))}
+          </span>
+        )}
       </QuestViewRailRow>
     </div>
   );

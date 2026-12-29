@@ -306,6 +306,7 @@ export default {
     "dollars par agent et modèle, sur la période",
   "quest.rail.release": "Version",
   "quest.rail.release.none": "Aucune",
+  "quest.rail.tags.more": "$1 étiquettes, tout afficher",
   "quest.rail.tags.remove": "Retirer $1",
   "quest.view.description": "Description",
   "quest.questline.empty":

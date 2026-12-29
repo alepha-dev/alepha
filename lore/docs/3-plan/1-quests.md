@@ -102,7 +102,9 @@ the existing names.
 
 A quest's page has its description and objectives in the middle, the
 **Discussion** underneath, and a side rail with its status, assignee, priority,
-size, due date, area, epic, release, commits and tags.
+size, due date, area, epic, release, commits and tags. Past three tags, the row
+shows the first two and `+N`: hover it, or tap `+N`, for all of them. The **x**
+over a tag removes it, there too.
 
 ![A quest's page, with its objectives, its discussion and its side rail](/screenshots/lore/quest-light.png)
 
