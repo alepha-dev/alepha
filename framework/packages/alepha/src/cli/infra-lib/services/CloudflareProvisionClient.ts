@@ -765,7 +765,7 @@ export class CloudflareProvisionClient {
   public async deleteHyperdrive(configId: string): Promise<void> {
     await this.fetch(
       `/accounts/${this.accountId}/hyperdrive/configs/${configId}`,
-      { method: "DELETE" },
+      { method: "DELETE", missing: "gone" },
     );
   }
 
@@ -853,6 +853,13 @@ export class CloudflareProvisionClient {
 
   // -------------------------------------------------------------------------
   // Teardown
+  //
+  // Every delete a recorded teardown calls answers quietly on a 404 (#Q6484):
+  // a resource somebody removed by hand, or whose delete went through with
+  // its answer lost, is in the state the teardown is trying to reach. Thrown,
+  // it stayed in the copy's record and no retry could ever empty it. A 404
+  // for a path Cloudflare cannot route says nothing of the resource, and is
+  // still thrown: see {@link isUnroutable}.
   // -------------------------------------------------------------------------
 
   /**
@@ -890,6 +897,7 @@ export class CloudflareProvisionClient {
   public async deleteD1(databaseId: string): Promise<void> {
     await this.fetch(`/accounts/${this.accountId}/d1/database/${databaseId}`, {
       method: "DELETE",
+      missing: "gone",
     });
   }
 
@@ -906,11 +914,14 @@ export class CloudflareProvisionClient {
    */
   public async deleteR2(name: string): Promise<void> {
     for (let page = 0; page < 1_000; page++) {
-      const listed = await this.fetch<{ objects?: Array<{ key: string }> }>(
-        `/accounts/${this.accountId}/r2/buckets/${name}/objects`,
-        { query: { per_page: "1000" } },
-      );
-      const keys = (listed.objects ?? []).map((it) => it.key);
+      const listed = await this.fetch<
+        { objects?: Array<{ key: string }> } | undefined
+      >(`/accounts/${this.accountId}/r2/buckets/${name}/objects`, {
+        query: { per_page: "1000" },
+        missing: "gone",
+      });
+      // `undefined` when the bucket is gone: the delete below settles it.
+      const keys = (listed?.objects ?? []).map((it) => it.key);
       if (keys.length === 0) {
         break;
       }
@@ -922,13 +933,14 @@ export class CloudflareProvisionClient {
 
     await this.fetch(`/accounts/${this.accountId}/r2/buckets/${name}`, {
       method: "DELETE",
+      missing: "gone",
     });
   }
 
   public async deleteKV(namespaceId: string): Promise<void> {
     await this.fetch(
       `/accounts/${this.accountId}/storage/kv/namespaces/${namespaceId}`,
-      { method: "DELETE" },
+      { method: "DELETE", missing: "gone" },
     );
   }
 
@@ -1006,6 +1018,7 @@ export class CloudflareProvisionClient {
     await this.fetch(`/accounts/${this.accountId}/workers/scripts/${name}`, {
       method: "DELETE",
       query: { force: "true" },
+      missing: "gone",
     });
   }
 
@@ -1037,9 +1050,10 @@ export class CloudflareProvisionClient {
       query?: Record<string, string>;
       /**
        * `"undefined"` answers `undefined` for a 404 instead of throwing: a
-       * lookup by id or name, where absence is an answer.
+       * lookup by id or name, where absence is an answer. `"gone"` is the
+       * same for a delete, except that {@link isUnroutable} still throws.
        */
-      missing?: "undefined";
+      missing?: "undefined" | "gone";
     } = {},
   ): Promise<T> {
     return (await this.fetchEnvelope<T>(path, options)).result;
@@ -1054,7 +1068,7 @@ export class CloudflareProvisionClient {
       method?: string;
       body?: unknown;
       query?: Record<string, string>;
-      missing?: "undefined";
+      missing?: "undefined" | "gone";
     } = {},
   ): Promise<{ result: T; messages: CloudflareD1ImportNote[] }> {
     const { method = "GET", body, query } = options;
@@ -1083,7 +1097,14 @@ export class CloudflareProvisionClient {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
 
-      if (options.missing === "undefined" && response.status === 404) {
+      if (
+        options.missing &&
+        response.status === 404 &&
+        !(
+          options.missing === "gone" &&
+          (await this.isUnroutable(response.clone()))
+        )
+      ) {
         await response.body?.cancel();
         return { result: undefined as T, messages: [] };
       }
@@ -1094,6 +1115,23 @@ export class CloudflareProvisionClient {
         path,
       );
     });
+  }
+
+  /**
+   * Whether a 404 is Cloudflare failing to route the path (code 7003, "perhaps
+   * your object identifier is invalid?"), which a wrong account id answers too.
+   * The resource may be standing in the right one, so a delete that took this
+   * for "already gone" would strike a live Worker from its record.
+   */
+  protected async isUnroutable(response: Response): Promise<boolean> {
+    try {
+      const body = (await response.json()) as {
+        errors?: Array<{ code?: number }>;
+      };
+      return !!body.errors?.some((it) => it.code === 7003);
+    } catch {
+      return false;
+    }
   }
 
   /**
