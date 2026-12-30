@@ -410,6 +410,49 @@ describe("ProjectSettingsPromptJobsPage", () => {
     await waitFor(() => expect(prompts()).toEqual(["Triage errors"]));
   });
 
+  it("searches what a row says, alone and with a filter set (#Q6604)", async ({
+    expect,
+  }) => {
+    FakeLinkProvider.jobs = [
+      ...JOBS,
+      job(4, {
+        prompt: "triage",
+        status: "failed",
+        cause: { kind: "event", event: "feedback.created" },
+      }),
+    ];
+    await show();
+    await waitFor(() => expect(prompts()).toHaveLength(4));
+    const search = screen.getByPlaceholderText("Search");
+    const type = (value: string) =>
+      fireEvent.change(search, { target: { value } });
+
+    for (const [typed, titles] of [
+      // The title, whatever the case, and the name behind it.
+      [" TRIAGE feed ", ["Triage feedback", "Triage feedback"]],
+      ["triage-errors", ["Triage errors"]],
+      // The args, the cause, the host.
+      ["#q992", ["Work on quest"]],
+      ["feedback.created", ["Triage feedback"]],
+      ["laptop", ["Triage errors"]],
+      ["nothing like it", []],
+    ] as Array<[string, string[]]>) {
+      type(typed);
+      await waitFor(() => expect(prompts()).toEqual(titles));
+    }
+
+    type("triage");
+    await waitFor(() => expect(prompts()).toHaveLength(3));
+    await addFilter("Status");
+    fireEvent.click(await screen.findByRole("option", { name: "failed" }));
+    await waitFor(() =>
+      expect(prompts().sort((x, y) => x!.localeCompare(y!))).toEqual([
+        "Triage errors",
+        "Triage feedback",
+      ]),
+    );
+  });
+
   it("shows each job's tokens compactly, blank when Bay sent none, and sorts by input (#Q4502)", async ({
     expect,
   }) => {

@@ -34,7 +34,8 @@ Every prompt lives in **Settings ▸ Prompts**, in two tabs:
   The rail beside the list narrows it in one click: **Scheduled** and **Event**
   list the prompts that will run on their own, **Custom** those written in the
   project. Your filters are kept, for each project, when you come back;
-- **Jobs**: every run, newest first, filtered by prompt, status and host.
+- **Jobs**: every run, newest first, searched by what its row says and filtered
+  by prompt, status and host.
 
 ![Settings, Prompts: the built-in prompts, their args, source and trigger](/screenshots/lore/prompts-light.png)
 
@@ -43,7 +44,8 @@ its args, where its code comes from, its trigger, where it is pinned and its
 last run beside three tabs:
 
 - **Prompt**: its content;
-- **Jobs**: its runs, newest first, filtered by status and host;
+- **Jobs**: its runs, newest first, with the same search, filtered by status
+  and host;
 - **Settings**, for whoever manages prompts: where it is pinned (**Pinned
   on**), its **Source**, and where it runs (**Agent host**, **Agent account** —
   including signed-in **`<Agent> (host)`** options with live quota bars — and

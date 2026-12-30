@@ -44,8 +44,8 @@ export interface PromptJobsTableProps {
 /**
  * The project's prompt jobs (#Q4281), newest first, each with its prompt and
  * args, its cause, where it ran, how it ended and how long it took, filtered
- * by prompt, status and host on the table's own filter bar (#Q4305), each
- * offering what the loaded jobs hold, its tokens shown and its cost in the
+ * by a search of what a row says (#Q6604), and by prompt, status and host on
+ * the table's own filter bar (#Q4305), each offering what the loaded jobs hold, its tokens shown and its cost in the
  * column picker (#Q4502). Polled every few seconds while one is
  * in flight. Settings > Prompts > Jobs draws it whole; a prompt's page draws
  * it on that prompt, with no prompt filter (#Q4355).
@@ -154,6 +154,8 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
     },
   } satisfies DataTableFilterFields;
   const filterFields = {
+    // Among the loaded jobs, like the filters beside it (#Q6604).
+    search: { preset: "search" },
     // A prompt's own table has one prompt: no filter to pick it with.
     ...(fixed === undefined ? promptField : {}),
     status: {
@@ -197,6 +199,19 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       ? tr("jobs.cause.handBy", { args: [job.startedByName] })
       : tr("jobs.cause.hand");
   };
+  const titleText = (job: HostJobResource): string =>
+    job.prompt
+      ? (titleOf.get(jobPromptName(job.prompt)) ?? job.prompt)
+      : job.kind;
+  const argsLine = (job: HostJobResource): string =>
+    argsText(job) ||
+    (job.subjectType ? `${job.subjectType} ${job.subjectId ?? ""}` : "");
+  // What a row says, and its prompt's name behind the title.
+  const searchedText = (job: HostJobResource): string =>
+    [titleText(job), job.prompt, argsLine(job), causeText(job), job.machineSlug]
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
 
   return (
     <DataTable<HostJobResource, typeof filterFields>
@@ -249,11 +264,14 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       filter={(job, values) => {
         // Without its prompt field on a prompt's own table.
         const filters = values as {
+          search?: string;
           prompt?: string;
           status?: string;
           host?: string;
         };
+        const search = filters.search?.trim().toLowerCase();
         return (
+          (!search || searchedText(job).includes(search)) &&
           (!filters.prompt || job.prompt === filters.prompt) &&
           (!filters.status || job.status === filters.status) &&
           (!filters.host || job.machineSlug === filters.host)
@@ -286,14 +304,8 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           // ellipsise, their whole text in the title.
           className: "w-full max-w-0 min-w-48",
           cell: (job) => {
-            const title = job.prompt
-              ? (titleOf.get(jobPromptName(job.prompt)) ?? job.prompt)
-              : job.kind;
-            const args =
-              argsText(job) ||
-              (job.subjectType
-                ? `${job.subjectType} ${job.subjectId ?? ""}`
-                : "");
+            const title = titleText(job);
+            const args = argsLine(job);
             return (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span
