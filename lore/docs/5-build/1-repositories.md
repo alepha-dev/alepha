@@ -108,9 +108,10 @@ answers git with it. A key narrowed to **Clone and fetch repositories** and
 ## Browsing code
 
 **Code** in the sidebar opens the project's repository (`/<project>/code`),
-with four tabs: **Files**, **Commits**, **Branches** and **Tags**. **Clone**, at
-the end of the tabs, holds the `lore clone` command, the HTTPS address and a zip
-of the branch you are on.
+with its tabs: **Files**, **Commits**, **Branches**, **Tags** and, for a
+repository with a `package.json`, **Dependencies**. **Clone**, at the end of the
+tabs, holds the `lore clone` command, the HTTPS address and a zip of the branch
+you are on.
 
 **Go to file** (`⌘P`, or `Ctrl P`) opens any file of the repository from any of
 these pages, by a few letters of its path. Type `#` and a quest's number to open
@@ -178,6 +179,40 @@ when the release is in Lore. **Unreleased**, at the top, is what the default
 branch has since the last tag.
 
 A `.git` URL opened in a browser lands on its repository's page.
+
+### Dependencies
+
+The tab is there when the default branch has a `package.json` at its root. The
+number beside it counts the packages that are behind npm.
+
+Packages are grouped by how far behind they are: **Major**, **Minor**,
+**Patch**, then **Not checked** and **Up to date**. Under `0.x`, a new minor
+counts as a major, since it may break. **Behind for** is how long ago the first
+newer version came out. Three packages or more of one group published from the
+same repository read as one line, which opens on them.
+
+- **Find a dependency** searches every group. In a repository with workspaces,
+  the filter beside it keeps the packages of one of them.
+- **Select a package** to see which `package.json` files ask for it, with what
+  range, what pins it, and the releases it missed.
+- **Create quest**, in that panel, starts a quest filled in with the package,
+  both versions and where it is used.
+- **Prompts**, at the end of the toolbar, runs a prompt pinned to this page.
+  **Dependency update** is there from the start.
+
+The installed versions come from the lockfile: `yarn.lock`, `bun.lock`,
+`pnpm-lock.yaml` or `package-lock.json`. Bun's older binary `bun.lockb` is not
+read. Only direct dependencies are listed, not the ones they bring.
+
+Lore checks every repository each night, and after a push to its default
+branch. **Check now** asks npm again, at most once every five minutes.
+
+**What leaves your server**: the names of the packages, sent to
+`registry.npmjs.org`, and nothing else. A package from another registry is
+never sent: it is listed under **Not checked**. Lore knows about that registry
+from the repository's own files (`.npmrc`, `.yarnrc.yml`, `.yarnrc`,
+`pnpm-workspace.yaml`, `bunfig.toml`) or from the lockfile. A registry set only on a developer's
+machine or in CI is not known to Lore.
 
 ### Limits
 
