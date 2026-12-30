@@ -186,11 +186,12 @@ const ProjectStacks = () => {
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden p-2"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
       data-testid="project-stacks"
     >
       {loading && stacks.length === 0 ? null : (
         <DataTable<StackRow, typeof filterFields>
+          flat
           className="min-h-0 flex-1"
           data={rows}
           rowKey={(row) => row.id}

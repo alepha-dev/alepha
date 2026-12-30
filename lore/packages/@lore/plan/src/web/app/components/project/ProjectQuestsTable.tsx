@@ -47,8 +47,8 @@ import { useQuestTableFilters } from "./useQuestTableFilters.ts";
 
 /**
  * The quests table, the Quests page's List view. `/quests` shows it or the
- * board by `questsViewAtom` (`ProjectQuestsView`), and the layout above both
- * (`QuestsPlate`) draws the tabs.
+ * board by `questsViewAtom` (`ProjectQuestsView`), switched from the project
+ * header (`QuestsViewSwitch`).
  */
 const ProjectQuestsTable = () => {
   const [project] = useStore(currentProjectAtom);

@@ -132,7 +132,7 @@
  * 1. CONTENT is `bg-card`: messages, table rows, a form's card, a detail
  *    pane. White in light; one step above the page in dark. Two things are
  *    the page itself rather than something on it, and take `bg-background`:
- *    a `PlateLayout`'s band and body under folder tabs, and, in dark only,
+ *    a `PlateLayout`'s band and body under folder or pill tabs, and, in dark only,
  *    the rows of a table that fills the page (`data-table-rows` below).
  * 2. CHROME is `chrome` (below): what frames content - rails, a list that
  *    picks what the content shows, headers, toolbars, footers, a composer's

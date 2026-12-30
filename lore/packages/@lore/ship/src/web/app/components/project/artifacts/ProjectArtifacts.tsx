@@ -285,7 +285,7 @@ const ProjectArtifacts = () => {
   return (
     <div
       data-testid="artifacts-table"
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-2"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       {/*
         The error state is still the page's own, and the empty one is not it -
@@ -302,7 +302,7 @@ const ProjectArtifacts = () => {
         see.
       */}
       {error ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground p-4 text-sm">
           {tr("app.artifacts.error")}
         </p>
       ) : (
@@ -310,7 +310,7 @@ const ProjectArtifacts = () => {
           {data?.truncated && (
             <div
               data-testid="artifacts-truncated"
-              className="text-muted-foreground flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
+              className="text-muted-foreground m-2 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
             >
               <TriangleAlert
                 className="mt-px size-4 shrink-0 text-amber-600 dark:text-amber-500"
@@ -320,6 +320,7 @@ const ProjectArtifacts = () => {
             </div>
           )}
           <DataTable<ArtifactRow, typeof filterFields>
+            flat
             className="min-h-0 flex-1"
             persistenceKey={`lor.artifacts.${project.id}`}
             bulkActions={bulkActions}

@@ -426,16 +426,12 @@ const ProjectApps = () => {
   return (
     <div
       data-testid="apps-table"
-      // `p-2` and nothing more, matching Epics, Releases and Errors (the
-      // frame the TABLE pages share since #Q2266, and only those: the card
-      // pages and tabs kept their `p-4`, see #Q2291). The
-      // extra `md:pt-10` existed to give the page heading room above the
-      // table; the heading is gone (feedback #2081 - the breadcrumb already
-      // says "Apps" two lines up, and no other project list carries one), so
-      // the inset went with it and this page starts where its siblings do.
-      className="flex min-h-0 flex-1 flex-col overflow-hidden p-2"
+      // No padding, matching the other pages that are one table (#Q6660), and
+      // no heading: the breadcrumb already says "Apps" (feedback #2081).
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <DataTable<AppInstanceResource, typeof filterFields>
+        flat
         className="min-h-0 flex-1"
         data={instances}
         persistenceKey={`lor.apps.${project.id}`}

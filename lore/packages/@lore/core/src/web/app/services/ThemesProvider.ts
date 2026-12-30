@@ -18,7 +18,7 @@ export class ThemesProvider {
     {
       id: "default",
       label: "Neutral",
-      swatch: ["#0a0a0a", "#f4f4f5", "#ffffff", "#71717a"],
+      swatch: ["#0a0a0a", "#f4f4f5", "#f8f8f8", "#71717a"],
       fontHref: "/fonts/default.css",
     },
     {

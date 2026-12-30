@@ -293,19 +293,14 @@ const ProjectActivityPage = (props: ProjectActivityPageProps) => {
     // open straight into their toolbar (feedback #2090). If that pattern is
     // ever revisited the answer is a visually-hidden heading, not this one
     // back.
-    // ⚠️ `p-2` flat, with nothing responsive. This page was once the only
-    // table page whose padding scaled with the viewport (`p-4 md:p-6`), so
-    // above `md` it sat 8px further from the edge than Epics, Releases,
-    // Errors and Apps, which is what made it read as random rather than as a
-    // rule (feedback #2099). The shared value then went from `p-4` to `p-2`
-    // with #Q2266: change it everywhere or nowhere.
-    // ⚠️ "Everywhere" is the TABLE pages, and only those: Epics, Releases,
-    // Errors, Apps, Artifacts, Inbox, the epic's quests, and the admin
-    // console's lists. #Q2266 took it to every project page and the card
-    // pages lost their gutter, which #Q2291 undid. A page whose body is
-    // cards, a form or prose stays at `p-4`.
-    <div className="flex min-h-0 flex-1 flex-col p-2">
+    // ⚠️ No padding, and a `flat` table: it fills the page, as every page that
+    // is one table does (#Q6660), Quests, Epics, Releases, Errors, Apps,
+    // Artifacts, Stacks, Use cases and Requirements. Change it everywhere or
+    // nowhere (feedback #2099). A page whose body is cards, a form or prose
+    // stays at `p-4` (#Q2291).
+    <div className="flex min-h-0 flex-1 flex-col">
       <DataTable<ProjectActivityRow, typeof filterFields>
+        flat
         className="min-h-0 flex-1"
         persistenceKey={persistenceKey ?? `lor.activity.${project.id}`}
         // Newest first, which is the question somebody opening this page is

@@ -62,7 +62,7 @@ export class ThemeBases {
       colors: {
         light: {
           primary: "#2d72d2",
-          background: "#ffffff",
+          background: "#f8f8f8",
           card: "#ffffff",
           sidebar: "#fafafa",
           text: "#0a0a0a",

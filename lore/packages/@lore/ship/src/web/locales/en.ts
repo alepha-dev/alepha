@@ -200,8 +200,6 @@ export default {
   "reports.delivery.times.one": "1 time",
   "reports.delivery.times": "$1 times",
   "release.tab.artifacts": "Artifacts",
-  "release.meta.artifacts.one": "1 artifact",
-  "release.meta.artifacts.many": "$1 artifacts",
   "release.kpi.artifacts.label": "Artifacts",
   "release.kpi.artifacts.built": "Built and kept against $1.",
   "release.artifacts.title": "Artifacts",

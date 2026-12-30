@@ -35,6 +35,13 @@ export interface PlateFolderTab {
 
 export interface PlateFolderTabsProps {
   tabs: PlateFolderTab[];
+  /**
+   * `folder` draws browser tabs opening into the bar below, `pill` a row of
+   * plain rounded buttons, the active one filled, for a slim bar.
+   *
+   * @default "folder"
+   */
+  variant?: "folder" | "pill";
   className?: string;
   /**
    * Marks the band for tests, as `PlateTabBar`'s `testId` does.
@@ -72,11 +79,14 @@ export interface PlateFolderTabsProps {
  * would hide it from `getByRole("link")` and tell a screen reader it swaps a
  * panel when it leaves the page.
  *
+ * `variant="pill"` keeps all of that and changes the drawing only.
+ *
  * It was `DataTableTabs`, drawn above a table's frame by DataTable's own
  * `tabs` prop, until a page with views became a Plate: the tiles live here
  * now, and DataTable has no tabs.
  */
 export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
+  const pill = props.variant === "pill";
   const navigates =
     props.tabs.length > 0 && props.tabs.every((tab) => tab.href !== undefined);
   const stop = Math.max(
@@ -122,7 +132,9 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
   };
 
   const className = cn(
-    "bg-background flex items-end overflow-x-auto overflow-y-hidden rounded-md rounded-b-none border border-b-0 px-3 pt-1.5 shadow-[inset_0_-1px_0_0_var(--border)]",
+    pill
+      ? "no-scrollbar flex items-center gap-1 overflow-x-auto overflow-y-hidden ps-3"
+      : "bg-background flex items-end overflow-x-auto overflow-y-hidden rounded-md rounded-b-none border border-b-0 px-3 pt-1.5 shadow-[inset_0_-1px_0_0_var(--border)]",
     props.className,
   );
   const items = props.tabs.map((tab, index) => {
@@ -130,7 +142,7 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
     // A divider on the start edge of a resting tab that follows another
     // resting tab, hidden while either of the two is hovered.
     const divided = !tab.active && index > 0 && !props.tabs[index - 1]!.active;
-    const className = cn(
+    const folderClassName = cn(
       "relative flex h-9 shrink-0 items-center gap-2 rounded-t-[0.625rem] border border-b-0 px-4 text-sm font-medium transition-colors duration-150",
       tab.active
         ? // The tile is outlined on its top and sides, and its bottom
@@ -156,6 +168,14 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
       divided &&
         "before:bg-border before:absolute before:start-0 before:top-[30%] before:h-[40%] before:w-px before:content-[''] hover:before:opacity-0 [:hover+&]:before:opacity-0",
     );
+    const className = pill
+      ? cn(
+          "focus-visible:ring-ring/50 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+          tab.active
+            ? "bg-hover text-foreground"
+            : "text-muted-foreground hover:bg-hover-weak hover:text-foreground",
+        )
+      : folderClassName;
     const content = (
       <>
         {Icon && <Icon className="size-4" />}

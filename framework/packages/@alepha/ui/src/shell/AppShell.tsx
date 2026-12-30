@@ -52,6 +52,7 @@ import {
   findOpenPath,
   type NavGroup,
   type NavItem,
+  renderNavIcon,
   samePath,
 } from "./appShellNav.tsx";
 import { AppShellSidebarNavItem } from "./AppShellSidebarNavItem.tsx";
@@ -77,6 +78,12 @@ export interface AppShellBreadcrumb {
    * a menu button, which must not sit inside an `<a>`.
    */
   before?: ReactNode;
+  /**
+   * Leave this crumb out while the header is narrow (under 64rem, from `md`
+   * up): one the sidebar already names, such as the project's. Never the
+   * last crumb.
+   */
+  optional?: boolean;
 }
 
 export interface AppShellProps {
@@ -202,6 +209,28 @@ export interface AppShellProps {
    * Breadcrumb crumbs (last one is rendered as the current page).
    */
   breadcrumbs?: AppShellBreadcrumb[];
+  /**
+   * The open section's icon, drawn as its sidebar tile before the
+   * breadcrumbs. Not on a phone.
+   */
+  topbarIcon?: Pick<NavItem, "icon" | "tone">;
+  /**
+   * Right after the breadcrumbs: a control for the page as a whole, such as
+   * a switch between two views of it.
+   */
+  topbarStart?: ReactNode;
+  /**
+   * Centred in the header, such as a search bar. Drawn only while the header
+   * is at least 48rem wide: give what replaces it below that the
+   * `@3xl/topbar:hidden` class, the header being the `topbar` container.
+   */
+  topbarCenter?: ReactNode;
+  /**
+   * The slim header: 48px instead of 56px from `md` up (a phone keeps 56px,
+   * for thumbs), on the card surface, as `PlateLayout`'s pill tabs are, so the
+   * top of the page stands out from the content under it.
+   */
+  topbarDense?: boolean;
   /**
    * Top-bar right-side content (search, theme toggle, user menu).
    */
@@ -369,13 +398,17 @@ export const AppShell = (props: AppShellProps) => {
       data-slot="app-shell-topbar"
       className={cn(
         "flex h-14 shrink-0 items-center gap-2 px-4",
-        headerOutside ? "bg-sidebar" : "bg-background border-b",
+        props.topbarDense && "md:h-12",
+        props.topbarCenter && "@container/topbar",
+        headerOutside && "bg-sidebar",
+        !headerOutside && "border-b",
+        !headerOutside && (props.topbarDense ? "bg-card" : "bg-background"),
         // Over a page that opens on folder tabs, the header and the tab band
         // are one surface (#Q6629): no line between them. Not on a phone,
         // where a page may hide its band.
         !headerOutside &&
           props.fill &&
-          "md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",
+          "has-[+main_[data-slot=plate-band][data-tabs=pill]]:border-b-transparent md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",
       )}
     >
       {/* This bar is one non-wrapping flex line, and on a Lore project page it
@@ -397,44 +430,82 @@ export const AppShell = (props: AppShellProps) => {
         <AppShellStatefulSidebarTrigger />
         <Separator orientation="vertical" className="mx-2" />
       </div>
-      {props.breadcrumbs && props.breadcrumbs.length > 0 && (
-        <Breadcrumb className="min-w-0 overflow-hidden max-sm:hidden">
-          {/* `flex-nowrap`: the list wraps by default, and a second line in an
-              `h-14` bar is drawn outside it. */}
-          <BreadcrumbList className="flex-nowrap">
-            {props.breadcrumbs.map((crumb, i) => {
-              const last = i === props.breadcrumbs!.length - 1;
-              return (
-                <Fragment key={i}>
-                  <BreadcrumbItem className="min-w-0">
-                    {crumb.before}
-                    {last ? (
-                      <BreadcrumbPage className="truncate">
-                        {crumb.label}
-                      </BreadcrumbPage>
-                    ) : crumb.href ? (
-                      <BreadcrumbLink
-                        className="truncate"
-                        render={<Link href={crumb.href} />}
-                      >
-                        {crumb.label}
-                      </BreadcrumbLink>
-                    ) : (
-                      <span className="truncate">{crumb.label}</span>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          props.topbarCenter && "flex-1 basis-0",
+        )}
+      >
+        {props.topbarIcon?.icon ? (
+          <span
+            aria-hidden
+            data-slot="sidebar-nav-tile"
+            data-tone={props.topbarIcon.tone ?? "primary"}
+            className="flex size-6 shrink-0 items-center justify-center rounded-md max-md:hidden"
+          >
+            {renderNavIcon(props.topbarIcon.icon, "size-3.5")}
+          </span>
+        ) : null}
+        {props.breadcrumbs && props.breadcrumbs.length > 0 && (
+          <Breadcrumb className="min-w-0 overflow-hidden max-sm:hidden">
+            {/* `flex-nowrap`: the list wraps by default, and a second line in an
+                `h-14` bar is drawn outside it. */}
+            <BreadcrumbList className="flex-nowrap">
+              {props.breadcrumbs.map((crumb, i) => {
+                const last = i === props.breadcrumbs!.length - 1;
+                const optional =
+                  !last && crumb.optional && "md:@max-5xl/topbar:hidden";
+                return (
+                  <Fragment key={i}>
+                    <BreadcrumbItem className={cn("min-w-0", optional)}>
+                      {crumb.before}
+                      {last ? (
+                        <BreadcrumbPage className="truncate">
+                          {crumb.label}
+                        </BreadcrumbPage>
+                      ) : crumb.href ? (
+                        <BreadcrumbLink
+                          className="truncate"
+                          render={<Link href={crumb.href} />}
+                        >
+                          {crumb.label}
+                        </BreadcrumbLink>
+                      ) : (
+                        <span className="truncate">{crumb.label}</span>
+                      )}
+                    </BreadcrumbItem>
+                    {!last && (
+                      <BreadcrumbSeparator
+                        className={cn("shrink-0", optional)}
+                      />
                     )}
-                  </BreadcrumbItem>
-                  {!last && <BreadcrumbSeparator className="shrink-0" />}
-                </Fragment>
-              );
-            })}
-          </BreadcrumbList>
-        </Breadcrumb>
+                  </Fragment>
+                );
+              })}
+            </BreadcrumbList>
+          </Breadcrumb>
+        )}
+        {props.topbarStart}
+      </div>
+      {/* Centred on the header, not on what is left of it: the two sides grow
+          from the same basis, whatever each holds. */}
+      {props.topbarCenter ? (
+        <div className="hidden w-80 shrink-0 @3xl/topbar:block @5xl/topbar:w-96 @7xl/topbar:w-[30rem]">
+          {props.topbarCenter}
+        </div>
+      ) : (
+        <div className="flex-1" />
       )}
-      <div className="flex-1" />
       {/* Wrapped rather than spread straight into the header: the actions have
           to be one `shrink-0` unit, and they keep the `gap-2` the header was
           giving them. */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-2",
+          props.topbarCenter &&
+            "justify-end @3xl/topbar:flex-1 @3xl/topbar:basis-0",
+        )}
+      >
         {props.topbarActions}
       </div>
     </header>

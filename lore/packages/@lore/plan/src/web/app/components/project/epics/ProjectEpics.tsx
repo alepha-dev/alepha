@@ -236,8 +236,9 @@ const ProjectEpics = () => {
   }));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       <DataTable<EpicResource, typeof filterFields>
+        flat
         className="min-h-0 flex-1"
         persistenceKey={`lor.epics.${project.id}`}
         refreshOnFocus

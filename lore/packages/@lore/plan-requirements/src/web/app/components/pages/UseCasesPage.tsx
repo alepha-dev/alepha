@@ -228,11 +228,9 @@ const UseCasesPage = () => {
     });
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col p-2"
-      data-testid="use-cases-table"
-    >
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="use-cases-table">
       <DataTable<UseCaseRow, typeof fields>
+        flat
         key={project.id}
         className="min-h-0 flex-1"
         persistenceKey={`lore.use-cases.${project.id}`}

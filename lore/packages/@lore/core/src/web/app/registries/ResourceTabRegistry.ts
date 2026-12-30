@@ -96,11 +96,6 @@ export interface ResourceTab {
    */
   component: ComponentType<{ subject: ResourceTabSubject }>;
   /**
-   * The plate's "3 artifacts" stat, singular and plural, with the count as
-   * the first argument.
-   */
-  metaKeys?: { one: string; many: string };
-  /**
    * The overview KPI: its label, and its note when the collection has rows
    * and when it is empty, each with the release's tag (or number) as the
    * first argument.

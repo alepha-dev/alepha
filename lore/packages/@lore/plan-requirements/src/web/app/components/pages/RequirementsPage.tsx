@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, cn } from "@alepha/ui";
 import { PlateLayout, type PlateTab } from "@alepha/ui/shell";
 import {
   canInProject,
@@ -193,6 +193,7 @@ const RequirementsPage = () => {
   return (
     <RequirementsHover className="flex min-h-0 min-w-0 flex-1">
       <PlateLayout
+        tabsVariant="pill"
         tabs={tabs}
         active={view}
         onSelect={(key) => setView(key as "list" | "matrix")}
@@ -215,93 +216,121 @@ const RequirementsPage = () => {
         scroll={false}
         className="min-w-0 flex-1"
       >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2">
-          {changed.length > 0 && !sourceChangedHidden ? (
-            <RequirementsSourceChanged
-              requirements={changed}
-              onSelect={(number) => void select(number)}
-              // Hidden until the page is opened again: nothing is stored.
-              onDismiss={() => setSourceChangedHidden(true)}
-            />
-          ) : null}
-          {releaseId && overview.data?.readiness ? (
-            <ReadinessBanner
-              release={
-                releases.data?.find((it) => it.id === releaseId)?.tag ??
-                String(releaseId)
-              }
-              readiness={overview.data.readiness}
-              blocks={
-                capabilityOption(project, "plan", "blockFailingMust") === true
-              }
-            />
-          ) : null}
-          {matrix ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border p-4">
-                <TraceabilityMatrix
-                  key={project.id}
-                  projectId={projectId}
-                  overview={overview.data}
-                  filter={filter}
-                  selected={selected || undefined}
-                  onSelect={(number) => void select(number)}
-                />
-              </div>
-            </div>
-          ) : (
-            <RequirementsTable
-              key={project.id}
-              projectId={projectId}
-              overview={overview}
-              filter={filter}
-              onFilterChange={settle}
-              releases={releases.data ?? []}
-              grouping={grouping}
-              selected={selected || undefined}
-              onSelect={(number) => void select(number)}
-              actions={create}
-            />
+        {/* The pane opens under the tab bar, which keeps the page's width. On a
+            phone the matrix's pane is under the matrix, and an open
+            requirement takes the list's place. */}
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1",
+            matrix && "max-md:flex-col max-md:overflow-y-auto",
           )}
+        >
+          <div
+            className={cn(
+              "flex min-h-0 min-w-0 flex-1 flex-col",
+              matrix && "gap-2 p-2 max-md:h-96 max-md:flex-none",
+              !matrix && (current || reading) && "max-md:hidden",
+            )}
+          >
+            {/* The list fills the page, so the banners bring their own
+                padding; the matrix is a box inside the page's. */}
+            <div
+              className={cn(
+                "flex shrink-0 flex-col gap-2 empty:hidden",
+                !matrix && "p-2",
+              )}
+            >
+              {changed.length > 0 && !sourceChangedHidden ? (
+                <RequirementsSourceChanged
+                  requirements={changed}
+                  onSelect={(number) => void select(number)}
+                  // Hidden until the page is opened again: nothing is stored.
+                  onDismiss={() => setSourceChangedHidden(true)}
+                />
+              ) : null}
+              {releaseId && overview.data?.readiness ? (
+                <ReadinessBanner
+                  release={
+                    releases.data?.find((it) => it.id === releaseId)?.tag ??
+                    String(releaseId)
+                  }
+                  readiness={overview.data.readiness}
+                  blocks={
+                    capabilityOption(project, "plan", "blockFailingMust") ===
+                    true
+                  }
+                />
+              ) : null}
+            </div>
+            {matrix ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border p-4">
+                  <TraceabilityMatrix
+                    key={project.id}
+                    projectId={projectId}
+                    overview={overview.data}
+                    filter={filter}
+                    selected={selected || undefined}
+                    onSelect={(number) => void select(number)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <RequirementsTable
+                key={project.id}
+                projectId={projectId}
+                overview={overview}
+                filter={filter}
+                onFilterChange={settle}
+                releases={releases.data ?? []}
+                grouping={grouping}
+                selected={selected || undefined}
+                onSelect={(number) => void select(number)}
+                actions={create}
+              />
+            )}
+          </div>
+          {matrix ? (
+            // Its cards never shrink (#Q4833): a Card clips its overflow, so in
+            // this bounded column a long one was cut off instead of the pane
+            // scrolling.
+            // No fill and no line of its own: its cards sit beside the matrix, on
+            // the page's background, with the page's padding.
+            <aside
+              className="flex w-96 shrink-0 flex-col gap-2 overflow-y-auto p-2 ps-0 *:shrink-0 max-md:w-full max-md:overflow-visible max-md:ps-2 max-md:pt-0"
+              data-testid="traceability-pane"
+            >
+              {current ? (
+                <ImpactChain projectId={projectId} requirement={current} />
+              ) : null}
+              <CoverageGaps
+                projectId={projectId}
+                canWrite={canWrite}
+                releaseId={releaseId}
+              />
+            </aside>
+          ) : current || reading ? (
+            // Slides in from the end as it opens; the read's answer and switching
+            // to another requirement keep the pane mounted, so it does not replay.
+            <aside className="animate-in fade-in-0 slide-in-from-end-8 w-96 shrink-0 overflow-y-auto border-l duration-200 motion-reduce:animate-none max-md:w-full max-md:border-l-0">
+              {current ? (
+                <RequirementDetail
+                  key={current.id}
+                  requirement={current}
+                  releases={releases.data ?? []}
+                  onChange={refresh}
+                  onEdit={() => setEditing(true)}
+                  onClose={() => void select(undefined)}
+                  // Closed first: the pane must not read what is gone.
+                  onDeleted={() => void select(undefined).then(refresh)}
+                />
+              ) : (
+                <RequirementDetailSkeleton />
+              )}
+            </aside>
+          ) : null}
         </div>
       </PlateLayout>
-      {matrix ? (
-        // Its cards never shrink (#Q4833): a Card clips its overflow, so in
-        // this bounded column a long one was cut off instead of the pane
-        // scrolling.
-        <aside
-          className="chrome flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l p-3 *:shrink-0"
-          data-testid="traceability-pane"
-        >
-          {current ? (
-            <ImpactChain projectId={projectId} requirement={current} />
-          ) : null}
-          <CoverageGaps
-            projectId={projectId}
-            canWrite={canWrite}
-            releaseId={releaseId}
-          />
-        </aside>
-      ) : current || reading ? (
-        // Slides in from the end as it opens; the read's answer and switching
-        // to another requirement keep the pane mounted, so it does not replay.
-        <aside className="animate-in fade-in-0 slide-in-from-end-8 w-96 shrink-0 overflow-y-auto border-l duration-200 motion-reduce:animate-none">
-          {current ? (
-            <RequirementDetail
-              key={current.id}
-              requirement={current}
-              releases={releases.data ?? []}
-              onChange={refresh}
-              onEdit={() => setEditing(true)}
-              onClose={() => void select(undefined)}
-              // Closed first: the pane must not read what is gone.
-              onDeleted={() => void select(undefined).then(refresh)}
-            />
-          ) : (
-            <RequirementDetailSkeleton />
-          )}
-        </aside>
-      ) : null}
       <RequirementSheet
         projectId={projectId}
         open={creating}

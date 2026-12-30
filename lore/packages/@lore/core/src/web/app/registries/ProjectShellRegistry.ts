@@ -61,6 +61,7 @@ export class ProjectShellRegistry {
   protected readonly creates: ProjectCreateItem[] = [];
   protected readonly crumbs: ProjectCrumbContribution[] = [];
   protected readonly asides: ProjectAsideContribution[] = [];
+  protected readonly headerControls: ProjectHeaderControlContribution[] = [];
   protected readonly palette: ProjectPaletteContribution[] = [];
   protected readonly headerSubtitles: ProjectHeaderSubtitleContribution[] = [];
   protected readonly modes: ProjectModeContribution[] = [
@@ -150,6 +151,12 @@ export class ProjectShellRegistry {
 
   public registerAside(aside: ProjectAsideContribution): void {
     this.asides.push(aside);
+  }
+
+  public registerHeaderControl(
+    control: ProjectHeaderControlContribution,
+  ): void {
+    this.headerControls.push(control);
   }
 
   /**
@@ -373,6 +380,15 @@ export class ProjectShellRegistry {
   }
 
   /**
+   * The control a route puts in the header after the breadcrumb, if any.
+   */
+  public headerControlFor(
+    routeName: string,
+  ): ProjectHeaderControlContribution | undefined {
+    return this.headerControls.find((it) => it.routes.includes(routeName));
+  }
+
+  /**
    * Every atom a registered badge, predicate or breadcrumb reads: what the
    * shell subscribes to, so a count landing re-renders the sidebar.
    */
@@ -562,5 +578,17 @@ export interface ProjectAsideContribution {
    * Rendered before the page, in a row with it. It owns its own width,
    * collapse state and breakpoint.
    */
+  component: ComponentType;
+}
+
+/**
+ * A control for a page as a whole, in the header after the breadcrumb:
+ * Work's List and Board switch (#Q6660). Registered here rather than drawn
+ * by the page, which renders under the header and could only reach it with a
+ * portal, absent from the server's HTML.
+ */
+export interface ProjectHeaderControlContribution {
+  key: string;
+  routes: string[];
   component: ComponentType;
 }

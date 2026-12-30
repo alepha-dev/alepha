@@ -108,6 +108,7 @@ const MachineLayout = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       tabsTestId="machine-tabs"
       tabs={tabs}
       active={activeRoute}

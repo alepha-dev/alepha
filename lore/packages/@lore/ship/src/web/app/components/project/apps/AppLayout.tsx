@@ -158,6 +158,7 @@ const AppLayout = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       // Marks the tab bar. "Settings" is also a project-level nav entry, so a
       // page-wide `getByRole("link", { name })` cannot say which one it found.
       tabsTestId="app-tabs"
@@ -172,36 +173,22 @@ const AppLayout = () => {
       // property belongs to the tab's layout and `PlateLayout` is rendered
       // once here, above the tab that would set it.
       scroll={activeRoute !== "appDeploy"}
-      plate={
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 pb-3">
-          {/*
-            The pair, split: the app muted and the copy at full strength. Two
-            instances of one app differ in the second half, and that is the half
-            a reader is looking for.
-          */}
+      // The breadcrumb names the copy, so the page draws no title band.
+      title={`${instance.app} / ${instance.env}`}
+      tabsActions={
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {/*
             The same dot as the copy's row on the Apps list, so the page
             says whether it is alive before the tabs say anything.
           */}
-          <h1 className="flex items-center gap-2.5 text-xl font-semibold">
-            <AppStatusDot state={appLiveness(instance, dateTime.nowMillis())} />
-            <span>
-              <span className="text-muted-foreground font-normal">
-                {instance.app} /{" "}
-              </span>
-              {instance.env}
-            </span>
-          </h1>
+          <AppStatusDot state={appLiveness(instance, dateTime.nowMillis())} />
 
           {/*
-          The copy's own address, beside its name. A plain `<a>` rather than the
-          router's `Link`: this is the one link on the page that leaves Lore.
+          The copy's own address. A plain `<a>` rather than the router's
+          `Link`: this is the one link on the page that leaves Lore.
           `noopener` because `_blank` otherwise hands `window.opener` to a page
           Lore does not control, and `nofollow` because a deployed copy is not
           an endorsement Lore is making.
-
-          Identity, not a control — it says what this is, so it belongs beside
-          the name on every tab and did not move with the toggles.
 
           Absent when nothing knows the address yet, which is a real state: a
           copy that has never reported and whose operator has pinned nothing has
@@ -213,21 +200,21 @@ const AppLayout = () => {
               href={url}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="text-muted-foreground hover:text-foreground ml-3 inline-flex items-center gap-1 text-xs transition-colors"
+              className="text-muted-foreground hover:text-foreground inline-flex min-w-0 items-center gap-1 transition-colors"
             >
-              {url.replace(/\/$/, "")}
-              <ExternalLink className="size-3" aria-hidden />
+              <span className="truncate">{url.replace(/\/$/, "")}</span>
+              <ExternalLink className="size-3 shrink-0" aria-hidden />
             </a>
           )}
 
           {/*
-            Pushed to the right edge, and absent rather than "never reported"
-            when there is no sigil: a copy nobody wired telemetry into has not
-            failed to report, it was never asked to.
+            Absent rather than "never reported" when there is no sigil: a copy
+            nobody wired telemetry into has not failed to report, it was never
+            asked to.
           */}
           {sigil && (
             <span
-              className="text-muted-foreground ml-auto text-xs"
+              className="text-muted-foreground"
               title={
                 sigil.lastSeenAt
                   ? l(sigil.lastSeenAt, { date: "llll" })

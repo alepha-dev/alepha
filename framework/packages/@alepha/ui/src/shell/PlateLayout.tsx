@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "../core/utils.ts";
-import { PlateFolderTabs } from "./PlateFolderTabs.tsx";
+import { type PlateFolderTab, PlateFolderTabs } from "./PlateFolderTabs.tsx";
 import { type PlateTab, PlateTabBar } from "./PlateTabBar.tsx";
 
 export interface PlateLayoutProps {
@@ -19,6 +19,11 @@ export interface PlateLayoutProps {
    * the tabs from the plate and has nothing to separate them from otherwise.
    */
   plate?: ReactNode;
+  /**
+   * The page's name as its level-one heading, for screen readers only: for a
+   * page with no {@link plate}, whose name is on screen in the breadcrumb.
+   */
+  title?: string;
   tabs: PlateTab[];
   /**
    * The active tab's `key`. For a router-driven bar, the current route name.
@@ -40,11 +45,15 @@ export interface PlateLayoutProps {
    * How the tabs are drawn. `folder`, the default, is a band of tiles, the
    * active one opening into the body below it, like a browser's tabs;
    * `underline` is a plain bottom row with an underline under the active
-   * tab.
+   * tab; `pill` is one 40px bar of rounded buttons on the surface of
+   * `AppShell`'s slim header (`topbarDense`), for a page that wants the room
+   * for its content. In a `pill` bar
+   * {@link tabsActions} may also carry the page's facts, and drops to a line
+   * of its own where the two do not fit side by side.
    *
    * @default "folder"
    */
-  tabsVariant?: "underline" | "folder";
+  tabsVariant?: "underline" | "folder" | "pill";
   /**
    * Whether the layout wraps the body in its own scroll region. Default
    * `true`, which keeps the plate and tab strip fixed while the body scrolls
@@ -91,19 +100,46 @@ export const PlateLayout = (props: PlateLayoutProps) => (
   >
     <div
       data-slot="plate-band"
+      data-tabs={props.tabsVariant ?? "folder"}
       className={cn(
         "border-border shrink-0",
         // Under folder tabs the band takes the shell header's fill, so the
         // active tile is the only lit shape in it (#Q6629), and it ends on
         // its own ruled strip (below). The underline variant has no tile: it
-        // keeps a solid `bg-card`, and takes the band's bottom border.
-        props.tabsVariant === "underline"
+        // keeps a solid `bg-card`, and takes the band's bottom border. Pill
+        // tabs take the slim header's `bg-card` (#Q6660).
+        props.tabsVariant === "underline" || props.tabsVariant === "pill"
           ? "bg-card border-b"
           : "bg-background",
+        // A container, so the facts in the bar can give way by its width.
+        props.tabsVariant === "pill" && "@container/plate relative",
       )}
     >
+      {props.title ? <h1 className="sr-only">{props.title}</h1> : null}
       {props.plate}
-      {props.tabsVariant !== "underline" ? (
+      {props.tabsVariant === "pill" ? (
+        // Wraps by width: the tabs' own width is their basis, so the actions
+        // leave the line exactly when both no longer fit, and the tabs alone
+        // on theirs scroll sideways. On a phone the tabs always scroll, so
+        // they give way first, and a lone icon stays beside them.
+        <div className="flex flex-wrap items-center">
+          <PlateFolderTabs
+            variant="pill"
+            testId={props.tabsTestId}
+            // 40px with the band's own bottom line.
+            className="h-[calc(2.5rem-1px)] min-w-0 flex-auto max-md:min-w-60 max-md:basis-0"
+            tabs={folderTabs(props)}
+          />
+          {props.tabsActions ? (
+            <div
+              data-slot="plate-tabs-actions"
+              className="flex min-h-[calc(2.5rem-1px)] max-w-full min-w-0 flex-wrap items-center gap-1.5 px-3 empty:hidden max-md:py-1"
+            >
+              {props.tabsActions}
+            </div>
+          ) : null}
+        </div>
+      ) : props.tabsVariant !== "underline" ? (
         // The actions sit beside the strip, never in it: the strip is a
         // `tablist`, which holds tabs only. They carry the band's bottom
         // line on, so the band reads as one.
@@ -112,19 +148,7 @@ export const PlateLayout = (props: PlateLayoutProps) => (
             <PlateFolderTabs
               testId={props.tabsTestId}
               className="min-w-0 flex-1 rounded-none border-x-0 border-t-0 bg-transparent px-4"
-              tabs={props.tabs.map((tab) => ({
-                key: tab.key,
-                label: tab.label,
-                icon: tab.icon,
-                count: tab.count,
-                href: tab.href,
-                prefetch: tab.prefetch,
-                active: tab.key === props.active,
-                onSelect:
-                  tab.href === undefined
-                    ? () => props.onSelect?.(tab.key)
-                    : undefined,
-              }))}
+              tabs={folderTabs(props)}
             />
             {props.tabsActions ? (
               // Centred in the whole band: the strip's own top padding is
@@ -207,3 +231,16 @@ export const PlateLayout = (props: PlateLayoutProps) => (
     )}
   </div>
 );
+
+const folderTabs = (props: PlateLayoutProps): PlateFolderTab[] =>
+  props.tabs.map((tab) => ({
+    key: tab.key,
+    label: tab.label,
+    icon: tab.icon,
+    count: tab.count,
+    href: tab.href,
+    prefetch: tab.prefetch,
+    active: tab.key === props.active,
+    onSelect:
+      tab.href === undefined ? () => props.onSelect?.(tab.key) : undefined,
+  }));

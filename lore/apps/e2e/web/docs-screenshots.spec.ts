@@ -1439,8 +1439,8 @@ test.describe("docs screenshots", () => {
 
       if (wantShot("board")) {
         await page
-          .getByTestId("quests-view-tabs")
-          .getByRole("tab", { name: "Board" })
+          .getByTestId("quests-view-switch")
+          .getByRole("radio", { name: "Board" })
           .click();
         await expect(page.getByTestId("kanban-board")).toBeVisible({
           timeout: 15_000,

@@ -198,8 +198,6 @@ export default {
   "reports.delivery.times.one": "1 fois",
   "reports.delivery.times": "$1 fois",
   "release.tab.artifacts": "Artefacts",
-  "release.meta.artifacts.one": "1 artefact",
-  "release.meta.artifacts.many": "$1 artefacts",
   "release.kpi.artifacts.label": "Artefacts",
   "release.kpi.artifacts.built": "Construits et conservés pour $1.",
   "release.artifacts.title": "Artefacts",

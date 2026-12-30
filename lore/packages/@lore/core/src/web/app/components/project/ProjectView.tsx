@@ -29,6 +29,7 @@ import { ShellExtensionRegistry } from "../../registries/ShellExtensionRegistry.
 import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
+import HeaderSearchBar from "../shared/header/HeaderSearchBar.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
@@ -85,6 +86,7 @@ const ProjectView = () => {
   const leaving = !!useLeavingProject(routerState.params.projectSlug);
   const name = leaving ? "" : (routerState.name ?? "");
   const aside = shell.asideFor(name);
+  const headerControl = shell.headerControlFor(name);
   // Full width while leaving: a project opens on its dashboard, which is.
   const fullWidth = leaving || ROUTES_FULL_WIDTH.has(name);
   const activeSettings = shell.findSettingsTab(name);
@@ -354,7 +356,27 @@ const ProjectView = () => {
   // logo opens the project switcher (#Q6374), beside the step's link.
   const crumbs = trail.crumbs(name, routerState.params);
   const phoneStep = crumbs.findLast((crumb) => !crumb.onPage);
-  const breadcrumbs = crumbs.map((crumb) => ({
+  // The open section's icon, before the breadcrumb: the sidebar entry's own
+  // tile, or the one of the entry the breadcrumb leads back to (a deployed
+  // copy under Apps), a settings section's, or the mode's (Chat, Bots).
+  const navItems = nav.flatMap((group) => group.items);
+  const sectionItem =
+    navItems.find((item) => item.active) ??
+    navItems.find((item) =>
+      crumbs.slice(1).some((crumb) => !!crumb.href && crumb.href === item.href),
+    );
+  const topbarIcon = leaving
+    ? undefined
+    : (sectionItem ??
+      (activeMode.key === PROJECT_MODE_KEY
+        ? undefined
+        : {
+            icon: activeSettings?.section.icon ?? activeMode.icon,
+            tone: "neutral" as const,
+          }));
+  const breadcrumbs = crumbs.map((crumb, index) => ({
+    // The project, which the sidebar names too.
+    optional: index === 0,
     href: crumb.href,
     label: crumb.label,
     before:
@@ -428,7 +450,13 @@ const ProjectView = () => {
               sidebarTransitionDirection={
                 leaving ? undefined : sidebarTransition.direction
               }
+              topbarDense
+              topbarIcon={topbarIcon}
               breadcrumbs={breadcrumbs}
+              topbarStart={
+                headerControl ? <headerControl.component /> : undefined
+              }
+              topbarCenter={<HeaderSearchBar />}
               topbarActions={
                 <>
                   {/* Through `before`, not as a sibling: that puts the create

@@ -323,7 +323,7 @@ const ProjectReleases = () => {
     : [];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       <ReleaseCreateDialog
         projectId={project.id}
         open={creating}
@@ -335,6 +335,7 @@ const ProjectReleases = () => {
       {pins.dialog}
 
       <DataTable<ReleaseResource, typeof filterFields>
+        flat
         className="min-h-0 flex-1"
         persistenceKey={`lor.releases.${project.id}`}
         bulkActions={bulkActions}

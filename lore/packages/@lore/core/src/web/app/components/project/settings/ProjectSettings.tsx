@@ -79,6 +79,7 @@ const ProjectSettings = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       tabsTestId="settings-tabs"
       tabs={tabs}
       active={found?.tab.route ?? activeRoute}

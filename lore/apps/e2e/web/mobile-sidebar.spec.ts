@@ -122,12 +122,14 @@ test.describe("Mobile topbar and sidebar", () => {
     // Below `md` the bar at the bottom took two controls (#Q6094): the room
     // is the page's name.
     expect(await breadcrumbWidth(375)).toBeGreaterThan(0);
-    // Present but truncated where there is still something to read: at 768 the
-    // docked sidebar leaves the bar 513px, which is not enough for all of it.
+    // The bar gives up the project's crumb while it is under 64rem, since the
+    // sidebar names the project too (#Q6660): at 768, and at 1280 where the
+    // docked sidebar leaves it less than that. The page's own crumb stays, and
+    // 1440 has room for the whole trail.
     const at768 = await breadcrumbWidth(768);
     expect(at768).toBeGreaterThan(0);
-    const at1280 = await breadcrumbWidth(1280);
-    expect(at1280).toBeGreaterThan(at768!);
+    const at1440 = await breadcrumbWidth(1440);
+    expect(at1440).toBeGreaterThan(at768!);
   });
 
   test("Menu opens the sheet at 375px, and it can be closed", async ({
@@ -346,7 +348,11 @@ test.describe("Mobile topbar and sidebar", () => {
 
     const measurements = await page.evaluate(() => {
       const tiles = Array.from(
-        document.querySelectorAll('[data-slot="sidebar-nav-tile"]'),
+        // In the sidebar only: the header draws the open section's tile too
+        // (#Q6660).
+        document.querySelectorAll(
+          '[data-slot="sidebar"] [data-slot="sidebar-nav-tile"]',
+        ),
       );
       return tiles.map((tile) => {
         const tr = tile.getBoundingClientRect();

@@ -161,6 +161,44 @@ describe("PlateLayout", () => {
     );
   });
 
+  it("draws pill tabs as one bar with the actions, on the slim header's surface", async () => {
+    const picked: string[] = [];
+    const view = await mount(
+      <PlateLayout
+        title="0.28.0"
+        tabs={stateTabs}
+        active="overview"
+        onSelect={(key) => picked.push(key)}
+        tabsTestId="probe-tabs"
+        tabsVariant="pill"
+        tabsActions={<button type="button">Publish</button>}
+      >
+        <p>body</p>
+      </PlateLayout>,
+    );
+
+    const band = view.container.querySelector('[data-slot="plate-band"]')!;
+    expect(band.getAttribute("data-tabs")).toBe("pill");
+    expect(band.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["bg-card", "border-b"]),
+    );
+    expect(band.querySelector('[data-slot="plate-tabs-strip"]')).toBeNull();
+    expect(band.contains(view.getByRole("button", { name: "Publish" }))).toBe(
+      true,
+    );
+    // No band to name the page, so the heading is for a screen reader only.
+    expect(
+      view.getByRole("heading", { level: 1, name: "0.28.0" }).className,
+    ).toBe("sr-only");
+
+    // The same tab list as the folder's: a role, a selection, the arrow keys.
+    const tab = view.getByRole("tab", { name: "Overview" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(view.getByRole("tab", { name: /Contents/ }));
+    expect(picked).toEqual(["contents"]);
+    await expectAccessible();
+  });
+
   /**
    * `plate` has always been optional and had never been exercised, which is
    * how the tab bar's top rule came to be unconditional: with no plate it

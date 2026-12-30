@@ -24,7 +24,7 @@ test.describe("Kanban", () => {
    * #1211, then #Q3580. The board is reached from the Quests page's Board
    * tab: a view of `/quests`, remembered in a cookie, never a URL of its own.
    */
-  test("the Board tab opens the board, and the choice is remembered", async ({
+  test("the Board switch opens the board, and the choice is remembered", async ({
     page,
   }) => {
     test.setTimeout(60_000);

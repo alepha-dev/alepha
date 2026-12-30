@@ -48,6 +48,7 @@ describe("theme bases", () => {
     ...declared(ui, ":root"),
     ...(mode === "dark" && declared(ui, ".dark")),
     ...declared(lore, ":root"),
+    ...(mode === "dark" && declared(lore, ".dark")),
     ...declared(lore, `.theme-${id}`),
     ...(mode === "dark" &&
       declared(lore, `.dark.theme-${id}, .theme-${id}.dark`)),

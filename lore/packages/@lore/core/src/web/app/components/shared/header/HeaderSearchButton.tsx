@@ -14,7 +14,8 @@ import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { spotlightOpenAtom } from "../../../atoms/spotlightOpenAtom.ts";
 
 /**
- * The search entry point — a magnifier in the header's icon cluster.
+ * The search entry point: a magnifier in the header's icon cluster, where
+ * the header is too narrow for `HeaderSearchBar` (#Q6660).
  *
  * It was an input-shaped trigger 224px wide, sitting left of Create Quest with
  * a visible label and a ⌘K hint. That shape advertises the shortcut and reads
@@ -76,6 +77,7 @@ const HeaderSearchButton = (): ReactElement | null => {
           <Button
             variant="minimal"
             size="icon"
+            className="@3xl/topbar:hidden"
             aria-label={label}
             onClick={open}
           />

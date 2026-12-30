@@ -42,6 +42,10 @@ const KNOBS = z.object({
     .enum(["links", "buttons"])
     .default("links")
     .meta({ title: "Tab kind" }),
+  tabsVariant: z
+    .enum(["folder", "underline", "pill"])
+    .default("folder")
+    .meta({ title: "tabsVariant" }),
   plate: z.boolean().default(true).meta({ title: "Plate" }),
   icons: z.boolean().default(true).meta({ title: "Tab icons" }),
   counts: z.boolean().default(true).meta({ title: "Tab counts" }),
@@ -133,6 +137,7 @@ const Plate = () => {
       schema={KNOBS}
       initialValues={{
         tabs: "links",
+        tabsVariant: "folder",
         plate: true,
         icons: true,
         counts: true,
@@ -152,6 +157,7 @@ const Plate = () => {
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border">
             <PlateLayout
               tabsTestId="plate-tabs"
+              tabsVariant={v.tabsVariant}
               active={current.key}
               scroll={v.scroll}
               // Nothing for a routed bar to call back to: the Link already

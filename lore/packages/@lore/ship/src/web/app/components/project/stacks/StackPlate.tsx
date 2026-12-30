@@ -57,6 +57,7 @@ const StackPlate = (props: StackPlateProps) => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       tabsTestId="stack-tabs"
       tabs={tabs}
       active={props.active}

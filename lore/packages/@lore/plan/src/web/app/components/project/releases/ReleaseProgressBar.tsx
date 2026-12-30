@@ -33,7 +33,7 @@ export interface ReleaseProgressBarProps {
  *
  * **There is no legend.** An earlier draft printed `7 done · 3 in progress ·
  * 3 open · 2 shelved` underneath, which repeated the ratio beside it and made
- * the plate's densest corner its noisiest. The tooltip replaced it, which is
+ * the bar's densest corner its noisiest. The tooltip replaced it, which is
  * what makes the tooltip load-bearing rather than a nicety - and why every
  * segment carries its own count, label and share rather than just a name.
  *
@@ -135,7 +135,7 @@ const ReleaseProgressBar = (props: ReleaseProgressBarProps) => {
       </div>
 
       {hovered && (
-        <div className="bg-muted border-border text-foreground pointer-events-none absolute bottom-4 left-0 z-20 inline-flex items-center gap-[7px] rounded-[7px] border px-[9px] py-[5px] text-[11.5px] whitespace-nowrap shadow-md">
+        <div className="bg-muted border-border text-foreground pointer-events-none absolute top-4 right-0 z-20 inline-flex items-center gap-[7px] rounded-[7px] border px-[9px] py-[5px] text-[11.5px] whitespace-nowrap shadow-md">
           <span className="font-mono font-semibold">{buckets[hovered]}</span>
           <span>{tr(BUCKET_LABEL_KEYS[hovered])}</span>
           <span className="text-muted-foreground">{share(hovered)}</span>

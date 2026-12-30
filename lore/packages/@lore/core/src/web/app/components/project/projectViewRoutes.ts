@@ -366,7 +366,7 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   // `/quests/:shortId/graph` is a page under Quests exactly as `projectQuest`
   // is, so it takes the same label and the same crumb href.
   projectQuestGraph: "project.menu.quests",
-  // The Board tab of the Quests page: the trail reads "Quests", as the
+  // The Board view of the Quests page: the trail reads "Quests", as the
   // sidebar's one entry does, and the tab says which view.
   projectEpics: "project.menu.epics",
   projectEpic: "project.menu.epics",

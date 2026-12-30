@@ -54,6 +54,7 @@ const CodeRepoLayout = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       scroll={!files && !SELF_SCROLLING.has(active)}
       tabsTestId="code-repo-tabs"
       tabs={tabs}

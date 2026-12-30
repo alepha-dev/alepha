@@ -49,6 +49,7 @@ import { useDashboardQuestTags } from "../components/project/quest/useDashboardQ
 import { useQuestElementImageUpload } from "../components/project/quest/useQuestElementImageUpload.ts";
 import { useQuestReferences } from "../components/project/quest/useQuestReferences.ts";
 import { useQuestRows } from "../components/project/quest/useQuestRows.ts";
+import QuestsViewSwitch from "../components/project/QuestsViewSwitch.tsx";
 import { latestReleasedVersion } from "../components/project/releases/latestReleasedVersion.ts";
 import StatusBarRelease from "../components/project/releases/StatusBarRelease.tsx";
 import { useDashboardReleaseOptions } from "../components/project/releases/useDashboardReleaseOptions.ts";
@@ -339,10 +340,19 @@ export class WorkShell {
     // route has no loader and no atom of its own.
     this.shell.registerCrumb({
       order: 40,
-      crumb: (ctx) =>
-        ctx.routeName === "projectRelease" && ctx.params.releaseTag
-          ? { label: String(ctx.params.releaseTag) }
-          : undefined,
+      reads: [currentReleasesAtom],
+      crumb: (ctx) => {
+        const tag = ctx.params.releaseTag;
+        if (ctx.routeName !== "projectRelease" || !tag) return undefined;
+        // The title too where it says something the tag does not: it defaults
+        // to the tag, and the page draws no title of its own.
+        const title = ctx
+          .get(currentReleasesAtom)
+          ?.find((it) => it.tag === tag)?.title;
+        return {
+          label: title && title !== tag ? `${tag} · ${title}` : String(tag),
+        };
+      },
     });
 
     // An area's settings page ends its trail with the area's name (#Q3408),
@@ -372,6 +382,12 @@ export class WorkShell {
       // frame reserves the pane's width at once; only the list inside it is
       // lazy (`ProjectQuestLogAside`).
       component: ProjectQuestLogAside,
+    });
+
+    this.shell.registerHeaderControl({
+      key: "quests-view",
+      routes: ["projectQuests"],
+      component: QuestsViewSwitch,
     });
 
     // Picker order: after folios, and epics after quests because a project

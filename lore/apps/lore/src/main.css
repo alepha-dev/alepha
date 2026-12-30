@@ -334,6 +334,27 @@ body::before {
 }
 
 /* ────────────────────────────────────────────────────────────────────────
+ * The default theme's page, in light (#Q6660).
+ *
+ * `@alepha/ui` sets the page and the card to the same white, so a project
+ * page's header, which takes the card surface, had nothing under it to stand
+ * out from, as it does in dark. The page is a light grey here and the cards
+ * stay white, as in Mona.
+ *
+ * ⚠️ Before the theme blocks, for the tie explained below. `.dark` restates
+ * the kit's own dark page: this `:root` is later than the kit's `.dark` and
+ * would win over it. Tangor sets its own white, on purpose (#Q6583).
+ * ──────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --background: oklch(0.98 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+}
+
+/* ────────────────────────────────────────────────────────────────────────
  * Folio tree icon colours.
  *
  * A semantic pair, defined once per theme, warm for a directory and cool

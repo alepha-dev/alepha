@@ -156,6 +156,7 @@ const ProjectArtifact = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       tabsTestId="artifact-tabs"
       tabs={tabs}
       active={tab}

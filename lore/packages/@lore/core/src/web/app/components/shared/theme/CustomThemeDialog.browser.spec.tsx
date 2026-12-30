@@ -263,7 +263,7 @@ describe("CustomThemeDialog", () => {
     type("Text", "#bbbbbb");
 
     const rows = within(screen.getByRole("list", { name: "Contrast" }));
-    expect(rows.getByText(/^Text: hard to read \(1\.9:1/)).toBeDefined();
+    expect(rows.getByText(/^Text: hard to read \(1\.8:1/)).toBeDefined();
     press("Save and use");
     await waitFor(() => expect(closed()).toBe(1));
     expect(themes.saved).toHaveLength(1);

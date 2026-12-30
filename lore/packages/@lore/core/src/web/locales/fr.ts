@@ -226,6 +226,7 @@ export default {
   "header.actions.colorMode.dark": "Sombre",
   "header.actions.colorMode.light": "Clair",
   "header.actions.search": "Rechercher",
+  "header.actions.searchBar": "Rechercher ou aller à…",
   "header.actions.repository": "Dépôt",
   "header.actions.customThemes": "Vos thèmes",
   "header.actions.createTheme": "Nouveau thème…",

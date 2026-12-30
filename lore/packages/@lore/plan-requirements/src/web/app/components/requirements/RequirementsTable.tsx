@@ -248,6 +248,7 @@ const RequirementsTable = (props: RequirementsTableProps) => {
       data-testid="requirements-table"
     >
       <DataTable<RequirementRow, typeof fields>
+        flat
         className="min-h-0 flex-1"
         persistenceKey={persistenceKey}
         data={data}

@@ -1237,7 +1237,7 @@ test.describe("Quest", () => {
   });
 
   /**
-   * The board is the Board tab of the Quests page: both views live at
+   * The board is the Board view of the Quests page: both views live at
    * `/quests`, and the tab swaps the body and remembers the choice in a
    * cookie. It was a route of its own (`/quests/board`, #Q3580) before.
    *
@@ -1267,10 +1267,10 @@ test.describe("Quest", () => {
     await expect(page).toHaveURL(new RegExp(`/${projectSlug}/quests$`));
     expect(new URL(page.url()).search).toBe("");
 
-    // The List tab brings the table back, on the same URL.
+    // List brings the table back, on the same URL.
     await page
-      .getByTestId("quests-view-tabs")
-      .getByRole("tab", { name: "List" })
+      .getByTestId("quests-view-switch")
+      .getByRole("radio", { name: "List" })
       .click();
     await expect(page.getByTestId("quests-table")).toBeVisible({
       timeout: 10_000,
@@ -1621,9 +1621,9 @@ test.describe("Quest", () => {
     });
 
     const viewTab = (name: "List" | "Board") =>
-      page.getByTestId("quests-view-tabs").getByRole("tab", { name });
+      page.getByTestId("quests-view-switch").getByRole("radio", { name });
 
-    await test.step("the Board tab is the way in, and no sidebar entry", async () => {
+    await test.step("the Board switch is the way in, and no sidebar entry", async () => {
       await expect(page.getByTestId("quests-view-switcher")).toHaveCount(0);
       await viewTab("Board").click();
       await expect(page.getByTestId("kanban-board")).toBeVisible({

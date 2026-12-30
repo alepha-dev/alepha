@@ -278,10 +278,6 @@ export class DeployShell {
         () =>
           import("../components/project/artifacts/ReleaseArtifactsPanel.tsx"),
       ),
-      metaKeys: {
-        one: "release.meta.artifacts.one",
-        many: "release.meta.artifacts.many",
-      },
       kpiKeys: {
         label: "release.kpi.artifacts.label",
         some: "release.kpi.artifacts.built",

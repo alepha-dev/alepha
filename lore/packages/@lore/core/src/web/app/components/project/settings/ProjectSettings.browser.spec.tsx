@@ -82,7 +82,7 @@ describe("ProjectSettings", () => {
     );
   };
 
-  it("renders the folder tab bar when a settings section has multiple visible tabs", async ({
+  it("renders the tab bar when a settings section has multiple visible tabs", async ({
     expect,
   }) => {
     const { container } = await mountAt("/acme/settings");
@@ -90,12 +90,12 @@ describe("ProjectSettings", () => {
 
     expect(view.getByTestId("settings-tabs")).toBeTruthy();
     expect(
-      container.querySelector('[data-slot="plate-tabs-strip"]'),
+      container.querySelector('[data-slot="plate-band"][data-tabs="pill"]'),
     ).toBeTruthy();
     expect(view.getByTestId("settings-body")).toBeTruthy();
   });
 
-  it("omits the folder tab bar on single-tab sections like Machines and Accounts (#Q5500)", async ({
+  it("omits the tab bar on single-tab sections like Machines and Accounts (#Q5500)", async ({
     expect,
   }) => {
     for (const path of [
@@ -107,7 +107,7 @@ describe("ProjectSettings", () => {
 
       expect(view.queryByTestId("settings-tabs")).toBeNull();
       expect(
-        container.querySelector('[data-slot="plate-tabs-strip"]'),
+        container.querySelector('[data-slot="plate-band"][data-tabs="pill"]'),
       ).toBeNull();
       expect(view.getByTestId("settings-body").dataset.fullWidth).toBe("true");
       cleanup();

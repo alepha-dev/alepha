@@ -40,8 +40,8 @@ import ReleaseContents, {
 import ReleaseEditSheet from "./ReleaseEditSheet.tsx";
 import ReleaseFlow from "./ReleaseFlow.tsx";
 import ReleaseOverviewTab from "./ReleaseOverviewTab.tsx";
-import ReleasePlate from "./ReleasePlate.tsx";
 import ReleaseSaveToFolioDialog from "./ReleaseSaveToFolioDialog.tsx";
+import ReleaseTabsActions from "./ReleaseTabsActions.tsx";
 
 interface ChangelogState {
   markdown: string;
@@ -314,6 +314,7 @@ const ProjectRelease = () => {
 
   return (
     <PlateLayout
+      tabsVariant="pill"
       tabsTestId="release-tabs"
       tabs={tabs}
       active={tab}
@@ -323,11 +324,11 @@ const ProjectRelease = () => {
       // The Flow owns its viewport: it pans and zooms instead of scrolling,
       // and a scroll region around it would give the wheel two things to do.
       scroll={tab !== "changelog" && tab !== "flow"}
-      plate={
-        <ReleasePlate
+      // The breadcrumb names the release, so the page draws no title band.
+      title={release.title || (release.tag ?? String(release.number))}
+      tabsActions={
+        <ReleaseTabsActions
           release={release}
-          epicCount={contents?.epics.length ?? 0}
-          linked={linked}
           onEdit={() => setEditOpen(true)}
           onChanged={() => void reload()}
         />

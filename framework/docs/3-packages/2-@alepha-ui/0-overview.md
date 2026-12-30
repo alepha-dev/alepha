@@ -222,6 +222,22 @@ clipping content at the viewport edge:
   fill` or `PlateLayout scroll={false}`) so the toolbar and footer stay fixed
   while the table body scrolls inside its own keyboard-focusable container.
 
+## The top of a page
+
+`AppShell`'s header is 56px and `PlateLayout`'s folder tabs 52px. An app that
+wants that room for its content asks for the slim version of both:
+
+- **`AppShell`**: `topbarDense` makes the header 48px from `md` up, on the card
+  surface. `topbarIcon` draws the open section's sidebar tile before the
+  breadcrumb, `topbarStart` takes a control for the whole page after it, and
+  `topbarCenter` is centred on the header, such as a search bar. It shows while
+  the header is at least 48rem wide; give the icon that replaces it below that
+  the `@3xl/topbar:hidden` class.
+- **`PlateLayout`**: `tabsVariant="pill"` is one 40px bar on that same surface,
+  with the page's background under it. The page's facts and actions go at its
+  end, in `tabsActions`, and drop to a second line where they do not fit. With
+  no `plate`, `title` names the page for a screen reader.
+
 ## Markdown, and diagrams in it
 
 `MarkdownView` renders markdown as formatted prose. Raw HTML is always escaped

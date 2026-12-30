@@ -520,8 +520,9 @@ const ProjectErrors = () => {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-2">
+    <div className="flex min-h-0 flex-1 flex-col">
       <DataTable<ProjectErrorResource, typeof filterFields>
+        flat
         // A table reads its stored filters once, at mount: another project is
         // another table, or a preset lit here would stay lit there.
         key={project?.id}
