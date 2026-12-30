@@ -70,12 +70,13 @@ export const DataTableFilterAdd = (props: DataTableFilterAddProps) => {
         render={
           <Button
             type="button"
-            variant="outlined"
+            variant="minimal"
             // How the bar finds it, to give it the focus of a filter that
             // leaves.
             data-filter-menu=""
-            // As tall as a filter beside it, whose box adds its border.
-            className="bg-background text-muted-foreground hover:text-foreground h-8.5 shrink-0 gap-1.5 px-2.5 text-sm font-normal"
+            // As tall as a filter beside it, whose box adds its border. Open,
+            // it is filled as on hover: `muted` is the bar's own colour.
+            className="text-muted-foreground hover:text-foreground aria-expanded:bg-hover h-8.5 shrink-0 gap-1.5 px-2.5 text-sm font-normal"
           />
         }
       >
