@@ -1,4 +1,5 @@
 import { stripMcpLorePrefix } from "./chatToolSummary.ts";
+import { LiveJson } from "./LiveJson.ts";
 import { TestOutputParsers } from "./TestOutputParsers.ts";
 import { TraceRuns } from "./TraceRuns.ts";
 import type { TraceRun } from "./traceRunSchema.ts";
@@ -140,6 +141,10 @@ export interface TraceLoreCard {
    */
   tool: string;
   entity: "quest" | "folio" | "epic";
+  /**
+   * The project the call named, by id: a number means nothing in another one.
+   */
+  project?: number;
   number?: number;
   title?: string;
   /**
@@ -151,6 +156,58 @@ export interface TraceLoreCard {
   objectivesDone?: number;
   objectivesTotal?: number;
   created?: boolean;
+  area?: string;
+  priority?: string;
+  size?: number;
+  /**
+   * The start of its text, as plain words: a description, a folio's content,
+   * a comment.
+   */
+  excerpt?: string;
+  /**
+   * The titles of the objectives the call wrote.
+   */
+  objectives?: string[];
+  /**
+   * What an update changed, one entry a field.
+   */
+  changes?: TraceLoreChange[];
+  /**
+   * Why Lore refused the call.
+   */
+  error?: string;
+  /**
+   * The call is still being written by the agent (#Q6590): nothing exists
+   * yet.
+   */
+  writing?: TraceLoreWriting;
+}
+
+/**
+ * One field an update changed. `from` and `to` are what a reader sees, a
+ * label rather than an id; `added` and `removed` count lines of a text, or
+ * objectives. While the agent writes, only what the call carries is known.
+ */
+export interface TraceLoreChange {
+  field: string;
+  from?: string;
+  to?: string;
+  added?: number;
+  removed?: number;
+}
+
+/**
+ * Where the agent is in a call it writes.
+ */
+export interface TraceLoreWriting {
+  at: "title" | "text" | "objectives" | "fields";
+  /**
+   * The end of the text written so far, and the length of the whole of it: a
+   * page draws the letters it has not shown yet, and nothing carries the
+   * same long text again and again.
+   */
+  tail?: string;
+  length?: number;
 }
 
 /**
@@ -188,6 +245,51 @@ export class TraceStepCards {
   public static readonly FAILURE_MESSAGE_MAX = 600;
   public static readonly MAX_TODOS = 50;
   public static readonly MAX_COMMITS = 20;
+  public static readonly EXCERPT_MAX = 400;
+  public static readonly MAX_OBJECTIVES = 20;
+  public static readonly OBJECTIVE_MAX = 300;
+  public static readonly MAX_CHANGES = 12;
+  public static readonly CHANGE_MAX = 200;
+  /**
+   * How much of the end of a text being written its card carries: what fits
+   * the card's few lines, and what one flush adds.
+   */
+  public static readonly WRITING_TAIL = 1200;
+
+  /**
+   * Lore's own calls long enough to be shown while the agent writes them.
+   */
+  public static readonly LORE_WRITTEN =
+    /^mcp__lore__(quest|folio|epic)_(create|update)$/;
+
+  /**
+   * The fields too long for a line: their card says that they changed.
+   */
+  protected static readonly LORE_LONG = new Set([
+    "description",
+    "summary",
+    "completionMessage",
+    "objectives",
+  ]);
+
+  /**
+   * The inputs an update may change, by the name its card gives the field.
+   */
+  protected static readonly LORE_FIELDS: Record<string, string> = {
+    title: "title",
+    area: "area",
+    priority: "priority",
+    size: "size",
+    dueAt: "dueAt",
+    tags: "tags",
+    epic_number: "epic",
+    release_tag: "release",
+    objectives: "objectives",
+    description: "description",
+    content: "description",
+    summary: "summary",
+    completionMessage: "completionMessage",
+  };
 
   /**
    * Lore's own write tools that carry a card, by entity. Reads (`*_get`,
@@ -262,6 +364,7 @@ export class TraceStepCards {
             stripMcpLorePrefix(name),
             input ?? {},
             options.isError === true ? undefined : resultText,
+            options.isError === true ? (resultText ?? "") : undefined,
           );
         }
         return undefined;
@@ -694,6 +797,10 @@ export class TraceStepCards {
     tool: string,
     input: Record<string, unknown>,
     resultText: string | undefined,
+    /**
+     * What a refused call answered.
+     */
+    refused?: string,
   ): TraceLoreCard | undefined {
     const entity = tool.startsWith("quest_")
       ? "quest"
@@ -705,17 +812,7 @@ export class TraceStepCards {
     if (!entity || TraceStepCards.LORE_READ_SUFFIX.test(tool)) {
       return undefined;
     }
-    let result: Record<string, unknown> = {};
-    if (resultText) {
-      try {
-        const parsed = JSON.parse(resultText) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          result = parsed as Record<string, unknown>;
-        }
-      } catch {
-        // A result that is not JSON names nothing the card reads.
-      }
-    }
+    const result = TraceStepCards.record(resultText);
     const number =
       TraceStepCards.int(result.shortId) ??
       TraceStepCards.int(result.number) ??
@@ -743,12 +840,7 @@ export class TraceStepCards {
           .filter(Boolean)
           .slice(0, 20)
       : undefined;
-    const objectives = Array.isArray(result.objectives)
-      ? (result.objectives as unknown[]).filter(
-          (it): it is Record<string, unknown> =>
-            Boolean(it) && typeof it === "object",
-        )
-      : undefined;
+    const objectives = TraceStepCards.records(result.objectives);
     let objective: TraceLoreCard["objective"];
     if (tool === "quest_objective_set") {
       const id = TraceStepCards.int(input.objectiveId);
@@ -762,10 +854,24 @@ export class TraceStepCards {
         };
       }
     }
+    const created = tool.endsWith("_create");
+    const project = TraceStepCards.int(input.project);
+    const area = TraceStepCards.str(input.area);
+    const priority = TraceStepCards.str(input.priority);
+    const size = TraceStepCards.int(input.size);
+    const excerpt = TraceStepCards.excerptOf(TraceStepCards.textOf(input));
+    const titles = TraceStepCards.objectiveTitles(input.objectives);
+    const changes =
+      tool.endsWith("_update") && refused === undefined
+        ? (TraceStepCards.changesOf(result.changes) ??
+          TraceStepCards.changesIn(input))
+        : undefined;
+    const error = refused?.trim().slice(0, TraceStepCards.CHANGE_MAX * 2);
     return {
       type: "lore",
       tool: tool.slice(0, 100),
       entity,
+      ...(project !== undefined ? { project } : {}),
       ...(number !== undefined ? { number } : {}),
       ...(title ? { title: title.slice(0, 500) } : {}),
       ...(status ? { status: status.slice(0, 40) } : {}),
@@ -778,8 +884,174 @@ export class TraceStepCards {
             objectivesTotal: objectives.length,
           }
         : {}),
-      ...(tool.endsWith("_create") ? { created: true } : {}),
+      ...(created ? { created: true } : {}),
+      ...(area ? { area: area.slice(0, 100) } : {}),
+      ...(priority ? { priority: priority.slice(0, 20) } : {}),
+      ...(size !== undefined ? { size } : {}),
+      ...(excerpt ? { excerpt } : {}),
+      // An update sends the whole list again, and `changes` says what moved.
+      ...(created && titles.length ? { objectives: titles } : {}),
+      ...(changes?.length ? { changes } : {}),
+      ...(error ? { error } : {}),
     };
+  }
+
+  /**
+   * The card of a call the agent is still writing (#Q6590), from the start
+   * of its input. `mask` hides the credentials of a text cut before its end.
+   */
+  public static writingCard(
+    name: string,
+    json: string,
+    mask: (text: string) => string = (text) => text,
+  ): TraceLoreCard | undefined {
+    const read = LiveJson.read(json);
+    const input = TraceStepCards.masked(read.value, mask);
+    const card = TraceStepCards.loreCard(
+      stripMcpLorePrefix(name),
+      input,
+      undefined,
+    );
+    if (!card) return undefined;
+    // The column trims what it stores: the length is the stored text's.
+    const text = TraceStepCards.textOf(input)?.trim();
+    const titles = TraceStepCards.objectiveTitles(input.objectives);
+    const { excerpt: _excerpt, ...rest } = card;
+    return {
+      ...rest,
+      ...(titles.length ? { objectives: titles } : {}),
+      writing: {
+        at:
+          read.key === "title"
+            ? "title"
+            : read.key === "description" || read.key === "content"
+              ? "text"
+              : read.key === "objectives"
+                ? "objectives"
+                : "fields",
+        ...(text
+          ? {
+              tail: text
+                .slice(-TraceStepCards.WRITING_TAIL)
+                .replace(/^[\uDC00-\uDFFF]/, ""),
+              length: text.length,
+            }
+          : {}),
+      },
+    };
+  }
+
+  protected static masked<T>(value: T, mask: (text: string) => string): T {
+    if (typeof value === "string") return mask(value) as T;
+    if (Array.isArray(value)) {
+      return value.map((it) => TraceStepCards.masked(it, mask)) as T;
+    }
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, it]) => [
+          key,
+          TraceStepCards.masked(it, mask),
+        ]),
+      ) as T;
+    }
+    return value;
+  }
+
+  protected static textOf(input: Record<string, unknown>): string | undefined {
+    return (
+      TraceStepCards.rawStr(input.description) ??
+      TraceStepCards.rawStr(input.content) ??
+      TraceStepCards.rawStr(input.comment) ??
+      TraceStepCards.rawStr(input.body)
+    );
+  }
+
+  protected static objectiveTitles(value: unknown): string[] {
+    return (TraceStepCards.records(value) ?? [])
+      .map((it) => TraceStepCards.str(it.title))
+      .filter((it): it is string => it !== undefined)
+      .slice(0, TraceStepCards.MAX_OBJECTIVES)
+      .map((it) => it.slice(0, TraceStepCards.OBJECTIVE_MAX));
+  }
+
+  /**
+   * The first words of a Markdown text, its marks taken off: no heading, no
+   * code block, a link by its text.
+   */
+  protected static excerptOf(markdown: string | undefined): string | undefined {
+    if (!markdown) return undefined;
+    const plain = markdown
+      .slice(0, TraceStepCards.EXCERPT_MAX * 10)
+      .replace(/```[\s\S]*?(?:```|$)/g, " ")
+      .replace(/^\s{0,3}#{1,6}\s.*$/gm, " ")
+      .replace(/^\s*\|.*$/gm, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/^\s*(?:>|[-*+]|\d+[.)])\s+/gm, "")
+      .replace(/\*\*|__|`/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (plain.length <= TraceStepCards.EXCERPT_MAX) return plain || undefined;
+    return `${plain.slice(0, TraceStepCards.EXCERPT_MAX).replace(/\s+\S*$/, "")}...`;
+  }
+
+  /**
+   * What an update says it changed.
+   */
+  protected static changesOf(value: unknown): TraceLoreChange[] | undefined {
+    const changes = TraceStepCards.records(value);
+    if (!changes) return undefined;
+    const out: TraceLoreChange[] = [];
+    for (const it of changes) {
+      const field = TraceStepCards.str(it.field);
+      if (!field) continue;
+      const from = TraceStepCards.str(it.from);
+      const to = TraceStepCards.str(it.to);
+      const added = TraceStepCards.int(it.added);
+      const removed = TraceStepCards.int(it.removed);
+      out.push({
+        field: field.slice(0, 40),
+        ...(from ? { from: from.slice(0, TraceStepCards.CHANGE_MAX) } : {}),
+        ...(to ? { to: to.slice(0, TraceStepCards.CHANGE_MAX) } : {}),
+        ...(added ? { added } : {}),
+        ...(removed ? { removed } : {}),
+      });
+    }
+    return out.slice(0, TraceStepCards.MAX_CHANGES);
+  }
+
+  /**
+   * The fields an update's own input names, with the values short enough to
+   * read, for a call that has not answered or whose answer does not say.
+   */
+  protected static changesIn(
+    input: Record<string, unknown>,
+  ): TraceLoreChange[] {
+    const changes: TraceLoreChange[] = [];
+    for (const [key, value] of Object.entries(input)) {
+      const field = TraceStepCards.LORE_FIELDS[key];
+      if (!field) continue;
+      const to =
+        field === "epic"
+          ? TraceStepCards.int(value)
+            ? `#E${String(value)}`
+            : undefined
+          : field === "tags"
+            ? Array.isArray(value)
+              ? value.map(String).join(", ")
+              : undefined
+            : typeof value === "number"
+              ? String(value)
+              : TraceStepCards.LORE_LONG.has(field)
+                ? undefined
+                : TraceStepCards.str(value);
+      changes.push({
+        field,
+        ...(to ? { to: to.slice(0, TraceStepCards.CHANGE_MAX) } : {}),
+      });
+    }
+    return changes.slice(0, TraceStepCards.MAX_CHANGES);
   }
 
   // --- budget -----------------------------------------------------------
@@ -888,6 +1160,32 @@ export class TraceStepCards {
 
   protected static rawStr(value: unknown): string | undefined {
     return typeof value === "string" ? value : undefined;
+  }
+
+  protected static records(
+    value: unknown,
+  ): Record<string, unknown>[] | undefined {
+    return Array.isArray(value)
+      ? value.filter(
+          (it): it is Record<string, unknown> =>
+            Boolean(it) && typeof it === "object",
+        )
+      : undefined;
+  }
+
+  /**
+   * A result's JSON object. One that is not JSON names nothing a card reads.
+   */
+  protected static record(text: string | undefined): Record<string, unknown> {
+    if (!text) return {};
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
   }
 
   protected static int(value: unknown): number | undefined {

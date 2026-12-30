@@ -22,7 +22,7 @@ import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
  * together, and a refusal writes nothing.
  */
 describe("lore quest update", () => {
-  const setup = (refusal?: Error) => {
+  const setup = (refusal?: Error, changes?: unknown[]) => {
     const alepha = Alepha.create({
       env: {
         LOG_LEVEL: "error",
@@ -57,7 +57,11 @@ describe("lore quest update", () => {
         updateQuestById: async (request: unknown) => {
           sent.push(request);
           if (refusal) throw refusal;
-          return { id: 42, shortId: 9, metadata: { status: "todo" } };
+          return {
+            id: 42,
+            shortId: 9,
+            metadata: { status: "todo", ...(changes ? { changes } : {}) },
+          };
         },
       },
     });
@@ -88,6 +92,20 @@ describe("lore quest update", () => {
       },
     ]);
     expect(out).toContain("Updated Q9: title, epic, release; now todo");
+  });
+
+  it("prints what changed, as the server answers it", async ({ expect }) => {
+    const { run } = setup(undefined, [
+      { field: "priority", from: "low", to: "medium" },
+      { field: "description", added: 3, removed: 1 },
+      { field: "objectives", to: "It stays readable", added: 1 },
+      { field: "release", from: "1.0.0" },
+    ]);
+    const out = await run("Q9 --priority medium");
+    expect(out).toContain("  priority: low -> medium");
+    expect(out).toContain("  description: +3 -1");
+    expect(out).toContain("  objectives: +1 none -> It stays readable");
+    expect(out).toContain("  release: 1.0.0 -> none");
   });
 
   it("takes it out of its epic with 0", async ({ expect }) => {

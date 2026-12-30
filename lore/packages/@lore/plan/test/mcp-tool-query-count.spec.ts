@@ -208,7 +208,7 @@ describe("MCP tool query count", () => {
     await ctx.alepha.stop();
   });
 
-  it("updates every linked field of a quest and moves it in at most 30 statements", async () => {
+  it("updates every linked field of a quest and moves it in at most 31 statements", async () => {
     const ctx = await setup();
     const { alepha, project } = ctx;
     const releases = alepha.inject(ReleaseController);
@@ -243,11 +243,12 @@ describe("MCP tool query count", () => {
     // 43 before #Q6386, 30 with it: the epic's resource was built twice to read its id,
     // the release's tag was found by counting every release's quests, the
     // quest was read once more for its project, and the move wrote the quest
-    // twice.
+    // twice. One more since #Q6591: the numbers of both epics, by id, for the
+    // answer to say where the quest went.
     expect(
       ctx.statements.length,
       ctx.statements.join("\n"),
-    ).toBeLessThanOrEqual(30);
+    ).toBeLessThanOrEqual(31);
     // The rollup and the review counts of an epic nobody asked for.
     expect(ctx.statements.join("\n")).not.toMatch(/epic_review/);
 

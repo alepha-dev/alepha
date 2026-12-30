@@ -7,6 +7,7 @@ import {
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
+import { questChangeSchema } from "../../api/schemas/questChangeSchema.ts";
 import { MAX_QUEST_OBJECTIVES } from "../../api/schemas/questObjectivesLimit.ts";
 import { questStatusSchema } from "../../api/schemas/questResourceSchema.ts";
 import { objectiveInputSchema } from "./objectiveInputSchema.ts";
@@ -230,6 +231,11 @@ export const questUpdateResultSchema = z.object({
   status: questStatusSchema.describe(
     "The status the quest is in after the update. Moving it with `epic_number` can change it: into a `draft` epic a to-do quest becomes `draft`, into a `ready` or `in_progress` one a draft becomes `todo`, and out of a draft epic a draft stays one, now loose (a held one excepted).",
   ),
+  changes: z
+    .array(questChangeSchema)
+    .describe(
+      "What this call changed, one entry a field: `from` and `to` when they are short enough to print, `added` and `removed` as lines of a text or as objectives. Empty when nothing did.",
+    ),
   ...diagramWarningsShape,
 });
 

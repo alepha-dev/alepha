@@ -37,9 +37,11 @@ import {
 import type { JobLog } from "./JobLog.ts";
 import { type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { ProgressFeed } from "./ProgressFeed.ts";
+import { StreamRedactor } from "./redact.ts";
 import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
+import { WriteCallStream } from "./WriteCallStream.ts";
 
 export interface RunJob {
   id: string;
@@ -49,6 +51,8 @@ export interface RunJob {
   /** Aborted by a cancel or the deadline; `reason` says which. */
   signal: AbortSignal;
   dataDir: string;
+  /** What its log hides (`Runners.secretsOf`). */
+  secrets?: string[];
   /** Where its temp files go (#Q6209); the host's when there is none. */
   temp?: JobTemp;
   renewGitHub?: () => Promise<JobGitHub>;
@@ -109,6 +113,7 @@ export class AgentRunner {
       return { prompt: CHECK_PROMPT, model: spec.model };
     const adapter = adapterFor(spec.agent);
     const json = spec.output === "json";
+    const input = adapter.messages && !adapter.acp && !json;
     return {
       prompt: spec.prompt ?? "",
       model: spec.model,
@@ -117,8 +122,9 @@ export class AgentRunner {
       ...(adapter.sessions && spec.session
         ? { sessionId: spec.session.id, resume: spec.session.resume }
         : {}),
-      input: adapter.messages && !adapter.acp && !json,
-      partialMessages: laneOf(spec) === "chat",
+      input,
+      // A chat's log keeps them all; a job's, the calls to Lore it writes.
+      partialMessages: laneOf(spec) === "chat" || (input && !!spec.mcpUrl),
     };
   }
 
@@ -393,11 +399,19 @@ export class AgentRunner {
 
     // The host login's quota, from a job on it (never one on an account).
     const hostClaude = adapter.name === "claude" && !spec.agentAccount;
+    const calls =
+      run.input && run.partialMessages && !isChat
+        ? new WriteCallStream(
+            writeOut,
+            () => new StreamRedactor(job.secrets ?? []),
+          )
+        : undefined;
     const lines = new LineSplitter((line) => {
       if (hostClaude) this.probes.noteClaudeLine(ctx.user, line);
       reader?.line(line);
       acp?.line(line);
       closer?.line(line);
+      if (calls?.line(line)) return;
       const kept = isAgent ? stripAccountEmail(stripImages(line)) : line;
       if (merger) merger.line(kept);
       else writeOut(`${kept}\n`);

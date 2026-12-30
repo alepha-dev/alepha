@@ -325,6 +325,78 @@ exec sleep 599
   const EMPTY_TURN = `echo '{"type":"system","subtype":"init"}'
 echo '{"type":"result","is_error":false,"num_turns":0,"result":""}'`;
 
+  it("keeps the quest a job is writing in its log, and none of its other partial messages (#Q6590)", async () => {
+    const id = "0193a9c2-6c55-7000-8000-000000006590";
+    const ctx = await setup({
+      [id]: agent({
+        agentAccount: { env: "ANTHROPIC_API_KEY", value: ACCOUNT },
+      }),
+    });
+    const line = (event: Record<string, unknown>) =>
+      `echo '${JSON.stringify({ type: "stream_event", event })}'`;
+    const piece = (partial_json: string) =>
+      line({
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json },
+      });
+    await scripted(
+      ctx.dir,
+      [
+        `echo '{"type":"system","subtype":"init"}'`,
+        `echo "$*" >&2`,
+        line({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: "narration" },
+        }),
+        line({
+          type: "content_block_start",
+          index: 1,
+          content_block: {
+            type: "tool_use",
+            id: "tu_1",
+            name: "mcp__lore__quest_create",
+            input: {},
+          },
+        }),
+        "sleep 1",
+        piece("{title: Glow "),
+        piece(ACCOUNT.slice(0, 9)),
+        piece(ACCOUNT.slice(9)),
+        "sleep 1",
+        piece(" end"),
+        `echo '{"type":"result","is_error":false,"result":"all done","num_turns":1}'`,
+        "exit 0",
+      ].join("\n"),
+    );
+    try {
+      ctx.start();
+      ctx.send(id, "job-run");
+      await ctx.until(() => ctx.ack(id), 20_000);
+      expect(ctx.ack(id)!.status).toBe("done");
+      expect(ctx.logOf(id, "stderr")).toContain("--include-partial-messages");
+      const out = ctx.logOf(id, "stdout");
+      expect(out).not.toContain("narration");
+      const events = out
+        .trim()
+        .split("\n")
+        .map((it) => JSON.parse(it))
+        .filter((it) => it.type === "stream_event");
+      expect(events[0].event.content_block.name).toBe(
+        "mcp__lore__quest_create",
+      );
+      expect(
+        events
+          .slice(1)
+          .map((it) => it.event.delta.partial_json)
+          .join(""),
+      ).toBe("{title: Glow [redacted] end");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it("puts what the job's commands say of themselves in its log, and does not take the job for idle meanwhile (#Q6542)", async () => {
     const id = "0193a9c2-6c55-7000-8000-000000006542";
     const ctx = await setup({ [id]: agent() });

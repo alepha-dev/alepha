@@ -411,3 +411,4 @@ export { PlanCommentSubjects } from "./services/PlanCommentSubjects.ts";
 export { QuestAgentController } from "./controllers/QuestAgentController.ts";
 export { EpicAgentService } from "./services/EpicAgentService.ts";
 export { QuestAgentService } from "./services/QuestAgentService.ts";
+export type { QuestChange } from "./schemas/questChangeSchema.ts";

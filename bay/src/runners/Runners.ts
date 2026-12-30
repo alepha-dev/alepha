@@ -506,6 +506,7 @@ export class Runners {
         temp,
         spec,
         log,
+        secrets,
         input,
         signal: controller.signal,
         dataDir: this.root,

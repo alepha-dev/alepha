@@ -31,8 +31,10 @@ import { traceRunSchema } from "./traceRunSchema.ts";
  * - `todo` (TodoWrite, or one call of the `TaskCreate` / `TaskUpdate`
  *   family): `todos` (the full list) or `task` (one change).
  * - `lore` (a write of Lore's own MCP tools on quests, folios, epics):
- *   `tool`, `entity`, `number`, `title`, `status`, `tags`, `objective`,
- *   `objectivesDone` / `objectivesTotal`, `created`.
+ *   `tool`, `entity`, `project`, `number`, `title`, `status`, `tags`, `objective`,
+ *   `objectivesDone` / `objectivesTotal`, `created`, what the call wrote
+ *   (`area`, `priority`, `size`, `excerpt`, `objectives`, `changes`),
+ *   `error` when refused, and `writing` while the agent writes the call.
  */
 export const traceStepCardSchema = z.object({
   type: z.enum(["edit", "shell", "tests", "git", "todo", "lore"]),
@@ -109,6 +111,7 @@ export const traceStepCardSchema = z.object({
   // lore
   tool: z.text({ maxLength: 100 }).optional(),
   entity: z.enum(["quest", "folio", "epic"]).optional(),
+  project: z.integer().optional(),
   number: z.integer().optional(),
   title: z.text({ maxLength: 500 }).optional(),
   status: z.text({ maxLength: 40 }).optional(),
@@ -122,6 +125,30 @@ export const traceStepCardSchema = z.object({
     .optional(),
   objectivesDone: z.integer().min(0).optional(),
   objectivesTotal: z.integer().min(0).optional(),
+  area: z.text({ maxLength: 100 }).optional(),
+  priority: z.text({ maxLength: 20 }).optional(),
+  size: z.integer().optional(),
+  excerpt: z.text({ maxLength: 500 }).optional(),
+  objectives: z.array(z.text({ maxLength: 300 })).optional(),
+  changes: z
+    .array(
+      z.object({
+        field: z.text({ maxLength: 40 }),
+        from: z.text({ maxLength: 200 }).optional(),
+        to: z.text({ maxLength: 200 }).optional(),
+        added: z.integer().min(0).optional(),
+        removed: z.integer().min(0).optional(),
+      }),
+    )
+    .optional(),
+  error: z.text({ maxLength: 400 }).optional(),
+  writing: z
+    .object({
+      at: z.enum(["title", "text", "objectives", "fields"]),
+      tail: z.text({ maxLength: 1200 }).optional(),
+      length: z.integer().min(0).optional(),
+    })
+    .optional(),
 });
 
 export type TraceStepCardRecord = Infer<typeof traceStepCardSchema>;

@@ -993,9 +993,12 @@ export class ChatHostSessions {
       needsParagraphBreak: Boolean(answer.body?.trim()),
       ...(room.personalOf ? { keepNarration: true } : {}),
       tools: (answer.agentRun?.tools ?? []).map((tool, index) => ({
-        id: `restored-${index}`,
+        // Its own, when it was kept: the cards tell the steps of a whole
+        // conversation apart by it.
+        id: tool.id ?? `restored-${index}`,
         name: stripMcpLorePrefix(tool.name),
         state: tool.state,
+        ...(tool.card ? { card: tool.card as TraceStepCard } : {}),
         ...(tool.at !== undefined ? { at: tool.at } : {}),
         ...(tool.cardIndex !== undefined ? { cardIndex: tool.cardIndex } : {}),
         ...(tool.summary ? { summary: tool.summary } : {}),
@@ -1718,9 +1721,12 @@ export class ChatHostSessions {
     // behind the session's logOffset without it (#Q5996), and a replica that
     // read the same lines writes nothing (#Q6424).
     const nowMs = this.dateTime.nowMillis();
+    // A room shows no card: a call being written changes nothing there.
+    const textChanged =
+      parsed.textChanged || (parsed.writingChanged && !!room.personalOf);
     const shouldFlush =
       parsed.toolChanged ||
-      (parsed.textChanged &&
+      (textChanged &&
         (state.lastTextFlushedAt === 0 ||
           nowMs - state.lastTextFlushedAt >= ChatHostSessions.FLUSH_MS));
     const advance = () =>
@@ -1734,7 +1740,7 @@ export class ChatHostSessions {
       if (!(await advance())) this.turns.delete(answer.id);
       return;
     }
-    if (parsed.textChanged) state.lastTextFlushedAt = nowMs;
+    if (textChanged) state.lastTextFlushedAt = nowMs;
     const text = this.cutTextOf(state);
     const live = this.storedTurnOf(room, state, text);
     const end = text.trimEnd().length;
@@ -1838,8 +1844,9 @@ export class ChatHostSessions {
    * column trims it, and the steps with no credential in them, since a
    * step's input may have been parsed before a tool answered the same value.
    * A personal conversation reads in the order it was written (#Q5914), so
-   * its steps keep their place in that body; a room draws its answer as the
-   * final reply, its steps folded.
+   * its steps keep their place in that body, and the cards of the quests and
+   * folios they wrote (#Q6590); a room draws its answer as the final reply,
+   * its steps folded.
    */
   protected storedTurnOf(
     room: ChatRoom,
@@ -1851,7 +1858,7 @@ export class ChatHostSessions {
   } {
     const parsed = this.streamParser.toStoredTools(
       state.tools,
-      false,
+      room.personalOf ? "lore" : false,
       room.personalOf ? 0 : undefined,
     );
     const tools = state.mask?.value(parsed) ?? parsed;

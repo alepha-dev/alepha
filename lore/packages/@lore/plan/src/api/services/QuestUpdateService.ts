@@ -22,6 +22,7 @@ import {
   type ReminderInterval,
 } from "../entities/quests.ts";
 import { releases } from "../entities/releases.ts";
+import type { QuestChange } from "../schemas/questChangeSchema.ts";
 import type { questCreateSchema } from "../schemas/questCreateSchema.ts";
 import {
   exceedsObjectiveCap,
@@ -32,6 +33,7 @@ import { AreaService } from "./AreaService.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
 import { PlanAudits } from "./PlanAudits.ts";
 import { QuestAttachmentService } from "./QuestAttachmentService.ts";
+import { QuestChangeSummary } from "./QuestChangeSummary.ts";
 import { QuestCommitTrail } from "./QuestCommitTrail.ts";
 import { QuestDeletionService } from "./QuestDeletionService.ts";
 import { QuestDraftService } from "./QuestDraftService.ts";
@@ -86,6 +88,7 @@ export class QuestUpdateService {
   protected readonly linkService = $inject(ResourceLinkService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly attachments = $inject(QuestAttachmentService);
+  protected readonly changeSummary = $inject(QuestChangeSummary);
 
   /**
    * One project-layer audit row for something that happened to a quest.
@@ -309,23 +312,49 @@ export class QuestUpdateService {
   ): Promise<QuestResource> {
     const { epicId, ...fields } = body;
     if (epicId === undefined) {
-      return this.questMapper.mapQuestToResource(
-        await this.updateFields(quest, project, fields, user),
-        user,
-      );
+      const written = await this.updateFields(quest, project, fields, user);
+      return this.answer(written.quest, written.changes, user);
     }
 
     const from = quest.epicId ?? null;
     const updated = await this.database.transactional(async () => {
       const written = Object.values(fields).some((it) => it !== undefined)
         ? await this.updateFields(quest, project, fields, user, epicId)
-        : quest;
+        : { quest, changes: [] };
       if (epicId === from) return written;
       if (epicId !== null) await moves.attachEpic(epicId, quest.id);
       else if (from !== null) await moves.detachEpic(from, quest.id);
-      return await this.quests.getById(quest.id);
+      return {
+        quest: await this.quests.getById(quest.id),
+        changes: [...written.changes, await this.epicChange(from, epicId)],
+      };
     });
-    return this.questMapper.mapQuestToResource(updated, user);
+    return this.answer(updated.quest, updated.changes, user);
+  }
+
+  /**
+   * The quest as the update leaves it, with what the update changed
+   * (#Q6591).
+   */
+  protected async answer(
+    quest: Quest,
+    changes: QuestChange[],
+    user: UserAccountToken,
+  ): Promise<QuestResource> {
+    const resource = await this.questMapper.mapQuestToResource(quest, user);
+    return { ...resource, metadata: { ...resource.metadata, changes } };
+  }
+
+  protected async epicChange(
+    from: number | null,
+    to: number | null,
+  ): Promise<QuestChange> {
+    const numbers = await this.epicNumbers([from, to]);
+    return {
+      field: "epic",
+      from: from ? numbers.get(from) : undefined,
+      to: to ? numbers.get(to) : undefined,
+    };
   }
 
   /**
@@ -341,7 +370,7 @@ export class QuestUpdateService {
     body: QuestUpdateInput,
     user: UserAccountToken,
     epicId: number | null | undefined = quest.epicId,
-  ): Promise<Quest> {
+  ): Promise<{ quest: Quest; changes: QuestChange[] }> {
     await this.editAccess.assert(quest, project, user);
     if (
       body.expectedVersion !== undefined &&
@@ -555,7 +584,10 @@ export class QuestUpdateService {
       }),
     ]);
 
-    return updated;
+    return {
+      quest: updated,
+      changes: this.changeSummary.of(quest, updated, changes),
+    };
   }
 
   /**

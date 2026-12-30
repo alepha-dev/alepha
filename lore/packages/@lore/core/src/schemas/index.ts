@@ -444,6 +444,8 @@ export {
   type TraceGitCard,
   type TraceGitCommit,
   type TraceLoreCard,
+  type TraceLoreChange,
+  type TraceLoreWriting,
   type TraceShellCard,
   type TraceShellFields,
   type TraceStepCard,
@@ -453,6 +455,7 @@ export {
   type TraceTodoCard,
   type TraceTodoItem,
 } from "../api/schemas/TraceStepCards.ts";
+export { LiveJson, type LiveJsonRead } from "../api/schemas/LiveJson.ts";
 export { type TraceRunCounts, TraceRuns } from "../api/schemas/TraceRuns.ts";
 export {
   type JobCiCounts,

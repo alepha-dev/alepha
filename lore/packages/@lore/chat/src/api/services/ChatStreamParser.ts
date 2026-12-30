@@ -149,6 +149,11 @@ export interface TurnStreamState {
    * How long the project's checks usually take, by `JobRunReader.usualKey`.
    */
   usual?: Map<string, UsualCheck>;
+  /**
+   * The Lore call the agent is writing (#Q6590): its block in the message,
+   * its step, and its input as far as it came.
+   */
+  writing?: { index: unknown; id: string; json: string };
 }
 
 export interface TurnParseResult {
@@ -159,6 +164,11 @@ export interface TurnParseResult {
    * Only counts or output lines moved (#Q6543): worth a write, not at once.
    */
   progressChanged: boolean;
+  /**
+   * Only the text of a call being written moved (#Q6590): shown at the pace
+   * of the answer's own text.
+   */
+  writingChanged: boolean;
   finished: boolean;
   failed?: boolean;
   error?: string;
@@ -182,6 +192,10 @@ export class ChatStreamParser {
   public static readonly TOOL_TARGET_MAX = 200;
   public static readonly TOOL_PREVIEW_MAX = 1000;
   public static readonly FALLBACK_TOOL_NAME = "tool";
+  /**
+   * How much of a call being written is read for its card.
+   */
+  public static readonly WRITING_MAX = 256 * 1024;
   /**
    * The waits an answer keeps, the latest ones.
    */
@@ -408,8 +422,9 @@ export class ChatStreamParser {
   }
 
   /**
-   * The steps as `agentRun.tools` keeps them. Only a Job session keeps the
-   * cards (`withCards`, #Q5774): the job view draws them, a chat does not.
+   * The steps as `agentRun.tools` keeps them. A Job session keeps every card
+   * (`withCards`, #Q5774), a personal conversation the Lore ones (`"lore"`,
+   * #Q6590), a room none.
    *
    * `textShift` keeps each step's place in the text (`at`), less the blank
    * space the stored body lost at its start: given only when the body stored
@@ -417,7 +432,7 @@ export class ChatStreamParser {
    */
   public toStoredTools(
     tools: TurnToolStep[],
-    withCards = false,
+    withCards: boolean | "lore" = false,
     textShift?: number,
   ): NonNullable<NonNullable<ChatMessage["agentRun"]>["tools"]> {
     const mapped = tools.map((tool) => {
@@ -443,7 +458,7 @@ export class ChatStreamParser {
         ...(durationMs !== undefined ? { durationMs } : {}),
         ...(preview !== undefined ? { preview } : {}),
         ...(tool.previewTruncated ? { previewTruncated: true } : {}),
-        ...(withCards && tool.card ? { card: tool.card } : {}),
+        ...this.storedCardOf(tool, withCards),
         ...(textShift !== undefined && tool.at !== undefined
           ? { at: Math.max(0, tool.at - textShift) }
           : {}),
@@ -452,6 +467,37 @@ export class ChatStreamParser {
       };
     });
     return TraceStepCards.applyBudget(applyTracePreviewBudget(mapped));
+  }
+
+  /**
+   * The card a step keeps. What the agent was writing goes with the call: a
+   * turn cut in the middle of one leaves nothing being written.
+   */
+  protected storedCardOf(
+    tool: TurnToolStep,
+    withCards: boolean | "lore",
+  ): { card?: TraceStepCard } {
+    const card = tool.card;
+    if (!card || !withCards) return {};
+    if (card.type !== "lore") return withCards === "lore" ? {} : { card };
+    if (!card.writing || tool.state === "running") return { card };
+    const { writing: _writing, ...rest } = card;
+    return { card: rest };
+  }
+
+  /**
+   * Draws the call the agent is writing on its step (#Q6590).
+   */
+  protected showWriting(state: TurnStreamState): void {
+    const writing = state.writing;
+    const step = writing && state.tools.find((it) => it.id === writing.id);
+    if (!writing || !step) return;
+    const card = TraceStepCards.writingCard(
+      step.rawName ?? step.name,
+      writing.json,
+      (text) => state.mask?.partial(text) ?? text,
+    );
+    if (card) step.card = card;
   }
 
   /**
@@ -488,6 +534,7 @@ export class ChatStreamParser {
     let textChanged = false;
     let toolChanged = false;
     let progressChanged = false;
+    let writingChanged = false;
     let finished = false;
     let failed = false;
     let error: string | undefined;
@@ -712,6 +759,15 @@ export class ChatStreamParser {
             ) {
               state.sawStreamDelta = true;
               appendText(delta.text);
+            } else if (
+              delta?.type === "input_json_delta" &&
+              typeof delta.partial_json === "string" &&
+              state.writing &&
+              state.writing.index === inner.index &&
+              state.writing.json.length < ChatStreamParser.WRITING_MAX
+            ) {
+              state.writing.json += delta.partial_json;
+              writingChanged = true;
             }
           } else if (inner?.type === "content_block_start") {
             const block = inner.content_block as
@@ -722,11 +778,15 @@ export class ChatStreamParser {
               typeof block.name === "string" &&
               block.name
             ) {
-              upsertTool(
-                typeof block.id === "string" ? block.id : "",
-                block.name,
-                "running",
-              );
+              // A job's next turn may begin with a call.
+              startTurn();
+              const id = typeof block.id === "string" ? block.id : "";
+              upsertTool(id, block.name, "running");
+              state.writing =
+                id && TraceStepCards.LORE_WRITTEN.test(block.name)
+                  ? { index: inner.index, id, json: "" }
+                  : undefined;
+              if (state.writing) writingChanged = true;
             }
           }
           continue;
@@ -755,6 +815,7 @@ export class ChatStreamParser {
                   !Array.isArray(block.input)
                     ? (block.input as Record<string, unknown>)
                     : undefined;
+                if (state.writing?.id === block.id) state.writing = undefined;
                 upsertTool(
                   typeof block.id === "string" ? block.id : "",
                   block.name,
@@ -1038,11 +1099,14 @@ export class ChatStreamParser {
           }
         : undefined;
 
+    if (writingChanged) this.showWriting(state);
+
     return {
       consumedBytes,
       textChanged,
       toolChanged,
       progressChanged,
+      writingChanged,
       finished,
       ...(failed ? { failed: true } : {}),
       ...(error ? { error } : {}),

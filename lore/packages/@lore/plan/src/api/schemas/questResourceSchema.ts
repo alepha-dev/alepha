@@ -2,6 +2,7 @@ import { signedBotSchema } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
 import { quests } from "../entities/quests.ts";
+import { questChangeSchema } from "./questChangeSchema.ts";
 import { questLiveCopySchema } from "./questLiveCopySchema.ts";
 import { questReleaseWaitSchema } from "./questReleaseWaitSchema.ts";
 
@@ -76,6 +77,11 @@ const questMetadataSchema = z.object({
    * that comment cannot be found.
    */
   heldReason: z.string().optional(),
+  /**
+   * What the update that answers this changed (#Q6591). Only on
+   * `updateQuestById`'s answer.
+   */
+  changes: z.array(questChangeSchema).optional(),
 });
 
 /**

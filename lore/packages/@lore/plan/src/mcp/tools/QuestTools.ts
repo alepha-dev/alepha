@@ -1679,6 +1679,7 @@ export class QuestTools {
         // An epic move can change it (#E178): into a draft epic a to-do
         // quest becomes a draft, into a ready one a draft becomes to do.
         status: this.getQuestStatus(quest),
+        changes: quest.metadata.changes ?? [],
         // Both markdown fields this tool can write. `completionMessage` is
         // the one an agent uses for a summary diagram, and it is the field
         // most likely to carry one.

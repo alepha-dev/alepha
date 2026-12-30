@@ -422,7 +422,9 @@ describe("lore project, quest and folio, against Lore", () => {
         "--tag",
         "new",
       ]),
-    ).toBe(`Updated Q${created.shortId}: title, tags`);
+    ).toBe(
+      `Updated Q${created.shortId}: title, tags\n  title: Before -> After\n  tags: +new\n  tags: -old`,
+    );
 
     const after = JSON.parse(
       await lore.run("quest get", [`Q${created.shortId}`, "--output", "json"]),
@@ -704,7 +706,9 @@ describe("lore project, quest and folio, against Lore", () => {
     // Moved into the ready epic, the quest says what it became.
     expect(
       await lore.run("quest update", [ref, "--epic", `E${readyEpic.number}`]),
-    ).toBe(`Updated ${ref}: epic; now todo`);
+    ).toBe(
+      `Updated ${ref}: epic; now todo\n  epic: #E${draftEpic.number} -> #E${readyEpic.number}`,
+    );
 
     const quests = await ctx.questController.getQuests.fetch(
       {

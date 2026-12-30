@@ -95,7 +95,18 @@ describe("quest history records what changed", () => {
       return history[history.length - 1]?.changes ?? [];
     };
 
-    return { alepha, edit, quests, owner, quest: quest.data };
+    /**
+     * Applies one patch and returns what its answer says it changed.
+     */
+    const update = async (body: Record<string, unknown>) => {
+      const after = await quests.updateQuestById.fetch(
+        { params: { id: quest.data.id }, body },
+        { user: owner },
+      );
+      return after.data;
+    };
+
+    return { alepha, edit, update, quests, owner, quest: quest.data };
   };
 
   beforeEach(async () => {
@@ -175,5 +186,68 @@ describe("quest history records what changed", () => {
     // attachment change on an edit that touched none.
     const changes = await ctx.edit({ description: "<p>no images</p>" });
     expect(changes.map((change) => change.field)).toEqual(["description"]);
+  });
+
+  describe("in the update's own answer (#Q6591)", () => {
+    it("tells both titles, and how many lines the description gained and lost", async ({
+      expect,
+    }) => {
+      await ctx.update({ description: "one\ntwo\n\nthree" });
+      const updated = await ctx.update({
+        title: "Renamed",
+        priority: "high",
+        description: "one\n\nthree\nfour\nfive",
+      });
+      expect(updated.metadata.changes).toEqual([
+        { field: "priority", from: "medium", to: "high" },
+        { field: "title", from: "Original title", to: "Renamed" },
+        { field: "description", added: 2, removed: 1 },
+      ]);
+      // The feed keeps its own words.
+      expect(updated.history.at(-1)?.changes).toContainEqual({
+        field: "title",
+        from: "Original title",
+      });
+    });
+
+    it("names the only objective that moved, and counts several", async ({
+      expect,
+    }) => {
+      const changed = async (
+        objectives: Array<{ id?: number; title: string; completed: boolean }>,
+      ) => {
+        const { objectives: after, metadata } = await ctx.update({
+          objectives,
+        });
+        return { after, changes: metadata.changes };
+      };
+      const one = await changed([{ title: "A", completed: false }]);
+      expect(one.changes).toEqual([{ field: "objectives", to: "A", added: 1 }]);
+      const same = await changed(one.after);
+      expect(same.changes).toEqual([]);
+      const reworded = await changed([{ ...one.after[0]!, title: "A better" }]);
+      expect(reworded.changes).toEqual([
+        { field: "objectives", from: "A", to: "A better" },
+      ]);
+      const swapped = await changed([
+        { title: "B", completed: false },
+        { title: "C", completed: false },
+      ]);
+      expect(swapped.changes).toEqual([
+        { field: "objectives", added: 2, removed: 1 },
+      ]);
+    });
+
+    it("says nothing changed when nothing did, and a plain read never says", async ({
+      expect,
+    }) => {
+      const updated = await ctx.update({ priority: "medium" });
+      expect(updated.metadata.changes).toEqual([]);
+      const read = await ctx.quests.getQuestById.fetch(
+        { params: { id: ctx.quest.id } },
+        { user: ctx.owner },
+      );
+      expect(read.data.metadata.changes).toBeUndefined();
+    });
   });
 });

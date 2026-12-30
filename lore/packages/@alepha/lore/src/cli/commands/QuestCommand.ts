@@ -3,7 +3,7 @@ import type { EpicController } from "@lore/plan/api";
 import type { FeedbackController } from "@lore/plan/api";
 import type { QuestAttachmentController } from "@lore/plan/api";
 import type { QuestCommentController } from "@lore/plan/api";
-import type { QuestController } from "@lore/plan/api";
+import type { QuestChange, QuestController } from "@lore/plan/api";
 import type { QuestUsageController } from "@lore/plan/api";
 import type { ReleaseController } from "@lore/plan/api";
 import type { LiveQuestController } from "@lore/ship/api";
@@ -784,7 +784,10 @@ export class QuestCommand {
         print,
         flags.output,
         updated,
-        `Updated Q${quest.shortId}: ${changed.join(", ")}${flags.epic !== undefined ? `; now ${updated.metadata.status}` : ""}`,
+        [
+          `Updated Q${quest.shortId}: ${changed.join(", ")}${flags.epic !== undefined ? `; now ${updated.metadata.status}` : ""}`,
+          ...this.changeLines(updated.metadata.changes),
+        ].join("\n"),
       );
     },
   });
@@ -2047,6 +2050,28 @@ export class QuestCommand {
       );
     }
     return { sha };
+  }
+
+  /**
+   * What an update changed, a line a field, as the server answers it: the old
+   * and the new value where they are short, else how many lines or objectives
+   * came and went. A server older than this CLI answers none.
+   */
+  protected changeLines(changes: QuestChange[] = []): string[] {
+    return changes.map((it) => {
+      // One change a tag: added or taken off, the others stay.
+      if (it.field === "tags") {
+        return `  tags: ${it.to !== undefined ? `+${it.to}` : `-${it.from}`}`;
+      }
+      const counts = [
+        ...(it.added ? [`+${it.added}`] : []),
+        ...(it.removed ? [`-${it.removed}`] : []),
+      ].join(" ");
+      const values = [it.from, it.to].some((value) => value !== undefined)
+        ? `${it.from ?? "none"} -> ${it.to ?? "none"}`
+        : "";
+      return `  ${it.field}: ${[counts, values].filter(Boolean).join(" ") || "changed"}`;
+    });
   }
 
   /**

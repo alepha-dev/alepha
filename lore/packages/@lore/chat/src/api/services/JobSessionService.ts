@@ -794,7 +794,7 @@ export class JobSessionService implements JobSessionHandler {
         tracker.state,
       );
       tracker.logOffset += parsed.consumedBytes;
-      if (parsed.textChanged) textChanged = true;
+      if (parsed.textChanged || parsed.writingChanged) textChanged = true;
       if (parsed.toolChanged) toolChanged = true;
       if (parsed.progressChanged) progressChanged = true;
 
