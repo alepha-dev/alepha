@@ -719,7 +719,7 @@ and `create` take `--project`.
 | `--confirmations`     | Failed checks in a row before the monitor goes down.                                                               |
 | `--expect-status`     | The HTTP status a passing check answers.                                                                           |
 | `--keyword`           | Text a passing check's body contains.                                                                              |
-| `--latency-budget`    | Milliseconds over which a check counts as failed.                                                                  |
+| `--latency-budget`    | Milliseconds over which a passing check is recorded as slow. The monitor stays up.                                 |
 | `--cert-warning-days` | Days before a certificate's expiry that count as failing.                                                          |
 
 ```bash

@@ -84,7 +84,7 @@ const monitorSettingsParams = {
     .optional(),
   expect: monitorExpectSchema
     .describe(
-      "What a passing check looks like: `status` (HTTP code), `keyword` (in the body), `latencyBudgetMs` (slower is a failure), `certWarningDays`. Replaces the whole object on update.",
+      "What a passing check looks like: `status` (HTTP code), `keyword` (in the body), `latencyBudgetMs` (a slower check is recorded as slow, and the monitor stays up), `certWarningDays`. Replaces the whole object on update.",
     )
     .optional(),
 };

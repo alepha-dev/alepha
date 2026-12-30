@@ -147,7 +147,9 @@ export class MonitorCommand {
       .optional(),
     "latency-budget": z
       .integer()
-      .describe("Milliseconds over which a check counts as failed.")
+      .describe(
+        "Milliseconds over which a passing check is recorded as slow. The monitor stays up.",
+      )
       .optional(),
     "cert-warning-days": z
       .integer()
