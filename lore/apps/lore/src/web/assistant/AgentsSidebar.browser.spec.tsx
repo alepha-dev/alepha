@@ -205,6 +205,24 @@ const drag = {
     fireEvent.pointerMove(document, { ...pointer, clientY });
   },
   drop: () => fireEvent.pointerUp(document, pointer),
+  /**
+   * Waits for a click to be heard again. `@dnd-kit` stops every click of the
+   * document for 50 ms after a drop, so that the end of a drag is not one,
+   * and a test clicks sooner than a hand does.
+   */
+  released: () =>
+    waitFor(() => {
+      let heard = false;
+      const hear = () => {
+        heard = true;
+      };
+      document.body.addEventListener("click", hear, { once: true });
+      fireEvent.click(document.body);
+      document.body.removeEventListener("click", hear);
+      if (!heard) {
+        throw new AlephaError("clicks are still stopped");
+      }
+    }),
 };
 
 describe("AgentsSidebar (#Q5590)", () => {
@@ -216,6 +234,8 @@ describe("AgentsSidebar (#Q5590)", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
+    // Or the next test starts with its clicks stopped.
+    await drag.released();
     cleanup();
     clearSessionGroupOpenState();
     publishAssistantRuntime(undefined);
@@ -1272,6 +1292,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     });
 
     // Clicking the draggable row and opening its ellipsis menu still work.
+    await drag.released();
     fireEvent.click(screen.getByText("Unpinned today"));
     expect(opened).toEqual(["00000000-0000-4000-8000-000000000010"]);
     fireEvent.click(screen.getByTestId("assistant-rail-actions"));
@@ -1910,6 +1931,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         { pin: id(21), pinned: true, order: [id(11), id(21), id(12)] },
       ]);
 
+      await drag.released();
       fireEvent.click(
         within(row("Menu")).getByTestId("assistant-rail-actions"),
       );
