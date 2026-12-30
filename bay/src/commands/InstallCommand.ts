@@ -16,6 +16,7 @@ import { ServiceManager } from "../core/ServiceManager.ts";
 import { userFlag } from "../helpers/flags.ts";
 import { BunInstaller } from "../upgrade/BunInstaller.ts";
 import { InstallLayout } from "../upgrade/InstallLayout.ts";
+import { RestartWatch } from "../upgrade/RestartWatch.ts";
 import { ServiceFiles } from "../upgrade/ServiceFiles.ts";
 import { VersionInstaller } from "../upgrade/VersionInstaller.ts";
 
@@ -42,6 +43,7 @@ export class InstallCommand {
   protected readonly buns = $inject(BunInstaller);
   protected readonly files = $inject(ServiceFiles);
   protected readonly services = $inject(ServiceManager);
+  protected readonly watch = $inject(RestartWatch);
   protected readonly config = $inject(ConfigStore);
   protected readonly control = $inject(ControlClient);
   protected readonly info = $inject(BayInfo);
@@ -103,6 +105,30 @@ export class InstallCommand {
         answer.outcome === "current"
           ? `Bay ${args} already runs`
           : `Bay is moving to ${args} (${answer.outcome})`,
+      );
+    },
+  });
+
+  /**
+   * What an upgrade under launchd leaves behind to undo it (#Q6585). Run by
+   * Bay itself, never by hand.
+   */
+  public readonly upgradeWatch = $command({
+    name: RestartWatch.COMMAND,
+    hide: true,
+    description:
+      "Go back to a version when the one replacing it does not serve",
+    flags: z.object({
+      user: userFlag("The user-mode Bay, even as root"),
+      from: z.text(),
+      fromBun: z.text(),
+      to: z.text(),
+    }),
+    handler: async ({ flags }) => {
+      await this.watch.run(
+        this.paths.resolve(flags.user),
+        { version: flags.from, bun: flags.fromBun },
+        flags.to,
       );
     },
   });
@@ -298,7 +324,7 @@ export class InstallCommand {
         .capture([
           "launchctl",
           "bootout",
-          `${domain}/${ServiceManager.LAUNCHD_LABEL}`,
+          `${domain}/${this.services.launchdLabel}`,
         ])
         .catch(() => {});
       await this.services.run({

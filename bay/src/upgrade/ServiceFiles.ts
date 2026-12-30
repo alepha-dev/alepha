@@ -128,7 +128,7 @@ export class ServiceFiles {
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
       '<plist version="1.0">',
       "<dict>",
-      `  <key>Label</key><string>${ServiceManager.LAUNCHD_LABEL}</string>`,
+      `  <key>Label</key><string>${this.services.launchdLabel}</string>`,
       "  <key>ProgramArguments</key>",
       "  <array>",
       `    <string>${install.shim}</string>`,
@@ -171,7 +171,7 @@ export class ServiceFiles {
     const unit = this.services.unitPath(mode);
     if (this.services.supervisor() === "launchd") {
       return [
-        `launchctl bootout gui/$(id -u)/${ServiceManager.LAUNCHD_LABEL}`,
+        `launchctl bootout gui/$(id -u)/${this.services.launchdLabel}`,
         `rm ${unit} ${join(install.root, "bin", "bay")}`,
       ].join("\n");
     }

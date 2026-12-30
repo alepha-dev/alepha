@@ -25,6 +25,7 @@ import { ToolProbes } from "../runners/ToolProbes.ts";
 import { BunInstaller } from "../upgrade/BunInstaller.ts";
 import { InstallLayout } from "../upgrade/InstallLayout.ts";
 import { Provenance } from "../upgrade/Provenance.ts";
+import { RestartWatch } from "../upgrade/RestartWatch.ts";
 import { ServiceFiles } from "../upgrade/ServiceFiles.ts";
 import { UpgradeDoctorChecks } from "../upgrade/UpgradeDoctorChecks.ts";
 import { VersionInstaller } from "../upgrade/VersionInstaller.ts";
@@ -57,6 +58,7 @@ export const AlephaBayCore = $module({
     BunInstaller,
     VersionInstaller,
     ServiceFiles,
+    RestartWatch,
     CoreDoctorChecks,
     UpgradeDoctorChecks,
     MetricsDoctorChecks,

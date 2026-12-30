@@ -14,6 +14,7 @@ import { MachineLink } from "../link/MachineLink.ts";
 import { Runners } from "../runners/Runners.ts";
 import { Handoff } from "./Handoff.ts";
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
+import { RestartWatch, type VersionPair } from "./RestartWatch.ts";
 import { ServiceFiles } from "./ServiceFiles.ts";
 import { type UpgradeStep, UpgradeMemory } from "./UpgradeMemory.ts";
 import { VersionInstaller } from "./VersionInstaller.ts";
@@ -49,7 +50,8 @@ export interface UpgradeOptions {
  *   within 60 s is stopped and the links never moved.
  * - **A restart**, under launchd (macOS runs no apps to keep serving, and
  *   launchd would not follow a successor): the links move and the agent
- *   restarts.
+ *   restarts, watched from outside by a {@link RestartWatch} that moves them
+ *   back when the new version does not serve.
  *
  * From the moment it starts, no new job is taken (#Q5290): the stop that
  * follows would kill it, so a `job-run` is refused busy and Lore queues it
@@ -77,6 +79,7 @@ export class Upgrader {
   protected readonly control = $inject(ControlServer);
   protected readonly runners = $inject(Runners);
   protected readonly memory = $inject(UpgradeMemory);
+  protected readonly watch = $inject(RestartWatch);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected paths?: BayPathSet;
   protected busy = false;
@@ -174,6 +177,7 @@ export class Upgrader {
     try {
       const install = this.layout.resolve(paths.mode);
       const previous = await this.layout.active(install);
+      const previousBun = await this.layout.activeBun(install);
       progress(step);
       const target = await this.installer.install(install, version);
       const bun = this.layout.bunBinary(install, target.bun);
@@ -192,20 +196,17 @@ export class Upgrader {
       step = leavesBy;
       progress(step);
       if (step === "restart") {
-        await this.layout.activate(install, version, target.bun);
-        await this.prune(install, [version, previous]);
-        const restart = this.services.command("restart", paths.mode);
-        if (restart) {
-          // launchd stops this process; the new one reports to Lore. One
-          // that does not leaves this Bay taking jobs again.
-          void this.services.run(restart).catch((error) => {
-            this.runners.reopen(Upgrader.UPGRADING_REASON);
-            this.ledger.unfreeze();
-            this.log.warn("launchd did not restart Bay after its upgrade", {
-              error,
-            });
-          });
+        if (!previous || !previousBun) {
+          throw new AlephaError(
+            `no installed version to go back to under ${install.root}: run install.sh again`,
+          );
         }
+        await this.restartInto(
+          paths,
+          { version: previous, bun: previousBun },
+          { version, bun: target.bun },
+          commandId,
+        );
         return "restarting";
       }
 
@@ -229,6 +230,60 @@ export class Upgrader {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Move the links and have launchd restart this Bay, with a watch outside it
+   * to undo both. launchd stops this process, and the Bay that comes up
+   * reports to Lore; when launchd does not, this one goes on as it was.
+   */
+  protected async restartInto(
+    paths: BayPathSet,
+    from: VersionPair,
+    to: VersionPair,
+    commandId?: string,
+  ): Promise<void> {
+    const install = this.layout.resolve(paths.mode);
+    const restart = this.services.command("restart", paths.mode);
+    if (!restart) throw new AlephaError("no supervisor restarts this Bay");
+    await this.prune(install, [to.version, from.version]);
+    const callOff = this.watch.start(paths, from, to);
+    if (!callOff) {
+      throw new AlephaError(
+        `Bay ${from.version} could not start the watch that undoes a failed upgrade`,
+      );
+    }
+    try {
+      await this.layout.activate(install, to.version, to.bun);
+    } catch (error) {
+      callOff();
+      await this.layout.activate(install, from.version, from.bun);
+      throw error;
+    }
+    void this.services.run(restart).catch(async (error) => {
+      // Killed with this Bay: the restart did happen, and the watch follows it.
+      if (this.daemon.isStopping) return;
+      callOff();
+      await this.layout.activate(install, from.version, from.bun);
+      this.runners.reopen(Upgrader.UPGRADING_REASON);
+      this.ledger.unfreeze();
+      await this.failed(to.version, "restart", error);
+      if (commandId) {
+        this.link.settle(
+          {
+            type: "ack",
+            id: commandId,
+            status: "failed",
+            reason:
+              `launchd did not restart Bay: ${(error as Error).message}`.slice(
+                0,
+                2000,
+              ),
+          },
+          "upgrade",
+        );
+      }
+    });
   }
 
   protected async failed(

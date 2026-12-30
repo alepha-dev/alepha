@@ -31,8 +31,17 @@ export class ServiceManager {
       XPC_SERVICE_NAME: z.text().optional(),
       XDG_CONFIG_HOME: z.text().optional(),
       INVOCATION_ID: z.text().optional(),
+      BAY_LAUNCHD_LABEL: z.text().optional(),
     }),
   );
+
+  /**
+   * The LaunchAgent's name. `BAY_LAUNCHD_LABEL` moves it, as `BAY_HOME` moves
+   * the files: a spec's Bay on a Mac must never reach the machine's own.
+   */
+  public get launchdLabel(): string {
+    return this.env.BAY_LAUNCHD_LABEL ?? ServiceManager.LAUNCHD_LABEL;
+  }
 
   public supervisor(): Supervisor {
     if (process.platform === "darwin") {
@@ -49,7 +58,7 @@ export class ServiceManager {
    * it started in `XPC_SERVICE_NAME`.
    */
   public underLaunchd(): boolean {
-    return this.env.XPC_SERVICE_NAME === ServiceManager.LAUNCHD_LABEL;
+    return this.env.XPC_SERVICE_NAME === this.launchdLabel;
   }
 
   public unitPath(mode: BayMode): string {
@@ -58,7 +67,7 @@ export class ServiceManager {
         homedir(),
         "Library",
         "LaunchAgents",
-        `${ServiceManager.LAUNCHD_LABEL}.plist`,
+        `${this.launchdLabel}.plist`,
       );
     }
     if (mode === "system") {
@@ -86,7 +95,7 @@ export class ServiceManager {
       return { cmd: ["systemctl", ...scope, action, ServiceManager.UNIT] };
     }
     if (supervisor === "launchd") {
-      const target = `gui/${process.getuid?.() ?? 0}/${ServiceManager.LAUNCHD_LABEL}`;
+      const target = `gui/${process.getuid?.() ?? 0}/${this.launchdLabel}`;
       if (action === "stop") {
         return { cmd: ["launchctl", "kill", "SIGTERM", target] };
       }

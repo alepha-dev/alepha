@@ -95,6 +95,11 @@ export class BayDaemon {
     return this.release !== undefined;
   }
 
+  /** Whether this daemon was told to stop, and is on its way out. */
+  public get isStopping(): boolean {
+    return this.stopping !== undefined;
+  }
+
   /**
    * Run until stopped. Resolves once every part has stopped.
    */
