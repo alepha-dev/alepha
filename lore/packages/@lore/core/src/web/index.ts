@@ -713,6 +713,7 @@ export {
   type ResourceTabSubject,
 } from "./app/registries/ResourceTabRegistry.ts";
 export { I18n } from "./app/services/I18n.ts";
+export { ThemesProvider } from "./app/services/ThemesProvider.ts";
 export { ProjectScopeGrants } from "./app/services/ProjectScopeGrants.ts";
 export { capabilityRegistry } from "./app/helpers/capabilityRegistry.ts";
 export { setCurrentProject } from "./app/helpers/currentProjectWrite.ts";

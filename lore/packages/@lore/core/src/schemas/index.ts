@@ -846,3 +846,18 @@ export {
   type ThemeFontRole,
   ThemeFonts,
 } from "./ThemeFonts.ts";
+export {
+  type CustomThemeSettings,
+  CustomThemes,
+  type ThemeContrast,
+  type ThemeMode,
+} from "./CustomThemes.ts";
+export {
+  type CustomTheme,
+  customThemeSchema,
+  THEME_NAME_MAX_LENGTH,
+  THEME_RADII,
+  THEME_SHADOW_MAX,
+} from "./customThemeSchema.ts";
+export { type ThemeBase, type ThemeBaseId, ThemeBases } from "./ThemeBases.ts";
+export { type ThemeColors, themeColorsSchema } from "./themeColorsSchema.ts";

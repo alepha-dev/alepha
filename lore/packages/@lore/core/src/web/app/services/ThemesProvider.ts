@@ -11,7 +11,8 @@ export class ThemesProvider {
    * A swatch is the theme's own tokens, read from `apps/lore/src/main.css`
    * and never picked by eye: for Forest, Lavandula and Winter, the light
    * primary, the dark primary, the light page and the dark card. A token
-   * that moves takes its swatch with it.
+   * that moves takes its swatch with it, and its value in `ThemeBases`, where
+   * a custom theme starts from.
    */
   protected readonly themes: UiTheme[] = [
     {
