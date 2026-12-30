@@ -1,46 +1,19 @@
-import { type CardAnswer, type CardBlock, CardText } from "@lore/core/schemas";
+import { type CardBlock, CardText } from "@lore/core/schemas";
 import { useI18n } from "alepha/react/i18n";
-import { CircleCheck, MessageCircleQuestion } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
 
 export interface CardInputNoteProps {
   block: CardBlock;
   title?: string;
-  answer?: CardAnswer;
 }
 
 /**
- * Where a card's input stood in the bot's message (#E249): the input itself
- * docks in the tray above the composer, for the member who asked; the
- * message keeps one line of what was asked, then of the answer taken.
+ * Where a card's input stood in the bot's message (#E249) while it waits: the
+ * input itself docks in the tray above the composer, for the member who
+ * asked, so the message says to everyone what was asked.
  */
 const CardInputNote = (props: CardInputNoteProps) => {
   const { tr } = useI18n();
-  const answer = props.answer;
-  if (answer) {
-    return (
-      <p
-        className="text-muted-foreground flex items-start gap-1.5 text-xs"
-        data-testid="card-input-answered"
-      >
-        <CircleCheck
-          className="text-success-text mt-px size-3.5 shrink-0"
-          aria-hidden="true"
-        />
-        <span>
-          {answer.byName
-            ? tr("chat.card.answeredBy", {
-                args: [
-                  answer.byName,
-                  CardText.answer(answer.value, props.block),
-                ],
-              })
-            : tr("chat.card.answered", {
-                args: [CardText.answer(answer.value, props.block)],
-              })}
-        </span>
-      </p>
-    );
-  }
   return (
     <p
       className="text-muted-foreground flex items-start gap-1.5 text-xs"

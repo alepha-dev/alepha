@@ -1,6 +1,12 @@
 import { ChatI18n } from "@lore/chat/web";
+import type { StoredCard } from "@lore/core/schemas";
 import { virtualClientFake } from "@lore/core/testing";
-import { BotConsent, CardBlockViewRegistry, I18n } from "@lore/core/web";
+import {
+  BotConsent,
+  CardBlockViewRegistry,
+  ElementReferenceRegistry,
+  I18n,
+} from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -86,6 +92,7 @@ describe("AssistantCardStep (#Q5879)", () => {
     alepha.inject(I18n);
     alepha.inject(ChatI18n);
     alepha.inject(CardBlockViewRegistry);
+    alepha.inject(ElementReferenceRegistry);
     alepha.inject(AppI18n);
     alepha.inject(BotConsent);
     await alepha.start();
@@ -190,27 +197,66 @@ describe("AssistantCardStep (#Q5879)", () => {
     expect(screen.queryByTestId("card-input-panel")).toBeNull();
   });
 
-  it("shows the answer taken, and no input, once answered", async () => {
-    await mount(
-      payload({
-        v: 1,
-        blocks: [
-          {
-            type: "actions",
-            buttons: [{ label: "Create it", posts: "Create the epic" }],
-          },
-        ],
-        answer: {
-          at: "2026-12-21T10:00:00.000Z",
-          by: "0193f000-0000-7000-8000-0000000000bb",
-          byName: "Ada",
-          value: { posts: "Create the epic" },
-        },
-      }),
-    );
-    expect(screen.getByTestId("card-input-answered").textContent).toBe(
-      "Answered by Ada: Create the epic",
-    );
-    expect(screen.queryByTestId("card-input-panel")).toBeNull();
-  });
+  it.for([
+    {
+      kind: "actions",
+      input: {
+        type: "actions" as const,
+        buttons: [{ label: "Create it", posts: "Create the epic" }],
+      },
+      value: { posts: "Create the epic" },
+    },
+    {
+      kind: "choice",
+      input: {
+        type: "choice" as const,
+        label: "Colour",
+        options: [{ label: "Blue" }, { label: "Green" }],
+      },
+      value: { choice: ["Blue"] },
+    },
+    {
+      kind: "field",
+      input: { type: "field" as const, name: "name", label: "Name" },
+      value: { values: { name: "Ada" } },
+    },
+    {
+      kind: "form",
+      input: {
+        type: "form" as const,
+        fields: [{ name: "name", label: "Name", type: "text" }],
+      },
+      value: { values: { name: "Ada" } },
+    },
+  ])(
+    "keeps the title and the other blocks of an answered card, never its $kind nor the answer (#Q6603)",
+    async ({ input, value }, { expect }) => {
+      const answer = {
+        at: "2026-12-21T10:00:00.000Z",
+        by: "0193f000-0000-7000-8000-0000000000bb",
+        byName: "Ada Lovelace",
+        value,
+      } as unknown as StoredCard["answer"];
+      await mount(
+        payload({
+          v: 1,
+          title: "Two ways to do it",
+          blocks: [{ type: "text", text: "Both are cheap." }, input],
+          answer,
+        }),
+      );
+      expect(screen.getByTestId("bot-answer-card").textContent).toBe(
+        "Two ways to do itBoth are cheap.",
+      );
+      cleanup();
+      await alepha?.stop();
+
+      await mount(
+        payload({ v: 1, title: "Which one?", blocks: [input], answer }),
+      );
+      expect(screen.queryByTestId("bot-answer-card")).toBeNull();
+      expect(document.body.textContent).not.toContain("Ada");
+      expect(document.body.textContent).not.toContain("Which one?");
+    },
+  );
 });

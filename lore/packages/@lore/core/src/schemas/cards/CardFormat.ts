@@ -136,6 +136,21 @@ export class CardFormat {
   }
 
   /**
+   * The blocks a card shows beside its input, none when it only asks. An
+   * answered card is drawn with these alone (#Q6603): the answer is the
+   * member's own message.
+   */
+  public static shownBlocks<T extends { type?: unknown }>(card: {
+    blocks: ReadonlyArray<T>;
+  }): T[] {
+    return card.blocks.filter(
+      (block) =>
+        typeof block.type !== "string" ||
+        !CardFormat.INPUT_TYPES.has(block.type),
+    );
+  }
+
+  /**
    * Bytes of a value serialized as JSON, as stored.
    */
   public static bytesOf(value: unknown): number {

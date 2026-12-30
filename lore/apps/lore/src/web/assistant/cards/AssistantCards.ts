@@ -67,20 +67,19 @@ export class AssistantCards {
    * it, unless it waits, when its question is said once. While the turn
    * runs that is the card's title, or the note when it has none; once
    * `asking`, it is the input panel at the end of the answer, and the card
-   * keeps its other blocks alone, or nothing at all.
+   * keeps its other blocks alone, or nothing at all. Once answered, a card
+   * that only asked is gone (#Q6603), and `CardView` draws another one's
+   * blocks: the answer is the member's own message.
    */
   public static shown(
     card: StoredCard,
     asking: boolean,
   ): StoredCard | undefined {
+    const blocks = CardFormat.shownBlocks(card);
+    if (card.answer && !blocks.length) return undefined;
     if (!AssistantCards.waits(card)) return card;
     if (!asking && !card.title) return card;
     const { title: _title, ...rest } = card;
-    const blocks = card.blocks.filter(
-      (block) =>
-        typeof block.type !== "string" ||
-        !CardFormat.INPUT_TYPES.has(block.type),
-    );
     if (!asking) return { ...card, blocks };
     return blocks.length ? { ...rest, blocks } : undefined;
   }

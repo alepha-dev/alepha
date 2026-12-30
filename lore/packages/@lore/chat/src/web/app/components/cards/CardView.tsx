@@ -34,14 +34,21 @@ export interface CardViewProps {
  *
  * References in a row are one list (#Q5992), and a card holding nothing else
  * is that list under its title, with no frame around the list's own.
+ *
+ * Once answered, the input is gone with its question, and a card that only
+ * asked draws nothing (#Q6603): the answer is posted as the member's message.
  */
 const CardView = (props: CardViewProps) => {
-  const card = CardFormat.narrow(props.card);
+  const narrow = CardFormat.narrow(props.card);
+  const card = narrow.answer
+    ? { ...narrow, blocks: CardFormat.shownBlocks(narrow) }
+    : narrow;
   const { projectId, projectSlug } = props;
   const project =
     projectId !== undefined && projectSlug
       ? { projectId, projectSlug }
       : undefined;
+  if (narrow.answer && !card.blocks.length) return null;
   const parts = project
     ? CardView.partsOf(card.blocks)
     : card.blocks.map((block) => ({ block }));
@@ -79,15 +86,10 @@ const CardView = (props: CardViewProps) => {
             onReferenceClick={props.onReferenceClick}
           />
         ) : // Input docks in the tray above the composer (#Q5872): the message
-        // keeps a line of what was asked, then of the answer.
+        // keeps a line of what was asked, while it waits.
         part.block.type !== "unknown" &&
           CardFormat.INPUT_TYPES.has(part.block.type) ? (
-          <CardInputNote
-            key={index}
-            block={part.block}
-            title={card.title}
-            answer={card.answer}
-          />
+          <CardInputNote key={index} block={part.block} title={card.title} />
         ) : (
           <CardBlockView
             key={index}

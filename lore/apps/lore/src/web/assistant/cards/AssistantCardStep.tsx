@@ -25,8 +25,8 @@ export interface AssistantCardStepProps {
  * room's `CardView` where its `card_show` step fell, or, for the entry
  * `deriveView` puts at the end of an answer whose card waits (#Q5914), its
  * input (a personal conversation has one member, who asked), which answers
- * through the same endpoint as a room's tray. Once answered, the card's
- * note says what was taken, after a reload too.
+ * through the same endpoint as a room's tray. The answer taken is the
+ * member's next message: the card never repeats it (#Q6603).
  */
 const AssistantCardStep = (props: AssistantCardStepProps) => {
   const { messageId, roomId, index, card, input } = props.payload.loreCard;

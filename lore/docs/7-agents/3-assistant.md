@@ -290,7 +290,8 @@ floating assistant and in Bots mode, where text and cards read in the order
 the bot wrote them, it waits at the end of the answer. Clicking a button or
 sending the form posts your answer as your next message to the bot (a button
 posts its `posts` text), which then acts with its own tools and your rights.
-A card is answered once, and keeps the answer taken. You can also answer by
+A card is answered once. Its question then goes, since your message says the
+answer, and so does the card when it held nothing else. You can also answer by
 typing: your next message to the bot answers its open card, by a button's
 number or text, or in your own words. This is how `lore chat` answers a card.
 

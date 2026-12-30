@@ -100,7 +100,11 @@ const BotAnswer = (props: BotAnswerProps) => {
   return (
     <>
       {cards.length > 0 && (
-        <div className="mt-2 flex flex-col gap-2" data-testid="bot-cards">
+        // Empty when its one card only asked, and is answered.
+        <div
+          className="mt-2 flex flex-col gap-2 empty:hidden"
+          data-testid="bot-cards"
+        >
           {cards.map((card, index) => (
             <CardView
               // A card keeps its place in the answer: cards are only appended.

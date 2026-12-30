@@ -1,5 +1,5 @@
 import type { AiChatConfirmCardProps } from "@alepha/ui/ai";
-import { I18n } from "@lore/core/web";
+import { CardBlockViewRegistry, I18n } from "@lore/core/web";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
@@ -186,6 +186,72 @@ describe("BotAnswer", () => {
       ),
     ).toBe(true);
     expect(card.textContent).toContain("Waiting for Ada to decide.");
+  });
+
+  it("says what a waiting card asked, and neither it nor the answer once answered (#Q6603)", async ({
+    expect,
+  }) => {
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactI18n);
+    alepha.inject(I18n);
+    alepha.inject(ChatI18n);
+    alepha.inject(ToolTrace);
+    alepha.inject(BotUiRegistry);
+    alepha.inject(CardBlockViewRegistry);
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+
+    const buttons = {
+      type: "actions",
+      buttons: [{ label: "Create it", posts: "Create the epic" }],
+    };
+    const text = { type: "text", text: "Two quests." };
+    const answer = {
+      at: "2026-12-21T10:00:00.000Z",
+      by: MENTIONER,
+      byName: "Ada",
+      value: { posts: "Create the epic" },
+    };
+    const room = (cards: ChatMessageResource["cards"]) => (
+      <AlephaContext.Provider value={alepha}>
+        <BotAnswer
+          message={{
+            ...paused,
+            body: "Here.",
+            cards,
+            agentRun: { status: "done", mentionerId: MENTIONER, tools: [] },
+          }}
+          me={MENTIONER}
+          mentioner="Ada"
+          deciding={false}
+          onDecide={() => {}}
+          part="after"
+          renderMarkdown={(markdown) => <p>{markdown}</p>}
+        />
+      </AlephaContext.Provider>
+    );
+    const { rerender } = render(
+      room([
+        { v: 1, title: "Create it?", blocks: [buttons] },
+        { v: 1, title: "The plan", blocks: [text, buttons] },
+      ]),
+    );
+    expect(
+      screen.getAllByTestId("card-input-asked").map((it) => it.textContent),
+    ).toEqual(["Asked: Create it?", "Asked: The plan"]);
+
+    rerender(
+      room([
+        { v: 1, title: "Create it?", blocks: [buttons], answer },
+        { v: 1, title: "The plan", blocks: [text, buttons], answer },
+      ]),
+    );
+    expect(screen.getByTestId("bot-cards").textContent).toBe(
+      "The planTwo quests.",
+    );
   });
 
   it("draws the registered fallback card for a write with no card of its own (#Q4631)", async ({

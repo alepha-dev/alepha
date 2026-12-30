@@ -229,7 +229,7 @@ describe("deriveView, a chat session in order (#Q5914)", () => {
     });
   });
 
-  it("leaves a plain step where a card held its input alone, and the whole card once answered", ({
+  it("leaves a plain step where a card held its input alone, and once answered too, live or reloaded (#Q6603)", ({
     expect,
   }) => {
     const bare = { v: 1, title: "Create it?", blocks: [ask.blocks[1]!] };
@@ -240,6 +240,25 @@ describe("deriveView, a chat session in order (#Q5914)", () => {
     ]);
     const answered = {
       ...bare,
+      answer: {
+        at: "2026-12-21T10:00:00.000Z",
+        by: "u1",
+        value: { posts: "yes" },
+      },
+    };
+    for (const status of ["done", "running"] as const) {
+      const view = deriveView([
+        answer("Here.", [answered], [show(5, 0)], status),
+      ]);
+      expect(read(view)).toEqual(["Here.", "step card_show"]);
+    }
+  });
+
+  it("keeps an answered card that also shows something, and asks nothing (#Q6603)", ({
+    expect,
+  }) => {
+    const answered = {
+      ...ask,
       answer: {
         at: "2026-12-21T10:00:00.000Z",
         by: "u1",
