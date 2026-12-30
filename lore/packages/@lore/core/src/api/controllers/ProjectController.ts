@@ -30,7 +30,6 @@ import { projectTitleSchema } from "../schemas/projectTitleSchema.ts";
 import { projectUserSchema } from "../schemas/projectUserSchema.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
-import { CoreBuckets } from "../services/CoreBuckets.ts";
 import { LoreAudits } from "../services/LoreAudits.ts";
 import { ProjectActivityService } from "../services/ProjectActivityService.ts";
 import { ProjectArchiveGuard } from "../services/ProjectArchiveGuard.ts";
@@ -50,14 +49,9 @@ export class ProjectController {
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly audits = $inject(LoreAudits);
   protected readonly readers = $inject(ProjectReaderPermissions);
-  protected readonly buckets = $inject(CoreBuckets);
   protected readonly membership = $inject(ProjectMembershipService);
   protected readonly activity = $inject(ProjectActivityService);
   protected readonly overview = $inject(ProjectOverviewService);
-
-  public get iconBucket() {
-    return this.buckets.projectIcons;
-  }
 
   /**
    * Project-member gate: the project creator, or any user holding a

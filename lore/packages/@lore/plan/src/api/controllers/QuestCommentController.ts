@@ -87,21 +87,7 @@ export class QuestCommentController {
   }
 
   /**
-   * Member gate reached from a COMMENT id. A row of core's `comments`
-   * carries its project, so this is one hop; the handler then checks the
-   * row is a QUEST's comment ({@link questComment}), since the table holds
-   * every subject's.
-   */
-  protected ownsComment(requires: string | string[]) {
-    return $ownsProject({
-      requires,
-      repository: () => this.comments,
-      param: "id",
-    });
-  }
-
-  /**
-   * The same two gates plus the Plan capability, for the writes.
+   * The same gate plus the Plan capability, for the writes.
    */
   protected ownsQuestForWork(requires: string | string[]) {
     return $ownsProject({
@@ -365,8 +351,8 @@ export class QuestCommentController {
       // in the body must not re-ping everyone, which is why the edit path
       // diffs rather than repeating the create path.
       //
-      // The quest is read here rather than taken from the gate: `ownsComment`
-      // resolves the COMMENT and its authority is the project. One read, and
+      // The quest is read here rather than taken from the gate, which
+      // resolves the COMMENT and whose authority is the project. One read, and
       // only on a body that changed.
       if (comment.body !== body.body) {
         const quest = await this.quests.findById(comment.subjectId);

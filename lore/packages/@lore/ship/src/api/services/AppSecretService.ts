@@ -318,18 +318,6 @@ export class AppSecretService {
   }
 
   /**
-   * A managed row's readable value, for the copy's own page: only for a row
-   * written `readable`, `undefined` otherwise. Never decrypts.
-   */
-  public async readableManaged(
-    instanceId: string,
-    key: string,
-  ): Promise<string | undefined> {
-    const row = await this.find(instanceId, key.trim().toUpperCase());
-    return row?.value ?? undefined;
-  }
-
-  /**
    * A managed row's value, opened (#Q4615): the site gate's credential, for
    * a caller holding `app:manage`. ⚠️ The third method that decrypts, beside
    * {@link open} and {@link openGenerated}, and only for a name Lore manages:

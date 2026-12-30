@@ -238,7 +238,7 @@ export class DeployAnalytics {
        * Rows written before this dimension existed hold `""` here rather than
        * the default - a default applies when a row is written, not when an old
        * one is read. That is why the humans filter matches a SET rather than
-       * one value; see `InsightsController.HUMAN_TRAFFIC`.
+       * one value; see `SigilInsightsService`.
        *
        * The default is not decoration either, and it is the same trap
        * `referrer` and `engaged` both hit: on the relational backend this is

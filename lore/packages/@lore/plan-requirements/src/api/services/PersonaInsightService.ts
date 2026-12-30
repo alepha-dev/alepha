@@ -646,12 +646,4 @@ export class PersonaInsightService {
     }
     return removed;
   }
-
-  /**
-   * Newest first: rows read in batches come back newest first per batch
-   * only.
-   */
-  protected byRanAtDesc<T extends { ranAt: string }>(rows: T[]): T[] {
-    return rows.sort((a, b) => b.ranAt.localeCompare(a.ranAt));
-  }
 }

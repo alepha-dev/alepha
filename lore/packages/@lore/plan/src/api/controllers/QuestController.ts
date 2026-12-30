@@ -50,10 +50,6 @@ export class QuestController {
     return $ownsProject({ requires, param: "projectId" });
   }
 
-  protected ownsProjectFromBody(requires: string | string[]) {
-    return $ownsProject({ requires, param: "projectId", from: "body" });
-  }
-
   protected ownsProjectFromQuery(requires: string | string[]) {
     return $ownsProject({ requires, param: "projectId", from: "query" });
   }

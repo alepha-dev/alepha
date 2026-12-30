@@ -351,10 +351,6 @@ export class ProjectShellRegistry {
     return undefined;
   }
 
-  public createItems(): ProjectCreateItem[] {
-    return this.creates;
-  }
-
   /**
    * The rows this reader is offered.
    */

@@ -1009,26 +1009,6 @@ export class ReleaseController {
   }
 
   /**
-   * Counted over `ReleaseContentService`, never with a `releaseId` count of
-   * its own. A release is mostly a set of EPICS, so a direct-attachment count
-   * would report 0/0 for the normal case and disagree with the changelog
-   * beside it - which is the exact failure the service exists to prevent.
-   *
-   * Only ever called at publish time, to stamp the frozen columns.
-   */
-  protected async computeProgress(release: Release): Promise<{
-    completed: number;
-    inProgress: number;
-    shelved: number;
-    total: number;
-  }> {
-    return this.contents.progressOf(
-      release,
-      await this.contents.contentsOf(release),
-    );
-  }
-
-  /**
    * The changelog, both projections at once.
    *
    * Grouped by EPIC first, then by area for the quests belonging to no epic

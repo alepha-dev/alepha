@@ -47,13 +47,6 @@ export {
   default as AssistantWriteCard,
   type AssistantWriteCardProps,
 } from "./app/components/AssistantWriteCard.tsx";
-export {
-  assistantConfirmTitle,
-  type ConfirmClause,
-  type ConfirmNoun,
-  type ConfirmTitle,
-  type ConfirmVerb,
-} from "./app/components/assistantConfirmTitle.ts";
 export { ChatI18n } from "./app/services/ChatI18n.ts";
 export { ChatRouter } from "./app/ChatRouter.ts";
 export { useChatToolSummary } from "./app/hooks/useChatToolSummary.ts";

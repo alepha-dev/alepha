@@ -1250,6 +1250,11 @@ export class SigilInsightsService {
     if (traffic === "bot") {
       where.traffic = "bot";
     } else if (traffic === "human") {
+      // A set, for the `""` a row written before the `traffic` dimension
+      // existed carries: a default fills a column on write and rewrites no
+      // stored row. Those views are people's, and leaving them out would
+      // look like the traffic collapsing on the day of that deploy.
+      // `AnalyticsFilter` has no negation, so "not bot" is not an option.
       where.traffic = { inArray: ["human", ""] };
     }
     for (const [name, value] of Object.entries(rest)) {

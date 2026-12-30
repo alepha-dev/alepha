@@ -1050,21 +1050,6 @@ export class ChatStreamParser {
     };
   }
 
-  protected extractBlockText(content: unknown): string {
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) {
-      return content
-        .map((item) => {
-          if (!item || typeof item !== "object") return "";
-          const rec = item as Record<string, unknown>;
-          return typeof rec.text === "string" ? rec.text : "";
-        })
-        .filter(Boolean)
-        .join("\n");
-    }
-    return "";
-  }
-
   protected extractAcpToolText(
     update: Record<string, unknown> | undefined,
   ): string | undefined {

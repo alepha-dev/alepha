@@ -50,10 +50,6 @@ export class FolioController {
     return $ownsProject({ requires, param: "projectId", from: "query" });
   }
 
-  protected ownsProjectFromBody(requires: string | string[]) {
-    return $ownsProject({ requires, param: "projectId", from: "body" });
-  }
-
   protected ownsFolio(requires: string | string[]) {
     return $ownsProject({
       requires,

@@ -25,13 +25,6 @@ export class FolioTableRowService {
     return this.rows.count({ folioId: { eq: folioId } });
   }
 
-  public async allRows(folioId: string): Promise<FolioRowRecord[]> {
-    return this.rows.findMany({
-      where: { folioId: { eq: folioId } },
-      orderBy: [{ column: "position", direction: "asc" }],
-    });
-  }
-
   public async findRow(
     folioId: string,
     number: number,

@@ -18,11 +18,6 @@ import { WorkBuckets } from "../services/WorkBuckets.ts";
  */
 export class FeedbackController {
   protected readonly triage = $inject(FeedbackTriageService);
-  protected readonly buckets = $inject(WorkBuckets);
-
-  public get attachmentBucket() {
-    return this.buckets.feedbackAttachments;
-  }
 
   submitFeedback = $action({
     use: [$secure()],

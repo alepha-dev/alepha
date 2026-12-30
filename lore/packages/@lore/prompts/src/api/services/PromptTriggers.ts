@@ -11,7 +11,6 @@ import {
   PromptRegistry,
 } from "@lore/core/api";
 import {
-  PROMPT_CHECKS,
   PROMPT_WEEKDAYS,
   type PromptArgType,
   type PromptCheck,
@@ -1265,11 +1264,6 @@ export class PromptTriggers {
     if (Array.isArray(result)) return result.length;
     return result ? 1 : 0;
   }
-
-  /**
-   * The checks a project's prompts may list.
-   */
-  public static readonly CHECKS: readonly PromptCheck[] = PROMPT_CHECKS;
 }
 
 /**

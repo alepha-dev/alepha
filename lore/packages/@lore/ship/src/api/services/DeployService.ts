@@ -979,10 +979,4 @@ export class DeployService {
       where: { projectId: { eq: projectId }, id: { eq: deploymentId } },
     });
   }
-
-  /**
-   * Kept beside {@link list} so a reader of one finds the other: what the
-   * artifact registry calls a build, this table calls a run of it.
-   */
-  public static readonly ARTIFACT_BUCKET = ArtifactService.BUCKET;
 }

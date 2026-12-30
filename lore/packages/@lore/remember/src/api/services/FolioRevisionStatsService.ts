@@ -1,5 +1,3 @@
-import { AlephaError } from "alepha";
-
 /**
  * Line and word arithmetic over two folio snapshots.
  *
@@ -119,17 +117,5 @@ export class FolioRevisionStatsService {
       }
     }
     return common;
-  }
-
-  /**
-   * Guard for a caller that hands over something that is not a string —
-   * the snapshots come out of the database, where a legacy row could
-   * carry a null.
-   */
-  public assertText(value: unknown, field: string): string {
-    if (typeof value !== "string") {
-      throw new AlephaError(`Revision ${field} is not text`);
-    }
-    return value;
   }
 }

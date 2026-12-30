@@ -26,7 +26,7 @@ export class DirectoryController {
   protected readonly links = $inject(ResourceLinkService);
 
   /**
-   * The two gates this controller needs, declared above the actions: a
+   * The gates this controller needs, declared above the actions: a
    * `use: [...]` entry reading another field is a field initializer, so a
    * gate declared below its first use is `undefined` at construction time.
    *
@@ -35,14 +35,6 @@ export class DirectoryController {
    */
   protected ownsProject(requires: string | string[]) {
     return $ownsProject({ requires, param: "projectId" });
-  }
-
-  protected ownsDirectory(requires: string | string[]) {
-    return $ownsProject({
-      requires,
-      repository: () => this.directories,
-      param: "id",
-    });
   }
 
   protected ownsProjectForKnowledge(requires: string | string[]) {

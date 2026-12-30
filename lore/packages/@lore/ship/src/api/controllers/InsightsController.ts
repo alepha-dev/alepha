@@ -88,25 +88,6 @@ export class InsightsController {
   protected readonly TOP_ERROR_GROUPS = 20;
 
   /**
-   * Every `traffic` value that counts as a person.
-   *
-   * Two of them, and the second one is the whole reason this is a set. A row
-   * written before the `traffic` dimension existed carries `""` - a default fills
-   * a column on write, it does not rewrite rows already stored - and the filter
-   * has to decide what those legacy rows are. They are people: the dimension is
-   * an addition to what is recorded, not a reclassification of what was, and
-   * dropping every view older than the deploy out of the humans view would look
-   * exactly like the traffic collapsing on that date.
-   *
-   * A `notInArray` on `bot` would say the same thing in one term, and
-   * `AnalyticsFilter` deliberately has no negation: equality and set membership
-   * only, on both backends. Enumerating the positive side is the shape that seam
-   * accepts, and it fails loudly if a third value is ever introduced without
-   * being classified here - which is the better failure.
-   */
-  protected readonly HUMAN_TRAFFIC = ["human", ""];
-
-  /**
    * The `sigil_views` dimensions a request may narrow by.
    *
    * `sigilId` is not one of them: it is proved against the project's own set
@@ -952,18 +933,6 @@ export class InsightsController {
   }
 
   /**
-   * The `where` terms that narrow a view query to one traffic population.
-   *
-   * Empty for `all`, which is what an omitted parameter means, so a caller
-   * that never heard of this filter builds the same query it always did.
-   *
-   * Only the `views` dataset carries a `traffic` dimension, so this is never
-   * spread onto a uniques or an error-group read. Both of those answer a
-   * different question about a different table, and silently applying a
-   * filter that one of them cannot honour would be worse than not offering
-   * it.
-   */
-  /**
    * The value a dimension carries when the app said nothing.
    *
    * Load-bearing for one reason: a row written BEFORE a dimension existed
@@ -975,10 +944,9 @@ export class InsightsController {
    *
    * Filtering on the default therefore matches the empty string too. Only on
    * the default: `device=mobile` must not sweep up unclassified rows, because
-   * nothing ever said they were mobile. Same reasoning as
-   * {@link HUMAN_TRAFFIC}, and the same shape - `AnalyticsFilter` offers
-   * equality and set membership and no negation, on both backends, so the
-   * positive side has to be enumerated.
+   * nothing ever said they were mobile. `AnalyticsFilter` offers equality
+   * and set membership and no negation, on both backends, so the positive
+   * side has to be enumerated.
    *
    * `path` and `country` are absent on purpose: neither has a default, so
    * neither has legacy rows to rescue.
@@ -1039,16 +1007,6 @@ export class InsightsController {
           : value;
     }
     return out;
-  }
-
-  protected trafficFilter(traffic: TrafficFilter | undefined): AnalyticsFilter {
-    if (traffic === "bots") {
-      return { traffic: "bot" };
-    }
-    if (traffic === "humans") {
-      return { traffic: { inArray: this.HUMAN_TRAFFIC } };
-    }
-    return {};
   }
 
   /**

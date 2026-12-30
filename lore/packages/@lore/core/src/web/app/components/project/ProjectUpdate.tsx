@@ -243,7 +243,7 @@ const ProjectUpdate = (props: ProjectUpdateProps) => {
             accept: "image/*",
             maxSize: 2 * 1024 * 1024,
             // Bucket value stays "campaign-icons" — see the note on
-            // `iconBucket` in `ProjectController.ts`.
+            // `projectIcons` in `CoreBuckets.ts`.
             bucket: "campaign-icons",
             // Matches the server-side `image` constraint on that bucket.
             image: { maxWidth: 256 },

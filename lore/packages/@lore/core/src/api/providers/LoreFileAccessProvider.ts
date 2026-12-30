@@ -25,8 +25,8 @@ export class LoreFileAccessProvider extends FileAccessProvider {
   protected readonly projects = $repository(projects);
   protected readonly fileAccess = $inject(FileAccessRegistry);
 
-  // Bucket value stays "campaign-icons" — see the note on `iconBucket`
-  // in `ProjectController.ts`.
+  // Bucket value stays "campaign-icons" — see the note on `projectIcons`
+  // in `CoreBuckets.ts`.
   protected static readonly PROJECT_ICON_BUCKET = "campaign-icons";
   protected static readonly AVATAR_BUCKET = "avatars";
 
