@@ -712,6 +712,11 @@ jobs:
             packages/@lore/chat/test/chat-
             packages/@lore/build/test/commit-index.spec.ts
 
+  # Seven shards since #Q6577, from six (#Q3870). Playwright splits by number
+  # of tests and keeps a serial file whole: the 30 tests of
+  # `folio-workspace.spec.ts` sat at a border, and shard 2 ran 85 tests while
+  # shard 3 ran 27. Seven gives 47 to 49 each, eight puts the file on a border
+  # again. `yarn w e2e web --list --shard=n/7` counts them.
   lore-e2e:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
@@ -722,7 +727,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Git Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -740,7 +745,7 @@ jobs:
 
       - name: Run E2E Tests
         timeout-minutes: 8
-        run: yarn w e2e web --shard=${{ matrix.shard }}/6
+        run: yarn w e2e web --shard=${{ matrix.shard }}/7
 
   lore-e2e-cli:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
