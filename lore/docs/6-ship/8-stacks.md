@@ -52,23 +52,28 @@ environment.
 
 ## Creating a stack
 
-1. Open **Stacks** and click **+** (**New stack**). In the dialog, type a **Name**
-   (left empty, it is the project's slug), choose the **Default machine**, and
-   click **Create**.
-2. In the stack's row menu, choose **Add environment**, type a name such as
-   `production` and click **Add environment**.
-3. In the same menu, choose **Upload compose**, pick the **Compose file or
-   bundle** and click **Upload**. That is the stack's first revision.
+1. Open **Stacks** and click **+** (**New stack**). Type a **Name**, an
+   **Environment** (`production` unless you change it), choose the **Machine**,
+   and click **Create**. Its page opens.
+2. Upload its Compose file with **Upload compose**, in its row's menu on the
+   **Stacks** page. That is the stack's first revision.
 
-The stacks are a table, filtered by name or machine. Each environment in a
-stack's row is a link to its own page, where the stack is deployed and
-watched.
+To add an environment to a stack you already have, click **+** again and pick
+the stack's name in the list. The machine you choose for a new stack is also
+its default, the one its next environments take.
+
+The **Stacks** page has one row per environment, named `<stack>-<env>`, such as
+`crm-production`. A row shows how many of its services run, the revision it runs
+and how many it is behind, its first address, its machine and its last deploy.
+Click anywhere on a row to open its page. Its menu deploys the newest revision,
+or the same one again with **Redeploy**, uploads a Compose file, and deletes.
 
 ## Uploading a revision
 
 A revision is a `compose.yml`, or a gzip or zstd tar bundle holding one with
-the files it mounts. Upload it with **Upload compose** in the stack's row menu
-on the **Stacks** page.
+the files it mounts. Upload it with **Upload compose** in a row's menu on the
+**Stacks** page. A revision belongs to the stack, so every environment of that
+stack can deploy it.
 
 Lore checks the file before storing anything, against every machine the stack
 deploys to, so a file the server would refuse is refused at upload. Every
@@ -291,16 +296,13 @@ See [The lore CLI](/lore/docs/reference-cli#container-registries).
 
 ## Removing
 
-**Delete environment**, on its **Settings** tab, forgets an environment in
-Lore, with its routes and variables. Its member apps stay, as ordinary
-instances.
+**Delete**, in a row's menu on the **Stacks** page, forgets that environment in
+Lore, with its domains and variables. When it was the stack's last environment,
+the stack goes too, with its revisions. Lore asks first and says which. Member
+apps stay, as ordinary instances.
 
 ⚠️ **Nothing on the machine is touched**: what runs keeps running. To take the
 environment off the server as well, use `lore stack destroy`, below.
-
-A whole stack, with its revisions, is deleted once it has no environment left:
-**Delete stack** appears in its row menu on the Stacks page. Nothing on a server
-changes.
 
 ## From the command line
 

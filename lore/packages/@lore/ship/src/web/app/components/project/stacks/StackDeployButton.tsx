@@ -1,10 +1,9 @@
-import { Button, useToast } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import { useRank } from "@lore/core/web";
-import { useAction, useClient } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 
-import type { StackDeployController } from "../../../../../api/controllers/StackDeployController.ts";
 import type { StackTarget } from "./stackTarget.ts";
+import { useStackDeploy } from "./useStackDeploy.ts";
 
 export interface StackDeployButtonProps {
   target: StackTarget;
@@ -18,29 +17,7 @@ export interface StackDeployButtonProps {
 const StackDeployButton = (props: StackDeployButtonProps) => {
   const { tr } = useI18n();
   const { can } = useRank();
-  const toaster = useToast();
-  const api = useClient<StackDeployController>();
-
-  const deploy = useAction<[], boolean>(
-    {
-      handler: async () => {
-        await api.deployStackEnvironment({ params: props.target, body: {} });
-        toaster.success(tr("stacks.deploys.queued"));
-        return true;
-      },
-      invalidates: [
-        [
-          "stack-deployments",
-          props.target.projectId,
-          props.target.environmentId,
-        ],
-        ["stacks", props.target.projectId],
-        // The plate's services line reads it, on whichever tab is open.
-        ["stack-services", props.target.projectId, props.target.environmentId],
-      ],
-    },
-    [api, toaster, tr, props.target],
-  );
+  const deploy = useStackDeploy(props.target.projectId);
 
   if (!can("deploy:manage") || !props.latestRevision) {
     return null;
@@ -49,7 +26,7 @@ const StackDeployButton = (props: StackDeployButtonProps) => {
     <Button
       size="sm"
       loading={deploy.loading}
-      onClick={() => void deploy.run()}
+      onClick={() => void deploy.run(props.target)}
       data-testid="stack-deploy"
     >
       {tr("stacks.deploys.deploy", { args: [String(props.latestRevision)] })}

@@ -71,39 +71,33 @@ test.describe("the stack console", () => {
       options: { deploy: true, stacks: true },
     });
 
-    await test.step("the Stacks page lists nothing, then a stack created from its dialog", async () => {
+    await test.step("the Stacks page lists nothing, then a stack and its environment created from its dialog", async () => {
       await page.goto(`/${slug}/stacks`);
       await expect(page.getByTestId("project-stacks")).toBeVisible();
       await expect(page.getByText("No stack yet")).toBeVisible();
-      // A centered dialog, opened from the table (#Q4320).
       await page.getByRole("button", { name: "New stack" }).first().click();
       const dialog = page.getByTestId("stack-create-dialog");
+      // A combobox over the stacks there are, as an app's name is.
       await dialog
         .getByTestId("stack-create-name")
-        .locator("input")
-        .fill("shop");
+        .getByRole("combobox")
+        .click();
+      await page.locator("input[role=combobox]").fill("shop");
+      await page.getByRole("option", { name: 'Create "shop"' }).click();
+      await expect(
+        dialog.getByTestId("stack-create-env").locator("input"),
+      ).toHaveValue("production");
       await dialog.getByTestId("stack-create-submit").click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByTestId("stack-row-shop")).toBeVisible();
+      // Creating it opens it.
+      await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
     });
 
-    await test.step("an environment and a revision, from the stack's row menu", async () => {
+    await test.step("a revision, from the row's menu, then the row opens the stack", async () => {
+      await page.goto(`/${slug}/stacks`);
       const row = page.locator("tbody tr", {
-        has: page.getByTestId("stack-row-shop"),
+        has: page.getByTestId("stack-row-shop-production"),
       });
-      await row.getByRole("button", { name: "Open row actions" }).click();
-      await page.getByRole("menuitem", { name: "Add environment" }).click();
-      const environment = page.getByTestId("stack-environment-dialog");
-      await environment
-        .getByTestId("stack-environment-name")
-        .locator("input")
-        .fill("production");
-      await environment.getByTestId("stack-environment-add").click();
-      await expect(environment).toHaveCount(0);
-      await expect(
-        row.getByTestId("stack-environment-link-production"),
-      ).toBeVisible();
-
       await row.getByRole("button", { name: "Open row actions" }).click();
       await page.getByRole("menuitem", { name: "Upload compose" }).click();
       const revision = page.getByTestId("stack-revision-dialog");
@@ -117,11 +111,12 @@ test.describe("the stack console", () => {
         });
       await revision.getByTestId("stack-revision-upload").click();
       await expect(revision).toHaveCount(0);
-      await expect(row.getByText("revision 1")).toBeVisible();
+      // Anywhere on the row, away from its name.
+      await row.getByText("never deployed").click();
+      await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
     });
 
     await test.step("the environment page says nothing is deployed yet", async () => {
-      await page.getByTestId("stack-environment-link-production").click();
       await expect(page.getByTestId("stack-environment-page")).toBeVisible();
       // The bare URL lands on the Services tab, a route of its own (#Q4808).
       await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
