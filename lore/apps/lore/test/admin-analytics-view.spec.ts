@@ -141,6 +141,55 @@ describe("Lore admin analytics views", () => {
     ).toEqual(["API (Acme)"]);
   });
 
+  it("times a monitor by its passing checks, and has no time for an outage (#Q6557)", async () => {
+    const time = alepha.inject(DateTimeProvider);
+    const now = Date.parse("2026-12-23T18:30:00.000Z");
+    time.pause();
+    await time.travel(now - time.nowMillis());
+    const monitor = async (name: string) =>
+      (
+        await repos.monitors.create({
+          projectId: project.id,
+          name,
+          kind: "http",
+          target: "https://acme.example",
+          statusSince: "2026-12-01T00:00:00.000Z",
+          nextCheckAt: "2026-12-01T00:00:00.000Z",
+        })
+      ).id;
+    const site = await monitor("Site");
+    const api = await monitor("API");
+    const down = await monitor("Down");
+    const passed = { result: "up", count: 4, up: 4 };
+    const failed = { result: "timeout", count: 4, up: 0, latencyMs: 0 };
+    await alepha.inject(DeployAnalytics).probes.recordMany([
+      // Up at 14:00, half down at 15:00, down at 16:00.
+      { ...passed, hour: "2026-12-23T14", monitorId: site, latencyMs: 400 },
+      { ...passed, hour: "2026-12-23T15", monitorId: site, latencyMs: 800 },
+      { ...failed, hour: "2026-12-23T15", monitorId: site },
+      { ...failed, hour: "2026-12-23T16", monitorId: site },
+      { ...passed, hour: "2026-12-23T14", monitorId: api, latencyMs: 480 },
+      { ...failed, hour: "2026-12-23T16", monitorId: down },
+    ]);
+
+    const result = await read("uptime_probes", "monitorId", {
+      metric: "latency",
+      metrics: ["latency"],
+      series: "latency",
+    });
+    // Slowest first, and no row for the monitor that never answered.
+    expect(result.rows).toEqual([
+      ["Site (Acme)", 150],
+      ["API (Acme)", 120],
+    ]);
+    expect(result.metrics[0].value).toBe(140);
+    const hour = (at: string) =>
+      result.series?.values[result.buckets.indexOf(at)];
+    expect(hour("2026-12-23T14")).toBe(110);
+    expect(hour("2026-12-23T15")).toBe(200);
+    expect(hour("2026-12-23T16")).toBeNull();
+  });
+
   it("names an app and an error, and reads people apart from bots", async () => {
     const sigil = await repos.sigils.create({
       projectId: project.id,

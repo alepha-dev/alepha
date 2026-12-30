@@ -92,7 +92,9 @@ export class DeployAnalytics {
         latency: {
           label: "Response time",
           value: "latencyMs",
-          per: "count",
+          // A failed check adds 0 ms: over `count`, an outage reads as fast,
+          // and over `up` a period without a passing check has no figure.
+          per: "up",
           format: "ms",
           rank: "highest",
         },
