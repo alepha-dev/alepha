@@ -222,10 +222,11 @@ defines:
 Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
 - **Standalone runs** (triggered by pushes, tags, schedules, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
-  free `write` slot. Lore prefers the **Default CI machine** configured in
-  **Settings ▸ Pipelines ▸ Options** (falling back to the project's default
-  machine and then the oldest attached runner) and fans out parallel DAG jobs across other
-  attached machines automatically. A standalone job still waiting for its machine
+  free `write` slot. Lore prefers the **Default CI machine**, set in
+  **Settings ▸ Pipelines ▸ Options** or with
+  `lore machine default <machine> --ci`. Without one, it tries the project's
+  default machine, then the oldest attached runner. Parallel DAG jobs fan out
+  across the other attached machines automatically. A standalone job still waiting for its machine
   moves to another one with `lore job move <id> --machine <slug>`, and its run then names
   that machine. A
   machine whose Bay is older than 1.3.0 cannot run CI, and is refused.
@@ -374,12 +375,17 @@ Use the `lore ci` commands from a shell:
 - `lore ci cancel <id>` / `lore ci rerun <id> [--failed]` — cancel or rerun
 - `lore ci pipeline create|update|delete` — manage pipelines (`code:admin`)
 - `lore ci secret set|list|delete` — manage encrypted CI secrets (`ci:secrets`)
+- `lore machine default <machine> --ci` — set the default CI machine
+  (`machine:update`); `lore machine default --ci --clear` removes it, and
+  `lore machine list` shows it
 
 ## From an agent
 
 Connected agents can inspect pipelines, runs, and logs with `ci_pipeline_list`,
 `ci_run_list`, `ci_run_get`, and `ci_job_logs`, and members in chat can run
 `ci_dispatch`, `ci_cancel`, and `ci_rerun`. Autonomous coding and landing jobs
-use `ci_run` to spawn or promote a child CI run inside their own `write` slot. A
+use `ci_run` to spawn or promote a child CI run inside their own `write` slot.
+`machine_default` with `ci` sets the default CI machine, which `machine_list`
+shows. A
 prompt that names a pipeline lets its runs start that one with `ci_dispatch`: see
 [Starting a CI pipeline](/lore/docs/agents-prompts#starting-a-ci-pipeline).

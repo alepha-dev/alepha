@@ -592,7 +592,12 @@ export class ProjectMachineController {
       "Set or clear the project's preferred default machine for Lore CI.",
     schema: {
       params: ProjectMachineController.PROJECT,
-      body: z.object({ machineId: z.uuid().nullable() }),
+      body: z.object({
+        /**
+         * The machine's id, or its slug in the project (#Q6644); null clears.
+         */
+        machineId: z.string().min(1).max(64).nullable(),
+      }),
       response: z.object({ defaultCiMachineId: z.uuid().nullable() }),
     },
     handler: async ({ params, body, user }) => {

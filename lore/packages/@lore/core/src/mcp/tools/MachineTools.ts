@@ -1,6 +1,6 @@
 import { $inject, z } from "alepha";
 import { $tool } from "alepha/mcp";
-import { okSchema } from "alepha/server";
+import { BadRequestError, okSchema } from "alepha/server";
 
 import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
 import {
@@ -55,7 +55,7 @@ export class MachineTools {
   machine_list = $tool({
     title: "List machines",
     description:
-      "The machines running Bay that a project holds or borrows: online or not, Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
+      "The machines running Bay that a project holds or borrows: online or not, whether it is the project's default (`default`) and its default CI machine (`defaultCi`), Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
     annotations: { readOnlyHint: true },
     schema: {
       params: projectParamsSchema,
@@ -325,16 +325,59 @@ export class MachineTools {
   machine_default = $tool({
     title: "Set the default machine",
     description:
-      "Make a machine the project holds or borrows its default: the one an agent job, a bot or a run takes when it names no machine. Refused for a machine that runs no jobs (no runners module). Needs machine:update.",
+      "Make a machine the project holds or borrows its default: the one an agent job, a bot or a run takes when it names no machine. With `ci: true`, the default CI machine instead: the one the project's pipelines try first; `clear: true` with it, and no machine, goes back to none (pipelines then try the default machine). Refused for a machine that runs no jobs (no runners module). `machine_list` shows both, as `default` and `defaultCi`. Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
-    schema: { params: machineParams, result: machineResourceSchema },
-    handler: async ({ params }) =>
-      this.machines.setDefaultMachine({
-        params: {
-          projectId: await this.project(params),
-          machine: params.machine,
-        },
+    schema: {
+      params: machineParams.extend({
+        machine: machineParams.shape.machine
+          .optional()
+          .describe(
+            "The machine's slug in the project, or its id. Required unless `clear`.",
+          ),
+        ci: z
+          .boolean()
+          .optional()
+          .describe("Set the default CI machine, not the default machine."),
+        clear: z
+          .boolean()
+          .optional()
+          .describe("With `ci`: leave the project with no default CI machine."),
       }),
+      result: machineResourceSchema
+        .partial()
+        .extend({ cleared: z.boolean().optional() }),
+    },
+    handler: async ({ params }) => {
+      if (params.clear) {
+        if (!params.ci || params.machine) {
+          throw new BadRequestError(
+            "clear goes with ci: true and no machine: only the default CI machine can be cleared",
+          );
+        }
+        await this.machines.setDefaultCiMachine({
+          params: { projectId: await this.project(params) },
+          body: { machineId: null },
+        });
+        return { cleared: true };
+      }
+      if (!params.machine) {
+        throw new BadRequestError("Name the machine, by its slug or its id");
+      }
+      const projectId = await this.project(params);
+      if (!params.ci) {
+        return this.machines.setDefaultMachine({
+          params: { projectId, machine: params.machine },
+        });
+      }
+      const { defaultCiMachineId } = await this.machines.setDefaultCiMachine({
+        params: { projectId },
+        body: { machineId: params.machine },
+      });
+      const { items } = await this.machines.listMachines({
+        params: { projectId },
+      });
+      return items.find((it) => it.id === defaultCiMachineId) ?? {};
+    },
   });
 
   machine_lend = $tool({

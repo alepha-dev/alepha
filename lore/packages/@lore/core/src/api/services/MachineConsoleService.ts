@@ -1541,20 +1541,21 @@ export class MachineConsoleService {
   }
 
   /**
-   * Sets or clears `projects.defaultCiMachineId` (#E231, #Q5507). Refuses a
-   * machine that is not attached to the project or runs no jobs.
+   * Sets or clears `projects.defaultCiMachineId` (#E231, #Q5507), by the
+   * machine's id or its slug. Refuses a machine that is not attached to the
+   * project or runs no jobs.
    */
   async setDefaultCi(
     projectId: number,
-    machineId: string | null,
+    ref: string | null,
   ): Promise<string | null> {
-    if (!machineId) {
+    if (!ref) {
       await this.projects.updateById(projectId, {
         defaultCiMachineId: null as never,
       });
       return null;
     }
-    const machine = await this.find(projectId, machineId);
+    const machine = await this.find(projectId, ref);
     const runners = await this.agentHosts.list(projectId);
     if (!runners.some((it) => it.id === machine.id)) {
       throw new BadRequestError(
@@ -1709,13 +1710,17 @@ export class MachineConsoleService {
     const targets = await this.targetsOf(rows);
     // The machine a run naming none takes (#Q5266): the one set by hand
     // while it still runs jobs, else the oldest that does, as runs pick it.
+    const project =
+      projectId === undefined
+        ? undefined
+        : await this.projects.findById(projectId);
     const defaultId =
       projectId === undefined
         ? undefined
         : (
             await this.hostJobs.defaultAgentHost(
               projectId,
-              (await this.projects.findById(projectId))?.defaultMachineId,
+              project?.defaultMachineId,
             )
           )?.id;
     const perms = new Map<
@@ -1779,6 +1784,9 @@ export class MachineConsoleService {
         ...(machine.arch ? { arch: machine.arch } : {}),
         modules: machine.modules ?? [],
         ...(defaultId === machine.id ? { default: true } : {}),
+        ...(project?.defaultCiMachineId === machine.id
+          ? { defaultCi: true }
+          : {}),
         ...(machine.config ? { ingress: ingress.mode } : {}),
         ...(ingress.accountId ? { ingressAccountId: ingress.accountId } : {}),
         ...(target ? { targetVersion: target } : {}),

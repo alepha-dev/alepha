@@ -323,6 +323,7 @@ lore machine config patch web-1 --set runners:concurrency:write=2 --set runners:
 lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
 lore machine default web-1
+lore machine default web-1 --ci
 lore machine upgrade web-1
 lore machine upgrade web-1 --cancel
 lore machine upgrade-all
@@ -333,6 +334,10 @@ lore machine commands web-1
 lore machine jobs web-1 --status running
 lore machine delete web-1 --yes
 ```
+
+`default` sets the machine a job takes when it names none; with `--ci`, the one
+your pipelines try first, and `lore machine default --ci --clear` goes back to
+none. `lore machine list` marks both.
 
 `config set` replaces the whole configuration; secrets you leave out are kept.
 `config patch` sets the keys you name, by Bay's colon path, and keeps every

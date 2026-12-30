@@ -9,6 +9,7 @@ import {
   createTestMachine,
   setTestRunners,
 } from "@lore/core/testing/machines";
+import { ApiKeyController } from "alepha/api/keys";
 import { $repository } from "alepha/orm";
 import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
@@ -77,6 +78,66 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     }
     return { isError: Boolean(json.result?.isError || json.error), data, text };
   }
+
+  it("sets, shows and clears the default CI machine with machine_default (#Q6644)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({ mcp: true });
+    const world = ctx;
+    const { token } = (
+      await world.alepha
+        .inject(ApiKeyController)
+        .createApiKey.fetch(
+          { body: { name: "machine-default" } },
+          { user: world.owner },
+        )
+    ).data;
+    for (const slug of ["runner-a", "runner-b"]) {
+      const machine = await createTestMachine(world.alepha, {
+        projectId: world.projectId,
+        slug,
+      });
+      await setTestRunners(world.alepha, machine.id, {});
+    }
+    const call = (name: string, args: Record<string, unknown> = {}) =>
+      callMcp(world, token, name, { project: world.projectId, ...args });
+    const marked = async (key: "default" | "defaultCi") => {
+      const { data } = await call("machine_list");
+      return (data!.items as Array<Record<string, unknown>>)
+        .filter((it) => it[key])
+        .map((it) => it.slug);
+    };
+
+    const set = await call("machine_default", {
+      machine: "runner-b",
+      ci: true,
+    });
+    expect(set.isError, set.text).toBe(false);
+    expect(set.data).toMatchObject({ slug: "runner-b", defaultCi: true });
+    expect(await marked("defaultCi")).toEqual(["runner-b"]);
+
+    // The default machine is another setting, and still takes a machine only.
+    const plain = await call("machine_default", { machine: "runner-a" });
+    expect(plain.data).toMatchObject({ slug: "runner-a", default: true });
+    expect(await marked("default")).toEqual(["runner-a"]);
+    expect(await marked("defaultCi")).toEqual(["runner-b"]);
+
+    for (const args of [
+      {},
+      { ci: true },
+      { clear: true },
+      { machine: "runner-a", clear: true },
+      { machine: "runner-a", ci: true, clear: true },
+    ]) {
+      expect((await call("machine_default", args)).isError).toBe(true);
+    }
+    expect(await marked("defaultCi")).toEqual(["runner-b"]);
+
+    const cleared = await call("machine_default", { ci: true, clear: true });
+    expect(cleared.data).toEqual({ cleared: true });
+    expect(await marked("defaultCi")).toEqual([]);
+    expect(await marked("default")).toEqual(["runner-a"]);
+  });
 
   it("enforces ci_run job-key-only contract and refuses autonomous job keys on ci_dispatch/cancel/rerun", async ({
     expect,

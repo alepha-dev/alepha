@@ -28,6 +28,7 @@ import { JobCommand } from "./JobCommand.ts";
  * lore machine jobs ovh-2 -p acme --status running
  * lore machine upgrade ovh-2 -p acme
  * lore machine default ovh-2 -p acme   # what a run naming no machine takes
+ * lore machine default ovh-2 --ci -p acme   # what its pipelines try first
  * lore machine ingress set ovh-2 --mode caddy --acme-email ops@acme.app
  * ```
  *
@@ -86,7 +87,7 @@ export class MachineCommand {
       : undefined;
     return {
       handle: machine.slug,
-      title: `${this.state(machine)}${machine.default ? " (default)" : ""}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
+      title: `${this.state(machine)}${machine.default ? " (default)" : ""}${machine.defaultCi ? " (default CI)" : ""}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
       fields: [
         version,
         [machine.modules.join(","), machine.ingress].filter(Boolean).join(" "),
@@ -133,6 +134,15 @@ export class MachineCommand {
           ["machine", machine.slug],
           ["id", machine.id],
           ["state", this.state(machine)],
+          [
+            "default",
+            [
+              machine.default ? "jobs that name no machine" : undefined,
+              machine.defaultCi ? "CI pipelines" : undefined,
+            ]
+              .filter(Boolean)
+              .join(", ") || undefined,
+          ],
           ["version", machine.version],
           ["target", machine.targetVersion],
           [
@@ -634,14 +644,56 @@ export class MachineCommand {
   public readonly default = $command({
     name: "default",
     description:
-      "Make a machine the project holds or borrows its default: the one a run that names no machine takes; it must run jobs",
-    args: MachineCommand.MACHINE_ARG,
+      "Make a machine the project holds or borrows its default: the one a run that names no machine takes, or with --ci the one its pipelines try first; it must run jobs",
+    args: MachineCommand.MACHINE_ARG.optional(),
     use: [$projectFlag()],
-    flags: z.object({ ...LoreOutput.FLAGS }),
+    flags: z.object({
+      ci: z
+        .boolean()
+        .describe(
+          "The default CI machine, the one pipelines try first, not the default machine.",
+        )
+        .optional(),
+      clear: z
+        .boolean()
+        .describe("With --ci, and no machine: remove the default CI machine.")
+        .optional(),
+      ...LoreOutput.FLAGS,
+    }),
     handler: async ({ args, flags, print }) => {
+      if (flags.clear && (!flags.ci || args)) {
+        throw new UsageError(
+          "--clear goes with --ci and no machine: only the default CI machine can be cleared.",
+        );
+      }
+      if (!flags.clear && !args) {
+        throw new UsageError(
+          `Name the machine${flags.ci ? ", or pass --clear" : ""}. \`lore machine list\` shows the current defaults.`,
+        );
+      }
       const { projectId } = await this.projects.named(flags.project);
+      if (flags.ci) {
+        const result = await this.api.setDefaultCiMachine({
+          params: { projectId },
+          body: { machineId: args ?? null },
+        });
+        // Named as the plain form names it, whether by slug or by id.
+        const machine = args
+          ? (await this.api.listMachines({ params: { projectId } })).items.find(
+              (it) => it.id === result.defaultCiMachineId,
+            )
+          : undefined;
+        return this.render.written(
+          print,
+          flags.output,
+          machine ?? result,
+          args
+            ? `${machine?.slug ?? args} is the project's default CI machine`
+            : "The project has no default CI machine: its pipelines try the default machine first",
+        );
+      }
       const machine = await this.api.setDefaultMachine({
-        params: { projectId, machine: args },
+        params: { projectId, machine: args! },
       });
       this.render.written(
         print,

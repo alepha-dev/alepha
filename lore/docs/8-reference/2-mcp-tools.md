@@ -391,7 +391,7 @@ takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 
 | Tool                                         | What it does                                                                                                                                                    |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `machine_list`                               | The machines the project holds or borrows: online or not, Bay version, modules, ingress.                                                                        |
+| `machine_list`                               | The machines the project holds or borrows: online or not, the project's `default` and `defaultCi`, Bay version, modules, ingress.                               |
 | `machine_get`                                | One machine: what it reported, its configuration without secrets, how its Bay is upgraded, and its last commands.                                               |
 | `machine_create`                             | Add a machine and mint its one-time enrolment token, valid 30 minutes and shown once.                                                                           |
 | `machine_enrol`                              | A new enrolment token; the one the machine holds stops working.                                                                                                 |
@@ -402,7 +402,7 @@ takes `machine:read`; changing one takes `machine:create`, `machine:update`,
 | `machine_commands`                           | What it was sent, newest first.                                                                                                                                 |
 | `machine_apps_scale`                         | Run one of its apps at 1 to 32 replicas, live; the machine's answer is on the command.                                                                          |
 | `machine_lend`, `machine_unlend`             | Lend it to another project (`to`, a project id), or take that loan back (`from`).                                                                               |
-| `machine_default`                            | Make it the project's default, what a run naming no machine takes; it must run jobs.                                                                            |
+| `machine_default`                            | Make it the project's default, what a run naming no machine takes; with `ci`, the one pipelines try first (`clear` for none). It must run jobs.                 |
 | `machine_config_set`                         | Replace its configuration; secrets left out are kept.                                                                                                           |
 | `machine_config_patch`                       | Set some keys (`set`, by colon path; `null` removes one) and keep the rest; `expectedRevision`.                                                                 |
 | `machine_ingress_get`, `machine_ingress_set` | How it takes public traffic: a Cloudflare tunnel, Caddy or none.                                                                                                |
