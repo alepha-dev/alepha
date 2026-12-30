@@ -160,6 +160,7 @@ The history is written by Lore, one line per change:
 | _name_ trusted this error                                  | A member read it and let agents in.                                                             |
 | _name_ withdrew the trust                                  | A member closed it to agents again.                                                             |
 | _name_ resolved this error                                 | A member closed it.                                                                             |
+| _name_ reopened this error                                 | A member put a resolved or forwarded error back in the inbox.                                   |
 | _name_ forwarded this error to a new quest                 | A quest was created for it.                                                                     |
 | _name_ linked this error to a quest                        | It was attached to a quest already filed.                                                       |
 | Lore reopened this error: its quest was deleted            | The quest it was forwarded to is gone.                                                          |
