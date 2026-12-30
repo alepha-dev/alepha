@@ -144,6 +144,59 @@ describe("NativeBuildRecords", () => {
     });
   });
 
+  it("asks once for a new build when the record counts @alepha/capacitor by its version", async ({
+    expect,
+  }) => {
+    const { records } = await setup();
+    const old = record({ inputs: { "package:@alepha/capacitor": "0.37.0" } });
+    const now = record({
+      fingerprint: "bbb",
+      inputs: { "package:@alepha/capacitor": "sha256:abc" },
+    });
+
+    expect(records.incomparable(old, now)).toBe(true);
+    expect(records.incomparable(now, now)).toBe(false);
+    expect(records.incomparable(record(), now)).toBe(false);
+    expect(() => records.check([old], now)).toThrow(
+      /recorded by an older @alepha\/capacitor.*Bump the native build number \(versionCode\).*needed once/,
+    );
+    expect(records.check([old], { ...now, versionBuild: "2" })).toBe("new");
+  });
+
+  it("compares a record naming a published version with what that version counted", async ({
+    expect,
+  }) => {
+    const { records } = await setup();
+    const old = record({
+      inputs: {
+        "file:android/capacitor.settings.gradle": "raw",
+        "package:@alepha/capacitor": "1.8.0",
+      },
+    });
+    const now = record({
+      fingerprint: "bbb",
+      inputs: {
+        "file:android/capacitor.settings.gradle": "without paths",
+        "package:@alepha/capacitor": "sha256:abc",
+      },
+    });
+    const as = (fingerprint: string, own: string) => ({
+      ...now,
+      published: {
+        "1.8.0": {
+          fingerprint,
+          inputs: { ...old.inputs, "package:@alepha/capacitor": own },
+        },
+      },
+    });
+
+    expect(records.check([old], as("aaa", "1.8.0"))).toBe("known");
+    // Refused for what moved, not for how it was recorded.
+    expect(() => records.check([old], as("ccc", "sha256:abc"))).toThrow(
+      /already built from other native inputs.*Changed: package:@alepha\/capacitor\.$/,
+    );
+  });
+
   it("appends without touching what was recorded before", async ({
     expect,
   }) => {

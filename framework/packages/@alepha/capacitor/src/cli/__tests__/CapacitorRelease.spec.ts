@@ -19,6 +19,7 @@ import { CapacitorCommand } from "../commands/CapacitorCommand.ts";
 import { AlephaCliCapacitorPlugin } from "../index.ts";
 import { CapacitorNativeBuild } from "../services/CapacitorNativeBuild.ts";
 import { CapacitorRelease } from "../services/CapacitorRelease.ts";
+import { NativeFingerprint } from "../services/NativeFingerprint.ts";
 import { OtaEnvelope } from "../services/OtaEnvelope.ts";
 import {
   seedNativeProject,
@@ -49,6 +50,14 @@ class ShellPipeline extends BuildPipeline {
     await this.fs!.writeFile(`${dir}/CNAME`, "example.surge.sh");
     return { skipped: false };
   }
+}
+
+/**
+ * Whose published 1.8.0 holds the native files the test says.
+ */
+class PublishedFingerprint extends NativeFingerprint {
+  public readonly files = { ios: "", android: "" };
+  protected override readonly publishedFiles = { "1.8.0": this.files };
 }
 
 class MacNativeBuild extends CapacitorNativeBuild {
@@ -117,6 +126,7 @@ const setup = async (
     .with({ provide: ShellProvider, use: MemoryShellProvider })
     .with({ provide: BuildPipeline, use: ShellPipeline })
     .with({ provide: CapacitorNativeBuild, use: MacNativeBuild })
+    .with({ provide: NativeFingerprint, use: PublishedFingerprint })
     .with({ provide: CapacitorRelease, use: TestRelease })
     .with(AlephaCliCapacitorPlugin);
   alepha.store.set(capacitorOptions, opts.options ?? base);
@@ -249,6 +259,66 @@ describe("alepha capacitor release", () => {
       /refused the release: 403/,
     );
     expect(publisher.posts).toHaveLength(1);
+  });
+
+  it("asks once for a new build when the records count @alepha/capacitor by its version", async ({
+    expect,
+  }) => {
+    const { fs, build, release, manifest } = await setup();
+    await build("android");
+    const path = `${ROOT}/capacitor.builds.json`;
+    const file = JSON.parse(await fs.readTextFile(path));
+    file.records[0].fingerprint = "old";
+    file.records[0].inputs["package:@alepha/capacitor"] = "0.37.0";
+    await fs.writeFile(path, JSON.stringify(file));
+
+    await expect(
+      release("android --channel production --dry-run"),
+    ).rejects.toThrow(/older @alepha\/capacitor.*needed once/);
+
+    const gradle = `${ROOT}/android/app/build.gradle`;
+    await fs.writeFile(
+      gradle,
+      (await fs.readTextFile(gradle)).replace("versionCode 1", "versionCode 2"),
+    );
+    await build("android");
+    await release("android --channel production --dry-run");
+    expect((await manifest()).builds).toEqual(["2"]);
+  });
+
+  it("releases to a build recorded with 1.8.0 while its native files are the same, under the fingerprint it was recorded with", async ({
+    expect,
+  }) => {
+    const { alepha, fs, build, release, manifest } = await setup();
+    const own = "/node_modules/@alepha/capacitor";
+    const pkg = JSON.parse(await fs.readTextFile(`${ROOT}/package.json`));
+    pkg.dependencies["@alepha/capacitor"] = "1.8.0";
+    await fs.writeFile(`${ROOT}/package.json`, JSON.stringify(pkg));
+    await fs.writeFile(
+      `${own}/package.json`,
+      JSON.stringify({ version: "1.8.0", capacitor: { android: {} } }),
+    );
+    await fs.writeFile(`${own}/android/build.gradle`, "gradle");
+    await build("android");
+
+    // Recorded as 1.8.0 did: its version, no hash of its files.
+    const fingerprint = alepha.inject(PublishedFingerprint);
+    const path = `${ROOT}/capacitor.builds.json`;
+    const file = JSON.parse(await fs.readTextFile(path));
+    const [record] = file.records;
+    fingerprint.files.android = record.inputs["package:@alepha/capacitor"];
+    record.inputs["package:@alepha/capacitor"] = "1.8.0";
+    record.fingerprint = fingerprint.hashInputs(record.inputs);
+    await fs.writeFile(path, JSON.stringify(file));
+
+    await release("android --channel production --dry-run");
+    expect((await manifest()).builds).toEqual(["1"]);
+    expect((await manifest()).fingerprint).toBe(record.fingerprint);
+
+    await fs.writeFile(`${own}/android/build.gradle`, "gradle 2");
+    await expect(
+      release("android --channel production --dry-run"),
+    ).rejects.toThrow(/changed since its recorded builds/);
   });
 
   it("refuses with no recorded build, or a native project that moved since", async ({

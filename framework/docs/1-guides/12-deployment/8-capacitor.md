@@ -595,6 +595,17 @@ variant, the build number read from the native project (`CURRENT_PROJECT_VERSION
 `versionCode`), a fingerprint of the native inputs, the signing and the artifact's digest. A build
 number already recorded from other native inputs is refused before anything compiles: bump it.
 
+The fingerprint counts the native project's own files, the version of Capacitor and of each plugin,
+and the app's identity. `@alepha/capacitor` is counted by its native files for the platform, not by
+its version: upgrading Alepha asks for a new binary only when that native code changed. Where a
+plugin is installed does not count either.
+
+A build recorded with `@alepha/capacitor` 1.8.0 names that version instead of its native files. It
+still counts as long as the package's native files are those 1.8.0 had and nothing else moved, the
+plugins' folders included. Builds recorded with an earlier version cannot be compared with the project
+as it is now: they stay in the file, but `release` refuses until you bump the build number, build and
+distribute one new binary. This is needed once.
+
 Before syncing, a build also refuses development residue: a `server.url`, `NSAllowsArbitraryLoads`,
 `NSExceptionDomains` or `NSAllowsLocalNetworking` in `Info.plist`, `usesCleartextTraffic="true"` in
 the manifest, the `ACCESS_LOCAL_NETWORK` permission live reload adds there under a

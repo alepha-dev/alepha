@@ -6,6 +6,14 @@ import {
   type CapacitorBuildRecord,
   capacitorBuildRecordSchema,
 } from "../schemas/capacitorBuildRecordSchema.ts";
+import { NativeFingerprint, type NativeInputs } from "./NativeFingerprint.ts";
+
+/**
+ * What {@link NativeFingerprint} computes for the project as it is now.
+ */
+export type CurrentInputs = NativeInputs & {
+  published?: Record<string, NativeInputs>;
+};
 
 /**
  * `capacitor.builds.json`: every native binary `alepha capacitor build`
@@ -127,6 +135,46 @@ export class NativeBuildRecords {
   }
 
   /**
+   * Whether a build can never match this project again: it was recorded when
+   * the fingerprint counted the version of `@alepha/capacitor`, and which
+   * native files that version had is not known. The app needs one new build.
+   */
+  public incomparable(
+    record: CapacitorBuildRecord,
+    current: CurrentInputs,
+  ): boolean {
+    const input = record.inputs[`package:${NativeFingerprint.OWN_PACKAGE}`];
+    return (
+      input !== undefined &&
+      !input.startsWith(NativeFingerprint.FILES_PREFIX) &&
+      !current.published?.[input]
+    );
+  }
+
+  /**
+   * Whether a build came from the same native inputs as the project has now.
+   */
+  public matches(
+    record: CapacitorBuildRecord,
+    current: CurrentInputs,
+  ): boolean {
+    return record.fingerprint === this.formOf(record, current).fingerprint;
+  }
+
+  /**
+   * The project's inputs in the form the record was made in: a record that
+   * names a published version of `@alepha/capacitor` is compared with what
+   * that version would have counted.
+   */
+  protected formOf(
+    record: CapacitorBuildRecord,
+    current: CurrentInputs,
+  ): NativeInputs {
+    const input = record.inputs[`package:${NativeFingerprint.OWN_PACKAGE}`];
+    return (input && current.published?.[input]) || current;
+  }
+
+  /**
    * Whether a build under this key may go ahead: `new` when the key was never
    * built, `known` when it was, from the same inputs. Refused when it was
    * built from other inputs, naming the inputs that moved.
@@ -138,9 +186,7 @@ export class NativeBuildRecords {
       platform: CapacitorPlatform;
       versionBuild: string;
       variant?: string;
-      fingerprint: string;
-      inputs: Record<string, string>;
-    },
+    } & CurrentInputs,
   ): "new" | "known" {
     const existing = records.find(
       (record) =>
@@ -152,19 +198,27 @@ export class NativeBuildRecords {
     if (!existing) {
       return "new";
     }
-    if (existing.fingerprint === candidate.fingerprint) {
+    if (this.matches(existing, candidate)) {
       return "known";
     }
 
+    const bump = `Bump the native build number (${candidate.platform === "ios" ? "CURRENT_PROJECT_VERSION" : "versionCode"}), then build again.`;
+    if (this.incomparable(existing, candidate)) {
+      throw new AlephaError(
+        `${candidate.platform} build ${candidate.versionBuild} of ${candidate.appId} was recorded by an older ${NativeFingerprint.OWN_PACKAGE}, which counted its own version instead of its native files: the two cannot be compared. ${bump} This is needed once.`,
+      );
+    }
+
+    const { inputs } = this.formOf(existing, candidate);
     const keys = new Set([
       ...Object.keys(existing.inputs),
-      ...Object.keys(candidate.inputs),
+      ...Object.keys(inputs),
     ]);
     const moved = [...keys]
-      .filter((key) => existing.inputs[key] !== candidate.inputs[key])
+      .filter((key) => existing.inputs[key] !== inputs[key])
       .sort();
     throw new AlephaError(
-      `${candidate.platform} build ${candidate.versionBuild} of ${candidate.appId} was already built from other native inputs. Bump the native build number (${candidate.platform === "ios" ? "CURRENT_PROJECT_VERSION" : "versionCode"}), then build again. Changed: ${moved.join(", ")}.`,
+      `${candidate.platform} build ${candidate.versionBuild} of ${candidate.appId} was already built from other native inputs. ${bump} Changed: ${moved.join(", ")}.`,
     );
   }
 

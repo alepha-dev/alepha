@@ -88,7 +88,7 @@ export class CapacitorRelease {
     await this.guard.assertClean(root, [platform], "before sync");
 
     const variant = this.project.variant();
-    const { fingerprint } = await this.fingerprint.compute({
+    const current = await this.fingerprint.compute({
       root,
       platform,
       identity: {
@@ -104,18 +104,15 @@ export class CapacitorRelease {
         it.platform === platform &&
         it.variant === variant,
     );
-    const builds = [
-      ...new Set(
-        recorded
-          .filter((it) => it.fingerprint === fingerprint)
-          .map((it) => it.versionBuild),
-      ),
-    ].sort();
+    const matching = recorded.filter((it) => this.records.matches(it, current));
+    const builds = [...new Set(matching.map((it) => it.versionBuild))].sort();
     if (builds.length === 0) {
       throw new AlephaError(
         recorded.length === 0
           ? `No ${platform} build of ${options.appId} is recorded: a live update needs a binary to run in. Build one with alepha capacitor build ${platform}${this.project.hasVariants() ? ` --variant ${variant}` : ""}.`
-          : `The ${platform} native project of ${options.appId} changed since its recorded builds (${recorded.map((it) => it.versionBuild).join(", ")}): no binary that shipped could run this web layer. Bump the build number and build again, then release.`,
+          : recorded.every((it) => this.records.incomparable(it, current))
+            ? `The recorded ${platform} builds of ${options.appId} (${recorded.map((it) => it.versionBuild).join(", ")}) come from an older @alepha/capacitor, which counted its own version instead of its native files: they cannot be compared with the native project. Bump the build number and build again, then release. This is needed once.`
+            : `The ${platform} native project of ${options.appId} changed since its recorded builds (${recorded.map((it) => it.versionBuild).join(", ")}): no binary that shipped could run this web layer. Bump the build number and build again, then release.`,
       );
     }
 
@@ -164,7 +161,9 @@ export class CapacitorRelease {
       channel: opts.channel,
       version,
       builds,
-      fingerprint,
+      // The builds' own: a server knows them by it, and refuses a build number
+      // published under another.
+      fingerprint: matching[0].fingerprint,
       keyId: this.envelope.keyId(publicKey),
       archive: {
         sha256: sealed.archiveSha256,
@@ -202,7 +201,7 @@ export class CapacitorRelease {
       [
         `${opts.dryRun ? "Prepared" : "Releasing"} ${options.appId} ${version} for ${platform} (${variant})`,
         `  channel ${opts.channel}, rollout ${opts.rollout}%`,
-        `  native builds ${builds.join(", ")} (fingerprint ${fingerprint.slice(0, 12)})`,
+        `  native builds ${builds.join(", ")} (fingerprint ${manifest.fingerprint.slice(0, 12)})`,
         `  ${files.length} files, archive sha256 ${sealed.archiveSha256}`,
         `  ciphertext sha256 ${sealed.ciphertextSha256}, ${sealed.ciphertext.length} bytes`,
         `  key ${manifest.keyId}`,

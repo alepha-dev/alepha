@@ -95,7 +95,7 @@ export class CapacitorNativeBuild {
       scheme: options.scheme,
       variant: this.project.variant(),
     };
-    const { fingerprint, inputs } = await this.fingerprint.compute({
+    const current = await this.fingerprint.compute({
       root,
       platform,
       identity,
@@ -105,8 +105,7 @@ export class CapacitorNativeBuild {
       platform,
       versionBuild,
       variant: this.project.variant(),
-      fingerprint,
-      inputs,
+      ...current,
     });
 
     let artifact: string;
