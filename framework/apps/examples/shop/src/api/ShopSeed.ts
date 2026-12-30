@@ -2,6 +2,7 @@ import {
   CatalogService,
   type OptionGroup,
   orderConfig,
+  products,
   StockService,
   VariantService,
 } from "@alepha/commerce";
@@ -10,6 +11,7 @@ import { PromotionService } from "@alepha/commerce/promotions";
 import { ShippingService } from "@alepha/commerce/shipping";
 import { $hook, $inject, Alepha } from "alepha";
 import { $logger } from "alepha/logger";
+import { $repository } from "alepha/orm";
 
 import { ShopDrawings } from "./ShopDrawings.ts";
 import { ShopMedia } from "./ShopMedia.ts";
@@ -68,12 +70,14 @@ interface Piece {
  * the catalogue with a generated drawing per piece.
  *
  * Idempotent on slug and on zone count, so restarting does not duplicate
- * anything.
+ * anything. On a Worker it runs on every cold start, so a shop that is already
+ * full costs three reads, and a seed that fails never fails the boot.
  */
 export class ShopSeed {
   protected readonly log = $logger();
   protected readonly alepha = $inject(Alepha);
   protected readonly catalog = $inject(CatalogService);
+  protected readonly products = $repository(products);
   protected readonly stock = $inject(StockService);
   protected readonly variants = $inject(VariantService);
   protected readonly shipping = $inject(ShippingService);
@@ -106,11 +110,26 @@ export class ShopSeed {
         currencies: ["EUR", "CHF"],
       });
 
+      // Awaited: an empty shop is filled before its first page is served.
+      await this.seed();
+    },
+  });
+
+  /**
+   * Fill what is missing. A failure (a database that does not answer in time)
+   * is logged and the app starts: a shop that is already seeded does not need
+   * it, and the next start creates the pieces still missing. A piece cut off
+   * between its product and its stock is not finished: its slug is there.
+   */
+  protected async seed(): Promise<void> {
+    try {
       await this.seedShipping();
       await this.seedCatalogue();
       await this.seedPromotions();
-    },
-  });
+    } catch (error) {
+      this.log.error("The shop could not be seeded", { error });
+    }
+  }
 
   /**
    * One code, so the cart's field has something to accept.
@@ -251,8 +270,14 @@ export class ShopSeed {
   }
 
   protected async seedCatalogue(): Promise<void> {
-    for (const piece of this.pieces()) {
-      if (await this.catalog.findBySlug(piece.slug)) {
+    const pieces = this.pieces();
+    const rows = await this.products.findMany({
+      where: { slug: { inArray: pieces.map((piece) => piece.slug) } },
+      columns: ["slug"],
+    });
+    const known = new Set(rows.map((row) => row.slug));
+    for (const piece of pieces) {
+      if (known.has(piece.slug)) {
         continue;
       }
 
