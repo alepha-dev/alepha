@@ -245,11 +245,13 @@ export class HostJobSpecService {
       if (spec?.hostOnly) {
         return `${spec.name} signs in on the host and takes no agent account`;
       }
-      const refusal = await this.agentAccounts.refusalFor(job.projectId, ref);
-      if (refusal) return refusal;
-      // One read of the row for the three (#Q5995): an `AgentAccount` holds
-      // neither its quota nor its exhaustion.
-      const account = await this.accounts.get(ref.id);
+      // One read of the row for the four (#Q5995, #Q6627): an `AgentAccount`
+      // holds neither its quota nor its exhaustion.
+      const { refusal, account } = await this.agentAccounts.checkFor(
+        job.projectId,
+        ref,
+      );
+      if (refusal || !account) return refusal;
       const limited = await this.quota.limitedRefusal(ref, account);
       if (limited) return limited;
       const empty = await this.credit.refusal(ref, account);

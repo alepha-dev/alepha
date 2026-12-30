@@ -20,12 +20,15 @@ import {
   setTestRunners,
 } from "@lore/core/testing/machines";
 import { QuestController } from "@lore/plan/api";
+import { createTestEpic, WorkTestEntities } from "@lore/plan/testing";
 import {
   AgentRunPreamble,
   ContextLimitContinuation,
   PromptController,
 } from "@lore/prompts/api";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { RankService } from "alepha/api/organizations";
+import { DbCacheProvider, ormRulesOptions } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -478,6 +481,83 @@ describe("Job Session Live Steering & Resume (#E236, #Q5598)", () => {
     const autoJobId = autoOut.jobId!;
     const roomAfterAuto = await w.repos.chatRooms.getById(roomId);
     expect(roomAfterAuto.hostJobId).toBe(autoJobId);
+  });
+
+  it("resumes an ended review-epic session from a reply in at most 45 statements", async ({
+    expect,
+  }) => {
+    const jobsService = w.alepha.inject(HostJobService);
+    const project = await w.repos.projects.getById(w.projectId);
+    const epic = await createTestEpic(w.alepha, project, { status: "draft" });
+    const run = await w.alepha.inject(PromptController).runPrompt.run(
+      {
+        params: { projectId: w.projectId, name: "review-epic" },
+        body: { args: { epic: String(epic.number) } },
+      },
+      { user: w.owner },
+    );
+    const machine = await w.repos.machines.getById(w.machineId);
+    await jobsService.pump(w.hostId);
+    const dispatched = await w.repos.jobs.getById(run.jobId!);
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: dispatched.commandId!,
+      status: "running",
+    });
+    await jobsService.appendLog(machine, {
+      type: "log",
+      id: dispatched.commandId!,
+      stream: "stdout",
+      data: `${JSON.stringify({
+        type: "system",
+        subtype: "init",
+        session_id: dispatched.input.session?.id,
+      })}\n`,
+      offset: 0,
+    });
+    await endTestJob(w.alepha, w.machineId, dispatched.commandId!, {
+      status: "done",
+      exitCode: 0,
+      result: "Review filed.",
+    });
+    await w.alepha.inject(JobSessionService).settled();
+
+    // Cold, as the request after a write or a deploy is.
+    for (const table of [
+      "projects",
+      "organization_ranks",
+      "project_capabilities",
+    ]) {
+      await w.alepha.inject(DbCacheProvider).invalidateTable(table);
+    }
+    const runtimeRules = w.alepha.inject(RuntimeRulesProvider);
+    const violations = w.alepha.inject(RuntimeViolationRecorder);
+    runtimeRules.options.coldStart = false;
+    w.alepha.store.mut(ormRulesOptions, (current) => ({
+      ...current,
+      "db.too-many-queries": { ...current["db.too-many-queries"], limit: 45 },
+    }));
+    violations.clear();
+
+    // Over HTTP: the memo that gates share exists only in a request.
+    const { data: reply } = await w.alepha
+      .inject(ChatAssistantController)
+      .sendAssistantMessage.fetch(
+        {
+          params: { projectId: w.projectId },
+          body: { roomId: run.roomId!, body: "I answered the review." },
+        },
+        { user: w.owner },
+      );
+
+    // 52 before #Q6627. An API key's sign-in adds 4.
+    violations.expectNone();
+    expect(reply.answer?.agent).toBe("reviewer");
+    expect(reply.answer?.agentRun?.status).toBe("running");
+    const resumed = await w.repos.jobs.getById(reply.answer!.agentRun!.jobId!);
+    expect(resumed.input.session?.id).toBe(dispatched.input.session?.id);
+    expect(resumed.input.session?.resume).toBe(true);
+    const after = await WorkTestEntities.of(w.alepha).epics.getById(epic.id);
+    expect(after.agentReviewJobId).toBe(resumed.id);
   });
 
   it("resolves resumed-session roomIdsForJobs via indexed hostJobId without scanning agentRun, and serves event-filters/prompt without calling roomIdsForJobs (#Q5722)", async ({

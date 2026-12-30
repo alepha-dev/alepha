@@ -143,22 +143,14 @@ export class JobSessionService implements JobSessionHandler {
     let room: ChatRoom | undefined;
     let reusedRoom = false;
     if (input.continueJobId) {
-      const existingRoomId = await this.roomIdForJob(input.continueJobId);
-      if (existingRoomId) {
-        const found = await this.rooms.findOne({
-          where: {
-            id: { eq: existingRoomId },
-            projectId: { eq: input.projectId },
-          },
+      const found = await this.roomOfJob(input.projectId, input.continueJobId);
+      if (found && ChatJobRooms.isJobRoom(found)) {
+        bot = found.agent ?? bot;
+        room = await this.rooms.updateById(found.id, {
+          hostJobId: job.id,
+          updatedAt: now,
         });
-        if (found && ChatJobRooms.isJobRoom(found)) {
-          bot = found.agent ?? bot;
-          room = await this.rooms.updateById(found.id, {
-            hostJobId: job.id,
-            updatedAt: now,
-          });
-          reusedRoom = true;
-        }
+        reusedRoom = true;
       }
     }
 
@@ -286,6 +278,30 @@ export class JobSessionService implements JobSessionHandler {
     });
 
     return { roomId: room.id, answerMessageId: answer.id };
+  }
+
+  /**
+   * The `Job` session room of a job of this project: the room whose latest
+   * job it is, in one read, else the one an earlier job of the thread wrote
+   * in.
+   */
+  protected async roomOfJob(
+    projectId: number,
+    jobId: string,
+  ): Promise<ChatRoom | undefined> {
+    const direct = await this.rooms.findOne({
+      where: {
+        hostJobId: { eq: jobId },
+        personalOf: { isNull: true },
+        projectId: { eq: projectId },
+      },
+    });
+    if (direct) return direct;
+    const roomId = await this.roomIdForJob(jobId);
+    if (!roomId) return undefined;
+    return this.rooms.findOne({
+      where: { id: { eq: roomId }, projectId: { eq: projectId } },
+    });
   }
 
   /**

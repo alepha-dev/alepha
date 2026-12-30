@@ -403,12 +403,23 @@ export class ProjectSecurityService {
             )
           )?.organizationId;
         if (!organization) return undefined;
-        const member = await this.members.findOne({
-          where: {
-            organizationId: { eq: organization },
-            userId: { eq: userId },
-          },
-        });
+        // The gate's own entry: about the caller, it read the row already.
+        const member = await this.memo.resolve(
+          ResourceGateMemoProvider.membershipKey({
+            table: this.members.tableName,
+            resourceColumn: "organizationId",
+            resourceId: organization,
+            userColumn: "userId",
+            userId,
+          }),
+          () =>
+            this.members.findOne({
+              where: {
+                organizationId: { eq: organization },
+                userId: { eq: userId },
+              },
+            }),
+        );
         if (!member) return undefined;
         return (
           (await this.alepha

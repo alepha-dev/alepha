@@ -805,15 +805,17 @@ export class PlanPrompts {
 
   /**
    * An epic's quests born of outside text nobody confirmed: a review or a
-   * work of the epic is refused until a member confirms them.
+   * work of the epic is refused until a member confirms them. The epic's id
+   * is the one its arg resolved to, a moment before.
    */
-  protected async assertEpicTrusted(projectId: number, number: number) {
-    const epic = await this.epics.findOne({
-      where: { projectId: { eq: projectId }, number: { eq: number } },
-    });
-    if (!epic) return { quests: 0 };
+  protected async assertEpicTrusted(context: PromptRunContext) {
+    const { projectId } = context;
+    const number = this.numberIn(context, "epic");
+    const id = Number(
+      context.items.find((it) => it.arg.name === "epic")?.item.fields.id,
+    );
     const members = await this.quests.findMany({
-      where: { projectId: { eq: projectId }, epicId: { eq: epic.id } },
+      where: { projectId: { eq: projectId }, epicId: { eq: id } },
     });
     const unconfirmed = members.filter(
       (it) => it.untrusted && !it.untrustedConfirmedAt && !it.deletedAt,
@@ -825,7 +827,7 @@ export class PlanPrompts {
           .join(", ")}): a member confirms their text first`,
       );
     }
-    return { quests: members.length, id: epic.id };
+    return { quests: members.length, id };
   }
 
   /**
@@ -837,7 +839,7 @@ export class PlanPrompts {
     context: PromptRunContext,
   ): Promise<PromptRunPlan> {
     const number = this.numberIn(context, "epic");
-    const epic = await this.assertEpicTrusted(context.projectId, number);
+    const epic = await this.assertEpicTrusted(context);
     const reference = formatReference("epic", number);
     return {
       prompt: [
@@ -854,9 +856,7 @@ export class PlanPrompts {
       epicNumber: number,
       workspace: "review",
       after: async (jobId) => {
-        if (epic.id) {
-          await this.epics.updateById(epic.id, { agentReviewJobId: jobId });
-        }
+        await this.epics.updateById(epic.id, { agentReviewJobId: jobId });
       },
     };
   }
@@ -942,7 +942,7 @@ export class PlanPrompts {
     context: PromptRunContext,
   ): Promise<PromptRunPlan> {
     const number = this.numberIn(context, "epic");
-    await this.assertEpicTrusted(context.projectId, number);
+    await this.assertEpicTrusted(context);
     const epic = await this.epics.findOne({
       where: { projectId: { eq: context.projectId }, number: { eq: number } },
     });

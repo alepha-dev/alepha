@@ -911,7 +911,31 @@ export class AccountService {
     ref: { id: string; name?: string },
     capability: string,
   ): Promise<string | undefined> {
+    return (await this.checkFor(projectId, ref, capability)).refusal;
+  }
+
+  /**
+   * {@link refusalFor} with the row it read, for a caller that checks more of
+   * the account: absent only when the refusal says it was deleted.
+   */
+  public async checkFor(
+    projectId: number,
+    ref: { id: string; name?: string },
+    capability: string,
+  ): Promise<{ refusal?: string; account?: Account }> {
     const account = await this.accounts.findById(ref.id);
+    return {
+      refusal: await this.refusalOfRow(projectId, ref, capability, account),
+      account,
+    };
+  }
+
+  protected async refusalOfRow(
+    projectId: number,
+    ref: { id: string; name?: string },
+    capability: string,
+    account: Account | undefined,
+  ): Promise<string | undefined> {
     const name = account?.name ?? ref.name ?? ref.id;
     if (!account) {
       return `The account "${name}" was deleted: pick another one, or add one in Settings > Accounts`;

@@ -1630,14 +1630,23 @@ export class ChatPersonalRoomService {
     const newAnswer = recentAnswers.find(
       (msg) => msg.agentRun?.jobId === resumedJobId,
     );
-    const decoratedAnswer = newAnswer
-      ? (await this.messageService.decorate([newAnswer]))[0]
-      : undefined;
+
+    // Written by this request and seen by nobody yet, so it has no mention or
+    // reaction to read; a file only when its job ended at once.
+    const answer =
+      newAnswer &&
+      (newAnswer.attachments?.length
+        ? (await this.messageService.decorate([newAnswer]))[0]
+        : this.messageService.toResource(newAnswer, {
+            mentions: [],
+            reactions: [],
+            attachments: [],
+          }));
 
     return {
       roomId: room.id,
       message: decoratedMessage,
-      ...(decoratedAnswer ? { answer: decoratedAnswer } : {}),
+      ...(answer ? { answer } : {}),
     };
   }
 

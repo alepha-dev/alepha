@@ -466,6 +466,9 @@ export class HostJobStateService {
    * The `job.changed` frame (#Q4760), on the member feed of everyone who
    * lists the job. One unit of work can move many jobs: who may hear of them
    * is read once in it (#Q5937).
+   *
+   * @param home the project the job's machine is home to, from a caller that
+   *   holds the machine's row.
    */
   public announce(
     job: Pick<
@@ -480,8 +483,16 @@ export class HostJobStateService {
       | "subjectId"
     >,
     status: HostJob["status"],
+    home?: number,
   ): void {
     const reads = this.announceReads();
+    if (
+      home !== undefined &&
+      job.machineId &&
+      !reads.homes.has(job.machineId)
+    ) {
+      reads.homes.set(job.machineId, Promise.resolve(home));
+    }
     this.background.defer(async () => {
       try {
         const recipients = new Set(await this.holdersIn(reads, job.projectId));

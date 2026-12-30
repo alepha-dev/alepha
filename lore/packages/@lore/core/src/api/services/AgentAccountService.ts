@@ -398,8 +398,18 @@ export class AgentAccountService {
     projectId: number,
     ref: { id: string; name: string },
   ): Promise<string | undefined> {
+    return (await this.checkFor(projectId, ref)).refusal;
+  }
+
+  /**
+   * {@link refusalFor} with the account's row, read once for both.
+   */
+  public async checkFor(
+    projectId: number,
+    ref: { id: string; name: string },
+  ): Promise<{ refusal?: string; account?: Account }> {
     await this.backfill.ensure();
-    return this.service.refusalFor(
+    return this.service.checkFor(
       projectId,
       ref,
       AgentAccountService.CAPABILITY,

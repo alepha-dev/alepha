@@ -183,7 +183,7 @@ export class HostJobQueueService {
       ...(request.cause ? { cause: request.cause } : {}),
       queuedAt: this.state.now(),
     });
-    this.state.announce(created, created.status);
+    this.state.announce(created, created.status, machine.projectId);
     await this.pump(machine.id, { machine, runners });
     return this.state.summary(await this.state.getRow(created.id));
   }
