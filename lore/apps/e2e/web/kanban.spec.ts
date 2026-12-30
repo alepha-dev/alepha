@@ -448,12 +448,7 @@ test.describe("Kanban", () => {
     expect(bar.scrollWidth).toBe(bar.clientWidth);
 
     // And each control is reachable where it stands, with no scrolling.
-    for (const id of [
-      "kanban-search",
-      "kanban-filter-due",
-      "kanban-lanes",
-      "kanban-card-style",
-    ]) {
+    for (const id of ["kanban-search", "kanban-filter-due", "kanban-lanes"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box, `${id} has no box`).not.toBeNull();
       expect(box!.x, `${id} starts off-screen`).toBeGreaterThanOrEqual(0);

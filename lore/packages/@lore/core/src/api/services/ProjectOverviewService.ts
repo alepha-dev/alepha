@@ -25,6 +25,7 @@ import { coreRelations } from "../relations/coreRelations.ts";
 import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
 import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
 import type { JobMergePolicy } from "../schemas/jobMergePolicy.ts";
+import type { KanbanCardStyle } from "../schemas/kanbanCardStyle.ts";
 import type { KanbanColumnConfigMap } from "../schemas/kanbanColumnSchema.ts";
 import type { PaletteColor } from "../schemas/paletteColorSchema.ts";
 import { ProjectSlugService } from "../schemas/ProjectSlugService.ts";
@@ -393,6 +394,7 @@ export class ProjectOverviewService {
       reviewPolicy?: ReviewPolicy | null;
       tagColors?: Record<string, PaletteColor> | null;
       kanbanColumnConfig?: KanbanColumnConfigMap | null;
+      kanbanCardStyle?: KanbanCardStyle | null;
     },
     user: UserAccountToken,
   ) {
@@ -453,6 +455,10 @@ export class ProjectOverviewService {
 
     if ("kanbanColumnConfig" in body) {
       project.kanbanColumnConfig = body.kanbanColumnConfig ?? undefined;
+    }
+
+    if ("kanbanCardStyle" in body) {
+      project.kanbanCardStyle = body.kanbanCardStyle ?? undefined;
     }
 
     if ("preferredLanguage" in body) {

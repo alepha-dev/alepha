@@ -101,6 +101,11 @@ export {
   dashboardCardResourceSchema,
 } from "../api/schemas/dashboardCardResourceSchema.ts";
 export { type DashboardScope } from "../api/schemas/dashboardScopeSchema.ts";
+export {
+  KANBAN_CARD_STYLE_DEFAULT,
+  KANBAN_CARD_STYLES,
+  type KanbanCardStyle,
+} from "../api/schemas/kanbanCardStyle.ts";
 export { type KanbanColumnSettings } from "../api/schemas/kanbanColumnSchema.ts";
 export {
   JOB_MERGE_POLICIES,

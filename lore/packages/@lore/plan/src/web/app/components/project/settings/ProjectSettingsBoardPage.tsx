@@ -11,13 +11,14 @@ import { useId, useState } from "react";
 
 import type { KanbanController } from "../../../../../api/controllers/KanbanController.ts";
 import { useKanbanColumnOps } from "../../kanban/useKanbanColumnOps.ts";
+import ProjectSettingsBoardCardStyle from "./ProjectSettingsBoardCardStyle.tsx";
 import ProjectSettingsBoardColumnRow from "./ProjectSettingsBoardColumnRow.tsx";
 
 const MAX_COLUMNS = 5;
 
 /**
  * Quests > Kanban: the kanban columns, their order, the lifecycle state each
- * one collapses to and its WIP limit.
+ * one collapses to and its WIP limit, then how its cards are drawn.
  *
  * Split off the Work page (#Q2565), which had grown into the capability's
  * switches, the columns, the tag colours and the agent prompts
@@ -151,58 +152,61 @@ const ProjectSettingsBoardPage = () => {
   const handleDelete = (name: string) => void columnOps.remove(name);
 
   return (
-    <SettingsSection
-      id="board"
-      title={tr("project.settings.kanban.columns.title")}
-      description={tr("project.settings.kanban.columns.description")}
-    >
-      <CardContent className="flex flex-col gap-3 px-4 py-4">
-        <div className="flex flex-col gap-2">
-          <span id={hintId} className="sr-only">
-            {tr("project.settings.kanban.columns.reorder.hint")}
-          </span>
-          <span aria-live="assertive" className="sr-only">
-            {list.announcement}
-          </span>
-          <DndContext {...list.contextProps}>
-            {list.order.map((col) => (
-              <ProjectSettingsBoardColumnRow
-                key={col}
-                name={col}
-                picked={list.picked === col}
-                onReorderKey={list.onKeyDown(col)}
-                describedBy={hintId}
-                disabled={busy || !projectApi.updateProjectById.can()}
-                status={
-                  project.kanbanColumnConfig?.[col]?.status ?? "in_progress"
-                }
-                wipLimit={project.kanbanColumnConfig?.[col]?.wipLimit}
-                onRename={(newName) => handleRename(col, newName)}
-                onDelete={() => handleDelete(col)}
-                onSettings={(patch) => void settingsAction.run(col, patch)}
-              />
-            ))}
-          </DndContext>
-        </div>
+    <>
+      <SettingsSection
+        id="board"
+        title={tr("project.settings.kanban.columns.title")}
+        description={tr("project.settings.kanban.columns.description")}
+      >
+        <CardContent className="flex flex-col gap-3 px-4 py-4">
+          <div className="flex flex-col gap-2">
+            <span id={hintId} className="sr-only">
+              {tr("project.settings.kanban.columns.reorder.hint")}
+            </span>
+            <span aria-live="assertive" className="sr-only">
+              {list.announcement}
+            </span>
+            <DndContext {...list.contextProps}>
+              {list.order.map((col) => (
+                <ProjectSettingsBoardColumnRow
+                  key={col}
+                  name={col}
+                  picked={list.picked === col}
+                  onReorderKey={list.onKeyDown(col)}
+                  describedBy={hintId}
+                  disabled={busy || !projectApi.updateProjectById.can()}
+                  status={
+                    project.kanbanColumnConfig?.[col]?.status ?? "in_progress"
+                  }
+                  wipLimit={project.kanbanColumnConfig?.[col]?.wipLimit}
+                  onRename={(newName) => handleRename(col, newName)}
+                  onDelete={() => handleDelete(col)}
+                  onSettings={(patch) => void settingsAction.run(col, patch)}
+                />
+              ))}
+            </DndContext>
+          </div>
 
-        <div>
-          <Button
-            variant="outlined"
-            size="sm"
-            loading={columnOps.adding}
-            disabled={
-              columns.length >= MAX_COLUMNS ||
-              busy ||
-              !kanbanApi.addKanbanColumn.can()
-            }
-            onClick={handleAdd}
-          >
-            <Plus className="size-3.5" />
-            {tr("project.settings.kanban.columns.add")}
-          </Button>
-        </div>
-      </CardContent>
-    </SettingsSection>
+          <div>
+            <Button
+              variant="outlined"
+              size="sm"
+              loading={columnOps.adding}
+              disabled={
+                columns.length >= MAX_COLUMNS ||
+                busy ||
+                !kanbanApi.addKanbanColumn.can()
+              }
+              onClick={handleAdd}
+            >
+              <Plus className="size-3.5" />
+              {tr("project.settings.kanban.columns.add")}
+            </Button>
+          </div>
+        </CardContent>
+      </SettingsSection>
+      <ProjectSettingsBoardCardStyle />
+    </>
   );
 };
 

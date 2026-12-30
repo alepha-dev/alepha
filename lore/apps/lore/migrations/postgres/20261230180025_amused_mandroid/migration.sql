@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "kanban_card_style" text;

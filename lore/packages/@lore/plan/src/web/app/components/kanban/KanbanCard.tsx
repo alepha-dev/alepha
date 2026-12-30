@@ -1,10 +1,12 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import type { PaletteColor } from "@lore/core/schemas";
+import {
+  KANBAN_CARD_STYLE_DEFAULT,
+  type KanbanCardStyle,
+  type PaletteColor,
+} from "@lore/core/schemas";
 import { formatReference, type ProjectUser } from "@lore/core/web";
-import { useStore } from "alepha/react";
 
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
-import { kanbanCardStyleAtom } from "../../atoms/kanbanCardStyleAtom.ts";
 import KanbanCardClean from "./KanbanCardClean.tsx";
 import KanbanCardCompact from "./KanbanCardCompact.tsx";
 
@@ -46,16 +48,20 @@ export interface KanbanCardProps {
    * an hourglass among the Clean card's signals.
    */
   aging?: "fresh" | "aging" | "stale";
+  /**
+   * The project's card style (`projects.kanbanCardStyle`), Compact when it
+   * never set one.
+   */
+  cardStyle?: KanbanCardStyle;
 }
 
 /**
  * One card on the board: the draggable, droppable shell, and the body the
- * viewer chose with the board's card toggle (`kanbanCardStyleAtom`),
- * `KanbanCardClean` or `KanbanCardCompact`.
+ * project's card style names, `KanbanCardClean` or `KanbanCardCompact`.
  */
 const KanbanCard = (props: KanbanCardProps) => {
   const { quest, onSelect } = props;
-  const [{ style: cardStyle }] = useStore(kanbanCardStyleAtom);
+  const cardStyle = props.cardStyle ?? KANBAN_CARD_STYLE_DEFAULT;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     // The overlay copy registers under its own id, so it never stands in
     // for the card it shadows.

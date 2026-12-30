@@ -1,6 +1,10 @@
 import { Button } from "@alepha/ui";
 import { useDroppable } from "@dnd-kit/core";
-import type { KanbanColumnSettings, PaletteColor } from "@lore/core/schemas";
+import type {
+  KanbanCardStyle,
+  KanbanColumnSettings,
+  PaletteColor,
+} from "@lore/core/schemas";
 import type { ProjectUser } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronsLeftRight } from "lucide-react";
@@ -82,6 +86,10 @@ export interface KanbanColumnProps {
    * The project's tag → colour map, passed straight through to the card.
    */
   tagColors?: Record<string, PaletteColor>;
+  /**
+   * The project's card style.
+   */
+  cardStyle?: KanbanCardStyle;
   /**
    * Ids of quests whose predecessor is not complete. Computed by the board
    * because the rule needs every quest, not just this column's.
@@ -317,6 +325,7 @@ const KanbanColumn = (props: KanbanColumnProps) => {
               onSelect={onSelect}
               areaDotClass={props.areaDotClass(quest.area)}
               tagColors={props.tagColors}
+              cardStyle={props.cardStyle}
               blocked={props.blockedIds?.has(quest.id)}
               assignee={props.assigneeOf(quest)}
               aging={props.agingOf(quest)}

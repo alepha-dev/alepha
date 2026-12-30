@@ -336,6 +336,10 @@ sets, for each one:
   To do or Done, it replaces the board's own;
 - a **WIP limit**. Going over it shows a warning and blocks nothing.
 
+**Card style**, on the same page, is how the board draws its cards for every
+member: **Compact** (the default) keeps one line per fact, and **Clean** gives
+the title two lines.
+
 Dragging a card is the same move as on the quest page. From To do into an
 in-progress column accepts the quest, and into a completed column completes it.
 Back to To do stops it: it is no longer started, and it stays with its

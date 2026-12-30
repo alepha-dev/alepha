@@ -479,6 +479,9 @@ export default {
     "Give each tag a colour so board cards and quest pages can be read at a glance. Tags with no colour stay neutral.",
   "project.settings.kanban.tagColors.empty":
     "No tags yet. Add one to a quest and it will show up here.",
+  "project.settings.kanban.cards.title": "Cards",
+  "project.settings.kanban.cards.description":
+    "How every member sees this project's board: Compact keeps one line per fact, Clean gives the title two lines.",
   "project.settings.kanban.columns.title": "In-progress columns",
   "project.settings.kanban.columns.description":
     "Split the in-progress lane into named sub-columns (e.g. In review → In dev → In test). Up to 5. New and Completed stay fixed.",

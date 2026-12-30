@@ -52,11 +52,10 @@ const KanbanBoardSkeleton = (props: KanbanBoardSkeletonProps) => {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* Due, assignee and lanes, then the card style. */}
+          {/* Due, assignee and lanes. */}
           <Skeleton className="h-7 w-40" />
           <Skeleton className="h-7 w-40" />
           <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-7 w-32" />
           {/* The toolbar spinner's slot, always there on the board. */}
           <div className="size-3.5" />
         </div>

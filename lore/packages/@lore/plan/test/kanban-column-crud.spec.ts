@@ -254,4 +254,31 @@ describe("kanban columns, created and edited from the board", () => {
       ),
     ).rejects.toThrow(/quests in this column/);
   });
+
+  it("keeps the card style on the project, Compact being no value, for whoever may edit it (#Q6608)", async ({
+    expect,
+  }) => {
+    const { user, projectId } = await world();
+    const setStyle = (
+      kanbanCardStyle: "clean" | null,
+      as: { id: string; roles: string[] } = user,
+    ) =>
+      ctx.projectController.updateProjectById.fetch(
+        { params: { id: projectId }, body: { kanbanCardStyle } },
+        { user: as },
+      );
+    expect((await read(user, projectId)).kanbanCardStyle).toBeUndefined();
+
+    await setStyle("clean");
+    // Another setting saved on its own leaves it alone.
+    await setColor(user, projectId, { "In Progress": { color: "violet" } });
+    expect((await read(user, projectId)).kanbanCardStyle).toBe("clean");
+
+    const stranger = await world();
+    await expect(setStyle(null, stranger.user)).rejects.toThrow();
+    expect((await read(user, projectId)).kanbanCardStyle).toBe("clean");
+
+    await setStyle(null);
+    expect((await read(user, projectId)).kanbanCardStyle).toBeUndefined();
+  });
 });

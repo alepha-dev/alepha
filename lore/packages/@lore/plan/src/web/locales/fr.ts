@@ -489,6 +489,9 @@ export default {
     "Donnez une couleur à chaque étiquette pour lire les cartes et les quêtes d'un coup d'œil. Les étiquettes sans couleur restent neutres.",
   "project.settings.kanban.tagColors.empty":
     "Aucune étiquette pour l'instant. Ajoutez-en une à une quête et elle apparaîtra ici.",
+  "project.settings.kanban.cards.title": "Cartes",
+  "project.settings.kanban.cards.description":
+    "Le tableau de ce projet pour chaque membre : Compacte garde une ligne par information, Aérée laisse deux lignes au titre.",
   "project.settings.kanban.columns.title": "Colonnes « En cours »",
   "project.settings.kanban.columns.description":
     "Découpez la voie « En cours » en sous-colonnes nommées (ex. En relecture → En dev → En test). Jusqu'à 5. Nouvelle et Terminée restent fixes.",

@@ -4,6 +4,7 @@ import { $entity, db } from "alepha/orm";
 
 import { codeProviderSchema } from "../schemas/codeProviderSchema.ts";
 import { JOB_MERGE_POLICIES } from "../schemas/jobMergePolicy.ts";
+import { KANBAN_CARD_STYLES } from "../schemas/kanbanCardStyle.ts";
 import { kanbanColumnConfigSchema } from "../schemas/kanbanColumnSchema.ts";
 import { paletteColorSchema } from "../schemas/paletteColorSchema.ts";
 import { REVIEW_POLICIES } from "../schemas/reviewPolicy.ts";
@@ -211,6 +212,15 @@ export const projects = $entity({
      * the `projects` table rebuild that cascade-wipes children on SQLite.
      */
     kanbanColumnConfig: kanbanColumnConfigSchema.optional(),
+    /**
+     * How the board draws its cards, the same for every member (#Q6608).
+     * Absent means `compact`. Optional with no `db.default(...)`, for the
+     * reason above.
+     */
+    kanbanCardStyle: z
+      .enum(KANBAN_CARD_STYLES)
+      .meta({ mode: "text" })
+      .optional(),
     /**
      * Colour token per quest tag, e.g. `{ "bug": "red", "chore": "slate" }`.
      * A tag with no entry renders neutral.

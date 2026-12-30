@@ -25,7 +25,6 @@ import { useRouter } from "alepha/react/router";
 import {
   CalendarClock,
   ChevronDown,
-  LayoutList,
   MapPin,
   Plus,
   Rows3,
@@ -42,7 +41,6 @@ import { KanbanColumnConfig } from "../../../../api/schemas/KanbanColumnConfig.t
 import type { QuestResource } from "../../../../api/schemas/questResourceSchema.ts";
 import { currentAreasAtom } from "../../atoms/currentAreasAtom.ts";
 import { currentQuestAtom } from "../../atoms/currentQuestAtom.ts";
-import { kanbanCardStyleAtom } from "../../atoms/kanbanCardStyleAtom.ts";
 import { kanbanFiltersAtom } from "../../atoms/kanbanFiltersAtom.ts";
 import { kanbanReloadAtom } from "../../atoms/kanbanReloadAtom.ts";
 import { AREA_DOT_CLASS, AreaDotColor } from "../shared/areaColor.ts";
@@ -178,27 +176,20 @@ const KanbanBoard = (props: KanbanBoardProps) => {
   // the default without knowing the lane keys in advance (the epic titles
   // load after the switch).
   const [expandedLanes, setExpandedLanes] = useState<Set<string>>(new Set());
-  const [cardStyle, setCardStyle] = useStore(kanbanCardStyleAtom);
-  // How the board is laid out, as opposed to what it shows: lanes and the
-  // card style. A form of its own so both pickers are `Control`s like the
-  // filters. Lanes stay board-local (not persisted); the card style is
-  // written to its cookie by the effect below.
+  // How the board is laid out, as opposed to what it shows: lanes. A form
+  // of its own so the picker is a `Control` like the filters. Lanes stay
+  // board-local (not persisted).
   const viewForm = useForm({
     schema: z.object({
       lanes: z.enum(["none", "area", "epic", "assignee"]),
-      style: z.enum(["clean", "compact"]),
     }),
-    initialValues: { lanes: "none" as LaneMode, style: cardStyle.style },
+    initialValues: { lanes: "none" as LaneMode },
     handler: async () => {},
     // From the change itself rather than an effect watching the value: a
-    // new grouping starts with every lane closed, and the card style is
-    // written to its cookie.
-    onChange: (key, next) => {
+    // new grouping starts with every lane closed.
+    onChange: (key) => {
       if (key.endsWith("lanes")) {
         setExpandedLanes(new Set());
-      }
-      if (key.endsWith("style")) {
-        setCardStyle({ style: next === "compact" ? "compact" : "clean" });
       }
     },
   });
@@ -816,27 +807,6 @@ const KanbanBoard = (props: KanbanBoardProps) => {
               }}
             />
           </div>
-          {/* Card style: Clean (roomy, the title wraps) or Compact (one line
-              per fact). Per person and remembered in a cookie, like the
-              filters, so it holds across navigation and reloads. */}
-          <div className="w-32">
-            <Control
-              input={viewForm.input.style}
-              label=""
-              select
-              size="sm"
-              icon={LayoutList}
-              triggerClassName="w-full"
-              items={[
-                { value: "compact", label: tr("kanban.cards.compact") },
-                { value: "clean", label: tr("kanban.cards.clean") },
-              ]}
-              inputProps={{
-                "aria-label": tr("kanban.cards.style"),
-                "data-testid": "kanban-card-style",
-              }}
-            />
-          </div>
 
           <ToolbarSpinner loading={loading} className="size-3.5" />
         </div>
@@ -983,6 +953,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
                           onSelect={openCard}
                           areaDotClass={(area) => areaColor.dotClass(area)}
                           tagColors={project.tagColors}
+                          cardStyle={project.kanbanCardStyle}
                           blockedIds={blockedIds}
                           agingOf={(q) => aging.levelOf(q, dt)}
                           collapsed={collapsed.has(scoped.key)}
@@ -1088,6 +1059,7 @@ const KanbanBoard = (props: KanbanBoardProps) => {
               onSelect={() => {}}
               areaDotClass={areaColor.dotClass(dragged.area)}
               tagColors={project.tagColors}
+              cardStyle={project.kanbanCardStyle}
               blocked={blockedIds.has(dragged.id)}
               assignee={
                 dragged.acceptedBy
