@@ -4,6 +4,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import { hostJobs } from "@lore/core/schemas";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { RankService } from "alepha/api/organizations";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
@@ -80,6 +81,57 @@ describe("code browser: what surrounds the code", () => {
       await api().getGitRepository.fetch({ params: params() }, as())
     ).data;
     expect(detail.counts).toEqual({ files: 3, commits: 2 });
+  });
+
+  it("reads the latest commits' files in one query, newest commit first, then by path (#Q6649)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({
+      probes: [RuntimeViolationRecorder],
+    });
+    const h = ctx.history;
+    const wide = Object.fromEntries(
+      Array.from({ length: 60 }, (_, i) => [
+        `wide/${String(i).padStart(2, "0")}.txt`,
+        "1\n",
+      ]),
+    );
+    const shas = h.commits([
+      { message: "wide", files: { ...wide, gone: "1\n" } },
+      ...Array.from({ length: 15 }, (_, i) => ({
+        message: `edit ${i}`,
+        // The same three files again and again, so no commit fills the list.
+        files: { [`src/${i % 3}.ts`]: `${i}\n` },
+      })),
+      { message: "remove", files: { gone: null } },
+      { message: "two", files: { "b.txt": "1\n", "a.txt": "1\n" } },
+    ]);
+    h.push();
+    await index(shas.at(-1)!);
+    const violations = ctx.alepha.inject(RuntimeViolationRecorder);
+    ctx.alepha.inject(RuntimeRulesProvider).options.coldStart = false;
+    violations.clear();
+
+    const { data } = await api().getCodePaths.fetch(
+      { params: params(), query: {} },
+      as(),
+    );
+
+    expect(data.recent).toEqual([
+      "a.txt",
+      "b.txt",
+      "src/2.ts",
+      "src/1.ts",
+      "src/0.ts",
+    ]);
+    violations.expectNone("db.repeated-query");
+
+    // A commit gives its first paths only, and an older one what is left.
+    const commits = ctx.alepha.inject(CodeCommitIndex);
+    expect(
+      await commits.pathsOf(ctx.repository.id, [shas[1]!, shas[0]!], 4),
+    ).toEqual(["src/0.ts", "gone", "wide/00.txt", "wide/01.txt"]);
+    expect(await commits.pathsOf(ctx.repository.id, [], 4)).toEqual([]);
   });
 
   it("says what came since the newest tag of the history, never another branch's", async ({

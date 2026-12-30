@@ -112,6 +112,11 @@ export class CodeCommitIndex {
     position: z.integer(),
   });
 
+  protected static readonly PathRow = z.object({
+    sha: z.string(),
+    path: z.string(),
+  });
+
   protected static readonly FrontierRow = z.object({ sha: z.string() });
 
   protected static readonly TypeRow = z.object({
@@ -973,28 +978,40 @@ export class CodeCommitIndex {
 
   /**
    * The paths the latest of `shas` (newest first) changed, deletions left
-   * out, each once, at most `limit`.
+   * out, each once, at most `limit`. One query for them all (#Q6649), which
+   * answers the first `limit` paths of each commit however many it changed.
    */
   public async pathsOf(
     repositoryId: number,
     shas: string[],
     limit: number,
   ): Promise<string[]> {
-    const found = new Set<string>();
-    for (const sha of shas) {
-      if (found.size >= limit) break;
-      const rows = await this.paths.findMany({
-        where: {
-          repositoryId: { eq: repositoryId },
-          commitSha: { eq: sha },
-          kind: { ne: "deleted" },
-        },
-        columns: ["path"],
-        orderBy: { column: "path", direction: "asc" },
-        limit,
-      });
-      for (const row of rows) found.add(row.path);
+    if (shas.length === 0) return [];
+    const x = this.paths.table;
+    const col = (name: string) => sql.identifier(name);
+    const rows = await this.paths.query(
+      sql`SELECT sha, path FROM (
+          SELECT t.${col(x.commitSha.name)} AS sha, t.${col(x.path.name)} AS path,
+            row_number() OVER (
+              PARTITION BY t.${col(x.commitSha.name)}
+              ORDER BY t.${col(x.path.name)}
+            ) AS position
+          FROM ${x} AS t
+          WHERE t.${col(x.repositoryId.name)} = ${repositoryId}
+          AND t.${col(x.commitSha.name)} IN (${sql.join(
+            shas.map((sha) => sql`${sha}`),
+            sql`, `,
+          )})
+          AND t.${col(x.kind.name)} <> 'deleted'
+        ) AS ranked
+        WHERE position <= ${limit} ORDER BY sha, position`,
+      CodeCommitIndex.PathRow,
+    );
+    const changed = new Map<string, string[]>();
+    for (const row of rows) {
+      changed.set(row.sha, [...(changed.get(row.sha) ?? []), row.path]);
     }
+    const found = new Set(shas.flatMap((sha) => changed.get(sha) ?? []));
     return [...found].slice(0, limit);
   }
 
