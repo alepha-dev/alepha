@@ -203,6 +203,11 @@ const AssistantPanel = () => {
   const [draftSeq, setDraftSeq] = useState(0);
   const syncingAgentRef = useRef(false);
   const lastOpenedConversationRef = useRef<string | undefined>(undefined);
+  // The bot of the conversation being opened, when the list it was opened
+  // from says it.
+  const openedAgentRef = useRef<{ id: string; agentKey: string } | undefined>(
+    undefined,
+  );
 
   const setInspectorOpen = (next: boolean) => {
     writeInspectorOpen(next);
@@ -899,6 +904,16 @@ const AssistantPanel = () => {
     follow(nextAgentId);
   };
 
+  // A conversation opened from a list shows as soon as its messages are read,
+  // before the route's loader says whose it is: until then it was taken for
+  // one of the bot just left, a plain chat for a job's session (#Q6625).
+  useLayoutEffect(() => {
+    const opened = openedAgentRef.current;
+    if (!opened || opened.id !== chat.conversationId) return;
+    openedAgentRef.current = undefined;
+    syncAgentForConversation(opened.agentKey);
+  }, [chat.conversationId]);
+
   // Publish live runtime snapshot for `AgentsPage` and `AgentsSidebar` (#Q5579).
   useLayoutEffect(() => {
     if (!project || !panelProps) {
@@ -940,6 +955,7 @@ const AssistantPanel = () => {
       onRestartWarmSession: () => void restartAction.run(),
       onNewSession: () => {
         lastOpenedConversationRef.current = undefined;
+        openedAgentRef.current = undefined;
         setQuote(undefined);
         setFocusedStepId(undefined);
         setDraftOverrides({});
@@ -948,8 +964,10 @@ const AssistantPanel = () => {
         // A new session is with the bot New shows, not the session's left.
         unfollow();
       },
-      onOpenConversation: (id) => {
+      onOpenConversation: (id, agentKey) => {
         lastOpenedConversationRef.current = id;
+        openedAgentRef.current =
+          agentKey && id !== chat.conversationId ? { id, agentKey } : undefined;
         setQuote(undefined);
         setFocusedStepId(undefined);
         setDraftOverrides({});

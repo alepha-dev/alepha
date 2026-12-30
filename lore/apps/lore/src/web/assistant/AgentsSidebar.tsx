@@ -800,7 +800,7 @@ const AgentsSidebar = () => {
     }
   };
 
-  const handleOpenConversation = (id: string) => {
+  const handleOpenConversation = (id: string, agentKey: string) => {
     setOpenMobile(false);
     if (id === activeConversationId) return;
     setPendingOpen({
@@ -809,7 +809,7 @@ const AgentsSidebar = () => {
       projectId,
       prevError: chatError,
     });
-    runtime?.onOpenConversation(id);
+    runtime?.onOpenConversation(id, agentKey);
     if (projectSlug) {
       void router.push("projectAgentConversation", {
         params: { projectSlug, conversationId: id },
@@ -885,7 +885,9 @@ const AgentsSidebar = () => {
               data-status={conversation.status}
               data-warm={conversation.warm ? "true" : "false"}
               data-pinned={conversation.pinned ? "true" : "false"}
-              onClick={() => handleOpenConversation(conversation.id)}
+              onClick={() =>
+                handleOpenConversation(conversation.id, conversation.agent)
+              }
               // Middle click pins or unpins the row (#Q5760), never opens it.
               // Its mouse down is cancelled so the browser starts no
               // autoscroll; a pin already in flight ignores it.

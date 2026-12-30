@@ -282,7 +282,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     );
     if (newest && redirectedLandingRef.current !== newest.id) {
       redirectedLandingRef.current = newest.id;
-      rt.onOpenConversation(newest.id);
+      rt.onOpenConversation(newest.id, newest.agent);
       void router.push("projectAgentConversation", {
         params: {
           projectSlug,
@@ -301,9 +301,15 @@ const AgentsPage = (props: AgentsPageProps) => {
   ]);
 
   const jobAgents = runtime?.jobAgents ?? [];
+  // An open conversation says itself what it is: the bot selected may still be
+  // the one of the session just left (#Q6625). A plain chat carries a `jobId`
+  // too, the host job of its last turn, but no `hostJob`.
   const isJobSession =
-    isJobAgentId(jobAgents, selectedAgentId) ||
-    isJobAgentId(jobAgents, effectiveSession?.agent);
+    currentConversationId && effectiveSession
+      ? Boolean(effectiveSession.hostJob) ||
+        isJobAgentId(jobAgents, effectiveSession.agent)
+      : isJobAgentId(jobAgents, selectedAgentId) ||
+        isJobAgentId(jobAgents, effectiveSession?.agent);
   // The job-mode bot whose launcher shows (#E240): the one picked, `Job`
   // by default.
   const launcherBot =

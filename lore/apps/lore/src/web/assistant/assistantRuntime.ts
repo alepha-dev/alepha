@@ -80,7 +80,12 @@ export interface AssistantRuntimeSnapshot {
   onQuote: (text: string) => void;
   onRestartWarmSession: () => void;
   onNewSession: () => void;
-  onOpenConversation: (id: string) => void;
+  /**
+   * Opens a conversation. `agentKey` is the bot its row in a list names: the
+   * panel follows it as the conversation shows, without waiting for the
+   * route's loader (#Q6625).
+   */
+  onOpenConversation: (id: string, agentKey?: string) => void;
   /**
    * The conversation id last requested through `onOpenConversation` (e.g. a
    * sidebar click), so `/agents/new`'s turn-1 redirect ignores conversations
