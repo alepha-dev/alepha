@@ -6,9 +6,8 @@ import { join } from "node:path";
 import { Alepha, AlephaError } from "alepha";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import { connect, drizzle } from "drizzle-orm/postgres";
+import { migrate } from "drizzle-orm/postgres/migrator";
 import { afterEach, describe, it } from "vitest";
 
 import { PostgresMigrationsService } from "../services/PostgresMigrationsService.ts";
@@ -47,10 +46,10 @@ describe("PostgresMigrationsService", () => {
   const dirs: string[] = [];
 
   afterEach(async () => {
-    const admin = postgres(URL_, { max: 1, onnotice: () => {} });
+    const admin = await connect(URL_);
     for (const schema of schemas.splice(0)) {
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      await admin.unsafe(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await admin.query(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
     }
     await admin.end();
     for (const dir of dirs.splice(0)) {
@@ -80,13 +79,18 @@ describe("PostgresMigrationsService", () => {
   };
 
   const columns = async (schema: string) => {
-    const client = postgres(URL_, { max: 1, onnotice: () => {} });
-    const rows = await client`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_schema = ${schema} AND table_name = 'notes'
-      ORDER BY column_name`;
-    const journal = await client.unsafe(
+    const client = await connect(URL_);
+    const { rows } = await client.query(
+      `SELECT column_name FROM information_schema.columns
+      WHERE table_schema = $1 AND table_name = 'notes'
+      ORDER BY column_name`,
+      [schema],
+      { mode: "object" },
+    );
+    const { rows: journal } = await client.query(
       `SELECT name, hash FROM drizzle."migrations_${schema}" ORDER BY id`,
+      [],
+      { mode: "object" },
     );
     await client.end();
     return { columns: rows.map((it) => it.column_name), journal };
@@ -133,9 +137,9 @@ describe("PostgresMigrationsService", () => {
     const dir = await mkdtemp(join(tmpdir(), "pgmig-"));
     dirs.push(dir);
     await writeMigration(dir, FIRST);
-    const client = postgres(URL_, { max: 1, onnotice: () => {} });
-    await client.unsafe(`CREATE SCHEMA "${schema}"`);
-    await client.unsafe(`SET search_path TO "${schema}", public`);
+    const client = await connect(URL_);
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET search_path TO "${schema}", public`);
     await migrate(drizzle({ client }), {
       migrationsFolder: dir,
       migrationsTable: `migrations_${schema}`,

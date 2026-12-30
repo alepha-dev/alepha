@@ -43,6 +43,8 @@ This explores your application metadata, collects all registered entities, and i
 
 Flags: `--name <name>` names the file, `--custom` writes an empty migration for hand-written SQL (a data migration), `--provider <name>` targets one provider when the app has several, and `--hints '<json>'` answers drizzle-kit's rename-or-create questions non-interactively (drizzle-kit exits with code 2 and prints the JSON it needs).
 
+In a hand-written PostgreSQL migration, put `--> statement-breakpoint` between two statements: each part is sent on its own, and PostgreSQL refuses a part that holds more than one.
+
 ### Check for Drift
 
 ```bash
@@ -109,7 +111,7 @@ The database driver is selected based on the `DATABASE_URL` environment variable
 
 Any other scheme is refused at startup with an error naming the scheme. [SQLite or Postgres](/docs/guides-persistence-sqlite-or-postgres) covers choosing one, the two migration folders every app keeps, and switching on Cloudflare and in Docker. Every driver comes with `alepha/orm`, which any `$entity` registers: nothing to import or register to move from SQLite to Postgres, the URL decides. The Postgres drivers are loaded when the app connects, so a SQLite app never evaluates them.
 
-PostgreSQL also reads `POSTGRES_SCHEMA` (default `public`), `POOL_MAX`, and `POOL_IDLE_TIMEOUT` / `POOL_CONNECT_TIMEOUT` in seconds. Every driver reads `DATABASE_TIMEOUT` (milliseconds a query may take, `0` disables, `5000` on serverless and off elsewhere by default; see [Timeouts](/docs/guides-core-cancellation#timeouts)), and `DATABASE_TIMEOUT_SCOPE` (`all`, the default, or `reads` to leave writes without a timeout). The other D1 settings (`DATABASE_D1_MODE`) are covered in the [Cloudflare guide](/docs/guides-deployment-cloudflare).
+PostgreSQL also reads `POSTGRES_SCHEMA` (default `public`), `POOL_MAX`, and `POOL_IDLE_TIMEOUT` / `POOL_CONNECT_TIMEOUT` in seconds. An app that starts before its PostgreSQL server waits up to 30 seconds for it, with a warning in the log; on serverless it fails at once. Every driver reads `DATABASE_TIMEOUT` (milliseconds a query may take, `0` disables, `5000` on serverless and off elsewhere by default; see [Timeouts](/docs/guides-core-cancellation#timeouts)), and `DATABASE_TIMEOUT_SCOPE` (`all`, the default, or `reads` to leave writes without a timeout). The other D1 settings (`DATABASE_D1_MODE`) are covered in the [Cloudflare guide](/docs/guides-deployment-cloudflare).
 
 Unset, SQLite uses an in-memory database under test and on serverless, and otherwise writes to `sqlite.db` on Node and `bun-sqlite.db` on Bun, in
 `DATA_DIR`, which defaults to `node_modules/.alepha`. It is a development scratch

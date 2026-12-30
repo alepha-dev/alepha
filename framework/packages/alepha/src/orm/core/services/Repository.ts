@@ -62,6 +62,7 @@ import { DbTimeoutError } from "../errors/DbTimeoutError.ts";
 import { DbVersionMismatchError } from "../errors/DbVersionMismatchError.ts";
 import { withAfterBatch, withBatchWriteMeta } from "../helpers/afterBatch.ts";
 import { getAttrFields, type PgAttrField } from "../helpers/pgAttr.ts";
+import { rawRows } from "../helpers/rawRows.ts";
 import type {
   AggregateOp,
   AggregateQuery,
@@ -576,8 +577,10 @@ export abstract class Repository<T extends ZObject> {
 
     const db = this.connection(opts);
     const pkColumn = this.col(this.id.key);
-    const [row] = await db.execute<Record<string, unknown>>(
-      sql`insert into ${this.pgTable} default values returning ${pkColumn}`,
+    const [row] = rawRows(
+      await db.execute(
+        sql`insert into ${this.pgTable} default values returning ${pkColumn}`,
+      ),
     );
     const pkValue = row[pkColumn.name] as string | number;
     return this.getById(pkValue, opts);
@@ -1385,10 +1388,10 @@ export abstract class Repository<T extends ZObject> {
   /**
    * Fallback normalizer for raw `execute` / `atomicBatch` rows when the
    * driver's `dialect.codecs` defines no `normalize` entry for a column
-   * (#Q5427). `drizzle-orm/postgres` (`BunPostgresProvider`) decodes mapped
+   * (#Q5427). `drizzle-orm/postgres` decodes mapped
    * queries through its wire shape generator instead of `dialect.codecs`, so
    * raw rows configured with `int8: "string"` and `temporal: "string"` arrive
-   * as strings that must match `drizzle-orm/postgres-js`'s normalization.
+   * as strings, normalized here as a mapped query's would be.
    */
   protected normalizeRawDriverValue(column: unknown, value: unknown): unknown {
     const col = column as { codec?: string; dimensions?: number };

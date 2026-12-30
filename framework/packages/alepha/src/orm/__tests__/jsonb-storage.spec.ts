@@ -23,9 +23,9 @@ class App {
 }
 
 /**
- * A json column on Postgres holds the document itself. postgres.js
- * JSON-encodes a jsonb parameter, and the column type had already encoded
- * it: stored twice, every document was a JSON string scalar. Reads still
+ * A json column on Postgres holds the document itself. A driver that
+ * JSON-encodes a jsonb parameter the column type already encoded stores it
+ * twice: every document was a JSON string scalar. Reads still
  * round-tripped, so only SQL that looks inside the column could tell.
  */
 describe("jsonb storage (postgres)", () => {

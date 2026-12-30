@@ -69,7 +69,7 @@ describe("ORM cancellation", () => {
     return { alepha, app };
   };
 
-  describe("PostgreSQL (postgres.js)", () => {
+  describe("PostgreSQL", () => {
     it("refuses a read before sending it when the unit's signal already fired", async ({
       expect,
     }) => {
@@ -135,7 +135,9 @@ describe("ORM cancellation", () => {
       const startedAt = performance.now();
       const read = alepha.context.run(
         () => app.notes.count(sql`pg_sleep(1.25) is not null`),
-        { signal: unit.signal },
+        {
+          signal: unit.signal,
+        },
       );
       const reason = new AbortedError("client gone");
       setTimeout(() => unit.abort(reason), 200);
@@ -174,7 +176,9 @@ describe("ORM cancellation", () => {
         const unit = new AbortController();
         const read = alepha.context.run(
           () => app.notes.count(sql`pg_sleep(0.005) is not null`),
-          { signal: unit.signal },
+          {
+            signal: unit.signal,
+          },
         );
         // Around the moment the read ends: sometimes before, sometimes after.
         const timer = setTimeout(

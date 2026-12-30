@@ -1,50 +1,18 @@
-import { AlephaError, type RuntimeUnit } from "alepha";
+import { AlephaError } from "alepha";
 import { sql } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type postgres from "postgres";
+import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
+import type { Pool, PoolConfig } from "drizzle-orm/postgres";
 
 import {
   type PostgresLockSession,
   PostgresProvider,
 } from "./PostgresProvider.ts";
 
-interface PostgresQueryTraceContext {
-  database?: string | null;
-  queued?: number | null;
-  sent?: number | null;
-}
-
-interface DiagnosticsTracingChannel {
-  subscribe(subscribers: {
-    start?: (message: unknown) => void;
-    asyncEnd?: (message: unknown) => void;
-  }): void;
-  unsubscribe(subscribers: {
-    start?: (message: unknown) => void;
-    asyncEnd?: (message: unknown) => void;
-  }): void;
-}
-
+/**
+ * PostgreSQL provider for Node.js, on Drizzle Postgres: the pure-JavaScript
+ * driver bundled with `drizzle-orm` (`drizzle-orm/postgres`).
+ */
 export class NodePostgresProvider extends PostgresProvider {
-  /**
-   * Process-wide ref-counted `postgres:query` tracing channel registry so
-   * multiple `NodePostgresProvider` instances share one subscription and never
-   * double-report `db.pool-wait`.
-   */
-  protected static readonly activeNodePgProviders =
-    new Set<NodePostgresProvider>();
-  protected static readonly pendingNodePgQueries = new WeakMap<
-    object,
-    { provider: NodePostgresProvider; unit?: RuntimeUnit }
-  >();
-  protected static pgQueryChannel: DiagnosticsTracingChannel | undefined;
-  protected static pgQuerySubscribers:
-    | {
-        start: (message: unknown) => void;
-        asyncEnd: (message: unknown) => void;
-      }
-    | undefined;
-
   /**
    * A statement in flight is raced against its signal, never cancelled
    * (#Q3746): the caller is released at once, the statement finishes alone.
@@ -55,33 +23,44 @@ export class NodePostgresProvider extends PostgresProvider {
    */
   protected override readonly racesStatementSignal: boolean = true;
 
-  static readonly SSL_MODES = [
-    "require",
-    "allow",
-    "prefer",
-    "verify-full",
-  ] as const;
+  /**
+   * How long the first connection may take, in milliseconds, before the log
+   * says what the boot is waiting for.
+   */
+  protected readonly slowConnectWarning: number = 2_000;
 
-  protected client?: postgres.Sql;
+  /**
+   * @internal Driver plumbing, outside semver.
+   */
+  protected client?: Pool;
+
+  /**
+   * @internal Driver plumbing, outside semver.
+   */
+  protected pg?: PgAsyncDatabase<any>;
+
   /**
    * @internal Driver plumbing, outside semver.
    */
   protected driverModules?: Promise<{
-    postgres: typeof postgres;
-    drizzle: typeof import("drizzle-orm/postgres-js").drizzle;
-    migrate: typeof import("drizzle-orm/postgres-js/migrator").migrate;
+    createPool: typeof import("drizzle-orm/postgres").createPool;
+    connect: typeof import("drizzle-orm/postgres").connect;
+    drizzle: typeof import("drizzle-orm/postgres").drizzle;
+    migrate: typeof import("drizzle-orm/postgres/migrator").migrate;
   }>;
+
   /**
-   * @internal Driver plumbing, outside semver.
+   * Set once the server refused TLS under `sslmode=prefer` or `allow`: every
+   * later connection is then opened in plain text.
    */
-  protected pg?: PostgresJsDatabase;
+  protected tlsRefused = false;
 
   /**
    * Get the Drizzle Postgres database instance.
    *
    * @internal Driver plumbing, outside semver.
    */
-  public override get db(): PostgresJsDatabase {
+  public override get db(): PgAsyncDatabase<any> {
     if (!this.pg) {
       throw new AlephaError("Database not initialized");
     }
@@ -90,69 +69,22 @@ export class NodePostgresProvider extends PostgresProvider {
   }
 
   /**
-   * postgres.js serializes a json or jsonb parameter with `JSON.stringify`,
-   * but drizzle's json columns and Alepha's `schema` type hand it a value
-   * they already stringified. Encoded twice, every document landed as a JSON
-   * string scalar: reads round-tripped, and every JSON operator in SQL
-   * (`->>`, `@>`, `jsonb_array_elements`) saw a string. A string goes
-   * through as the JSON text it is; anything else is stringified once.
-   *
-   * @internal Driver plumbing, outside semver.
-   */
-  protected static jsonPassThrough<T extends postgres.Sql<any>>(client: T): T {
-    const serialize = (value: unknown) =>
-      typeof value === "string" ? value : JSON.stringify(value);
-    const serializers = client.options.serializers as Record<
-      string,
-      (value: unknown) => unknown
-    >;
-    for (const oid of ["114", "3802"]) {
-      serializers[oid] = serialize;
-    }
-    return client;
-  }
-
-  /**
-   * drizzle-orm rc.6 stopped installing text parsers on the postgres.js
-   * client, so a raw statement (`execute`, an atomic batch read back by
-   * `decodeRow`) received postgres.js's own `Date` for `date`, `timestamp`
-   * and `timestamptz` where every caller expects Postgres's text. Mapped
-   * queries are unaffected: drizzle decodes those from raw text itself.
-   *
-   * @internal Driver plumbing, outside semver.
-   */
-  protected static temporalAsText<T extends postgres.Sql<any>>(client: T): T {
-    const parsers = client.options.parsers as Record<
-      string,
-      (value: string) => unknown
-    >;
-    for (const oid of ["1082", "1114", "1184"]) {
-      parsers[oid] = (value) => value;
-    }
-    return client;
-  }
-
-  /**
-   * The postgres.js client and its drizzle adapter, loaded on the first
-   * connect or migrate, never at boot: Postgres is part of every app, and a
-   * SQLite app must not evaluate a driver it never opens. Loaded once.
+   * The driver, loaded on the first connect or migrate, never at boot:
+   * Postgres is part of every app, and a SQLite app must not evaluate a
+   * driver it never opens. Loaded once.
    *
    * @internal Driver plumbing, outside semver.
    */
   protected loadDriver() {
     this.driverModules ??= (async () => {
-      const [pg, drizzleModule, migrator] = await Promise.all([
-        import("postgres"),
-        import("drizzle-orm/postgres-js"),
-        import("drizzle-orm/postgres-js/migrator"),
+      const [driver, migrator] = await Promise.all([
+        import("drizzle-orm/postgres"),
+        import("drizzle-orm/postgres/migrator"),
       ]);
-      const factory = (pg.default ?? pg) as typeof postgres;
       return {
-        postgres: ((options: postgres.Options<any>) =>
-          NodePostgresProvider.temporalAsText(
-            NodePostgresProvider.jsonPassThrough(factory(options)),
-          )) as unknown as typeof postgres,
-        drizzle: drizzleModule.drizzle,
+        createPool: driver.createPool,
+        connect: driver.connect,
+        drizzle: driver.drizzle,
         migrate: migrator.migrate,
       };
     })();
@@ -163,51 +95,45 @@ export class NodePostgresProvider extends PostgresProvider {
     migrationsFolder: string,
     options?: { init?: boolean },
   ): Promise<{ exitCode?: string } | void> {
-    const { postgres, drizzle, migrate } = await this.loadDriver();
+    const { connect, drizzle, migrate } = await this.loadDriver();
+    const config = {
+      migrationsFolder,
+      migrationsTable: this.migrationsTable,
+      ...options,
+    };
     if (!this.needsDedicatedMigrationClient()) {
-      return await migrate(this.db, {
-        migrationsFolder,
-        migrationsTable: this.migrationsTable,
-        ...options,
-      });
+      return await migrate(this.db as any, config);
     }
 
-    // Schema-free migration SQL resolves against `search_path`, and
-    // postgres.js does not support the `connection` startup parameter with
-    // pooled connections (Neon and friends), so it has to be SET explicitly.
+    // Schema-free migration SQL resolves against `search_path`. The startup
+    // packet carries it, but a connection pooler (Neon and friends) may drop
+    // that, so it is SET as well.
     //
-    // But `SET` followed by `migrate()` is two statements against a POOL:
-    // postgres.js is free to hand the migration a different connection, one
-    // that never saw the SET, and the tables land in `public` while the app
-    // reads them from the configured schema. Migrations run once at boot and
-    // are not a hot path, so they get their own single-connection client:
-    // `max: 1` makes "the session that was SET" and "the session that
-    // migrates" provably the same one.
-    const client = postgres(this.migrationClientOptions());
+    // `SET` followed by `migrate()` is two statements, and a pool is free to
+    // run them on two connections: the tables would land in `public` while
+    // the app reads them from the configured schema. Migrations run once at
+    // boot, so they get one connection of their own, which makes "the
+    // session that was SET" and "the session that migrates" the same one.
+    const client = await connect(this.getClientOptions());
     try {
       const db = drizzle({ client });
       await db.execute(sql.raw(`SET search_path TO ${this.schema}, public`));
-      return await migrate(db, {
-        migrationsFolder,
-        migrationsTable: this.migrationsTable,
-        ...options,
-      });
+      return await migrate(db, config);
     } finally {
       await client.end();
     }
   }
 
   /**
-   * A single-connection client of its own, not a connection reserved from the
-   * app's pool: with `POOL_MAX=1` a reserved connection would leave the
-   * migration none to run on.
+   * A connection of its own, not one checked out of the app's pool: with
+   * `POOL_MAX=1` that would leave the migration none to run on.
    */
   protected override async openLockSession(): Promise<PostgresLockSession> {
-    const { postgres } = await this.loadDriver();
-    const client = postgres(this.migrationClientOptions());
+    const { connect } = await this.loadDriver();
+    const client = await connect(this.getClientOptions());
     return {
       query: async (text, params) =>
-        await client.unsafe(text, (params ?? []) as any[]),
+        (await client.query(text, params ?? [], { mode: "object" })).rows,
       close: async () => {
         await client.end();
       },
@@ -222,48 +148,28 @@ export class NodePostgresProvider extends PostgresProvider {
     return this.schema !== "public";
   }
 
-  /**
-   * Client options for the migration-only connection: the app's connection
-   * details, pinned to a single session. `max: 1` overrides any configured
-   * `POOL_MAX`: that setting sizes the app's pool, and a pool is precisely
-   * what must not be used here.
-   */
-  protected migrationClientOptions(): postgres.Options<any> {
-    return { ...this.getClientOptions(), max: 1 };
-  }
-
   // -------------------------------------------------------------------------------------------------------------------
 
   public async connect(): Promise<void> {
-    const options = this.getClientOptions();
+    this.log.debug("Connect ..", this.describeTarget());
 
-    this.log.debug("Connect ..", {
-      ...options,
-      password: options.password ? "****" : undefined, // hide password
-    });
-
-    const { postgres, drizzle } = await this.loadDriver();
-    const client = postgres(options);
-    await client`SELECT 1`; // test connection
-
-    this.client = client;
-    await this.attachPoolWaitDiagnostics();
+    const { drizzle } = await this.loadDriver();
+    this.client = await this.openPool();
     this.pg = drizzle({
       // No in-flight cancel (#Q3746): see `racesStatementSignal`.
-      client,
+      client: this.client,
       logger: {
         // forward logs
         logQuery: (query: string, params: unknown[]) => {
           this.log.trace(query, { params });
         },
       },
-    });
+    }) as unknown as PgAsyncDatabase<any>;
 
     this.log.info("Connection OK");
   }
 
   public async close(): Promise<void> {
-    this.detachPoolWaitDiagnostics();
     if (this.client) {
       this.log.debug("Close...");
 
@@ -277,11 +183,63 @@ export class NodePostgresProvider extends PostgresProvider {
   }
 
   /**
-   * Subscribe to `postgres:query` diagnostics_channel (ref-counted across
-   * providers) to measure pool wait (`sent - queued`) while capturing the
-   * caller's ALS `RuntimeUnit` in `start`. No-op on serverless/test/browser.
+   * A pool that answered one statement, in plain text when the server has no
+   * TLS and `sslmode` only prefers it.
+   *
+   * @internal Driver plumbing, outside semver.
    */
-  protected async attachPoolWaitDiagnostics(): Promise<void> {
+  protected async openPool(): Promise<Pool> {
+    try {
+      return await this.openTestedPool();
+    } catch (error) {
+      if (!this.mayFallBackToPlainText(error)) {
+        throw error;
+      }
+      this.log.debug("The server has no TLS, connecting in plain text");
+      this.tlsRefused = true;
+      return await this.openTestedPool();
+    }
+  }
+
+  /**
+   * The driver retries a server that does not answer for up to 30 seconds,
+   * so an app may boot before its database. The log says so, since the boot
+   * would otherwise hang in silence.
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected async openTestedPool(): Promise<Pool> {
+    const { createPool } = await this.loadDriver();
+    const pool = createPool(this.getClientOptions());
+    this.wrapPoolAcquire(pool);
+    const slow = setTimeout(() => {
+      this.log.warn("Postgres does not answer yet, still trying ..", {
+        ...this.describeTarget(),
+        error: pool.lastError?.message,
+      });
+    }, this.slowConnectWarning);
+    try {
+      await pool.execute("SELECT 1");
+      return pool;
+    } catch (error) {
+      // Its reconnection timers outlive the failure.
+      await pool.end().catch(() => undefined);
+      throw error;
+    } finally {
+      clearTimeout(slow);
+    }
+  }
+
+  /**
+   * Wrap `pool.acquire()` to measure how long a caller waits for a
+   * connection of its own (a transaction, a batch, a cursor) in the caller's
+   * ALS context (`db.pool-wait`). A standalone statement shares a pipelined
+   * connection and checks none out. No-op on serverless, browser, and under
+   * test.
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected wrapPoolAcquire(pool: Pick<Pool, "acquire">): void {
     if (
       this.alepha.isServerless() ||
       this.alepha.isTest() ||
@@ -289,160 +247,107 @@ export class NodePostgresProvider extends PostgresProvider {
     ) {
       return;
     }
-    if (NodePostgresProvider.activeNodePgProviders.has(this)) {
-      return;
-    }
-    NodePostgresProvider.activeNodePgProviders.add(this);
-    if (NodePostgresProvider.pgQuerySubscribers) {
-      return;
-    }
-    try {
-      const dc = await import("node:diagnostics_channel");
-      if (typeof dc.tracingChannel !== "function") {
-        return;
-      }
-      const channel = dc.tracingChannel(
-        "postgres:query",
-      ) as unknown as DiagnosticsTracingChannel;
-      const subscribers = {
-        start: (message: unknown) => {
-          if (!message || typeof message !== "object") {
-            return;
-          }
-          const ctx = message as PostgresQueryTraceContext;
-          const provider = NodePostgresProvider.resolveOwner(ctx);
-          if (!provider) {
-            return;
-          }
-          NodePostgresProvider.pendingNodePgQueries.set(message, {
-            provider,
-            unit: provider.runtimeRules.currentUnit(),
-          });
-        },
-        asyncEnd: (message: unknown) => {
-          if (!message || typeof message !== "object") {
-            return;
-          }
-          const entry = NodePostgresProvider.pendingNodePgQueries.get(message);
-          if (!entry) {
-            return;
-          }
-          NodePostgresProvider.pendingNodePgQueries.delete(message);
-          const ctx = message as PostgresQueryTraceContext;
-          if (typeof ctx.sent === "number" && typeof ctx.queued === "number") {
-            const waitMs = ctx.sent - ctx.queued;
-            if (waitMs > 0) {
-              entry.provider.runtimeRules.onPoolWait(waitMs, entry.unit);
-            }
-          }
-        },
-      };
-      channel.subscribe(subscribers);
-      NodePostgresProvider.pgQueryChannel = channel;
-      NodePostgresProvider.pgQuerySubscribers = subscribers;
-    } catch {
-      // `node:diagnostics_channel` unavailable in this runtime; clean no-op.
-    }
-  }
-
-  protected detachPoolWaitDiagnostics(): void {
-    NodePostgresProvider.activeNodePgProviders.delete(this);
-    if (
-      NodePostgresProvider.activeNodePgProviders.size === 0 &&
-      NodePostgresProvider.pgQueryChannel &&
-      NodePostgresProvider.pgQuerySubscribers
-    ) {
+    const originalAcquire = pool.acquire.bind(pool);
+    pool.acquire = async () => {
+      const unit = this.runtimeRules.currentUnit();
+      const started = this.runtimeRules.now();
       try {
-        NodePostgresProvider.pgQueryChannel.unsubscribe(
-          NodePostgresProvider.pgQuerySubscribers,
-        );
-      } catch {
-        // Ignore unsubscribe failure on teardown.
-      }
-      NodePostgresProvider.pgQueryChannel = undefined;
-      NodePostgresProvider.pgQuerySubscribers = undefined;
-    }
-  }
-
-  protected static resolveOwner(
-    ctx: PostgresQueryTraceContext,
-  ): NodePostgresProvider | undefined {
-    let fallback: NodePostgresProvider | undefined;
-    for (const provider of NodePostgresProvider.activeNodePgProviders) {
-      if (provider.runtimeRules.currentUnit()) {
-        return provider;
-      }
-      if (!fallback && provider.alepha.context.exists()) {
-        fallback = provider;
-      }
-    }
-    if (fallback) {
-      return fallback;
-    }
-    if (NodePostgresProvider.activeNodePgProviders.size === 1) {
-      return NodePostgresProvider.activeNodePgProviders.values().next().value;
-    }
-    if (ctx.database) {
-      for (const provider of NodePostgresProvider.activeNodePgProviders) {
-        try {
-          const dbName = decodeURIComponent(
-            new URL(provider.url).pathname.replace("/", ""),
-          );
-          if (dbName === ctx.database) {
-            return provider;
-          }
-        } catch {
-          // Ignore malformed URL.
+        return await originalAcquire();
+      } finally {
+        const waitMs = this.runtimeRules.now() - started;
+        if (waitMs > 0) {
+          this.runtimeRules.onPoolWait(waitMs, unit);
         }
       }
-    }
-    return undefined;
+    };
   }
 
   // -------------------------------------------------------------------------------------------------------------------
 
   /**
-   * Map the DATABASE_URL to postgres client options.
+   * Map the DATABASE_URL and the pool settings to the driver's options. A
+   * single connection takes the same ones and ignores the pool's.
+   *
+   * @internal Driver plumbing, outside semver.
    */
-  protected getClientOptions(): postgres.Options<any> {
+  protected getClientOptions(): PoolConfig {
     const url = new URL(this.url);
 
-    const options: postgres.Options<any> = {
-      host: url.hostname,
-      user: decodeURIComponent(url.username),
-      database: decodeURIComponent(url.pathname.replace("/", "")),
-      password: decodeURIComponent(url.password),
-      port: Number(url.port || 5432),
+    const options: PoolConfig = {
+      url: this.url,
       ssl: this.ssl(url),
-      onnotice: () => {
-        // let drizzle handle logs
-      },
+      // Raw statements read temporal values as Postgres's text and int8 as
+      // its digits. Mapped queries decode per column whatever these say.
+      temporal: "string",
+      int8: "string",
+      // `{ tx: null }` runs a statement outside the open transaction on
+      // purpose, which the driver's guard would refuse.
+      txGuard: false,
     };
 
     // Pool options: only set when explicitly configured via env vars
     if (this.pgEnv.POOL_MAX != null) options.max = this.pgEnv.POOL_MAX;
     if (this.pgEnv.POOL_IDLE_TIMEOUT != null)
-      options.idle_timeout = this.pgEnv.POOL_IDLE_TIMEOUT;
+      options.idleTimeoutMillis = this.pgEnv.POOL_IDLE_TIMEOUT * 1000;
     if (this.pgEnv.POOL_CONNECT_TIMEOUT != null)
-      options.connect_timeout = this.pgEnv.POOL_CONNECT_TIMEOUT;
+      options.connectTimeout = this.pgEnv.POOL_CONNECT_TIMEOUT * 1000;
 
-    // Set search_path at connection level so schema-free migration SQL
-    // resolves to the correct PostgreSQL schema across all pool connections.
+    // A function is billed while it waits, and its platform kills it first.
+    if (this.alepha.isServerless()) {
+      options.reconnect = false;
+    }
+
+    // Sent in the startup packet, so every connection resolves schema-free
+    // SQL to the schema, and `RESET ALL` restores it rather than wiping it.
     if (this.schema !== "public") {
-      options.connection = { search_path: `${this.schema}, public` };
+      options.options = [
+        url.searchParams.get("options"),
+        `-c search_path=${this.schema},public`,
+      ]
+        .filter(Boolean)
+        .join(" ");
     }
 
     return options;
   }
 
-  protected ssl(
-    url: URL,
-  ): "require" | "allow" | "prefer" | "verify-full" | undefined {
-    const mode = url.searchParams.get("sslmode");
-    for (const it of NodePostgresProvider.SSL_MODES) {
-      if (mode === it) {
-        return it;
-      }
+  /**
+   * TLS as the URL's `sslmode` asks for it, off without one. `require`,
+   * `prefer` and `allow` encrypt without checking the certificate, as in
+   * libpq; the last two accept a server that has no TLS.
+   */
+  protected ssl(url: URL): false | "require" | "verify-ca" | "verify-full" {
+    const mode =
+      url.searchParams.get("sslmode") ?? url.searchParams.get("ssl") ?? "";
+    if (["", "disable", "false", "0"].includes(mode) || this.tlsRefused) {
+      return false;
     }
+    return mode === "verify-ca" || mode === "verify-full" ? mode : "require";
+  }
+
+  /**
+   * Whether the server refused TLS and `sslmode` only prefers it.
+   */
+  protected mayFallBackToPlainText(error: unknown): boolean {
+    const mode = new URL(this.url).searchParams.get("sslmode");
+    return (
+      !this.tlsRefused &&
+      (mode === "prefer" || mode === "allow") &&
+      error instanceof Error &&
+      /does not support TLS|refused TLS/.test(error.message)
+    );
+  }
+
+  /**
+   * Where the provider connects, as a log may print it: no user, no password.
+   */
+  protected describeTarget(): Record<string, unknown> {
+    const url = new URL(this.url);
+    return {
+      host: url.hostname,
+      port: Number(url.port || 5432),
+      database: decodeURIComponent(url.pathname.replace("/", "")),
+      schema: this.schema,
+    };
   }
 }

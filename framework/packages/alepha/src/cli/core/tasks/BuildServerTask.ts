@@ -723,7 +723,7 @@ export class BuildServerTask extends BuildTask {
    * `registerDefaultTransport(...)` call in
    * `postgres/client/dist/{index,node,cf,deno}.js`. Without marking those
    * entries side-effectful, Rolldown tree-shakes the registration out of
-   * bundled server builds and `BunPostgresProvider` fails at boot with
+   * bundled server builds and every Postgres provider fails at boot with
    * `no transport` (#Q4979).
    */
   protected drizzlePostgresSideEffectsPlugin(): vite.Plugin {

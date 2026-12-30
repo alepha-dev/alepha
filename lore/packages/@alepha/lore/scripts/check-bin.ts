@@ -19,11 +19,10 @@ import { parseAst } from "rolldown/parseAst";
  * carries Alepha's project scaffolding, whose template strings are full of
  * lines that start with `import`.
  *
- * A builtin counts whatever its spelling: postgres.js, which the ORM loads on
- * connect since every app carries Postgres (#E142), imports `net` and `tls`
- * without the `node:` prefix, and a global install has them all the same. So
- * does a `bun:` module, imported only by the Bun driver's own chunk, which
- * nothing loads outside Bun.
+ * A builtin counts whatever its spelling: a bundled dependency may import
+ * `net` or `tls` without the `node:` prefix, and a global install has them all
+ * the same. So does a `bun:` module, imported only by the Bun driver's own
+ * chunk, which nothing loads outside Bun.
  */
 const bin = fileURLToPath(new URL("../dist/bin", import.meta.url));
 

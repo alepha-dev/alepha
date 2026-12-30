@@ -30,7 +30,7 @@ export default defineConfig({
          * with an error message indicating where it was imported from.
          *
          * We do this to double-check that we build server as "workerd" so
-         * "postgres" module does not try to pull in "perf_hooks".
+         * the Postgres driver does not try to pull in "perf_hooks".
          */
         name: "debug-resolve",
         enforce: "pre", // Run before other plugins

@@ -521,13 +521,13 @@ export class E2eRunner {
     if (this.schemas.length === 0) {
       return;
     }
-    const { default: postgres } = await import("postgres");
+    const { connect } = await import("drizzle-orm/postgres");
     for (const { url, schema } of this.schemas.splice(0)) {
-      const sql = postgres(url, { max: 1, onnotice: () => {} });
+      const client = await connect(url);
       try {
-        await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
+        await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       } finally {
-        await sql.end();
+        await client.end();
       }
     }
   }

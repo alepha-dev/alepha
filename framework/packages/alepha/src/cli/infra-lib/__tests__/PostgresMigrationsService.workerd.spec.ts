@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 
-import postgres from "postgres";
+import { connect } from "drizzle-orm/postgres";
 import { describe, it } from "vitest";
 
 import { withWorkerd } from "../../../ai/core/__tests__/workerdHarness.ts";
 
 /**
  * The prebuilt deploy's Postgres migrator on workerd (#Q3508), where Lore's
- * deploy runner lives: the artifact in a memory filesystem, postgres.js over
- * `cloudflare:sockets`, the compose Postgres on the other end.
+ * deploy runner lives: the artifact in a memory filesystem, Drizzle's driver
+ * over `cloudflare:sockets`, the compose Postgres on the other end.
  */
 describe("PostgresMigrationsService (workerd)", () => {
   it("applies migrations/postgres from a memory filesystem, once", async ({
@@ -45,20 +45,24 @@ export default { async fetch(request) {
 
       expect(result).toEqual({ first: 1, second: 0 });
 
-      const client = postgres(url, { max: 1, onnotice: () => {} });
-      const tables = await client`
-        SELECT table_name FROM information_schema.tables
-        WHERE table_schema = ${schema}`;
-      const journal = await client.unsafe(
+      const client = await connect(url);
+      const { rows: tables } = await client.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = $1",
+        [schema],
+        { mode: "object" },
+      );
+      const { rows: journal } = await client.query(
         `SELECT name FROM drizzle."migrations_${schema}"`,
+        [],
+        { mode: "object" },
       );
       await client.end();
       expect(tables.map((it) => it.table_name)).toEqual(["notes"]);
       expect(journal.map((it) => it.name)).toEqual(["20261112000000_baseline"]);
     } finally {
-      const admin = postgres(url, { max: 1, onnotice: () => {} });
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      await admin.unsafe(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
+      const admin = await connect(url);
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await admin.query(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
       await admin.end();
     }
   }, 120_000);

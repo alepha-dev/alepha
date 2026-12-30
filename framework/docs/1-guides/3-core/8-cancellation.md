@@ -333,12 +333,12 @@ const rows = await users.findMany(
 
 What a timeout stops depends on the driver:
 
-| Driver                   | A timed-out statement                                     |
-| ------------------------ | --------------------------------------------------------- |
-| PostgreSQL (postgres.js) | is abandoned: it finishes on the server, never cancelled  |
-| Cloudflare D1            | is abandoned: D1 cannot abort, it finishes on its own     |
-| SQLite (Node, Bun)       | runs to completion if it started: SQLite is synchronous   |
-| `Bun.sql`                | runs to completion if it started; refused if not yet sent |
+| Driver                 | A timed-out statement                                     |
+| ---------------------- | --------------------------------------------------------- |
+| PostgreSQL (Node, Bun) | is abandoned: it finishes on the server, never cancelled  |
+| Cloudflare D1          | is abandoned: D1 cannot abort, it finishes on its own     |
+| SQLite (Node, Bun)     | runs to completion if it started: SQLite is synchronous   |
+| `Bun.sql`              | runs to completion if it started; refused if not yet sent |
 
 Except under SQLite, whose running statement holds the whole process, the
 caller is released at the deadline. Postgres is never sent a cancel: one

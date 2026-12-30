@@ -50,7 +50,7 @@ export interface PostgresMigrationSession {
  * connection that migrates (`PostgresProvider.migrateUnderLock`). A
  * transaction-scoped lock could not wrap drizzle's own transaction.
  *
- * postgres.js and drizzle's adapter are imported on use: on workerd they run
+ * `drizzle-orm/postgres` is imported on use: on workerd it runs
  * over `cloudflare:sockets`, and Lore's own Worker never evaluates them at
  * boot. `startTls` there takes no custom CA, so the database needs a
  * publicly trusted certificate on a DNS name.
@@ -206,7 +206,7 @@ export class PostgresMigrationsService {
   }
 
   /**
-   * One connection (`max: 1`), opened with postgres.js imported on use.
+   * One connection, on `drizzle-orm/postgres` imported on use.
    * The connect itself is tried here, so a refusal is reported before the
    * lock and with the reason, never with the URL.
    */
@@ -214,48 +214,44 @@ export class PostgresMigrationsService {
     url: string,
     target: string,
   ): Promise<PostgresMigrationSession> {
-    const [pg, drizzleModule, pgCore] = await Promise.all([
-      import("postgres"),
-      import("drizzle-orm/postgres-js"),
+    const [{ connect, drizzle }, pgCore] = await Promise.all([
+      import("drizzle-orm/postgres"),
       import("drizzle-orm/pg-core"),
     ]);
-    const postgres = (pg.default ?? pg) as typeof import("postgres").default;
     const parsed = new PostgresUrlReader().read(url);
     const sslmode = parsed.searchParams.get("sslmode");
-    const client = postgres({
-      host: parsed.hostname,
-      port: Number(parsed.port || 5432),
-      user: decodeURIComponent(parsed.username),
-      password: decodeURIComponent(parsed.password),
-      database: decodeURIComponent(parsed.pathname.replace(/^\//, "")),
-      max: 1,
-      ssl:
-        sslmode === "disable"
-          ? false
-          : (sslmode as "require" | "prefer" | "verify-full" | null) ||
-            undefined,
-      onnotice: () => {},
-    });
+    let client: Awaited<ReturnType<typeof connect>>;
     try {
-      await client`SELECT 1`;
+      // The driver reads the rest of `sslmode` from the URL.
+      client = await connect({ url }).catch((error: unknown) => {
+        // `prefer` and `allow` accept a server without TLS.
+        if (
+          (sslmode === "prefer" || sslmode === "allow") &&
+          /does not support TLS|refused TLS/.test(String(error))
+        ) {
+          return connect({ url, ssl: false });
+        }
+        throw error;
+      });
     } catch (error) {
-      await client.end({ timeout: 1 }).catch(() => undefined);
       throw new AlephaError(
         `Could not connect to ${target}: ${this.message(error, url)}`,
-        { cause: this.scrub(error, url) },
+        {
+          cause: this.scrub(error, url),
+        },
       );
     }
-    const db = drizzleModule.drizzle({ client });
+    const db = drizzle({ client });
     return {
       query: async (text, params) =>
-        (await client.unsafe(text, (params ?? []) as any[])) as unknown[],
+        (await client.query(text, params ?? [], { mode: "object" })).rows,
       migrate: async (migrations, config) => {
         // `migrationsFolder` is the folder migrator's field: this list is
         // already built, so the config carries the table alone.
         await pgCore.migrate(migrations as any, db as any, config as any);
       },
       close: async () => {
-        await client.end({ timeout: 5 });
+        await client.end();
       },
     };
   }

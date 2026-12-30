@@ -5,7 +5,7 @@ import { CloudflareHyperdriveProvider } from "../providers/drivers/CloudflareHyp
 
 /**
  * Exposes the two module functions the real provider imports at `start`, so
- * the test can count how many postgres clients the `db` getter opens without
+ * the test can count how many pools the `db` getter opens without
  * needing a database.
  */
 class TestHyperdriveProvider extends CloudflareHyperdriveProvider {
@@ -15,7 +15,7 @@ class TestHyperdriveProvider extends CloudflareHyperdriveProvider {
 
   public prepare(): void {
     this.bindingName = "HYPERDRIVE";
-    this.postgresFn = () => {
+    this.createPoolFn = () => {
       this.clientsOpened++;
       return { end: async () => {} };
     };
@@ -41,7 +41,7 @@ describe("CloudflareHyperdriveProvider", () => {
       // Workers cannot reuse an I/O object across request contexts, so a
       // fresh client per REQUEST is deliberate. Per ACCESS is not: `db` is
       // touched at least once per repository call, so a handler doing five
-      // queries opened five postgres clients: none of them closed, and none
+      // queries opened five pools: none of them closed, and none
       // of them able to share a statement cache.
       const { alepha, provider } = await boot();
 

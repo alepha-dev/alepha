@@ -11,7 +11,7 @@ import {
   DbMigrationError,
 } from "alepha/orm";
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
+import { connect } from "drizzle-orm/postgres";
 import { describe, expect, it } from "vitest";
 
 import { NodePostgresProvider } from "../providers/drivers/NodePostgresProvider.ts";
@@ -102,8 +102,8 @@ describe("Postgres migration lock", () => {
     reset();
     // Test mode creates each container's schema at start, before the lock.
     // Created here, so two containers sharing one do not race on the catalog.
-    const admin = postgres(String(process.env.POSTGRES_TEST_URL), { max: 1 });
-    await admin.unsafe(`CREATE SCHEMA IF NOT EXISTS "${probe.schema}"`);
+    const admin = await connect(String(process.env.POSTGRES_TEST_URL));
+    await admin.query(`CREATE SCHEMA IF NOT EXISTS "${probe.schema}"`);
     await admin.end();
     const first = container();
     const second = container();
@@ -125,10 +125,10 @@ describe("Postgres migration lock", () => {
   it("fails the boot with a DbMigrationError naming the lock when the wait times out", async () => {
     reset(300);
     const key = `alepha:migrate:${probe.schema}`;
-    const holder = postgres(String(process.env.POSTGRES_TEST_URL), { max: 1 });
+    const holder = await connect(String(process.env.POSTGRES_TEST_URL));
 
     try {
-      await holder.unsafe("SELECT pg_advisory_lock(hashtext($1))", [key]);
+      await holder.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
 
       const app = container();
       const error = await app.start().then(
@@ -146,7 +146,7 @@ describe("Postgres migration lock", () => {
       ).toBe(true);
       expect(probe.runs).toBe(0);
     } finally {
-      await holder.unsafe("SELECT pg_advisory_unlock(hashtext($1))", [key]);
+      await holder.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
       await holder.end();
     }
   });
@@ -194,15 +194,14 @@ describe("Postgres migration lock across replicas", () => {
         .with({ provide: DatabaseProvider, use: FolderMigrationsProvider })
         .with(AlephaOrm);
     const apps = [replica(), replica(), replica()];
-    const admin = postgres(String(process.env.POSTGRES_TEST_URL), {
-      max: 1,
-      onnotice: () => {},
-    });
+    const admin = await connect(String(process.env.POSTGRES_TEST_URL));
     try {
       await Promise.all(apps.map((app) => app.start()));
       for (const app of apps) expect(app.isStarted()).toBe(true);
-      const journal = await admin.unsafe(
+      const { rows: journal } = await admin.query(
         `SELECT name FROM drizzle."migrations_${schema}" ORDER BY name`,
+        [],
+        { mode: "object" },
       );
       expect(journal.map((row) => row.name)).toEqual([
         "20261213000000_baseline",
@@ -210,12 +209,14 @@ describe("Postgres migration lock across replicas", () => {
         "20261213000200_seed",
       ]);
       // The seed ran once: a second run would have inserted a second row.
-      const notes = await admin.unsafe(`SELECT body FROM "${schema}"."notes"`);
+      const { rows: notes } = await admin.query(
+        `SELECT body FROM "${schema}"."notes"`,
+      );
       expect(notes).toHaveLength(1);
     } finally {
       for (const app of apps) await app.stop().catch(() => {});
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      await admin.unsafe(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await admin.query(`DROP TABLE IF EXISTS drizzle."migrations_${schema}"`);
       await admin.end();
       rmSync(replicas.folder, { recursive: true, force: true });
     }

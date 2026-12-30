@@ -237,8 +237,7 @@ export const AlephaOrm = $module({
             ? CloudflareHyperdriveProvider
             : kind === "postgres"
               ? // Bun resolves the `bun` barrel, whose register picks
-                // BunPostgresProvider: this one never reaches `drizzle-orm/bun-sql`,
-                // which a workerd build cannot resolve.
+                // BunPostgresProvider.
                 NodePostgresProvider
               : // No URL, or a SQLite one: SQLite is the default.
                 isBun

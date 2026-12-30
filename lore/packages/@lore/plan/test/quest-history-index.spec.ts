@@ -25,6 +25,15 @@ import { WorkTestEntities } from "../src/testing/index.ts";
  */
 const onPostgres = process.env.DATABASE_TEST_DIALECT === "postgres";
 
+/**
+ * Runs a statement's `EXPLAIN` inside the server: a generic plan keeps its
+ * `$n` unbound, and the driver binds every statement it sends.
+ */
+const explainFunction = (schema: string) =>
+  sql.raw(`CREATE OR REPLACE FUNCTION "${schema}".generic_plan(statement text)
+    RETURNS TABLE ("QUERY PLAN" text) LANGUAGE plpgsql AS $$
+    BEGIN RETURN QUERY EXECUTE 'EXPLAIN (GENERIC_PLAN) ' || statement; END $$`);
+
 const day = 86_400_000;
 const hour = 3_600_000;
 
@@ -157,11 +166,9 @@ describe("The quest history reads", () => {
     return Promise.all(
       statements.map(async (statement) => {
         const plan = await database.run(
-          sql.raw(
-            onPostgres
-              ? `EXPLAIN (GENERIC_PLAN) ${statement}`
-              : `EXPLAIN QUERY PLAN ${statement.replace(/\?/g, "1")}`,
-          ),
+          onPostgres
+            ? sql`SELECT * FROM ${sql.identifier(database.schema)}.generic_plan(${statement})`
+            : sql.raw(`EXPLAIN QUERY PLAN ${statement.replace(/\?/g, "1")}`),
           z.object({
             detail: z.string().optional(),
             "QUERY PLAN": z.string().optional(),
@@ -173,6 +180,7 @@ describe("The quest history reads", () => {
   };
 
   it("are served by their partial index", async ({ expect }) => {
+    if (onPostgres) await database.execute(explainFunction(database.schema));
     const reads = alepha.inject(ReportQuestReads);
     const reports = alepha.inject(ProjectReportsService);
     const flow = alepha.inject(QuestFlowService);

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core";
 
 import { DbMigrationError } from "../../errors/DbMigrationError.ts";
+import { rawRows } from "../../helpers/rawRows.ts";
 import { databaseEnvSchema } from "../../schemas/databaseEnvSchema.ts";
 import { postgresEnvSchema } from "../../schemas/postgresEnvSchema.ts";
 import { PostgresModelBuilder } from "../../services/PostgresModelBuilder.ts";
@@ -65,7 +66,7 @@ export abstract class PostgresProvider extends DatabaseProvider {
     // repository method: on the pool, a raw statement inside
     // `$transactional` committed on its own connection and survived the
     // rollback.
-    return await this.executor.execute(statement);
+    return rawRows(await this.executor.execute(statement));
   }
 
   /**

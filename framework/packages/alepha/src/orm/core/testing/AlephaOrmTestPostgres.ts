@@ -72,8 +72,8 @@ export class TestPostgresRegistration {
     alepha.with({
       optional: true,
       provide: DatabaseProvider,
-      // postgres.js on every runtime, Bun included: this module sits in the
-      // shared barrel, and `drizzle-orm/bun-sql` cannot be bundled for workerd.
+      // On every runtime, Bun included: this module sits in the shared
+      // barrel, and BunPostgresProvider runs the same driver.
       use: NodePostgresProvider,
     });
   }

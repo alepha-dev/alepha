@@ -82,7 +82,7 @@ describe("ORM timeout", () => {
     return false;
   };
 
-  describe("PostgreSQL (postgres.js)", () => {
+  describe("PostgreSQL", () => {
     it("fails a slow read with DbTimeoutError under travel(), and lets postgres finish it", async ({
       expect,
     }) => {

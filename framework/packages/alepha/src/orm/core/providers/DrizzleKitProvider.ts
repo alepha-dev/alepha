@@ -945,17 +945,15 @@ export class DrizzleKitProvider {
 
   // -------------------------------------------------------------------------------------------------------------------
 
-  // Kept for as long as drizzle-kit's `pushSchema` reads `execute()` as
-  // node-postgres does (`{ rows }`). postgres.js returns the rows as the
-  // result itself, so without this the push sees no rows. Remove it once
-  // drizzle-kit accepts a postgres.js result, which its own postgres.js
-  // driver path would then exercise.
+  // Alepha's own providers answer `{ rows }`, as drizzle-kit's `pushSchema`
+  // reads it. Kept for an app's own provider on `drizzle-orm/postgres-js`,
+  // whose result is the rows themselves: without this the push sees none.
 
   /**
    * Wrap a Drizzle PgDatabase instance for compatibility with Drizzle Kit.
    *
    * Drizzle Kit's pushSchema expects execute() to return { rows: T[] }
-   * (node-postgres/pg format), but postgres.js returns a Result that
+   * (node-postgres/pg format), but `drizzle-orm/postgres-js` returns a Result that
    * extends Array directly: no .rows property.
    */
   protected wrapDbForDrizzleKit(db: any): any {
