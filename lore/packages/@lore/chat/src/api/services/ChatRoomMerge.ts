@@ -12,6 +12,7 @@ import { botMemories } from "../entities/botMemories.ts";
 import { bots } from "../entities/bots.ts";
 import { chatPendingCalls } from "../entities/chatPendingCalls.ts";
 import { chatRooms } from "../entities/chatRooms.ts";
+import { chatSessionOrders } from "../entities/chatSessionOrders.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import { chatSessionWakes } from "../entities/chatSessionWakes.ts";
 
@@ -51,6 +52,12 @@ export class ChatRoomMerge {
       keys: ["handle"],
       onCollision: "keepTarget",
     },
+    {
+      kind: "session order",
+      entity: chatSessionOrders,
+      keys: ["userId"],
+      onCollision: "keepTarget",
+    },
   ];
 
   protected readonly agents = $repository(bots);
@@ -71,6 +78,7 @@ export class ChatRoomMerge {
         "chat_pending_calls",
         "chat_session_wakes",
         "bot_memories",
+        "chat_session_orders",
       ],
       plan: async (context) => {
         const result = await this.tables.move(context, ChatRoomMerge.moved[0]!);
@@ -88,6 +96,7 @@ export class ChatRoomMerge {
           context,
           ChatRoomMerge.moved[5]!,
         );
+        const orders = await this.tables.move(context, ChatRoomMerge.moved[6]!);
         const targetGeneral = await this.rooms.findOne({
           where: {
             projectId: { eq: context.targetProjectId },
@@ -114,10 +123,11 @@ export class ChatRoomMerge {
             chat_pending_calls: pendingCalls.moved,
             chat_session_wakes: wakes.moved,
             bot_memories: memories.moved,
+            chat_session_orders: orders.moved,
           },
           renumbered: [],
           joined: [],
-          changed: [...result.changed, ...memories.changed],
+          changed: [...result.changed, ...memories.changed, ...orders.changed],
           conflicts: [
             ...result.conflicts,
             ...(await this.agentConflicts(
@@ -133,6 +143,7 @@ export class ChatRoomMerge {
             ...pendingCalls.statements,
             ...wakes.statements,
             ...memories.statements,
+            ...orders.statements,
           ],
         };
       },

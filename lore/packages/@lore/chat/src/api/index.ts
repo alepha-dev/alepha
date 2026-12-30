@@ -151,6 +151,11 @@ export { ChatBuckets } from "./services/ChatBuckets.ts";
 export { chatRoomMembers } from "./entities/chatRoomMembers.ts";
 export { type ChatRoom, chatRooms } from "./entities/chatRooms.ts";
 export { type ChatSession, chatSessions } from "./entities/chatSessions.ts";
+export {
+  type ChatSessionOrder,
+  chatSessionOrders,
+} from "./entities/chatSessionOrders.ts";
+export { ChatSessionOrderService } from "./services/ChatSessionOrderService.ts";
 export { BotRunner } from "./services/BotRunner.ts";
 export {
   ChatHostPreamble,

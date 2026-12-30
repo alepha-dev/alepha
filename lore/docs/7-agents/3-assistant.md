@@ -75,6 +75,11 @@ two panes beside the project sidebar:
   - A new session starts under **Pinned**. Your own chat stays there until you
     unpin it. A job's session leaves it when its job ends, whatever the outcome,
     unless the job waits on an answer; continuing the session pins it again.
+  - Drag a session onto **Pinned** to pin it where you drop it, and out of it to
+    unpin it. Drag one inside **Pinned** to reorder it: with a mouse, by touch
+    after a long press, or from the keyboard with Space, the arrow keys, and
+    Space again (Escape puts it back). The order is yours alone, even for a
+    job's session. One you never placed comes first.
   - The **All bots** menu narrows the list to one bot, which turns **Automated**
     on. Going back to **All bots** turns it off.
   - Job sessions show to members holding `machine:read`, on a project with

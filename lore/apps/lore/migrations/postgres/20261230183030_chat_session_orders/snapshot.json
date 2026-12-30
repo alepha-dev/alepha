@@ -1,0 +1,304 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cd4b02f4-0159-4f8e-8ad0-5c61dda535c7",
+  "prevIds": ["4b29c0cc-a297-4c89-9d01-57f7fed84086"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "chat_session_orders"],
+      "writes": [
+        "s|tbl|public.chat_session_orders",
+        "n|tbl|public.chat_session_orders",
+        "e|tbl|public.chat_session_orders",
+        "n|rel|public.chat_session_orders",
+        "n|type|public.chat_session_orders",
+        "n|rel|public.chat_session_orders_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_session_orders",
+        "chat_session_orders_project_id_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_session_orders_project_id_user_id_idx",
+        "n|idx|public.chat_session_orders_project_id_user_id_idx",
+        "e|idx|public.chat_session_orders_project_id_user_id_idx",
+        "n|rel|public.chat_session_orders_project_id_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_session_orders",
+        "n|sch|public",
+        "n|col|public.chat_session_orders.project_id",
+        "n|col|public.chat_session_orders.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chat_session_orders",
+        "chat_session_orders_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.chat_session_orders_user_id_idx",
+        "n|idx|public.chat_session_orders_user_id_idx",
+        "e|idx|public.chat_session_orders_user_id_idx",
+        "n|rel|public.chat_session_orders_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chat_session_orders",
+        "n|sch|public",
+        "n|col|public.chat_session_orders.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_session_orders"],
+      "writes": [
+        "s|fk|public.chat_session_orders.chat_session_orders_project_id_projects_id_fkey",
+        "n|fk|public.chat_session_orders.chat_session_orders_project_id_projects_id_fkey",
+        "e|fk|public.chat_session_orders.chat_session_orders_project_id_projects_id_fkey",
+        "n|con|public.chat_session_orders.chat_session_orders_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_session_orders",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.chat_session_orders.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "chat_session_orders"],
+      "writes": [
+        "s|fk|public.chat_session_orders.chat_session_orders_user_id_users_id_fkey",
+        "n|fk|public.chat_session_orders.chat_session_orders_user_id_users_id_fkey",
+        "e|fk|public.chat_session_orders.chat_session_orders_user_id_users_id_fkey",
+        "n|con|public.chat_session_orders.chat_session_orders_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chat_session_orders",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.chat_session_orders.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chat_session_orders",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "pins",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "chat_session_orders_project_id_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "chat_session_orders_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "chat_session_orders_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": ["project_id"],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "chat_session_orders_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_session_orders",
+        "name": "chat_session_orders_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

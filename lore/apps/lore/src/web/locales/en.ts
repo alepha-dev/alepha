@@ -149,6 +149,8 @@ export default {
   "assistant.group.dot.waiting": "Waiting for confirmation",
   "assistant.group.dot.running": "Running",
   "assistant.group.dropToPin": "Drop here",
+  "assistant.group.reorderHint":
+    "Press Space to move this session in Pinned, then the arrow keys, and Space again to drop it. The order is yours alone.",
   "assistant.group.today": "Today",
   "assistant.group.yesterday": "Yesterday",
   "assistant.group.older": "Older",

@@ -12,7 +12,13 @@
  * @module alepha.ui.sortable
  */
 
-export { DndContext } from "@dnd-kit/core";
+export {
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  useDroppable,
+} from "@dnd-kit/core";
 export { type SortableItem, useSortableItem } from "./useSortableItem.ts";
 export {
   type SortableList,

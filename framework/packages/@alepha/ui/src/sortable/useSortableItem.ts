@@ -4,7 +4,7 @@ import {
   useDroppable,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import type { CSSProperties, PointerEvent } from "react";
+import type { CSSProperties, PointerEvent, TouchEvent } from "react";
 
 export interface SortableItem {
   /**
@@ -21,6 +21,13 @@ export interface SortableItem {
    * swallow the press, or a grip of its own.
    */
   onPointerDown: ((event: PointerEvent<HTMLElement>) => void) | undefined;
+  /**
+   * The drag's start by touch, a long press. Only for a list that scrolls
+   * under the finger: its items keep their `touch-action`, and hand
+   * `onPointerDown` every press but a touch. A list whose items are
+   * `touch-action: none` needs `onPointerDown` alone.
+   */
+  onTouchStart: ((event: TouchEvent<HTMLElement>) => void) | undefined;
   isDragging: boolean;
   /**
    * Another item is held over this one: where a drop lands.
@@ -30,7 +37,7 @@ export interface SortableItem {
 
 /**
  * One item of a {@link useSortableList}: the element both dragged and dropped
- * on, and only the pointer listener of `@dnd-kit`. The keyboard move is the
+ * on, and only the pointer and touch listeners of `@dnd-kit`. The keyboard move is the
  * list's own (`onKeyDown`), on whichever element of the item takes focus.
  */
 export const useSortableItem = (
@@ -58,6 +65,11 @@ export const useSortableItem = (
       ? undefined
       : (listeners?.onPointerDown as
           | ((event: PointerEvent<HTMLElement>) => void)
+          | undefined),
+    onTouchStart: disabled
+      ? undefined
+      : (listeners?.onTouchStart as
+          | ((event: TouchEvent<HTMLElement>) => void)
           | undefined),
     isDragging,
     isOver: isOver && !isDragging,

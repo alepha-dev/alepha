@@ -157,6 +157,8 @@ export default {
   "assistant.group.dot.waiting": "En attente de confirmation",
   "assistant.group.dot.running": "En cours",
   "assistant.group.dropToPin": "Déposer ici",
+  "assistant.group.reorderHint":
+    "Appuyez sur Espace pour déplacer cette session dans les épinglées, puis sur les flèches, et de nouveau sur Espace pour la poser. Cet ordre n’appartient qu’à vous.",
   "assistant.group.today": "Aujourd'hui",
   "assistant.group.yesterday": "Hier",
   "assistant.group.older": "Plus anciennes",

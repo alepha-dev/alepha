@@ -7,6 +7,11 @@ export interface AgentSessionListItem {
   warm: boolean;
   pinned?: boolean;
   pinnedAt?: string;
+  /**
+   * Where the member put it among their pinned sessions (#Q6599); absent on
+   * one they never placed.
+   */
+  pinPosition?: number;
   jobStatus?: string;
   lastEventAt?: string;
   idleSeconds?: number;
@@ -55,8 +60,9 @@ const computeGroupDot = (
  * and Older. Empty groups are omitted, except Older when `hasMore` signals
  * unloaded history past the first 50.
  *
- * A pinned session appears only under Pinned (ordered by `pinnedAt` desc),
- * never duplicated in its day group.
+ * A pinned session appears only under Pinned, never duplicated in its day
+ * group. The ones the member never placed come first, newest `pinnedAt` on
+ * top, then the others in the order they were given (#Q6599).
  */
 export const groupAgentSessions = (
   items: AgentSessionListItem[],
@@ -112,8 +118,10 @@ export const groupAgentSessions = (
     }
   }
 
-  pinned.sort((a, b) =>
-    (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
+  pinned.sort(
+    (a, b) =>
+      (a.pinPosition ?? -1) - (b.pinPosition ?? -1) ||
+      (b.pinnedAt ?? b.updatedAt).localeCompare(a.pinnedAt ?? a.updatedAt),
   );
   const byUpdatedDesc = (a: AgentSessionListItem, b: AgentSessionListItem) =>
     b.updatedAt.localeCompare(a.updatedAt);

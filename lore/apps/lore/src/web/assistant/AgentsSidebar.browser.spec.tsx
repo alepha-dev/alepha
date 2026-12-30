@@ -151,9 +151,66 @@ class Routes {
   });
 }
 
+/**
+ * jsdom lays nothing out: every header, row and drop target gets a height
+ * here, one under the other, and a zone spans what it holds.
+ */
+const BLOCKS = [
+  '[data-testid^="agents-group-toggle-"]',
+  '[data-testid="agents-pinned-drop-target"]',
+  '[data-testid="assistant-rail-item"]',
+].join(",");
+const ROW = 32;
+
+const layOut = () => {
+  const own = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const blocks = [...document.querySelectorAll(BLOCKS)];
+    const held = blocks.filter((it) => this === it || this.contains(it));
+    // With nothing in it, it sits under what comes before it.
+    const above = blocks.filter(
+      (it) =>
+        it.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).length;
+    const top = (held[0] ? blocks.indexOf(held[0]) : above) * ROW;
+    return new DOMRect(0, top, 200, held.length * ROW);
+  };
+  return () => {
+    Element.prototype.getBoundingClientRect = own;
+  };
+};
+
+const pointer = { isPrimary: true, button: 0, pointerId: 1, clientX: 20 };
+
+/**
+ * A mouse drag, one step at a time: `over` goes to the middle of an element,
+ * or just inside its top.
+ */
+const drag = {
+  from: 0,
+  start: (row: Element) => {
+    const { top } = row.getBoundingClientRect();
+    drag.from = top + 4;
+    fireEvent.pointerDown(row, { ...pointer, clientY: drag.from });
+    fireEvent.pointerMove(document, { ...pointer, clientY: drag.from + 8 });
+  },
+  over: (target: Element, at: "middle" | "top" | "bottom" = "middle") => {
+    const { top, bottom } = target.getBoundingClientRect();
+    const clientY =
+      at === "top"
+        ? top + 2
+        : at === "bottom"
+          ? bottom - 2
+          : (top + bottom) / 2;
+    fireEvent.pointerMove(document, { ...pointer, clientY });
+  },
+  drop: () => fireEvent.pointerUp(document, pointer),
+};
+
 describe("AgentsSidebar (#Q5590)", () => {
   beforeAll(() => {
     setupJsdomMocks();
+    return layOut();
   });
 
   let alepha: Alepha | undefined;
@@ -421,6 +478,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     permissions?: string[];
     runtime?: Partial<AssistantRuntimeSnapshot>;
     items?: AgentSessionListItem[];
+    api?: Record<string, (args: any) => Promise<unknown>>;
   }
 
   /**
@@ -451,6 +509,7 @@ describe("AgentsSidebar (#Q5590)", () => {
               builtin: false,
             };
           },
+          ...options.api,
         });
       }
     }
@@ -1184,28 +1243,27 @@ describe("AgentsSidebar (#Q5590)", () => {
 
     const rowButton = await screen.findByText("Unpinned today");
     const rowItem = rowButton.closest("li")!;
-    expect(rowItem.getAttribute("draggable")).toBe("true");
+    expect(rowItem.getAttribute("data-draggable")).toBe("true");
 
     // Idle with no pinned sessions: Pinned section is omitted.
     expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
     expect(screen.queryByTestId("agents-pinned-drop-target")).toBeNull();
 
-    // Drag start reveals expanded Pinned section with "Drop here" target
-    // on the next animation frame so drag-image capture never shifts layout.
-    fireEvent.dragStart(rowItem);
+    // Drag start reveals expanded Pinned section with "Drop here" target.
+    drag.start(rowItem);
     const dropTarget = await screen.findByTestId("agents-pinned-drop-target");
     expect(dropTarget.textContent).toContain("Drop here");
 
-    // Ending drag without dropping hides the empty Pinned target again.
-    fireEvent.dragEnd(rowItem);
+    // Escape hides the empty Pinned target again.
+    fireEvent.keyDown(document, { code: "Escape", key: "Escape" });
     expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
 
     // Dragging and dropping onto the empty Pinned target calls pin(id, true).
-    fireEvent.dragStart(rowItem);
+    drag.start(rowItem);
     const pinnedZone = await screen.findByTestId("agents-group-pinned");
-    fireEvent.dragOver(pinnedZone);
+    drag.over(pinnedZone);
     expect(pinnedZone.getAttribute("data-drop-active")).toBe("true");
-    fireEvent.drop(pinnedZone);
+    drag.drop();
 
     await waitFor(() => {
       expect(pinCalls).toEqual([
@@ -1292,27 +1350,27 @@ describe("AgentsSidebar (#Q5590)", () => {
     const unpinnedZone = screen.getByTestId("agents-unpinned-zone");
 
     // Dropping an already-pinned session onto Pinned is a no-op.
-    fireEvent.dragStart(pinnedItem);
-    fireEvent.dragOver(pinnedZone);
+    drag.start(pinnedItem);
+    drag.over(pinnedZone);
     expect(pinnedZone.getAttribute("data-drop-active")).toBe("false");
-    fireEvent.drop(pinnedZone);
+    drag.drop();
     expect(pinCalls).toEqual([]);
 
     // Dropping an unpinned session onto Unpinned is a no-op.
-    fireEvent.dragStart(unpinnedItem);
-    fireEvent.dragOver(unpinnedZone);
+    drag.start(unpinnedItem);
+    drag.over(unpinnedZone);
     expect(unpinnedZone.getAttribute("data-drop-active")).toBe("false");
-    fireEvent.drop(unpinnedZone);
+    drag.drop();
     expect(pinCalls).toEqual([]);
 
     // Drag unpinned session onto non-empty Pinned zone -> pins it.
-    fireEvent.dragStart(unpinnedItem);
+    drag.start(unpinnedItem);
     await waitFor(() => {
       expect(unpinnedItem.className).toContain("opacity-50");
     });
-    fireEvent.dragOver(pinnedZone);
+    drag.over(pinnedZone);
     expect(pinnedZone.getAttribute("data-drop-active")).toBe("true");
-    fireEvent.drop(pinnedZone);
+    drag.drop();
     await waitFor(() => {
       expect(pinCalls).toEqual([
         { roomId: "00000000-0000-4000-8000-000000000022", pinned: true },
@@ -1321,7 +1379,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         screen
           .getByText("Already pinned")
           .closest("li")
-          ?.getAttribute("draggable"),
+          ?.getAttribute("data-draggable"),
       ).toBe("true");
     });
 
@@ -1330,13 +1388,13 @@ describe("AgentsSidebar (#Q5590)", () => {
       .getByText("Already pinned")
       .closest("li")!;
     const refreshedUnpinnedZone = screen.getByTestId("agents-unpinned-zone");
-    fireEvent.dragStart(refreshedPinnedItem);
+    drag.start(refreshedPinnedItem);
     await waitFor(() => {
       expect(refreshedPinnedItem.className).toContain("opacity-50");
     });
-    fireEvent.dragOver(refreshedUnpinnedZone);
+    drag.over(refreshedUnpinnedZone);
     expect(refreshedUnpinnedZone.getAttribute("data-drop-active")).toBe("true");
-    fireEvent.drop(refreshedUnpinnedZone);
+    drag.drop();
     await waitFor(() => {
       expect(pinCalls).toEqual([
         { roomId: "00000000-0000-4000-8000-000000000022", pinned: true },
@@ -1409,10 +1467,10 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
 
     // Drag onto empty Pinned target and drop.
-    fireEvent.dragStart(row);
+    drag.start(row);
     const pinnedZone = await screen.findByTestId("agents-group-pinned");
-    fireEvent.dragOver(pinnedZone);
-    fireEvent.drop(pinnedZone);
+    drag.over(pinnedZone);
+    drag.drop();
 
     // Immediately in the drop frame (while PATCH is still pending):
     // moved into Pinned, never blanks or flashes "No conversation yet".
@@ -1439,7 +1497,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         screen
           .getByTestId("assistant-rail-conversation")
           .closest("li")
-          ?.getAttribute("draggable"),
+          ?.getAttribute("data-draggable"),
       ).toBe("true");
     });
     expect(listCalls).toBe(1);
@@ -1455,9 +1513,9 @@ describe("AgentsSidebar (#Q5590)", () => {
       .getByText("Optimistic session")
       .closest("li")!;
     const unpinnedZone = screen.getByTestId("agents-unpinned-zone");
-    fireEvent.dragStart(pinnedRow);
-    fireEvent.dragOver(unpinnedZone);
-    fireEvent.drop(unpinnedZone);
+    drag.start(pinnedRow);
+    drag.over(unpinnedZone);
+    drag.drop();
 
     // Optimistically moved out of Pinned while in flight.
     expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
@@ -1563,7 +1621,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         screen
           .getByTestId("assistant-rail-conversation")
           .closest("li")
-          ?.getAttribute("draggable"),
+          ?.getAttribute("data-draggable"),
       ).toBe("true"),
     );
 
@@ -1729,6 +1787,215 @@ describe("AgentsSidebar (#Q5590)", () => {
     );
     expect((await group("today")).getByText("Nightly check")).toBeTruthy();
     expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
+  });
+
+  describe("the order of Pinned (#Q6599)", () => {
+    const now = new Date();
+    const id = (n: number) => `00000000-0000-4000-8000-0000000000${n}`;
+    const pin = (
+      n: number,
+      title: string,
+      over: Partial<AgentSessionListItem> = {},
+    ) =>
+      makeItem(id(n), now, {
+        title,
+        pinned: true,
+        pinnedAt: new Date(now.getTime() - n * 1000).toISOString(),
+        ...over,
+      });
+
+    const open = async (
+      items: AgentSessionListItem[],
+      over: {
+        order?: () => Promise<unknown>;
+        permissions?: string[];
+      } = {},
+    ) => {
+      const calls: Array<Record<string, unknown>> = [];
+      await mount({
+        ...(over.permissions ? { permissions: over.permissions } : {}),
+        items,
+        api: {
+          setAssistantConversationPinned: async (args: {
+            params: { roomId: string };
+            body: { pinned: boolean; order?: string[] };
+          }) => {
+            calls.push({ pin: args.params.roomId, ...args.body });
+            return {
+              id: args.params.roomId,
+              pinned: args.body.pinned,
+              ...(args.body.pinned ? { pinnedAt: now.toISOString() } : {}),
+            };
+          },
+          orderAssistantConversations: async (args: {
+            body: { order: string[] };
+          }) => {
+            calls.push({ order: args.body.order });
+            await over.order?.();
+            return { ok: true };
+          },
+        },
+      });
+      await screen.findByText(items[0]!.title!);
+      return calls;
+    };
+    const shown = () =>
+      within(screen.getByTestId("agents-group-pinned"))
+        .getAllByTestId("assistant-rail-conversation")
+        .map((it) => it.textContent);
+    const row = (title: string) => screen.getByText(title).closest("li")!;
+    const settled = (title: string) =>
+      waitFor(() => {
+        if (row(title).getAttribute("data-draggable") !== "true") {
+          throw new AlephaError("still saving");
+        }
+      });
+
+    it("drags a pinned session to another place, with a line where it lands", async ({
+      expect,
+    }) => {
+      const calls = await open([pin(11, "A"), pin(12, "B"), pin(13, "C")]);
+      drag.start(row("A"));
+      // Just above or under itself changes nothing: no line.
+      drag.over(row("B"), "top");
+      expect(screen.queryByTestId("agents-drop-line")).toBeNull();
+
+      drag.over(row("C"), "top");
+      expect(within(row("C")).getByTestId("agents-drop-line")).toBeTruthy();
+      drag.over(row("C"), "bottom");
+      expect(screen.getAllByTestId("agents-drop-line")).toHaveLength(1);
+      expect(within(row("C")).queryByTestId("agents-drop-line")).toBeNull();
+      drag.drop();
+
+      // In the frame of the drop, before the server answers.
+      expect(shown()).toEqual(["B", "C", "A"]);
+      await settled("A");
+      expect(calls).toEqual([{ order: [id(12), id(13), id(11)] }]);
+      expect(shown()).toEqual(["B", "C", "A"]);
+      expect(screen.queryByTestId("agents-drop-line")).toBeNull();
+    });
+
+    it("puts the order back when the save is refused", async ({ expect }) => {
+      let refuse!: (error: Error) => void;
+      await open([pin(11, "A"), pin(12, "B")], {
+        order: () =>
+          new Promise((_resolve, reject) => {
+            refuse = reject;
+          }),
+      });
+      drag.start(row("B"));
+      drag.over(row("A"), "top");
+      drag.drop();
+      expect(shown()).toEqual(["B", "A"]);
+      await waitFor(() => expect(refuse).toBeDefined());
+      await act(async () => refuse(new AlephaError("Refused")));
+      await waitFor(() => expect(shown()).toEqual(["A", "B"]));
+    });
+
+    it("pins a session dragged in from below where it is dropped, and one pinned from its menu on top", async ({
+      expect,
+    }) => {
+      const calls = await open([
+        pin(11, "A", { pinPosition: 0 }),
+        pin(12, "B", { pinPosition: 1 }),
+        makeItem(id(21), now, { title: "Below" }),
+        makeItem(id(22), now, { title: "Menu" }),
+      ]);
+      drag.start(row("Below"));
+      drag.over(row("B"), "top");
+      drag.drop();
+      expect(shown()).toEqual(["A", "Below", "B"]);
+      await settled("Below");
+      expect(calls).toEqual([
+        { pin: id(21), pinned: true, order: [id(11), id(21), id(12)] },
+      ]);
+
+      fireEvent.click(
+        within(row("Menu")).getByTestId("assistant-rail-actions"),
+      );
+      fireEvent.click(await screen.findByTestId("assistant-rail-pin-action"));
+      await waitFor(() => expect(shown()).toEqual(["Menu", "A", "Below", "B"]));
+      await settled("Menu");
+      expect(calls.at(-1)).toEqual({ pin: id(22), pinned: true });
+    });
+
+    it("moves a job's session without machine:update, but does not unpin it", async ({
+      expect,
+    }) => {
+      const calls = await open(
+        [
+          pin(11, "A"),
+          pin(12, "Nightly", { agent: RUNNER_AGENT_ID, hostJobId: id(90) }),
+          makeItem(id(21), now, { title: "Below" }),
+        ],
+        { permissions: ["project:read", "machine:read"] },
+      );
+      drag.start(row("Nightly"));
+      drag.over(row("Below"));
+      expect(
+        screen
+          .getByTestId("agents-unpinned-zone")
+          .getAttribute("data-drop-active"),
+      ).toBe("false");
+      drag.drop();
+      await waitFor(() =>
+        expect(screen.queryByTestId("agents-session-dragged")).toBeNull(),
+      );
+      expect(calls).toEqual([]);
+
+      drag.start(row("Nightly"));
+      drag.over(row("A"), "top");
+      drag.drop();
+      await settled("Nightly");
+      expect(shown()).toEqual(["Nightly", "A"]);
+      expect(calls).toEqual([{ order: [id(12), id(11)] }]);
+    });
+
+    it("moves a pinned session from the keyboard", async ({ expect }) => {
+      const calls = await open([pin(11, "A"), pin(12, "B"), pin(13, "C")]);
+      const press = (key: string) =>
+        fireEvent.keyDown(screen.getByText("A").closest("button")!, { key });
+      press(" ");
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(shown()).toEqual(["B", "C", "A"]);
+      press("Escape");
+      expect(shown()).toEqual(["A", "B", "C"]);
+      expect(calls).toEqual([]);
+
+      press(" ");
+      press("ArrowDown");
+      press("Enter");
+      expect(shown()).toEqual(["B", "A", "C"]);
+      await settled("A");
+      expect(calls).toEqual([{ order: [id(12), id(11), id(13)] }]);
+    });
+
+    it("drags by touch after a long press, and leaves a swipe to the scroll", async ({
+      expect,
+    }) => {
+      const calls = await open([pin(11, "A"), pin(12, "B")]);
+      const at = (y: number) => [{ identifier: 1, clientX: 20, clientY: y }];
+      const button = screen.getByText("B").closest("button")!;
+      const from = row("B").getBoundingClientRect().top + 4;
+      const over = row("A").getBoundingClientRect().top + 2;
+
+      fireEvent.touchStart(button, { touches: at(from) });
+      fireEvent.touchMove(button, { touches: at(over) });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      });
+      expect(screen.queryByTestId("agents-session-dragged")).toBeNull();
+      fireEvent.touchEnd(button);
+
+      fireEvent.touchStart(button, { touches: at(from) });
+      await screen.findByTestId("agents-session-dragged");
+      fireEvent.touchMove(button, { touches: at(over) });
+      fireEvent.touchEnd(button);
+      expect(shown()).toEqual(["B", "A"]);
+      await settled("B");
+      expect(calls).toEqual([{ order: [id(12), id(11)] }]);
+    });
   });
 
   it("retains sessions across same-scope invalidation without leaking across bot filters (#Q5641, #Q5958)", async ({
@@ -1939,7 +2206,7 @@ describe("AgentsSidebar (#Q5590)", () => {
 
     const input = await screen.findByTestId("assistant-rail-rename-input");
     expect((input as HTMLInputElement).value).toBe("land");
-    expect(input.closest("li")?.getAttribute("draggable")).toBe("false");
+    expect(input.closest("li")?.getAttribute("data-draggable")).toBe("false");
     expect(document.activeElement).toBe(input);
 
     // Submit with Enter.
@@ -2029,7 +2296,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     fireEvent.doubleClick(jobRow);
     expect(screen.queryByTestId("assistant-rail-rename-input")).toBeNull();
     expect(screen.queryByTestId("assistant-rail-actions")).toBeNull();
-    expect(jobRow.closest("li")?.getAttribute("draggable")).toBe("false");
+    expect(jobRow.closest("li")?.getAttribute("data-draggable")).toBe("false");
   });
 
   it("shows each unselected row's compact age at its end, sharing one slot with the ... menu (#Q5759)", async ({

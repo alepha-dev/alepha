@@ -8,11 +8,16 @@ import {
   SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
   TimeAgo,
   useOptimisticWrite,
   useSidebar,
 } from "@alepha/ui";
+import {
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  useSortableList,
+} from "@alepha/ui/sortable";
 import type { ChatAssistantController } from "@lore/chat/api";
 import { BotCreateDialog, botPageId, ChatFeedHub } from "@lore/chat/web";
 import {
@@ -34,18 +39,21 @@ import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
 import { Ellipsis, Pencil, Pin, PinOff } from "lucide-react";
 import {
-  type DragEvent,
   type KeyboardEvent,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
+import AgentsDropZone from "./AgentsDropZone.tsx";
 import AgentsGroupHeader from "./AgentsGroupHeader.tsx";
 import AgentsNewButton from "./AgentsNewButton.tsx";
 import AgentsSessionBot from "./AgentsSessionBot.tsx";
 import AgentsSessionFilters from "./AgentsSessionFilters.tsx";
+import AgentsSessionItem from "./AgentsSessionItem.tsx";
 import AgentsSidebarSkeleton from "./AgentsSidebarSkeleton.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
 import {
@@ -57,6 +65,7 @@ import {
   writeSessionGroupOpenState,
 } from "./groupAgentSessions.ts";
 import { jobSessionState } from "./jobSessionState.ts";
+import { sessionDropTarget } from "./sessionDropTarget.ts";
 import { DEFAULT_RUNNER_AGENT, isJobAgentId } from "./useAssistantAgents.ts";
 
 interface AssistantConversationsPage {
@@ -66,11 +75,27 @@ interface AssistantConversationsPage {
 }
 
 /**
+ * `@dnd-kit` reads out ids as a pointer drags: the keyboard move, which has
+ * its own words, is the one for a screen reader.
+ */
+const SILENT = {
+  onDragStart: () => undefined,
+  onDragOver: () => undefined,
+  onDragEnd: () => undefined,
+  onDragCancel: () => undefined,
+};
+
+/**
  * The sidebar body registered by Agents mode (#Q5579, #Q5590, #Q5958): New
  * and the bot it is with, the list's filters, and every bot's sessions grouped
  * into collapsible Pinned, Today, Yesterday, five local calendar days, and
  * Older (paging past the first 50 on expand). Selected sessions inherit the Project nav's active surface and
  * 1 px inset border by construction (`SidebarMenuButton isActive`).
+ *
+ * A session is dragged into Pinned, out of it, or to another place inside it
+ * (#Q6599), where the member's order is their own; from the keyboard, Space
+ * picks a pinned one up. One drag system does all of it, `@dnd-kit`, and
+ * `sessionDropTarget` says where a drop lands.
  */
 const AgentsSidebar = () => {
   const { tr, lang } = useI18n();
@@ -186,26 +211,9 @@ const AgentsSidebar = () => {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
     readSessionGroupOpenState(),
   );
-  const [dragging, setDragging] = useState<{
-    id: string;
-    pinned: boolean;
-    scopeKey: string;
-  } | null>(null);
-  const [dropZone, setDropZone] = useState<"pinned" | "unpinned" | null>(null);
-  const dragRef = useRef<{
-    id: string;
-    pinned: boolean;
-    scopeKey: string;
-  } | null>(null);
-  const dragFrameRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (dragFrameRef.current !== null) {
-        cancelAnimationFrame(dragFrameRef.current);
-      }
-    },
-    [],
-  );
+  const reorderHintId = useId();
+  const [draggingId, setDraggingId] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<string>();
   const scopeKey = `${projectId}:${filterBot ?? "all"}:${automated}`;
   const [olderState, setOlderState] = useState<{
     scope: string;
@@ -294,7 +302,7 @@ const AgentsSidebar = () => {
   );
 
   const [pinning, setPinning] = useState(false);
-  const pinningRef = useRef(false);
+  const pinningRef = useRef<Promise<void> | undefined>(undefined);
   const scopeKeyRef = useRef(scopeKey);
   scopeKeyRef.current = scopeKey;
 
@@ -459,9 +467,82 @@ const AgentsSidebar = () => {
     ? activeOlder.cursor
     : activePage?.nextCursor;
 
+  // A list read already in flight answers with what the server held before
+  // this write, and would put the session back where it was for good
+  // (#Q5892). Invalidating drops that answer and has the read ask again;
+  // writing the page in the same tick means nothing blanks and, with no
+  // read in flight, nothing is fetched.
+  const writePage = (page: AssistantConversationsPage | undefined) => {
+    queries.invalidate(conversationsKey);
+    if (!page) return;
+    queries.setData(conversationsKey, page);
+    if (lastPageRef.current?.scope === scopeKey) {
+      lastPageRef.current = { scope: scopeKey, data: page };
+    }
+  };
+
+  const placed = (
+    items: AgentSessionListItem[],
+    order: string[] | undefined,
+  ): AgentSessionListItem[] =>
+    order
+      ? items.map((it) => {
+          const at = order.indexOf(it.id);
+          return at < 0 ? it : { ...it, pinPosition: at };
+        })
+      : items;
+
+  // The member's own order (#Q6599), so it asks for no right over a job's
+  // session. Shown in the frame of the drop, like a pin.
+  const savePinOrder = (order: string[]) => {
+    if (projectId <= 0) return;
+    if (pinningRef.current) {
+      void pinningRef.current.then(() => savePinOrder(order));
+      return;
+    }
+    const writeOrder = () => {
+      const page =
+        queries.get<AssistantConversationsPage>(conversationsKey) ?? activePage;
+      writePage(page && { ...page, items: placed(page.items, order) });
+      return page;
+    };
+    hold(
+      optimistic.run({
+        apply: () => {
+          const before = writeOrder();
+          return () => writePage(before);
+        },
+        commit: async () => {
+          await api.orderAssistantConversations({
+            params: { projectId },
+            body: { order },
+          });
+          // Over a list read before the order was written.
+          writeOrder();
+        },
+      }),
+    );
+  };
+
+  // One write of the list at a time.
+  const hold = (write: Promise<unknown>) => {
+    const release = () => {
+      pinningRef.current = undefined;
+      setPinning(false);
+    };
+    setPinning(true);
+    pinningRef.current = write.then(release, release);
+  };
+
   // Called straight from drop/click handlers (not inside `useAction`) so the
-  // cache patches in the same frame and never flickers (#Q5641).
-  const togglePin = (session: AgentSessionListItem, targetPinned: boolean) => {
+  // cache patches in the same frame and never flickers (#Q5641). `order` is
+  // Pinned as it is once this session was dropped among the others; without
+  // it, a pin goes on top.
+  const togglePin = (
+    session: AgentSessionListItem,
+    targetPinned: boolean,
+    order?: string[],
+  ) => {
     if (projectId <= 0 || pinningRef.current || !canEdit(session)) return;
     if (Boolean(session.pinned) === targetPinned) return;
     if (targetPinned && !isGroupOpen("pinned")) {
@@ -474,25 +555,9 @@ const AgentsSidebar = () => {
     const targetScope = scopeKey;
     const targetProjectId = projectId;
     const needsReconcileRefetch = !targetPinned && effectiveHasMore;
-    // A list read already in flight answers with what the server held before
-    // this pin, and would put the session back in its old group for good
-    // (#Q5892). Invalidating drops that answer and has the read ask again;
-    // writing the page in the same tick means nothing blanks and, with no
-    // read in flight, nothing is fetched.
-    const writePage = (page: AssistantConversationsPage | undefined) => {
-      queries.invalidate(targetKey);
-      if (!page) return;
-      queries.setData(targetKey, page);
-      if (lastPageRef.current?.scope === targetScope) {
-        lastPageRef.current = { scope: targetScope, data: page };
-      }
-    };
 
-    pinningRef.current = true;
-    setPinning(true);
-
-    void optimistic
-      .run({
+    hold(
+      optimistic.run({
         apply: () => {
           const prevPage =
             queries.get<AssistantConversationsPage>(targetKey) ?? activePage;
@@ -504,6 +569,7 @@ const AgentsSidebar = () => {
             ...session,
             pinned: targetPinned,
             pinnedAt: provisionalPinnedAt,
+            pinPosition: undefined,
           };
 
           if (prevPage) {
@@ -519,7 +585,7 @@ const AgentsSidebar = () => {
                 : prevPage.items;
             const nextPage: AssistantConversationsPage = {
               ...prevPage,
-              items: nextItems,
+              items: placed(nextItems, order),
             };
             writePage(nextPage);
           }
@@ -555,7 +621,7 @@ const AgentsSidebar = () => {
         commit: async () => {
           const updated = await api.setAssistantConversationPinned({
             params: { projectId: targetProjectId, roomId: session.id },
-            body: { pinned: targetPinned },
+            body: { pinned: targetPinned, ...(order ? { order } : {}) },
           });
           // Reconcile the server-assigned `pinnedAt` directly into the cache:
           // the list is not fetched again for it.
@@ -565,18 +631,21 @@ const AgentsSidebar = () => {
             ...it,
             pinned: updated.pinned,
             pinnedAt: updated.pinned ? updated.pinnedAt : undefined,
+            pinPosition: undefined,
           });
           // A session pinned from the Older pages left them already: a list
           // read before the pin was written does not hold it.
           const listed = current.items.some((it) => it.id === session.id);
           writePage({
             ...current,
-            items:
+            items: placed(
               updated.pinned && !listed
                 ? [reconcile(session), ...current.items]
                 : current.items.map((it) =>
                     it.id === session.id ? reconcile(it) : it,
                   ),
+              order,
+            ),
           });
         },
         onCommitted: () => {
@@ -597,18 +666,20 @@ const AgentsSidebar = () => {
               return {
                 ...prev,
                 items: [
-                  { ...session, pinned: false, pinnedAt: undefined },
+                  {
+                    ...session,
+                    pinned: false,
+                    pinnedAt: undefined,
+                    pinPosition: undefined,
+                  },
                   ...prev.items,
                 ],
               };
             });
           });
         },
-      })
-      .finally(() => {
-        pinningRef.current = false;
-        setPinning(false);
-      });
+      }),
+    );
   };
 
   const isGroupOpen = (key: string): boolean =>
@@ -651,11 +722,10 @@ const AgentsSidebar = () => {
     loadOlderAction,
   ]);
 
-  const activeDragging = useMemo(() => {
-    if (!dragging || dragging.scopeKey !== scopeKey) return null;
-    return allItems.some((item) => item.id === dragging.id) ? dragging : null;
-  }, [dragging, scopeKey, allItems]);
-  const activeDropZone = activeDragging ? dropZone : null;
+  const dragged = draggingId
+    ? allItems.find((item) => item.id === draggingId)
+    : undefined;
+  const includeEmptyPinned = Boolean(dragged && !dragged.pinned);
 
   const groups = useMemo(
     () =>
@@ -663,9 +733,9 @@ const AgentsSidebar = () => {
         locale: lang,
         now: dateTime.now().toDate(),
         hasMore: effectiveHasMore,
-        includeEmptyPinned: Boolean(activeDragging && !activeDragging.pinned),
+        includeEmptyPinned,
       }),
-    [allItems, lang, effectiveHasMore, activeDragging, dateTime],
+    [allItems, lang, effectiveHasMore, includeEmptyPinned, dateTime],
   );
 
   const pinnedGroup = groups.find((group) => group.kind === "pinned");
@@ -676,108 +746,58 @@ const AgentsSidebar = () => {
     : false;
   const unpinnedGroups = groups.filter((group) => group.kind !== "pinned");
 
-  const clearDragState = () => {
-    if (dragFrameRef.current !== null) {
-      cancelAnimationFrame(dragFrameRef.current);
-      dragFrameRef.current = null;
-    }
-    dragRef.current = null;
-    setDragging(null);
-    setDropZone(null);
+  const sessionTitle = (session: AgentSessionListItem | undefined): string =>
+    session?.title ||
+    tr("ai.chat.untitled", { default: "Untitled conversation" });
+
+  const pinnedItems = pinnedGroup?.items ?? [];
+  const pinnedById = new Map(pinnedItems.map((item) => [item.id, item]));
+  const list = useSortableList<string>({
+    ids: pinnedItems.map((item) => item.id),
+    labelOf: (id) => sessionTitle(pinnedById.get(id)),
+    onReorder: savePinOrder,
+    announcements: {
+      picked: (name) => tr("dock.reorder.picked", { args: [name] }),
+      moved: (name, at, total) =>
+        tr("dock.reorder.moved", { args: [name, String(at), String(total)] }),
+      dropped: (name) => tr("dock.reorder.dropped", { args: [name] }),
+      cancelled: (name) => tr("dock.reorder.cancelled", { args: [name] }),
+    },
+  });
+  // One pinned while another is held from the keyboard arrives on top.
+  const pinnedShown = [
+    ...pinnedItems.filter((item) => !list.order.includes(item.id)),
+    ...list.order.flatMap((id) => pinnedById.get(id) ?? []),
+  ];
+  const pinnedIds = pinnedOpen ? pinnedShown.map((item) => item.id) : [];
+
+  const droppingInPinned = Boolean(
+    dropTarget && dropTarget !== "unpinned" && dropTarget !== draggingId,
+  );
+
+  const endDrag = () => {
+    setDraggingId(undefined);
+    setDropTarget(undefined);
   };
 
-  const handleDragStart = (
-    event: DragEvent<HTMLElement>,
-    conversation: AgentSessionListItem,
-  ) => {
-    if (pinning) {
-      event.preventDefault();
+  const handleDragEnd = (event: DragEndEvent) => {
+    endDrag();
+    const target = event.over?.id;
+    const session = allItems.find((item) => item.id === event.active.id);
+    if (!session || !target || target === session.id) return;
+    if (target === "unpinned") {
+      togglePin(session, false);
       return;
     }
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", conversation.id);
-    }
-    const next = {
-      id: conversation.id,
-      pinned: Boolean(conversation.pinned),
-      scopeKey,
-    };
-    dragRef.current = next;
-    if (dragFrameRef.current !== null) {
-      cancelAnimationFrame(dragFrameRef.current);
-    }
-    // Defer the state update past `dragstart` so inserting an empty Pinned
-    // drop target above the dragged row never shifts geometry while the
-    // browser is capturing the drag image.
-    dragFrameRef.current = requestAnimationFrame(() => {
-      dragFrameRef.current = null;
-      if (dragRef.current?.id === next.id) {
-        setDragging(next);
-      }
-    });
-  };
-
-  const handleDragEnd = () => {
-    clearDragState();
-  };
-
-  const liveDrag = () =>
-    activeDragging ??
-    (dragRef.current?.scopeKey === scopeKey ? dragRef.current : null);
-
-  const resolveDraggedSession = (
-    event: DragEvent<HTMLElement>,
-  ): AgentSessionListItem | undefined => {
-    const id =
-      liveDrag()?.id || event.dataTransfer?.getData("text/plain") || "";
-    if (!id) return undefined;
-    return allItems.find((item) => item.id === id);
-  };
-
-  const handleZoneDragOver = (
-    event: DragEvent<HTMLElement>,
-    zone: "pinned" | "unpinned",
-  ) => {
-    if (pinning) return;
-    const drag = liveDrag();
-    const canDrop =
-      zone === "pinned" ? Boolean(drag && !drag.pinned) : Boolean(drag?.pinned);
-    if (!canDrop) return;
-    event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = "move";
-    }
-    if (activeDropZone !== zone) {
-      setDropZone(zone);
-    }
-  };
-
-  const handleZoneDragLeave = (
-    event: DragEvent<HTMLElement>,
-    zone: "pinned" | "unpinned",
-  ) => {
-    if (
-      event.relatedTarget instanceof Node &&
-      event.currentTarget.contains(event.relatedTarget)
-    ) {
-      return;
-    }
-    if (activeDropZone === zone) {
-      setDropZone(null);
-    }
-  };
-
-  const handleZoneDrop = (
-    event: DragEvent<HTMLElement>,
-    zone: "pinned" | "unpinned",
-  ) => {
-    event.preventDefault();
-    const session = resolveDraggedSession(event);
-    clearDragState();
-    if (!session || pinning) return;
-    const targetPinned = zone === "pinned";
-    togglePin(session, targetPinned);
+    const order = pinnedIds.filter((id) => id !== session.id);
+    order.splice(
+      target === "pinned" ? order.length : order.indexOf(String(target)),
+      0,
+      session.id,
+    );
+    if (session.pinned) savePinOrder(order);
+    // Pinned folded shows no place to choose: on top.
+    else togglePin(session, true, pinnedOpen ? order : undefined);
   };
 
   const labelForGroup = (group: AgentSessionGroup): string => {
@@ -841,6 +861,8 @@ const AgentsSidebar = () => {
     const selected = conversation.id === activeConversationId;
     const editable = canEdit(conversation);
     const isEditing = editingId === conversation.id;
+    // A pinned one always moves inside Pinned: that order is the member's own.
+    const movable = editable || Boolean(conversation.pinned);
     // A job says its state on its bot (#Q6118), a chat with the dot.
     const jobState = isJobSession(conversation)
       ? jobSessionState(conversation)
@@ -863,21 +885,11 @@ const AgentsSidebar = () => {
         conversation.status === "paused" ||
         conversation.warm);
     return (
-      <SidebarMenuItem
+      <AgentsSessionItem
         key={conversation.id}
-        draggable={editable && !pinning && !isEditing}
-        onDragStart={(event) => {
-          if (isEditing) {
-            event.preventDefault();
-            return;
-          }
-          handleDragStart(event, conversation);
-        }}
-        onDragEnd={handleDragEnd}
-        className={cn(
-          "group/session relative rounded-md",
-          activeDragging?.id === conversation.id && "opacity-50",
-        )}
+        id={conversation.id}
+        draggable={movable && !pinning && !isEditing}
+        picked={list.picked === conversation.id}
       >
         {isEditing ? (
           <div className="flex h-8 w-full items-center px-1">
@@ -907,6 +919,12 @@ const AgentsSidebar = () => {
               data-pinned={conversation.pinned ? "true" : "false"}
               onClick={() =>
                 handleOpenConversation(conversation.id, conversation.agent)
+              }
+              aria-describedby={conversation.pinned ? reorderHintId : undefined}
+              onKeyDown={
+                conversation.pinned && (!pinning || list.picked)
+                  ? list.onKeyDown(conversation.id)
+                  : undefined
               }
               // Middle click pins or unpins the row (#Q5760), never opens it.
               // Its mouse down is cancelled so the browser starts no
@@ -947,10 +965,7 @@ const AgentsSidebar = () => {
             >
               <AgentsSessionBot {...botOf(conversation)} job={job} />
               <span className="min-w-0 flex-1 truncate text-sm">
-                {conversation.title ||
-                  tr("ai.chat.untitled", {
-                    default: "Untitled conversation",
-                  })}
+                {sessionTitle(conversation)}
               </span>
             </SidebarMenuButton>
 
@@ -1070,7 +1085,7 @@ const AgentsSidebar = () => {
             </div>
           </>
         )}
-      </SidebarMenuItem>
+      </AgentsSessionItem>
     );
   };
 
@@ -1128,23 +1143,35 @@ const AgentsSidebar = () => {
             <AgentsSidebarSkeleton />
           )
         ) : (
-          <>
+          <DndContext
+            {...list.contextProps}
+            // Up and down the whole sidebar, out of Pinned too; a little aside,
+            // so it does not cover the line where it lands.
+            modifiers={[({ transform }) => ({ ...transform, x: 16 })]}
+            accessibility={{ announcements: SILENT }}
+            collisionDetection={sessionDropTarget({
+              pinnedIds,
+              canUnpin: Boolean(dragged && canEdit(dragged)),
+            })}
+            onDragStart={(event) => setDraggingId(String(event.active.id))}
+            onDragOver={(event) =>
+              setDropTarget(event.over ? String(event.over.id) : undefined)
+            }
+            onDragEnd={handleDragEnd}
+            onDragCancel={endDrag}
+          >
             {pinnedGroup && (
-              <div
+              <AgentsDropZone
                 key={pinnedGroup.key}
-                data-testid="agents-group-pinned"
-                data-drop-active={
-                  activeDropZone === "pinned" ? "true" : "false"
-                }
-                onDragOver={(event) => handleZoneDragOver(event, "pinned")}
-                onDragLeave={(event) => handleZoneDragLeave(event, "pinned")}
-                onDrop={(event) => handleZoneDrop(event, "pinned")}
-                data-open={pinnedOpen ? "true" : "false"}
+                id="pinned"
+                testId="agents-group-pinned"
+                active={droppingInPinned}
+                open={pinnedOpen}
                 className={cn(
                   "relative flex w-full min-w-0 flex-col px-2 py-0.5 transition-colors",
                   // An open group leaves room before the next header.
                   pinnedOpen && "pb-3",
-                  activeDropZone === "pinned" &&
+                  droppingInPinned &&
                     pinnedGroup.items.length > 0 &&
                     "bg-hover-weak ring-primary/40 rounded-md ring-1 ring-inset",
                 )}
@@ -1164,12 +1191,10 @@ const AgentsSidebar = () => {
                     {pinnedGroup.items.length === 0 ? (
                       <div
                         data-testid="agents-pinned-drop-target"
-                        data-drop-active={
-                          activeDropZone === "pinned" ? "true" : "false"
-                        }
+                        data-drop-active={droppingInPinned ? "true" : "false"}
                         className={cn(
                           "flex h-8 items-center gap-2 rounded-md border border-dashed px-2 text-xs transition-colors",
-                          activeDropZone === "pinned"
+                          droppingInPinned
                             ? "border-primary/60 bg-hover text-foreground"
                             : "border-border/70 text-muted-foreground",
                         )}
@@ -1181,25 +1206,28 @@ const AgentsSidebar = () => {
                       </div>
                     ) : (
                       <SidebarMenu>
-                        {pinnedGroup.items.map(renderSessionRow)}
+                        {pinnedShown.map(renderSessionRow)}
+                        {dropTarget === "pinned" && (
+                          <li
+                            aria-hidden="true"
+                            data-testid="agents-drop-line"
+                            className="bg-primary pointer-events-none absolute inset-x-1 -bottom-px z-10 h-0.5 rounded-full"
+                          />
+                        )}
                       </SidebarMenu>
                     )}
                   </SidebarGroupContent>
                 )}
-              </div>
+              </AgentsDropZone>
             )}
 
-            <div
-              data-testid="agents-unpinned-zone"
-              data-drop-active={
-                activeDropZone === "unpinned" ? "true" : "false"
-              }
-              onDragOver={(event) => handleZoneDragOver(event, "unpinned")}
-              onDragLeave={(event) => handleZoneDragLeave(event, "unpinned")}
-              onDrop={(event) => handleZoneDrop(event, "unpinned")}
+            <AgentsDropZone
+              id="unpinned"
+              testId="agents-unpinned-zone"
+              active={dropTarget === "unpinned"}
               className={cn(
                 "flex min-h-12 flex-1 flex-col transition-colors",
-                activeDropZone === "unpinned" &&
+                dropTarget === "unpinned" &&
                   "bg-hover-weak ring-primary/40 mx-1 rounded-md ring-1 ring-inset",
               )}
             >
@@ -1254,8 +1282,30 @@ const AgentsSidebar = () => {
                   </div>
                 );
               })}
-            </div>
-          </>
+            </AgentsDropZone>
+            {createPortal(
+              <DragOverlay dropAnimation={null}>
+                {dragged && (
+                  <div
+                    data-testid="agents-session-dragged"
+                    className="bg-popover text-popover-foreground flex h-8 items-center gap-2 rounded-md border px-2 text-sm opacity-80 shadow-md"
+                  >
+                    <AgentsSessionBot {...botOf(dragged)} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {sessionTitle(dragged)}
+                    </span>
+                  </div>
+                )}
+              </DragOverlay>,
+              document.body,
+            )}
+            <span id={reorderHintId} className="sr-only">
+              {tr("assistant.group.reorderHint")}
+            </span>
+            <span className="sr-only" aria-live="assertive">
+              {list.announcement}
+            </span>
+          </DndContext>
         )}
       </div>
       {creatingBot && (

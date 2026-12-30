@@ -66,6 +66,7 @@ import { ChatLive } from "./ChatLive.ts";
 import { ChatMentionParser } from "./ChatMentionParser.ts";
 import { ChatMessageService } from "./ChatMessageService.ts";
 import { ChatRoomService } from "./ChatRoomService.ts";
+import { ChatSessionOrderService } from "./ChatSessionOrderService.ts";
 import { ChatWriteRights } from "./ChatWriteRights.ts";
 import { JobSessionService } from "./JobSessionService.ts";
 
@@ -104,6 +105,11 @@ export interface AssistantConversationResource {
   warm: boolean;
   pinned: boolean;
   pinnedAt?: string;
+  /**
+   * Where the member put it among their pinned sessions (#Q6599), from 0.
+   * Absent on one they never placed: those come first, newest pin on top.
+   */
+  pinPosition?: number;
   jobStatus?: HostJobStatus;
   lastEventAt?: string;
   idleSeconds?: number;
@@ -183,6 +189,7 @@ export class ChatPersonalRoomService {
   protected readonly sessions = $repository(chatSessions);
   protected readonly keptWork = $inject(ChatKeptWork);
   protected readonly writeRights = $inject(ChatWriteRights);
+  protected readonly orders = $inject(ChatSessionOrderService);
   protected readonly hostJobRows = $repository(hostJobs);
   protected readonly machineRows = $repository(machines);
   protected readonly hostJobs = $inject(HostJobs);
@@ -381,22 +388,8 @@ export class ChatPersonalRoomService {
     const owners = options.all
       ? await this.everyBotOf(projectId, userId)
       : await this.oneBotOf(projectId, userId, options.agentId);
-    const scopes: PgQueryWhereOrSQL<typeof chatRooms.schema>[] = [];
-    if (owners.chats.length > 0) {
-      scopes.push({
-        personalOf: { eq: userId },
-        agent: { inArray: owners.chats },
-      });
-    }
-    if (owners.jobs.length > 0) {
-      scopes.push({
-        personalOf: { isNull: true },
-        hostJobId: { isNotNull: true },
-        agent: { inArray: owners.jobs },
-      });
-    }
-    if (scopes.length === 0) return { items: [], hasMore: false };
-    const scope = { projectId: { eq: projectId }, or: scopes };
+    const scope = this.scopeOf(projectId, userId, owners);
+    if (!scope) return { items: [], hasMore: false };
     const automated = options.automated ?? !options.all;
 
     const [pinnedRooms, unpinnedPage] = await Promise.all([
@@ -430,19 +423,24 @@ export class ChatPersonalRoomService {
       ChatPersonalRoomService.MAX_HISTORY,
     );
     const nextCursor = hasMore ? unpinnedRooms.at(-1)?.updatedAt : undefined;
-    const items = await this.conversationsOf(
-      [...pinnedRooms, ...unpinnedRooms],
-      userId,
-    );
+    const [items, arranged] = await Promise.all([
+      this.conversationsOf([...pinnedRooms, ...unpinnedRooms], userId),
+      this.orders.arrange(projectId, userId, pinnedRooms),
+    ]);
+    const byId = new Map(items.map((it) => [it.id, it]));
     return {
       items: [
-        ...items
-          .filter((it) => it.pinned)
-          .sort((a, b) =>
-            (b.pinnedAt ?? b.updatedAt).localeCompare(
-              a.pinnedAt ?? a.updatedAt,
-            ),
-          ),
+        ...arranged.flatMap(({ room, position }) => {
+          const item = byId.get(room.id);
+          return item
+            ? [
+                {
+                  ...item,
+                  ...(position === undefined ? {} : { pinPosition: position }),
+                },
+              ]
+            : [];
+        }),
         ...items
           .filter((it) => !it.pinned)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -450,6 +448,56 @@ export class ChatPersonalRoomService {
       hasMore,
       ...(nextCursor ? { nextCursor } : {}),
     };
+  }
+
+  /**
+   * The rooms of these bots the member sees, or none at all.
+   */
+  protected scopeOf(
+    projectId: number,
+    userId: string,
+    owners: { chats: string[]; jobs: string[] },
+  ) {
+    const scopes: PgQueryWhereOrSQL<typeof chatRooms.schema>[] = [];
+    if (owners.chats.length > 0) {
+      scopes.push({
+        personalOf: { eq: userId },
+        agent: { inArray: owners.chats },
+      });
+    }
+    if (owners.jobs.length > 0) {
+      scopes.push({
+        personalOf: { isNull: true },
+        hostJobId: { isNotNull: true },
+        agent: { inArray: owners.jobs },
+      });
+    }
+    return scopes.length > 0
+      ? { projectId: { eq: projectId }, or: scopes }
+      : undefined;
+  }
+
+  /**
+   * Saves the order this member gives their pinned sessions (#Q6599), whole
+   * or in part (`ChatSessionOrderService.save`). It is theirs alone, so what
+   * reads the list is enough: no `machine:update` for a job's session.
+   */
+  public async orderConversations(
+    projectId: number,
+    userId: string,
+    roomIds: string[],
+  ): Promise<void> {
+    const scope = this.scopeOf(
+      projectId,
+      userId,
+      await this.everyBotOf(projectId, userId),
+    );
+    if (!scope) return;
+    const rooms = await this.rooms.findMany({
+      where: { ...scope, pinnedAt: { isNotNull: true } },
+      columns: ["id", "pinnedAt", "updatedAt"],
+    });
+    await this.orders.save(projectId, userId, rooms, roomIds);
   }
 
   /**
@@ -760,12 +808,16 @@ export class ChatPersonalRoomService {
    * Pins or unpins a personal agent session or a `Job` session (#Q5590, #E236).
    * Non-assistant rooms, foreign projects, and other members' personal rooms
    * answer 404.
+   *
+   * `order` is the member's pinned sessions as they dropped this one among
+   * them (#Q6599); without it, a pin arrives on top.
    */
   public async setConversationPinned(
     projectId: number,
     roomId: string,
     userId: string,
     pinned: boolean,
+    order?: string[],
   ): Promise<{ id: string; pinned: boolean; pinnedAt?: string }> {
     const raw = await this.roomService.roomById(roomId);
     if (!raw || raw.projectId !== projectId) {
@@ -792,6 +844,9 @@ export class ChatPersonalRoomService {
       { pinnedAt: pinnedAt ?? null },
       { touch: false },
     );
+    if (pinned && order) {
+      await this.orderConversations(projectId, userId, order);
+    }
     return {
       id: room.id,
       pinned,

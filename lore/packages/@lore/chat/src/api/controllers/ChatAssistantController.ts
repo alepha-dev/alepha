@@ -8,6 +8,7 @@ import { assistantSessionResourceSchema } from "../schemas/assistantSessionResou
 import { botUnavailableSchema } from "../schemas/botUnavailableSchema.ts";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
+import { chatPinOrderSchema } from "../schemas/chatPinOrderSchema.ts";
 import { chatSessionWakeResourceSchema } from "../schemas/chatSessionWakeResourceSchema.ts";
 import { ChatPersonalRoomService } from "../services/ChatPersonalRoomService.ts";
 import { ChatSessionWakes } from "../services/ChatSessionWakes.ts";
@@ -79,6 +80,11 @@ export class ChatAssistantController {
             warm: z.boolean(),
             pinned: z.boolean().optional(),
             pinnedAt: z.datetime().optional(),
+            /**
+             * Where the caller put it among their pinned sessions (#Q6599);
+             * absent on one never placed, which comes above those.
+             */
+            pinPosition: z.integer().optional(),
             jobStatus: z.enum(HOST_JOB_STATUSES).optional(),
             /**
              * A running job's last output and its idle window (#Q6544): what
@@ -111,6 +117,12 @@ export class ChatAssistantController {
       }),
       body: z.object({
         pinned: z.boolean(),
+        /**
+         * The caller's pinned sessions, this one among them, in the order
+         * they are now shown: where it was dropped. A pin without it is
+         * placed on top.
+         */
+        order: chatPinOrderSchema.optional(),
       }),
       response: z.object({
         id: z.uuid(),
@@ -124,7 +136,29 @@ export class ChatAssistantController {
         params.roomId,
         user!.id,
         body.pinned,
+        body.order,
       ),
+  });
+
+  public readonly orderAssistantConversations = $action({
+    method: "PUT",
+    path: "/projects/:projectId/chat/assistant/pins",
+    use: [this.ownsMember()],
+    description:
+      "Order the caller's pinned sessions. The order is their own: nobody else's list moves.",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      body: z.object({ order: chatPinOrderSchema }),
+      response: okSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      await this.service.orderConversations(
+        params.projectId,
+        user!.id,
+        body.order,
+      );
+      return { ok: true };
+    },
   });
 
   public readonly renameAssistantConversation = $action({
