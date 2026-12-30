@@ -203,6 +203,58 @@ describe("metric requirements", () => {
     expect(all.status).toBe("failing");
   });
 
+  it("weighs a monitor's hours by their passing checks, and shows no data for an outage (#Q6556)", async ({
+    expect,
+  }) => {
+    const t = await setup({ track: false, uptime: true });
+    const now = Date.now();
+    const checks = (hoursAgo: number, up: number, down: number, ms: number) => [
+      {
+        at: now - hoursAgo * 3600_000,
+        monitorId: t.monitor.id,
+        result: "up",
+        prober: "local",
+        count: up,
+        up,
+        latencyMs: up * ms,
+      },
+      {
+        at: now - hoursAgo * 3600_000,
+        monitorId: t.monitor.id,
+        result: "down",
+        prober: "local",
+        count: down,
+        up: 0,
+        latencyMs: 0,
+      },
+    ];
+    const latency = (percentile: number) =>
+      t.create({
+        kind: "latency",
+        monitorId: t.monitor.id,
+        percentile,
+        threshold: 300,
+      });
+
+    // Down for the whole window: no latency, rather than 0 ms that holds.
+    await t.analytics.probes.recordMany(checks(1, 0, 60, 0) as never);
+    const outage = await latency(95);
+    expect(outage.metricValue).toBeUndefined();
+    expect(outage.status).toBe("no_data");
+
+    // Ten passing checks at 100 ms, then an hour with one slow check among
+    // twenty failures: the outage hour is left out, the slow one weighs one.
+    await t.analytics.probes.recordMany([
+      ...checks(2, 10, 0, 100),
+      ...checks(3, 1, 20, 500),
+    ] as never);
+    expect((await latency(50)).metricValue).toBe(100);
+    expect((await latency(90)).metricValue).toBe(100);
+    const p95 = await latency(95);
+    expect(p95.metricValue).toBe(500);
+    expect(p95.status).toBe("failing");
+  });
+
   it("reads a monitor's availability and latency, and the hourly job stores them", async ({
     expect,
   }) => {
@@ -236,7 +288,8 @@ describe("metric requirements", () => {
       monitorId: t.monitor.id,
       threshold: 300,
     });
-    expect(latency.metricValue).toBe(90);
+    // 9 passing checks in 900 ms: the failed one does not lower the mean.
+    expect(latency.metricValue).toBe(100);
     expect(latency.status).toBe("verified");
 
     const service = ctx.alepha.inject(RequirementMetricService);

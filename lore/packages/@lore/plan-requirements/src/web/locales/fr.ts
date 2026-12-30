@@ -150,7 +150,7 @@ export default {
   "requirements.requirement.metric.since": "depuis le $1",
   "requirements.requirement.metric.evaluated": "Évaluée le $1",
   "requirements.requirement.metric.empty":
-    "Pas de données : aucun point dans la fenêtre pour l’instant, ou l’option Ship nécessaire est désactivée.",
+    "Pas de données : aucun point dans la fenêtre pour l’instant, aucune vérification réussie pour la latence d’un moniteur, ou l’option Ship nécessaire est désactivée.",
   "requirements.requirement.metric.threshold": "Seuil",
   "requirements.requirement.metric.window": "Fenêtre (jours)",
   "requirements.requirement.metric.percentile": "Centile",

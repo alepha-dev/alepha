@@ -148,7 +148,7 @@ export default {
   "requirements.requirement.metric.since": "since $1",
   "requirements.requirement.metric.evaluated": "Evaluated on $1",
   "requirements.requirement.metric.empty":
-    "No data: no point in the window yet, or the Ship option this metric needs is off.",
+    "No data: no point in the window yet, no successful check for a monitor's latency, or the Ship option this metric needs is off.",
   "requirements.requirement.metric.threshold": "Threshold",
   "requirements.requirement.metric.window": "Window (days)",
   "requirements.requirement.metric.percentile": "Percentile",

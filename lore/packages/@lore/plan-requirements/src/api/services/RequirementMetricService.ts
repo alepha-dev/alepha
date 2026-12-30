@@ -31,7 +31,7 @@ export interface MetricEvaluation {
  * hourly job calls {@link evaluateAll}; a save calls {@link evaluateOne}.
  *
  * ⚠️ A monitor's latency percentile is a percentile of its hourly mean
- * latencies, weighted by probe count: `uptime_probes` stores sums, and the
+ * latencies, weighted by passing probes: `uptime_probes` stores sums, and the
  * individual heartbeats are kept 100 deep, too few for a window of days.
  */
 export class RequirementMetricService {
@@ -321,14 +321,17 @@ export class RequirementMetricService {
       since,
       where: { monitorId },
       groupBy: ["hour"],
-      select: { count: "sum", latencyMs: "sum" },
+      select: { up: "sum", latencyMs: "sum" },
     });
+    // The sum holds passing checks only, a failed one adding 0: an hour's mean
+    // is over `up`, and an hour of failures has none, or an outage would read
+    // as fast (#Q6556).
     const hours = result.rows
+      .filter((row) => Number(row.up ?? 0) > 0)
       .map((row) => ({
-        count: Number(row.count ?? 0),
-        mean: Number(row.count) ? Number(row.latencyMs) / Number(row.count) : 0,
+        count: Number(row.up),
+        mean: Number(row.latencyMs) / Number(row.up),
       }))
-      .filter((it) => it.count > 0)
       .sort((a, b) => a.mean - b.mean);
     return this.weightedPercentile(hours, metric.percentile ?? 95);
   }
