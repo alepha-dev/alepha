@@ -237,8 +237,8 @@ never `@worker`'s, the author's. The pull request half #Q5700 first carried (bot
 columns on PR comments and reviews, the self-review bypass) went with #E246,
 which removed Lore pull requests. It registers `@triager` too (#Q5704:
 `PlanPrompts.TRIAGE_BOT`, icon `inbox`, needs `plan`, and `prompts` as every
-job-mode bot, playbook `prompts/triageBotPlaybook.ts`), which `triage`,
-`weekly-status` and Chat's `daily-brief` name; in a project without Plan they
+job-mode bot, playbook `prompts/triageBotPlaybook.ts`), which `triage` and
+`weekly-status` name; in a project without Plan they
 run as `@runner`. And `@lander` (#Q5703: `BuiltinBotRegistry.LANDER`, core's constant;
 icon `git-merge`, needs `prompts` and a connected repository via
 `needs.repository`, playbook `prompts/landerBotPlaybook.ts`), which `land`

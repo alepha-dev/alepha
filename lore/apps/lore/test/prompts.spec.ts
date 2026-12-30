@@ -305,7 +305,7 @@ describe("prompts", () => {
     expect(text).not.toContain("a migration or money");
   });
 
-  it("lists Plan's ten built-ins, Ship's one and Chat's daily brief with their args and accepted statuses, and leaves out one the project cannot use", async ({
+  it("lists Plan's ten built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
     expect,
   }) => {
     const items = await list();
@@ -321,8 +321,6 @@ describe("prompts", () => {
       "dependency-update",
       "land",
       "investigate-error",
-      // Chat's, listed with Chat off since #Q5704: a @triager run.
-      "daily-brief",
     ]);
     const byName = Object.fromEntries(items.map((it) => [it.name, it]));
     expect(byName["review-epic"]!.args).toEqual([
@@ -887,7 +885,7 @@ describe("prompts", () => {
           { user: member },
         )
       ).items.length,
-    ).toBe(12);
+    ).toBe(11);
     expect((await render("triage", {}, member)).text).toContain(
       "Triage the whole feedback inbox",
     );

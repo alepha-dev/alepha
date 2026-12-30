@@ -1,6 +1,6 @@
 /**
  * `@triager`'s built-in playbook (#Q5704, #E240): what every run of the
- * triage bot (`triage`, `weekly-status`, `daily-brief`) takes after the
+ * triage bot (`triage`, `weekly-status`) takes after the
  * preamble, until a project writes its own in Settings > Bots.
  *
  * ⚠️ English, never localized: its words name the tools it calls.

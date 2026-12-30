@@ -111,7 +111,7 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
     // Opt a built-in prompt out of chat too.
     const optedOutBuiltin = await prompts.updatePrompt.run(
       {
-        params: { projectId: w.projectId, name: "daily-brief" },
+        params: { projectId: w.projectId, name: "weekly-status" },
         body: { chatSkill: false },
       },
       { user: w.owner },
@@ -129,7 +129,7 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
       "- `release-checklist` (args: quest:quest): Verify release readiness before tagging.",
     );
     expect(ownerPreamble).not.toContain("`internal-cron`");
-    expect(ownerPreamble).not.toContain("`daily-brief`");
+    expect(ownerPreamble).not.toContain("`weekly-status`");
     expect(ownerPreamble).toContain("prompt_create");
 
     // A viewer without `prompt:manage` sees the skills index but NOT the `prompt_create` proposal rule.

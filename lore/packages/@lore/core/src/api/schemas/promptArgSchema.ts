@@ -10,8 +10,8 @@ import { PROMPT_ARG_TYPES } from "./promptValues.ts";
  * accepted, a shelved or deleted item never.
  *
  * An `optional` arg may be left out: its placeholders then read empty, and
- * its item is absent from the run (`daily-brief`'s `room`, which posts the
- * reply only when given).
+ * its item is absent from the run (a `room`, which posts the reply only when
+ * given).
  *
  * `confirm` lists the options of a choice that need a confirmation (#Q6102):
  * a run takes one only when a member says so again, never from a trigger.

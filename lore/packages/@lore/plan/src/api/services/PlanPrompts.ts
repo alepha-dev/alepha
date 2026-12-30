@@ -84,8 +84,8 @@ export class PlanPrompts {
   public static readonly REVIEW_BOT = "reviewer";
 
   /**
-   * The built-in bot that runs `triage` and `weekly-status` (and Chat's
-   * `daily-brief`, #Q5704): inbox triage and briefings, apart from `@runner`.
+   * The built-in bot that runs `triage` and `weekly-status` (#Q5704):
+   * inbox triage and status updates, apart from `@runner`.
    */
   public static readonly TRIAGE_BOT = "triager";
 

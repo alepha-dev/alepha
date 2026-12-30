@@ -13,10 +13,9 @@ import {
 
 /**
  * `@triager` (#Q5704, #E240): Plan's built-in triage and briefing bot, a
- * job-mode bot needing Plan (and Prompts, as every job-mode bot). `triage`,
- * `weekly-status` and Chat's `daily-brief` run as its sessions; a prompt
- * whose bot the project cannot use runs as `@runner`; `daily-brief` runs with
- * Chat off and no room, posting nothing.
+ * job-mode bot needing Plan (and Prompts, as every job-mode bot). `triage`
+ * and `weekly-status` run as its sessions; a prompt whose bot the project
+ * cannot use runs as `@runner`.
  */
 describe("@triager built-in bot", () => {
   let w: AutomationWorld;
@@ -81,13 +80,12 @@ describe("@triager built-in bot", () => {
     expect(await registry.usableIn(w.projectId, "runner")).toBe(false);
   });
 
-  it("routes triage, weekly-status and daily-brief to @triager, and leaves investigate-error to @runner", async ({
+  it("routes triage and weekly-status to @triager, and leaves investigate-error to @runner", async ({
     expect,
   }) => {
     const bots = await botsOf();
     expect(bots.get("triage")).toBe("triager");
     expect(bots.get("weekly-status")).toBe("triager");
-    expect(bots.get("daily-brief")).toBe("triager");
     expect(bots.get("investigate-error")).toBeUndefined();
     expect(bots.get("work-quest")).toBe("worker");
 
@@ -221,41 +219,5 @@ describe("@triager built-in bot", () => {
     );
     expect((await w.repos.jobs.getById(run.jobId!)).bot).toBe("runner");
     expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe("runner");
-  });
-
-  it("runs daily-brief with Chat off and no room, as @triager, and posts nothing", async ({
-    expect,
-  }) => {
-    await setCapability("chat", false);
-    const run = await prompts().runPrompt.run(
-      { params: { projectId: w.projectId, name: "daily-brief" }, body: {} },
-      { user: w.owner },
-    );
-    const job = await w.repos.jobs.getById(run.jobId!);
-    expect(job.bot).toBe("triager");
-    expect(job.args ?? []).toEqual([]);
-    expect(job.input.prompt).toContain("Write the daily brief");
-    expect(job.input.prompt).not.toContain("{{room");
-    expect((await w.repos.chatRooms.getById(run.roomId!)).agent).toBe(
-      "triager",
-    );
-
-    await w.finish(run.jobId);
-    const ended = await w.repos.jobs.getById(run.jobId!);
-    expect(ended.status).toBe("succeeded");
-    expect(ended.warning ?? "").not.toContain("not posted");
-
-    // A room given while Chat is off (a schedule that stored one) is left
-    // out: the brief still runs, and posts nothing.
-    const stored = await prompts().runPrompt.run(
-      {
-        params: { projectId: w.projectId, name: "daily-brief" },
-        body: { args: { room: "general" } },
-      },
-      { user: w.owner },
-    );
-    const storedJob = await w.repos.jobs.getById(stored.jobId!);
-    expect(storedJob.bot).toBe("triager");
-    expect(storedJob.args ?? []).toEqual([]);
   });
 });

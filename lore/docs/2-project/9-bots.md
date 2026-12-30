@@ -67,8 +67,8 @@ nobody creates or deletes them; each shows only while the project can use it.
   each review from a fresh context, judges the change against its quest or
   epic, reports each bug with the input that shows it, and never grades its
   own work. It has its own pixel sprite.
-- **`@triager`** triages and briefs: it runs **Triage feedback and errors**,
-  **Weekly status** and **Daily brief**, in **Bots** mode, when the project
+- **`@triager`** triages and reports: it runs **Triage feedback and errors**
+  and **Weekly status**, in **Bots** mode, when the project
   has **Plan** and **Prompts** on. Its playbook reads the incoming feedback
   and open errors, searches the existing quests and epics before filing
   anything, and files well-scoped quests with an area, a priority, a size and

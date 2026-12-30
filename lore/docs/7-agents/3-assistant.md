@@ -236,8 +236,7 @@ rather than the page you are on, and an error a member has not trusted yet
 stays closed to it. It opens the files attached to the message that mentions
 it, as in the panel.
 
-Prompt runs given a `room` argument (such as the built-in **Daily brief**,
-whose room is optional) post their reply into that room as the prompt's configured bot (`@lore`
+Prompt runs given a `room` argument post their reply into that room as the prompt's configured bot (`@lore`
 by default). Replying to that agent in the room resumes the prompt run's
 session in its original workspace.
 

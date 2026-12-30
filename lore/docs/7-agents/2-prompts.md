@@ -76,7 +76,7 @@ prompt itself asks for (working a quest needs to update quests).
 **Review Epic** runs as the built-in
 [`@reviewer` bot](/lore/docs/project-bots#built-in-bots), in its own sessions in
 **Bots** mode, so the work `@worker` wrote is reviewed by another identity.
-**Triage feedback and errors**, **Weekly status** and **Daily brief** run as
+**Triage feedback and errors** and **Weekly status** run as
 the built-in [`@triager` bot](/lore/docs/project-bots#built-in-bots) when the
 project has Plan on, and as `@runner` otherwise. **Land** runs as the
 built-in [`@lander` bot](/lore/docs/project-bots#built-in-bots) when the
@@ -97,24 +97,15 @@ With **Ship** on, one more:
 | --------------------- | --------------- | --------- | -------------------------------------------------------------------------------- |
 | **Investigate error** | a trusted error | read-only | reads one error against the code, answers on its thread, and forwards a real fix |
 
-And one more, Chat on or off:
-
-| Prompt          | Takes                              | Code | What it does                                                                                                               |
-| --------------- | ---------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Daily brief** | optionally, a room (or `personal`) | none | summarizes what moved since yesterday, what waits on a person, and what is overdue, posted into the room when one is given |
-
-Without a room, the brief is the reply of its session in **Bots** mode;
-picking a room needs Chat on.
-
-Any prompt with a `room` arg posts its succeeded reply into that room as the
-prompt's configured **Bot** (`@lore` by default), verifying room access
-at post time. Answering that message in chat resumes the prompt run's session in
-its original workspace.
+With **Chat** on, a prompt of your own can take a `room` arg. It posts its
+succeeded reply into that room as the prompt's configured **Bot** (`@lore` by
+default), verifying room access at post time. Answering that message in chat
+resumes the prompt run's session in its original workspace.
 
 Set `room=personal` to post into a private session of yours kept for that prompt
-and named after it, such as **Daily brief**. The first run creates it, the next
-ones add to it, and it shows in **Bots** mode with your other sessions, one per
-bot when you change the prompt's **Bot**. Replying there resumes the latest run.
+and named after it. The first run creates it, the next ones add to it, and it
+shows in **Bots** mode with your other sessions, one per bot when you change
+the prompt's **Bot**. Replying there resumes the latest run.
 A conversation you started yourself never receives a prompt's reply. Each run
 also keeps a session of its own, which **Bots** mode lists for a run you started
 by hand.
@@ -673,7 +664,7 @@ lore prompt trigger weekly-status --on weekly@mon@7 --set member=<your id>
 ```
 
 ```bash
-lore prompt update daily-brief --on daily@8 --set room=personal --chat-agent ops
+lore prompt update morning-notes --on daily@8 --set room=personal --chat-agent ops
 ```
 
 ```bash

@@ -10,7 +10,6 @@ import {
   AgentAccountService,
   ProjectCapabilityController,
 } from "@lore/core/api";
-import { createTestMember, createTestProject } from "@lore/core/testing";
 import {
   ackMachineCommand,
   endTestJob,
@@ -28,9 +27,8 @@ import {
 /**
  * A `room` arg posts a succeeded prompt run's final reply into a chat room as
  * `prompts.chatAgent` (else `@lore`), seeds `chat_sessions` with the job's
- * exact workspace for `--resume`, checks private-room access at post time, and
- * registers the built-in `daily-brief` prompt (#E202, #Q4900), a `@triager`
- * run whose room is optional since #Q5704.
+ * exact workspace for `--resume`, and checks private-room access at post time
+ * (#E202, #Q4900). The prompt is a custom one whose room is optional (#Q5704).
  */
 describe("a prompt run's reply in chat (#Q4900)", () => {
   let w: AutomationWorld;
@@ -68,6 +66,19 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       },
       w.owner,
     );
+    await w.alepha.inject(PromptController).createPrompt.run(
+      {
+        params: { projectId: w.projectId },
+        body: {
+          name: "team-notes",
+          title: "Team notes",
+          args: [{ name: "room", type: "room", optional: true }],
+          source: "none",
+          text: "Write the team notes.",
+        },
+      },
+      { user: w.owner },
+    );
   });
 
   afterEach(async () => {
@@ -93,28 +104,12 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     });
   };
 
-  it("registers daily-brief as @triager's, Chat on or off (manual by default, schedule-ready, its room optional)", async ({
+  it("stores a room for a schedule on a prompt that takes one", async ({
     expect,
   }) => {
-    const prompts = w.alepha.inject(PromptController);
-    const listed = await prompts.listPrompts.run(
-      { params: { projectId: w.projectId } },
-      { user: w.owner },
-    );
-    const brief = listed.items.find((it) => it.name === "daily-brief");
-    expect(brief).toMatchObject({
-      name: "daily-brief",
-      builtin: true,
-      on: "manual",
-      source: "none",
-      args: [{ name: "room", type: "room", optional: true }],
-      bot: "triager",
-    });
-
-    // Supports schedule configuration with room=personal.
-    const scheduled = await prompts.updatePrompt.run(
+    const scheduled = await w.alepha.inject(PromptController).updatePrompt.run(
       {
-        params: { projectId: w.projectId, name: "daily-brief" },
+        params: { projectId: w.projectId, name: "team-notes" },
         body: {
           on: "daily@8",
           argValues: { room: "personal" },
@@ -124,23 +119,34 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     );
     expect(scheduled.on).toBe("daily@8");
     expect(scheduled.argValues).toEqual({ room: "personal" });
-
-    // Listed on a project with Chat off too (#Q5704): with Plan off as
-    // well, `@triager` cannot run there, so it runs as `@runner`.
-    const noChat = await createTestProject(w.alepha, {
-      capabilities: [{ key: "prompts" }],
-    });
-    await createTestMember(w.alepha, noChat, w.owner.id);
-    const withoutChat = await prompts.listPrompts.run(
-      { params: { projectId: noChat.id } },
-      { user: w.owner },
-    );
-    const offBrief = withoutChat.items.find((it) => it.name === "daily-brief");
-    expect(offBrief).toBeDefined();
-    expect(offBrief?.bot).toBeUndefined();
   });
 
-  it("posts daily-brief into a room as @lore (or chatAgent) and resumes the prompt's session in its exact workspace", async ({
+  it("runs with no room when it is optional, and leaves out a room given while Chat is off (#Q5704)", async ({
+    expect,
+  }) => {
+    const runs = w.alepha.inject(PromptRunService);
+    const none = await runs.run(w.projectId, w.owner, "team-notes", {});
+    await end(none.jobId, "done", { result: "Nobody to tell." });
+    const ended = await w.repos.jobs.getById(none.jobId!);
+    expect(ended.args ?? []).toEqual([]);
+    expect(ended.status).toBe("succeeded");
+    expect(ended.warning ?? "").not.toContain("not posted");
+
+    await w.alepha.inject(ProjectCapabilityController).setCapability.run(
+      {
+        params: { projectId: w.projectId, key: "chat" },
+        body: { enabled: false },
+      },
+      { user: w.owner },
+    );
+    const stored = await runs.run(w.projectId, w.owner, "team-notes", {
+      args: { room: "general" },
+    });
+    const job = await w.repos.jobs.getById(stored.jobId!);
+    expect(job.args ?? []).toEqual([]);
+  });
+
+  it("posts team-notes into a room as @lore (or chatAgent) and resumes the prompt's session in its exact workspace", async ({
     expect,
   }) => {
     const prompts = w.alepha.inject(PromptController);
@@ -152,12 +158,12 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const general = await rooms.ensureGeneral(w.projectId, w.owner.id);
     const ops = await agents.create(w.projectId, w.owner, {
       name: "ops",
-      prePrompt: "Help with daily briefs.",
+      prePrompt: "Help with team notes.",
     });
 
     const updated = await prompts.updatePrompt.run(
       {
-        params: { projectId: w.projectId, name: "daily-brief" },
+        params: { projectId: w.projectId, name: "team-notes" },
         body: { chatAgent: "@ops" },
       },
       { user: w.owner },
@@ -167,7 +173,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     // Options list includes personal + visible rooms.
     const options = await prompts.listPromptArgOptions.run(
       {
-        params: { projectId: w.projectId, name: "daily-brief", arg: "room" },
+        params: { projectId: w.projectId, name: "team-notes", arg: "room" },
       },
       { user: w.owner },
     );
@@ -177,8 +183,8 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     });
     expect(options.items.some((it) => it.value === general.id)).toBe(true);
 
-    // Run daily-brief targeting #general by name.
-    const started = await runs.run(w.projectId, w.owner, "daily-brief", {
+    // Run team-notes targeting #general by name.
+    const started = await runs.run(w.projectId, w.owner, "team-notes", {
       args: { room: "#general" },
     });
     const promptJob = await w.repos.jobs.getOne({
@@ -194,7 +200,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect(promptJob.input.workspace).toBeTruthy();
 
     await end(promptJob.id, "done", {
-      result: "## Daily brief\n\nTwo quests shipped since yesterday.",
+      result: "## Team notes\n\nTwo quests shipped since yesterday.",
     });
 
     const roomMessages = await w.repos.chatMessages.findMany({
@@ -204,7 +210,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect(roomMessages[0]).toMatchObject({
       agent: "ops",
       agentId: ops.id,
-      body: "## Daily brief\n\nTwo quests shipped since yesterday.",
+      body: "## Team notes\n\nTwo quests shipped since yesterday.",
       agentRun: {
         status: "done",
         mentionerId: w.owner.id,
@@ -263,7 +269,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const rooms = w.alepha.inject(ChatRoomService);
 
     // 1. Personal room post (default @lore).
-    const personalRun = await runs.run(w.projectId, w.owner, "daily-brief", {
+    const personalRun = await runs.run(w.projectId, w.owner, "team-notes", {
       args: { room: "personal" },
     });
     await end(personalRun.jobId, "done", {
@@ -292,7 +298,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       name: "secret-ops",
       private: true,
     });
-    const privateRun = await runs.run(w.projectId, w.owner, "daily-brief", {
+    const privateRun = await runs.run(w.projectId, w.owner, "team-notes", {
       args: { room: secretRoom.id },
     });
     // Remove owner from the private room before the job ends.
@@ -313,7 +319,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
 
     // 3. Failed run posts nothing.
     const general = await rooms.ensureGeneral(w.projectId, w.owner.id);
-    const failedRun = await runs.run(w.projectId, w.owner, "daily-brief", {
+    const failedRun = await runs.run(w.projectId, w.owner, "team-notes", {
       args: { room: general.id },
     });
     await end(failedRun.jobId, "failed");
@@ -327,7 +333,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     expect,
   }) => {
     const runs = w.alepha.inject(PromptRunService);
-    const quiet = await runs.run(w.projectId, w.owner, "daily-brief", {
+    const quiet = await runs.run(w.projectId, w.owner, "team-notes", {
       args: { room: "personal" },
     });
     await end(quiet.jobId, "done", {
@@ -358,7 +364,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const runs = w.alepha.inject(PromptRunService);
     const personal = w.alepha.inject(ChatPersonalRoomService);
     const brief = async (result: string) => {
-      const run = await runs.run(w.projectId, w.owner, "daily-brief", {
+      const run = await runs.run(w.projectId, w.owner, "team-notes", {
         args: { room: "personal" },
       });
       await end(run.jobId, "done", { result });
@@ -392,7 +398,7 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     // Both briefs share the prompt's session, named after it.
     const listed = await personal.listConversations(w.projectId, w.owner.id);
     expect(listed.items.map((it) => [it.id, it.title])).toEqual([
-      [briefRoom!.id, "Daily brief"],
+      [briefRoom!.id, "Team notes"],
       [opened.roomId, "When is the next release?"],
     ]);
     // On a schedule, the list of every bot shows that session and not the
@@ -462,16 +468,16 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       .inject(BotService)
       .create(w.projectId, w.owner, {
         name: "ops",
-        prePrompt: "Help with daily briefs.",
+        prePrompt: "Help with team notes.",
       });
     const ops = await w.repos.bots.getOne({
       where: { id: { eq: created.id } },
     });
     const of = (name: string, bot?: typeof ops) =>
       personal.promptRoom(w.projectId, w.owner.id, { name }, bot);
-    const [a, b] = await Promise.all([of("daily-brief"), of("daily-brief")]);
+    const [a, b] = await Promise.all([of("team-notes"), of("team-notes")]);
     expect(b.id).toBe(a.id);
     expect((await of("weekly-status")).id).not.toBe(a.id);
-    expect((await of("daily-brief", ops)).agent).toBe(ops.id);
+    expect((await of("team-notes", ops)).agent).toBe(ops.id);
   });
 });

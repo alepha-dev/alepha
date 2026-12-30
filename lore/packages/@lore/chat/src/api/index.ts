@@ -103,7 +103,7 @@ export const LoreChatApi = $module({
     ChatAssistantController,
     // Room channels (#Q4052): registered on core's registry at boot.
     ChatChannelRooms,
-    // Prompt `room` arg, `daily-brief` built-in, and prompt-reply posting (#Q4900).
+    // Prompt `room` arg and prompt-reply posting (#Q4900).
     ChatPromptBridge,
     // What a job's commands say of themselves while they run (#Q6543).
     JobRunReader,
