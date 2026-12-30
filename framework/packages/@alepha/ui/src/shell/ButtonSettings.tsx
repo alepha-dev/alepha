@@ -5,6 +5,7 @@ void React;
 import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
+import type { UiTheme } from "alepha/react/ui";
 import type { ReactNode } from "react";
 
 import { DropdownMenuSeparator } from "../core/DropdownMenu.tsx";
@@ -92,7 +93,31 @@ export interface ButtonSettingsProps {
     colorModeDark?: string;
     colorModeLight?: string;
     vision?: string;
+    /**
+     * Heading of the user's own themes, in the Theme submenu.
+     */
+    customThemes?: string;
+    /**
+     * The entry calling `onCreateTheme`.
+     */
+    createTheme?: string;
+    /**
+     * The entry calling `onEditTheme`, given the theme's name.
+     */
+    editTheme?: (name: string) => string;
   };
+
+  /**
+   * Offer "New custom theme…" at the end of the Theme submenu. The app opens
+   * its own editor. Signed in only: a visitor's picker is `ButtonTheme`.
+   */
+  onCreateTheme?: () => void;
+
+  /**
+   * Offer "Edit <name>…" in the Theme submenu while one of the user's own
+   * themes (one with a `base`) is selected.
+   */
+  onEditTheme?: (theme: UiTheme) => void;
 
   /**
    * Forwarded to {@link ButtonUser.avatar}: overrides what the signed-in
@@ -184,6 +209,16 @@ export const ButtonSettings = (props: ButtonSettingsProps) => {
     vision:
       given.vision ??
       tr("shell.settings.vision", { default: "Colour-blind mode" }),
+    customThemes:
+      given.customThemes ??
+      tr("shell.settings.customThemes", { default: "Your themes" }),
+    createTheme:
+      given.createTheme ??
+      tr("shell.settings.createTheme", { default: "New custom theme…" }),
+    editTheme:
+      given.editTheme ??
+      ((name: string) =>
+        tr("shell.settings.editTheme", { default: "Edit $1…", args: [name] })),
   };
   const variant = props.variant ?? "minimal";
   const inMenu = !!auth.user && (props.placement ?? "menu") === "menu";
@@ -222,7 +257,16 @@ export const ButtonSettings = (props: ButtonSettingsProps) => {
           <>
             <DropdownMenuSeparator />
             <ButtonSettingsLanguageMenu label={labels.language} />
-            <ButtonSettingsThemeMenu label={labels.theme} />
+            <ButtonSettingsThemeMenu
+              label={labels.theme}
+              labels={{
+                custom: labels.customThemes,
+                create: labels.createTheme,
+                edit: labels.editTheme,
+              }}
+              onCreateTheme={props.onCreateTheme}
+              onEditTheme={props.onEditTheme}
+            />
             <ButtonSettingsColorModeMenu
               label={labels.colorMode}
               labels={{

@@ -3,7 +3,12 @@ import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
-import { AlephaReactUi, uiAtom } from "alepha/react/ui";
+import {
+  AlephaReactUi,
+  type UiTheme,
+  uiAtom,
+  uiThemeListAtom,
+} from "alepha/react/ui";
 import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -166,5 +171,98 @@ describe("ButtonSettings", () => {
     });
 
     expect(screen.getByLabelText("Mode daltonien")).toBeTruthy();
+  });
+
+  describe("the user's own themes", () => {
+    const SWATCH = ["#111111", "#222222", "#333333", "#444444"];
+    const APP: UiTheme[] = [
+      { id: "default", label: "Neutral", swatch: SWATCH },
+      { id: "mona", label: "Mona", swatch: SWATCH },
+    ];
+    const COPPER: UiTheme = {
+      id: "c1",
+      label: "Copper",
+      base: "mona",
+      swatch: SWATCH,
+    };
+
+    const openThemes = async (
+      themes: UiTheme[],
+      theme: string,
+      props: ButtonSettingsProps = {},
+    ) => {
+      await mount({ signedIn: true, props });
+      await act(async () => {
+        alepha!.store.set(uiThemeListAtom, themes);
+        alepha!.store.set(uiAtom, { ...uiAtom.options.default!, theme });
+      });
+      openMenu();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Theme" }));
+      await screen.findByRole("menuitemradio", { name: "Neutral" });
+    };
+
+    it("groups them after the app's, with a swatch and the check", async () => {
+      await openThemes([COPPER, ...APP], "c1");
+
+      const group = screen.getByRole("group", { name: "Your themes" });
+      const radios = screen.getAllByRole("menuitemradio");
+      expect(radios.map((it) => it.textContent)).toEqual([
+        "Neutral",
+        "Mona",
+        "Copper",
+      ]);
+      const mine = screen.getByRole("menuitemradio", { name: "Copper" });
+      expect(group.contains(mine)).toBe(true);
+      expect(group.contains(radios[1]!)).toBe(false);
+      expect(mine.getAttribute("aria-checked")).toBe("true");
+      expect(mine.querySelectorAll("[style*=background]")).toHaveLength(4);
+      // No action given, so none offered.
+      expect(screen.queryByRole("menuitem", { name: /Edit|New/ })).toBeNull();
+    });
+
+    it("calls the app to create one, and to edit the selected one", async () => {
+      const calls: string[] = [];
+      const props = {
+        onCreateTheme: () => calls.push("create"),
+        onEditTheme: (it: UiTheme) => calls.push(`edit ${it.id}`),
+      };
+      await openThemes([...APP, COPPER], "c1", props);
+
+      fireEvent.click(screen.getByRole("menuitem", { name: "Edit Copper…" }));
+      expect(calls).toEqual(["edit c1"]);
+
+      openMenu();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Theme" }));
+      const create = await screen.findByRole("menuitem", {
+        name: "New custom theme…",
+      });
+      await act(async () => create.focus());
+      fireEvent.keyDown(create, { key: "Enter" });
+      fireEvent.keyUp(create, { key: "Enter" });
+      expect(calls).toEqual(["edit c1", "create"]);
+    });
+
+    it("offers no edit while a theme of the app is selected", async () => {
+      await openThemes([...APP, COPPER], "mona", {
+        onCreateTheme: () => {},
+        onEditTheme: () => {},
+      });
+
+      expect(screen.queryByRole("menuitem", { name: /^Edit/ })).toBeNull();
+      expect(
+        screen.getByRole("menuitem", { name: "New custom theme…" }),
+      ).toBeTruthy();
+    });
+
+    it("leaves the menu of an app without either as it was", async () => {
+      await openThemes(APP, "mona");
+
+      expect(screen.queryByText("Your themes")).toBeNull();
+      const menu = screen
+        .getByRole("menuitemradio", { name: "Mona" })
+        .closest('[role="menu"]')!;
+      expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(0);
+      expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(0);
+    });
   });
 });
