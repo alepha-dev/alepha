@@ -1,12 +1,10 @@
 import { type HostJobResource, JobSilence } from "@lore/core/schemas";
-import { LiveFormat } from "@lore/core/web";
+import { LiveFormat, useElapsed } from "@lore/core/web";
 import { JobSilentActions } from "@lore/prompts/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { TriangleAlert } from "lucide-react";
-
-import { useElapsed } from "../cards/useElapsed.ts";
 
 export interface SessionSilentStripProps {
   job: HostJobResource;

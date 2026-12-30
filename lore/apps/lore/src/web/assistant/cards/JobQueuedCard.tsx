@@ -3,7 +3,7 @@ import type {
   ProjectMachineController,
 } from "@lore/core/api";
 import { HOST_JOB_CHANGED, type HostJobResource } from "@lore/core/schemas";
-import { MemberFeedHub, useMemberFeed } from "@lore/core/web";
+import { MemberFeedHub, useElapsed, useMemberFeed } from "@lore/core/web";
 import { JobMoveMenu, laneOf } from "@lore/prompts/web";
 import type { DurationLike } from "alepha/datetime";
 import { useClient, useInject, useQuery } from "alepha/react";
@@ -12,7 +12,6 @@ import { Hourglass } from "lucide-react";
 import { useEffect } from "react";
 
 import { JobCardFormat } from "./JobCardFormat.ts";
-import { useElapsed } from "./useElapsed.ts";
 
 export interface JobQueuedCardProps {
   /**

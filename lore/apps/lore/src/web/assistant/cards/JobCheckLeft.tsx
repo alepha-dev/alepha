@@ -1,8 +1,6 @@
 import { type TraceRunCheck, TraceRuns } from "@lore/core/schemas";
-import { LiveFormat } from "@lore/core/web";
+import { LiveFormat, useElapsed } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
-
-import { useElapsed } from "./useElapsed.ts";
 
 export interface JobCheckLeftProps {
   check: TraceRunCheck;

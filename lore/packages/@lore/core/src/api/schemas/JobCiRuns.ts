@@ -162,6 +162,26 @@ export class JobCiRuns {
     }));
   }
 
+  /**
+   * When those jobs began, and how long they took together once all ended.
+   */
+  public static times(jobs: readonly JobCiJob[]): {
+    startedAt?: string;
+    ms?: number;
+  } {
+    const starts = jobs.flatMap((it) => it.startedAt ?? []).toSorted();
+    const ends = jobs.flatMap((it) => it.endedAt ?? []).toSorted();
+    const [startedAt] = starts;
+    const endedAt = ends.at(-1);
+    if (!startedAt) return {};
+    return {
+      startedAt,
+      ...(endedAt && ends.length >= starts.length
+        ? { ms: Date.parse(endedAt) - Date.parse(startedAt) }
+        : {}),
+    };
+  }
+
   protected static groupState(jobs: readonly JobCiJob[]): JobCiState {
     const has = (state: JobCiState) => jobs.some((it) => it.state === state);
     if (has("failed")) return "failed";

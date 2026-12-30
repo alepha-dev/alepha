@@ -27,7 +27,7 @@ export interface CiStepLogsViewerProps {
 /**
  * Collapsible per-step log viewer parsed from Bay's `::group::` /
  * `::endgroup::` markers on merged `stdout` (#E231, #Q5508, #Q5599).
- * Shared between `CodeRepoCiRunPage` and inline `JobChildCiCard`.
+ * Drawn by `CodeRepoCiRunPage`.
  */
 const CiStepLogsViewer = (props: CiStepLogsViewerProps) => {
   const { tr } = useI18n();

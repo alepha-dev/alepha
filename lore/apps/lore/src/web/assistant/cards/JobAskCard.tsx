@@ -2,6 +2,7 @@ import { Button, cn } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import type { ChatAssistantController } from "@lore/chat/api";
 import type { AgentRunPending } from "@lore/core/schemas";
+import { useElapsed } from "@lore/core/web";
 import { useAction, useClient } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -10,7 +11,6 @@ import { Fragment } from "react";
 
 import { jobAskFormSchema } from "./jobAskFormSchema.ts";
 import { JobCardFormat } from "./JobCardFormat.ts";
-import { useElapsed } from "./useElapsed.ts";
 
 export interface JobAskCardProps {
   projectId: number;

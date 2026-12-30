@@ -1,7 +1,7 @@
 import { cn } from "@alepha/ui";
-import { LiveFormat } from "@lore/core/web";
 
-import { useElapsed } from "../cards/useElapsed.ts";
+import { useElapsed } from "../../../hooks/useElapsed.ts";
+import { LiveFormat } from "../../../services/LiveFormat.ts";
 
 export interface LiveElapsedProps {
   /**

@@ -1,12 +1,11 @@
 import { cn } from "@alepha/ui";
 import type { ChatMessageResource } from "@lore/chat/schemas";
-import { InspectorSection, LiveFormat } from "@lore/core/web";
+import { InspectorSection, LiveFormat, useElapsed } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useMemo } from "react";
 
-import { useElapsed } from "../cards/useElapsed.ts";
 import {
   type SessionActivityKind,
   SessionActivityReader,

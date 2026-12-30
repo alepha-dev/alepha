@@ -294,7 +294,7 @@ opens an upward list of the project's jobs in flight and those that ended in
 the last 15 minutes, each with its host, its time and, while it runs, the last
 line of its transcript; a row opens its job session in **Bots** mode
 (a CI job opens its run), in a new tab with a middle or Ctrl/Cmd click, where
-you can watch live tool steps and inline child CI cards, steer a
+you can watch live tool steps and the CI runs it starts, steer a
 running job with messages or files, or reply afterward to resume in the same
 workspace and branch. **Run again** in the session toolbar starts and opens the
 new job session. See [Agent jobs](/lore/docs/agents-jobs).

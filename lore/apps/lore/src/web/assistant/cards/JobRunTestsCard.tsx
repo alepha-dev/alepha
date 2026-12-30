@@ -4,12 +4,10 @@ import {
   type TraceRunTests,
   TraceRuns,
 } from "@lore/core/schemas";
-import { LiveFormat } from "@lore/core/web";
+import { LiveElapsed, LiveFormat, LiveRing } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { FlaskConical } from "lucide-react";
 
-import LiveElapsed from "../live/LiveElapsed.tsx";
-import LiveRing from "../live/LiveRing.tsx";
 import JobRunBar from "./JobRunBar.tsx";
 import JobRunFailures from "./JobRunFailures.tsx";
 import JobRunShardRow from "./JobRunShardRow.tsx";

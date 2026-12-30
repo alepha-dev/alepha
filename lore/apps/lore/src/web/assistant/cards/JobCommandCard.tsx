@@ -1,5 +1,6 @@
 import { cn } from "@alepha/ui";
 import type { TraceShellFields } from "@lore/core/schemas";
+import { useElapsed } from "@lore/core/web";
 import type { JobChildCardStep } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { Check, ChevronDown, ChevronRight, Copy } from "lucide-react";
@@ -8,7 +9,6 @@ import { useState } from "react";
 import { JobCardFormat } from "./JobCardFormat.ts";
 import JobCardFullOutput from "./JobCardFullOutput.tsx";
 import JobCardOutputLine from "./JobCardOutputLine.tsx";
-import { useElapsed } from "./useElapsed.ts";
 import { type JobStepsSource, useJobStepsFull } from "./useJobStepsFull.ts";
 
 export interface JobCommandCardProps {

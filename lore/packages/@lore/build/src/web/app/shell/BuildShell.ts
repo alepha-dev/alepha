@@ -2,13 +2,12 @@ import { JobChildCardRegistry, ProjectShellRegistry } from "@lore/core/web";
 import { $inject } from "alepha";
 import { FolderGit2, Workflow } from "lucide-react";
 
-import { useJobChildCiCards } from "../components/project/code/ci/useJobChildCiCards.tsx";
 import { useJobCommitCards } from "../components/project/code/job-cards/useJobCommitCards.tsx";
 
 /**
  * Build's part of the project shell (#E162, #E219, #E236): Code in Build's
  * sidebar band whenever the `build` capability is enabled and the viewer holds
- * `code:read`, plus inline child CI step cards for `Job` Agent Sessions.
+ * `code:read`, plus the commit cards of `Job` Agent Sessions.
  * Quality stays permanently in `@lore/core` under Reports.
  */
 export class BuildShell {
@@ -58,11 +57,6 @@ export class BuildShell {
       ],
     });
 
-    this.jobChildCards.register({
-      key: "build-ci",
-      order: 10,
-      useCards: useJobChildCiCards,
-    });
     // A job's commit and push, with the lander's progress (#E245, #Q5770).
     this.jobChildCards.register({
       key: "build-commit",

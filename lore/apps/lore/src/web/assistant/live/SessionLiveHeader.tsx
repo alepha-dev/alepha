@@ -1,9 +1,8 @@
 import { cn } from "@alepha/ui";
 import { TraceRuns } from "@lore/core/schemas";
+import { LiveElapsed, LiveRing } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
-import LiveElapsed from "./LiveElapsed.tsx";
-import LiveRing from "./LiveRing.tsx";
 import type { SessionLiveState } from "./SessionLive.ts";
 import { useLiveLabel } from "./useLiveLabel.ts";
 

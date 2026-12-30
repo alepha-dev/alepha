@@ -7,6 +7,7 @@ import {
 import { ChatAssistantController } from "@lore/chat/api";
 import {
   AgentAccountService,
+  JobCiRunController,
   ProjectCapabilityController,
 } from "@lore/core/api";
 import { setTestRunners } from "@lore/core/testing/machines";
@@ -20,8 +21,8 @@ import {
 
 /**
  * Inline child `kind: "ci"` step cards API & sidebar isolation (#E236, #Q5599):
- * - `CiRunController.listChildCiRuns` returns child CI runs (`parentJobId` set)
- *   enriched with jobs, ordered chronologically.
+ * - `JobCiRunController.listJobCiRuns` returns child CI runs (`parentJobId` set)
+ *   with their jobs.
  * - `kind: "ci"` host jobs are excluded from `listAssistantConversations(agentId: "runner")`.
  */
 describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
@@ -71,7 +72,7 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
   }) => {
     const prompts = w.alepha.inject(PromptController);
     const assistant = w.alepha.inject(ChatAssistantController);
-    const ciRuns = w.alepha.inject(CiRunController);
+    const ciRuns = w.alepha.inject(JobCiRunController);
 
     await prompts.createPrompt.run(
       {
@@ -156,19 +157,22 @@ describe("Child CI runs for Job Agent Sessions (#E236, #Q5599)", () => {
       exitCode: 0,
     });
 
-    const listed = await ciRuns.listChildCiRuns.run(
+    const listed = await ciRuns.listJobCiRuns.run(
       {
         params: { projectId: w.projectId },
-        query: { parentJobIds: parentJobId },
+        query: { jobIds: parentJobId },
       },
       { user: w.owner },
     );
     expect(listed.runs).toHaveLength(1);
-    expect(listed.runs[0]?.id).toBe(ciRunRow.id);
-    expect(listed.runs[0]?.pipelineName).toBe("Verify");
-    expect(listed.runs[0]?.runNumber).toBe(7);
+    expect(listed.runs[0]).toMatchObject({
+      id: ciRunRow.id,
+      jobId: parentJobId,
+      name: "Verify",
+      number: 7,
+      status: "passed",
+    });
     expect(listed.runs[0]?.jobs).toHaveLength(1);
-    expect(listed.runs[0]?.jobs[0]?.hostJobId).toBe(ciHostJob.id);
 
     // Even if a stray room ever referenced a `kind: "ci"` host job, Agents sidebar excludes it.
     await w.repos.chatRooms.create({

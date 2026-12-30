@@ -36,7 +36,6 @@ import {
   type CodeRepository,
   codeRepositories,
 } from "../entities/codeRepositories.ts";
-import type { CiChildRun } from "../schemas/ciChildRunSchema.ts";
 import type { CiDispatch } from "../schemas/ciDispatchSchema.ts";
 import type { CiJob } from "../schemas/ciJobSchema.ts";
 import type { CiRunDetail } from "../schemas/ciRunDetailSchema.ts";
@@ -868,33 +867,6 @@ export class CiOrchestratorService {
   }
 
   // ---- completion & DAG progression --------------------------------------
-
-  /**
-   * Lists child Lore CI runs spawned by one or more parent `host_jobs` ids
-   * (ordered chronologically by `createdAt`) with each run's DAG jobs for
-   * inline `Job` Agent Session cards (#E236, #Q5599, #Q5694).
-   */
-  public async listRunsByParent(
-    projectId: number,
-    parentJobIds: string[],
-  ): Promise<CiChildRun[]> {
-    const unique = [...new Set(parentJobIds.filter(Boolean))];
-    if (unique.length === 0) return [];
-    const rows = await this.runs.findMany({
-      where: {
-        projectId: { eq: projectId },
-        parentJobId: { inArray: unique },
-      },
-      orderBy: [{ column: "createdAt", direction: "asc" }],
-      limit: 50,
-    });
-    if (rows.length === 0) return [];
-    const out: CiChildRun[] = [];
-    for (const row of rows) {
-      out.push(await this.toDetail(row));
-    }
-    return out;
-  }
 
   public async cancelChildRunsOfParent(parentJobId: string): Promise<void> {
     const childRuns = await this.runs.findMany({

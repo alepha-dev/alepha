@@ -144,7 +144,7 @@ export interface JobChildCardEntry {
   order: number;
   /**
    * A HOOK called by the `Job` Agent Session view for each registered entry
-   * (e.g. `@lore/build` rendering expandable child `kind: "ci"` step cards).
+   * (e.g. core's cards of the CI runs a job starts).
    */
   useCards: (context: JobChildCardContext) => JobChildCardRenderer;
 }
@@ -152,7 +152,7 @@ export interface JobChildCardEntry {
 /**
  * Registry of inline child cards rendered inside `Job` Agent Sessions (#E236,
  * #Q5599), following `ResourceRailRegistry` and `ProjectStatusBarRegistry`:
- * `@lore/build` registers its child CI card renderer from `BuildShell` without
+ * `@lore/build` registers its commit cards from `BuildShell` without
  * introducing any cross-package import between `@lore/build` and `@lore/chat`.
  *
  * Frozen once first read: every shell registers at boot from its constructor.

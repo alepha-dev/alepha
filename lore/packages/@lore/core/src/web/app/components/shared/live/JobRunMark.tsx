@@ -1,14 +1,14 @@
-import type { TraceRunState } from "@lore/core/schemas";
 import { Ban, Circle, CircleCheck, CircleX } from "lucide-react";
 
-import LiveRing from "../live/LiveRing.tsx";
+import type { TraceRunState } from "../../../../../api/schemas/traceRunSchema.ts";
+import LiveRing from "./LiveRing.tsx";
 
 export interface JobRunMarkProps {
   state: TraceRunState | "skipped";
 }
 
 /**
- * How a step of a check, or a shard of a test run, stands.
+ * How a step of a check, or a shard of a test run, a job of a CI run, stands.
  */
 const JobRunMark = (props: JobRunMarkProps) => {
   switch (props.state) {

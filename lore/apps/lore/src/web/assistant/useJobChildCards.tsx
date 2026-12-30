@@ -9,7 +9,7 @@ import { Fragment, type ReactNode } from "react";
 
 /**
  * Evaluates every provider registered on `JobChildCardRegistry` (e.g.
- * `@lore/build`'s child CI cards) and merges their step cards and fallback
+ * `@lore/build`'s commit cards) and merges their step cards and fallback
  * cards for `AiChatPanel` (#E236, #Q5599).
  *
  * A step a provider draws a card for is a card of its own in the thread, in

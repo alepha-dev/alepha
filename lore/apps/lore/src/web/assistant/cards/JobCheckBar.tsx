@@ -1,7 +1,6 @@
 import { cn } from "@alepha/ui";
 import { type TraceRunCheck, TraceRuns } from "@lore/core/schemas";
-
-import { useElapsed } from "./useElapsed.ts";
+import { useElapsed } from "@lore/core/web";
 
 export interface JobCheckBarProps {
   check: TraceRunCheck;

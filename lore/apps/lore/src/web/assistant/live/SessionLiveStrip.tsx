@@ -1,6 +1,5 @@
-import LiveElapsed from "./LiveElapsed.tsx";
+import { LiveElapsed, LiveRing } from "@lore/core/web";
 import LiveProgress from "./LiveProgress.tsx";
-import LiveRing from "./LiveRing.tsx";
 import type { SessionLiveState } from "./SessionLive.ts";
 import { useLiveLabel } from "./useLiveLabel.ts";
 

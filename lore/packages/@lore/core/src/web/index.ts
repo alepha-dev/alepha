@@ -145,7 +145,7 @@ export const LoreCoreWeb = $module({
     // (`@lore/plan` active release, `@lore/ship` app health, #Q5518).
     alepha.inject(ProjectStatusBarRegistry);
     // Inline child cards rendered inside `Job` Agent Sessions (e.g. `@lore/build`
-    // child CI step cards, #E236, #Q5599).
+    // commit cards, #E236, #Q5599).
     alepha.inject(JobChildCardRegistry);
     // Pending input docked above a conversation's composer (#Q5880).
     alepha.inject(ComposerTrayRegistry);
@@ -555,6 +555,10 @@ export { pageCrumbAtom } from "./app/atoms/pageCrumbAtom.ts";
 export { jobLiveAtom } from "./app/atoms/jobLiveAtom.ts";
 export { pageStatusAtom } from "./app/atoms/pageStatusAtom.ts";
 export { type JobLiveReader, useJobLive } from "./app/hooks/useJobLive.ts";
+export { useElapsed } from "./app/hooks/useElapsed.ts";
+export { default as JobRunMark } from "./app/components/shared/live/JobRunMark.tsx";
+export { default as LiveElapsed } from "./app/components/shared/live/LiveElapsed.tsx";
+export { default as LiveRing } from "./app/components/shared/live/LiveRing.tsx";
 export {
   type JobLiveEntries,
   type JobLiveRef,

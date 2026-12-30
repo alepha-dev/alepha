@@ -15,21 +15,7 @@ import {
   JobSilence,
   type TraceStepCard,
 } from "@lore/core/schemas";
-import {
-  currentProjectAtom,
-  InlineTypedReferences,
-  type JobChildCardStep,
-  lastModePath,
-  MemberFeedHub,
-  sidePanelAtom,
-  useInspectorReference,
-  useMemberFeed,
-  usePageCrumb,
-  ComposerTray,
-  jobLiveAtom,
-  pageStatusAtom,
-  useJobLive,
-} from "@lore/core/web";
+import { ComposerTray, currentProjectAtom, InlineTypedReferences, type JobChildCardStep, jobLiveAtom, lastModePath, MemberFeedHub, pageStatusAtom, sidePanelAtom, useElapsed, useInspectorReference, useJobLive, useMemberFeed, usePageCrumb } from "@lore/core/web";
 import {
   JobSessionActions,
   JobSessionOperationalSection,
@@ -57,7 +43,6 @@ import { useAssistantRuntime } from "./assistantRuntime.ts";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
-import { useElapsed } from "./cards/useElapsed.ts";
 import { sessionFilePath } from "./files/sessionFiles.ts";
 import SessionStepFile from "./files/SessionStepFile.tsx";
 import { useSessionCode } from "./files/useSessionCode.ts";

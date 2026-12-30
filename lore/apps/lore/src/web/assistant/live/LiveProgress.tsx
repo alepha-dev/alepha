@@ -1,9 +1,8 @@
 import { cn } from "@alepha/ui";
 import { type TraceRun, TraceRuns } from "@lore/core/schemas";
+import { useElapsed } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import { useInject } from "alepha/react";
-
-import { useElapsed } from "../cards/useElapsed.ts";
 
 export interface LiveProgressProps {
   run: TraceRun | undefined;

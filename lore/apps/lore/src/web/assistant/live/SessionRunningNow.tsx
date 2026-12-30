@@ -1,10 +1,8 @@
-import { InspectorSection } from "@lore/core/web";
+import { InspectorSection, LiveElapsed, LiveRing } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import { useAssistantToolLabel } from "../useAssistantToolLabel.ts";
-import LiveElapsed from "./LiveElapsed.tsx";
 import LiveProgress from "./LiveProgress.tsx";
-import LiveRing from "./LiveRing.tsx";
 import type { SessionLiveStep } from "./SessionLive.ts";
 
 export interface SessionRunningNowProps {

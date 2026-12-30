@@ -90,9 +90,11 @@ two panes beside the project sidebar:
   prompt**, and **Cancel** on job sessions).
 - **Conversation column**: centered at a readable measure, with per-answer
   **Copy** (raw Markdown) actions under every completed reply. On job
-  sessions, child CI runs triggered during the run render as expandable inline
-  step cards with pipeline status, duration, collapsible live step logs, and a
-  link to the full CI run page.
+  sessions, a CI run the job starts renders as a card under the call that
+  started it, the same for a Lore CI pipeline and a GitHub workflow: its steps
+  or jobs as they go, the time left by the last run that passed, and a link to
+  the run. A Lore CI step opens on its log; a failed GitHub step links to its
+  own.
 - **Right inspector** (collapsible to a rail on desktop, remembered in the
   browser; opens in a sheet on narrow screens):
   - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) of the session, then the
