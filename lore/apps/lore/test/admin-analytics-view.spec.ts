@@ -214,6 +214,65 @@ describe("Lore admin analytics views", () => {
     expect(failed.rows).toEqual([["Site (Acme)", 1]]);
   });
 
+  it("has no response time for a push monitor, and leaves it out of the others' (#Q6561)", async () => {
+    const monitor = async (name: string, kind: "http" | "push") =>
+      (
+        await repos.monitors.create({
+          projectId: project.id,
+          name,
+          kind,
+          target: kind === "http" ? "https://acme.example" : "",
+          statusSince: "2026-12-01T00:00:00.000Z",
+          nextCheckAt: "2026-12-01T00:00:00.000Z",
+        })
+      ).id;
+    const site = await monitor("Site", "http");
+    const backup = await monitor("Backup", "push");
+    const passed = { result: "up", count: 4, up: 4 };
+    await alepha.inject(DeployAnalytics).probes.recordMany([
+      { ...passed, monitorId: site, latencyMs: 400 },
+      { ...passed, monitorId: backup, prober: "push", latencyMs: 0 },
+      // A push that did not come.
+      {
+        monitorId: backup,
+        prober: "push",
+        result: "timeout",
+        count: 4,
+        up: 0,
+        latencyMs: 0,
+      },
+    ]);
+
+    const slowest = await read("uptime_probes", "monitorId", {
+      metric: "latency",
+      metrics: ["uptime", "latency", "failed"],
+      series: "latency",
+    });
+    expect(slowest.rows).toEqual([["Site (Acme)", 100]]);
+    expect(slowest.metrics.map((it) => it.value)).toEqual([8 / 12, 100, 4]);
+    expect(slowest.series?.values.filter((it) => it !== null)).toEqual([100]);
+
+    // Beside its uptime, a push monitor has a row and no time in it.
+    const { lists } = await alepha
+      .inject(AnalyticsViewService)
+      .read("uptime_probes", {
+        range: "today",
+        lists: [
+          {
+            by: "monitorId",
+            metric: "uptime",
+            metrics: ["latency"],
+            limit: 8,
+          },
+        ],
+      });
+    expect(
+      Object.fromEntries(
+        lists[0].rows.map((row) => [row.label, row.values?.latency]),
+      ),
+    ).toEqual({ "Site (Acme)": 100, "Backup (Acme)": null });
+  });
+
   it("names an app and an error, and reads people apart from bots", async () => {
     const sigil = await repos.sigils.create({
       projectId: project.id,

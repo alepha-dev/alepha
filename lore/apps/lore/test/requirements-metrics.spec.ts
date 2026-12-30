@@ -316,7 +316,7 @@ describe("metric requirements", () => {
         {
           monitorId: push.id,
           result: "up",
-          prober: "local",
+          prober: "push",
           count: 10,
           up: 10,
           latencyMs: 0,

@@ -8,6 +8,19 @@ import { monitors } from "./monitors.ts";
 import { sigils } from "./sigils.ts";
 
 /**
+ * The checks of `uptime_probes` that have a response time: those that passed,
+ * a push left out, which Lore received and did not time (#Q6561).
+ *
+ * It names `result` too, and "Failed checks" names `prober`, so the two
+ * filters are over the same dimensions: the view then reads both in one
+ * query (`AnalyticsViewService.batches`).
+ */
+const timed = {
+  prober: "local",
+  result: { inArray: ["up", "latency"] },
+};
+
+/**
  * Deploy's portable analytics datasets (#E75: `LoreAnalytics` split per
  * module, dataset names unchanged).
  *
@@ -64,6 +77,11 @@ export class DeployAnalytics {
         { onDelete: "cascade" },
       ),
       result: z.string().default("up"),
+      /**
+       * `local`: Lore made the check and timed it. `push`: the app called
+       * Lore, so its `latencyMs` of 0 is no time at all. A push monitor's
+       * checks from before #Q6561 read `local`.
+       */
       prober: z.string().default("local"),
     }),
     measures: z.object({
@@ -91,10 +109,10 @@ export class DeployAnalytics {
         },
         latency: {
           label: "Response time",
-          value: "latencyMs",
+          value: { measure: "latencyMs", where: timed },
           // A failed check adds 0 ms: over `count`, an outage reads as fast,
           // and over `up` a period without a passing check has no figure.
-          per: "up",
+          per: { measure: "up", where: timed },
           format: "ms",
           rank: "highest",
         },
@@ -103,6 +121,7 @@ export class DeployAnalytics {
           value: {
             measure: "count",
             where: {
+              prober: { inArray: ["local", "push"] },
               result: {
                 // `latency` is a slow check, and a slow check passes.
                 inArray: probeResultSchema.shape.result.options.filter(

@@ -6,6 +6,7 @@ import { AlephaServer, ServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { UptimePushController } from "../src/api/controllers/UptimePushController.ts";
+import { DeployAnalytics } from "../src/api/entities/deployAnalytics.ts";
 import { monitorIncidents } from "../src/api/entities/monitorIncidents.ts";
 import { monitors } from "../src/api/entities/monitors.ts";
 import { LoreShipApi } from "../src/api/index.ts";
@@ -110,6 +111,40 @@ describe("Push monitor receipts", () => {
     expect((await ctx.push(rotated.data.token)).status).toBe(204);
     expect(await ctx.repos.incidents.count()).toBe(1);
   });
+
+  it("records its checks as pushed, which Lore did not time, beside the ones it made (#Q6561)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const push = ctx.created.monitor.id;
+    const http = (
+      await ctx.repos.monitors.create({
+        projectId: ctx.project.id,
+        name: "Website",
+        kind: "http",
+        // Refused at once: only who made the check matters here.
+        target: "http://127.0.0.1:1",
+        statusSince: ctx.clock.nowISOString(),
+        nextCheckAt: ctx.clock.nowISOString(),
+      })
+    ).id;
+    expect((await ctx.push(ctx.created.token)).status).toBe(204);
+    await ctx.clock.travel(1, "minute");
+    const { probes } = ctx.alepha.inject(DeployAnalytics);
+    await expect
+      .poll(async () => {
+        const { rows } = await probes.query({
+          since: "2020-01-01",
+          groupBy: ["monitorId", "prober"],
+          select: { count: "sum" },
+        });
+        return Object.fromEntries(
+          rows.map((row) => [row.monitorId, row.prober]),
+        );
+      }, UptimeTickWatch.poll)
+      .toEqual({ [push]: "push", [http]: "local" });
+  });
+
   it("never recovers a monitor that has never received a push", async ({
     expect,
   }) => {

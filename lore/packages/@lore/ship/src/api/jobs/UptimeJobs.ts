@@ -106,7 +106,7 @@ export class UptimeJobs {
                 probes.push({
                   monitorId: monitor.id,
                   result: result.result,
-                  prober: "local",
+                  prober: monitor.kind === "push" ? "push" : "local",
                   count: 1,
                   up: result.ok ? 1 : 0,
                   latencyMs: result.ok ? result.latencyMs : 0,
