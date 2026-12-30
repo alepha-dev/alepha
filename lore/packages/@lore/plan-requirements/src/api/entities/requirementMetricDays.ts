@@ -7,7 +7,8 @@ import { requirements } from "./requirements.ts";
 
 /**
  * One row per metric requirement and day (#E153, #Q3773): the day's last
- * evaluated value, the 14-day sparkline of the detail pane.
+ * evaluated value and status, the 14-day sparkline of the detail pane. A row
+ * is `no_data` only when no evaluation of its day had a value (#Q6559).
  */
 export const requirementMetricDays = $entity({
   name: "requirement_metric_days",

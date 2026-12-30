@@ -69,23 +69,42 @@ export class RequirementMetricService {
 
   /**
    * Evaluate one requirement and store the result: its value, status,
-   * `metricStatusSince` (moved only when the status changes, never by "no
-   * data"), `metricEvaluatedAt`, and today's row of the sparkline.
+   * `metricStatusSince`, `metricEvaluatedAt`, and today's row of the
+   * sparkline.
+   *
+   * `metricStatusSince` moves only when the status differs from the last one
+   * that was not "no data" (#Q6559): a gap neither moves nor starts it. A new
+   * threshold is judged the same way. `previous`, the metric a save replaced,
+   * starts it over when it measured something else: its date says nothing of
+   * the new measure.
    */
-  public async evaluateOne(row: Requirement): Promise<Requirement> {
+  public async evaluateOne(
+    row: Requirement,
+    previous?: RequirementMetric,
+  ): Promise<Requirement> {
     if (!row.metric) return row;
     const result = await this.evaluate(row.projectId, row.metric);
     const now = this.dt.nowISOString();
+    const measured = result.status !== "no_data";
+    const restarted =
+      previous !== undefined &&
+      this.measureOf(previous) !== this.measureOf(row.metric);
     const moved =
-      result.status !== "no_data" && result.status !== row.metricStatus;
+      measured &&
+      (restarted ||
+        !row.metricStatusSince ||
+        result.status !== (await this.lastMeasuredStatus(row)));
+    const since = moved ? now : restarted ? null : undefined;
     const saved = await this.requirements.updateById(row.id, {
       metricValue: result.value ?? null,
       metricStatus: result.status,
       metricEvaluatedAt: now,
-      ...(moved || !row.metricStatusSince ? { metricStatusSince: now } : {}),
+      ...(since === undefined ? {} : { metricStatusSince: since }),
     } as never);
     const day = now.slice(0, 10);
-    // One statement on the unique `(requirementId, day)` (#Q6422).
+    // One statement on the unique `(requirementId, day)` (#Q6422). No data
+    // leaves a day that was measured as it is: its status is what the next
+    // measured one is compared with.
     await this.days.upsert(
       {
         projectId: row.projectId,
@@ -96,10 +115,50 @@ export class RequirementMetricService {
       },
       {
         target: ["requirementId", "day"],
-        set: { value: result.value ?? null, status: result.status } as never,
+        set: measured ? { value: result.value, status: result.status } : {},
       },
     );
     return saved;
+  }
+
+  /**
+   * The requirement's last status that was not "no data": the stored one, or
+   * after a gap the one of its last measured day.
+   */
+  protected async lastMeasuredStatus(
+    row: Requirement,
+  ): Promise<MetricStatus | undefined> {
+    if (row.metricStatus !== "no_data") return row.metricStatus;
+    const [day] = await this.days.findMany({
+      where: { requirementId: { eq: row.id }, status: { ne: "no_data" } },
+      orderBy: [{ column: "day", direction: "desc" }],
+      columns: ["status"],
+      limit: 1,
+    });
+    return day?.status;
+  }
+
+  /**
+   * What a metric measures, its defaults filled in and its threshold and the
+   * fields its kind ignores left out: two metrics that measure the same thing
+   * have the same one.
+   */
+  protected measureOf(metric: RequirementMetric): string {
+    const { kind } = metric;
+    const onRoutes = kind === "vital" || kind === "api";
+    const onCopy = onRoutes || !metric.monitorId;
+    return JSON.stringify([
+      kind,
+      metric.windowDays ?? 7,
+      kind === "availability"
+        ? null
+        : (metric.percentile ?? (kind === "vital" ? 75 : 95)),
+      kind === "vital" ? (metric.vital ?? "lcp") : null,
+      onRoutes ? metric.path || "*" : null,
+      kind === "api" ? metric.method?.toUpperCase() || null : null,
+      onRoutes ? null : metric.monitorId,
+      onCopy ? [metric.app || null, metric.env ?? "production"] : null,
+    ]);
   }
 
   /**

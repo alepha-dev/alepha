@@ -335,7 +335,9 @@ export class RequirementController {
             })
           : {}),
       } as never);
-      if (metric) row = await this.metrics.evaluateOne(row);
+      if (metric) {
+        row = await this.metrics.evaluateOne(row, before.metric ?? undefined);
+      }
       await this.mirrorSource(row);
       await this.log("update", row, user);
       const [resource] = await this.service.toResources([row]);

@@ -91,7 +91,8 @@ export const requirements = $entity({
     metricValue: z.number().optional(),
     metricStatus: metricStatusSchema.meta({ mode: "text" }).optional(),
     /**
-     * Moved only when the status changes, never by "no data".
+     * Moved when the status changes, never by "no data" (#Q6559), and started
+     * over by another measure.
      */
     metricStatusSince: z.datetime().optional(),
     metricEvaluatedAt: z.datetime().optional(),

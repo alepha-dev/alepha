@@ -6,6 +6,7 @@ import {
 import { requirements } from "@lore/plan-requirements/schemas";
 import { DeployAnalytics } from "@lore/ship/api";
 import { appInstances, monitors, sigils } from "@lore/ship/schemas";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import { afterEach, describe, it } from "vitest";
 
@@ -433,6 +434,166 @@ describe("metric requirements", () => {
     expect(req.status).toBe("no_data");
   });
 
+  describe("the since date over a period with no data (#Q6559)", () => {
+    const HOUR = 3_600_000;
+
+    /**
+     * A latency requirement held by a monitor since a first check, on a clock
+     * the test drives, in a one-day window.
+     */
+    const setupGap = async () => {
+      const t = await setup({ track: false, uptime: true });
+      const probe = ctx.alepha.inject(MetricProbe);
+      const service = ctx.alepha.inject(RequirementMetricService);
+      const time = ctx.alepha.inject(DateTimeProvider);
+      // Travelling fires the uptime job, whose own checks are not wanted.
+      await probe.monitors.updateById(t.monitor.id, { active: false });
+      time.pause();
+      // Early in a day, so a few hours later is still the same one.
+      const start = Date.parse(`${time.nowISOString().slice(0, 10)}T02:30:00Z`);
+      await time.travel(start + 24 * HOUR - time.nowMillis());
+      const check = async (latencyMs: number, monitorId = t.monitor.id) =>
+        await t.analytics.probes.recordMany([
+          {
+            at: time.nowMillis(),
+            monitorId,
+            result: "up",
+            prober: "local",
+            count: 1,
+            up: 1,
+            latencyMs,
+          },
+        ] as never);
+      /**
+       * What the hourly job stores `hours` later, after a check when
+       * `latencyMs` is given.
+       */
+      const after = async (hours: number, latencyMs?: number) => {
+        await time.travel(hours * HOUR);
+        if (latencyMs !== undefined) await check(latencyMs);
+        const row = await probe.requirements.getById(req.id);
+        return await service.evaluateOne(row);
+      };
+      const metric = {
+        kind: "latency",
+        monitorId: t.monitor.id,
+        threshold: 300,
+        windowDays: 1,
+      };
+      const save = async (changes: Record<string, unknown>) =>
+        (
+          await t.api.updateRequirement.fetch(
+            {
+              params: { id: req.id },
+              body: { metric: { ...metric, ...changes } as never },
+            },
+            t.as,
+          )
+        ).data;
+      await check(100);
+      const req = await t.create(metric);
+      return { ...t, time, check, after, save, req, probe };
+    };
+
+    it("keeps it when the requirement holds before and after", async ({
+      expect,
+    }) => {
+      const t = await setupGap();
+      expect(t.req.status).toBe("verified");
+      expect(t.req.metricStatusSince).toBeTruthy();
+      for (const _day of [1, 2]) {
+        const gap = await t.after(48);
+        expect(gap.metricStatus).toBe("no_data");
+        expect(gap.metricStatusSince).toBe(t.req.metricStatusSince);
+      }
+      const back = await t.after(1, 100);
+      expect(back.metricStatus).toBe("verified");
+      expect(back.metricStatusSince).toBe(t.req.metricStatusSince);
+    });
+
+    it("takes the new date when the status differs after", async ({
+      expect,
+    }) => {
+      const t = await setupGap();
+      await t.after(48);
+      const back = await t.after(1, 900);
+      expect(back.metricStatus).toBe("failing");
+      expect(back.metricStatusSince).toBe(t.time.nowISOString());
+
+      // And that date is kept over a second gap, against the last status.
+      await t.after(48);
+      const again = await t.after(1, 900);
+      expect(again.metricStatusSince).toBe(back.metricStatusSince);
+    });
+
+    it("compares with a status of the same day, which no data does not erase", async ({
+      expect,
+    }) => {
+      const t = await setupGap();
+      const failing = await t.after(48, 900);
+      expect(failing.metricStatus).toBe("failing");
+      // The option off for an hour: no data, on the day it started failing.
+      const uptime = async (on: boolean) =>
+        await ctx.alepha
+          .inject(ProjectCapabilityController)
+          .setCapability.fetch(
+            {
+              params: { projectId: ctx.projectId, key: "ship" },
+              body: { enabled: true, options: { track: false, uptime: on } },
+            },
+            t.as,
+          );
+      await uptime(false);
+      expect((await t.after(1)).metricStatus).toBe("no_data");
+      const days = (await t.read(t.req.number)).metricDays;
+      expect(days.at(-1)).toMatchObject({ status: "failing", value: 900 });
+
+      await uptime(true);
+      const back = await t.after(1);
+      expect(back.metricStatus).toBe("failing");
+      expect(back.metricStatusSince).toBe(failing.metricStatusSince);
+    });
+
+    it("keeps it over a new threshold, and starts over with another measure", async ({
+      expect,
+    }) => {
+      const t = await setupGap();
+      await t.after(48);
+      // The default percentile, spelled out as the form does: no other measure.
+      const threshold = await t.save({ threshold: 200, percentile: 95 });
+      expect(threshold.metricStatusSince).toBe(t.req.metricStatusSince);
+      expect((await t.after(1, 100)).metricStatusSince).toBe(
+        t.req.metricStatusSince,
+      );
+
+      const other = await t.probe.monitors.create({
+        projectId: ctx.projectId,
+        appInstanceId: t.copy.id,
+        name: "acme site",
+        kind: "http",
+        active: false,
+        target: "https://acme.example",
+        statusSince: t.time.nowISOString(),
+        nextCheckAt: t.time.nowISOString(),
+      } as never);
+      const changed = await t.save({ monitorId: other.id });
+      expect(changed.status).toBe("no_data");
+      expect(changed.metricStatusSince).toBeUndefined();
+
+      await t.time.travel(HOUR);
+      await t.check(100, other.id);
+      const measured = await t.after(0);
+      expect(measured.metricStatus).toBe("verified");
+      expect(measured.metricStatusSince).toBe(t.time.nowISOString());
+
+      // Back to the first monitor, which has data at the save: same rule.
+      await t.time.travel(HOUR);
+      const back = await t.save({});
+      expect(back.status).toBe("verified");
+      expect(back.metricStatusSince).toBe(t.time.nowISOString());
+    });
+  });
+
   it("shows no data without the Ship option, and never moves statusSince for it", async ({
     expect,
   }) => {
@@ -440,6 +601,7 @@ describe("metric requirements", () => {
     const req = await t.create({ kind: "vital", vital: "inp", threshold: 200 });
     expect(req.status).toBe("no_data");
     expect(req.metricValue).toBeUndefined();
+    expect(req.metricStatusSince).toBeUndefined();
     expect(req.metricDays[0]?.status).toBe("no_data");
 
     const cleared = (
