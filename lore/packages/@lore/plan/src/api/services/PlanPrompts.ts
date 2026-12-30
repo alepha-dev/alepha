@@ -335,6 +335,7 @@ export class PlanPrompts {
       // The quest is filed inside the run: one `b/<job>` (#Q5816).
       branch: "batch",
       permission: "quest:update",
+      pins: ["dependencies"],
       text: dependencyUpdatePromptText,
       textFor: dependencyUpdatePromptTextFor,
       oneShot: true,

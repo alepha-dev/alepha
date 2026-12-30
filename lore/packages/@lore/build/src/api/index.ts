@@ -20,6 +20,7 @@ import { BuildAudits } from "./services/BuildAudits.ts";
 import { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
 import { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 import { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
+import { BuildPromptPages } from "./services/BuildPromptPages.ts";
 import { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
 import { CiLogFollower } from "./services/CiLogFollower.ts";
 import { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
@@ -92,6 +93,7 @@ export const LoreBuildApi = $module({
     NpmPackageService,
     CodeDependencyService,
     CodeDependencyJobs,
+    BuildPromptPages,
     DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,

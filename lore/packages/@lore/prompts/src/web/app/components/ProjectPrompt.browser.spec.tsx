@@ -213,7 +213,8 @@ describe("ProjectPrompt", () => {
   it("shows the words, the properties beside them, three tabs, and Copy, Run, Duplicate and Edit only", async ({
     expect,
   }) => {
-    world.items = [prompt()];
+    // `dependencies` is a page this project does not offer: left out.
+    world.items = [prompt({ pins: ["quest", "dependencies"] })];
     world.hosts = ["desktop"];
     await show("nightly");
 
@@ -229,6 +230,7 @@ describe("ProjectPrompt", () => {
       "daily@3 · off",
     );
     expect(aside.textContent).toContain("Quest view");
+    expect(aside.textContent).not.toMatch(/dependencies/i);
     for (const label of ["Copy", "Run", "Duplicate", "Edit"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }

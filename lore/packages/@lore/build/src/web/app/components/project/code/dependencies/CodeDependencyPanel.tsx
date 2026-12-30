@@ -1,6 +1,19 @@
-import { TimeAgo } from "@alepha/ui";
-import { type I18n, InspectorSection, OutboundLink } from "@lore/core/web";
-import { useClient, useQuery } from "alepha/react";
+import { Button, TimeAgo } from "@alepha/ui";
+import {
+  currentProjectAtom,
+  type I18n,
+  InspectorSection,
+  OutboundLink,
+  projectCreateOpenAtom,
+  ProjectShellRegistry,
+} from "@lore/core/web";
+import {
+  useAlepha,
+  useClient,
+  useInject,
+  useQuery,
+  useStore,
+} from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { X } from "lucide-react";
@@ -9,8 +22,9 @@ import type { CodeDependencyController } from "../../../../../../api/controllers
 import type { CodeDependencyResource } from "../../../../../../api/schemas/codeDependencySchema.ts";
 import { codeHref } from "../codeHref.ts";
 import CodeIconButton from "../parts/CodeIconButton.tsx";
-import CodeDependencyVersion from "./CodeDependencyVersion.tsx";
+import { codeDependencyDraft } from "./codeDependencyDraft.ts";
 import { isDependencyBehind } from "./codeDependencyGroups.ts";
+import CodeDependencyVersion from "./CodeDependencyVersion.tsx";
 
 export interface CodeDependencyPanelProps {
   projectId: number;
@@ -29,7 +43,16 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
   const { dependency } = props;
   const { name, installed, latest } = dependency;
   const api = useClient<CodeDependencyController>();
+  const alepha = useAlepha();
+  const shell = useInject(ProjectShellRegistry);
+  const [project] = useStore(currentProjectAtom);
   const behind = isDependencyBehind(dependency);
+  const quest =
+    behind &&
+    project &&
+    shell
+      .offeredCreates(project, { get: (atom) => alepha.store.get(atom) })
+      .some((it) => it.key === "quest");
   const { data } = useQuery(
     {
       enabled: behind,
@@ -57,10 +80,7 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
       <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-[19px] pe-2">
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium">
           {onNpm ? (
-            <OutboundLink
-              href={`${NPM}/${name}`}
-              className="hover:underline"
-            >
+            <OutboundLink href={`${NPM}/${name}`} className="hover:underline">
               {name}
             </OutboundLink>
           ) : (
@@ -101,6 +121,24 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
             )}
           </dd>
         </dl>
+        {quest && (
+          <div className="px-[19px]">
+            <Button
+              size="sm"
+              variant="outlined"
+              className="w-full"
+              data-testid="code-dependency-quest"
+              onClick={() =>
+                alepha.store.set(projectCreateOpenAtom, {
+                  key: "quest",
+                  draft: codeDependencyDraft(dependency),
+                })
+              }
+            >
+              {tr("code.dependencies.createQuest")}
+            </Button>
+          </div>
+        )}
         <InspectorSection separator title={tr("code.dependencies.usedIn")}>
           {dependency.usedIn.map((use, i) => (
             <div
@@ -132,10 +170,7 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
           ))}
         </InspectorSection>
         {releases.length > 0 && (
-          <InspectorSection
-            separator
-            title={tr("code.dependencies.releases")}
-          >
+          <InspectorSection separator title={tr("code.dependencies.releases")}>
             <ul data-testid="code-dependency-releases">
               {releases.map((it) => (
                 <li

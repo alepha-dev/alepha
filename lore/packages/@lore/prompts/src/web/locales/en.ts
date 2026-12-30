@@ -306,6 +306,7 @@ export default {
   "prompts.page.releases": "Release list",
   "prompts.page.release": "Release view",
   "prompts.page.errors": "Error list",
+  "prompts.page.dependencies": "Dependencies",
   "prompts.pinned.menu": "Prompts",
   "prompts.pinned.copy": "Copy prompt",
   "prompts.pinned.run": "Run job",

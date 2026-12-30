@@ -309,6 +309,7 @@ export default {
   "prompts.page.releases": "Liste des versions",
   "prompts.page.release": "Vue version",
   "prompts.page.errors": "Liste des erreurs",
+  "prompts.page.dependencies": "Dépendances",
   "prompts.pinned.menu": "Prompts",
   "prompts.pinned.copy": "Copier l'invite",
   "prompts.pinned.run": "Lancer la tâche",

@@ -1,6 +1,12 @@
 import { DialogProvider } from "@alepha/ui";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  PinnedPromptsSlot,
+  projectCreateOpenAtom,
+  ProjectShellRegistry,
+} from "@lore/core/web";
 import {
   cleanup,
   fireEvent,
@@ -17,6 +23,7 @@ import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
 import { AlephaReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
+import { Package } from "lucide-react";
 import { afterEach, beforeAll, describe, it } from "vitest";
 
 import type { CodeDependencies } from "../../../../../api/schemas/codeDependenciesSchema.ts";
@@ -114,6 +121,7 @@ describe("code browser: dependencies (#Q6634)", () => {
       .with(AlephaReactRouter);
     alepha.inject(I18n);
     alepha.inject(BuildShell);
+    alepha.inject(PinnedPromptsSlot);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(
@@ -135,14 +143,31 @@ describe("code browser: dependencies (#Q6634)", () => {
       indexing: false,
       dependencies: { state: "pending", behind: 0 },
     });
+    draw();
+  };
+
+  const draw = () =>
     render(
-      <AlephaContext.Provider value={alepha}>
+      <AlephaContext.Provider value={alepha!}>
         <DialogProvider>
           <CodeDependenciesPage />
         </DialogProvider>
       </AlephaContext.Provider>,
     );
-  };
+
+  /**
+   * The quest form as Plan registers it, offered or not.
+   */
+  const offerQuests = (enabled: boolean) =>
+    alepha!.inject(ProjectShellRegistry).registerCreate({
+      key: "quest",
+      navRoute: "projectQuests",
+      order: 10,
+      labelKey: "project.menu.create-quest",
+      icon: Package,
+      enabled: () => enabled,
+      dialog: () => null,
+    });
 
   const names = () =>
     screen
@@ -237,6 +262,64 @@ describe("code browser: dependencies (#Q6634)", () => {
     expect(asked).toEqual([{ name: "react", installed: "18.0.0" }]);
     fireEvent.click(panel.getByRole("button", { name: "Close the panel" }));
     expect(screen.queryByTestId("code-dependency-panel")).toBeNull();
+  });
+
+  it("starts a quest about the package, where the project offers one (#Q6635)", async ({
+    expect,
+  }) => {
+    for (const offered of [false, true]) {
+      await mount();
+      offerQuests(offered);
+      await screen.findByTestId("code-dependencies-major");
+      fireEvent.click(screen.getAllByTestId("code-dependency-row")[0]!);
+      const button = screen.queryByTestId("code-dependency-quest");
+      expect(Boolean(button)).toBe(offered);
+      if (button) {
+        fireEvent.click(button);
+        expect(alepha!.store.get(projectCreateOpenAtom)).toEqual({
+          key: "quest",
+          draft: {
+            title: "Update react from 18.0.0 to 19.1.0",
+            description: [
+              "`react` 18.0.0, latest 19.1.0.",
+              "",
+              "- `package.json`: `18.0.0`, exact version",
+              "- `apps/web/package.json`: `^18.0.0`",
+            ].join("\n"),
+          },
+        });
+      }
+      cleanup();
+      await alepha!.stop();
+    }
+  });
+
+  it("draws the prompts pinned to the page, with Prompts on only (#Q6635)", async ({
+    expect,
+  }) => {
+    for (const on of [false, true]) {
+      await mount();
+      alepha!.inject(PinnedPromptsSlot).fill({
+        Button: (props) => <span data-testid="pinned">{props.page}</span>,
+        usePins: () => ({ rowGroup: () => [], runs: () => [], dialog: null }),
+      });
+      cleanup();
+      alepha!.store.set(
+        currentProjectAtom,
+        projectFixture({
+          id: 7,
+          slug: "acme",
+          capabilities: on ? ["prompts"] : [],
+        }),
+      );
+      draw();
+      await screen.findByTestId("code-dependencies-major");
+      expect(screen.queryByTestId("pinned")?.textContent).toBe(
+        on ? "dependencies" : undefined,
+      );
+      cleanup();
+      await alepha!.stop();
+    }
   });
 
   it("links no page of npm for a package that is not on it", async ({

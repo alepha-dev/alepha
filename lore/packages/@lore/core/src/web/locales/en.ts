@@ -1524,6 +1524,7 @@ export default {
   "code.dependencies.workspace": "Workspace",
   "code.dependencies.all": "All",
   "code.dependencies.root": "Root",
+  "code.dependencies.createQuest": "Create quest",
   "code.dependencies.check": "Check now",
   "code.dependencies.check.recent": "Checked less than 5 minutes ago",
   "code.dependencies.checking": "Checking…",
@@ -1554,7 +1555,8 @@ export default {
   "code.dependencies.state.ok": "No dependencies",
   "code.dependencies.state.no-manifest": "No package.json",
   "code.dependencies.state.no-lockfile": "No lockfile",
-  "code.dependencies.state.unreadable": "The lockfile or a package.json could not be read",
+  "code.dependencies.state.unreadable":
+    "The lockfile or a package.json could not be read",
   "code.dependencies.state.too-large": "Too large to be read here",
   "code.branches.counts": "$1 ahead, $2 behind",
   "code.branches.compare": "Compare with the default branch",

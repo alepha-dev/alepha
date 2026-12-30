@@ -392,7 +392,7 @@ describe("ProjectSettingsPromptsPage", () => {
         source: "write",
         on: "event:epic.ready,daily@3",
         args: [{ name: "epic", type: "epic" }],
-        pins: ["quest"],
+        pins: ["quest", "dependencies"],
       }),
       prompt({
         name: "review",

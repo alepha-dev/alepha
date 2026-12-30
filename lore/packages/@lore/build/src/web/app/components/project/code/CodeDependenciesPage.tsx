@@ -4,7 +4,12 @@ import {
   InputGroupInput,
   useToast,
 } from "@alepha/ui";
-import { currentProjectAtom, type I18n, LoreEmptyState } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  type I18n,
+  LoreEmptyState,
+  PinnedPromptsButton,
+} from "@lore/core/web";
 import { useAction, useClient, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { RefreshCw, Search } from "lucide-react";
@@ -143,6 +148,7 @@ const CodeDependenciesPage = () => {
               className={checking ? "[&_svg]:animate-spin" : undefined}
               data-testid="code-dependencies-check"
             />
+            <PinnedPromptsButton page="dependencies" size="icon-sm" />
           </div>
         </div>
         {data && listed && <CodeDependencySummary dependencies={data} />}

@@ -138,6 +138,19 @@ describe("prompts", () => {
     ]);
     // Requirements' views exist only with Plan's `requirements` on (#Q4412).
     expect(registry.pages().map((it) => it.key)).toContain("use-case");
+    // The Code page's Dependencies tab, only with Build on (#Q6635).
+    const coded = await createTestProject(alepha, {
+      capabilities: [{ key: "build" }, { key: "prompts" }],
+    });
+    await createTestMember(alepha, coded, owner.id);
+    expect(
+      (
+        await controller.listPrompts.run(
+          { params: { projectId: coded.id } },
+          { user: owner },
+        )
+      ).pages.map((it) => it.key),
+    ).toContain("dependencies");
     expect(answer.pages.find((it) => it.key === "quest")?.gives).toBe("quest");
     const pinned = await controller.updatePrompt.run(
       {
@@ -185,7 +198,7 @@ describe("prompts", () => {
       "work-loose-quests": ["quests"],
       "weekly-status": [],
       "security-check": [],
-      "dependency-update": [],
+      "dependency-update": ["dependencies"],
     });
     const titles = await controller.listPromptTitles.run(
       { params: { projectId: project.id } },

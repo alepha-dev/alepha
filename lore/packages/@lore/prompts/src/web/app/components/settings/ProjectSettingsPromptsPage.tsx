@@ -701,32 +701,35 @@ const ProjectSettingsPromptsPage = () => {
           },
           pins: {
             label: tr("prompts.table.pins"),
-            cell: (row) => (
-              <span
-                className={cn(
-                  "text-xs",
-                  row.pins.length
-                    ? "flex flex-wrap gap-1"
-                    : "text-muted-foreground",
-                )}
-                data-testid="prompt-pins-cell"
-              >
-                {row.pins.length
-                  ? row.pins.map((key, index) => (
-                      <Badge key={key} variant="secondary">
-                        {tr(`prompts.page.${key}`, {
-                          default:
-                            pages.find((it) => it.key === key)?.label ?? key,
-                        })}
-                        {/* Read as a list by assistive tech and by copy. */}
-                        {index < row.pins.length - 1 && (
-                          <span className="sr-only">, </span>
-                        )}
-                      </Badge>
-                    ))
-                  : tr("prompts.pins.none")}
-              </span>
-            ),
+            cell: (row) => {
+              // A page the project does not offer is left out.
+              const pins = row.pins.flatMap(
+                (key) => pages.find((it) => it.key === key) ?? [],
+              );
+              return (
+                <span
+                  className={cn(
+                    "text-xs",
+                    pins.length
+                      ? "flex flex-wrap gap-1"
+                      : "text-muted-foreground",
+                  )}
+                  data-testid="prompt-pins-cell"
+                >
+                  {pins.length
+                    ? pins.map((it, index) => (
+                        <Badge key={it.key} variant="secondary">
+                          {tr(`prompts.page.${it.key}`, { default: it.label })}
+                          {/* Read as a list by assistive tech and by copy. */}
+                          {index < pins.length - 1 && (
+                            <span className="sr-only">, </span>
+                          )}
+                        </Badge>
+                      ))
+                    : tr("prompts.pins.none")}
+                </span>
+              );
+            },
           },
           lastRunAt: {
             label: tr("prompts.table.lastRun"),

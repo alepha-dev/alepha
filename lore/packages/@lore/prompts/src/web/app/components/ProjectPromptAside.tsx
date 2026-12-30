@@ -23,6 +23,10 @@ const ProjectPromptAside = (props: ProjectPromptAsideProps) => {
   const { tr } = useI18n();
   const { prompt } = props;
   const triggered = prompt.on !== "manual";
+  // A page the project does not offer, its capability being off, is left out.
+  const pins = prompt.pins.flatMap(
+    (key) => props.pages.find((it) => it.key === key) ?? [],
+  );
   const rows: DetailAsideRow[] = [
     { label: tr("prompts.field.name"), copy: prompt.name },
     {
@@ -71,13 +75,9 @@ const ProjectPromptAside = (props: ProjectPromptAsideProps) => {
     },
     {
       label: tr("prompts.table.pins"),
-      value: prompt.pins.length
-        ? prompt.pins
-            .map((key) =>
-              tr(`prompts.page.${key}`, {
-                default: props.pages.find((it) => it.key === key)?.label ?? key,
-              }),
-            )
+      value: pins.length
+        ? pins
+            .map((it) => tr(`prompts.page.${it.key}`, { default: it.label }))
             .join(", ")
         : tr("prompts.pins.none"),
     },

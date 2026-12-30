@@ -1553,6 +1553,7 @@ export default {
   "code.dependencies.workspace": "Espace de travail",
   "code.dependencies.all": "Tous",
   "code.dependencies.root": "Racine",
+  "code.dependencies.createQuest": "Créer une quête",
   "code.dependencies.check": "Vérifier maintenant",
   "code.dependencies.check.recent": "Vérifié il y a moins de 5 minutes",
   "code.dependencies.checking": "Vérification…",
@@ -1583,7 +1584,8 @@ export default {
   "code.dependencies.state.ok": "Aucune dépendance",
   "code.dependencies.state.no-manifest": "Aucun package.json",
   "code.dependencies.state.no-lockfile": "Aucun fichier de verrouillage",
-  "code.dependencies.state.unreadable": "Le fichier de verrouillage ou un package.json est illisible",
+  "code.dependencies.state.unreadable":
+    "Le fichier de verrouillage ou un package.json est illisible",
   "code.dependencies.state.too-large": "Trop volumineux pour être lu ici",
   "code.branches.counts": "$1 en avance, $2 en retard",
   "code.branches.compare": "Comparer avec la branche par défaut",
