@@ -66,7 +66,7 @@ const freePort = (): Promise<number> =>
     });
   });
 
-import { AlephaError } from "alepha";
+import { $error, AlephaError } from "alepha";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const thisFile = fileURLToPath(import.meta.url);
@@ -98,6 +98,45 @@ const CLI = join(
 );
 
 /**
+ * A command `run` stopped at its limit. It carries what the command had
+ * printed: without it, a red run cannot say what it was waiting on.
+ */
+const CommandTimeoutError = $error({ name: "CommandTimeoutError" });
+
+/**
+ * Stop a command with everything it started. Every command here runs in a
+ * shell, and ending the shell alone leaves its children running: on Windows
+ * they also keep the project's files open.
+ *
+ * Off Windows the command must have been spawned `detached`, which gives it a
+ * process group of its own.
+ */
+async function killTree(
+  proc: ChildProcess,
+  signal: NodeJS.Signals,
+): Promise<void> {
+  if (proc.pid === undefined) {
+    return;
+  }
+  if (isWindows) {
+    const killer = spawn("taskkill", ["/PID", String(proc.pid), "/T", "/F"], {
+      stdio: "ignore",
+      timeout: 10_000,
+    });
+    await new Promise<void>((resolvePromise) => {
+      killer.once("close", () => resolvePromise());
+      killer.once("error", () => resolvePromise());
+    });
+    return;
+  }
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    proc.kill(signal);
+  }
+}
+
+/**
  * Run a command and wait for completion.
  */
 async function run(
@@ -109,6 +148,7 @@ async function run(
     const proc = spawn(command, [], {
       cwd,
       shell: true,
+      detached: !isWindows,
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
@@ -133,12 +173,22 @@ async function run(
       stderr += data.toString();
     });
 
+    let timedOut = false;
     const timeout = setTimeout(() => {
-      proc.kill();
-      reject(new Error(`Command timed out: ${command}`));
+      // Set before the kill: on Windows the shell closes before `taskkill`
+      // does, and its exit code would pass for the command's own.
+      timedOut = true;
+      const error = new CommandTimeoutError(
+        `Command timed out after ${timeoutMs / 1000} s: ${command}\n` +
+          `Stdout: ${stdout.slice(-10_000)}\nStderr: ${stderr.slice(-10_000)}`,
+      );
+      void killTree(proc, "SIGKILL").then(() => reject(error));
     }, timeoutMs);
 
     proc.on("close", (code) => {
+      if (timedOut) {
+        return;
+      }
       clearTimeout(timeout);
       resolvePromise({ exitCode: code ?? 1, stdout, stderr });
     });
@@ -148,6 +198,40 @@ async function run(
       reject(error);
     });
   });
+}
+
+/**
+ * `npm install` of a packed tarball, bounded against a stall (#Q6563).
+ *
+ * A Windows runner once spent its whole limit here without a word. npm waits
+ * 300 s on a dead connection before it tries again, so an install that hangs
+ * is stopped and started over, once. One that exits with an error is not: that
+ * is a packaging bug. `--loglevel=http --timing` prints each download and each
+ * extraction, which tells a stalled registry from a slow disk.
+ */
+async function npmInstall(
+  args: string,
+  cwd: string,
+  timeoutMs = isWindows ? 300_000 : 120_000,
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const command = `npm install --loglevel=http --timing ${args}`;
+  try {
+    return await run(command, cwd, timeoutMs);
+  } catch (error) {
+    if (!(error instanceof CommandTimeoutError)) {
+      throw error;
+    }
+    // Printed even when the second try passes, or the stall is never explained.
+    console.warn(`${error.message}\n\nInstalling once more.`);
+    // Files the first try left half written. Windows lets go of them late.
+    await rm(join(cwd, "node_modules"), {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 500,
+    });
+    return await run(command, cwd, timeoutMs);
+  }
 }
 
 /**
@@ -196,17 +280,7 @@ function startProcess(
     stdout: () => stdout,
     stderr: () => stderr,
     kill: async () => {
-      if (isWindows) {
-        spawn("taskkill", ["/PID", String(proc.pid), "/T", "/F"], {
-          stdio: "ignore",
-        });
-      } else if (proc.pid) {
-        try {
-          process.kill(-proc.pid, "SIGTERM");
-        } catch {
-          proc.kill("SIGTERM");
-        }
-      }
+      await killTree(proc, "SIGTERM");
       // Wait for cleanup (Windows needs more time to release file handles)
       await new Promise((r) => setTimeout(r, isWindows ? 3000 : 500));
     },
@@ -393,13 +467,14 @@ describe("Alepha CLI E2E", () => {
       `${JSON.stringify({ name: "e2e-consumer", version: "1.0.0", private: true }, null, 2)}\n`,
     );
 
-    const installed = await run(`npm install "${tarball}"`, PROJECT_DIR);
+    const installed = await npmInstall(`"${tarball}"`, PROJECT_DIR);
     if (installed.exitCode !== 0) {
       throw new Error(
         `Failed to install the packed tarball:\n${installed.stdout}\n${installed.stderr}`,
       );
     }
-  }, 300_000);
+    // Packing, then two tries of the install, each at its own limit.
+  }, 900_000);
 
   afterAll(async () => {
     // Skip cleanup on Windows CI - runners are ephemeral and EBUSY errors are common
@@ -548,7 +623,7 @@ describe("Alepha CLI E2E", () => {
           },
         }),
       );
-      const installed = await run("npm install --ignore-scripts", dir);
+      const installed = await npmInstall("--ignore-scripts", dir);
       expect(installed.exitCode, installed.stderr).toBe(0);
       await writeFile(join(dir, "probe.cjs"), probe);
 
@@ -559,7 +634,7 @@ describe("Alepha CLI E2E", () => {
 
       expect(report.missing).toEqual([]);
       expect(report.failed).toEqual([]);
-    });
+    }, 900_000);
 
     it("ships every file a dist module names with new URL(literal, import.meta.url)", async () => {
       // The bundler never follows these: a file reached this way at runtime
@@ -688,7 +763,7 @@ describe("Alepha CLI E2E", () => {
       expect(result.stdout + result.stderr).not.toContain("Installing Vite");
       expect(result.exitCode).toBe(0);
       expect(await isLink("vitest")).toBe(true);
-    }, 120_000);
+    }, 400_000);
 
     it("lets two commands start together on a machine with no tools yet", async () => {
       const empty = join(WORK_DIR, "tools-race");
@@ -707,7 +782,7 @@ describe("Alepha CLI E2E", () => {
       } finally {
         process.env.ALEPHA_TOOLS_DIR = TOOLS_DIR;
       }
-    }, 180_000);
+    }, 240_000);
 
     it("passes alepha check as scaffolded", async () => {
       const result = await run(`"${CLI}" check`, PROJECT_DIR);
@@ -794,8 +869,8 @@ describe("Alepha CLI E2E", () => {
 
       // Both tarballs in one install, so npm never has to reach the registry
       // for `@alepha/ui`'s `alepha` peer.
-      const installed = await run(
-        `npm install "${join(TARBALL_DIR, "alepha.tgz")}" "${uiTarball}"`,
+      const installed = await npmInstall(
+        `"${join(TARBALL_DIR, "alepha.tgz")}" "${uiTarball}"`,
         SAAS_DIR,
         300_000,
       );
@@ -804,7 +879,7 @@ describe("Alepha CLI E2E", () => {
           `Failed to install the packed tarballs:\n${installed.stdout}\n${installed.stderr}`,
         );
       }
-    }, 600_000);
+    }, 900_000);
 
     it("scaffolds the three routers from their module subpaths", async () => {
       const result = await run(
@@ -975,7 +1050,7 @@ test("serves the app, hydrated, with the saved session", async ({ page }) => {
           }
         }
       }
-    }, 400_000);
+    }, 700_000);
 
     /**
      * `migrations create` hands the entities to drizzle-kit in a process of
