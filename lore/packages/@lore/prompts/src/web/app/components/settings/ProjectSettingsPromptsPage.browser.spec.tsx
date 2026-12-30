@@ -122,11 +122,13 @@ describe("ProjectSettingsPromptsPage", () => {
     world.gate = undefined;
     world.writes = [];
     cleanup();
+    // The filters are remembered (#Q6570), so a case would leave its own.
+    window.localStorage.clear();
     await alepha?.stop();
     alepha = undefined;
   });
 
-  const show = async () => {
+  const show = async (projectId?: number) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -142,6 +144,7 @@ describe("ProjectSettingsPromptsPage", () => {
     alepha.store.set(currentProjectAtom, {
       ...projectFixture(),
       slug: "acme",
+      ...(projectId ? { id: projectId } : {}),
     } as never);
     render(
       <AlephaContext.Provider value={alepha}>
@@ -471,6 +474,77 @@ describe("ProjectSettingsPromptsPage", () => {
       await waitFor(() => expect(titles()).toEqual(["Nightly"]));
       await pick("Source", "Read-only");
       await waitFor(() => expect(titles()).toEqual([]));
+    });
+
+    it("remembers its filters when the page is left and opened again, for that project alone (#Q6570)", async ({
+      expect,
+    }) => {
+      world.items = three();
+      const leave = async () => {
+        cleanup();
+        await alepha?.stop();
+      };
+      await show(1);
+      await waitFor(() => expect(titles()).toHaveLength(3));
+      await pick("Kind", "Custom");
+      await waitFor(() =>
+        expect(titles()).toEqual(["Review quest", "Nightly"]),
+      );
+
+      // A new container and a new mount, as after a reload.
+      await leave();
+      await show(1);
+      await waitFor(() =>
+        expect(titles()).toEqual(["Review quest", "Nightly"]),
+      );
+
+      await leave();
+      await show(2);
+      await waitFor(() => expect(titles()).toHaveLength(3));
+
+      // The project changes under the page, which stays mounted.
+      alepha!.store.set(currentProjectAtom, {
+        ...projectFixture(),
+        slug: "acme",
+        id: 1,
+      } as never);
+      await waitFor(() =>
+        expect(titles()).toEqual(["Review quest", "Nightly"]),
+      );
+    });
+
+    it("has a preset for what runs on a schedule, on an event, and for the project's own prompts (#Q6570)", async ({
+      expect,
+    }) => {
+      world.items = [
+        ...three(),
+        prompt({ name: "weekly", title: "Weekly", on: "weekly@1" }),
+        prompt({ name: "triage", title: "Triage", on: "event:error.trusted" }),
+      ];
+      await show();
+      await waitFor(() => expect(titles()).toHaveLength(5));
+      const preset = (name: string) => screen.getByRole("button", { name });
+
+      // Nightly's schedule is turned off; Work on epic has an event too.
+      fireEvent.click(preset("Scheduled"));
+      await waitFor(() => expect(titles()).toEqual(["Work on epic", "Weekly"]));
+      expect(preset("Scheduled").getAttribute("aria-pressed")).toBe("true");
+
+      fireEvent.click(preset("Event"));
+      await waitFor(() => expect(titles()).toEqual(["Work on epic", "Triage"]));
+
+      fireEvent.click(preset("Custom"));
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          "Review quest",
+          "Nightly",
+          "Weekly",
+          "Triage",
+        ]),
+      );
+
+      fireEvent.click(preset("All"));
+      await waitFor(() => expect(titles()).toHaveLength(5));
     });
 
     it("draws values as tags and an absence muted, never one run of raw text (#Q4357)", async ({

@@ -30,7 +30,10 @@ waits for its next time.
 Every prompt lives in **Settings ▸ Prompts**, in two tabs:
 
 - **Prompts**: every prompt of the project, built-in or your own, what it
-  takes, where its code comes from, when it runs on its own, and its last run;
+  takes, where its code comes from, when it runs on its own, and its last run.
+  The rail beside the list narrows it in one click: **Scheduled** and **Event**
+  list the prompts that will run on their own, **Custom** those written in the
+  project. Your filters are kept, for each project, when you come back;
 - **Jobs**: every run, newest first, filtered by prompt, status and host.
 
 ![Settings, Prompts: the built-in prompts, their args, source and trigger](/screenshots/lore/prompts-light.png)

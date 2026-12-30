@@ -13,6 +13,7 @@ import {
   type BulkAction,
   DataTable,
   type DataTableFilterFields,
+  type DataTablePreset,
   type RowActionContext,
   type RowActionEntry,
 } from "@alepha/ui/table";
@@ -41,6 +42,8 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  UserPen,
+  Zap,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -445,6 +448,31 @@ const ProjectSettingsPromptsPage = () => {
       control: { clearLabel: tr("prompts.filter.allPins") },
     },
   } satisfies DataTableFilterFields;
+  // The rail (#Q6570). Scheduled and Event keep `state: "on"`: they list
+  // what will run, and a trigger turned off does not.
+  const presets: DataTablePreset<typeof filterFields>[] = [
+    {
+      key: "scheduled",
+      label: tr("prompts.preset.scheduled"),
+      hint: tr("prompts.preset.scheduled.hint"),
+      icon: Clock,
+      values: { trigger: "schedule", state: "on" },
+    },
+    {
+      key: "event",
+      label: tr("prompts.preset.event"),
+      hint: tr("prompts.preset.event.hint"),
+      icon: Zap,
+      values: { trigger: "event", state: "on" },
+    },
+    {
+      key: "custom",
+      label: tr("prompts.preset.custom"),
+      hint: tr("prompts.preset.custom.hint"),
+      icon: UserPen,
+      values: { kind: "custom" },
+    },
+  ];
   /**
    * The kinds of trigger an `on` word holds: `manual`, or any of an
    * `event:` part and a schedule part (`hourly`, `6h`, `daily@3`, ...).
@@ -497,9 +525,15 @@ const ProjectSettingsPromptsPage = () => {
       .join(" · ");
   };
 
+  if (!project) return null;
+
   return (
     <div className="-m-4 flex min-h-0 flex-1 flex-col gap-4 md:-m-6">
       <DataTable<PromptResource, typeof filterFields>
+        // A table reads its stored filters once, at mount: another project is
+        // another table, or it would keep this one's.
+        key={project.id}
+        persistenceKey={`lore.prompts.${project.id}`}
         className="min-h-0 flex-1"
         flat
         data={prompts}
@@ -516,7 +550,16 @@ const ProjectSettingsPromptsPage = () => {
         ]}
         rowActions={rowActions}
         bulkActions={bulkActions}
-        filters={{ fields: filterFields }}
+        filters={{
+          fields: filterFields,
+          presets: {
+            items: presets,
+            all: {
+              label: tr("prompts.preset.all"),
+              hint: tr("prompts.preset.all.hint"),
+            },
+          },
+        }}
         filter={(row, values) => {
           const triggered = row.on !== "manual";
           return (
