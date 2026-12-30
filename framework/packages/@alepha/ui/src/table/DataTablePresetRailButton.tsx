@@ -29,7 +29,7 @@ export const DataTablePresetRailButton = (
       aria-pressed={props.active}
       data-preset={props.presetKey}
       className={cn(
-        "text-muted-foreground hover:bg-hover-weak hover:text-foreground relative flex w-13 shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-transparent px-0.5 pt-2 pb-1 text-[11px] leading-none transition-colors",
+        "text-muted-foreground hover:bg-hover-weak hover:text-foreground relative flex w-full shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-lg pt-2 pb-1 text-[11px] leading-none transition-colors",
         props.active && "bg-hover text-foreground",
       )}
     >
@@ -37,14 +37,18 @@ export const DataTablePresetRailButton = (
       {props.active && (
         <span
           aria-hidden
-          className="bg-foreground absolute start-[-0.375rem] top-2.5 bottom-2.5 w-0.5 rounded-e-full"
+          className="bg-foreground absolute start-0 top-2.5 bottom-2.5 w-0.5 rounded-e-full"
         />
       )}
       {Icon && <Icon className="size-[18px]" aria-hidden />}
-      {/* `leading-tight`, not the button's `leading-none`: `truncate` clips
-          its overflow, and a one-line box that tall cut off a descender
-          ("Urgent" lost the tail of its g). */}
-      <span className="max-w-full truncate leading-tight">{props.label}</span>
+      {/* The rail's full width, and a second line for a label of several
+          words: the tooltip does not repeat it, so a cut one is not readable
+          anywhere. `leading-tight`, not the button's `leading-none`:
+          `line-clamp-2` clips its overflow, and a line that short cut off a
+          descender ("Urgent" lost the tail of its g). */}
+      <span className="line-clamp-2 w-full text-center leading-tight wrap-break-word">
+        {props.label}
+      </span>
       {count > 0 && (
         <span
           data-slot="data-table-preset-count"
