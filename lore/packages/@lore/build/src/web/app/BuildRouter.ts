@@ -79,6 +79,7 @@ export class BuildRouter {
       this.codeRepoCommit,
       this.codeRepoBranches,
       this.codeRepoTags,
+      this.codeRepoDependencies,
       this.codeRepoCompare,
       this.codeRepoBlame,
       this.codeRepoCiRun,
@@ -271,6 +272,18 @@ export class BuildRouter {
       title: `${previous?.title ?? ""} › Tags`,
     }),
     lazy: () => import("./components/project/code/CodeTagsPage.tsx"),
+  });
+
+  /**
+   * What the repository depends on, and how far behind npm it is (#Q6634).
+   */
+  codeRepoDependencies = $page({
+    name: "codeRepoDependencies",
+    path: "/dependencies",
+    head: (_props, previous) => ({
+      title: `${previous?.title ?? ""} › Dependencies`,
+    }),
+    lazy: () => import("./components/project/code/CodeDependenciesPage.tsx"),
   });
 
   /**

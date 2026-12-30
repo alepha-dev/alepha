@@ -74,7 +74,10 @@ describe("code browser: the shell", () => {
     alepha = undefined;
   });
 
-  const mount = async (pushed: boolean) => {
+  const mount = async (
+    pushed: boolean,
+    dependencies?: { state: "ok" | "pending"; behind: number },
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -116,6 +119,7 @@ describe("code browser: the shell", () => {
       branches: pushed ? [{ name: "main", sha: SHA }] : [],
       tags: [],
       indexing: false,
+      dependencies,
     });
     await alepha.inject(ReactRouter).push("/acme/code/tags");
     render(
@@ -139,6 +143,23 @@ describe("code browser: the shell", () => {
       "FilesCommitsBranchesTags",
     );
     expect(screen.queryByTestId("code-go-to-file")).toBeNull();
+  });
+
+  it("shows Dependencies for a repository with a package.json, counted when something is behind", async ({
+    expect,
+  }) => {
+    for (const [dependencies, label] of [
+      [{ state: "ok", behind: 24 }, "Dependencies24"],
+      [{ state: "ok", behind: 0 }, "Dependencies"],
+      [{ state: "pending", behind: 0 }, "Dependencies"],
+    ] as const) {
+      await mount(true, dependencies);
+      expect(screen.getByTestId("code-repo-tabs").textContent).toBe(
+        `Files3Commits145Branches1Tags0${label}`,
+      );
+      cleanup();
+      await alepha?.stop();
+    }
   });
 
   it("goes to a file by shortcut and scattered letters, and to a quest's commit", async ({

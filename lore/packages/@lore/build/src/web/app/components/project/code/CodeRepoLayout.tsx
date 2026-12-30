@@ -24,7 +24,9 @@ const CodeRepoLayout = () => {
 
   const active = state.name ?? "";
   const visibleTabs = CODE_REPO_TABS.filter(
-    (tab) => tab.key !== "pulls" || project.repositoryProvider !== "lore",
+    (tab) =>
+      (tab.key !== "pulls" || project.repositoryProvider !== "lore") &&
+      (tab.key !== "dependencies" || detail.dependencies !== undefined),
   );
   // Nothing pushed yet: no tab claims a zero.
   const counts: Record<string, number | undefined> = detail.head
@@ -33,6 +35,8 @@ const CodeRepoLayout = () => {
         commits: detail.counts?.commits,
         branches: detail.branches.length,
         tags: detail.tags.length,
+        // Only what asks for work: none behind shows no number.
+        dependencies: detail.dependencies?.behind || undefined,
       }
     : {};
   const tabs: PlateTab[] = visibleTabs.map((tab) => ({
@@ -104,4 +108,5 @@ const SELF_SCROLLING = new Set([
   "codeRepoCompare",
   "codeRepoBranches",
   "codeRepoTags",
+  "codeRepoDependencies",
 ]);

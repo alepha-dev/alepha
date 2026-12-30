@@ -3,6 +3,7 @@ import {
   GitBranch,
   GitCommitVertical,
   type LucideIcon,
+  Package,
   Tag,
 } from "lucide-react";
 
@@ -52,5 +53,12 @@ export const CODE_REPO_TABS: CodeRepoTab[] = [
     icon: Tag,
     href: (projectSlug) => `/${projectSlug}/code/tags`,
     routes: ["codeRepoTags"],
+  },
+  {
+    key: "dependencies",
+    labelKey: "code.tab.dependencies",
+    icon: Package,
+    href: (projectSlug) => `/${projectSlug}/code/dependencies`,
+    routes: ["codeRepoDependencies"],
   },
 ];

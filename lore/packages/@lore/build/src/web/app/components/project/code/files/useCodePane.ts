@@ -18,6 +18,7 @@ export const useCodePane = (
 ): {
   column: boolean;
   drawer: boolean;
+  open: () => void;
   toggle: () => void;
   close: () => void;
 } => {
@@ -27,6 +28,13 @@ export const useCodePane = (
     column: layout[pane],
     drawer: drawer.open === pane,
     close: () => setDrawer({}),
+    open: () => {
+      if (window.matchMedia(WIDE[pane]).matches) {
+        setLayout({ ...layout, [pane]: true });
+      } else {
+        setDrawer({ open: pane });
+      }
+    },
     toggle: () => {
       if (window.matchMedia(WIDE[pane]).matches) {
         setLayout({ ...layout, [pane]: !layout[pane] });

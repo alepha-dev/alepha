@@ -92,6 +92,7 @@ export const ROUTES_CODE = [
   "codeRepoCommit",
   "codeRepoBranches",
   "codeRepoTags",
+  "codeRepoDependencies",
   "codeRepoCompare",
   "codeRepoBlame",
   "codeRepoCiRun",

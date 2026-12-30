@@ -181,6 +181,10 @@ export default defineConfig({
         // objectives and a changed file's kind (#E257), by value.
         "code.branches.group.",
         "code.branches.job.",
+        "code.dependencies.group.",
+        "code.dependencies.pinnedBy.",
+        "code.dependencies.state.",
+        "code.dependencies.unknown.",
         "code.verify.",
         "code.commit.verify.",
         "code.objective.",

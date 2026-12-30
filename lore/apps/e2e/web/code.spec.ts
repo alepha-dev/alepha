@@ -137,6 +137,21 @@ test.describe("Code browser", () => {
       write(work, "README.md", "# Hello\n\nSee [the guide](docs/guide.md).\n");
       write(work, "docs/guide.md", "# Guide\n");
       write(work, "src/hello.ts", "export const hello = 1;\n");
+      // Every package from a registry of its own: the check asks npm nothing.
+      write(work, ".npmrc", "registry=https://npm.acme.example/\n");
+      write(
+        work,
+        "package.json",
+        JSON.stringify({ dependencies: { "acme-kit": "^1.0.0" } }),
+      );
+      write(
+        work,
+        "package-lock.json",
+        JSON.stringify({
+          lockfileVersion: 3,
+          packages: { "": {}, "node_modules/acme-kit": { version: "1.2.0" } },
+        }),
+      );
       git("add", "-A");
       git("commit", "--quiet", "-m", "first");
       const remote = new URL(`${baseURL}/${project.slug}.git`);
@@ -226,6 +241,26 @@ test.describe("Code browser", () => {
       await expect(page.getByTestId("code-compare")).toContainText("side work");
     });
 
+    await test.step("the dependencies, checked after the push", async () => {
+      await page
+        .getByTestId("code-repo-tabs")
+        .getByRole("link", { name: "Dependencies" })
+        .click();
+      await expect(page).toHaveURL(
+        new RegExp(`/${project.slug}/code/dependencies$`),
+      );
+      await expect(page.getByTestId("code-dependencies-unknown")).toContainText(
+        "acme-kit",
+        { timeout: 20_000 },
+      );
+      await page.getByTestId("code-dependency-row").click();
+      await expect(
+        page
+          .getByTestId("code-dependency-panel")
+          .getByRole("link", { name: "package.json" }),
+      ).toHaveAttribute("href", `/${project.slug}/code/blob/main/package.json`);
+    });
+
     await test.step("a blame line, its quest and the quest's page", async () => {
       await page.goto(`/${project.slug}/code/blame/main/src/hello.ts`);
       // The old address opens the file with its blame.
@@ -308,6 +343,7 @@ test.describe("Code browser", () => {
         `/${project.slug}/code`,
         `/${project.slug}/code/commits/main`,
         `/${project.slug}/code/branches`,
+        `/${project.slug}/code/dependencies`,
       ]) {
         await reader.page.goto(path);
         await reader.page.waitForLoadState("networkidle");
