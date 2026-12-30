@@ -46,6 +46,7 @@ import { BrowserDownload } from "./app/services/BrowserDownload.ts";
 import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
 import { NotificationSoundPreference } from "./app/services/NotificationSoundPreference.ts";
+import { ProjectIconColor } from "./app/services/ProjectIconColor.ts";
 import { PublicUrl } from "./app/services/PublicUrl.ts";
 import { StackTraceParser } from "./app/services/StackTraceParser.ts";
 import { ThemesProvider } from "./app/services/ThemesProvider.ts";
@@ -103,6 +104,7 @@ export const LoreCoreWeb = $module({
     // A project export's file, handed to the browser (#E198), before the
     // lock: it is resolved when a download starts.
     alepha.inject(BrowserDownload);
+    alepha.inject(ProjectIconColor);
     alepha.inject(PublicUrl);
     // A member's live feed (#Q4759): one socket per signed-in tab, at the
     // layout's root whatever the page, which every package listens to.

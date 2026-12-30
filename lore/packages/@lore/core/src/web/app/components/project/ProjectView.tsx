@@ -30,7 +30,6 @@ import { ProjectTrail } from "../../services/ProjectTrail.ts";
 import HeaderActions from "../shared/header/HeaderActions.tsx";
 import HeaderRepositoryButton from "../shared/header/HeaderRepositoryButton.tsx";
 import HeaderSearchButton from "../shared/header/HeaderSearchButton.tsx";
-import { projectAccentColor } from "../shared/projectMonogram.ts";
 import { useAtomsVersion } from "../shared/useAtomsVersion.ts";
 import {
   BAND_TONES,
@@ -58,6 +57,7 @@ import { ROUTES_FULL_WIDTH } from "./projectViewRoutes.ts";
 import { visibleSettingsTabs } from "./settings/projectSettingsSections.ts";
 import ProjectStatusBar from "./status-bar/ProjectStatusBar.tsx";
 import { useLeavingProject } from "./useLeavingProject.ts";
+import { useProjectGlow } from "./useProjectGlow.ts";
 
 const subscribeHydration = () => () => {};
 const getClientSnapshot = () => true;
@@ -90,6 +90,7 @@ const ProjectView = () => {
   const activeSettings = shell.findSettingsTab(name);
 
   const [project] = useStore(currentProjectAtom);
+  const glow = useProjectGlow(project);
   // Every module atom a registered badge, predicate or breadcrumb reads,
   // subscribed to once: the registered functions read them through
   // `context.get`, never through a hook (#E75, #Q2624).
@@ -264,14 +265,9 @@ const ProjectView = () => {
     ...nav,
     ...(settingsSections.length > 0 ? [{ items: settingsSections }] : []),
   ];
-  // Use the monogram hash hue only when the project has no uploaded icon;
-  // a custom logo falls back to the active theme's `--primary` so a green
-  // logo never gets a mismatched red/pink hash glow (#Q5513).
-  const sidebarStyle = project.icon
-    ? undefined
-    : ({
-        "--lore-project-glow": projectAccentColor(project.slug),
-      } as CSSProperties);
+  const sidebarStyle = glow
+    ? ({ "--lore-project-glow": glow } as CSSProperties)
+    : undefined;
 
   const inSettings = activeMode.key === SETTINGS_MODE_KEY;
   const dashboardHref = router.path("projectDashboard", {

@@ -241,7 +241,7 @@ body::before {
 }
 
 /* Soft radial top glow in the project sidebar, tinted from the project's
- * monogram hue (#Q5477). Sits at z-0 under the z-10 header/content/footer. */
+ * icon, or its monogram's hue without one (#Q5477, #Q6584). Sits at z-0 under the z-10 header/content/footer. */
 .lore-project-sidebar::after {
   content: "";
   position: absolute;
