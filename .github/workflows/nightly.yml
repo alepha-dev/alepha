@@ -195,7 +195,7 @@ jobs:
   # waiting on it. The Postgres setup is Verify's `lore-test-postgres`, whose
   # comments say why the server is started by hand with those flags.
   #
-  # Six shards, like Verify's `lore-test` (#Q3998): on one runner this job
+  # Six shards (#Q3998): on one runner this job
   # took 23 to 28 min and was the last of Nightly to finish. Each shard
   # starts its own server, so no shard shares a database with another.
   lore-postgres:
