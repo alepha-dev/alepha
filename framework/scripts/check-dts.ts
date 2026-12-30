@@ -27,6 +27,12 @@ const UNRESOLVED = new Set([
   "TS2552", // Cannot find name, did you mean.
   "TS2305", // Module has no exported member.
   "TS2724", // Module has no exported member, did you mean.
+  // A declaration that does not parse, as `(void 0).Element`: the bundler
+  // writes it for `React.JSX.Element` when it bundles React's types (#Q6611).
+  "TS1005", // `;` expected.
+  "TS1109", // Expression expected.
+  "TS1110", // Type expected.
+  "TS1128", // Declaration or statement expected.
 ]);
 
 /**

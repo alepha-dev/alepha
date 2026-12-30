@@ -49,7 +49,12 @@ export default defineConfig([
     fixedExtension: false,
     sourcemap: true,
     dts: true,
-    deps: { neverBundle: [/^zod(\/|$)/], dts: { neverBundle: [/^zod(\/|$)/] } },
+    deps: {
+      neverBundle: [/^zod(\/|$)/],
+      // Bundled, React's types lose their `JSX` namespace, and every component
+      // is declared as returning `(void 0).Element` (#Q6611).
+      dts: { neverBundle: [/^zod(\/|$)/, /^react(\/|$)/] },
+    },
   },
   {
     entry: { "cli/index": "src/cli/index.ts" },

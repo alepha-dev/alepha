@@ -95,6 +95,15 @@ describe("check-dts", () => {
     expect((await findUnresolvedNames(root))[0]).toContain("'Gone'");
   });
 
+  // What the declaration bundler writes for `React.JSX.Element` when it bundles
+  // React's types instead of leaving them external (#Q6611).
+  it("finds a declaration that is not valid TypeScript", async ({ expect }) => {
+    const root = await pack({
+      "dist/a.d.ts": "export declare const A: () => (void 0).Element;\n",
+    });
+    expect((await findUnresolvedNames(root))[0]).toContain("a.d.ts(1,");
+  });
+
   it("refuses a package with nothing built", async ({ expect }) => {
     const root = await pack({});
     await rm(join(root, "dist"), { recursive: true });
