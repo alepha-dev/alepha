@@ -319,38 +319,21 @@ export class DeployRouter {
    * The bare `/stacks/:stack/:env`: a redirect to its Services tab, so a
    * link written before the tabs were routes still opens the page.
    */
-  stackEnvironment = $page({
-    name: "stackEnvironment",
-    path: "/",
-    component: RedirectPage,
-    // The pair comes from the parent's loader, which hands its result down
-    // to its children's: the router's `params` here are this route's own.
-    loader: async (context): Promise<void> => {
-      const project = this.alepha.store.get(currentProjectAtom);
-      const at = context as { stackName?: string; envName?: string };
-      if (!project || !at.stackName || !at.envName) {
-        throw new NotFoundError("Stack environment not found");
-      }
-      throw new Redirection({
-        redirect: this.router.path("stackServices", {
-          params: {
-            projectSlug: project.slug,
-            stack: at.stackName,
-            env: at.envName,
-          },
-        }),
-      });
-    },
-  });
+  stackEnvironment = this.stackRedirect("stackEnvironment", "/");
 
   stackServices = this.stackTab("stackServices", "/services", "Services");
   stackDeploys = this.stackTab("stackDeploys", "/deploys", "Deploys");
   stackRevisions = this.stackTab("stackRevisions", "/revisions", "Revisions");
-  stackRoutes = this.stackTab("stackRoutes", "/routes", "Routes");
   stackVariables = this.stackTab("stackVariables", "/variables", "Variables");
-  stackVolumes = this.stackTab("stackVolumes", "/volumes", "Volumes");
-  stackBackups = this.stackTab("stackBackups", "/backups", "Backups");
   stackSettings = this.stackTab("stackSettings", "/settings", "Settings");
+
+  /**
+   * The tabs the Services tab took in (#Q6640): their addresses still open
+   * it.
+   */
+  stackRoutes = this.stackRedirect("stackRoutes", "/routes");
+  stackVolumes = this.stackRedirect("stackVolumes", "/volumes");
+  stackBackups = this.stackRedirect("stackBackups", "/backups");
 
   projectApps = $pageProject({
     name: "projectApps",
@@ -779,6 +762,35 @@ export class DeployRouter {
         title: `${previous?.title ?? ""} › ${title}`,
       }),
       lazy: () => import("./components/project/stacks/StackEnvironmentTab.tsx"),
+    });
+  }
+
+  /**
+   * An address of a stack environment that shows its Services tab.
+   */
+  protected stackRedirect(name: string, path: string) {
+    return $page({
+      name,
+      path,
+      component: RedirectPage,
+      // The pair comes from the parent's loader, which hands its result down
+      // to its children's: the router's `params` here are this route's own.
+      loader: async (context): Promise<void> => {
+        const project = this.alepha.store.get(currentProjectAtom);
+        const at = context as { stackName?: string; envName?: string };
+        if (!project || !at.stackName || !at.envName) {
+          throw new NotFoundError("Stack environment not found");
+        }
+        throw new Redirection({
+          redirect: this.router.path("stackServices", {
+            params: {
+              projectSlug: project.slug,
+              stack: at.stackName,
+              env: at.envName,
+            },
+          }),
+        });
+      },
     });
   }
 

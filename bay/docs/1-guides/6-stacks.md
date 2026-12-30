@@ -264,7 +264,7 @@ bay stacks deploy crm/production                    # apply them
 `--route` gives **all** the environment's full-domain routes, replacing the
 ones it had; `--base-domain` changes what labels resolve against. Both apply
 from the next deploy. A deploy connected to Lore sets both from Lore's
-**Routes** and **Settings** tabs.
+**Services** and **Settings** tabs.
 
 A domain another app or another environment serves is refused. One that a
 service of the same environment serves is not: the deploy gives each service
@@ -409,7 +409,7 @@ An app service is an app: its SQLite databases are backed up on the apps'
 schedule and policy, as `bay apps backup crm.web/production`. Files in a
 volume no hook covers are in no backup: Redis holding caches and sessions is
 fine to leave so; anything else deserves a hook. Lore shows, on the
-environment's **Volumes** tab, which volumes a hook covers.
+environment's **Services** tab, which volumes a hook covers.
 
 ## Stopping and destroying
 

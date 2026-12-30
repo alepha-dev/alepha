@@ -217,27 +217,46 @@ its revision, its machine and its last deploy. Click the name to switch to
 another of the project's stacks, on the same tab. Each tab has its own address,
 so it can be linked and stays open on a reload:
 
-| Tab       | What it shows                                                                                |
-| --------- | -------------------------------------------------------------------------------------------- |
-| Services  | What the revision declares, beside what the server last reported, with restart, stop, start. |
-| Deploys   | Its deploys, newest first, with what each changed.                                           |
-| Revisions | The stack's revisions and their differences, each with **Deploy this revision**.             |
-| Routes    | The full domains it serves.                                                                  |
-| Variables | Its variables, never their values.                                                           |
-| Volumes   | The named volumes of the running revision, and whether a backup hook covers each.            |
-| Settings  | The stack's default machine, this environment's own, its base domain, and deleting it.       |
+| Tab       | What it shows                                                                          |
+| --------- | -------------------------------------------------------------------------------------- |
+| Services  | Its services: how each runs, where it answers, and whether its data is backed up.      |
+| Deploys   | Its deploys, newest first, with what each changed.                                     |
+| Revisions | The stack's revisions and their differences, each with **Deploy this revision**.       |
+| Variables | Its variables, never their values.                                                     |
+| Settings  | The stack's default machine, this environment's own, its base domain, and deleting it. |
+
+### A service
+
+Click a service to open its panel beside the table. The panel has its own
+address, so it can be linked. **Restart**, **Stop** and **Start** are at its
+top, and it has up to three sections:
+
+- **Details**: its memory, uptime and restarts, its image, its
+  [addresses](#addresses), its volumes and whether a backup hook covers each,
+  and the variables it reads. Click a variable to open it on the **Variables**
+  tab.
+- **Logs**: its last 200 lines, asked of the server when you open the section
+  and again with **Refresh**. Type in **Filter lines** to keep the lines that
+  hold a word. Reading them takes `deploy:manage`.
+- **Backups**: for a service with a [backup
+  hook](/bay/docs/guides-stacks#backups-and-volumes), its last dump, its restore
+  tests, its policy, and the verbs to back up and restore.
+
+Before the first deploy, the table lists the services of the newest revision,
+as **Not deployed**. You can already add their domains.
+
+A domain whose service left the Compose file, and a volume no service mounts,
+are listed under the table.
 
 ⚠️ A stopped service stays stopped, across reboots too. The way back is
 **Start**, or a deploy.
 
-**Logs** on a service's row asks the server for its last 200 lines, and shows
-them once it has answered. They are kept for 24 hours.
+Logs are kept in Lore for 24 hours after the server has answered.
 
-An app service running several replicas shows how many serve (`3/3 healthy`)
-under its state, then one chip per replica, red while it is out of the pool;
-hovering a chip says how often that replica restarted. Its logs mix every
-replica's lines, each prefixed `[#1]`, `[#2]`, and the buttons above them read
-one replica's.
+An app service running several replicas shows one chip per replica in its
+panel, red while it is out of the pool; hovering a chip says how often that
+replica restarted. Its logs mix every replica's lines, each prefixed `[#1]`,
+`[#2]`, and the buttons above them read one replica's.
 
 ## Variables
 
@@ -256,7 +275,7 @@ An environment holds up to 200 variables, each up to 5,000 characters. Bay
 refuses a deploy with a variable named `COMPOSE_*`, which would configure
 Compose itself.
 
-## Routes
+## Addresses
 
 A Compose file carries route labels, never full domains, so that production
 and staging can use different ones. Labels resolve against the environment's
@@ -264,8 +283,10 @@ and staging can use different ones. Labels resolve against the environment's
 default is used). How labels and base domains work is Bay's, see
 [Routes and domains](/bay/docs/guides-stacks#routes-and-domains).
 
-The **Routes** tab adds a full domain on top, served by one service: pick the
-**Service**, type the **Domain**, and click **Add route**.
+To serve a full domain on top, open the service on the **Services** tab, type
+the domain under **Addresses**, and click **Add**. It reads **Pending** until
+the next deploy. A domain you added can be removed there; one that comes from
+the Compose file cannot.
 
 ### A test hostname, with no DNS
 

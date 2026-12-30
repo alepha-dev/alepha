@@ -869,8 +869,9 @@ describe("dashboard apps tiles", () => {
           badge: "backupFailing",
           state: "bad",
           link: {
-            route: "stackBackups",
+            route: "stackServices",
             params: { projectSlug: project.slug, stack: "lore", env: "next" },
+            query: { service: "analytics", section: "backups" },
           },
         },
         {
@@ -879,8 +880,9 @@ describe("dashboard apps tiles", () => {
           badge: undefined,
           state: "ok",
           link: {
-            route: "stackBackups",
+            route: "stackServices",
             params: { projectSlug: project.slug, stack: "lore", env: "next" },
+            query: { service: "db", section: "backups" },
           },
         },
       ]);

@@ -252,6 +252,7 @@ export {
   metricUnavailableKey,
 } from "./app/components/dashboard/dashboardEligibility.ts";
 export { dashboardFilterFields } from "./app/components/dashboard/dashboardFilterFields.ts";
+export { formatUptime } from "./app/components/machine/formatUptime.ts";
 export {
   default as ReplicaBadges,
   type ReplicaHealth,

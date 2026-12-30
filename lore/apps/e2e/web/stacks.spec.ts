@@ -9,7 +9,7 @@ import {
 
 /**
  * The stack console (#E79, #Q2696): the Stacks list, a stack environment's
- * tabs, variables, routes, revisions with their diff, and settings. No
+ * tabs, services and their panel, variables, revisions with their diff, and settings. No
  * machine is involved: what a page shows before anything is deployed, and
  * every write that is Lore's own.
  */
@@ -163,33 +163,44 @@ test.describe("the stack console", () => {
       ).toHaveCount(0);
     });
 
-    await test.step("routes: a full domain beside the labels the file carries", async () => {
-      const { items } = await api<{
-        items: Array<{ id: string; environments: Array<{ id: string }> }>;
-      }>(page, "GET", `/api/projects/${projectId}/stacks`);
-      const stack = items[0];
-      await api(
-        page,
-        "PUT",
-        `/api/projects/${projectId}/stacks/${stack.id}/environments/${stack.environments[0].id}/routes`,
-        {
-          service: "cache",
-          domain: "shop.example.test",
-        },
-      );
-      await page.reload();
+    await test.step("a service's panel: a domain added, then removed, and its variable leads to its tab", async () => {
       await page
         .getByTestId("stack-tabs")
-        .getByRole("link", { name: "Routes", exact: true })
+        // Its count of services is part of its name.
+        .getByRole("link", { name: /^Services/ })
         .click();
-      await expect(page.getByTestId("stack-route-row")).toContainText(
+      await page.getByTestId("stack-service-cache").click();
+      const panel = page.getByTestId("stack-service-panel");
+      await expect(panel).toBeVisible();
+      await expect(page).toHaveURL(/\/services\?service=cache$/);
+      // The panel is in the address: a reload reopens it.
+      await page.reload();
+      await expect(panel).toContainText("Not deployed");
+      await panel
+        .getByTestId("stack-route-domain")
+        .locator("input")
+        .fill("shop.example.test");
+      await panel.getByTestId("stack-route-save").click();
+      await expect(panel.getByTestId("stack-route-row")).toContainText(
         "shop.example.test",
       );
-      await page
+      await panel
         .getByTestId("stack-route-row")
-        .getByRole("button", { name: "Remove" })
+        .getByRole("button", { name: "Remove shop.example.test" })
         .click();
-      await expect(page.getByTestId("stack-route-row")).toHaveCount(0);
+      await expect(panel.getByTestId("stack-route-row")).toHaveCount(0);
+
+      await page.getByTestId("stack-service-db").click();
+      await panel.getByRole("link", { name: "DB_PASSWORD" }).click();
+      await expect(page).toHaveURL(/\/variables\?variable=DB_PASSWORD$/);
+    });
+
+    await test.step("the addresses of the tabs Services took in open it", async () => {
+      for (const tab of ["routes", "volumes", "backups"]) {
+        await page.goto(`/${slug}/stacks/shop/production/${tab}`);
+        await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
+      }
+      await expect(page.getByTestId("stack-service-cache")).toBeVisible();
     });
 
     await test.step("revisions: two compared line by line", async () => {
@@ -225,12 +236,7 @@ test.describe("the stack console", () => {
       await expect(diff).toContainText("redis:8-alpine");
     });
 
-    await test.step("volumes and settings render, and the base domain saves", async () => {
-      await page
-        .getByTestId("stack-tabs")
-        .getByRole("link", { name: "Volumes", exact: true })
-        .click();
-      await expect(page.getByTestId("stack-volumes")).toBeVisible();
+    await test.step("settings render", async () => {
       await page
         .getByTestId("stack-tabs")
         .getByRole("link", { name: "Settings", exact: true })

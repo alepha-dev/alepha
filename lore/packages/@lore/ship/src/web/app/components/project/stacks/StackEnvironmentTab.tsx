@@ -1,13 +1,10 @@
-import { useRouterState } from "alepha/react/router";
+import { useRouter, useRouterState } from "alepha/react/router";
 
-import StackBackupsTab from "./StackBackupsTab.tsx";
 import StackDeploysTab from "./StackDeploysTab.tsx";
 import StackRevisionsTab from "./StackRevisionsTab.tsx";
-import StackRoutesTab from "./StackRoutesTab.tsx";
 import StackServicesTab from "./StackServicesTab.tsx";
 import StackSettingsTab from "./StackSettingsTab.tsx";
 import StackVariablesTab from "./StackVariablesTab.tsx";
-import StackVolumesTab from "./StackVolumesTab.tsx";
 import { useStackEnvironment } from "./useStackEnvironment.ts";
 
 /**
@@ -17,6 +14,7 @@ import { useStackEnvironment } from "./useStackEnvironment.ts";
  * full width.
  */
 const StackEnvironmentTab = () => {
+  const router = useRouter();
   const routerState = useRouterState();
   const { project, stack, environment, target, machines } =
     useStackEnvironment();
@@ -37,28 +35,10 @@ const StackEnvironmentTab = () => {
           <StackRevisionsTab target={target} env={environment.env} />
         </div>
       );
-    case "stackRoutes":
-      return (
-        <div className="p-4">
-          <StackRoutesTab target={target} environment={environment} />
-        </div>
-      );
     case "stackVariables":
       return (
         <div className="p-4">
           <StackVariablesTab target={target} />
-        </div>
-      );
-    case "stackVolumes":
-      return (
-        <div className="p-4">
-          <StackVolumesTab target={target} />
-        </div>
-      );
-    case "stackBackups":
-      return (
-        <div className="p-4">
-          <StackBackupsTab target={target} />
         </div>
       );
     case "stackSettings":
@@ -75,13 +55,20 @@ const StackEnvironmentTab = () => {
       );
     default:
       return (
-        <div className="p-4">
-          <StackServicesTab
-            target={target}
-            stackName={stack.name}
-            env={environment.env}
-          />
-        </div>
+        <StackServicesTab
+          target={target}
+          environment={environment}
+          variableHref={(variable) =>
+            router.path("stackVariables", {
+              params: {
+                projectSlug: project.slug,
+                stack: stack.name,
+                env: environment.env,
+              },
+              query: { variable },
+            })
+          }
+        />
       );
   }
 };

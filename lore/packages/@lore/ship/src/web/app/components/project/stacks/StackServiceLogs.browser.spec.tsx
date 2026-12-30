@@ -1,6 +1,13 @@
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha, AlephaError } from "alepha";
 import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -93,9 +100,7 @@ describe("StackServiceLogs, its poll", () => {
       <AlephaContext.Provider value={app}>
         <StackServiceLogs
           target={{ projectId: 1, stackId: "s1", environmentId: "e1" }}
-          service="web"
           request={request}
-          onClose={() => {}}
         />
       </AlephaContext.Provider>
     );
@@ -148,5 +153,20 @@ describe("StackServiceLogs, its poll", () => {
     server.answers.r2 = "done";
     await travel(2);
     await screen.findByText("lines of r2");
+  });
+
+  it("keeps the lines holding what is typed, and says when none does", async () => {
+    const { server, travel } = await mount();
+    server.answers.r1 = "done";
+    await travel(2);
+    await screen.findByText("lines of r1");
+    const search = screen.getByRole("textbox", { name: "Filter lines" });
+
+    fireEvent.change(search, { target: { value: "OF R1" } });
+    expect(screen.getByText("lines of r1")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "nowhere" } });
+    await screen.findByText("No line matches.");
+    expect(screen.queryByText("lines of r1")).toBeNull();
   });
 });

@@ -115,10 +115,7 @@ class Routes {
       this.services,
       this.deploys,
       this.revisions,
-      this.routes,
       this.variables,
-      this.volumes,
-      this.backups,
       this.settings,
     ],
     component: () => null,
@@ -138,24 +135,9 @@ class Routes {
     path: "/revisions",
     component: () => null,
   });
-  routes = $page({
-    name: "stackRoutes",
-    path: "/routes",
-    component: () => null,
-  });
   variables = $page({
     name: "stackVariables",
     path: "/variables",
-    component: () => null,
-  });
-  volumes = $page({
-    name: "stackVolumes",
-    path: "/volumes",
-    component: () => null,
-  });
-  backups = $page({
-    name: "stackBackups",
-    path: "/backups",
     component: () => null,
   });
   settings = $page({
@@ -265,23 +247,13 @@ describe("StackEnvironmentLayout", () => {
       "Services",
       "Deploys",
       "Revisions",
-      "Routes",
       "Variables",
-      "Volumes",
-      "Backups",
       "Settings",
     ]);
     expect(links.map((it) => it.getAttribute("href"))).toEqual(
-      [
-        "services",
-        "deploys",
-        "revisions",
-        "routes",
-        "variables",
-        "volumes",
-        "backups",
-        "settings",
-      ].map((tab) => `/acme/stacks/shop/production/${tab}`),
+      ["services", "deploys", "revisions", "variables", "settings"].map(
+        (tab) => `/acme/stacks/shop/production/${tab}`,
+      ),
     );
     // Opened on its URL, as a reload does: the tab is the route's.
     expect(

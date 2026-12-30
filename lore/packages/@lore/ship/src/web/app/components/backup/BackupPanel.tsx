@@ -228,7 +228,9 @@ const BackupPanel = (props: BackupPanelProps) => {
     });
 
   return (
-    <div className="flex flex-col gap-4" data-testid="backup-panel">
+    // Laid out by its own width: the same panel fills an app's tab and a
+    // stack service's side panel.
+    <div className="@container flex flex-col gap-4" data-testid="backup-panel">
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5">
@@ -279,7 +281,7 @@ const BackupPanel = (props: BackupPanelProps) => {
                 </p>
               )}
 
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 @xl:grid-cols-4">
                 <BackupPanelFact
                   label={tr("backup.fact.last")}
                   value={
@@ -640,7 +642,7 @@ const BackupPanel = (props: BackupPanelProps) => {
                 : tr("backup.restore.latest")}
             </p>
             {(source.canRestoreDryRun !== false || source.canRestoreFrom) && (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 @xl:grid-cols-2">
                 {source.canRestoreDryRun !== false && (
                   <Input
                     placeholder={tr("backup.restore.at")}

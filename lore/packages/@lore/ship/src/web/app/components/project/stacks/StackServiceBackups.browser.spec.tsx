@@ -10,7 +10,7 @@ import { LinkProvider } from "alepha/server/links";
 import { afterEach, describe, it } from "vitest";
 
 import { ShipI18n } from "../../../services/ShipI18n.ts";
-import StackBackupsTab from "./StackBackupsTab.tsx";
+import StackServiceBackups from "./StackServiceBackups.tsx";
 
 class FakeLinkProvider extends LinkProvider {
   public responses: Record<string, unknown> = {};
@@ -38,7 +38,7 @@ const HOST = {
   deployAllowed: true,
 };
 
-describe("StackBackupsTab (#Q5486)", () => {
+describe("StackServiceBackups (#Q5486)", () => {
   let alepha: Alepha | undefined;
 
   afterEach(async () => {
@@ -50,6 +50,7 @@ describe("StackBackupsTab (#Q5486)", () => {
   const show = async (
     view: Record<string, unknown>,
     extraResponses: Record<string, unknown> = {},
+    service = "db",
   ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
@@ -73,16 +74,16 @@ describe("StackBackupsTab (#Q5486)", () => {
 
     render(
       <AlephaContext.Provider value={alepha}>
-        <StackBackupsTab target={TARGET} />
+        <StackServiceBackups target={TARGET} service={service} />
       </AlephaContext.Provider>,
     );
-    await screen.findByTestId("stack-backups");
+    await screen.findByTestId("stack-service-backups");
   };
 
-  it("renders each backed-up stack service with its dump, policy, and restore test details", async ({
+  it("renders the service's own dump, policy, and restore test details, and no other's", async ({
     expect,
   }) => {
-    await show({
+    const view = {
       status: "reported",
       host: HOST,
       reportedAt: "2026-12-18T12:00:00.000Z",
@@ -157,10 +158,12 @@ describe("StackBackupsTab (#Q5486)", () => {
           events: [],
         },
       ],
-    });
+    };
+    await show(view);
 
-    const dbPanel = await screen.findByTestId("stack-backup-service-db");
+    const dbPanel = await screen.findByTestId("backup-panel");
     expect(dbPanel.textContent).toContain("db");
+    expect(dbPanel.textContent).not.toContain("pg_restore exited 1");
     expect(dbPanel.textContent).toContain("postgres");
     expect(dbPanel.textContent).toContain("Backed up");
     expect(dbPanel.textContent).toContain("cron 0 * * * *");
@@ -170,14 +173,15 @@ describe("StackBackupsTab (#Q5486)", () => {
     // Stack service dumps do not support restore --dry-run.
     expect(screen.queryByTestId("backup-restore-dry")).toBeNull();
 
-    const analyticsPanel = screen.getByTestId("stack-backup-service-analytics");
+    cleanup();
+    await alepha?.stop();
+    await show(view, {}, "analytics");
+    const analyticsPanel = await screen.findByTestId("backup-panel");
     expect(analyticsPanel.textContent).toContain("Failing");
     expect(analyticsPanel.textContent).toContain("pg_restore exited 1");
   });
 
-  it("shows an empty message when no stack service declares a backup hook", async ({
-    expect,
-  }) => {
+  it("says so when the service declares no backup hook", async ({ expect }) => {
     await show({
       status: "reported",
       host: HOST,
@@ -186,9 +190,7 @@ describe("StackBackupsTab (#Q5486)", () => {
     });
 
     expect(
-      await screen.findByText(
-        "No service in this stack declares a backup hook.",
-      ),
+      await screen.findByText("This service declares no backup hook."),
     ).toBeTruthy();
   });
 

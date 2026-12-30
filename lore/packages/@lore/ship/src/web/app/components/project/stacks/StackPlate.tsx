@@ -60,6 +60,7 @@ const StackPlate = (props: StackPlateProps) => {
       tabsTestId="stack-tabs"
       tabs={tabs}
       active={props.active}
+      scroll={!STACK_TABS.find((tab) => tab.route === props.active)?.fill}
       plate={
         <div
           className="text-muted-foreground flex min-h-15 flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pt-3 pb-2.5 text-sm"

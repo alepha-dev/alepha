@@ -39,7 +39,7 @@ const StackSwitcher = (props: StackSwitcherProps) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="hover:bg-muted data-popup-open:bg-muted focus-visible:ring-ring/50 -mx-2 inline-flex max-w-full items-center gap-2 rounded-md px-2 py-1 outline-none focus-visible:ring-[3px]"
+        className="hover:bg-hover-weak data-popup-open:bg-hover focus-visible:ring-ring/50 -mx-2 inline-flex max-w-full items-center gap-2 rounded-md px-2 py-1 outline-none focus-visible:ring-[3px]"
         aria-label={tr("stacks.switch", { args: [props.label] })}
         data-testid="stack-switcher"
       >

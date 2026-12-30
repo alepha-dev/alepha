@@ -301,8 +301,9 @@ export class BackupFreshnessMetric implements DashboardMetricResolver {
       ...(slug
         ? {
             link: {
-              route: "stackBackups",
+              route: "stackServices",
               params: { projectSlug: slug, stack, env },
+              query: { service, section: "backups" },
             },
           }
         : {}),
