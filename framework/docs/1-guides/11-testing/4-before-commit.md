@@ -21,22 +21,24 @@ If any command fails, fix the issue before committing. Do not skip these steps.
 `alepha verify` runs the full pipeline:
 
 ```mermaid
-flowchart LR
+flowchart TD
   clean[clean] --> lint[lint] --> check[check] --> tc[typecheck] --> hasTests{spec files?}
   hasTests -->|yes| test[test] --> db[db migrations check]
   hasTests -->|no| db
   db --> expo{Expo project?}
-  expo -->|no| build[build] --> clean2[clean]
-  expo -->|yes| clean2
+  expo -->|no| build[build] --> hasE2e{e2e specs?}
+  expo -->|yes| clean2[clean]
+  hasE2e -->|yes| e2e[e2e] --> clean2
+  hasE2e -->|no| clean2
 ```
 
 Each step is the `alepha` command of the same name, and the first one to fail stops the pipeline.
 
 `check` is `alepha check`: it refuses the constructs that break what the framework promises, such as a `Date.now()` a test cannot move or a `vi.mock()` that bypasses the container. See [Conventions](/docs/guides-testing-conventions). `check: false` in `alepha.config.ts` removes the step.
 
-The `verify` key of `alepha.config.ts` skips any other step, adds tasks of your own such as an end-to-end suite, or replaces the sequence: see [Changing the pipeline](/docs/cli-commands-verify#changing-the-pipeline).
+The `verify` key of `alepha.config.ts` skips any other step, adds tasks of your own such as a smoke test, or replaces the sequence: see [Changing the pipeline](/docs/cli-commands-verify#changing-the-pipeline).
 
-The `test` step is skipped when the project has no tests, and `build` is skipped for Expo projects. `db migrations check` always runs: it returns cleanly when the app has no database, so a project with entities and no migrations fails here instead of in production - that is deliberate. This is the same pipeline you should use in CI. Run it before opening a pull request:
+The `test` step is skipped when the project has no tests, and `build` is skipped for Expo projects. `e2e` is skipped when the project has no Playwright specs in `e2e/`, and for Expo projects: see [End-to-End Tests](/docs/guides-testing-e2e-tests). `db migrations check` always runs: it returns cleanly when the app has no database, so a project with entities and no migrations fails here instead of in production - that is deliberate. This is the same pipeline you should use in CI. Run it before opening a pull request:
 
 ```bash
 npm run verify
