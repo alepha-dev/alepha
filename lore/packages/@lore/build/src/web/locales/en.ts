@@ -26,6 +26,7 @@ export default {
   "code.ci.trigger.pullRequest": "Pull request",
   "code.ci.trigger.push": "Push",
   "code.ci.trigger.tag": "Tag",
+  "code.ci.trigger.schedule": "Schedule",
   "code.ci.trigger.dispatch": "Manual",
   "code.ci.trigger.child": "Child run",
   "code.ci.pipelines.emptyDescription":
@@ -118,6 +119,15 @@ export default {
   "code.ci.editor.tags.desc": "Names or globs, such as v*.",
   "code.ci.editor.allTags": "All tags",
   "code.ci.editor.pullRequest.desc": "A job may run it on its own branch.",
+  "code.ci.editor.schedule.desc":
+    "Runs on the default branch at the times below.",
+  "code.ci.editor.cron": "Cron",
+  "code.ci.editor.cron.desc":
+    "Minute, hour, day, month, weekday, in UTC. 0 3 * * * is every night at 3.",
+  "code.ci.editor.skipUnchanged": "Skip without a new commit",
+  "code.ci.editor.skipUnchanged.desc":
+    "Starts nothing while the default branch is still on the commit of the last scheduled run.",
+  "code.ci.editor.cronFields": "Five fields: minute, hour, day, month, weekday",
   "code.ci.editor.dispatch.desc": "Members may start it by hand.",
   "code.ci.editor.inputs": "Manual run inputs",
   "code.ci.editor.addInput": "Add input",

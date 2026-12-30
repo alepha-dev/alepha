@@ -10,6 +10,7 @@ import { CiSecretController } from "./controllers/CiSecretController.ts";
 import { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 import { CodeCommitStatusController } from "./controllers/CodeCommitStatusController.ts";
 import { GitHttpController } from "./controllers/GitHttpController.ts";
+import { CiScheduleJobs } from "./jobs/CiScheduleJobs.ts";
 import { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 import { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 import { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
@@ -22,6 +23,7 @@ import { CiLogFollower } from "./services/CiLogFollower.ts";
 import { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 import { CiPipelineService } from "./services/CiPipelineService.ts";
 import { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
+import { CiSchedule } from "./services/CiSchedule.ts";
 import { CiSchedulerService } from "./services/CiSchedulerService.ts";
 import { CiSecretService } from "./services/CiSecretService.ts";
 import { CodeAuthors } from "./services/CodeAuthors.ts";
@@ -66,6 +68,7 @@ export const LoreBuildApi = $module({
     BuildGitBranchChecker,
     GitTreeDiff,
     CodeCommitIndex,
+    CiScheduleJobs,
     CodeIndexJobs,
     CodeDiffService,
     CodeCompareService,
@@ -88,6 +91,7 @@ export const LoreBuildApi = $module({
     CiGlobMatcher,
     CiPipelineService,
     CiSecretService,
+    CiSchedule,
     CiSchedulerService,
     CiOrchestratorService,
     CiLogFollower,
@@ -172,6 +176,7 @@ export {
 } from "./entities/codeRepositories.ts";
 export { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 export { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
+export { CiScheduleJobs } from "./jobs/CiScheduleJobs.ts";
 export { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 export { buildCapabilityOptionsSchema } from "./schemas/buildCapabilityOptionsSchema.ts";
 export {
@@ -310,6 +315,7 @@ export { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
 export { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 export { CiPipelineService } from "./services/CiPipelineService.ts";
 export { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
+export { CiSchedule } from "./services/CiSchedule.ts";
 export { CiSchedulerService } from "./services/CiSchedulerService.ts";
 export { CiSecretService } from "./services/CiSecretService.ts";
 export { CodeAuthors } from "./services/CodeAuthors.ts";

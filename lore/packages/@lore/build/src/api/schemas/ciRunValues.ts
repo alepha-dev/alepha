@@ -5,6 +5,7 @@ export const CI_RUN_EVENTS = [
   "pull_request",
   "push",
   "tag",
+  "schedule",
   "dispatch",
   "child",
 ] as const;

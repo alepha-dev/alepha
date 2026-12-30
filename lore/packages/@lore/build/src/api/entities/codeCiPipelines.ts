@@ -30,6 +30,9 @@ export const codeCiPipelines = $entity({
     enabled: db.default(z.boolean(), true),
     triggers: ciPipelineTriggersSchema,
     jobs: z.record(z.string(), ciPipelineJobSchema),
+    // When its `schedule` trigger runs it next, in UTC (#Q6613). None without
+    // that trigger, or while it is disabled.
+    nextRunAt: z.string().optional(),
     updatedBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
@@ -37,6 +40,7 @@ export const codeCiPipelines = $entity({
   indexes: [
     { columns: ["repositoryId", "slug"], unique: true },
     { columns: ["projectId", "repositoryId"] },
+    { columns: ["nextRunAt"] },
   ],
 });
 

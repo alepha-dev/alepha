@@ -87,11 +87,12 @@ export class CiPipelineValidator {
       triggers.pull_request ||
       triggers.push ||
       triggers.tag ||
+      triggers.schedule ||
       triggers.dispatch,
     );
     if (!hasAny) {
       throw new BadRequestError(
-        "Pipeline must declare at least one trigger (pull_request, push, tag, or dispatch)",
+        "Pipeline must declare at least one trigger (pull_request, push, tag, schedule, or dispatch)",
       );
     }
     if (triggers.dispatch?.inputs) {

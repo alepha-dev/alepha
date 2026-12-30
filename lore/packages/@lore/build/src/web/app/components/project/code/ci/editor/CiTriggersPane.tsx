@@ -85,6 +85,29 @@ export const CiTriggersPane = (props: CiTriggersPaneProps) => {
                 />
               )}
               <Control
+                input={input.schedule}
+                switch
+                label={tr("code.ci.trigger.schedule")}
+                description={tr("code.ci.editor.schedule.desc")}
+              />
+              {values.schedule && (
+                <>
+                  <Control
+                    input={input.scheduleCron}
+                    icon={null}
+                    label={tr("code.ci.editor.cron")}
+                    description={tr("code.ci.editor.cron.desc")}
+                    placeholder="0 3 * * *"
+                  />
+                  <Control
+                    input={input.scheduleSkipUnchanged}
+                    switch
+                    label={tr("code.ci.editor.skipUnchanged")}
+                    description={tr("code.ci.editor.skipUnchanged.desc")}
+                  />
+                </>
+              )}
+              <Control
                 input={input.pullRequest}
                 switch
                 label={tr("code.ci.trigger.pullRequest")}

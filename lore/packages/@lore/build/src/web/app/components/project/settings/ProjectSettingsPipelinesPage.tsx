@@ -39,7 +39,8 @@ const stepCount = (pipeline: CiPipeline): number =>
   Object.values(pipeline.jobs).reduce((sum, job) => sum + job.steps.length, 0);
 
 /**
- * The branches or tags a trigger is narrowed to; none when it takes them all.
+ * What a trigger is narrowed to: its branches or tags, none when it takes them
+ * all, or the times of a schedule.
  */
 const triggerRefs = (
   pipeline: CiPipeline,
@@ -49,7 +50,9 @@ const triggerRefs = (
     ? pipeline.triggers.push?.branches
     : trigger === "tag"
       ? pipeline.triggers.tag?.tags
-      : undefined) ?? [];
+      : trigger === "schedule" && pipeline.triggers.schedule
+        ? [pipeline.triggers.schedule.cron]
+        : undefined) ?? [];
 
 /**
  * Settings > Pipelines > Pipelines (`/<project>/settings/pipelines`, #E231,

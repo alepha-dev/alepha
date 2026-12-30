@@ -6,6 +6,10 @@ import { type Infer, z } from "alepha";
  * `pull_request` lets a job run the pipeline on its own branch with `ci_run`.
  * It takes no filter (#Q6033): the `branches` and `paths` a pipeline stored
  * before are dropped when it is read.
+ *
+ * `schedule` runs it on the default branch at the times `cron` names, five
+ * fields in UTC (#Q6613). With `skipUnchanged`, nothing starts while the
+ * branch is still on the commit of the last scheduled run.
  */
 export const ciPipelineTriggersSchema = z.object({
   pull_request: z.object({}).optional(),
@@ -18,6 +22,15 @@ export const ciPipelineTriggersSchema = z.object({
   tag: z
     .object({
       tags: z.array(z.string().min(1).max(200)).max(50).optional(),
+    })
+    .optional(),
+  schedule: z
+    .object({
+      cron: z
+        .string()
+        .max(100)
+        .regex(/^\S+( \S+){4}$/),
+      skipUnchanged: z.boolean().optional(),
     })
     .optional(),
   dispatch: z

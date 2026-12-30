@@ -89,7 +89,8 @@ a push whatever its quests' statuses.
 
 Lore's own CI needs no key to clone: each job checks the commit out with a
 short-lived token of its own. On a protected run (a push to the default
-branch, a tag, or a manual dispatch on either), that token may also **create
+branch, a tag, a scheduled run, or a manual dispatch on that branch
+or a tag), that token may also **create
 tags**, and nothing else: it cannot push a branch, move a tag or delete one.
 Bay drops the checkout's credentials before the first step, so the token is in
 the steps' environment as `LORE_GIT_TOKEN`:

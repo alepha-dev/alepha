@@ -82,6 +82,7 @@ export const parseEnvLines = (
  */
 const DEFAULT_PUSH_BRANCH = "main";
 const DEFAULT_TAG_PATTERN = "v*";
+const DEFAULT_SCHEDULE_CRON = "0 3 * * *";
 
 /**
  * A pipeline, or a preset, as the form's values.
@@ -102,6 +103,9 @@ export const toCiPipelineForm = (
   tagPatterns: definition.triggers.tag
     ? (definition.triggers.tag.tags ?? [])
     : [DEFAULT_TAG_PATTERN],
+  schedule: Boolean(definition.triggers.schedule),
+  scheduleCron: definition.triggers.schedule?.cron ?? DEFAULT_SCHEDULE_CRON,
+  scheduleSkipUnchanged: definition.triggers.schedule?.skipUnchanged ?? false,
   dispatch: Boolean(definition.triggers.dispatch),
   dispatchInputs: Object.entries(
     definition.triggers.dispatch?.inputs ?? {},
@@ -136,6 +140,7 @@ export interface CiPipelineFormMessages {
   duplicateService: (name: string) => string;
   envLine: (line: string) => string;
   noTrigger: () => string;
+  scheduleCron: () => string;
   unknownNeed: (key: string) => string;
   duplicateInput: (name: string) => string;
   inputOptions: () => string;
@@ -191,10 +196,23 @@ export const fromCiPipelineForm = (
   values: CiPipelineForm,
   messages: CiPipelineFormMessages,
 ): Required<CiPipelineDefinition> => {
-  if (!values.push && !values.tag && !values.pullRequest && !values.dispatch) {
+  if (
+    !values.push &&
+    !values.tag &&
+    !values.pullRequest &&
+    !values.schedule &&
+    !values.dispatch
+  ) {
     throw new FormValidationError({
       message: messages.noTrigger(),
       path: "/push",
+    });
+  }
+  const cron = values.scheduleCron.trim().split(/\s+/);
+  if (values.schedule && cron.length !== 5) {
+    throw new FormValidationError({
+      message: messages.scheduleCron(),
+      path: "/scheduleCron",
     });
   }
   const jobs: Record<string, CiPipelineJob> = {};
@@ -271,6 +289,14 @@ export const fromCiPipelineForm = (
           }
         : {}),
       ...(values.tag ? { tag: some("tags", values.tagPatterns) } : {}),
+      ...(values.schedule
+        ? {
+            schedule: {
+              cron: cron.join(" "),
+              ...(values.scheduleSkipUnchanged ? { skipUnchanged: true } : {}),
+            },
+          }
+        : {}),
       ...(values.dispatch
         ? {
             dispatch: some(

@@ -40,6 +40,7 @@ export const CiPipelineOutline = (props: CiPipelineOutlineProps) => {
   const triggers = [
     values.push && tr("code.ci.trigger.push"),
     values.tag && tr("code.ci.trigger.tag"),
+    values.schedule && tr("code.ci.trigger.schedule"),
     values.pullRequest && tr("code.ci.trigger.pullRequest"),
     values.dispatch && tr("code.ci.trigger.dispatch"),
   ].filter(Boolean);

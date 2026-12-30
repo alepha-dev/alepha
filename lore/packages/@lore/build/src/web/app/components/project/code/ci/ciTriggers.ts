@@ -7,6 +7,7 @@ export const CI_PIPELINE_TRIGGERS = [
   "pull_request",
   "push",
   "tag",
+  "schedule",
   "dispatch",
 ] as const;
 
@@ -19,6 +20,7 @@ export const CI_TRIGGER_LABEL_KEYS = {
   pull_request: "code.ci.trigger.pullRequest",
   push: "code.ci.trigger.push",
   tag: "code.ci.trigger.tag",
+  schedule: "code.ci.trigger.schedule",
   dispatch: "code.ci.trigger.dispatch",
   child: "code.ci.trigger.child",
 } as const satisfies Record<CiRunEvent, string>;

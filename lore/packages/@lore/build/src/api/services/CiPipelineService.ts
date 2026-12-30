@@ -5,6 +5,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import { $inject } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import {
@@ -30,6 +31,7 @@ import type { CiPipeline } from "../schemas/ciPipelineSchema.ts";
 import type { CiPipelineUpdate } from "../schemas/ciPipelineUpdateSchema.ts";
 import { BuildAudits } from "./BuildAudits.ts";
 import { CiPipelineValidator } from "./CiPipelineValidator.ts";
+import { CiSchedule } from "./CiSchedule.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 /**
@@ -43,6 +45,8 @@ export class CiPipelineService {
   protected readonly runs = $repository(codeCiRuns);
   protected readonly repositories = $repository(codeRepositories);
   protected readonly validator = $inject(CiPipelineValidator);
+  protected readonly schedule = $inject(CiSchedule);
+  protected readonly dt = $inject(DateTimeProvider);
   protected readonly audits = $inject(BuildAudits);
   protected readonly jobKeys = $inject(JobKeyService);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
@@ -215,13 +219,16 @@ export class CiPipelineService {
         `Project already has the maximum of ${CiPipelineValidator.MAX_PIPELINES_PER_REPO} CI pipelines`,
       );
     }
+    const enabled = body.enabled ?? true;
+    const nextRunAt = this.nextRunAt({ enabled, triggers: body.triggers });
     const created = await this.pipelines.create({
       projectId,
       repositoryId: repo.id,
       slug: body.slug,
       name: body.name.trim(),
-      enabled: body.enabled ?? true,
+      enabled,
       triggers: body.triggers,
+      ...(nextRunAt ? { nextRunAt } : {}),
       jobs: body.jobs,
       ...(user?.id ? { updatedBy: user.id } : {}),
     });
@@ -265,6 +272,13 @@ export class CiPipelineService {
       name: nextName.trim(),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       triggers: nextTriggers,
+      ...this.nextRunChange(
+        {
+          enabled: body.enabled ?? existing.enabled,
+          triggers: nextTriggers,
+        },
+        existing,
+      ),
       jobs: nextJobs,
       ...(user?.id ? { updatedBy: user.id } : {}),
     });
@@ -306,6 +320,36 @@ export class CiPipelineService {
       resourceId: existing.slug,
       metadata: { pipelineSlug: existing.slug },
     });
+  }
+
+  /**
+   * What a save changes of the next run. Nothing when the schedule is
+   * untouched: a tick may have moved it since `before` was read, and writing
+   * the old time back would start that run again.
+   */
+  protected nextRunChange(
+    next: Pick<CodeCiPipelineRow, "enabled" | "triggers">,
+    before: CodeCiPipelineRow,
+  ): { nextRunAt?: string | null } {
+    const at = this.nextRunAt(next);
+    const kept =
+      at !== undefined &&
+      before.nextRunAt &&
+      before.triggers.schedule?.cron === next.triggers.schedule?.cron;
+    return kept ? {} : { nextRunAt: at ?? null };
+  }
+
+  /**
+   * When the pipeline runs next on its schedule.
+   */
+  protected nextRunAt(
+    next: Pick<CodeCiPipelineRow, "enabled" | "triggers">,
+  ): string | undefined {
+    const cron = next.triggers.schedule?.cron;
+    if (!cron) return undefined;
+    // Read even while disabled: a schedule that never runs is refused.
+    const at = this.schedule.nextRunAfter(cron, this.dt.nowMillis());
+    return next.enabled ? at : undefined;
   }
 
   protected async requireRepo(

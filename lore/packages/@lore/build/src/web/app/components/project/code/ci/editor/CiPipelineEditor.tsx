@@ -127,6 +127,7 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
           tr("code.ci.editor.duplicateService", { args: [name] }),
         envLine: (line) => tr("code.ci.editor.envLine", { args: [line] }),
         noTrigger: () => tr("code.ci.editor.needsTrigger"),
+        scheduleCron: () => tr("code.ci.editor.cronFields"),
         unknownNeed: (key) => tr("code.ci.editor.unknownNeed", { args: [key] }),
         duplicateInput: (name) =>
           tr("code.ci.editor.duplicateInput", { args: [name] }),

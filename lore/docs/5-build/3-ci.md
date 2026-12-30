@@ -200,6 +200,13 @@ defines:
   - **Push**: runs on branch pushes (the landing job's fast-forward of the
     default branch included), with optional `branches` and `paths` globs.
   - **Tag**: runs on matching git tag pushes (for example `v*`).
+  - **Schedule**: runs on the default branch at the times of a cron expression of
+    five fields (minute, hour, day, month, weekday), read in UTC: `0 3 * * *` is
+    every night at 3. It gets what a push to the default branch gets, protected
+    secrets included. Each time starts one run; if Lore was down at that time, the
+    run starts once when Lore is back. **Skip without a new commit**
+    (`skipUnchanged`) starts nothing while the default branch is still on the
+    commit of the last scheduled run.
   - **Manual**: lets members with `ci:run` start a run on any branch or
     tag with optional typed inputs (`string`, `boolean`, or `choice`), added
     under **Manual run inputs** and read by a step as `LORE_INPUT_<NAME>`.
@@ -214,7 +221,7 @@ defines:
 
 Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
-- **Standalone runs** (triggered by pushes, tags, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
+- **Standalone runs** (triggered by pushes, tags, schedules, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
   free `write` slot. Lore prefers the **Default CI machine** configured in
   **Settings ▸ Pipelines ▸ Options** (falling back to the project's default
   machine and then the oldest attached runner) and fans out parallel DAG jobs across other
@@ -245,8 +252,8 @@ page (`/<project>/settings/pipelines/runs/<runId>?job=<jobId>`).
   written, so checks remain `none` and nothing is blocked.
 - A run started by a push to the default branch that fails or times out emits
   the project's `workflow_run.failed` event, so notifications and incident
-  automations fire. So does a rerun of such a run. A run started with **Run** or
-  `lore ci dispatch` emits nothing.
+  automations fire. So does a rerun of such a run. A run started by a
+  schedule, with **Run** or with `lore ci dispatch` emits nothing.
 
 ## Live step logs, cancel, and rerun
 
@@ -279,8 +286,8 @@ secret** adds one, **Replace** gives one a new value.
 - Secret values are encrypted at rest with a dedicated purpose key, write-only,
   and never returned over HTTP, MCP, or chat.
 - By default, secrets are marked **Protected** and are
-  injected only into standalone default-branch pushes, tags, and protected
-  manual dispatches, never into branch checks or child agent runs.
+  injected only into standalone default-branch pushes, tags, scheduled runs, and
+  protected manual dispatches, never into branch checks or child agent runs.
 - Secrets are injected into Bay only when the machine pulls the job spec, never
   persisted in job inputs, and scrubbed from every stdout and stderr log chunk
   before logs leave the runner.
@@ -296,8 +303,8 @@ is the former name of `LORE_CI_JOB`, still set for one release: read
 
 ### In CI: the `lore` command line
 
-A **protected run** (a push to the default branch, a tag, or a manual dispatch
-on either) gets `LORE_URL` and `LORE_API_KEY` automatically, so
+A **protected run** (a push to the default branch, a tag, a scheduled run, or
+a manual dispatch on that branch or a tag) gets `LORE_URL` and `LORE_API_KEY` automatically, so
 `lore artifacts push`, `lore releases ...` and `lore quality push` work in its
 steps with **no `LORE_API_KEY` secret to configure**. The key is made when the
 machine pulls the job, revoked when the job ends, and scrubbed from the log

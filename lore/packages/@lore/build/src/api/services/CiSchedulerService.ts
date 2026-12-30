@@ -946,7 +946,7 @@ export class CiSchedulerService {
     if (run.parentJobId) return false;
     if (run.event === "pull_request" || run.event === "child") return false;
     if (run.event === "tag") return true;
-    if (run.event === "push") {
+    if (run.event === "push" || run.event === "schedule") {
       return run.ref === repo.defaultBranch;
     }
     if (run.event === "dispatch") {

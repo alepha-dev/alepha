@@ -47,6 +47,7 @@ export class CiCommand {
     "pull_request",
     "push",
     "tag",
+    "schedule",
     "dispatch",
     "child",
   ] as const;
@@ -133,7 +134,12 @@ export class CiCommand {
           res.pipelines.map((p) => ({
             handle: p.slug,
             title: p.name,
-            fields: [p.enabled ? "enabled" : "disabled"],
+            fields: [
+              p.enabled ? "enabled" : "disabled",
+              ...(p.triggers.schedule
+                ? [`schedule ${p.triggers.schedule.cron} UTC`]
+                : []),
+            ],
           })),
           undefined,
           "No CI pipelines configured.",

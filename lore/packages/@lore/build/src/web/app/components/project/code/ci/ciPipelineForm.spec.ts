@@ -14,6 +14,7 @@ const messages = {
   duplicateService: (name: string) => `duplicate service ${name}`,
   envLine: (line: string) => `bad line ${line}`,
   noTrigger: () => "no trigger",
+  scheduleCron: () => "not five fields",
   unknownNeed: (key: string) => `no job ${key}`,
   duplicateInput: (name: string) => `duplicate input ${name}`,
   inputOptions: () => "no option",
@@ -89,6 +90,31 @@ describe("ciPipelineForm (#Q6129)", () => {
     expect(saved.jobs).toEqual({
       test: { steps: [{ name: "Test", run: "yarn test" }] },
     });
+  });
+
+  it("keeps a schedule and its skip, its fields one space apart (#Q6613)", ({
+    expect,
+  }) => {
+    const definition = {
+      ...full,
+      triggers: { schedule: { cron: "0 3 * * *", skipUnchanged: true } },
+    };
+    const form = toCiPipelineForm(definition);
+    expect(fromCiPipelineForm(form, messages).triggers).toEqual(
+      definition.triggers,
+    );
+    const save = (change: Partial<CiPipelineForm>) =>
+      fromCiPipelineForm({ ...form, ...change }, messages).triggers;
+    expect(
+      save({ scheduleCron: " 30  2 * * 1 ", scheduleSkipUnchanged: false }),
+    ).toEqual({ schedule: { cron: "30 2 * * 1" } });
+    expect(() => save({ scheduleCron: "every night" })).toThrow(
+      "not five fields",
+    );
+    // Switched off, whatever its field still holds.
+    expect(save({ schedule: false, scheduleCron: "", dispatch: true })).toEqual(
+      { dispatch: {} },
+    );
   });
 
   it("offers main and v* to a trigger turned on, and keeps an empty list", ({

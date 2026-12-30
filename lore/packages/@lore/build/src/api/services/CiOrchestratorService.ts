@@ -52,6 +52,7 @@ import {
 import { BuildAudits } from "./BuildAudits.ts";
 import { CiGlobMatcher } from "./CiGlobMatcher.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
+import { CiSchedule } from "./CiSchedule.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
@@ -77,7 +78,7 @@ export interface CiRunFilters {
 /**
  * Orchestrates Lore CI runs and DAG progression for Lore Git repositories
  * (#E231, #Q5507):
- * - Evaluates push, tag, manual dispatch, and `parentJobId` child
+ * - Evaluates push, tag, schedule, manual dispatch, and `parentJobId` child
  *   triggers against enabled `code_ci_pipelines`.
  * - Persists `code_ci_runs` + `code_ci_jobs` with snapshotted job definitions.
  * - Syncs per-job status into `code_commit_statuses` with validated
@@ -101,6 +102,10 @@ export class CiOrchestratorService {
    * in `@lore/plan`, which Build does not import).
    */
   public static readonly LANDING_BRANCH = "lore/land";
+  /**
+   * The most scheduled pipelines one tick starts; the next takes the rest.
+   */
+  public static readonly DUE_LIMIT = 100;
 
   /**
    * Whether a run is the built-in Verify check rather than a pipeline's.
@@ -177,6 +182,7 @@ export class CiOrchestratorService {
   protected readonly hostJobRepo = $repository(hostJobs);
   protected readonly pipelineService = $inject(CiPipelineService);
   protected readonly matcher = $inject(CiGlobMatcher);
+  protected readonly schedule = $inject(CiSchedule);
   protected readonly scheduler = $inject(CiSchedulerService);
   protected readonly commitStatuses = $inject(CodeCommitStatusService);
   protected readonly pushes = $inject(ForgePushWebhookService);
@@ -524,6 +530,89 @@ export class CiOrchestratorService {
       },
     });
     return rows.find((row) => CiOrchestratorService.isBuiltinVerify(row));
+  }
+
+  /**
+   * Starts every enabled pipeline whose `schedule` trigger is due at `now`,
+   * and answers the runs it started (#Q6613).
+   *
+   * A due pipeline is claimed by moving it to its next time, so two ticks
+   * never start it twice, and one due while Lore was down starts once. It
+   * moves on whatever happens then: Build off, an empty repository or no new
+   * commit loses that run, never the next.
+   */
+  public async runDue(now: string): Promise<CodeCiRunRow[]> {
+    const due = await this.pipelines.findMany({
+      where: { enabled: { eq: true }, nextRunAt: { lte: now } },
+      orderBy: [{ column: "nextRunAt", direction: "asc" }],
+      limit: CiOrchestratorService.DUE_LIMIT,
+    });
+    const started: CodeCiRunRow[] = [];
+    for (const pipeline of due) {
+      try {
+        const run = await this.runScheduled(pipeline, now);
+        if (run) started.push(run);
+      } catch (error) {
+        this.log.warn("A scheduled pipeline could not be started", {
+          projectId: pipeline.projectId,
+          pipeline: pipeline.slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    for (const projectId of new Set(started.map((run) => run.projectId))) {
+      await this.scheduler.schedule(projectId);
+    }
+    return started;
+  }
+
+  protected async runScheduled(
+    pipeline: CodeCiPipelineRow,
+    now: string,
+  ): Promise<CodeCiRunRow | undefined> {
+    const trigger = pipeline.triggers.schedule;
+    const claimed = await this.pipelines.updateMany(
+      {
+        id: { eq: pipeline.id },
+        nextRunAt: { eq: pipeline.nextRunAt as string },
+      },
+      {
+        nextRunAt: trigger
+          ? this.schedule.nextRunAfter(trigger.cron, Date.parse(now))
+          : null,
+      },
+    );
+    if (!trigger || claimed.length === 0) return undefined;
+    // An archived project is read-only: nobody could stop its schedule.
+    const project = await this.projects.findById(pipeline.projectId);
+    if (!project || project.archivedAt) return undefined;
+    if (
+      !(await this.projectSecurity.hasCapabilityOrRefresh(
+        pipeline.projectId,
+        "build",
+      ))
+    ) {
+      return undefined;
+    }
+    const repo = await this.repositories.findById(pipeline.repositoryId);
+    if (!repo) return undefined;
+    const ref = repo.defaultBranch;
+    const sha = await this.resolveRefToSha(repo.backendRef, ref);
+    if (trigger.skipUnchanged) {
+      // A rerun repeats an old commit: it says nothing of the last night.
+      const [last] = await this.runs.findMany({
+        where: {
+          pipelineId: { eq: pipeline.id },
+          event: { eq: "schedule" },
+          rerunOfRunId: { isNull: true },
+        },
+        orderBy: [{ column: "runNumber", direction: "desc" }],
+        columns: ["sha"],
+        limit: 1,
+      });
+      if (last?.sha === sha) return undefined;
+    }
+    return this.enqueueRun({ repo, pipeline, event: "schedule", ref, sha });
   }
 
   /**

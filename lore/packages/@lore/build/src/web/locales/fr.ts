@@ -28,6 +28,7 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.trigger.pullRequest": "Pull request",
   "code.ci.trigger.push": "Push",
   "code.ci.trigger.tag": "Tag",
+  "code.ci.trigger.schedule": "Planifié",
   "code.ci.trigger.dispatch": "Manuel",
   "code.ci.trigger.child": "Exécution enfant",
   "code.ci.pipelines.emptyDescription":
@@ -122,6 +123,16 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.editor.allTags": "Tous les tags",
   "code.ci.editor.pullRequest.desc":
     "Un job peut le lancer sur sa propre branche.",
+  "code.ci.editor.schedule.desc":
+    "S'exécute sur la branche par défaut aux heures ci-dessous.",
+  "code.ci.editor.cron": "Cron",
+  "code.ci.editor.cron.desc":
+    "Minute, heure, jour, mois, jour de la semaine, en UTC. 0 3 * * * : chaque nuit à 3 h.",
+  "code.ci.editor.skipUnchanged": "Ignorer sans nouveau commit",
+  "code.ci.editor.skipUnchanged.desc":
+    "Ne lance rien tant que la branche par défaut est sur le commit de la dernière exécution planifiée.",
+  "code.ci.editor.cronFields":
+    "Cinq champs : minute, heure, jour, mois, jour de la semaine",
   "code.ci.editor.dispatch.desc": "Les membres peuvent le lancer à la main.",
   "code.ci.editor.inputs": "Paramètres du lancement manuel",
   "code.ci.editor.addInput": "Ajouter un paramètre",
