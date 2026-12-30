@@ -41,6 +41,10 @@ export interface EpicReviewTrayProps {
  * seconds while an item is open, so one answered anywhere else leaves too.
  * Nothing is drawn with no open item, or for a member who cannot answer
  * (`epic:write`, the epic still `draft` or `ready`).
+ *
+ * Its header stays in view while the questions scroll under it: the card
+ * clips (`overflow-clip`) rather than hides, which would make it the
+ * header's scroll container (#Q6626).
  */
 const EpicReviewTray = (props: EpicReviewTrayProps) => {
   const { tr } = useI18n();
@@ -189,9 +193,9 @@ const EpicReviewTray = (props: EpicReviewTrayProps) => {
       aria-label={tr("epic.review.tray.title", {
         args: [formatReference("epic", epic.number)],
       })}
-      className="bg-card overflow-hidden rounded-lg border shadow-sm"
+      className="bg-card overflow-clip rounded-lg border shadow-sm"
     >
-      <div className="chrome flex items-center gap-2 border-b px-3 py-2">
+      <div className="chrome sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-2">
         <ClipboardCheck className="text-muted-foreground size-4 shrink-0" />
         <div className="min-w-0 flex-1 truncate text-sm">
           <span className="font-medium">
