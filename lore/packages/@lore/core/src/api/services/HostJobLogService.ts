@@ -22,6 +22,7 @@ import { HostJobStateService } from "./HostJobStateService.ts";
 export interface HostLogJob {
   jobId: string;
   lastEventAt?: string;
+  idlePokedAt?: string;
 }
 
 /**
@@ -47,6 +48,12 @@ export class HostJobLogService {
    * How often a running job's `lastEventAt` is written (#Q4718).
    */
   public static readonly LAST_EVENT_EVERY_MS = 15_000;
+
+  /**
+   * What Bay writes when it pokes a silent job, or tries to (#Q6544).
+   */
+  protected static readonly IDLE_POKED =
+    /^bay: no output for [^:]*(?:: the agent was poked|, and the agent could not be poked)/m;
 
   /**
    * How much of a stream's tail, past Bay's cap, Lore keeps (#Q4910).
@@ -141,7 +148,11 @@ export class HostJobLogService {
       if (!row || HOST_JOB_TERMINAL.includes(row.status)) {
         return;
       }
-      job = { jobId: row.id, lastEventAt: row.lastEventAt ?? undefined };
+      job = {
+        jobId: row.id,
+        lastEventAt: row.lastEventAt ?? undefined,
+        idlePokedAt: row.idlePokedAt ?? undefined,
+      };
       if (known) {
         if (known.size >= HostJobLogService.KNOWN_JOBS) {
           const oldest = known.keys().next().value;
@@ -170,21 +181,38 @@ export class HostJobLogService {
       }
     }
     const now = this.dateTime.nowMillis();
+    // What Bay says of a job is not the job moving (#Q6544): its idle guard
+    // does not count it either.
+    const own = HostJobLogService.isMachineNote(frame);
+    const poked =
+      own && !job.idlePokedAt && HostJobLogService.IDLE_POKED.test(frame.data);
     const stale =
-      !job.lastEventAt ||
-      now - Date.parse(job.lastEventAt) >=
-        HostJobLogService.LAST_EVENT_EVERY_MS;
-    if (frame.truncated || stale) {
+      !own &&
+      (!job.lastEventAt ||
+        now - Date.parse(job.lastEventAt) >=
+          HostJobLogService.LAST_EVENT_EVERY_MS);
+    if (frame.truncated || stale || poked) {
       const lastEventAt = new Date(now).toISOString();
       await this.jobs.updateMany(
         { id: { eq: job.jobId }, status: { inArray: ["queued", "running"] } },
         {
           ...(frame.truncated ? { logTruncated: true } : {}),
           ...(stale ? { lastEventAt } : {}),
+          ...(poked ? { idlePokedAt: lastEventAt } : {}),
         },
       );
       if (stale) job.lastEventAt = lastEventAt;
+      if (poked) job.idlePokedAt = lastEventAt;
     }
+  }
+
+  /**
+   * The frame holds only lines Bay wrote itself, and not the job.
+   */
+  protected static isMachineNote(frame: HostLogFrame): boolean {
+    if (frame.stream !== "stderr") return false;
+    const lines = frame.data.split("\n").filter((line) => line.trim());
+    return lines.length > 0 && lines.every((line) => line.startsWith("bay: "));
   }
 
   /**

@@ -1,4 +1,5 @@
 import LiveElapsed from "./LiveElapsed.tsx";
+import LiveProgress from "./LiveProgress.tsx";
 import LiveRing from "./LiveRing.tsx";
 import type { SessionLiveState } from "./SessionLive.ts";
 import { useLiveLabel } from "./useLiveLabel.ts";
@@ -30,6 +31,7 @@ const SessionLiveStrip = (props: SessionLiveStripProps) => {
         </span>
       )}
       <span className="flex-1" />
+      <LiveProgress run={main?.run} className="w-24 max-sm:hidden" />
       <LiveElapsed since={main?.startedAt ?? props.live.since} />
     </div>
   );

@@ -87,6 +87,11 @@ export const hostJobs = $entity({
      * long past is silent, whatever its steps say.
      */
     lastEventAt: z.string().optional(),
+    /**
+     * When its machine poked it for writing nothing (#Q6544), read from the
+     * line Bay writes then: once per job, the next silence ends it.
+     */
+    idlePokedAt: z.string().optional(),
     reason: z.string().max(2000).optional(),
     /**
      * What ended it, beside its reason (#Q5280): `memory` when its machine's

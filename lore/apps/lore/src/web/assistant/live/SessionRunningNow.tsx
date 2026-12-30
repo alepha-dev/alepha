@@ -3,6 +3,7 @@ import { useI18n } from "alepha/react/i18n";
 
 import { useAssistantToolLabel } from "../useAssistantToolLabel.ts";
 import LiveElapsed from "./LiveElapsed.tsx";
+import LiveProgress from "./LiveProgress.tsx";
 import LiveRing from "./LiveRing.tsx";
 import type { SessionLiveStep } from "./SessionLive.ts";
 
@@ -41,6 +42,7 @@ const SessionRunningNow = (props: SessionRunningNowProps) => {
               {toolLabel(step.tool, "running")}
             </span>
           )}
+          <LiveProgress run={step.run} className="w-16" />
           <LiveElapsed since={step.startedAt} />
         </button>
       ))}

@@ -8,6 +8,8 @@ export interface AgentSessionListItem {
   pinned?: boolean;
   pinnedAt?: string;
   jobStatus?: string;
+  lastEventAt?: string;
+  idleSeconds?: number;
   prompt?: string;
   hostJobId?: string;
 }

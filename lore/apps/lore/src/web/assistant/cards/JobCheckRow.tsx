@@ -4,11 +4,11 @@ import {
   type TraceRunStep,
   TraceRuns,
 } from "@lore/core/schemas";
+import { LiveFormat } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import LiveElapsed from "../live/LiveElapsed.tsx";
-import { LiveFormat } from "../live/LiveFormat.ts";
 import JobRunBar from "./JobRunBar.tsx";
 import JobRunFailures from "./JobRunFailures.tsx";
 import JobRunMark from "./JobRunMark.tsx";

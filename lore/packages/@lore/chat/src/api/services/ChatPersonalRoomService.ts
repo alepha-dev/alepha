@@ -87,7 +87,11 @@ export interface TitledJob extends Pick<HostJob, "prompt" | "args"> {
  * A job as the list of sessions reads it, without its prompt or its reply.
  */
 export interface ListedJob
-  extends TitledJob, Pick<HostJob, "id" | "kind" | "status" | "startedAt"> {}
+  extends
+    TitledJob,
+    Pick<HostJob, "id" | "kind" | "status" | "startedAt" | "lastEventAt"> {
+  idleSeconds?: number;
+}
 
 export interface AssistantConversationResource {
   id: string;
@@ -99,6 +103,8 @@ export interface AssistantConversationResource {
   pinned: boolean;
   pinnedAt?: string;
   jobStatus?: HostJobStatus;
+  lastEventAt?: string;
+  idleSeconds?: number;
   prompt?: string;
   hostJobId?: string;
 }
@@ -611,6 +617,12 @@ export class ChatPersonalRoomService {
                   : job.status,
               }
             : {}),
+          ...(job?.status === "running" && job.lastEventAt
+            ? {
+                lastEventAt: job.lastEventAt,
+                ...(job.idleSeconds ? { idleSeconds: job.idleSeconds } : {}),
+              }
+            : {}),
           ...(job?.prompt ? { prompt: job.prompt } : {}),
           ...(room.hostJobId ? { hostJobId: room.hostJobId } : {}),
         },
@@ -638,7 +650,15 @@ export class ChatPersonalRoomService {
     const [rows, inputs] = await Promise.all([
       this.hostJobRows.findMany({
         where: { id: { inArray: jobIds } },
-        columns: ["id", "kind", "status", "startedAt", "prompt", "args"],
+        columns: [
+          "id",
+          "kind",
+          "status",
+          "startedAt",
+          "prompt",
+          "args",
+          "lastEventAt",
+        ],
       }),
       this.hostJobService.inputsWithoutPrompt(jobIds),
     ]);
@@ -649,6 +669,8 @@ export class ChatPersonalRoomService {
       startedAt: row.startedAt,
       prompt: row.prompt,
       args: row.args,
+      lastEventAt: row.lastEventAt,
+      idleSeconds: inputs.get(row.id)?.idleSeconds,
       input: { about: inputs.get(row.id)?.about },
     }));
   }

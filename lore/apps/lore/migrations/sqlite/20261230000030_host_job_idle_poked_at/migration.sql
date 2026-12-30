@@ -1,0 +1,1 @@
+ALTER TABLE `host_jobs` ADD `idle_poked_at` text;

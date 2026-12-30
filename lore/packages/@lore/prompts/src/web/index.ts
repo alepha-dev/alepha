@@ -44,6 +44,10 @@ export {
   type JobSessionActionsProps,
 } from "./app/components/host-jobs/JobSessionActions.tsx";
 export {
+  default as JobSilentActions,
+  type JobSilentActionsProps,
+} from "./app/components/host-jobs/JobSilentActions.tsx";
+export {
   default as JobMoveMenu,
   type JobMoveMenuProps,
 } from "./app/components/host-jobs/JobMoveMenu.tsx";

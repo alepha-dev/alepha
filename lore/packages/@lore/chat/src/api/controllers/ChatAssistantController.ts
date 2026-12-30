@@ -78,6 +78,12 @@ export class ChatAssistantController {
             pinned: z.boolean().optional(),
             pinnedAt: z.datetime().optional(),
             jobStatus: z.enum(HOST_JOB_STATUSES).optional(),
+            /**
+             * A running job's last output and its idle window (#Q6544): what
+             * says it is silent.
+             */
+            lastEventAt: z.string().optional(),
+            idleSeconds: z.integer().optional(),
             prompt: z.text().optional(),
             hostJobId: z.uuid().optional(),
           }),

@@ -2589,6 +2589,40 @@ describe("HostJobService", () => {
     }
   });
 
+  it("says when a silent job is poked and stopped, from what Bay writes (#Q6544)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const row = () => w.repos.jobs.getOne({ where: { id: { eq: job.id } } });
+    let offset = 0;
+    const write = async (data: string) => {
+      await w.service.appendLog(w.machine, {
+        type: "log" as const,
+        id: command.id,
+        stream: "stderr" as const,
+        offset,
+        data,
+      });
+      offset += data.length;
+    };
+    await write("one\n");
+    const old = "2026-01-01T00:00:00.000Z";
+    await w.repos.jobs.updateById(job.id, { lastEventAt: old });
+    // A line of Bay's own is not the job writing.
+    await write("bay: 10:00:00.000 cgroup ready\n");
+    expect(await row()).toMatchObject({ lastEventAt: old });
+    expect((await row()).idlePokedAt).toBeFalsy();
+    await write("bay: no output for 20 min: the agent was poked\n");
+    expect((await row()).lastEventAt).toBe(old);
+    const pokedAt = (await row()).idlePokedAt;
+    expect(pokedAt).toBeTruthy();
+    // The job writes again: Bay pokes it once, so the poke stays.
+    await write("two\n");
+    expect((await row()).lastEventAt).not.toBe(old);
+    expect((await row()).idlePokedAt).toBe(pokedAt);
+  });
+
   it("stamps when a running job's log last moved, at most every few seconds (#Q4718)", async ({
     expect,
   }) => {

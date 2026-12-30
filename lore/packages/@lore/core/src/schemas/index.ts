@@ -455,6 +455,11 @@ export {
 } from "../api/schemas/TraceStepCards.ts";
 export { type TraceRunCounts, TraceRuns } from "../api/schemas/TraceRuns.ts";
 export {
+  JobSilence,
+  type JobSilenceSource,
+  type JobSilenceState,
+} from "../api/schemas/JobSilence.ts";
+export {
   type TraceRun,
   type TraceRunCheck,
   type TraceRunFailure,

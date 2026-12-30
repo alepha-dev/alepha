@@ -9,6 +9,7 @@ import {
 import type { HostJobResource } from "@lore/core/schemas";
 import {
   AgentJobStepper,
+  type JobLiveState,
   type LandingBranch,
   LandingBranchList,
 } from "@lore/core/web";
@@ -59,6 +60,10 @@ export interface PromptJobsRowProps {
    * flight only, an ended one has nothing left to tell.
    */
   onNotify?: () => void;
+  /**
+   * What the job does now, while it says so or writes nothing (#Q6544).
+   */
+  live?: JobLiveState & { text: string };
   /**
    * The member asked already.
    */
@@ -154,6 +159,36 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
               running
               className="w-40"
             />
+          </span>
+        )}
+        {running && props.live && (
+          <span
+            className="flex items-center gap-2 ps-6"
+            data-testid="jobs-header-live-row"
+          >
+            {props.live.progress !== undefined && (
+              <span className="bg-muted-foreground/15 h-1 w-40 overflow-hidden rounded-full">
+                <span
+                  className={cn(
+                    "block h-full rounded-full",
+                    props.live.tone === "bad" ? "bg-danger" : "bg-primary",
+                  )}
+                  style={{ width: `${props.live.progress}%` }}
+                />
+              </span>
+            )}
+            <span
+              className={cn(
+                "font-mono text-[11px] tabular-nums",
+                props.live.tone === "warn"
+                  ? "text-warning-text"
+                  : props.live.tone === "bad"
+                    ? "text-danger-text"
+                    : "text-primary-text",
+              )}
+            >
+              {props.live.text}
+            </span>
           </span>
         )}
         {running && last && !props.landing && (

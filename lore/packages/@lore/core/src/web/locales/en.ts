@@ -848,6 +848,8 @@ export default {
   "project.menu.feedback": "Feedback",
   "project.menu.errors": "Errors",
   "project.menu.apps": "Apps",
+  "jobs.live.silent": "silent $1",
+  "jobs.live.tests": "tests",
   "jobs.title": "Jobs",
   "jobs.header.status.queued": "queued",
   "jobs.header.status.running": "running",

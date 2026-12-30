@@ -12,6 +12,7 @@ import {
 
 import { currentProjectAtom } from "../../atoms/currentProjectAtom.ts";
 import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
+import { pageStatusAtom } from "../../atoms/pageStatusAtom.ts";
 import { projectCreateOpenAtom } from "../../atoms/projectCreateOpenAtom.ts";
 import {
   lastModePath,
@@ -100,9 +101,13 @@ const ProjectView = () => {
   useStore(pageCrumbAtom);
   const [, setHead] = useHead();
   const title = project ? trail.title(name, routerState.params) : undefined;
+  // What the page does now goes first (#Q6544): a tab shows only the start.
+  const [pageStatus] = useStore(pageStatusAtom);
   useEffect(() => {
-    if (title) setHead({ title });
-  }, [title, setHead]);
+    if (title) {
+      setHead({ title: pageStatus ? `${pageStatus} · ${title}` : title });
+    }
+  }, [title, pageStatus, setHead]);
 
   const activeMode = shell.modeFor(name);
   // Track mode switches within the same project to derive directional

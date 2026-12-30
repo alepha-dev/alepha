@@ -250,8 +250,10 @@ describe("every bot's sessions in one list (#Q5958)", () => {
       });
     };
     const text = "p".repeat(100_000);
+    const movedAt = "2026-12-30T10:00:00.000Z";
     await untitled({
       prompt: "work-quest",
+      lastEventAt: movedAt,
       input: { prompt: text, timeoutSeconds: 60, about: { title: "Work it" } },
       args: [{ name: "quest", type: "quest", value: "9", reference: "#Q12" }],
     });
@@ -259,9 +261,11 @@ describe("every bot's sessions in one list (#Q5958)", () => {
       prompt: "triage",
       status: "running",
       startedAt: new Date().toISOString(),
+      lastEventAt: movedAt,
       input: {
         prompt: text,
         timeoutSeconds: 60,
+        idleSeconds: 120,
         about: { title: "Triage", feedback: 3, errors: 1 },
       },
     });
@@ -304,8 +308,15 @@ describe("every bot's sessions in one list (#Q5958)", () => {
         warm: false,
       },
     ]);
+    // What says a running job is silent (#Q6544), and nothing of an ended one.
+    expect(
+      page.items.map(({ lastEventAt, idleSeconds }) => ({
+        lastEventAt,
+        idleSeconds,
+      })),
+    ).toEqual([{}, { lastEventAt: movedAt, idleSeconds: 120 }, {}]);
     expect(columns).toEqual([
-      ["id", "kind", "status", "startedAt", "prompt", "args"],
+      ["id", "kind", "status", "startedAt", "prompt", "args", "lastEventAt"],
     ]);
   });
 

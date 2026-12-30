@@ -46,6 +46,18 @@ export const hostJobResourceSchema = z.object({
    * running job silent for long is stuck, whatever its steps say.
    */
   lastEventAt: z.string().optional(),
+  /**
+   * How long its machine lets a running agent job write nothing (#Q6544):
+   * `seconds` before it pokes it, `windowSeconds` more before it stops it.
+   * Only on `getJob`.
+   */
+  idle: z
+    .object({
+      seconds: z.integer(),
+      windowSeconds: z.integer(),
+      pokedAt: z.string().optional(),
+    })
+    .optional(),
   reason: z.string().optional(),
   /** `memory` for a job killed at the runners' memory cap (#Q5280). */
   killedBy: z.enum(["memory"]).optional(),

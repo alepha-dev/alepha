@@ -28,6 +28,7 @@ import { useJobPlanCards } from "./cards/useJobPlanCards.tsx";
 import { useJobRunCards } from "./cards/useJobRunCards.tsx";
 import { useJobSummaryCards } from "./cards/useJobSummaryCards.tsx";
 import { useJobTestsCards } from "./cards/useJobTestsCards.tsx";
+import JobLiveFeed from "./live/JobLiveFeed.tsx";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 
 /**
@@ -49,6 +50,7 @@ export class LoreAssistantShell {
       component: AssistantHeaderButton,
     });
     this.shell.registerOverlay({ key: "assistant", component: AssistantPanel });
+    this.shell.registerOverlay({ key: "job-live", component: JobLiveFeed });
     this.projectShell.registerMode({
       key: "agents",
       labelKey: "project.mode.agents",

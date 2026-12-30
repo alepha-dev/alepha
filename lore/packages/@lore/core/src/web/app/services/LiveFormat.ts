@@ -1,5 +1,5 @@
 /**
- * How the live parts of a job's page print a time.
+ * How the live parts of a job print a time.
  */
 export class LiveFormat {
   /**
@@ -14,5 +14,12 @@ export class LiveFormat {
       return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`;
     }
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  /**
+   * Whole minutes past the first one, for a label read at a glance: `17m`.
+   */
+  public static minutes(ms: number): string {
+    return LiveFormat.elapsed(ms < 60_000 ? ms : ms - (ms % 60_000));
   }
 }

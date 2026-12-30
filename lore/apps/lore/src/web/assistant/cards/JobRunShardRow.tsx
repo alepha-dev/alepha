@@ -1,9 +1,9 @@
 import { cn } from "@alepha/ui";
 import type { TraceRunShard } from "@lore/core/schemas";
+import { LiveFormat } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
 import LiveElapsed from "../live/LiveElapsed.tsx";
-import { LiveFormat } from "../live/LiveFormat.ts";
 import JobRunMark from "./JobRunMark.tsx";
 
 export interface JobRunShardRowProps {

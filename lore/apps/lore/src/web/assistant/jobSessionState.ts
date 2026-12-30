@@ -7,6 +7,7 @@ export type JobSessionState =
   | "queued"
   | "running"
   | "waiting"
+  | "silent"
   | "done"
   | "failed"
   | "cancelled";

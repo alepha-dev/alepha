@@ -4,12 +4,12 @@ import {
   type TraceRunFailure,
   TraceStepCards,
 } from "@lore/core/schemas";
+import { LiveFormat } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 import { ChevronDown, ChevronRight, ListChecks } from "lucide-react";
 import { useState } from "react";
 
 import LiveElapsed from "../live/LiveElapsed.tsx";
-import { LiveFormat } from "../live/LiveFormat.ts";
 import JobCheckBar from "./JobCheckBar.tsx";
 import JobCheckLeft from "./JobCheckLeft.tsx";
 import JobCheckRow from "./JobCheckRow.tsx";

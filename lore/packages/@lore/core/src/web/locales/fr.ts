@@ -859,6 +859,8 @@ export default {
   "project.menu.feedback": "Retours",
   "project.menu.errors": "Fléaux",
   "project.menu.apps": "Applications",
+  "jobs.live.silent": "silencieux $1",
+  "jobs.live.tests": "tests",
   "jobs.title": "Tâches",
   "jobs.header.status.queued": "en attente",
   "jobs.header.status.running": "en cours",

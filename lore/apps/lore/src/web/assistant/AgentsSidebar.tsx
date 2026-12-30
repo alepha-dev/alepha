@@ -15,7 +15,7 @@ import {
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
 import { BotCreateDialog, botPageId } from "@lore/chat/web";
-import { canInProject, currentProjectAtom } from "@lore/core/web";
+import { canInProject, currentProjectAtom, useJobLive } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -259,6 +259,19 @@ const AgentsSidebar = () => {
     (lastPageRef.current?.scope === scopeKey
       ? lastPageRef.current.data
       : undefined);
+
+  const jobsRun = Boolean(
+    activePage?.items.some((it) => it.jobStatus === "running"),
+  );
+  // A running job's last output is not pushed (#Q6544).
+  useAction(
+    {
+      runEvery: jobsRun ? [1, "minute"] : undefined,
+      handler: async () => queries.invalidate(conversationsKey),
+    },
+    [queries, conversationsKey, jobsRun],
+  );
+  const jobLive = useJobLive(jobsRun);
 
   const [pinning, setPinning] = useState(false);
   const pinningRef = useRef(false);
@@ -809,9 +822,19 @@ const AgentsSidebar = () => {
     const editable = canEdit(conversation);
     const isEditing = editingId === conversation.id;
     // A job says its state on its bot (#Q6118), a chat with the dot.
-    const job = isJobSession(conversation)
+    const jobState = isJobSession(conversation)
       ? jobSessionState(conversation)
       : undefined;
+    const live =
+      jobState === "running"
+        ? jobLive.of({
+            status: "running",
+            roomId: conversation.id,
+            lastEventAt: conversation.lastEventAt,
+            idleSeconds: conversation.idleSeconds,
+          })
+        : undefined;
+    const job = live?.silent ? "silent" : jobState;
     const hasDot =
       !job &&
       (conversation.status === "running" ||
@@ -885,7 +908,7 @@ const AgentsSidebar = () => {
                 "h-8 w-full gap-2 px-2 text-left",
                 // Room for the trailing slot (the age or the `...` menu,
                 // #Q5759) and, when shown, the status dot.
-                hasDot ? "pe-16" : "pe-12",
+                live ? "pe-20" : hasDot ? "pe-16" : "pe-12",
                 !selected && "hover:bg-hover-weak",
               )}
             >
@@ -905,7 +928,25 @@ const AgentsSidebar = () => {
                 no hover to reveal it, the menu stays and the age is not shown. */}
             <div className="pointer-events-none absolute inset-y-0 end-2 flex items-center gap-1.5">
               <span className="grid items-center justify-items-end">
-                {!selected && (
+                {live && (
+                  <span
+                    data-testid="assistant-rail-live"
+                    data-tone={live.tone}
+                    className={cn(
+                      "col-start-1 row-start-1 font-mono text-[11px] whitespace-nowrap tabular-nums",
+                      live.tone === "warn"
+                        ? "text-warning-text"
+                        : live.tone === "bad"
+                          ? "text-danger-text"
+                          : "text-primary-text",
+                      editable &&
+                        "group-focus-within/session:opacity-0 group-hover/session:opacity-0 group-has-[[data-popup-open]]/session:opacity-0 max-md:hidden",
+                    )}
+                  >
+                    {jobLive.text(live)}
+                  </span>
+                )}
+                {!selected && !live && (
                   <span
                     data-testid="assistant-rail-age"
                     className={cn(

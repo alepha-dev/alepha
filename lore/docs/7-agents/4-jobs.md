@@ -615,6 +615,24 @@ Both read what the command writes, on a machine whose Bay is recent enough: see
 [Follow a run from another program](/docs/guides-testing-before-commit#follow-a-run-from-another-program).
 Any other command keeps its line, and its card once it fails.
 
+### See what a job does from anywhere
+
+A running job that says how far it is shows it without being opened, as
+**test 43%**: in the sidebar of **Bots**, in the jobs list of the status bar, on
+the status bar itself and in the title of its browser tab. It turns red as soon
+as a test fails.
+
+The right pane of a session has an **Activity** bar: how long the agent spent
+thinking, running commands, and waiting on work it left in the background.
+
+### A job that writes nothing
+
+A job silent for half its idle time, ten minutes at most, turns amber and reads
+**silent 14m** in the same places. Its session says above the message box when
+its machine pokes it, then when it stops it, with **Poke** to wake the agent up
+now and **Stop** to end the job. See
+[When a run goes silent](/lore/docs/agents-prompts#when-a-run-goes-silent).
+
 ### What a job cost its quests
 
 When a job ends, Lore writes what it cost on each quest it accepted, as a

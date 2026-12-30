@@ -11,15 +11,18 @@ import {
   LandNowButton,
   ProjectStatusBarButton,
   jobHref,
+  useJobLive,
   useProjectStatusBar,
   useRank,
 } from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
+  useAction,
   useAlepha,
   useClient,
   useInject,
   useQuery,
+  useQueryClient,
   useStore,
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
@@ -79,6 +82,7 @@ const PromptJobsButton = () => {
   const [started, setStarted] = useStore(jobsStartedHereAtom);
   const [announcement, setAnnouncement] = useStore(jobsAnnouncementAtom);
   const alepha = useAlepha();
+  const queries = useQueryClient();
   const [{ open }] = useStore(jobsListAtom);
   const setOpen = (value: boolean) =>
     alepha.store.set(jobsListAtom, {
@@ -197,6 +201,23 @@ const PromptJobsButton = () => {
   const running = listed.filter((job) => job.status === "running").length;
   const queued = listed.filter((job) => job.status === "queued").length;
   const inFlight = running + queued;
+  // Every minute while a job runs: its last output, which says it is silent
+  // (#Q6544), is not pushed.
+  useAction(
+    {
+      runEvery: running > 0 ? PromptJobsButton.RUNNING_POLL_MS : undefined,
+      handler: async () =>
+        queries.invalidate(["host-jobs-header", project?.id]),
+    },
+    [queries, project?.id, running > 0],
+  );
+  // What the running jobs do now (#Q6544): the bar says it of the newest one
+  // that tells, a silent one first.
+  const live = useJobLive(running > 0);
+  const liveOf = (job: HostJobResource) =>
+    live.of({ ...job, jobId: job.id, idleSeconds: job.input.idleSeconds });
+  const lives = listed.flatMap((job) => liveOf(job) ?? []);
+  const shownLive = lives.find((it) => it.silent) ?? lives[0];
 
   // The clock the rows' elapsed time and the 15 minutes read: every second
   // while the list is open on a running job, every 30 s otherwise.
@@ -270,6 +291,10 @@ const PromptJobsButton = () => {
     .filter(Boolean)
     .join(" · ");
   const label = tr("jobs.header.open");
+  const rowLive = (job: HostJobResource) => {
+    const state = liveOf(job);
+    return state ? { live: { ...state, text: live.text(state) } } : {};
+  };
 
   const jobsCountLabel = tr(
     inFlight === 1 ? "jobs.statusBar.one" : "jobs.statusBar.other",
@@ -334,6 +359,15 @@ const PromptJobsButton = () => {
               <span data-testid="jobs-header-count" className="max-md:hidden">
                 {jobsCountLabel}
               </span>
+              {shownLive && (
+                <span
+                  data-testid="jobs-header-live"
+                  data-tone={shownLive.tone}
+                  className="font-normal max-md:hidden"
+                >
+                  · {live.text(shownLive)}
+                </span>
+              )}
               {/* Icon and number on a phone (#Q5842). */}
               <span
                 data-testid="jobs-header-count-compact"
@@ -447,6 +481,7 @@ const PromptJobsButton = () => {
                       now={now}
                       open={open}
                       tailPreview={tailPreview}
+                      {...rowLive(job)}
                       href={jobHref(slug, job)}
                       onOpen={() => setOpen(false)}
                       {...(jobInFlight(job.status)
@@ -498,6 +533,11 @@ const PromptJobsButton = () => {
  * How long an ended job stays listed: 15 minutes (#Q4514).
  */
 PromptJobsButton.RECENT_MS = 15 * 60_000;
+
+/**
+ * How often the list is read while a job runs.
+ */
+PromptJobsButton.RUNNING_POLL_MS = 60_000;
 
 /**
  * Maximum number of concurrently running rows that fetch live log tail

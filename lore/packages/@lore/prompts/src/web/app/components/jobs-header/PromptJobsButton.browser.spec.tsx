@@ -1,7 +1,12 @@
 import { DialogProvider } from "@alepha/ui";
 import type { HostJobResource } from "@lore/core/schemas";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { I18n, currentProjectAtom, MemberFeedHub } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  jobLiveAtom,
+  MemberFeedHub,
+} from "@lore/core/web";
 import {
   act,
   cleanup,
@@ -273,6 +278,50 @@ describe("PromptJobsButton", () => {
       "text-muted-foreground/60 size-5",
     );
     expect(empty.firstElementChild).toBe(icon);
+  });
+
+  it("says what the running jobs do, a silent one first (#Q6544)", async ({
+    expect,
+  }) => {
+    world.jobs = () => [
+      job(1, {
+        status: "running",
+        startedAt: ago(300),
+        lastEventAt: ago(1),
+        prompt: "triage",
+      }),
+      job(2, {
+        status: "running",
+        startedAt: ago(3600),
+        lastEventAt: ago(17 * 60),
+        prompt: "work-quest",
+      }),
+    ];
+    await show();
+    act(() => {
+      alepha!.store.set(jobLiveAtom, {
+        room: {
+          jobId: "00000000-0000-4000-8000-000000000001",
+          running: true,
+          step: "test",
+          percent: 43,
+          progress: 40,
+          failed: false,
+          at: clock.now,
+        },
+      });
+    });
+    const live = await screen.findByTestId("jobs-header-live");
+    expect(live.textContent).toBe("· silent 17m");
+    fireEvent.click(screen.getByTestId("jobs-header-button"));
+    const popover = await screen.findByTestId("jobs-header-popover");
+    await waitFor(() =>
+      expect(
+        within(popover)
+          .getAllByTestId("jobs-header-live-row")
+          .map((it) => it.textContent),
+      ).toEqual(["test 43%", "silent 17m"]),
+    );
   });
 
   it("counts a queued and a running job, rings while one runs, and lists them with the one that just ended", async ({

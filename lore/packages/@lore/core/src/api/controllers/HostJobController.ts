@@ -28,6 +28,7 @@ import {
   type HostMachineJob,
   hostMachineJobSchema,
 } from "../schemas/hostMachineJobSchema.ts";
+import { JobSilence } from "../schemas/JobSilence.ts";
 import { JobStepReader, jobStepFullSchema } from "../schemas/JobStepReader.ts";
 import { landNowResponseSchema } from "../schemas/landNowResponseSchema.ts";
 import { questFlowBranchStateSchema } from "../schemas/questFlowBranchStateSchema.ts";
@@ -200,6 +201,7 @@ export class HostJobController {
           : {}),
         ...(pokes.length ? { pokes } : {}),
         ...(usual ? { usual } : {}),
+        ...(runners ? this.idleOf(row) : {}),
       };
     },
   });
@@ -327,6 +329,23 @@ export class HostJobController {
       return resource;
     },
   });
+
+  /**
+   * The silence its machine allows a running agent job (#Q6544). A chat
+   * waits on its member between two turns: no machine watches it.
+   */
+  protected idleOf(row: HostJob): Pick<HostJobResource, "idle"> {
+    if (row.kind !== "agent" || row.status !== "running") return {};
+    if (this.service.lane(row) === "chat") return {};
+    const seconds = row.input.idleSeconds ?? JobSilence.DEFAULT_SECONDS;
+    return {
+      idle: {
+        seconds,
+        windowSeconds: JobSilence.windowSeconds(seconds),
+        ...(row.idlePokedAt ? { pokedAt: row.idlePokedAt } : {}),
+      },
+    };
+  }
 
   /**
    * Sends a member's message to a running agent job (#Q4456): Poke, under

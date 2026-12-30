@@ -93,6 +93,15 @@
   animation: loreLiveSweep 1.6s linear infinite;
 }
 
+/* Time spent waiting, on a bar: hatched, since nothing ran. */
+.lore-live-waiting {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--muted-foreground) 45%, transparent) 0 2px,
+    transparent 2px 5px
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lore-live-sweep::after {
     animation: none;

@@ -74,6 +74,7 @@ const JOB_LABELS = {
   queued: "assistant.session.job.queued",
   running: "assistant.session.job.running",
   waiting: "assistant.session.job.waiting",
+  silent: "assistant.session.job.silent",
   done: "assistant.session.job.done",
   failed: "assistant.session.job.failed",
   cancelled: "assistant.session.job.cancelled",

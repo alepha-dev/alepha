@@ -63,6 +63,7 @@ const LOOKS: Record<
     motion: "animate-pulse motion-reduce:animate-none",
   },
   waiting: { chip: "fill-warning", bolt: "fill-warning-foreground" },
+  silent: { chip: "fill-warning", bolt: "fill-warning-foreground" },
   done: { chip: "fill-muted-foreground/40", bolt: "fill-foreground" },
   failed: { chip: "fill-danger", bolt: "fill-danger-foreground" },
   cancelled: { bolt: "fill-muted-foreground" },

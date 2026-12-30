@@ -1,7 +1,7 @@
 import { SidebarProvider } from "@alepha/ui";
 import { ChatI18n } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n } from "@lore/core/web";
+import { currentProjectAtom, I18n, jobLiveAtom } from "@lore/core/web";
 import {
   act,
   cleanup,
@@ -766,6 +766,64 @@ describe("AgentsSidebar (#Q5590)", () => {
       false,
     ]);
     expect(said("Chat")).toEqual([undefined, "Lore, Only you", true]);
+  });
+
+  it("says what a running job does in place of its age (#Q6544)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    const id = (n: number) => `00000000-0000-4000-8000-0000000000${n}`;
+    const job = (n: number, over: Partial<AgentSessionListItem>) =>
+      makeItem(id(n), now, {
+        agent: "lander",
+        hostJobId: `00000000-0000-4000-8000-0000000001${n}`,
+        jobStatus: "running",
+        status: "running",
+        ...over,
+      });
+    await mount({
+      items: [
+        job(91, { title: "Checking", lastEventAt: now.toISOString() }),
+        job(92, {
+          title: "Quiet",
+          lastEventAt: new Date(now.getTime() - 17 * 60_000).toISOString(),
+        }),
+        job(93, {
+          title: "Asking",
+          status: "paused",
+          lastEventAt: new Date(now.getTime() - 17 * 60_000).toISOString(),
+        }),
+      ],
+    });
+    await screen.findByText("Asking");
+    act(() => {
+      alepha!.store.set(jobLiveAtom, {
+        [id(91)]: {
+          running: true,
+          step: "test",
+          percent: 43,
+          progress: 40,
+          failed: true,
+          at: now.getTime(),
+        },
+      });
+    });
+    const said = (title: string) => {
+      const row = within(screen.getByText(title).closest("li")!);
+      const live = row.queryByTestId("assistant-rail-live");
+      return [
+        live?.textContent,
+        live?.dataset.tone,
+        row.getByTestId("assistant-rail-bolt").getAttribute("data-state"),
+        row.queryByTestId("assistant-rail-age") !== null,
+      ];
+    };
+    await waitFor(() =>
+      expect(said("Checking")).toEqual(["test 43%", "bad", "running", false]),
+    );
+    expect(said("Quiet")).toEqual(["silent 17m", "warn", "silent", false]);
+    // Its machine does not count the time a job waits on a person.
+    expect(said("Asking")).toEqual([undefined, undefined, "waiting", true]);
   });
 
   it("keeps + Run prompt and + New session clickable while the open session is running (#Q5895)", async ({

@@ -10,7 +10,11 @@ import type {
   ChatMessageResource,
 } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
-import { HOST_JOB_CHANGED, type TraceStepCard } from "@lore/core/schemas";
+import {
+  HOST_JOB_CHANGED,
+  JobSilence,
+  type TraceStepCard,
+} from "@lore/core/schemas";
 import {
   currentProjectAtom,
   InlineTypedReferences,
@@ -22,12 +26,17 @@ import {
   useMemberFeed,
   usePageCrumb,
   ComposerTray,
+  jobLiveAtom,
+  pageStatusAtom,
+  useJobLive,
 } from "@lore/core/web";
 import {
   JobSessionActions,
   JobSessionOperationalSection,
 } from "@lore/prompts/web";
+import { DateTimeProvider } from "alepha/datetime";
 import {
+  useAlepha,
   useClient,
   useInject,
   useQuery,
@@ -48,16 +57,21 @@ import { useAssistantRuntime } from "./assistantRuntime.ts";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
+import { useElapsed } from "./cards/useElapsed.ts";
 import { sessionFilePath } from "./files/sessionFiles.ts";
 import SessionStepFile from "./files/SessionStepFile.tsx";
 import { useSessionCode } from "./files/useSessionCode.ts";
 import { useSessionFiles } from "./files/useSessionFiles.ts";
 import { jobGitHubCredential } from "./jobGitHubCredential.ts";
 import JobPromptLauncher from "./JobPromptLauncher.tsx";
+import { JobLiveEntry } from "./live/JobLiveEntry.ts";
+import { SessionActivityReader } from "./live/SessionActivityReader.ts";
+import SessionActivitySection from "./live/SessionActivitySection.tsx";
 import { SessionLive } from "./live/SessionLive.ts";
 import SessionLiveHeader from "./live/SessionLiveHeader.tsx";
 import SessionLiveStrip from "./live/SessionLiveStrip.tsx";
 import SessionRunningNow from "./live/SessionRunningNow.tsx";
+import SessionSilentStrip from "./live/SessionSilentStrip.tsx";
 import { useLiveLabel } from "./live/useLiveLabel.ts";
 import { isJobAgentId, RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
@@ -84,6 +98,8 @@ const AgentsPage = (props: AgentsPageProps) => {
   const api = useClient<ChatAssistantController>();
   const hostJobApi = useClient<HostJobController>();
   const queryClient = useQueryClient();
+  const alepha = useAlepha();
+  const dateTime = useInject(DateTimeProvider);
   const memberFeedHub = useInject(MemberFeedHub);
 
   const routeName = state.name ?? "";
@@ -387,6 +403,12 @@ const AgentsPage = (props: AgentsPageProps) => {
       // The session's cards read the job under the same key, and mount once
       // this read has answered (#Q5924).
       staleTime: [2, "seconds"],
+      // Its last output is not pushed: read while it runs, for its silence
+      // (#Q6544).
+      runEvery:
+        effectiveSession?.hostJob?.status === "running"
+          ? [1, "minute"]
+          : undefined,
       handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
     },
     [hostJobApi, isJobSession, primaryHostJobId],
@@ -410,6 +432,60 @@ const AgentsPage = (props: AgentsPageProps) => {
   );
   const waitingLive =
     sessionLive?.phase === "waiting" ? sessionLive : undefined;
+  // A job that writes nothing (#Q6544), counted by the quarter minute here:
+  // the strip and the top bar count each second on their own.
+  useElapsed(sessionLive ? hostJobDetail?.lastEventAt : undefined, true, 15);
+  const silent =
+    sessionLive && hostJobDetail
+      ? JobSilence.read(
+          { ...hostJobDetail, idleSeconds: hostJobDetail.input.idleSeconds },
+          dateTime.nowMillis(),
+        )
+      : undefined;
+  const silentSince = silent
+    ? (hostJobDetail?.lastEventAt ?? hostJobDetail?.startedAt)
+    : undefined;
+  // It moved since: its last output is read again, which ends the silence.
+  useEffect(() => {
+    if (silentSince) queryClient.invalidate(hostJobKey);
+  }, [chatMessages]);
+  // What the lists and the tab's title say of it, before a frame says it.
+  const jobLive = useJobLive(Boolean(sessionLive));
+  const jobLiveState =
+    sessionLive && currentConversationId
+      ? jobLive.of({
+          ...hostJobDetail,
+          status: "running",
+          roomId: currentConversationId,
+          idleSeconds: hostJobDetail?.input.idleSeconds,
+        })
+      : undefined;
+  const pageStatus = jobLiveState ? jobLive.text(jobLiveState) : undefined;
+  useEffect(() => {
+    alepha.store.set(pageStatusAtom, pageStatus);
+    return () => {
+      alepha.store.set(pageStatusAtom, undefined);
+    };
+  }, [alepha, pageStatus]);
+  useEffect(() => {
+    if (!isJobSession || !currentConversationId) return;
+    const entries = alepha.store.get(jobLiveAtom);
+    const entry = JobLiveEntry.read(chatMessages ?? NO_MESSAGES, 0);
+    if (!entry || entries[currentConversationId]) return;
+    alepha.store.set(jobLiveAtom, {
+      ...entries,
+      [currentConversationId]: entry,
+    });
+  }, [alepha, isJobSession, currentConversationId, chatMessages]);
+  const hasActivity = useMemo(
+    () =>
+      isJobSession &&
+      SessionActivityReader.read(
+        chatMessages ?? NO_MESSAGES,
+        dateTime.nowMillis(),
+      ) !== undefined,
+    [isJobSession, chatMessages, dateTime],
+  );
   // The quest the job works (#Q5765): its subject when it is a quest, else
   // the quest its key is pinned to.
   const jobQuestNumber =
@@ -504,7 +580,14 @@ const AgentsPage = (props: AgentsPageProps) => {
               }}
             />
           )}
-          {waitingLive && <SessionLiveStrip live={waitingLive} />}
+          {silent && hostJobDetail ? (
+            <SessionSilentStrip
+              job={hostJobDetail}
+              onChanged={() => queryClient.invalidate(hostJobKey)}
+            />
+          ) : (
+            waitingLive && <SessionLiveStrip live={waitingLive} />
+          )}
           {renderComposer ? (
             renderComposer(composer)
           ) : (
@@ -653,7 +736,9 @@ const AgentsPage = (props: AgentsPageProps) => {
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
       headerState={
-        sessionLive ? <SessionLiveHeader live={sessionLive} /> : undefined
+        sessionLive ? (
+          <SessionLiveHeader live={sessionLive} silentSince={silentSince} />
+        ) : undefined
       }
       headerActions={
         isJobSession && hostJobDetail ? (
@@ -751,7 +836,11 @@ const AgentsPage = (props: AgentsPageProps) => {
               );
             }}
             renderAfterItems={jobChildCards.renderAfterItems}
-            busyLabel={waitingLive ? liveLabel(waitingLive) : undefined}
+            busyLabel={
+              sessionLive && sessionLive.phase !== "thinking"
+                ? liveLabel(sessionLive)
+                : undefined
+            }
             busyIndicator={
               queuedJob ? (
                 <JobQueuedCard
@@ -790,11 +879,18 @@ const AgentsPage = (props: AgentsPageProps) => {
               : undefined
           }
           liveSections={
-            sessionLive && sessionLive.steps.length > 0 ? (
-              <SessionRunningNow
-                steps={sessionLive.steps}
-                onFocusStep={runtime.focusStep}
-              />
+            isJobSession && (sessionLive || hasActivity) ? (
+              <>
+                <SessionRunningNow
+                  steps={sessionLive?.steps ?? []}
+                  onFocusStep={runtime.focusStep}
+                />
+                <SessionActivitySection
+                  messages={chatMessages ?? NO_MESSAGES}
+                  live={Boolean(sessionLive)}
+                  separator={Boolean(sessionLive?.steps.length)}
+                />
+              </>
             ) : undefined
           }
           jobOperational={
