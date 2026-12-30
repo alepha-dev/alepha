@@ -1,5 +1,9 @@
 import { $ownsProject } from "@lore/core/api";
-import type { Project } from "@lore/core/schemas";
+import {
+  prioritySchema,
+  type Project,
+  signedBotSchema,
+} from "@lore/core/schemas";
 import { $inject, Alepha, z } from "alepha";
 import { $repository, db, pageQuerySchema } from "alepha/orm";
 import { OwnedResourceProvider } from "alepha/security";
@@ -222,8 +226,9 @@ export class QuestController {
         ids: z.string().optional(),
         search: z.string().optional(),
         status: z.string().optional(),
-        // With the status and the objectives done, for a row that shows them
-        // (#Q5992). A link reads neither, so it does not ask.
+        // With the status, the objectives done and who works on it, for a row
+        // or a card that shows them (#Q5992, #Q6591). A link reads none, so
+        // it does not ask.
         detail: z.boolean().optional(),
       }),
       response: z.array(
@@ -235,11 +240,16 @@ export class QuestController {
           objectives: z
             .object({ completed: z.integer(), total: z.integer() })
             .optional(),
+          acceptedBy: z.uuid().optional(),
+          agentBot: signedBotSchema.optional(),
+          area: z.string().optional(),
+          priority: prioritySchema.optional(),
+          size: z.integer().optional(),
         }),
       ),
     },
     handler: async ({ params, query, user }) =>
-      this.query.listQuestRefs(params.projectId, query, user?.id),
+      this.query.listQuestRefs(params.projectId, query, user),
   });
 
   getQuestline = $action({

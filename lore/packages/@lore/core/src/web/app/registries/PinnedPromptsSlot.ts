@@ -57,5 +57,20 @@ export interface PinnedPrompts {
     viewPage: string,
     item: PinnedPromptItem,
   ) => RowActionEntry<T>[];
+  /**
+   * The Run of each prompt pinned on the item's view that the member may
+   * run (#Q6591), for a surface with no row menu: `run` opens its dialog.
+   */
+  runs: (viewPage: string, item: PinnedPromptItem) => PinnedPromptRun[];
   dialog: ReactNode;
+}
+
+export interface PinnedPromptRun {
+  key: string;
+  title: string;
+  /**
+   * Why it cannot start now.
+   */
+  blocked?: string;
+  run: () => void;
 }

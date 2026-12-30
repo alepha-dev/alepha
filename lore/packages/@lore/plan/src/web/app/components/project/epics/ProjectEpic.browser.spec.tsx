@@ -420,7 +420,7 @@ describe("ProjectEpic, marking it ready", () => {
         captured.push(props.item);
         return <span data-testid="captured-pins" />;
       },
-      usePins: () => ({ rowGroup: () => [], dialog: null }),
+      usePins: () => ({ rowGroup: () => [], runs: () => [], dialog: null }),
     });
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");

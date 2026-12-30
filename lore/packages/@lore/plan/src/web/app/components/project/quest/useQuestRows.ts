@@ -1,5 +1,4 @@
 import {
-  type ElementReference,
   ElementReferenceBatcher,
   type ElementReferenceRow,
   type ElementReferenceRows,
@@ -11,6 +10,7 @@ import { useI18n } from "alepha/react/i18n";
 import type { QuestController } from "../../../../../api/controllers/QuestController.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import { QUEST_STATUS_LABEL_KEYS } from "./questChips.ts";
+import { type QuestRef, questRowReader } from "./questRowReader.ts";
 
 type QuestStatus = QuestResource["metadata"]["status"];
 
@@ -28,26 +28,17 @@ export const useQuestRows = (
   const questApi = useClient<QuestController>();
   const batcher = useInject(ElementReferenceBatcher);
   const shortIds = numbers.join(",");
-  const { data, loading, error } = useQuery<QuestRefRow[]>(
+  const { data, loading, error } = useQuery<QuestRef[]>(
     {
       key: ["referenceRows:quests", projectId, shortIds],
       enabled: projectId > 0 && shortIds !== "",
       staleTime: [30, "seconds"],
       handler: () =>
-        batcher.loadRows<QuestRefRow>(`quest:${projectId}`, numbers, {
-          fetcher: async (ids: number[]) =>
-            (
-              await questApi.listQuestRefs({
-                params: { projectId },
-                query: { shortIds: ids.join(","), detail: true },
-              })
-            ).map((quest) => ({
-              number: quest.shortId,
-              title: quest.title,
-              detail: { status: quest.status, objectives: quest.objectives },
-            })),
-          idOf: (quest) => quest.number,
-        }),
+        batcher.loadRows<QuestRef>(
+          `quest:${projectId}`,
+          numbers,
+          questRowReader(questApi, projectId),
+        ),
       onError: () => {},
     },
     [questApi, batcher, projectId, shortIds],
@@ -77,13 +68,3 @@ const QUEST_ROW_TONE: Record<QuestStatus, ReferenceState["tone"]> = {
   completed: "done",
   shelved: "idle",
 };
-
-/**
- * What a link reads, and what a row shows beside it.
- */
-interface QuestRefRow extends ElementReference {
-  detail: {
-    status?: QuestStatus;
-    objectives?: { completed: number; total: number };
-  };
-}

@@ -161,6 +161,7 @@ describe("ProjectReleases - the row menu and the deletes", () => {
           rowItems.set(`${page}:${item.value}`, item);
           return [];
         },
+        runs: () => [],
         dialog: null,
       }),
     });

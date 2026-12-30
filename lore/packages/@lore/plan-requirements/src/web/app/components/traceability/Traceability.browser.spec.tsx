@@ -456,6 +456,7 @@ describe("Traceability", () => {
               },
             ];
           },
+          runs: () => [],
           dialog: null,
         }),
       });

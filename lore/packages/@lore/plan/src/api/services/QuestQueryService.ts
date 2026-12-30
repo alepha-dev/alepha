@@ -1,4 +1,5 @@
 import {
+  BotSignatures,
   MAX_REF_NUMBERS,
   parseRefNumbers,
   ProjectSecurityService,
@@ -82,6 +83,7 @@ export class QuestQueryService {
   protected readonly openQuests = $inject(OpenQuestScope);
   protected readonly questMapper = $inject(QuestResourceMapper);
   protected readonly questComments = $inject(QuestCommentService);
+  protected readonly signatures = $inject(BotSignatures);
 
   /**
    * The `shortId` of one quest of a project, or `undefined` when there is no
@@ -234,7 +236,7 @@ export class QuestQueryService {
       status?: string;
       detail?: boolean;
     },
-    userId: string | undefined,
+    user: UserAccountToken | undefined,
   ) {
     const columns = [
       "id",
@@ -261,7 +263,7 @@ export class QuestQueryService {
           status: query.status ?? QUEST_STATUSES_WITH_DRAFTS,
           ...(query.search ? { search: query.search } : {}),
         },
-        userId,
+        user?.id,
       );
       const recent = await this.quests.findMany({
         where,
@@ -285,14 +287,32 @@ export class QuestQueryService {
           projectId: { eq: projectId },
           shortId: { inArray: parsed },
         },
-        columns: [...columns, "objectives"],
+        columns: [
+          ...columns,
+          "objectives",
+          "acceptedBy",
+          "agentBot",
+          "area",
+          "priority",
+          "size",
+        ],
       });
+      const botOf = await this.signatures.resolve(
+        projectId,
+        user,
+        detailed.map((r) => r.agentBot),
+      );
       return detailed.map((r) => ({
         ...ref(r),
         objectives: {
           completed: r.objectives.filter((it) => it.completed).length,
           total: r.objectives.length,
         },
+        acceptedBy: r.acceptedBy ?? undefined,
+        agentBot: botOf(r.agentBot),
+        area: r.area ?? undefined,
+        priority: r.priority,
+        size: r.size ?? undefined,
       }));
     }
     const rows = await this.quests.findMany({

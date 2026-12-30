@@ -290,6 +290,7 @@ export {
   usePinnedPrompts,
 } from "./app/components/project/prompts/pins/usePinnedPrompts.ts";
 export {
+  type PinnedPromptRun,
   type PinnedPrompts,
   type PinnedPromptsFiller,
   PinnedPromptsSlot,

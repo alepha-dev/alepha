@@ -194,6 +194,9 @@ describe("QuestController.listQuestRefs", () => {
         title: "With objectives",
         status: "todo",
         objectives: { completed: 1, total: 2 },
+        area: "ops",
+        priority: "low",
+        size: 3,
       },
     ]);
   });

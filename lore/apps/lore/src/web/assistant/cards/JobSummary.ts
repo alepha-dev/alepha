@@ -110,11 +110,13 @@ export class JobSummary {
     // quest are one quest changed. An item with no number counts alone.
     const loreItems = new Map<string, string>();
     for (const [stepId, item] of JobLoreItems.map(steps)) {
-      const key =
-        item.card.number !== undefined
-          ? `${item.card.entity}:${item.card.number}`
-          : `step:${stepId}`;
-      if (!loreItems.has(key)) loreItems.set(key, stepId);
+      for (const [index, card] of JobLoreItems.written(item).entries()) {
+        const key =
+          card.number !== undefined
+            ? `${card.entity}:${card.number}`
+            : `step:${stepId}:${index}`;
+        if (!loreItems.has(key)) loreItems.set(key, stepId);
+      }
     }
     const lore = [...loreItems.values()];
     return {

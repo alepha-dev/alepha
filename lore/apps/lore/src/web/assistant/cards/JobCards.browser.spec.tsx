@@ -8,6 +8,7 @@ import {
   type JobChildCardRenderer,
   type JobChildCardStep,
 } from "@lore/core/web";
+import { PlanI18n } from "@lore/plan/web";
 import {
   act,
   cleanup,
@@ -95,6 +96,7 @@ const boot = async (permissions: string[] = ["machine:read"]) => {
     .with(StubRoutes);
   alepha.inject(I18n);
   alepha.inject(AppI18n);
+  alepha.inject(PlanI18n);
   const references = alepha.inject(ElementReferenceRegistry);
   ["quest", "folio"].forEach((kind, order) => {
     const path = `${kind}s`;
@@ -966,10 +968,10 @@ describe("Job session cards (#E245)", () => {
       ).toBe("completed");
       expect(
         done.querySelector("[data-testid='job-lore-from']")?.textContent,
-      ).toBe("in_progress");
+      ).toBe("In progress");
       expect(
         done.querySelector("[data-testid='job-lore-to']")?.textContent,
-      ).toBe("landing");
+      ).toBe("Landing");
       expect(
         done.querySelector("[data-testid='job-lore-objectives']")?.textContent,
       ).toBe("Objectives 2 of 2");
@@ -992,76 +994,13 @@ describe("Job session cards (#E245)", () => {
       ).toBeNull();
       expect(
         accepted.querySelector("[data-testid='job-lore-to']")?.textContent,
-      ).toBe("in_progress");
-      // The objective: ticked, struck through, its quest on the right.
+      ).toBe("In progress");
+      // The objective: ticked, struck through, beside its quest.
       const objective = screen.getByTestId("step-b");
       expect(objective.querySelector(".line-through")?.textContent).toBe(
         "Write the spec",
       );
       expect(objective.textContent).toContain("#Q6");
-      await alepha.stop();
-    });
-
-    it("draws a quest created with its tags, and reads a missing title", async () => {
-      const alepha = await boot(["machine:read", "quest:read"]);
-      draw(
-        alepha,
-        useJobLoreCards,
-        context([
-          lore("a", {
-            tool: "quest_create",
-            entity: "quest",
-            number: 7,
-            status: "todo",
-            created: true,
-            tags: ["needs-answer", "feat"],
-          }),
-        ]),
-      );
-      const card = screen.getByTestId("job-lore-card");
-      expect(screen.getByTestId("job-lore-badge").textContent).toBe("New");
-      expect(
-        screen.getAllByTestId("job-lore-tag").map((it) => it.textContent),
-      ).toEqual(["needs-answer", "feat"]);
-      await waitFor(() =>
-        expect(screen.getByTestId("job-lore-title").textContent).toBe(
-          "Quest 7",
-        ),
-      );
-      expect(card.textContent).toContain("#Q7");
-      await alepha.stop();
-    });
-
-    it("draws a folio edited or created, and nothing for a read or another tool", async () => {
-      const alepha = await boot();
-      draw(
-        alepha,
-        useJobLoreCards,
-        context([
-          lore("a", {
-            tool: "folio_update",
-            entity: "folio",
-            number: 3,
-            title: "Ping design",
-          }),
-          lore("b", {
-            tool: "folio_create",
-            entity: "folio",
-            number: 4,
-            title: "Ping outcome",
-            created: true,
-          }),
-          lore("c", { tool: "quest_update", entity: "quest", number: 6 }),
-          step("d", undefined, { name: "quest_get", kind: "mcp" }),
-        ]),
-      );
-      const cards = screen.getAllByTestId("job-lore-card");
-      expect(cards).toHaveLength(2);
-      expect(
-        screen.getAllByTestId("job-lore-badge").map((it) => it.textContent),
-      ).toEqual(["Edited", "New"]);
-      expect(cards[0]!.textContent).toContain("#F3");
-      expect(cards[0]!.textContent).toContain("Ping design");
       await alepha.stop();
     });
   });

@@ -168,3 +168,14 @@ export const QUEST_PRIORITY_RANK: Record<QuestResource["priority"], number> = {
   low: 2,
   optional: 3,
 };
+
+/**
+ * The arrow's colour per priority, the tones of the Quests list's chip.
+ * Written out literally because Tailwind scans source text.
+ */
+export const QUEST_PRIORITY_TEXT: Record<QuestResource["priority"], string> = {
+  high: "text-red-500",
+  medium: "text-amber-500",
+  low: "text-blue-500",
+  optional: "text-muted-foreground",
+};

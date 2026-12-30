@@ -38,7 +38,11 @@ export const usePinnedPrompts = (
 /**
  * The unfilled slot's answer: nothing pinned.
  */
-const NO_PINS: PinnedPrompts = { rowGroup: () => [], dialog: null };
+const NO_PINS: PinnedPrompts = {
+  rowGroup: () => [],
+  runs: () => [],
+  dialog: null,
+};
 
 /**
  * The unfilled slot's hook.

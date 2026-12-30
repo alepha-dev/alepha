@@ -85,6 +85,21 @@ export {
   ESTIMATE_PRESETS,
   formatEstimate,
 } from "./app/components/project/quest/questEstimate.ts";
+// What the assistant draws of the quests a bot writes (#Q6591).
+export {
+  type LiveQuest,
+  useLiveQuests,
+} from "./app/components/project/quest/useLiveQuests.ts";
+export {
+  QUEST_PRIORITY_ICONS,
+  QUEST_PRIORITY_TEXT,
+  QUEST_STATUS_ICON,
+  QUEST_STATUS_LABEL_KEYS,
+  QUEST_STATUS_TONE,
+} from "./app/components/project/quest/questChips.ts";
+export { formatQuestSize } from "./app/components/project/quest/questSize.ts";
+export { default as QuestAssignee } from "./app/components/shared/QuestAssignee.tsx";
+export { useQuestMutations } from "./app/components/shared/useQuestMutations.ts";
 export { currentAreaAtom } from "./app/atoms/currentAreaAtom.ts";
 export { WorkShell } from "./app/shell/WorkShell.ts";
 

@@ -10,7 +10,7 @@ import { Link, useActive, useRouter } from "alepha/react/router";
 import { Clock } from "lucide-react";
 
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
-import { QUEST_PRIORITY_ICONS } from "./questChips.ts";
+import { QUEST_PRIORITY_ICONS, QUEST_PRIORITY_TEXT } from "./questChips.ts";
 import { formatEstimate } from "./questEstimate.ts";
 
 export interface QuestItemProps {
@@ -55,7 +55,7 @@ const QuestItem = (props: QuestItemProps) => {
   const PriorityIcon = QUEST_PRIORITY_ICONS[quest.priority];
   const priorityIcon = (
     <PriorityIcon
-      className={`size-3.5 shrink-0 ${PRIORITY_TEXT[quest.priority]}`}
+      className={`size-3.5 shrink-0 ${QUEST_PRIORITY_TEXT[quest.priority]}`}
     />
   );
   const objectives = quest.metadata.objectivesProgress;
@@ -146,17 +146,6 @@ const QuestItem = (props: QuestItemProps) => {
       </span>
     </Link>
   );
-};
-
-/**
- * The arrow's colour per priority, the tones of the Quests list's chip.
- * Written out literally because Tailwind scans source text.
- */
-const PRIORITY_TEXT: Record<QuestResource["priority"], string> = {
-  high: "text-red-500",
-  medium: "text-amber-500",
-  low: "text-blue-500",
-  optional: "text-muted-foreground",
 };
 
 export default QuestItem;

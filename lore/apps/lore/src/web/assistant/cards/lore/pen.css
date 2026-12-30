@@ -1,0 +1,109 @@
+/* ────────────────────────────────────────────────────────────────────────
+ * The pen that writes a quest or a folio in a conversation (#E268): what the
+ * agent writes, as it writes it. All of it still under reduced motion.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+/* The nib, the icon's bottom left corner, scribbles in place. */
+@keyframes lorePenWrite {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  25% {
+    transform: translate(1.2px, -1.6px) rotate(-5deg);
+  }
+  50% {
+    transform: translate(-0.4px, 0.4px) rotate(2deg);
+  }
+  75% {
+    transform: translate(1px, -1px) rotate(-3deg);
+  }
+}
+.lore-pen-write {
+  animation: lorePenWrite 0.34s linear infinite;
+  transform-origin: 1px 15px;
+}
+
+/* Done: it leaves the paper. */
+@keyframes lorePenLift {
+  to {
+    transform: translate(10px, -14px) rotate(14deg);
+    opacity: 0;
+  }
+}
+.lore-pen-lift {
+  animation: lorePenLift 0.45s ease-out forwards;
+  transform-origin: 1px 15px;
+}
+
+/* A line of ink, before the first word. */
+@keyframes loreInk {
+  0% {
+    stroke-dashoffset: 120;
+  }
+  70%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+.lore-ink {
+  stroke-dasharray: 120;
+  animation: loreInk 1.8s ease-in-out infinite;
+}
+@keyframes loreInkPen {
+  0% {
+    transform: translateX(0);
+  }
+  70%,
+  100% {
+    transform: translateX(84px);
+  }
+}
+.lore-ink-pen {
+  animation: loreInkPen 1.8s ease-in-out infinite;
+}
+
+/* The card, once filed. */
+@keyframes loreSettle {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+.lore-settle {
+  animation: loreSettle 0.7s ease-out;
+}
+@keyframes lorePop {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+.lore-pop {
+  animation: lorePop 0.28s ease-out both;
+}
+
+/* What is written scrolls up and out of the card. */
+.lore-paper {
+  -webkit-mask-image: linear-gradient(transparent, #000 45%);
+  mask-image: linear-gradient(transparent, #000 45%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lore-pen-write,
+  .lore-pen-lift,
+  .lore-ink,
+  .lore-ink-pen,
+  .lore-settle,
+  .lore-pop {
+    animation: none;
+  }
+  .lore-ink {
+    stroke-dashoffset: 0;
+  }
+  .lore-pen-lift {
+    opacity: 0;
+  }
+}

@@ -1,6 +1,7 @@
 @import "@alepha/ui/styles.css";
 @import "./web/code/code.css";
 @import "./web/phone/phone.css";
+@import "./web/assistant/cards/lore/pen.css";
 
 /* ────────────────────────────────────────────────────────────────────────
  * Every `@lore` package's web tree (#E75). Tailwind's automatic detection

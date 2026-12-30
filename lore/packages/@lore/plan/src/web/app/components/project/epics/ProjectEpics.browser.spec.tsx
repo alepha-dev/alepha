@@ -1442,6 +1442,7 @@ describe("ProjectEpics - the status filter", () => {
             captured.set(item.value, item);
             return [];
           },
+          runs: () => [],
           dialog: null,
         }),
       });

@@ -1,6 +1,7 @@
 import type { RowActionEntry } from "@alepha/ui/table";
 import {
   type PinnedPromptItem,
+  type PinnedPromptRun,
   currentProjectAtom,
   useRank,
 } from "@lore/core/web";
@@ -201,6 +202,19 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     ];
   };
 
+  const runs = (viewPage: string, item: PinnedPromptItem): PinnedPromptRun[] =>
+    pinned(viewPage, item)
+      .filter(mayRun)
+      .map((prompt) => {
+        const blocked = runBlocked(prompt, item);
+        return {
+          key: prompt.name,
+          title: prompt.title,
+          ...(blocked ? { blocked } : {}),
+          run: () => start(prompt, "run", item),
+        };
+      });
+
   const dialog: ReactNode =
     projectId !== undefined && open ? (
       <PromptRunDialog
@@ -233,6 +247,7 @@ export const usePromptPins = (options: UsePromptPinsOptions = {}) => {
     runBlocked,
     start,
     rowGroup,
+    runs,
     dialog,
     slug,
     manage: can("prompt:manage"),
