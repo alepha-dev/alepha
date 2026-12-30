@@ -1,14 +1,20 @@
 import { type Infer, z } from "alepha";
 
 /**
- * A Bay version as an upgrade names it: `x.y.z` and nothing else.
+ * A Bay version as an upgrade names it: a release, `x.y.z`, or a build of the
+ * `latest` channel, `x.y.z-latest.<n>` (#Q6578), and nothing else.
  *
- * No range, no tag, no prerelease, no URL: an upgrade names the exact version
- * to install from the registry, and the machine decides where to get it.
+ * No range, no tag, no other prerelease, no URL: an upgrade names the exact
+ * version to install from the registry, and the machine decides where to get
+ * it.
  */
+export const MACHINE_UPGRADE_VERSION =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-latest\.([1-9]\d*))?$/;
+
 export const machineVersionSchema = z
   .string()
-  .regex(/^\d+\.\d+\.\d+$/, "a version is x.y.z");
+  .max(32)
+  .regex(MACHINE_UPGRADE_VERSION, "a version is x.y.z or x.y.z-latest.<n>");
 
 export type MachineVersion = Infer<typeof machineVersionSchema>;
 
@@ -19,9 +25,8 @@ export type MachineVersion = Infer<typeof machineVersionSchema>;
  * reports (#Q5265).
  *
  * It describes what already runs, so refusing it only left such a machine
- * half-linked. Lore records it as given, and an upgrade compares only an
- * exact `x.y.z` (`BayUpgrade`): a machine on a prerelease reads as not
- * upgradable rather than behind or ahead. Capped at the stored column's 32.
+ * half-linked. Lore records it as given, and `BayUpgrade` compares it with
+ * what an upgrade may install. Capped at the stored column's 32.
  */
 export const machineRunningVersionSchema = z
   .string()

@@ -662,7 +662,12 @@ export class MachineLink {
       id: crypto.randomUUID(),
       kind: succeeded ? "upgraded" : "upgrade-failed",
       at: this.dateTime.nowISOString(),
-      data: { from: upgrade.from, to: upgrade.to, running: this.info.version },
+      data: {
+        from: upgrade.from,
+        to: upgrade.to,
+        running: this.info.version,
+        ...(succeeded ? {} : { step: upgrade.step ?? "handoff" }),
+      },
     });
     await this.state.update((state) => {
       state.upgrade = undefined;

@@ -487,6 +487,17 @@ describe("the machine link", () => {
     ).toBeUndefined();
     expect(BayUpgrade.compare("1.3.0", "1.2.3+build")).toBeUndefined();
     expect(BayUpgrade.isVersion("1.2.3-q5218")).toBe(false);
+    // A build of the latest channel (#Q6578), by its number.
+    expect(BayUpgrade.isVersion("1.2.4-latest.42")).toBe(true);
+    expect(BayUpgrade.isVersion("1.2.4-latest.042")).toBe(false);
+    expect(BayUpgrade.isVersion("1.2.4-latest")).toBe(false);
+    expect(
+      BayUpgrade.compare("1.2.4-latest.10", "1.2.4-latest.9"),
+    ).toBeGreaterThan(0);
+    expect(BayUpgrade.compare("1.2.4-latest.10", "1.2.3")).toBeGreaterThan(0);
+    expect(BayUpgrade.compare("1.2.4", "1.2.4-latest.10")).toBeGreaterThan(0);
+    expect(BayUpgrade.compare("1.2.4-latest.10", "1.2.4-rc.1")).toBeUndefined();
+    expect(BayUpgrade.targetOf("1.2.4-latest.10")).toBeUndefined();
     expect(
       machineHelloFrameSchema.shape.version.safeParse("latest").success,
     ).toBe(false);

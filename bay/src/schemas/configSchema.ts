@@ -3,6 +3,7 @@ import {
   MACHINE_CONFIG_SECRET_KEYS,
   metricsConfigSchema,
   runnersConfigSchema,
+  upgradeConfigSchema,
 } from "@lore/core/machine";
 import { type Infer, z } from "alepha";
 
@@ -11,14 +12,14 @@ import { type Infer, z } from "alepha";
  * by Lore's remote sync, read by the daemon, never by hand-edit only (an
  * edit by hand is fine; `bay set` validates first and reloads the daemon).
  *
- * Four namespaces, one per concern: `lore` (the link), `metrics`, `apps`,
- * `runners`. No `version` key: the file is validated against the running
- * Bay's schema, and a key a newer Bay wrote is kept, not refused (the
+ * Five namespaces, one per concern: `lore` (the link), `metrics`, `apps`,
+ * `runners`, `upgrade`. No `version` key: the file is validated against the
+ * running Bay's schema, and a key a newer Bay wrote is kept, not refused (the
  * objects are loose), so a rollback never breaks on it.
  *
- * `metrics`, `apps` and `runners` are `@lore/core/machine`'s schemas, the
- * ones Lore validates the configuration it pushes with (#Q5299); only the
- * `lore` section, which holds this machine's bearer, is Bay's alone.
+ * All but `lore` are `@lore/core/machine`'s schemas, the ones Lore validates
+ * the configuration it pushes with (#Q5299); only the `lore` section, which
+ * holds this machine's bearer, is Bay's alone.
  */
 
 export const loreConfigSchema = z
@@ -44,6 +45,7 @@ export const configSchema = z
     metrics: metricsConfigSchema.prefault({}),
     apps: appsConfigSchema.prefault({}),
     runners: runnersConfigSchema.prefault({}),
+    upgrade: upgradeConfigSchema.prefault({}),
   })
   .loose();
 

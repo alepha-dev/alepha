@@ -178,7 +178,7 @@ export class InstallCommand {
     await this.config.reload();
 
     const version = wanted ?? (await this.latest());
-    if (!VersionInstaller.EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.BAY_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
 
@@ -238,17 +238,13 @@ export class InstallCommand {
   }
 
   protected async latest(): Promise<string> {
-    const registry = this.installer.registry();
-    const url = `${registry}/${InstallLayout.BAY_PACKAGE.replace("/", "%2f")}/latest`;
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-    });
-    if (!response.ok) {
+    const version = await this.installer.tagged("latest");
+    if (!version) {
       throw new AlephaError(
-        `${registry} has no latest ${InstallLayout.BAY_PACKAGE} (GET ${url} answered ${response.status})`,
+        `${this.installer.registry()} has no latest ${InstallLayout.BAY_PACKAGE}`,
       );
     }
-    return ((await response.json()) as { version: string }).version;
+    return version;
   }
 
   protected async ensureGroup(): Promise<void> {

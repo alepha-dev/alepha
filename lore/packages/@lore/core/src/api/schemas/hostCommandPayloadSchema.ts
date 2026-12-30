@@ -1,5 +1,6 @@
 import { type Infer, z } from "alepha";
 
+import { BayUpgrade } from "./BayUpgrade.ts";
 import { HOST_JOBS_LIMIT_CEILING } from "./hostCommandValues.ts";
 
 /**
@@ -130,14 +131,15 @@ export const hostCommandPayloadSchema = z.object({
    */
   instanceId: z.uuid().optional(),
   /**
-   * The release an `upgrade` installs, a strict `x.y.z` (`BayUpgrade.VERSION`,
-   * Bay's own pattern). The whole of what the verb is told.
+   * The version an `upgrade` installs, a release or a `latest` build
+   * (`BayUpgrade.VERSION`). As long as the `machines.version` column.
    */
-  version: z
-    .string()
-    .max(20)
-    .regex(/^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/)
-    .optional(),
+  version: z.string().max(32).regex(BayUpgrade.VERSION).optional(),
+  /**
+   * On an `upgrade` nobody asked for: Bay refuses it while any job runs,
+   * rather than stop one (#Q6578).
+   */
+  onlyIdle: z.boolean().optional(),
   /**
    * The version the host ran when an `upgrade` was asked. Lore's own, never
    * sent to the machine: it is what lets the host's activity say "0.39.0 to

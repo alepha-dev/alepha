@@ -40,9 +40,9 @@ export interface BayUpgradeStatus {
 /**
  * Bay versions, as Lore compares them (#E152).
  *
- * A version is a strict `x.y.z`, the form of the repository's release tags
- * and the only one Bay's `upgrade` accepts. A machine may RUN a pre-release
- * too (`1.2.3-q5218`, a hand-built Bay): it is compared as semver does,
+ * A version is a strict `x.y.z`, the form of the repository's release tags,
+ * or a build of the `latest` channel, `x.y.z-latest.<n>` (#Q6578): the only
+ * two Bay's `upgrade` accepts. A machine may RUN another pre-release too (`1.2.3-q5218`, a hand-built Bay): it is compared as semver does,
  * below its own `x.y.z`, so every release from that `x.y.z` on is an upgrade
  * to it (#Q5296). Anything else (`dev`, a build suffix, a `git describe`
  * string) cannot be compared, so it is neither behind nor ahead.
@@ -52,16 +52,16 @@ export interface BayUpgradeStatus {
  */
 export class BayUpgrade {
   /**
-   * The same pattern as Bay's own `strictVersion` (`cmd/bay/upgrade.go`).
-   * Neither may loosen without the other: Bay echoes a version it accepted
-   * into a command somebody pastes into a root shell.
+   * What an upgrade may install. Bay checks it again with its own
+   * (`MACHINE_UPGRADE_VERSION`), and neither may loosen without the other:
+   * a version is echoed into a command somebody pastes into a root shell.
    */
   static readonly VERSION =
-    /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
+    /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-latest\.([1-9][0-9]{0,5}))?$/;
 
   /**
-   * A version a machine may run: a release, or a pre-release of one
-   * (`1.2.3-q5218`, `1.3.0-rc.1`), never an upgrade's target.
+   * A version a machine may run: a release, or any pre-release of one
+   * (`1.2.3-q5218`, `1.3.0-rc.1`).
    */
   static readonly RUNNING =
     /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
@@ -89,7 +89,8 @@ export class BayUpgrade {
    * Negative when `a` is older than `b`, zero when they are the same,
    * `undefined` when either is not a version or a pre-release, or when two
    * different pre-releases of one `x.y.z` meet (their order is a build's,
-   * not a release's). A pre-release sorts below its own `x.y.z`.
+   * not a release's). A pre-release sorts below its own `x.y.z`, and two
+   * `latest` builds of one `x.y.z` sort by their number.
    */
   static compare(
     a: string | undefined,
@@ -110,7 +111,16 @@ export class BayUpgrade {
     if (l === r) return 0;
     if (l === undefined) return 1;
     if (r === undefined) return -1;
-    return undefined;
+    const [m, n] = [BayUpgrade.latestNumber(a), BayUpgrade.latestNumber(b)];
+    return m !== undefined && n !== undefined ? m - n : undefined;
+  }
+
+  /**
+   * The `<n>` of an `x.y.z-latest.<n>` build, `undefined` for anything else.
+   */
+  static latestNumber(version: string | undefined): number | undefined {
+    const number = BayUpgrade.VERSION.exec(version ?? "")?.[4];
+    return number === undefined ? undefined : Number(number);
   }
 
   /**

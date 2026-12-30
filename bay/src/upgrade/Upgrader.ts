@@ -15,21 +15,33 @@ import { Runners } from "../runners/Runners.ts";
 import { Handoff } from "./Handoff.ts";
 import { InstallLayout, type InstallPaths } from "./InstallLayout.ts";
 import { ServiceFiles } from "./ServiceFiles.ts";
+import { type UpgradeStep, UpgradeMemory } from "./UpgradeMemory.ts";
 import { VersionInstaller } from "./VersionInstaller.ts";
 
 export type UpgradeOutcome = "current" | "handed-over" | "restarting";
 
+export interface UpgradeOptions {
+  /** Lore's command, which the Bay that comes up acknowledges. */
+  commandId?: string;
+  progress?: (step: UpgradeStep) => void;
+  /**
+   * Refuse with a {@link LedgerBusy} while any job of any lane runs, rather
+   * than stop the read and chat ones: an upgrade nobody asked for (#Q6578).
+   */
+  onlyIdle?: boolean;
+}
+
 /**
  * Bay's self-upgrade, from Lore's `upgrade` command or `bay upgrade`.
  *
- * Unconditional once asked: Lore sends a strict `x.y.z` and nothing else (no
- * URL, registry or checksum: the machine trusts its own registry and the
- * provenance check). A version below the running one is refused; the running
+ * Unconditional once asked: Lore sends an exact version (`x.y.z`, or a
+ * `latest` build's `x.y.z-latest.<n>`) and no URL, registry or checksum: the
+ * machine trusts its own registry and the provenance check. A version below the running one is refused; the running
  * one is a no-op.
  *
  * Refused while the {@link Ledger} holds work (a deploy, a backup, a
  * restore, a write-lane runner job), with an error that says to retry.
- * Otherwise the version is installed beside the current one
+ * With `onlyIdle`, any job refuses it. Otherwise the version is installed beside the current one
  * ({@link VersionInstaller}), then:
  *
  * - **A handoff** ({@link Handoff}), under systemd or no supervisor: the
@@ -44,7 +56,7 @@ export type UpgradeOutcome = "current" | "handed-over" | "restarting";
  * again; a failed upgrade takes jobs again.
  *
  * Either way, every failure is reported to Lore as an `upgrade-failed`
- * event, and after a success everything older than the previous version
+ * event naming the step it failed at, and after a success everything older than the previous version
  * (and the Buns nobody pins any more) is removed.
  */
 export class Upgrader {
@@ -64,6 +76,7 @@ export class Upgrader {
   protected readonly link = $inject(MachineLink);
   protected readonly control = $inject(ControlServer);
   protected readonly runners = $inject(Runners);
+  protected readonly memory = $inject(UpgradeMemory);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected paths?: BayPathSet;
   protected busy = false;
@@ -86,10 +99,14 @@ export class Upgrader {
       });
 
       this.link.handle("upgrade", async (command, { ack }) => {
-        const { version } = machineUpgradePayloadSchema.parse(command.payload);
-        const outcome = await this.upgrade(version, command.id, (step) =>
-          ack("running", { step }),
+        const { version, onlyIdle } = machineUpgradePayloadSchema.parse(
+          command.payload,
         );
+        const outcome = await this.upgrade(version, {
+          commandId: command.id,
+          progress: (step) => ack("running", { step }),
+          onlyIdle,
+        });
         // The new Bay acknowledges once it is up (see MachineLink).
         return outcome === "current" ? undefined : "deferred";
       });
@@ -113,8 +130,7 @@ export class Upgrader {
 
   public async upgrade(
     version: string,
-    commandId?: string,
-    progress: (step: string) => void = () => {},
+    { commandId, progress = () => {}, onlyIdle }: UpgradeOptions = {},
   ): Promise<UpgradeOutcome> {
     // The daemon's: the link may hand this command over before this part's
     // own start has run (a fresh boot, or right after a handoff).
@@ -122,7 +138,7 @@ export class Upgrader {
     if (!paths) {
       throw new AlephaError("Bay is not running");
     }
-    if (!VersionInstaller.EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.BAY_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const order = Bun.semver.order(version, this.info.version);
@@ -144,24 +160,38 @@ export class Upgrader {
 
     this.busy = true;
     this.runners.close(Upgrader.UPGRADING_REASON);
+    // Read once no job can start any more, so none slips in after it.
+    const jobs = onlyIdle ? this.runners.activeIds() : [];
+    if (jobs.length > 0) {
+      this.runners.reopen(Upgrader.UPGRADING_REASON);
+      this.ledger.unfreeze();
+      this.busy = false;
+      throw new LedgerBusy(
+        `Bay does not upgrade by itself while ${jobs.length} job(s) run (${jobs.join(", ")})`,
+      );
+    }
+    let step: UpgradeStep = "install";
     try {
       const install = this.layout.resolve(paths.mode);
       const previous = await this.layout.active(install);
-      progress("install");
+      progress(step);
       const target = await this.installer.install(install, version);
       const bun = this.layout.bunBinary(install, target.bun);
 
+      const leavesBy = this.services.underLaunchd() ? "restart" : "handoff";
       await this.state.update((state) => {
         state.upgrade = {
           from: this.info.version,
           to: version,
           at: this.dateTime.nowISOString(),
           commandId,
+          step: leavesBy,
         };
       });
 
-      if (this.services.underLaunchd()) {
-        progress("restart");
+      step = leavesBy;
+      progress(step);
+      if (step === "restart") {
         await this.layout.activate(install, version, target.bun);
         await this.prune(install, [version, previous]);
         const restart = this.services.command("restart", paths.mode);
@@ -179,7 +209,6 @@ export class Upgrader {
         return "restarting";
       }
 
-      progress("handoff");
       await this.handoff.handOver(paths, [
         bun,
         this.layout.entry(target.dir),
@@ -195,14 +224,18 @@ export class Upgrader {
     } catch (error) {
       this.runners.reopen(Upgrader.UPGRADING_REASON);
       this.ledger.unfreeze();
-      await this.failed(version, error);
+      await this.failed(version, step, error);
       throw error;
     } finally {
       this.busy = false;
     }
   }
 
-  protected async failed(version: string, error: unknown): Promise<void> {
+  protected async failed(
+    version: string,
+    step: UpgradeStep,
+    error: unknown,
+  ): Promise<void> {
     const reason = (
       error instanceof Error ? error.message : String(error)
     ).slice(0, 2000);
@@ -212,12 +245,13 @@ export class Upgrader {
         state.upgrade = undefined;
       });
     }
+    await this.memory.failed(version, step);
     this.link.send({
       type: "event",
       id: crypto.randomUUID(),
       kind: "upgrade-failed",
       at: this.dateTime.nowISOString(),
-      data: { from: this.info.version, to: version, reason },
+      data: { from: this.info.version, to: version, reason, step },
     });
   }
 

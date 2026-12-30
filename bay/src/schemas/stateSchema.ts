@@ -292,9 +292,34 @@ export const stateSchema = z
         to: z.string(),
         at: z.string(),
         commandId: z.string().optional(),
+        /** What this Bay leaves by: a handoff, or a restart (launchd). */
+        step: z.enum(["handoff", "restart"]).optional(),
       })
       .loose()
       .optional(),
+    /** What an automatic upgrade has to remember (`UpgradeMemory`). */
+    autoUpgrade: z
+      .object({
+        /** The version this machine last ran, to notice a rollback. */
+        ran: z.string().optional(),
+        /** The one version not installed again unless somebody asks. */
+        skipped: z
+          .object({
+            version: z.string(),
+            reason: z.enum(["failed", "rolled-back"]),
+          })
+          .loose()
+          .optional(),
+        /** Installs of one version that failed in a row. */
+        installFailures: z
+          .object({ version: z.string(), count: z.number() })
+          .loose()
+          .optional(),
+        /** When the registry was last read, by a Bay with no Lore link. */
+        checkedAt: z.string().optional(),
+      })
+      .loose()
+      .prefault({}),
     /**
      * A restart Lore asked for (#Q5284), written before the supervisor is
      * told: the Bay that comes up in another process acknowledges Lore's

@@ -2,7 +2,8 @@ import { type Infer, z } from "alepha";
 
 /**
  * A machine's configuration as Lore holds it and Bay runs it (#Q5299): the
- * `metrics`, `apps` and `runners` sections of Bay's `config.json`. Bay's own
+ * `metrics`, `apps`, `runners` and `upgrade` sections of Bay's
+ * `config.json`. Bay's own
  * schema is this one plus its `lore` section (the link and the machine's
  * bearer), which never leaves the machine, so it is not here.
  *
@@ -255,6 +256,25 @@ export const runnersConfigSchema = z
   .loose();
 
 /**
+ * Which versions a machine's Bay follows: `stable`, the releases, or
+ * `latest`, the build every verified push to Bay's main branch publishes.
+ */
+export const upgradeChannelSchema = z.enum(["stable", "latest"]);
+
+export type UpgradeChannel = Infer<typeof upgradeChannelSchema>;
+
+/**
+ * How this machine's Bay is upgraded (#Q6578): by itself, unless `auto` is
+ * false, to the newest version of its channel.
+ */
+export const upgradeConfigSchema = z
+  .object({
+    auto: z.boolean().default(true),
+    channel: upgradeChannelSchema.default("stable"),
+  })
+  .loose();
+
+/**
  * The configuration Lore holds and pushes: every section but the machine's
  * own `lore` one.
  */
@@ -263,6 +283,7 @@ export const machineConfigSchema = z
     metrics: metricsConfigSchema.prefault({}),
     apps: appsConfigSchema.prefault({}),
     runners: runnersConfigSchema.prefault({}),
+    upgrade: upgradeConfigSchema.prefault({}),
   })
   .loose();
 

@@ -8,6 +8,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 
+import { MACHINE_UPGRADE_VERSION } from "@lore/core/machine";
 import { AlephaError, $env, $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
@@ -26,9 +27,11 @@ export interface InstalledVersion {
 
 export class VersionInstaller {
   public static readonly DEFAULT_REGISTRY = "https://registry.npmjs.org";
-  /** A strict `x.y.z`: no range, no tag, no prerelease. */
+  /** A strict `x.y.z`: a release, or the Bun one pins. */
   public static readonly EXACT_VERSION =
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  /** What Bay installs: a release, or a `latest` build, `x.y.z-latest.<n>`. */
+  public static readonly BAY_VERSION = MACHINE_UPGRADE_VERSION;
 
   public static insecureRegistry(
     registry: string,
@@ -85,7 +88,7 @@ export class VersionInstaller {
     paths: InstallPaths,
     version: string,
   ): Promise<InstalledVersion> {
-    if (!VersionInstaller.EXACT_VERSION.test(version)) {
+    if (!VersionInstaller.BAY_VERSION.test(version)) {
       throw new AlephaError(`"${version}" is not an exact x.y.z version`);
     }
     const dir = this.layout.versionDir(paths, version);
@@ -174,6 +177,23 @@ export class VersionInstaller {
     } finally {
       await rm(work, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * The version one of the registry's dist-tags names, or undefined when the
+   * package carries no such tag.
+   */
+  public async tagged(tag: string): Promise<string | undefined> {
+    const url = `${this.registry()}/${InstallLayout.BAY_PACKAGE.replace("/", "%2f")}/${tag}`;
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status === 404) return undefined;
+    if (!response.ok) {
+      throw new AlephaError(`GET ${url} answered ${response.status}`);
+    }
+    return ((await response.json()) as { version?: string }).version;
   }
 
   public async installed(

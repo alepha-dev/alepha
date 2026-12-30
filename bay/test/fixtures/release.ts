@@ -164,7 +164,12 @@ export const storedZip = (
 
 export const fakeRelease = async (
   bays: FakeBay[],
-  options: { corruptBun?: string; transientBunFailures?: number } = {},
+  options: {
+    corruptBun?: string;
+    transientBunFailures?: number;
+    /** npm's dist-tags; `latest` is the last of `bays` unless named here. */
+    tags?: Record<string, string>;
+  } = {},
 ): Promise<FakeRelease> => {
   const tarballs = new Map<string, Awaited<ReturnType<typeof bayTarball>>>();
   for (const bay of bays) {
@@ -174,6 +179,10 @@ export const fakeRelease = async (
   for (const version of new Set(bays.map((it) => it.bun))) {
     zips.set(version, await bunZip(version));
   }
+  const tags: Record<string, string | undefined> = {
+    latest: bays.at(-1)?.version,
+    ...options.tags,
+  };
   const requests: string[] = [];
   const bunFailuresLeft = new Map<string, number>();
 
@@ -199,23 +208,18 @@ export const fakeRelease = async (
       };
 
       if (path === "/registry/@alepha/bay") {
-        const latest = bays.at(-1)?.version;
         return Response.json({
           name: "@alepha/bay",
-          "dist-tags": { latest },
+          "dist-tags": tags,
           versions: Object.fromEntries(
             bays.map((it) => [it.version, meta(it)]),
           ),
         });
       }
-      const one = /^\/registry\/@alepha\/bay\/(latest|\d+\.\d+\.\d+)$/.exec(
-        path,
-      );
+      const one = /^\/registry\/@alepha\/bay\/([^/]+)$/.exec(path);
       if (one) {
-        const bay =
-          one[1] === "latest"
-            ? bays.at(-1)
-            : bays.find((it) => it.version === one[1]);
+        const wanted = tags[one[1] as string] ?? one[1];
+        const bay = bays.find((it) => it.version === wanted);
         return bay
           ? Response.json(meta(bay))
           : new Response("{}", { status: 404 });

@@ -186,6 +186,12 @@ export type MachineServerFrame = Infer<typeof machineServerFrameSchema>;
  */
 export const machineUpgradePayloadSchema = z.object({
   version: machineVersionSchema,
+  /**
+   * Refuse, rather than upgrade, while any job of any lane runs: set on an
+   * upgrade nobody asked for (#Q6578). Without it an upgrade stops the read
+   * and chat jobs still running.
+   */
+  onlyIdle: z.boolean().optional(),
 });
 
 export type MachineUpgradePayload = Infer<typeof machineUpgradePayloadSchema>;

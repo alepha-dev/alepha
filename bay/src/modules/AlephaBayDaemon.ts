@@ -43,8 +43,10 @@ import { StackCommands } from "../stacks/StackCommands.ts";
 import { Stacks } from "../stacks/Stacks.ts";
 import { StackStore } from "../stacks/StackStore.ts";
 import { StackTcpSync } from "../stacks/StackTcpSync.ts";
+import { AutoUpgrade } from "../upgrade/AutoUpgrade.ts";
 import { Handoff } from "../upgrade/Handoff.ts";
 import { Restarter } from "../upgrade/Restarter.ts";
+import { UpgradeMemory } from "../upgrade/UpgradeMemory.ts";
 import { Upgrader } from "../upgrade/Upgrader.ts";
 import { AlephaBayCore } from "./AlephaBayCore.ts";
 
@@ -99,7 +101,9 @@ export const AlephaBayDaemon = $module({
     StackBackups,
     StackCommands,
     Handoff,
+    UpgradeMemory,
     Upgrader,
+    AutoUpgrade,
     Restarter,
     DoctorInventory,
   ],

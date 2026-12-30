@@ -103,6 +103,11 @@ export class Handoff {
       env: { ...process.env, [Handoff.FROM_ENV]: String(process.pid) },
     });
     child.unref();
+    // A file that does not run has no pid, and its error comes as an event
+    // after that is refused below: unheard, it would stop this Bay.
+    child.on("error", (error) =>
+      this.log.warn("The new Bay could not be started", { error }),
+    );
     const pid = child.pid;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
