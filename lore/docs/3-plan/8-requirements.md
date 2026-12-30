@@ -83,8 +83,9 @@ over a window (7 days by default). Lore evaluates every measure once an hour
 and when you save it, and the pane shows the value, since when it holds, and
 the last 14 days. A vital and an API latency need Ship's **Track apps**
 option, a monitor needs **Monitor apps**; without them, or without a point in
-the window, the requirement shows **No data**. These measures need an app built
-with Alepha, whose sigil and monitors report them.
+the window, the requirement shows **No data**. A vital and an API latency also
+need an app built with Alepha, whose sigil reports them; a monitor's measures
+work for any address Lore checks, whatever the app is built with.
 
 ## From the command line
 
