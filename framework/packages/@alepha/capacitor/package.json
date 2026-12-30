@@ -151,7 +151,8 @@
     "@capacitor/splash-screen": "^9.0.0",
     "@capgo/capacitor-updater": "^9.1.2",
     "alepha": "^0.37.0",
-    "lucide-react": "^1.52.0"
+    "lucide-react": "^1.52.0",
+    "react": "^19.3.0"
   },
   "peerDependenciesMeta": {
     "@alepha/ui": {
@@ -188,6 +189,9 @@
       "optional": true
     },
     "lucide-react": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

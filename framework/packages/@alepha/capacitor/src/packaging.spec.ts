@@ -3,7 +3,7 @@ import { builtinModules } from "node:module";
 import { join } from "node:path";
 
 import { rolldown } from "rolldown";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf-8"));
@@ -211,6 +211,29 @@ describe("@alepha/capacitor packaging", () => {
       ),
     ).toEqual([]);
   });
+
+  it.each(["core", "ota", "ota-api", "ota-admin"])(
+    "imports from %s only packages the app installs, so the build bundles none",
+    async (entry) => {
+      // tsdown bundles a package named only in devDependencies: `ota-admin`
+      // once shipped a React of its own, whose hooks found no renderer and
+      // crashed both admin pages (#Q6652).
+      const { imports } = await graphOf(`src/${entry}/index.ts`);
+      const installed = Object.keys({
+        ...pkg.dependencies,
+        ...pkg.peerDependencies,
+      });
+      const packages = imports.map((id) =>
+        id
+          .split("/")
+          .slice(0, id.startsWith("@") ? 2 : 1)
+          .join("/"),
+      );
+
+      expect(packages).toContain("alepha");
+      expect(packages.filter((name) => !installed.includes(name))).toEqual([]);
+    },
+  );
 
   it("builds the cli entry on its own", async ({ expect }) => {
     const { modules, imports } = await graphOf("src/cli/index.ts");

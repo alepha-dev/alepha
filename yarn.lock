@@ -82,6 +82,7 @@ __metadata:
     "@capgo/capacitor-updater": ^9.1.2
     alepha: ^0.37.0
     lucide-react: ^1.52.0
+    react: ^19.3.0
   peerDependenciesMeta:
     "@alepha/ui":
       optional: true
@@ -106,6 +107,8 @@ __metadata:
     "@capgo/capacitor-updater":
       optional: true
     lucide-react:
+      optional: true
+    react:
       optional: true
   languageName: unknown
   linkType: soft
