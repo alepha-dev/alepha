@@ -85,7 +85,10 @@ describe("lore monitor", () => {
         })),
         getMonitorDetail: record("getMonitorDetail", () => ({
           monitor: stored,
-          beats: [],
+          beats: [
+            { at: "2026-11-13T10:00:00.000Z", ok: true, latencyMs: 42 },
+            { at: "2026-11-13T10:01:00.000Z", ok: true, latencyMs: null },
+          ],
           uptime: [{ window: "24h", uptimePct: 100 }],
           points: [],
           incidents: [],
@@ -126,6 +129,16 @@ describe("lore monitor", () => {
     expect(printed.join("\n")).toMatch(
       new RegExp(`${MONITOR_ID}.*Website.*up.*99\\.50%`),
     );
+  });
+
+  it("prints a check's latency, and none for a push monitor's (#Q6562)", async ({
+    expect,
+  }) => {
+    const { run, printed } = create();
+    await run("get", MONITOR_ID);
+    const lines = printed.join("\n");
+    expect(lines).toMatch(/10:00:00\.000Z {2}ok {2}42ms$/m);
+    expect(lines).toMatch(/10:01:00\.000Z {2}ok$/m);
   });
 
   it("updates only the flags passed, merging expect key by key", async ({

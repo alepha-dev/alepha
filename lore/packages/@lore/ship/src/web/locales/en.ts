@@ -1094,6 +1094,7 @@ export default {
   "uptime.recentChecks": "Recent checks",
   "uptime.notMeasured": "Not measured",
   "uptime.beatTitle": "$1: $2 ms, $3",
+  "uptime.beatTitleUntimed": "$1: $2",
   "uptime.kind.http": "HTTP(S)",
   "uptime.kind.tcp": "TCP port",
   "uptime.kind.cert": "TLS certificate",

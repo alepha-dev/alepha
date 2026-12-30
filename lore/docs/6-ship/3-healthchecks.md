@@ -147,7 +147,8 @@ app's settings.
 
 - **Uptime** over 24 hours, 7 days and 30 days, from hourly totals.
 - **Mean latency**, over successful checks only. A gap means no successful
-  sample, never zero.
+  sample, never zero. A push monitor has no latency: your job calls Lore, so
+  there is nothing to time.
 - **Recent checks**: the last 50, each with its result.
 - **Incident history**: the latest 100, with exact durations.
 - The certificate's expiry, where one was seen.

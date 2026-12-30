@@ -26,13 +26,22 @@ const MonitorBeatBar = (props: MonitorBeatBarProps) => {
           <span
             key={beat.id}
             className={`${props.compact ? "min-w-0.5" : "min-w-1"} flex-1 rounded-sm ${beat.ok ? "bg-emerald-500/80" : "bg-red-500/80"}`}
-            title={tr("uptime.beatTitle", {
-              args: [
-                l(beat.at, { date: "lll" }),
-                l(beat.latencyMs),
-                tr(beat.ok ? "uptime.status.up" : "uptime.status.down"),
-              ],
-            })}
+            title={
+              beat.latencyMs === null
+                ? tr("uptime.beatTitleUntimed", {
+                    args: [
+                      l(beat.at, { date: "lll" }),
+                      tr(beat.ok ? "uptime.status.up" : "uptime.status.down"),
+                    ],
+                  })
+                : tr("uptime.beatTitle", {
+                    args: [
+                      l(beat.at, { date: "lll" }),
+                      l(beat.latencyMs),
+                      tr(beat.ok ? "uptime.status.up" : "uptime.status.down"),
+                    ],
+                  })
+            }
           />
         ))
       ) : (

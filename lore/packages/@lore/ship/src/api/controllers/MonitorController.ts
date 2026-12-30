@@ -100,7 +100,9 @@ export class MonitorController {
       response: monitorResourceSchema,
     },
     handler: async ({ body }) =>
-      this.service.update(this.owned.get<Monitor>(), body),
+      this.reads.resource(
+        await this.service.update(this.owned.get<Monitor>(), body),
+      ),
   });
 
   public readonly setMonitorActive = $action({
@@ -120,7 +122,9 @@ export class MonitorController {
       response: monitorResourceSchema,
     },
     handler: async ({ body }) =>
-      this.service.setActive(this.owned.get<Monitor>(), body.active),
+      this.reads.resource(
+        await this.service.setActive(this.owned.get<Monitor>(), body.active),
+      ),
   });
 
   public readonly deleteMonitor = $action({

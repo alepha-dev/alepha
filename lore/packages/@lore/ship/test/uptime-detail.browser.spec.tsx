@@ -138,6 +138,26 @@ describe("Monitor detail body", () => {
         </AlephaContext.Provider>,
       );
       expect(body.queryByText("Estimated from sampled history.")).toBeNull();
+      // A push monitor has nothing to time: no latency card (#Q6562).
+      body.rerender(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <MonitorDetailBody
+              data={{
+                ...detail,
+                monitor: { ...detail.monitor, kind: "push", target: "" },
+                points: detail.points.map((point) => ({
+                  ...point,
+                  latencyMs: null,
+                })),
+              }}
+            />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      expect(body.getByText("Push receipt")).toBeTruthy();
+      expect(body.queryByText("Mean latency")).toBeNull();
+      expect(body.getByText("Incident history")).toBeTruthy();
     } finally {
       await alepha.stop();
     }

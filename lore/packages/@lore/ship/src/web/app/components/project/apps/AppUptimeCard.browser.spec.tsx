@@ -16,7 +16,9 @@ import AppUptimeCard from "./AppUptimeCard.tsx";
  * badge, and under them the recent checks the Apps list draws.
  */
 describe("AppUptimeCard", () => {
-  const show = async (beats: Array<{ ok: boolean }>) => {
+  const show = async (
+    beats: Array<{ ok: boolean; latencyMs?: number | null }>,
+  ) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -37,7 +39,7 @@ describe("AppUptimeCard", () => {
         id: `b${i}`,
         at: `2026-11-15T10:${String(i).padStart(2, "0")}:00.000Z`,
         ok: beat.ok,
-        latencyMs: 120,
+        latencyMs: beat.latencyMs === undefined ? 120 : beat.latencyMs,
       })),
     } as unknown as MonitorListItem;
     return render(
@@ -64,6 +66,21 @@ describe("AppUptimeCard", () => {
     // The percentage and the badge stay.
     expect(getByText(/96\.71%/)).toBeTruthy();
     expect(getByText("Up")).toBeTruthy();
+  });
+
+  it("leaves the milliseconds out of a check nobody timed (#Q6562)", async ({
+    expect,
+  }) => {
+    const { getByTestId } = await show([
+      { ok: true },
+      { ok: true, latencyMs: null },
+    ]);
+    const titles = [
+      ...getByTestId("app-uptime-beats").querySelectorAll("span"),
+    ].map((bar) => bar.getAttribute("title"));
+    expect(titles[0]).toMatch(/: 120 ms, Up$/);
+    expect(titles[1]).toMatch(/: Up$/);
+    expect(titles[1]).not.toContain("ms");
   });
 
   it("says the monitor is not measured yet when it has no check", async ({

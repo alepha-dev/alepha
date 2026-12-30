@@ -88,14 +88,20 @@ const AppUptimeCell = (props: AppUptimeCellProps) => {
               })}
             </span>
           </dd>
-          <dt className="text-muted-foreground">{tr("uptime.lastLatency")}</dt>
-          <dd className="tabular-nums">
-            {monitor.lastLatencyMs === undefined
-              ? tr("uptime.notMeasured")
-              : tr("uptime.latencyValue", {
-                  args: [l(monitor.lastLatencyMs)],
-                })}
-          </dd>
+          {monitor.kind !== "push" && (
+            <>
+              <dt className="text-muted-foreground">
+                {tr("uptime.lastLatency")}
+              </dt>
+              <dd className="tabular-nums">
+                {monitor.lastLatencyMs === undefined
+                  ? tr("uptime.notMeasured")
+                  : tr("uptime.latencyValue", {
+                      args: [l(monitor.lastLatencyMs)],
+                    })}
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">
             {tr("uptime.cell.lastIncident")}
           </dt>

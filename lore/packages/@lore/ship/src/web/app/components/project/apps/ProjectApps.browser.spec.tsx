@@ -1058,6 +1058,40 @@ describe("the Apps list", () => {
       expect(card.textContent).toContain("42 ms");
     });
 
+    it("shows no last latency for a push monitor, which nobody timed (#Q6562)", async ({
+      expect,
+    }) => {
+      const { alepha } = await mount([watched()]);
+      const fake = alepha.inject(FakeLinkProvider);
+      fake.monitors = [
+        {
+          id: "00000000-0000-4000-8000-0000000000m1",
+          appInstanceId: WATCHED,
+          kind: "push",
+          target: "",
+          active: true,
+          status: "up",
+          statusSince: "2026-11-13T10:02:00.000Z",
+          uptimePct: 100,
+          beats: [],
+        },
+      ];
+      fake.releaseMonitors();
+
+      const cell = await screen.findByTestId("apps-uptime-cell");
+      fireEvent.mouseEnter(cell);
+      fireEvent.pointerEnter(cell);
+      fireEvent.focus(cell);
+      const incident = await screen.findByTestId(
+        "apps-uptime-last-incident",
+        {},
+        { timeout: 3000 },
+      );
+      const card = incident.closest("dl")!;
+      expect(card.textContent).toContain("Up");
+      expect(card.textContent).not.toContain("Last latency");
+    });
+
     it("is absent, and asks for nothing, with the uptime option off", async ({
       expect,
     }) => {

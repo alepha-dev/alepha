@@ -95,9 +95,12 @@ const MonitorDetailBody = (props: MonitorDetailBodyProps) => {
         ))}
       </div>
       <p className="text-muted-foreground text-xs">{tr("uptime.bucketNote")}</p>
-      <div className="bg-card rounded-lg border p-4">
-        <MonitorLatencyChart points={data.points} />
-      </div>
+      {/* The app calls Lore: a push monitor has nothing to time (#Q6562). */}
+      {monitor.kind !== "push" && (
+        <div className="bg-card rounded-lg border p-4">
+          <MonitorLatencyChart points={data.points} />
+        </div>
+      )}
       <section className="bg-card rounded-lg border p-4">
         <h2 className="font-semibold">{tr("uptime.incidents")}</h2>
         <p className="text-muted-foreground mb-3 text-xs">

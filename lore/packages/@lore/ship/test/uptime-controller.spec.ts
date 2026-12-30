@@ -231,6 +231,59 @@ describe("Monitor API", () => {
     ).rejects.toThrow();
   });
 
+  it("answers no latency for a push monitor, in its detail, the list and a write (#Q6562)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const created = await ctx.api.createMonitor.fetch(
+      {
+        params: { projectId: ctx.project.id },
+        body: { ...ctx.body, name: "Backup", kind: "push", target: "" },
+      },
+      { user: ctx.user },
+    );
+    const monitorId = created.data.monitor.id;
+    const row = await ctx.repos.monitors.getById(monitorId);
+    row.lastLatencyMs = 0;
+    await ctx.repos.monitors.save(row);
+    await ctx.alepha.inject(DeployAnalytics).probes.record({
+      monitorId,
+      hour: ctx.clock.nowISOString().slice(0, 13),
+      count: 4,
+      up: 3,
+      latencyMs: 0,
+    });
+    await ctx.repos.beats.create({
+      monitorId,
+      at: ctx.clock.nowISOString(),
+      ok: true,
+      latencyMs: 0,
+    });
+    for (const window of ["24h", "7d", "30d"] as const) {
+      const { data } = await ctx.api.getMonitorDetail.fetch(
+        { params: { monitorId }, query: { window } },
+        { user: ctx.user },
+      );
+      expect(data.points.every((point) => point.latencyMs === null)).toBe(true);
+      // The checks still count: only their latency is missing.
+      expect(data.points.at(-1)?.count).toBe(4);
+      expect(data.uptime.map((card) => card.uptimePct)).toEqual([75, 75, 75]);
+      expect(data.beats.map((beat) => beat.latencyMs)).toEqual([null]);
+      expect(data.monitor).not.toHaveProperty("lastLatencyMs");
+    }
+    const listed = await ctx.api.listMonitors.fetch(
+      { params: { projectId: ctx.project.id }, query: { window: "24h" } },
+      { user: ctx.user },
+    );
+    expect(listed.data.items[0]?.beats[0]?.latencyMs).toBeNull();
+    expect(listed.data.items[0]).not.toHaveProperty("lastLatencyMs");
+    const paused = await ctx.api.setMonitorActive.fetch(
+      { params: { monitorId }, body: { active: false } },
+      { user: ctx.user },
+    );
+    expect(paused.data).not.toHaveProperty("lastLatencyMs");
+  });
+
   it("creates tcp and cert monitors alongside http monitors", async ({
     expect,
   }) => {

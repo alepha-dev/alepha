@@ -253,7 +253,7 @@ export class MonitorCommand {
                   .slice(-10)
                   .map(
                     (beat) =>
-                      `${beat.at}  ${beat.ok ? "ok" : "failed"}  ${beat.latencyMs}ms${beat.error ? `  ${beat.error}` : ""}`,
+                      `${beat.at}  ${beat.ok ? "ok" : "failed"}${beat.latencyMs === null ? "" : `  ${beat.latencyMs}ms`}${beat.error ? `  ${beat.error}` : ""}`,
                   )
               : ["None yet."],
           },

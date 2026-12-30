@@ -9,9 +9,13 @@ import { monitorIncidents } from "../entities/monitorIncidents.ts";
 import { type Monitor, monitors } from "../entities/monitors.ts";
 import type { MonitorCheckBucket } from "../schemas/monitorCheckBucketSchema.ts";
 import type { MonitorDetailResource } from "../schemas/monitorDetailResourceSchema.ts";
+import type { MonitorHeartbeatResource } from "../schemas/monitorHeartbeatResourceSchema.ts";
 import { monitorHeartbeatStoredSchema } from "../schemas/monitorHeartbeatStoredSchema.ts";
 import type { MonitorListResource } from "../schemas/monitorListResourceSchema.ts";
-import { monitorResourceSchema } from "../schemas/monitorResourceSchema.ts";
+import {
+  type MonitorResource,
+  monitorResourceSchema,
+} from "../schemas/monitorResourceSchema.ts";
 import type { MonitorWindow } from "../schemas/monitorWindowSchema.ts";
 
 export class UptimeReadService {
@@ -24,6 +28,35 @@ export class UptimeReadService {
 
   public hours(window: MonitorWindow): number {
     return window === "24h" ? 24 : window === "7d" ? 168 : 720;
+  }
+
+  /**
+   * Whether a monitor's checks have a response time. A push monitor's have
+   * none: the app calls Lore, and the check is recorded with 0 ms. Read from
+   * the kind, never from the history's `prober`, which older push checks
+   * carry as `local` (#Q6562).
+   */
+  public timed(monitor: Pick<Monitor, "kind">): boolean {
+    return monitor.kind !== "push";
+  }
+
+  /**
+   * A monitor as it is read: no push token hash, and no last latency where
+   * nothing was timed.
+   */
+  public resource(monitor: Monitor): MonitorResource {
+    const resource = monitorResourceSchema.parse(monitor);
+    if (!this.timed(monitor)) delete resource.lastLatencyMs;
+    return resource;
+  }
+
+  protected beatsOf(
+    monitor: Monitor,
+    beats: Infer<typeof monitorHeartbeats.schema>[],
+  ): MonitorHeartbeatResource[] {
+    return this.timed(monitor)
+      ? beats
+      : beats.map((beat) => ({ ...beat, latencyMs: null }));
   }
 
   /**
@@ -111,6 +144,7 @@ export class UptimeReadService {
       group.latency += Number(row.latencyMs);
       groups.set(bucket, group);
     }
+    const timed = this.timed(monitor);
     const points = Array.from({ length: size }, (_, index) => {
       const bucket = new Date(now - (size - index - 1) * step)
         .toISOString()
@@ -119,7 +153,7 @@ export class UptimeReadService {
       return {
         bucket,
         count: group?.count ?? 0,
-        latencyMs: group?.up ? group.latency / group.up : null,
+        latencyMs: timed && group?.up ? group.latency / group.up : null,
       };
     });
     const beats = await this.beats.findMany({
@@ -136,8 +170,8 @@ export class UptimeReadService {
       limit: 100,
     });
     return {
-      monitor: monitorResourceSchema.parse(monitor),
-      beats: beats.toReversed(),
+      monitor: this.resource(monitor),
+      beats: this.beatsOf(monitor, beats.toReversed()),
       window,
       bar: this.bar(history.rows, window, now),
       uptime,
@@ -217,9 +251,9 @@ export class UptimeReadService {
       items: rows.map((row) => {
         const sum = totals.get(row.id);
         return {
-          ...monitorResourceSchema.parse(row),
+          ...this.resource(row),
           uptimePct: sum?.count ? (sum.up / sum.count) * 100 : null,
-          beats: beats.get(row.id) ?? [],
+          beats: this.beatsOf(row, beats.get(row.id) ?? []),
         };
       }),
     };
