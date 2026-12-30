@@ -58,8 +58,7 @@ export interface AiChatMessageProps {
   renderActions?: (item: AiChatItem) => ReactNode;
   /**
    * The answer's actions are drawn by the panel after what closes it (a
-   * job's last card), not under its text: this message only marks itself,
-   * so hovering it still shows them.
+   * job's last card), not under its text.
    */
   actionsAtEnd?: boolean;
 }
@@ -179,11 +178,10 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
   return (
     <div
       data-testid="ai-chat-assistant"
-      data-answer-end={props.actionsAtEnd ? "" : undefined}
       // The thread's own gap spaces the rows: a paragraph's margin at the
       // edge of a message would add to it, so text sits farther from a
       // fold or a card than they sit from each other.
-      className={`group/message me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words [&_[data-slot=markdown-view]>:first-child]:mt-0 [&_[data-slot=markdown-view]>:last-child]:mb-0`}
+      className={`me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words [&_[data-slot=markdown-view]>:first-child]:mt-0 [&_[data-slot=markdown-view]>:last-child]:mb-0`}
     >
       {item.content ? (
         props.streamed ? (

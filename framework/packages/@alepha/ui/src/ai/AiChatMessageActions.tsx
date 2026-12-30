@@ -5,14 +5,13 @@ export interface AiChatMessageActionsProps {
 }
 
 /**
- * An answer's action row (Copy, View job), shown on hover of its message.
- * `AiChatPanel` also draws it on its own after the cards that close an
- * answer, and the answer's text (marked `data-answer-end`) still shows it.
+ * An answer's action row (Copy, View job), always visible under a finished
+ * answer. `AiChatPanel` draws it itself after the cards that close an answer.
  */
 export const AiChatMessageActions = (props: AiChatMessageActionsProps) => (
   <div
     data-testid="ai-chat-message-actions"
-    className="pointer-events-none mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-has-[[data-answer-end]:hover]/thread:pointer-events-auto group-has-[[data-answer-end]:hover]/thread:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
+    className="mt-1.5 flex items-center gap-1"
   >
     {props.children}
   </div>

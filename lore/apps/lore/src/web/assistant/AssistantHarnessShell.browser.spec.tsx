@@ -242,7 +242,7 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
     });
   });
 
-  it("renders AgentsWorkspace AiChatPanel with full-height scrollbar container, bottom spacing, and hover-only Copy button (#Q5662)", () => {
+  it("renders AgentsWorkspace AiChatPanel with full-height scrollbar container, bottom spacing, and an always visible Copy button (#Q5662, #Q6600)", () => {
     const chat: UseAiChat = {
       conversationId: "conv-1",
       items: [
@@ -295,8 +295,7 @@ describe("Agents workspace layout (#Q5420, #Q5579)", () => {
     expect(band.className).toContain("sticky");
     expect(band.className).toContain("bottom-0");
     expect(inner.className).toContain("pb-10");
-    expect(actions.className).toContain("opacity-0");
-    expect(actions.className).toContain("group-hover/message:opacity-100");
+    expect(actions.className).not.toMatch(/opacity-|pointer-events-|group-/);
     expect(screen.getByTestId("assistant-action-copy")).toBeTruthy();
   });
 });
