@@ -43,6 +43,13 @@ packages and `@alepha/lore`, under the shared version, through npm trusted
 publishing with provenance. No Bay binary rides on the GitHub release.
 `install.sh` and `bay upgrade` refuse a version without provenance.
 
+Every verified push to `main` also publishes a build of the `latest` channel
+(#Q6579), `1.8.1-latest.42`: 42 commits after 1.8.0, under npm's `main` tag, for
+the machines whose config says `upgrade:channel latest`. `release.yml` publishes
+it too, with `channel=latest`, and `scripts/latest-version.ts` names it. So a
+commit on `main` is on those machines within minutes, with no release to hold it
+back.
+
 ## Planning lives in Lore
 
 Decisions, plans and bug reports live in the Lore project **Alepha**

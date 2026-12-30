@@ -142,6 +142,23 @@ export class BayUpgrade {
   }
 
   /**
+   * The `latest` build of the commit `git describe` names (#Q6579):
+   * `1.8.0-42-g4ad66a8` is `1.8.1-latest.42`, above 1.8.0 and below any
+   * release after it. CI names what it publishes with this, and a Lore
+   * deployed from the same commit reads the same version from its own.
+   * `undefined` at a release's own commit, and for anything else.
+   */
+  static latestOf(describe: string | undefined): string | undefined {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)-(\d+)-g[0-9a-f]+$/.exec(
+      describe ?? "",
+    );
+    if (!match) return undefined;
+    const [, major, minor, patch, commits] = match;
+    const version = `${major}.${minor}.${Number(patch) + 1}-latest.${commits}`;
+    return BayUpgrade.isVersion(version) ? version : undefined;
+  }
+
+  /**
    * Whether a host is behind, and whether it can be upgraded from Lore.
    *
    * A Bay that reports no mode is older than the command itself; `restart`

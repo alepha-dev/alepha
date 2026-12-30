@@ -1,5 +1,5 @@
 name: Release
-run-name: Release${{ inputs.resume_tag && format(' (resume {0})', inputs.resume_tag) || '' }}${{ inputs.dry_run && ' (dry run)' || '' }}
+run-name: Release${{ inputs.channel == 'latest' && format(' (Bay latest, {0})', inputs.sha || github.sha) || '' }}${{ inputs.resume_tag && format(' (resume {0})', inputs.resume_tag) || '' }}${{ inputs.dry_run && ' (dry run)' || '' }}
 
 # ONE release for the whole repository (#Q2776): the framework's packages,
 # `@alepha/lore` with the Lore image, and `@alepha/bay`, all under one bare
@@ -19,6 +19,14 @@ run-name: Release${{ inputs.resume_tag && format(' (resume {0})', inputs.resume_
 # version and are no longer maintained: they hold the last version released
 # before this, which `alepha init` from a checkout still writes as a usable
 # `^` range. The tag is the version.
+#
+# **`channel=latest` is not a release (#Q6579).** It publishes `@alepha/bay`
+# alone, from the commit in `sha`, as `<next patch>-latest.<n>` under npm's
+# `main` tag, for the machines that follow Bay's `latest` channel. Deploy
+# starts one on every verified push to `main`. It is the `bay-latest` job, and
+# nothing of the `release` job runs: no git tag, no GitHub release, no Lore
+# release, no image. It lives in this file because npm's trusted publishing
+# and Bay's check of a build's provenance both name it.
 
 permissions:
   contents: write
@@ -34,8 +42,13 @@ permissions:
 # the exact tear the step order further down is arranged to avoid. Two
 # dispatches a minute apart would also both bump, racing to publish two
 # versions nobody asked for.
+#
+# ⚠️ Bay's `latest` channel has a group of its own: GitHub keeps ONE waiting run
+# per group, so a push would replace a release waiting for its turn. A push
+# that lands during a build is covered by the newest one waiting. A dry run
+# has another, so it never replaces a push's.
 concurrency:
-  group: release
+  group: release${{ inputs.channel == 'latest' && (inputs.dry_run && '-latest-dry' || '-latest') || '' }}
   cancel-in-progress: false
 
 # Where every `lore` command in this workflow reports, named once so no step
@@ -49,6 +62,22 @@ env:
 on:
   workflow_dispatch:
     inputs:
+      # `latest` publishes `@alepha/bay` alone, for every push (#Q6579): the
+      # header of this file. Of the other inputs it reads `sha` and
+      # `dry_run` only.
+      channel:
+        description: "release, or latest: the build of @alepha/bay for the machines on its latest channel"
+        required: false
+        type: choice
+        options:
+          - release
+          - latest
+        default: "release"
+      sha:
+        description: "channel=latest only: the commit of main to build (the dispatched ref's, when empty)"
+        required: false
+        type: string
+        default: ""
       version_bump:
         description: "Version bump type"
         required: true
@@ -103,7 +132,100 @@ defaults:
     working-directory: framework
 
 jobs:
+  # ──────────────────────────────────────────────────────────────────────
+  # Bay's `latest` channel (#Q6579). From `main` only, except a dry run,
+  # which publishes nothing and so can try a branch.
+  #
+  # ⚠️ It builds `sha`, not the tip of `main`: a dispatch runs on whatever
+  # `main` is by then, which nobody may have verified yet. npm's provenance
+  # names the dispatched commit: the summary of the run names the built one.
+  # ──────────────────────────────────────────────────────────────────────
+  bay-latest:
+    if: inputs.channel == 'latest' && (github.ref == 'refs/heads/main' || inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: bay
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          # `git describe` counts the commits back to the last release tag.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check the commit is on main
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if git merge-base --is-ancestor HEAD origin/main; then exit 0; fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::warning::$(git rev-parse HEAD) is not on main: a dry run only"
+            exit 0
+          fi
+          echo "::error::$(git rev-parse HEAD) is not on main"
+          exit 1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Work out the version
+        id: version
+        run: |
+          set -o pipefail
+          bun scripts/latest-version.ts | tee -a "$GITHUB_OUTPUT"
+
+      # On the runner only, as for a release: the build bakes it in.
+      - name: Set the version on the runner
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: yarn version "$VERSION"
+
+      # Its suite ran in Verify on this very commit.
+      - name: Build Bay
+        if: steps.version.outputs.publish == 'true' || inputs.dry_run
+        run: |
+          yarn build
+          yarn smoke
+
+      - name: List what npm would receive (dry run)
+        if: inputs.dry_run
+        run: yarn pack --dry-run
+
+      # ⚠️ Always `--tag main`: with no tag npm moves `latest`, which is the
+      # last RELEASE for `install.sh`, `npm install` and every machine on the
+      # stable channel.
+      - name: Publish to NPM
+        if: steps.version.outputs.publish == 'true' && !inputs.dry_run
+        run: yarn npm publish --tag main --tolerate-republish --access public --provenance
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH: ${{ steps.version.outputs.publish }}
+          REASON: ${{ steps.version.outputs.reason }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            if [ "$PUBLISH" != "true" ]; then
+              echo "### Nothing to publish${VERSION:+ for @alepha/bay@$VERSION}"
+            elif [ "$DRY_RUN" = "true" ]; then
+              echo "### Dry run: would publish \`@alepha/bay@$VERSION\` under npm's \`main\` tag"
+            else
+              echo "### Published \`@alepha/bay@$VERSION\` under npm's \`main\` tag"
+            fi
+            echo ""
+            echo "\`$(git rev-parse HEAD)\`: ${REASON}."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
+    if: inputs.channel != 'latest'
     runs-on: ubuntu-latest
 
     steps:

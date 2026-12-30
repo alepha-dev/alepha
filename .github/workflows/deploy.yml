@@ -12,6 +12,10 @@ permissions:
 #   shop.alepha.dev.
 # - `docs`: alepha.dev, every section from `main`.
 #
+# It also starts, and only on a push to `main`, the build of Bay's `latest`
+# channel (`bay-latest`, #Q6579), which Release publishes: npm trusts that one
+# file.
+#
 # Deploy only deploys (#Q3869). A push to `main` deploys EVERYTHING, whatever
 # the commit touched: no detection, so no app is ever left behind by a filter
 # that guessed wrong. It verifies nothing itself: Verify ran once, on the
@@ -149,6 +153,36 @@ jobs:
           done
           echo "::error title=Not verified::No green Verify covers the tree of $GITHUB_SHA, so nothing deploys. Run: gh workflow run verify.yml --ref main -f deploy=all"
           exit 1
+
+  # ──────────────────────────────────────────────────────────────────────
+  # Every verified push publishes `@alepha/bay` for the machines that follow
+  # Bay's `latest` channel (#Q6579), whatever the push touched. Release does
+  # it, in a run of its own: npm's trusted publishing and Bay's own check of a
+  # build's provenance both name `release.yml`.
+  #
+  # On a push only: a dispatch, or a call from Verify, has no commit nobody
+  # published yet. It waits for no deploy: Lore never sends a machine a build
+  # newer than itself.
+  #
+  # ⚠️ `actions: write` is for `gh workflow run`. Every workflow that calls this
+  # one, directly or not, has to grant it, or its run fails at startup.
+  # ──────────────────────────────────────────────────────────────────────
+  bay-latest:
+    needs: verified
+    if: >-
+      needs.verified.result == 'success'
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the build of Bay's latest channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release.yml --ref main -f channel=latest -f sha="$GITHUB_SHA"
 
   # ──────────────────────────────────────────────────────────────────────
   # lore.alepha.app. There is no human gate: read "Migration safety" in

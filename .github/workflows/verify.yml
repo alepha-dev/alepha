@@ -1127,7 +1127,7 @@ jobs:
   # was skipped, however far back: a dispatch narrowed to one product skips
   # the others' jobs, and this one with them.
   #
-  # ⚠️ `actions: read` and `packages: write` because Deploy's `verified` and
+  # ⚠️ `actions: write` and `packages: write` because Deploy's `bay-latest` and
   # `lore` jobs ask for them, and a called job never gets more than its caller
   # grants: without them the whole run fails at startup, on every event.
   # ══════════════════════════════════════════════════════════════════════
@@ -1145,7 +1145,7 @@ jobs:
       && needs.gate-docs.result == 'success'
     # A called workflow gets no more than this.
     permissions:
-      actions: read
+      actions: write
       contents: read
       packages: write
     uses: ./.github/workflows/deploy.yml

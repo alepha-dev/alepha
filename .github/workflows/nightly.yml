@@ -50,13 +50,13 @@ concurrency:
 jobs:
   # Every product's Verify, once a day (#Q3832). It deploys nothing: Verify's
   # `deploy` job wants a run named Verify and a `deploy` input, and a called
-  # run has neither. `actions: read` and `packages: write` because that job,
-  # skipped or not, calls Deploy, whose `verified` and `lore` jobs ask for
+  # run has neither. `actions: write` and `packages: write` because that job,
+  # skipped or not, calls Deploy, whose `bay-latest` and `lore` jobs ask for
   # them: a called job never gets more than its caller grants, and the run
   # fails at startup without them.
   verify:
     permissions:
-      actions: read
+      actions: write
       contents: read
       packages: write
     uses: ./.github/workflows/verify.yml
