@@ -24,8 +24,6 @@ import { I18n } from "../../services/I18n.ts";
 import ProjectUpdate from "./ProjectUpdate.tsx";
 import ProjectSettingsGitHubSection from "./settings/ProjectSettingsGitHubSection.tsx";
 
-const DOCS = "https://alepha.dev/lore/docs";
-
 const CONNECTION = {
   repositoryId: 42,
   installationId: 7,
@@ -317,20 +315,16 @@ describe("ProjectUpdate", () => {
   });
 
   /**
-   * The card's guide and rows per forge (#Q6127): nothing about GitHub
+   * The card's rows per forge (#Q6127): nothing about GitHub
    * outside a GitHub connection, or an instance that lacks its App.
    */
   describe("the Repository card, per forge", () => {
-    const guide = async () => {
-      const link = await screen.findByTestId(
-        "project-settings-repository-guide",
-      );
-      return [link.textContent, link.getAttribute("href")];
-    };
     const card = () => screen.getByTestId("project-settings-github");
-    const REPOSITORY = ["The Repository guide", `${DOCS}/build-repositories`];
-    const GITHUB = ["The GitHub guide", `${DOCS}/project-github`];
-    const GITLAB = ["The GitLab guide", `${DOCS}/project-gitlab`];
+    // Once the card is read: no forge links a guide (#Q6659).
+    const linksGuide = async () => {
+      await screen.findByTestId("project-settings-github");
+      return document.body.innerHTML.includes("alepha.dev/lore/docs");
+    };
     const on = (codeProvider: string) => ({
       ...CONNECTION,
       codeProvider,
@@ -338,22 +332,22 @@ describe("ProjectUpdate", () => {
       connectedBy: { id: "u1", name: "Ada" },
     });
 
-    it("links the Repository guide on Lore Git, with no action on the project's own", async ({
+    it("shows Lore Git, with no action on the project's own", async ({
       expect,
     }) => {
       await boot(on("lore"), { loreAvailable: true });
-      expect(await guide()).toEqual(REPOSITORY);
+      expect(await linksGuide()).toBe(false);
       expect(card().textContent).toContain(
         "Default branch main · connected by Ada · Build is on: this is the project's own repository.",
       );
       expect(within(card()).queryAllByRole("button")).toEqual([]);
     });
 
-    it("links GitHub's on a GitHub connection, with Move to Lore and Disconnect", async ({
+    it("shows a GitHub connection, with Move to Lore and Disconnect", async ({
       expect,
     }) => {
       await boot(on("github"), { loreAvailable: true });
-      expect(await guide()).toEqual(GITHUB);
+      expect(await linksGuide()).toBe(false);
       expect(card().textContent).toContain(
         "Default branch main · connected by Ada",
       );
@@ -365,26 +359,24 @@ describe("ProjectUpdate", () => {
       ).toEqual(["Move to Lore", "Disconnect"]);
     });
 
-    it("links GitLab's on a GitLab connection", async ({ expect }) => {
+    it("offers Disconnect on a GitLab connection", async ({ expect }) => {
       await boot(on("gitlab"));
-      expect(await guide()).toEqual(GITLAB);
+      expect(await linksGuide()).toBe(false);
       expect(
         screen.getByTestId("project-settings-github-disconnect"),
       ).toBeTruthy();
     });
 
-    it("links the Repository guide while nothing is connected", async ({
-      expect,
-    }) => {
+    it("offers an account while nothing is connected", async ({ expect }) => {
       await boot(undefined);
-      expect(await guide()).toEqual(REPOSITORY);
+      expect(await linksGuide()).toBe(false);
       expect(card().textContent).toContain("Not connected");
       expect(
         screen.getByTestId("project-settings-repository-account"),
       ).toBeTruthy();
     });
 
-    it("keeps the reason and GitHub's guide once GitHub ended the connection", async ({
+    it("keeps the reason once GitHub ended the connection", async ({
       expect,
     }) => {
       await boot({
@@ -392,7 +384,7 @@ describe("ProjectUpdate", () => {
         connected: false,
         disconnectReason: "suspended",
       });
-      expect(await guide()).toEqual(GITHUB);
+      expect(await linksGuide()).toBe(false);
       expect(
         screen.getByTestId("project-settings-github-reason").textContent,
       ).toBe("The GitHub App was suspended on acme/shop");
@@ -401,11 +393,9 @@ describe("ProjectUpdate", () => {
       ).toBeTruthy();
     });
 
-    it("says the instance has no GitHub App, with GitHub's guide", async ({
-      expect,
-    }) => {
+    it("says the instance has no GitHub App", async ({ expect }) => {
       await boot(undefined, { available: false });
-      expect(await guide()).toEqual(GITHUB);
+      expect(await linksGuide()).toBe(false);
       expect(
         screen.getByTestId("project-settings-github-unavailable").textContent,
       ).toContain("GitHub is not set up on this Lore instance");

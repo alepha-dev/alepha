@@ -2,7 +2,6 @@ import { cn, textLinkUnderlineClassName } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
   type AccountProviderConfigFieldsProps,
-  loreDocsUrl,
   OutboundLink,
 } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
@@ -41,19 +40,13 @@ const CloudflareAccountConfigFields = (
         inputProps={{ "data-testid": "account-add-cloudflare-id" }}
       />
       <span className="text-muted-foreground flex flex-col gap-1 text-xs">
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>
           <OutboundLink
             href={cloudflareTokenTemplateUrl(props.capabilities)}
             className={cn(textLinkUnderlineClassName, "hover:text-foreground")}
             data-testid="account-add-mint"
           >
             {tr("accounts.addDialog.mint")}
-          </OutboundLink>
-          <OutboundLink
-            href={loreDocsUrl("ship-cloudflare-token")}
-            className={cn(textLinkUnderlineClassName, "hover:text-foreground")}
-          >
-            {tr("accounts.cloudflare.guide")}
           </OutboundLink>
         </span>
         <span>{tr("accounts.addDialog.mintScope")}</span>

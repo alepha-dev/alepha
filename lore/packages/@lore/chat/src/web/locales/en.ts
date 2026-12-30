@@ -148,7 +148,6 @@ export default {
   "chat.bots.title": "Bots",
   "chat.bots.empty":
     "No bot yet. A bot is a persona with a standing playbook: mention it, and it knows what to do.",
-  "chat.bots.docs": "How bots work",
   "chat.bots.aiOff": "AI is off on this Lore: no bot answers until it is on.",
   "chat.bots.create": "New bot",
   "chat.bots.edit": "Edit",

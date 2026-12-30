@@ -127,7 +127,6 @@ export default {
     "This list is cut at the read limit, so it is not every artifact this project holds. Narrow it by app or by tag to see the rest.",
   "artifacts.empty.description":
     "Nothing has been pushed yet. Artifacts arrive from CI, so this page stays empty until a build is published.",
-  "artifacts.empty.docs": "How to push a build",
   "artifacts.filter.searchLabel": "Search a tag or a commit",
   "artifacts.filter.app": "App",
   "artifacts.filter.allApps": "All apps",
@@ -1441,7 +1440,6 @@ export default {
     "0123456789abcdef0123456789abcdef",
   "accounts.cloudflare.accountId.hint":
     "32 characters, shown on the right of your Cloudflare dashboard's overview page.",
-  "accounts.cloudflare.guide": "Which token, and which permissions",
   "accounts.addDialog.mint": "Mint a token for these capabilities",
   "accounts.addDialog.mintScope":
     "The form opens with these capabilities' permissions filled in. Narrow Account Resources to the one account before you create it.",

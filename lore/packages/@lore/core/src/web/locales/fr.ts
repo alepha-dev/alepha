@@ -515,7 +515,6 @@ export default {
   "project.create.name.firstChar": "Commencez par une lettre ou un chiffre.",
   "project.create.name.badChar":
     "Le caractère $1 n'est pas autorisé. Utilisez des lettres, des chiffres, des espaces, - et _.",
-  "project.github.guide": "Le guide GitHub",
   "project.github.notConnected": "Non connecté",
   "project.github.installed": "App déjà installée sur GitHub",
   "project.github.disconnect": "Déconnecter",
@@ -553,8 +552,6 @@ export default {
   "project.github.reason.suspended": "L'App GitHub a été suspendue sur $1",
   "project.github.reason.removed": "$1 a été retiré de l'App GitHub",
   "project.repository.title": "Dépôt",
-  "project.repository.guide": "Le guide Dépôt",
-  "project.repository.guide.gitlab": "Le guide GitLab",
   "project.repository.throughAccount": "Connecter via un compte",
   "project.repository.connected": "$1 connecté",
   "project.repository.connectDialog.title": "Connecter un dépôt",
@@ -1086,7 +1083,6 @@ export default {
     "Un tableau, c'est quelques chiffres a verifier sans rien ouvrir. Une personne autorisee a modifier les parametres du projet peut le remplir.",
   "project.dashboard.empty.body.noMetrics":
     "Ce projet ne fait encore rien qu'une carte puisse compter. Activez une capacite dans les parametres et le tableau aura de quoi afficher.",
-  "project.dashboard.empty.docs": "Comment fonctionnent les tableaux de projet",
   "project.dashboards.selector": "Changer de tableau de bord",
   "project.dashboards.create": "Nouveau tableau de bord",
   "project.dashboards.name": "Nom",
@@ -2174,7 +2170,8 @@ export default {
   "machine.config.runners.copilotHost.description":
     "Un hôte GitHub Enterprise pour Copilot ; vide pour github.com.",
   "machine.config.upgrade": "Mises à jour",
-  "machine.config.upgrade.guide": "Le guide des machines",
+  "machine.config.upgrade.description":
+    "Si Bay installe lui-même ses nouvelles versions, et lesquelles.",
   "machine.config.upgrade.auto": "Mettre à jour automatiquement",
   "machine.config.upgrade.channel": "Canal",
   "machine.config.upgrade.since": "Prend effet à partir de Bay 1.9.0",

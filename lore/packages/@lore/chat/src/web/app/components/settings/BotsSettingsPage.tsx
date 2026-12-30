@@ -17,7 +17,6 @@ import {
   canInProject,
   currentProjectAtom,
   displayName,
-  loreDocsUrl,
   useProjectUsers,
 } from "@lore/core/web";
 import { z } from "alepha";
@@ -240,17 +239,6 @@ const BotsSettingsPage = () => {
     ];
   };
 
-  const docsLink = (
-    <a
-      href={loreDocsUrl("project-bots")}
-      target="_blank"
-      rel="noreferrer"
-      className="text-primary underline-offset-2 hover:underline"
-    >
-      {tr("chat.bots.docs")}
-    </a>
-  );
-
   return (
     // Bleeds over the settings body's padding, matching Machines & Accounts.
     <div className="-m-4 flex min-h-0 flex-1 flex-col md:-m-6">
@@ -267,7 +255,7 @@ const BotsSettingsPage = () => {
           className="text-muted-foreground border-b px-4 py-2 text-xs md:px-6"
           data-testid="bots-empty"
         >
-          {tr("chat.bots.empty")} {docsLink}
+          {tr("chat.bots.empty")}
         </p>
       )}
 
@@ -331,9 +319,7 @@ const BotsSettingsPage = () => {
           icon: Bot,
           title: tr("chat.bots.title"),
           description: (
-            <span data-testid="bots-empty">
-              {tr("chat.bots.empty")} {docsLink}
-            </span>
+            <span data-testid="bots-empty">{tr("chat.bots.empty")}</span>
           ),
         }}
         rowActions={canWrite ? rowActions : undefined}

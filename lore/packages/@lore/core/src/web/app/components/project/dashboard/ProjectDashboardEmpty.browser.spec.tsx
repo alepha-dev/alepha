@@ -74,15 +74,10 @@ describe("ProjectDashboardEmpty", () => {
     expect(screen.getByText("Nothing on this board yet")).toBeTruthy();
   });
 
-  it("keeps the docs link, under the action", async ({ expect }) => {
+  it("links no guide (#Q6659)", async ({ expect }) => {
     await mount({ canEdit: true, hasOfferableMetric: true });
 
-    const docs = screen.getByTestId("dashboard-empty-docs");
-    const add = screen.getByTestId("dashboard-add");
-    // Secondary to the action, so after it in the document.
-    expect(
-      add.compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByTestId("dashboard-empty").querySelector("a")).toBeNull();
   });
 
   it("offers no button to a reader who cannot add a card", async ({
@@ -104,6 +99,5 @@ describe("ProjectDashboardEmpty", () => {
 
     // The catalogue would be empty, so an Add button would open nothing.
     expect(screen.queryByTestId("dashboard-add")).toBeNull();
-    expect(screen.getByTestId("dashboard-empty-docs")).toBeTruthy();
   });
 });

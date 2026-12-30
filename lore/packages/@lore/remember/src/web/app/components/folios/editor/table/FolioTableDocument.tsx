@@ -1,17 +1,9 @@
-import {
-  Button,
-  useDialog,
-  useIsMobile,
-  useToast,
-  cn,
-  textLinkUnderlineClassName,
-} from "@alepha/ui";
+import { Button, useDialog, useIsMobile, useToast, cn } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
   currentProjectAtom,
   type ElementRef,
   LoreViewer,
-  loreDocsUrl,
   useElementLinks,
   WikiLinkHoverProvider,
 } from "@lore/core/web";
@@ -309,15 +301,7 @@ const FolioTableDocument = (props: FolioTableDocumentProps): ReactElement => {
     <p className="text-muted-foreground px-3 py-4 text-sm">
       {props.readOnly
         ? tr("folios.table.empty-readonly")
-        : tr("folios.table.empty")}{" "}
-      <a
-        href={loreDocsUrl("remember-tables")}
-        target="_blank"
-        rel="noreferrer"
-        className={cn(textLinkUnderlineClassName, "hover:text-foreground")}
-      >
-        {tr("folios.table.docs")}
-      </a>
+        : tr("folios.table.empty")}
     </p>
   );
 

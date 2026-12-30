@@ -5,7 +5,6 @@ import {
   upgradeChannelSchema,
 } from "../../../../machine/schemas/machineConfigSchema.ts";
 import type en from "../../../locales/en.ts";
-import type { LoreGuide } from "../../helpers/docsUrl.ts";
 
 type Key = keyof typeof en;
 
@@ -45,9 +44,10 @@ export interface MachineConfigSecretRow {
 export interface MachineConfigSectionSpec {
   id: "upgrade" | "runners" | "metrics" | "apps";
   title: Key;
-  /** One line under the title, or the guide's link instead. */
+  /**
+   * One line under the title.
+   */
   description?: Key;
-  guide?: { slug: LoreGuide; label: Key };
   rows: MachineConfigRow[];
   secrets?: MachineConfigSecretRow[];
 }
@@ -62,7 +62,7 @@ export const MACHINE_CONFIG_SECTIONS: MachineConfigSectionSpec[] = [
   {
     id: "upgrade",
     title: "machine.config.upgrade",
-    guide: { slug: "project-hosts", label: "machine.config.upgrade.guide" },
+    description: "machine.config.upgrade.description",
     rows: [
       {
         label: "machine.config.upgrade.auto",

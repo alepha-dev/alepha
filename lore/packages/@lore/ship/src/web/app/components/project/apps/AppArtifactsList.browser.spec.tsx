@@ -130,18 +130,15 @@ describe("AppArtifactsList", () => {
    * come from CI, a second foreign system that can be absent entirely. An
    * error or an ominous blank would report a fault where there is none.
    */
-  it("tells an app with no pipeline where to read how", async ({ expect }) => {
+  it("tells an app with no pipeline why its list is empty, with no command and no docs link", async ({
+    expect,
+  }) => {
     const { findByText, getByTestId } = await show(instanceOf(), listing([]));
 
     expect(await findByText(/No artifacts pushed yet/)).toBeTruthy();
 
-    // The same link the project page carries, and the same reason it is
-    // asserted whole: root-relative it 404s (feedback #P2142). The command
-    // this panel used to print moved into that page (feedback #P2154).
-    const docs = getByTestId("artifacts-empty-docs") as HTMLAnchorElement;
-    expect(docs.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/ship-artifacts",
-    );
+    // Feedback #P2154 took the command off this panel, #Q6659 the link.
+    expect(getByTestId("app-artifacts").querySelector("a")).toBeNull();
     expect(getByTestId("app-artifacts").textContent).not.toContain(
       "lore artifacts push",
     );

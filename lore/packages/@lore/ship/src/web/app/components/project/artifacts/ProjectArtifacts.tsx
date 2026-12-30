@@ -26,7 +26,6 @@ import { useMemo } from "react";
 
 import type { ArtifactController } from "../../../../../api/controllers/ArtifactController.ts";
 import ArtifactRuntimeBadges from "../../shared/ArtifactRuntimeBadges.tsx";
-import ArtifactsEmpty from "../../shared/ArtifactsEmpty.tsx";
 import { artifactHref, artifactVariantKey } from "./artifactView.ts";
 import { useDeleteArtifact } from "./useDeleteArtifact.ts";
 
@@ -105,8 +104,8 @@ interface ArtifactRow {
  * reader pays a request on every project load to decide one nav row. And it
  * makes the capability undiscoverable: somebody who has never pushed an
  * artifact would never learn that they could. The empty state is where that
- * is learned, which is the same answer `ArtifactsEmpty` and the Quality
- * tab already reached. Minting a `features.*` key was the third option and
+ * is learned, which is the same answer the Quality tab already
+ * reached. Minting a `features.*` key was the third option and
  * the most expensive: it would owe a settings page in the same commit.
  */
 const ProjectArtifacts = () => {
@@ -339,14 +338,9 @@ const ProjectArtifacts = () => {
             emptyState={{
               icon: Package,
               title: tr("artifacts.empty.title"),
-              // The answer to "there is nothing here", which is what an
-              // empty state's description is for: why the page is empty, and
-              // the one link that says what to do about it.
-              description: (
-                <ArtifactsEmpty
-                  description={tr("artifacts.empty.description")}
-                />
-              ),
+              // Why the page is empty, with no command and no link to the
+              // docs (#Q6659).
+              description: tr("artifacts.empty.description"),
             }}
             noMatchState={{
               icon: SearchX,

@@ -716,7 +716,7 @@ describe("Settings > Bots (#Q5502, #Q5863)", () => {
     });
   });
 
-  it("says so with AI off, and explains an empty list with a docs link", async ({
+  it("says so with AI off, and explains an empty list with no docs link (#Q6659)", async ({
     expect,
   }) => {
     FakeLinkProvider.enabled = false;
@@ -731,9 +731,8 @@ describe("Settings > Bots (#Q5502, #Q5863)", () => {
     FakeLinkProvider.enabled = true;
     await mount();
     const empty = screen.getByTestId("bots-empty");
-    expect(empty.querySelector("a")?.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/project-bots",
-    );
+    expect(empty.textContent).toContain("No bot yet.");
+    expect(empty.querySelector("a")).toBeNull();
 
     cleanup();
     await alepha!.stop();
@@ -741,8 +740,7 @@ describe("Settings > Bots (#Q5502, #Q5863)", () => {
     FakeLinkProvider.items = [];
     await mount(["*"], { waitRows: false });
     const fullEmpty = await screen.findByTestId("bots-empty");
-    expect(fullEmpty.querySelector("a")?.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/project-bots",
-    );
+    expect(fullEmpty.textContent).toContain("No bot yet.");
+    expect(fullEmpty.querySelector("a")).toBeNull();
   });
 });

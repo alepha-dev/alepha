@@ -1,4 +1,4 @@
-import { Badge, Button, cn, textLinkUnderlineClassName } from "@alepha/ui";
+import { Badge, Button } from "@alepha/ui";
 import {
   DataTable,
   type DataTableFilterFields,
@@ -10,9 +10,7 @@ import {
   PinnedPromptsButton,
   SubscriptionBell,
   currentProjectAtom,
-  loreDocsUrl,
   formatReference,
-  OutboundLink,
   usePinnedPrompts,
 } from "@lore/core/web";
 import { type Page, z } from "alepha";
@@ -355,33 +353,13 @@ const ProjectReleases = () => {
           icon: Flag,
           title: tr("release.empty.title"),
           description: tr("release.empty.body"),
-          // Both the way in and the way to the explanation. An empty state is
-          // a signpost, not a manual: the release model and the default
-          // release are written once, in the Lore docs, rather than grown
-          // into prose here. The link stands whether or not this rank may
-          // create a release - reading about the model is not a write.
-          action: (
-            <div className="flex flex-col items-center gap-3">
-              {canCreate && (
-                <Button onClick={() => openCreate()}>
-                  <Plus className="size-4" />
-                  {tr("release.start")}
-                </Button>
-              )}
-              {/* ⚠️ Absolute, through `loreDocsUrl`: written root-relative it
-                  resolves against Lore's own origin and 404s (feedback
-                  #P2142). */}
-              <OutboundLink
-                href={loreDocsUrl("plan-releases")}
-                className={cn(
-                  textLinkUnderlineClassName,
-                  "hover:text-foreground text-muted-foreground text-sm",
-                )}
-                data-testid="releases-empty-docs"
-              >
-                {tr("release.empty.docs")}
-              </OutboundLink>
-            </div>
+          // One short sentence and the way in, with no link to the docs
+          // (#Q6659).
+          action: canCreate && (
+            <Button onClick={() => openCreate()}>
+              <Plus className="size-4" />
+              {tr("release.start")}
+            </Button>
           ),
         }}
         noMatchState={{

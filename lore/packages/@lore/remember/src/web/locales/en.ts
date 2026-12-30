@@ -252,7 +252,6 @@ export default {
     "Stopped at line $1 of the file: $2. The $3 rows imported before it stay.",
   "folios.table.import.cancel": "Cancel",
   "folios.table.import.submit": "Import $1 rows",
-  "folios.table.docs": "How tables work",
   "folios.table.calendar.previous": "Previous month",
   "folios.table.calendar.next": "Next month",
   "folios.table.calendar.today": "Today",

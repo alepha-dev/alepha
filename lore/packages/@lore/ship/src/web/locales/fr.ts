@@ -125,7 +125,6 @@ export default {
     "Cette liste est coupée à la limite de lecture : ce n'est pas la totalité des artefacts du projet. Filtrez par application ou par tag pour voir le reste.",
   "artifacts.empty.description":
     "Rien n'a encore été publié. Les artefacts viennent de la CI, donc cette page reste vide tant qu'aucun build n'est publié.",
-  "artifacts.empty.docs": "Comment publier un build",
   "artifacts.filter.searchLabel": "Rechercher un tag ou un commit",
   "artifacts.filter.app": "Application",
   "artifacts.filter.allApps": "Toutes les applications",
@@ -1479,7 +1478,6 @@ export default {
     "0123456789abcdef0123456789abcdef",
   "accounts.cloudflare.accountId.hint":
     "32 caractères, affichés à droite de la page d'aperçu de votre tableau de bord Cloudflare.",
-  "accounts.cloudflare.guide": "Quel jeton, et quelles permissions",
   "accounts.addDialog.mint": "Créer un jeton pour ces capacités",
   "accounts.addDialog.mintScope":
     "Le formulaire s'ouvre avec les permissions de ces capacités déjà renseignées. Restreignez Account Resources à un seul compte avant de le créer.",

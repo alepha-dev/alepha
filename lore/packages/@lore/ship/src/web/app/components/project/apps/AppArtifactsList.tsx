@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 
 import type { ArtifactController } from "../../../../../api/controllers/ArtifactController.ts";
 import type { ArtifactGroup } from "../../../../../api/schemas/artifactGroupSchema.ts";
-import ArtifactsEmpty from "../../shared/ArtifactsEmpty.tsx";
 import AppArtifactsRow from "./AppArtifactsRow.tsx";
 
 export interface AppArtifactsListProps {
@@ -42,10 +41,9 @@ export interface AppArtifactsListProps {
  * Everything else on this page comes from telemetry the app itself pushes.
  * Artifacts come from CI, which is a second foreign system that can be absent
  * entirely: an enrolled app with no CI integration has telemetry and zero
- * artifacts, forever. So the empty state says why and links the guide,
- * rather than showing an error or an ominous blank - the same answer the
- * Quality tab reached. It printed the command itself until feedback #P2154;
- * see `ArtifactsEmpty` for why that moved into the docs.
+ * artifacts, forever. So the empty state says why, rather than showing an
+ * error or an ominous blank - the same answer the Quality tab reached. It
+ * prints no command (feedback #P2154) and links no guide (#Q6659).
  *
  * ## Its own query, not the route loader's
  *
@@ -101,7 +99,9 @@ const AppArtifactsList = (props: AppArtifactsListProps) => {
             {tr("app.artifacts.error")}
           </p>
         ) : groups.length === 0 ? (
-          <ArtifactsEmpty description={tr("app.artifacts.empty.description")} />
+          <p className="text-muted-foreground py-2 text-sm">
+            {tr("app.artifacts.empty.description")}
+          </p>
         ) : (
           <div className="flex flex-col divide-y">
             {groups.map((group) => (

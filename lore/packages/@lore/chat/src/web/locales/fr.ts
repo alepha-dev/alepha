@@ -150,7 +150,6 @@ export default {
   "chat.bots.title": "Bots",
   "chat.bots.empty":
     "Aucun bot pour l'instant. Un bot est un personnage doté d'un mode opératoire : mentionnez-le, il sait quoi faire.",
-  "chat.bots.docs": "Comment fonctionnent les bots",
   "chat.bots.aiOff":
     "L'IA est désactivée sur ce Lore : aucun bot ne répond tant qu'elle ne l'est pas.",
   "chat.bots.create": "Nouveau bot",

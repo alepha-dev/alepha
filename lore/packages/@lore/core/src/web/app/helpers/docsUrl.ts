@@ -2,53 +2,7 @@
  * Where Lore's own guides are read: `alepha.dev/lore/docs/<slug>`, the site
  * that documents the framework, Lore and Bay from one repository (#Q2766).
  *
- * ⚠️ **Absolute, and it has to be.** The guides are on a different host than
- * Lore. A root-relative href resolves against the PAGE's origin, so it asks
- * Lore for a route it does not serve and 404s - which is feedback #P2142,
- * reported on the one link that fails exactly when the reader is stuck.
- *
- * They were GitHub files while Lore lived in its own repository (#E72), until
- * the site took them back (#Q2766). A constant rather than an env var,
- * deliberately: there is one copy of the guides, the same for a local Lore, a
- * preview and production.
+ * ⚠️ **No page of the app links to a guide** (#Q6659): a page says what it
+ * needs in its own words. This is for the guides a bot links in its answers.
  */
-const DOCS_ROOT = "https://alepha.dev/lore/docs";
-
-/**
- * Every guide Lore links to, by its slug on the site: its folder and its file
- * name under `lore/docs`, each with its leading digits eaten, joined by a
- * dash. `3-plan/3-releases.md` is `plan-releases`.
- */
-const GUIDES = [
-  "agents-assistant",
-  "agents-prompts",
-  "build-ci",
-  "build-repositories",
-  "ship-artifacts",
-  "ship-cloudflare-token",
-  "project-accounts",
-  "project-dashboard",
-  "project-bots",
-  "project-github",
-  "project-gitlab",
-  "project-hosts",
-  "plan-releases",
-  "plan-personas",
-  "plan-use-cases",
-  "plan-requirements",
-  "plan-verify",
-  "plan-traceability",
-  "remember-tables",
-] as const;
-
-export type LoreGuide = (typeof GUIDES)[number];
-
-/**
- * Link to one page of Lore's own guides.
- *
- * Every docs link from Lore goes through here. That is the whole point: the
- * bug this replaces is one character of href, invisible in review, and it
- * will look exactly as reasonable the next time somebody writes it. A slug
- * with no guide is a type error rather than a 404.
- */
-export const loreDocsUrl = (slug: LoreGuide): string => `${DOCS_ROOT}/${slug}`;
+export const LORE_DOCS_ROOT = "https://alepha.dev/lore/docs/";

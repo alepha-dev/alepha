@@ -9,7 +9,6 @@ import type { AdminGitHubController } from "../../../../../api/controllers/Admin
 import type { CodeRepositoryController } from "../../../../../api/controllers/CodeRepositoryController.ts";
 import type { ProjectGitHubController } from "../../../../../api/controllers/ProjectGitHubController.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
-import { loreDocsUrl } from "../../../helpers/docsUrl.ts";
 import { canInProject } from "../../../helpers/projectRank.ts";
 import ProjectSettingsJobMergePolicy from "./ProjectSettingsJobMergePolicy.tsx";
 import ProjectSettingsRepositoryConnectDialog from "./ProjectSettingsRepositoryConnectDialog.tsx";
@@ -105,21 +104,6 @@ const ProjectSettingsGitHubSection = () => {
   const ownRepository = connection?.codeProvider === "lore" && loreAvailable;
   const onGitHub = connection?.codeProvider === "github";
   const onLore = connection?.codeProvider === "lore";
-  // The guide follows the forge: a project on Lore Git, or on none yet, reads
-  // nothing about GitHub (#Q6127). An instance with no GitHub App says so in
-  // the card, so it keeps GitHub's.
-  const onGitLab = connection?.codeProvider === "gitlab";
-  const guide = onGitLab
-    ? ({
-        slug: "project-gitlab",
-        label: tr("project.repository.guide.gitlab"),
-      } as const)
-    : onGitHub || (!available && !connection)
-      ? ({ slug: "project-github", label: tr("project.github.guide") } as const)
-      : ({
-          slug: "build-repositories",
-          label: tr("project.repository.guide"),
-        } as const);
   const throughAccount = canEdit && (
     <Button
       type="button"
@@ -133,21 +117,7 @@ const ProjectSettingsGitHubSection = () => {
   );
 
   return (
-    <SettingsSection
-      id="github"
-      title={tr("project.repository.title")}
-      description={
-        <a
-          href={loreDocsUrl(guide.slug)}
-          target="_blank"
-          rel="noreferrer"
-          className="text-primary underline-offset-2 hover:underline"
-          data-testid="project-settings-repository-guide"
-        >
-          {guide.label}
-        </a>
-      }
-    >
+    <SettingsSection id="github" title={tr("project.repository.title")}>
       <div data-testid="project-settings-github">
         {connection?.connected ? (
           <SettingsRow

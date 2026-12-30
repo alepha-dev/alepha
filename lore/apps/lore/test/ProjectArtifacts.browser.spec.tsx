@@ -233,29 +233,17 @@ describe("ProjectArtifacts", () => {
    * an app exists. So the empty state has to be the place the capability is
    * learned, which is why the entry is not hidden behind a count.
    */
-  it("tells a project with no artifacts where to read how", async ({
+  it("tells a project with no artifacts why, with no command and no docs link", async ({
     expect,
   }) => {
     const { findByText, getByTestId } = await show(listing([]));
 
     expect(await findByText(/Nothing has been pushed yet/)).toBeTruthy();
 
-    /*
-     * ⚠️ The panel used to PRINT the two commands, and the assertions here
-     * were about how that `pre` wrapped (feedback #P2145). Feedback #P2154
-     * replaced it with a link and moved the instructions into the docs, so
-     * what is worth pinning is the link and, above all, its href.
-     *
-     * Absolute, through `loreDocsUrl`. Root-relative it resolves against
-     * Lore's own origin and 404s - feedback #P2142, reported on the one link
-     * that fails exactly when the reader is stuck, which is why this asserts
-     * the whole URL rather than that an anchor exists.
-     */
-    const docs = getByTestId("artifacts-empty-docs") as HTMLAnchorElement;
-    expect(docs.getAttribute("href")).toBe(
-      "https://alepha.dev/lore/docs/ship-artifacts",
+    // Feedback #P2154 took the commands off this page, #Q6659 the link.
+    expect(getByTestId("artifacts-table").innerHTML).not.toContain(
+      "alepha.dev",
     );
-    expect(docs.getAttribute("target")).toBe("_blank");
     // The tutorial is gone from the page, not merely hidden.
     expect(getByTestId("artifacts-table").textContent).not.toContain(
       "lore artifacts push",

@@ -7,11 +7,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  cn,
-  textLinkUnderlineClassName,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
-import { currentProjectAtom, loreDocsUrl } from "@lore/core/web";
+import { currentProjectAtom } from "@lore/core/web";
 import { z } from "alepha";
 import { useAction, useClient, useStore } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
@@ -231,18 +229,7 @@ const FolioCsvImportDialog = (
               : tr("folios.table.import.title-into")}
           </DialogTitle>
           <DialogDescription>
-            {tr("folios.table.import.description")}{" "}
-            <a
-              href={loreDocsUrl("remember-tables")}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(
-                textLinkUnderlineClassName,
-                "hover:text-foreground",
-              )}
-            >
-              {tr("folios.table.docs")}
-            </a>
+            {tr("folios.table.import.description")}
           </DialogDescription>
         </DialogHeader>
 

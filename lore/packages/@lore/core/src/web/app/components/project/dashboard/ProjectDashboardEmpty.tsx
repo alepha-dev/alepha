@@ -1,9 +1,6 @@
-import { Button, cn, textLinkUnderlineClassName } from "@alepha/ui";
+import { Button } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import { Gauge, Plus } from "lucide-react";
-
-import { loreDocsUrl } from "../../../helpers/docsUrl.ts";
-import { OutboundLink } from "../../shared/OutboundLink.tsx";
 
 export interface ProjectDashboardEmptyProps {
   /**
@@ -47,10 +44,10 @@ export interface ProjectDashboardEmptyProps {
  * cannot use it, or a project with nothing a card can count, gets the line
  * that says why and no button.
  *
- * ⚠️ **It explains none of what the docs page explains.** An empty state is a
- * signpost, not a place to print instructions - so the sharing rule, the
- * permission, the denominators and the absence of a Reset all live behind
- * `loreDocsUrl`, as a secondary link under the action.
+ * ⚠️ **One sentence, and no link to the docs** (#Q6659). An empty state is a
+ * signpost: it prints no instructions, and it sends nobody to a guide. The
+ * sharing rule, the permission, the denominators and the absence of a Reset
+ * are the guide's alone.
  */
 const ProjectDashboardEmpty = (props: ProjectDashboardEmptyProps) => {
   const { tr } = useI18n();
@@ -82,19 +79,6 @@ const ProjectDashboardEmpty = (props: ProjectDashboardEmptyProps) => {
           </Button>
         </div>
       )}
-      <OutboundLink
-        // ⚠️ Absolute, through `loreDocsUrl`. Written root-relative it would
-        // resolve against Lore's own origin and 404 - feedback #P2142, on the
-        // one link that fails exactly when the reader is stuck.
-        href={loreDocsUrl("project-dashboard")}
-        data-testid="dashboard-empty-docs"
-        className={cn(
-          textLinkUnderlineClassName,
-          "hover:text-foreground mt-1 text-[12.5px]",
-        )}
-      >
-        {tr("project.dashboard.empty.docs")}
-      </OutboundLink>
     </div>
   );
 };

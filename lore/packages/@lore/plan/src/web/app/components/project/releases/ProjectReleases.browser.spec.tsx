@@ -183,7 +183,9 @@ describe("ProjectReleases - the row menu and the deletes", () => {
         </DialogProvider>
       </AlephaContext.Provider>,
     );
-    await screen.findByRole("link", { name: releases[0].tag });
+    if (releases[0]) {
+      await screen.findByRole("link", { name: releases[0].tag });
+    }
     return fake;
   };
 
@@ -233,6 +235,20 @@ describe("ProjectReleases - the row menu and the deletes", () => {
       return labels;
     });
   };
+
+  it("draws a project without a release with its sentence, New Release and no docs link (#Q6659)", async () => {
+    await mount({ releases: [] });
+
+    const title = await screen.findByText("No release yet");
+    const empty = title.parentElement!;
+    expect(empty.textContent).toContain(
+      "Group the quests that ship together, and follow their progress until you publish.",
+    );
+    expect(
+      within(empty).getByRole("button", { name: "New Release" }),
+    ).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("alepha.dev");
+  });
 
   describe("the create entries", () => {
     it("offers a patch on a published frontier row", async () => {

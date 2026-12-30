@@ -732,7 +732,7 @@ export {
   type DisplayNameUser,
   mentionHandle,
 } from "../schemas/displayName.ts";
-export { loreDocsUrl } from "./app/helpers/docsUrl.ts";
+export { LORE_DOCS_ROOT } from "./app/helpers/docsUrl.ts";
 export {
   matchMentions,
   mentionPattern,

@@ -583,10 +583,9 @@ export default {
   "release.detail.save": "Save",
   "release.detail.saved": "Release updated",
   "release.hero.progress": "Progress",
-  "release.empty.docs": "How releases work",
-  "release.empty.title": "No release is open",
+  "release.empty.title": "No release yet",
   "release.empty.body":
-    "A release is a named goal - 0.1.0, demo-1 - holding the quests due to ship in it. Open one to start filling it.",
+    "Group the quests that ship together, and follow their progress until you publish.",
   "release.noMatch.title": "No release matches",
   "release.noMatch.body": "Try adjusting or clearing the filters.",
   "release.changelog.md": ".md",

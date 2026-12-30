@@ -260,7 +260,6 @@ export default {
     "Arrêt à la ligne $1 du fichier : $2. Les $3 lignes importées avant restent.",
   "folios.table.import.cancel": "Annuler",
   "folios.table.import.submit": "Importer $1 lignes",
-  "folios.table.docs": "Comment fonctionnent les tableaux",
   "folios.table.calendar.previous": "Mois précédent",
   "folios.table.calendar.next": "Mois suivant",
   "folios.table.calendar.today": "Aujourd'hui",

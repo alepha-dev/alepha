@@ -1,10 +1,4 @@
-import {
-  Badge,
-  Button,
-  textLinkUnderlineClassName,
-  useDialog,
-  useToast,
-} from "@alepha/ui";
+import { Badge, Button, useDialog, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
@@ -13,8 +7,6 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
-import { loreDocsUrl } from "../../helpers/docsUrl.ts";
-import { OutboundLink } from "../shared/OutboundLink.tsx";
 import {
   fieldName,
   type MachineConfigField,
@@ -184,16 +176,7 @@ const MachineConfigSection = (props: MachineConfigSectionProps) => {
       id={props.spec.id}
       title={tr(props.spec.title)}
       description={
-        props.spec.guide ? (
-          <OutboundLink
-            href={loreDocsUrl(props.spec.guide.slug)}
-            className={textLinkUnderlineClassName}
-          >
-            {tr(props.spec.guide.label)}
-          </OutboundLink>
-        ) : props.spec.description ? (
-          tr(props.spec.description)
-        ) : undefined
+        props.spec.description ? tr(props.spec.description) : undefined
       }
     >
       {props.spec.id === "upgrade" && tooOld && (

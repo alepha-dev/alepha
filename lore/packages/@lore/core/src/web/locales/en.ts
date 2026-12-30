@@ -506,7 +506,6 @@ export default {
   "project.create.name.firstChar": "Start with a letter or a digit.",
   "project.create.name.badChar":
     "The character $1 is not allowed. Use letters, digits, spaces, - and _.",
-  "project.github.guide": "The GitHub guide",
   "project.github.notConnected": "Not connected",
   "project.github.installed": "Already installed on GitHub",
   "project.github.disconnect": "Disconnect",
@@ -543,8 +542,6 @@ export default {
   "project.github.reason.suspended": "The GitHub App was suspended on $1",
   "project.github.reason.removed": "$1 was removed from the GitHub App",
   "project.repository.title": "Repository",
-  "project.repository.guide": "The Repository guide",
-  "project.repository.guide.gitlab": "The GitLab guide",
   "project.repository.throughAccount": "Connect through an account",
   "project.repository.connected": "Connected $1",
   "project.repository.connectDialog.title": "Connect a repository",
@@ -1071,7 +1068,6 @@ export default {
     "A board is a few numbers worth checking without opening anything. Someone with permission to change the project settings can fill it.",
   "project.dashboard.empty.body.noMetrics":
     "This project does not do anything a card can count yet. Turn on a capability in Settings and the board has something to show.",
-  "project.dashboard.empty.docs": "How project dashboards work",
   "project.dashboards.selector": "Switch dashboard",
   "project.dashboards.create": "New dashboard",
   "project.dashboards.name": "Name",
@@ -2123,7 +2119,8 @@ export default {
   "machine.config.runners.copilotHost.description":
     "A GitHub Enterprise host for Copilot; empty for github.com.",
   "machine.config.upgrade": "Upgrades",
-  "machine.config.upgrade.guide": "The Machines guide",
+  "machine.config.upgrade.description":
+    "Whether Bay installs its own new versions, and which ones.",
   "machine.config.upgrade.auto": "Upgrade automatically",
   "machine.config.upgrade.channel": "Channel",
   "machine.config.upgrade.since": "Takes effect from Bay 1.9.0",

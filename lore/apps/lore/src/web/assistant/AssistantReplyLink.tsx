@@ -1,7 +1,7 @@
 import {
   BROKEN_HREF_PREFIX,
   isPlainLeftClick,
-  loreDocsUrl,
+  LORE_DOCS_ROOT,
 } from "@lore/core/web";
 import { useRouter } from "alepha/react/router";
 import type { ReactNode } from "react";
@@ -85,13 +85,6 @@ const AssistantReplyLink = (props: AssistantReplyLinkProps) => {
   return <span>{props.children}</span>;
 };
 
-/**
- * Where Lore's guides live, read off the one helper every docs link goes
- * through, so the two cannot disagree.
- */
-AssistantReplyLink.docsRoot = loreDocsUrl("agents-assistant").replace(
-  /agents-assistant$/,
-  "",
-);
+AssistantReplyLink.docsRoot = LORE_DOCS_ROOT;
 
 export default AssistantReplyLink;
