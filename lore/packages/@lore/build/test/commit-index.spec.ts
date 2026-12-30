@@ -39,10 +39,19 @@ class CountingTrees extends LocalGitBackend {
   public readonly reads = new Map<string, number>();
   public failing?: string;
 
+  /**
+   * The most reads started in one turn of the event loop.
+   */
+  public burst = 0;
+  protected turn = 0;
+
   public override async readTree(
     ref: string,
     treeSha: string,
   ): Promise<GitTreeEntry[] | undefined> {
+    if (this.turn === 0) setImmediate(() => (this.turn = 0));
+    this.turn += 1;
+    this.burst = Math.max(this.burst, this.turn);
     this.reads.set(treeSha, (this.reads.get(treeSha) ?? 0) + 1);
     if (this.failing === treeSha) {
       this.failing = undefined;
@@ -334,11 +343,15 @@ describe("commit index", () => {
       new Map(shas.slice(1).map((sha, i) => [sha, shas[i]!])),
     );
 
-    // The chunk's commits are compared all at once, and a commit and its
-    // child need the tree they share: each root and each `d` is read once.
-    const { reads } = ctx.alepha.inject(CountingTrees);
+    // Neighbours are compared at the same time, and a commit and its child
+    // need the tree they share: each root and each `d` is read once.
+    const { reads, burst } = ctx.alepha.inject(CountingTrees);
     expect(reads.size).toBe(shas.length * 2);
     expect([...reads.values()].filter((count) => count > 1)).toEqual([]);
+    // A read starts git, which holds the thread while it forks: a commit
+    // starts two at most in one turn of the loop, and few commits are
+    // compared at once (#Q6650). The whole chunk's at once blocked it.
+    expect(burst).toBeLessThanOrEqual(CodeCommitIndex.COMPARED_AT_ONCE * 2);
   });
 
   it("shares a tree read between diffs made at once, and keeps neither a failed nor an empty-handed one (#Q6315)", async ({

@@ -15,7 +15,11 @@ import {
   codeCommitTypeSchema,
 } from "../schemas/codeCommitTypeSchema.ts";
 import { CodeBots } from "./CodeBots.ts";
-import { type GitTreeCache, GitTreeDiff } from "./GitTreeDiff.ts";
+import {
+  type GitTreeCache,
+  type GitTreeChange,
+  GitTreeDiff,
+} from "./GitTreeDiff.ts";
 
 /**
  * Whose commits a history keeps.
@@ -82,6 +86,15 @@ export class CodeCommitIndex {
    * an invocation has a budget of subrequests.
    */
   public static readonly CHUNK = 40;
+
+  /**
+   * How many commits are compared to their parents at once (#Q6650). Each
+   * tree read starts git processes, and starting one holds the thread while
+   * it forks: a chunk compared all at once started one or more per commit in
+   * the same turn of the event loop, which blocked it for as long as they
+   * took together.
+   */
+  public static readonly COMPARED_AT_ONCE = 4;
 
   /**
    * The most rows a log page answers.
@@ -490,12 +503,7 @@ export class CodeCommitIndex {
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
     trees: GitTreeCache,
   ): Promise<number> {
-    const prepared = await Promise.all(
-      batch.map(async (detail) => ({
-        detail,
-        changes: await this.changesFor(repository, detail, read, trees),
-      })),
-    );
+    const prepared = await this.prepare(repository, batch, read, trees);
     const shas = prepared.map((entry) => entry.detail.sha);
     try {
       let written = 0;
@@ -567,6 +575,43 @@ export class CodeCommitIndex {
       }
       return written;
     }
+  }
+
+  /**
+   * The paths each commit of `batch` changed, in its order,
+   * {@link COMPARED_AT_ONCE} commits at a time and with a turn of the event
+   * loop between two: trees served from the cache bring no wait of their own.
+   * One that fails stops the others from starting another commit.
+   */
+  protected async prepare(
+    repository: CodeRepository,
+    batch: GitCommitDetail[],
+    read: (sha: string) => Promise<GitCommitDetail | undefined>,
+    trees: GitTreeCache,
+  ): Promise<Array<{ detail: GitCommitDetail; changes: GitTreeChange[] }>> {
+    const changes: GitTreeChange[][] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < batch.length) {
+        const i = next++;
+        try {
+          changes[i] = await this.changesFor(
+            repository,
+            batch[i]!,
+            read,
+            trees,
+          );
+        } catch (error) {
+          next = batch.length;
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    };
+    await Promise.all(
+      Array.from({ length: CodeCommitIndex.COMPARED_AT_ONCE }, () => worker()),
+    );
+    return batch.map((detail, i) => ({ detail, changes: changes[i]! }));
   }
 
   protected async changesFor(
