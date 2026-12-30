@@ -103,6 +103,12 @@ export const promptWriteSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
     .nullable()
     .optional(),
+  /**
+   * The folio holding the project's rules for it (#Q6670), by reference
+   * (`#F12`); `null` or empty clears it. Writable on a built-in, and needs
+   * `folio:read`.
+   */
+  rules: z.string().max(32).nullable().optional(),
 });
 
 export type PromptWrite = Infer<typeof promptWriteSchema>;

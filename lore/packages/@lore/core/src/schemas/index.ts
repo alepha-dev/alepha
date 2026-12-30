@@ -402,6 +402,7 @@ export {
   PROMPT_WEEKDAYS,
   type PromptCheck,
   type PromptSchedule,
+  AGENT_JOB_PROMPT_MAX_CHARS,
   AGENT_JOB_TIMEOUT_SECONDS,
   AGENT_JOB_LONG_TIMEOUT_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
@@ -409,6 +410,7 @@ export {
   AGENT_JOB_MIN_IDLE_SECONDS,
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
   PROMPT_MAX_ARGS,
+  PROMPT_RULES_MAX_CHARS,
   PROMPT_NAME_PATTERN,
   PROMPT_PROJECT_PLACEHOLDERS,
   PROMPT_SOURCES,
@@ -560,6 +562,10 @@ export {
   type PromptResource,
   promptResourceSchema,
 } from "../api/schemas/promptResourceSchema.ts";
+export {
+  type PromptRules,
+  promptRulesSchema,
+} from "../api/schemas/promptRulesSchema.ts";
 export {
   promptPlaceholders,
   renderPromptText,

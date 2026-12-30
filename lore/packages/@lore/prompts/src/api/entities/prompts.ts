@@ -105,6 +105,15 @@ export const prompts = $entity({
      */
     pipeline: z.string().max(64).optional(),
     /**
+     * The folio holding the project's own rules for it (#Q6670), a
+     * built-in's row included. By id, since a project merge may change its
+     * number, and with no foreign key: one would clear the link when the
+     * folio is purged, and the next run would start without its rules.
+     *
+     * ⚠️ Nullable with no default: an `ADD COLUMN`, never a rebuild.
+     */
+    rulesFolioId: z.uuid().optional(),
+    /**
      * How long a triggered run whose event fills no item waits after a
      * burst's first event, so the burst lands in one run (#Q4501). Seconds;
      * absent, the built-in's (triage 300) or 0, at once.

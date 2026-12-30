@@ -1,5 +1,7 @@
 import { type Infer, z } from "alepha";
 
+import { AGENT_JOB_PROMPT_MAX_CHARS } from "./promptValues.ts";
+
 /**
  * What a host job runs, as stored on its row (#Q3984, light since #Q4222):
  * Lore's half of Bay's `jobSpec`, without the credential. The job key is
@@ -79,7 +81,7 @@ export const hostJobInputSchema = z.object({
     .string()
     .regex(/^[a-z0-9][a-z0-9_-]{0,62}$/)
     .optional(),
-  prompt: z.string().max(131_072).optional(),
+  prompt: z.string().max(AGENT_JOB_PROMPT_MAX_CHARS).optional(),
   /** Absent is `none`: a job queued before sources (#E173). */
   source: hostJobSourceSchema.optional(),
   /**

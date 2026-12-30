@@ -1,0 +1,1 @@
+ALTER TABLE "prompts" ADD COLUMN "rules_folio_id" uuid;

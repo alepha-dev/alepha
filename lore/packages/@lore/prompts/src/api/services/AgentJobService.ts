@@ -22,6 +22,7 @@ import {
   AGENT_IDS,
   AGENT_JOB_MAX_TIMEOUT_SECONDS,
   AGENT_JOB_MIN_TIMEOUT_SECONDS,
+  AGENT_JOB_PROMPT_MAX_CHARS,
   AGENT_JOB_TIMEOUT_SECONDS,
   AGENT_SPECS,
   type AgentAccount,
@@ -44,6 +45,7 @@ import { $repository } from "alepha/orm";
 import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ForbiddenError } from "alepha/server";
 
+import { PromptRulesError } from "../errors/PromptRulesError.ts";
 import { AgentRunPreamble } from "./AgentRunPreamble.ts";
 
 /**
@@ -259,6 +261,11 @@ export class AgentJobService {
               memory,
             ),
           );
+    if (request.rules && (prompt?.length ?? 0) > AGENT_JOB_PROMPT_MAX_CHARS) {
+      throw new PromptRulesError(
+        `The final prompt has ${prompt!.length} characters with the rules of ${request.rules}, over the ${AGENT_JOB_PROMPT_MAX_CHARS} a job may hold: shorten them`,
+      );
+    }
     return this.port.start({
       id,
       projectId: request.projectId,

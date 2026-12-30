@@ -1051,6 +1051,8 @@ export {
   type PromptArgResolver,
   type PromptPage,
   PromptRegistry,
+  type PromptRulesFolio,
+  type PromptRulesReader,
   type PromptRunContext,
   type PromptRunPlan,
 } from "./services/PromptRegistry.ts";

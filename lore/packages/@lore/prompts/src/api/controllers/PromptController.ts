@@ -67,7 +67,7 @@ export class PromptController {
         ),
       }),
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, user }) => {
       return {
         pages: (await this.service.pages(params.projectId)).map(
           ({ key, label, gives }) => ({
@@ -76,7 +76,7 @@ export class PromptController {
             ...(gives ? { gives } : {}),
           }),
         ),
-        items: await this.service.list(params.projectId),
+        items: await this.service.listFor(params.projectId, user),
       };
     },
   });
@@ -141,7 +141,8 @@ export class PromptController {
     method: "GET",
     path: "/projects/:projectId/prompts/:name",
     schema: { params: this.nameParams, response: promptResourceSchema },
-    handler: ({ params }) => this.service.get(params.projectId, params.name),
+    handler: ({ params, user }) =>
+      this.service.getFor(params.projectId, user, params.name),
   });
 
   createPrompt = $action({

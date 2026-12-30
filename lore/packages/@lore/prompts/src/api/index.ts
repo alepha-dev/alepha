@@ -96,6 +96,7 @@ export { JobPingNotifications } from "./notifications/JobPingNotifications.ts";
 export { JobPingService } from "./services/JobPingService.ts";
 export { type PromptQueueEntry, promptQueue } from "./entities/promptQueue.ts";
 export { type Prompt, prompts } from "./entities/prompts.ts";
+export { PromptRulesError } from "./errors/PromptRulesError.ts";
 export { AgentJobProjectEvents } from "./services/AgentJobProjectEvents.ts";
 export { PromptMachinePins } from "./services/PromptMachinePins.ts";
 export { AgentJobService } from "./services/AgentJobService.ts";

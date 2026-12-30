@@ -1,6 +1,7 @@
 import { type Infer, z } from "alepha";
 
 import { promptArgSchema } from "./promptArgSchema.ts";
+import { promptRulesSchema } from "./promptRulesSchema.ts";
 import {
   PROMPT_CHECKS,
   PROMPT_CONCURRENCIES,
@@ -107,6 +108,11 @@ export const promptResourceSchema = z.object({
    * (#Q6102): absent, a run starts none.
    */
   pipeline: z.text({ maxLength: 64 }).optional(),
+  /**
+   * The folio holding the project's own rules for it (#Q6670), whose text
+   * every run and copy carries: absent, none.
+   */
+  rules: promptRulesSchema.optional(),
 });
 
 export type PromptResource = Infer<typeof promptResourceSchema>;

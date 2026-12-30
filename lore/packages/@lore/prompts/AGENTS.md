@@ -24,6 +24,15 @@ The capability `prompts` (declared in core's `CapabilityRegistry`, on in a new p
 
 Core's test fixture (`createTestProject`) turns `prompts` on by default, like the other capabilities; a spec about Prompts off turns it off.
 
+## Rules folios
+
+Any prompt, a built-in included, may link one folio holding the project's own rules (`prompts.rulesFolioId`, #E272). Keep every one of these:
+
+- **Read at each run and copy**, through core's `PromptRegistry.rules()`, and added after the prompt's filled words and before the built-in's `prepare`: a `prepare` that writes its own prompt must keep `context.text` in it (`apps/lore/test/prompt-rules.spec.ts` runs each one).
+- **Never a run without its rules**: a folio that is deleted, encrypted, empty, too long or not a text folio refuses the run and the copy with `PromptRulesError`. A triggered, queued or landing run, which nobody watches, records the reason as the prompt's last skip.
+- **`folio:read` beside the prompt's own permissions** to run, copy, link or clear. A reader without it gets the folio's number alone.
+- **The list never answers the text**, and `listPromptTitles` and the chat skills read no folio.
+
 ## Bots run prompts
 
 A run belongs to a job-mode bot (#E240): `PromptRunService.run` takes the prompt's `bot` (a built-in's `BuiltinPrompt.bot` while the project can use that bot, #Q5704; `runner` for every other prompt), a continued job's own `host_jobs.bot` before it, and `AgentRunService.run` takes `job` unless its caller names one. The bot's project override (`BuiltinBotRegistry.settingsOf`, the `bots` row Chat keeps) fills the host, account or host agent, and model a run leaves out, after the prompt's own and before the project default (a model of another agent CLI is skipped); its playbook goes into the job's prompt after the preamble marker (`PromptRunService.withPlaybook`), its tools become the job key's `allowedTools`, and `bot` reaches `AgentJobs.start` and `JobSessions.ensureSession`. Agents mode's launcher lists a bot's prompts by `PromptResource.bot`.

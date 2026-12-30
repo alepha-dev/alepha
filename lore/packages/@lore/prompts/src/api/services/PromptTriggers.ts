@@ -31,6 +31,7 @@ import { BadRequestError } from "alepha/server";
 
 import { promptQueue } from "../entities/promptQueue.ts";
 import { type Prompt, prompts } from "../entities/prompts.ts";
+import { PromptRulesError } from "../errors/PromptRulesError.ts";
 import { AgentJobService } from "./AgentJobService.ts";
 import { ContextLimitContinuation } from "./ContextLimitContinuation.ts";
 import { PromptRunService } from "./PromptRunService.ts";
@@ -664,12 +665,13 @@ export class PromptTriggers {
           entry.cause,
           entry.startedByJobId ?? undefined,
         )
-        .catch((error) =>
+        .catch(async (error) => {
           this.log.warn("A queued run by hand could not start", {
             prompt: name,
             error,
-          }),
-        );
+          });
+          await this.recordRulesRefusal(projectId, name, error);
+        });
       return;
     }
     const row = await this.rows.findOne({
@@ -681,6 +683,28 @@ export class PromptTriggers {
       entry.cause,
       entry.args ?? {},
       entry.startedByJobId ?? undefined,
+    );
+  }
+
+  /**
+   * Says on the prompt that its rules refused a run nobody was there to see
+   * refused (#Q6670): a queued one, or the lander's, whose refusals are only
+   * logged. A broken folio on `land` stops every landing, and must say so.
+   * The row exists, since it holds the link. Any other refusal is left to
+   * the log, as before.
+   */
+  protected async recordRulesRefusal(
+    projectId: number,
+    name: string,
+    error: unknown,
+  ): Promise<void> {
+    if (!(error instanceof PromptRulesError)) return;
+    await this.rows.updateMany(
+      { projectId: { eq: projectId }, name: { eq: name } },
+      {
+        lastSkippedAt: this.dateTime.nowISOString(),
+        lastSkippedReason: error.message.slice(0, 500),
+      },
     );
   }
 
@@ -961,13 +985,22 @@ export class PromptTriggers {
     on: "start",
     handler: () => {
       this.alepha.inject(AgentJobService).registerBuiltins(async (request) => {
-        const out = await this.runs.run(
-          request.projectId,
-          request.user ?? (await this.ownerToken(request.startedBy)),
-          request.name,
-          request.args ? { args: request.args } : {},
-          request.cause,
-        );
+        const out = await this.runs
+          .run(
+            request.projectId,
+            request.user ?? (await this.ownerToken(request.startedBy)),
+            request.name,
+            request.args ? { args: request.args } : {},
+            request.cause,
+          )
+          .catch(async (error) => {
+            await this.recordRulesRefusal(
+              request.projectId,
+              request.name,
+              error,
+            );
+            throw error;
+          });
         return {
           ...(out.jobId ? { jobId: out.jobId } : {}),
           ...(out.queuedBehind ? { queuedBehind: out.queuedBehind } : {}),

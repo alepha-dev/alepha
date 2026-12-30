@@ -162,6 +162,11 @@ export interface AgentJobRequest {
    * jobs are frozen; a job key's request never counts as one.
    */
   byHand?: boolean;
+  /**
+   * The rules folio whose text the prompt carries (#Q6670), as `#F12`: a
+   * final prompt too long for a job is refused naming it.
+   */
+  rules?: string;
   /** Text from outside the team no member trusted: refused. */
   untrusted?: boolean;
   /**

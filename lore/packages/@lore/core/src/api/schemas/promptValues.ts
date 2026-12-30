@@ -171,6 +171,18 @@ export const PROMPT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
 export const PROMPT_MAX_ARGS = 4;
 
 /**
+ * How long a rules folio's text may be (#Q6670): a longer one is refused
+ * rather than cut, since a run would miss the rules past the cut.
+ */
+export const PROMPT_RULES_MAX_CHARS = 32_768;
+
+/**
+ * How long the final prompt of an agent job may be, its preamble and its
+ * rules included.
+ */
+export const AGENT_JOB_PROMPT_MAX_CHARS = 131_072;
+
+/**
  * The least and the most run time an agent job gets, whatever it asks:
  * the bounds of a prompt's own time (#Q4344) and of every job's clamp.
  * The most is 12 h, Bay's own ceiling for a job (#Q4328): an Agent host on a

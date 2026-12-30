@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "514cdb56-c014-4f9d-9cc8-a64053cd3c8d",
+  "prevIds": ["c7c11303-9ebd-4058-8208-42a8d1b501ee"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "prompts", "rules_folio_id"],
+      "writes": [
+        "s|col|public.prompts.rules_folio_id",
+        "n|col|public.prompts.rules_folio_id",
+        "e|col|public.prompts.rules_folio_id"
+      ],
+      "reads": ["n|tbl|public.prompts", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "prompts",
+        "name": "rules_folio_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

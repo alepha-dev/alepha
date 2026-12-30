@@ -67,6 +67,9 @@ import { PromptService } from "./PromptService.ts";
  *   release arg it needs `release:manage`. A prompt naming a `pipeline` needs
  *   `ci:run`. A run that took no such option is a rehearsal: its keys
  *   publish nothing.
+ * - **The project's rules** (#Q6670): the folio the prompt links, read at
+ *   each run and added after its words. One that cannot be read refuses the
+ *   run before it is queued.
  * - What only the server knows is the built-in's `prepare`: its key's pin,
  *   its workspace, the items a triage is given.
  *
@@ -101,7 +104,7 @@ export class PromptRunService {
     cause: PromptJobCause = { kind: "hand" },
     startedByJobId?: string,
   ): Promise<PromptRunOutcome> {
-    const { prompt, timeoutSet } = await this.prompts.getForRun(
+    const { prompt, timeoutSet, rulesFolioId } = await this.prompts.getForRun(
       projectId,
       name,
     );
@@ -132,6 +135,14 @@ export class PromptRunService {
       prompt,
       body.args ?? kept,
       kept,
+      permissions ?? null,
+    );
+    // The project's rules (#Q6670), read before anything is queued: a run
+    // they refuse never waits, and a queued one reads them at its turn.
+    const rules = await this.prompts.rulesSection(
+      projectId,
+      user,
+      rulesFolioId,
       permissions ?? null,
     );
     const args: PromptJobArg[] = items.map(({ arg, value, item }) => ({
@@ -256,7 +267,11 @@ export class PromptRunService {
       prompt: { eq: name },
       key: { eq: key },
     });
-    const text = renderPromptText(prompt.text, values);
+    // Before the built-in's `prepare`, which writes its prompt around it.
+    const text = PromptService.joinRules(
+      renderPromptText(prompt.text, values),
+      rules,
+    );
     const repository = await this.jobService.repositoryOf(projectId);
     const source =
       prompt.source === "none" || !repository
@@ -366,12 +381,16 @@ export class PromptRunService {
       // A time the project set wins over the one a built-in plans (#Q4344).
       ...(timeoutSet === undefined ? {} : { timeoutSeconds: timeoutSet }),
       ...resumed,
-      // The text as written, before its args and the preamble (#Q4435).
+      ...(rules ? { rules: rules.reference } : {}),
+      // The text as written, before its args and the preamble (#Q4435), and
+      // its rules (#Q6670).
       record: {
         prompt: name,
         args,
         cause,
-        promptHash: await this.hashOf(prompt.text),
+        promptHash: await this.hashOf(
+          PromptService.joinRules(prompt.text, rules),
+        ),
         title: prompt.title,
       },
     });

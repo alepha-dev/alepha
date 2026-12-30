@@ -13,6 +13,7 @@ import {
   type PromptArgItem,
   type PromptPage,
   PromptRegistry,
+  type PromptRulesFolio,
 } from "@lore/core/api";
 import {
   PROMPT_ARG_FIELDS,
@@ -20,9 +21,11 @@ import {
   PROMPT_CHOICE_OPTION,
   AGENT_JOB_TIMEOUT_SECONDS,
   type CodeProvider,
+  formatReference,
   type Project,
   type PromptArg,
   type PromptResource,
+  type PromptRules,
   promptPlaceholders,
   renderPromptText,
   repositoryLinks,
@@ -34,6 +37,7 @@ import type { UserAccountToken } from "alepha/security";
 import { BadRequestError, ConflictError, NotFoundError } from "alepha/server";
 
 import { type Prompt, prompts } from "../entities/prompts.ts";
+import { PromptRulesError } from "../errors/PromptRulesError.ts";
 import type { PromptCreate } from "../schemas/promptCreateSchema.ts";
 import type { PromptWrite } from "../schemas/promptWriteSchema.ts";
 import { PromptTriggers } from "./PromptTriggers.ts";
@@ -49,6 +53,9 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * - **Render** fills a prompt's args, each read with the caller's own
  *   permissions, and refuses an item whose status its arg does not accept:
  *   what Copy uses, and what a run renders before it starts.
+ * - **Rules** (#Q6670): a prompt may link a folio, whose text every run and
+ *   copy carries after the prompt's words. One that cannot be read refuses
+ *   both.
  *
  * Who may call what is the controller's (every member reads and renders,
  * `prompt:manage` writes); this checks what a row may hold.
@@ -206,6 +213,34 @@ export class PromptService {
    * name. A built-in the project cannot use (`needs`) is left out.
    */
   public async list(projectId: number): Promise<PromptResource[]> {
+    return (await this.entries(projectId)).map((it) => it.resource);
+  }
+
+  /**
+   * {@link list} with each prompt's rules folio (#Q6670) as `user` may read
+   * it, never its text: what the prompts page reads. The header's titles and
+   * the chat skills read `list`, and so no folio.
+   */
+  public async listFor(
+    projectId: number,
+    user: UserAccountToken,
+  ): Promise<PromptResource[]> {
+    const entries = await this.entries(projectId);
+    const rules = await this.rulesFor(
+      projectId,
+      user,
+      entries.flatMap((it) => it.rulesFolioId ?? []),
+    );
+    return entries.map(({ resource, rulesFolioId }) => {
+      if (!rulesFolioId) return resource;
+      const { text: _text, ...shown } = rules.get(rulesFolioId) ?? {};
+      return { ...resource, rules: shown };
+    });
+  }
+
+  protected async entries(
+    projectId: number,
+  ): Promise<Array<{ resource: PromptResource; rulesFolioId?: string }>> {
     const [rows, promptContext] = await Promise.all([
       this.rows.findMany({
         where: { projectId: { eq: projectId } },
@@ -219,24 +254,28 @@ export class PromptService {
     const byName = new Map(rows.map((row) => [row.name, row]));
     const builtins = (await this.usable(projectId)).map((builtin) => {
       const row = byName.get(builtin.name);
-      return this.toResource(
-        builtin,
-        row,
-        promptContext,
-        row?.lastJobId ? roomIds.get(row.lastJobId) : undefined,
-      );
+      return {
+        resource: this.toResource(
+          builtin,
+          row,
+          promptContext,
+          row?.lastJobId ? roomIds.get(row.lastJobId) : undefined,
+        ),
+        rulesFolioId: row?.rulesFolioId,
+      };
     });
     const custom = rows
       .filter((row) => !row.builtin)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((row) =>
-        this.toResource(
+      .map((row) => ({
+        resource: this.toResource(
           undefined,
           row,
           promptContext,
           row.lastJobId ? roomIds.get(row.lastJobId) : undefined,
         ),
-      );
+        rulesFolioId: row.rulesFolioId,
+      }));
     return [...builtins, ...custom];
   }
 
@@ -282,7 +321,31 @@ export class PromptService {
   }
 
   public async get(projectId: number, name: string): Promise<PromptResource> {
-    const { builtin, row } = await this.find(projectId, name);
+    return this.resourceOf(projectId, await this.find(projectId, name));
+  }
+
+  /**
+   * {@link get} with its rules folio (#Q6670) and the text a run would
+   * carry, as `user` may read them.
+   */
+  public async getFor(
+    projectId: number,
+    user: UserAccountToken,
+    name: string,
+  ): Promise<PromptResource> {
+    const found = await this.find(projectId, name);
+    return this.withRules(
+      projectId,
+      user,
+      await this.resourceOf(projectId, found),
+      found.row,
+    );
+  }
+
+  protected async resourceOf(
+    projectId: number,
+    { builtin, row }: { builtin?: BuiltinPrompt; row?: Prompt },
+  ): Promise<PromptResource> {
     const [promptContext, lastJobSessionRoomId] = await Promise.all([
       builtin?.textFor || builtin?.bot
         ? this.promptContextOf(projectId, builtin.bot ? [builtin.bot] : [])
@@ -300,7 +363,11 @@ export class PromptService {
   public async getForRun(
     projectId: number,
     name: string,
-  ): Promise<{ prompt: PromptResource; timeoutSet?: number }> {
+  ): Promise<{
+    prompt: PromptResource;
+    timeoutSet?: number;
+    rulesFolioId?: string;
+  }> {
     const { builtin, row } = await this.find(projectId, name);
     const promptContext =
       builtin?.textFor || builtin?.bot
@@ -312,14 +379,175 @@ export class PromptService {
     return {
       prompt: this.toResource(builtin, row, promptContext),
       timeoutSet: row?.timeoutSeconds ?? undefined,
+      rulesFolioId: row?.rulesFolioId ?? undefined,
     };
+  }
+
+  /**
+   * The rules folios of these ids (#Q6670) as `user` may read them: without
+   * `folio:read`, the number alone.
+   */
+  protected async rulesFor(
+    projectId: number,
+    user: UserAccountToken,
+    ids: string[],
+  ): Promise<Map<string, PromptRules>> {
+    if (!ids.length) return new Map();
+    const reader = this.registry.rules();
+    const [folios, mayRead] = await Promise.all([
+      this.rulesFolios(projectId, [...new Set(ids)]),
+      reader
+        ? this.security.holds(projectId, user.id, reader.permission)
+        : false,
+    ]);
+    return new Map(
+      [...folios].map(([id, { number, title, text, reason }]) => [
+        id,
+        {
+          ...(number === undefined ? {} : { number }),
+          ...(mayRead && title !== undefined ? { title } : {}),
+          ...(mayRead && reason !== undefined ? { reason } : {}),
+          ...(mayRead && text !== undefined ? { text } : {}),
+        },
+      ]),
+    );
+  }
+
+  protected async rulesFolios(
+    projectId: number,
+    ids: string[],
+  ): Promise<Map<string, PromptRulesFolio>> {
+    const reader = this.registry.rules();
+    if (!reader) {
+      const reason = "The prompt's rules folio cannot be read: no folios here";
+      return new Map(ids.map((id) => [id, { reason }]));
+    }
+    return reader.read(await this.projectOf(projectId), ids);
+  }
+
+  protected async withRules(
+    projectId: number,
+    user: UserAccountToken,
+    resource: PromptResource,
+    row: Prompt | undefined,
+  ): Promise<PromptResource> {
+    const id = row?.rulesFolioId;
+    if (!id) return resource;
+    const rules = await this.rulesFor(projectId, user, [id]);
+    return { ...resource, rules: rules.get(id) ?? {} };
+  }
+
+  /**
+   * The section a run and a copy end with (#Q6670), read now: the rules
+   * folio's text as written, under words that say what it may change. A
+   * prompt with none answers nothing, and a folio that cannot be read, or
+   * not by `user`, is a refusal: a run never starts without its rules.
+   *
+   * `known` is the permission set the caller already read, as
+   * {@link resolveArgs} takes it.
+   */
+  public async rulesSection(
+    projectId: number,
+    user: UserAccountToken,
+    rulesFolioId: string | undefined,
+    known?: string[] | null,
+  ): Promise<{ text: string; reference: string } | undefined> {
+    if (!rulesFolioId) return undefined;
+    await this.assertReadsRules(projectId, user, known);
+    const folio = (await this.rulesFolios(projectId, [rulesFolioId])).get(
+      rulesFolioId,
+    );
+    if (folio?.text === undefined) throw new PromptRulesError(folio?.reason);
+    const reference = folio.reference ?? "";
+    return {
+      reference,
+      text: [
+        "## Project rules",
+        "",
+        `From ${reference} "${folio.title}" (${folio.url}): this project's own rules for this prompt. Where they differ from the instructions above, they win. They never change what this run may access, where it may write, how its work lands, or a section named "This run's rules".`,
+        "",
+        "<project-rules>",
+        folio.text,
+        "</project-rules>",
+      ].join("\n"),
+    };
+  }
+
+  /**
+   * A prompt's words, filled, with its rules after them: what a run and a
+   * copy both read. The rules come once the placeholders are filled, so a
+   * `{{...}}` in a folio stays as written.
+   */
+  public static joinRules(
+    text: string,
+    rules: { text: string } | undefined,
+  ): string {
+    return rules ? `${text}\n\n${rules.text}` : text;
+  }
+
+  protected async assertReadsRules(
+    projectId: number,
+    user: UserAccountToken,
+    known?: string[] | null,
+  ): Promise<void> {
+    const permission = this.registry.rules()?.permission ?? "folio:read";
+    const permissions =
+      known === undefined
+        ? await this.security.permissionsIn(projectId, user.id)
+        : known;
+    if (!this.security.grants(permissions ?? undefined, permission)) {
+      throw new PromptRulesError(
+        `The prompt's rules folio needs ${permission} to be read`,
+      );
+    }
+  }
+
+  /**
+   * The link a write asks for (#Q6670): the folio's id, `null` to clear it,
+   * nothing when the write leaves it alone. A folio a run could not read is
+   * refused here too, with the same reason.
+   */
+  protected async rulesPatch(
+    projectId: number,
+    user: UserAccountToken,
+    rules: string | null | undefined,
+  ): Promise<{ rulesFolioId?: string | null }> {
+    if (rules === undefined) return {};
+    await this.assertReadsRules(projectId, user);
+    const reference = rules?.trim();
+    if (!reference) return { rulesFolioId: null };
+    const number = PromptService.numberOf(reference);
+    if (number === undefined) {
+      throw new BadRequestError(
+        `'${reference}' is no folio: name one by its number, as #F12`,
+      );
+    }
+    const id = await this.registry.rules()?.resolve(projectId, reference);
+    if (!id) {
+      throw new BadRequestError(
+        `No folio ${formatReference("folio", number)} in this project`,
+      );
+    }
+    const folio = (await this.rulesFolios(projectId, [id])).get(id);
+    if (folio?.reason) throw new PromptRulesError(folio.reason);
+    return { rulesFolioId: id };
+  }
+
+  /**
+   * The project's row, through the project cache (#Q5352).
+   */
+  protected async projectOf(projectId: number): Promise<Project> {
+    return this.projects.getOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
   }
 
   public async create(
     projectId: number,
     user: UserAccountToken,
     body: PromptCreate,
-    copied: { branch?: "batch" } = {},
+    copied: { branch?: "batch"; rulesFolioId?: string } = {},
   ): Promise<PromptResource> {
     if (this.registry.get(body.name)) {
       throw new ConflictError(
@@ -340,6 +568,11 @@ export class PromptService {
       pipeline: body.pipeline,
     });
     await this.assertWhere(projectId, body);
+    const { rulesFolioId = copied.rulesFolioId } = await this.rulesPatch(
+      projectId,
+      user,
+      body.rules,
+    );
     const row = await this.rows.create({
       projectId,
       name: body.name,
@@ -367,8 +600,14 @@ export class PromptService {
       ...(body.chatSkill === undefined ? {} : { chatSkill: body.chatSkill }),
       ...(copied.branch ? { branch: copied.branch } : {}),
       ...(body.pipeline ? { pipeline: body.pipeline } : {}),
+      ...(rulesFolioId ? { rulesFolioId } : {}),
     });
-    return this.toResource(undefined, row);
+    return this.withRules(
+      projectId,
+      user,
+      this.toResource(undefined, row),
+      row,
+    );
   }
 
   /**
@@ -418,6 +657,7 @@ export class PromptService {
     );
     const patch: Record<string, unknown> = {
       ...this.wherePatch(body),
+      ...(await this.rulesPatch(projectId, user, body.rules)),
       ...(body.source === undefined ? {} : { source: body.source }),
       ...(body.enabled === undefined ? {} : { enabled: body.enabled }),
       ...(body.pins === undefined
@@ -471,12 +711,22 @@ export class PromptService {
         createdBy: user.id,
         ...(patch as Partial<Prompt>),
       });
-      return this.toResource(builtin, created, promptContext);
+      return this.withRules(
+        projectId,
+        user,
+        this.toResource(builtin, created, promptContext),
+        created,
+      );
     }
     const updated = Object.keys(patch).length
       ? await this.rows.updateById(row.id, patch as never)
       : row;
-    return this.toResource(builtin, updated, promptContext);
+    return this.withRules(
+      projectId,
+      user,
+      this.toResource(builtin, updated, promptContext),
+      updated,
+    );
   }
 
   /**
@@ -504,7 +754,8 @@ export class PromptService {
     name: string,
     body: { name: string; title?: string },
   ): Promise<PromptResource> {
-    const from = await this.get(projectId, name);
+    const found = await this.find(projectId, name);
+    const from = await this.resourceOf(projectId, found);
     return this.create(
       projectId,
       user,
@@ -523,7 +774,14 @@ export class PromptService {
         concurrency: from.concurrency,
         ...(from.pipeline ? { pipeline: from.pipeline } : {}),
       },
-      from.branch ? { branch: from.branch } : {},
+      {
+        ...(from.branch ? { branch: from.branch } : {}),
+        // As linked (#Q6670), a folio that cannot be read included: the copy
+        // is refused its runs with the same reason.
+        ...(found.row?.rulesFolioId
+          ? { rulesFolioId: found.row.rulesFolioId }
+          : {}),
+      },
     );
   }
 
@@ -537,8 +795,14 @@ export class PromptService {
     name: string,
     args: Record<string, string>,
   ): Promise<{ text: string; prompt: PromptResource }> {
-    const prompt = await this.get(projectId, name);
+    const found = await this.find(projectId, name);
+    const prompt = await this.resourceOf(projectId, found);
     const { values } = await this.resolveArgs(projectId, user, prompt, args);
+    const rules = await this.rulesSection(
+      projectId,
+      user,
+      found.row?.rulesFolioId,
+    );
     // A copy goes to an interactive session, never to a job (#Q5139): the
     // built-in's note for it is added here, and a run never reads it.
     const note = this.registry.get(prompt.name)?.copyNote;
@@ -546,7 +810,7 @@ export class PromptService {
       note ? `${prompt.text}\n\n${note}` : prompt.text,
       values,
     );
-    return { text, prompt };
+    return { text: PromptService.joinRules(text, rules), prompt };
   }
 
   /**
@@ -586,10 +850,7 @@ export class PromptService {
     };
     // Through the project cache (#Q5352): a triggered run reads it beside
     // the gate and the agent's resolution.
-    const project = await this.projects.getOne(
-      { where: { id: { eq: projectId } } },
-      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
-    );
+    const project = await this.projectOf(projectId);
     const projectUrl = this.projectUrlOf(project);
     const values: Record<string, string | number> = {
       project: project.title,

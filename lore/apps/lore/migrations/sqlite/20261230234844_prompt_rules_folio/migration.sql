@@ -1,0 +1,1 @@
+ALTER TABLE `prompts` ADD `rules_folio_id` text;

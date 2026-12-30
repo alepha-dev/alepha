@@ -40,6 +40,7 @@ export class PromptRegistry {
     PromptCheck,
     (projectId: number) => Promise<number>
   >();
+  protected rulesReader?: PromptRulesReader;
 
   /**
    * The project's URL in Lore, what a prompt's `{{projectUrl}}` takes: part
@@ -99,6 +100,21 @@ export class PromptRegistry {
 
   public options(type: PromptArgType): PromptArgOptions | undefined {
     return this.optionLists.get(type);
+  }
+
+  /**
+   * What reads a prompt's rules folio (#Q6670), registered once by the
+   * module that owns folios: the engine imports none of them.
+   */
+  public registerRules(reader: PromptRulesReader): void {
+    if (this.rulesReader) {
+      throw new AlephaError("The prompts' rules reader is registered twice");
+    }
+    this.rulesReader = reader;
+  }
+
+  public rules(): PromptRulesReader | undefined {
+    return this.rulesReader;
   }
 
   /**
@@ -382,6 +398,44 @@ export interface PromptArgResolver {
     value: string,
     promptName?: string,
   ): Promise<string | undefined>;
+}
+
+/**
+ * What reads the folios that hold a project's rules for its prompts
+ * (#Q6670).
+ */
+export interface PromptRulesReader {
+  /**
+   * What a caller needs to link a folio, to read its title and text, and to
+   * run or copy a prompt that has one.
+   */
+  permission: string;
+  /**
+   * The id a reference (`#F12`, `12`) names in this project, or nothing
+   * when it is no reference or names no folio.
+   */
+  resolve(projectId: number, reference: string): Promise<string | undefined>;
+  /**
+   * Each linked folio, by id: its text, or the reason a run cannot read it.
+   * Every id asked for is answered.
+   */
+  read(
+    project: Pick<Project, "id" | "slug">,
+    ids: string[],
+  ): Promise<Map<string, PromptRulesFolio>>;
+}
+
+/**
+ * A rules folio as its reader answers it: `text`, or `reason` when a run
+ * cannot read it. One that left the project has the reason alone.
+ */
+export interface PromptRulesFolio {
+  number?: number;
+  reference?: string;
+  title?: string;
+  url?: string;
+  text?: string;
+  reason?: string;
 }
 
 /**
