@@ -24,8 +24,8 @@ export interface StackRevisionUploadDialogProps {
 }
 
 /**
- * Uploads a revision, in a dialog opened from the stack's row menu
- * (#Q4320): a compose file, or a tar.gz bundle holding one and the files it
+ * Uploads a revision, in a dialog opened from the list's row menu and from
+ * the page's header (#Q4320, #Q6639): a compose file, or a tar.gz bundle holding one and the files it
  * references. Refused with every reason when it cannot run on the stack's
  * hosts; the toaster at the root says why, and the dialog stays open.
  */
@@ -42,6 +42,9 @@ const StackRevisionUploadDialog = (props: StackRevisionUploadDialogProps) => {
     onSuccess: (revision) => {
       queries.invalidate(["stacks", props.projectId]);
       queries.invalidate(["stack-revisions", props.projectId, props.stackId]);
+      // What the newest revision asks for: its variables, and its services
+      // where nothing is deployed yet.
+      queries.invalidate(["stack-services", props.projectId]);
       toaster.success(
         tr("stacks.revision.uploaded", { args: [String(revision.number)] }),
       );

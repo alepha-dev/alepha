@@ -1,9 +1,16 @@
 import { DialogProvider, Toaster } from "@alepha/ui";
 import { projectFixture } from "@lore/core/testing";
 import { currentProjectAtom, I18n } from "@lore/core/web";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -20,36 +27,51 @@ import StackEnvironmentLayout from "./StackEnvironmentLayout.tsx";
 const MACHINE = "00000000-0000-4000-8000-0000000000aa";
 const OTHER_MACHINE = "00000000-0000-4000-8000-0000000000bb";
 
-const STACK = {
-  id: "00000000-0000-4000-8000-000000000001",
-  projectId: 1,
-  name: "shop",
-  machineId: MACHINE,
-  latestRevision: 3,
-  environments: [
-    {
-      id: "00000000-0000-4000-8000-0000000000e1",
-      env: "production",
-      revision: 2,
-      routes: [],
-      members: [],
-    },
-  ],
-  createdAt: "2026-11-01T10:00:00.000Z",
-  updatedAt: "2026-11-01T10:00:00.000Z",
-} as unknown as StackResource;
+const aStack = () =>
+  ({
+    id: "00000000-0000-4000-8000-000000000001",
+    projectId: 1,
+    name: "shop",
+    machineId: MACHINE,
+    latestRevision: 3,
+    environments: [
+      {
+        id: "00000000-0000-4000-8000-0000000000e1",
+        env: "production",
+        revision: 2,
+        routes: [],
+        members: [],
+      },
+    ],
+    createdAt: "2026-11-01T10:00:00.000Z",
+    updatedAt: "2026-11-01T10:00:00.000Z",
+  }) as unknown as StackResource;
+
+const NOTHING_RUNS: StackServicesResource = { services: [], volumes: [] };
 
 /**
  * What the API answers, set by each case.
  */
-const world: { services: StackServicesResource } = {
-  services: { services: [], volumes: [] },
+const world: {
+  stacks: StackResource[];
+  services: StackServicesResource;
+  variables: string[];
+  deployments: Array<Record<string, unknown>>;
+  deployed: unknown[];
+  readOnly: boolean;
+} = {
+  stacks: [],
+  services: NOTHING_RUNS,
+  variables: [],
+  deployments: [],
+  deployed: [],
+  readOnly: false,
 };
 
 class FakeLinks extends LinkProvider {
   override client(): any {
-    const answers: Record<string, () => unknown> = {
-      listStacks: () => ({ items: [STACK] }),
+    const answers: Record<string, (input: any) => unknown> = {
+      listStacks: () => ({ items: world.stacks }),
       listMachines: () => ({
         items: [
           { id: MACHINE, slug: "desktop" },
@@ -57,12 +79,25 @@ class FakeLinks extends LinkProvider {
         ],
       }),
       listStackServices: () => world.services,
+      listStackVariables: () => ({
+        items: world.variables.map((key) => ({ key })),
+      }),
+      listStackDeployments: () => ({ items: world.deployments }),
+      deployStackEnvironment: (input) => {
+        world.deployed.push(input.body);
+        world.deployments = [
+          { id: "d1", status: "running", step: "downloading", revision: 3 },
+        ];
+        return world.deployments[0];
+      },
     };
     return new Proxy(
       {},
       {
         get: (_target, name: string) =>
-          Object.assign(async () => answers[name]?.(), { can: () => true }),
+          Object.assign(async (input: unknown) => answers[name]?.(input), {
+            can: () => true,
+          }),
       },
     );
   }
@@ -147,10 +182,16 @@ describe("StackEnvironmentLayout", () => {
     window.history.replaceState({}, "", "/");
     await alepha?.stop();
     alepha = undefined;
-    world.services = { services: [], volumes: [] };
+    world.stacks = [];
+    world.services = NOTHING_RUNS;
+    world.variables = [];
+    world.deployments = [];
+    world.deployed = [];
+    world.readOnly = false;
   });
 
   const show = async (path: `/${string}`) => {
+    if (world.stacks.length === 0) world.stacks = [aStack()];
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -166,6 +207,7 @@ describe("StackEnvironmentLayout", () => {
     alepha.store.set(currentProjectAtom, {
       ...projectFixture(),
       slug: "acme",
+      ...(world.readOnly ? { permissions: ["app:read"] } : {}),
     } as never);
     await alepha.inject(ReactRouter).push(path);
     render(
@@ -197,9 +239,9 @@ describe("StackEnvironmentLayout", () => {
     };
     await show("/acme/stacks/shop/production/services");
 
-    expect(screen.getByRole("heading").textContent).toBe("shop / production");
+    expect(screen.getByRole("heading").textContent).toBe("shop-production");
     expect(screen.getByTestId("stack-environment-revision").textContent).toBe(
-      "Runs revision 2",
+      "Revision 2",
     );
     await waitFor(() =>
       expect(screen.getByTestId("stack-environment-host").textContent).toBe(
@@ -207,7 +249,7 @@ describe("StackEnvironmentLayout", () => {
       ),
     );
     const services = await screen.findByTestId("stack-environment-services");
-    expect(services.textContent).toBe("1 of 2 services running");
+    expect(services.textContent).toBe("1 of 2 running");
     expect(services.getAttribute("data-state")).toBe("degraded");
     expect(screen.getByTestId("stack-deploy").textContent).toContain("3");
   });
@@ -252,18 +294,15 @@ describe("StackEnvironmentLayout", () => {
   it("names the environment's own machine when it overrides the stack's", async ({
     expect,
   }) => {
-    const env = STACK.environments[0] as { machineId?: string };
-    env.machineId = OTHER_MACHINE;
-    try {
-      await show("/acme/stacks/shop/production/services");
-      await waitFor(() =>
-        expect(screen.getByTestId("stack-environment-host").textContent).toBe(
-          "staging-box",
-        ),
-      );
-    } finally {
-      delete env.machineId;
-    }
+    const stack = aStack();
+    stack.environments[0]!.machineId = OTHER_MACHINE;
+    world.stacks = [stack];
+    await show("/acme/stacks/shop/production/services");
+    await waitFor(() =>
+      expect(screen.getByTestId("stack-environment-host").textContent).toBe(
+        "staging-box",
+      ),
+    );
   });
 
   it("says the services are stopped when the machine stopped them", async ({
@@ -278,5 +317,158 @@ describe("StackEnvironmentLayout", () => {
 
     const services = await screen.findByTestId("stack-environment-services");
     expect(services.textContent).toBe("Stopped");
+  });
+
+  it("switches to another stack of the project on the open tab, and offers nothing with one alone", async ({
+    expect,
+  }) => {
+    const other = aStack();
+    other.id = "00000000-0000-4000-8000-000000000002";
+    other.name = "registry";
+    other.environments[0]!.id = "00000000-0000-4000-8000-0000000000e2";
+    world.stacks = [aStack(), other];
+    await show("/acme/stacks/shop/production/variables");
+
+    fireEvent.click(screen.getByTestId("stack-switcher"));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((it) => it.textContent)).toEqual([
+      "shop-production",
+      "registry-production",
+    ]);
+    expect(items[1]!.getAttribute("href")).toBe(
+      "/acme/stacks/registry/production/variables",
+    );
+
+    cleanup();
+    await alepha?.stop();
+    world.stacks = [aStack()];
+    await show("/acme/stacks/shop/production/variables");
+    expect(screen.queryByTestId("stack-switcher")).toBeNull();
+  });
+
+  it("counts the services and the variables on their tabs, once read", async ({
+    expect,
+  }) => {
+    world.services = {
+      services: [{ name: "api", kind: "app", routes: [] }],
+      volumes: [],
+    };
+    world.variables = ["DB_PASSWORD", "TOKEN"];
+    await show("/acme/stacks/shop/production/services");
+    await waitFor(() => {
+      const labels = Array.from(
+        screen.getByTestId("stack-tabs").querySelectorAll("a"),
+      ).map((it) => it.textContent);
+      expect(labels).toContain("Services1");
+      expect(labels).toContain("Variables2");
+    });
+  });
+
+  /**
+   * What the Deploy button says before it is pressed, one case per state.
+   */
+  describe("its Deploy button", () => {
+    const deployButton = () =>
+      screen.queryByTestId("stack-deploy") as HTMLButtonElement | null;
+    const open = () => show("/acme/stacks/shop/production/services");
+
+    it("is not there before the first revision, only Upload compose", async ({
+      expect,
+    }) => {
+      const stack = aStack();
+      delete (stack as { latestRevision?: number }).latestRevision;
+      delete (stack.environments[0] as { revision?: number }).revision;
+      world.stacks = [stack];
+      await open();
+      expect(deployButton()).toBeNull();
+      fireEvent.click(screen.getByTestId("stack-upload"));
+      expect(await screen.findByTestId("stack-revision-dialog")).toBeTruthy();
+    });
+
+    it("waits for a machine, and leads to where one is chosen", async ({
+      expect,
+    }) => {
+      const stack = aStack();
+      delete (stack as { machineId?: string }).machineId;
+      world.stacks = [stack];
+      await open();
+      expect(deployButton()?.disabled).toBe(true);
+      const why = screen.getByTestId("stack-deploy-blocked");
+      expect(why.textContent).toBe("No machine");
+      expect(why.getAttribute("href")).toBe(
+        "/acme/stacks/shop/production/settings",
+      );
+    });
+
+    it("waits for a variable the newest revision requires, and leads to it", async ({
+      expect,
+    }) => {
+      world.services = {
+        services: [],
+        volumes: [],
+        newestVariables: [
+          { name: "DB_PASSWORD", required: true, services: ["db"] },
+          { name: "TOKEN", required: true, services: ["api"] },
+          { name: "LEVEL", required: false, services: ["api"] },
+        ],
+      };
+      world.variables = ["DB_PASSWORD"];
+      await open();
+      const why = await screen.findByTestId("stack-deploy-blocked");
+      expect(why.textContent).toBe("TOKEN is not set");
+      expect(why.getAttribute("href")).toBe(
+        "/acme/stacks/shop/production/variables?variable=TOKEN",
+      );
+      expect(deployButton()?.disabled).toBe(true);
+    });
+
+    it("sends the revision that waits, follows it, and is right once it ends", async ({
+      expect,
+    }) => {
+      await open();
+      const dateTime = alepha!.inject(DateTimeProvider);
+      dateTime.pause();
+      expect(deployButton()?.textContent).toBe("Deploy revision 3");
+      fireEvent.click(deployButton()!);
+
+      const step = await screen.findByTestId("stack-deploy-step");
+      expect(step.textContent).toBe("Downloading");
+      expect(world.deployed).toEqual([{ revision: 3 }]);
+      expect(deployButton()?.disabled).toBe(true);
+
+      const stack = aStack();
+      stack.environments[0]!.revision = 3;
+      world.stacks = [stack];
+      world.deployments = [{ id: "d1", status: "succeeded", revision: 3 }];
+      await act(() => dateTime.travel([3, "seconds"]));
+      await waitFor(() => expect(deployButton()?.textContent).toBe("Redeploy"));
+      expect(screen.queryByTestId("stack-deploy-step")).toBeNull();
+      expect(screen.getByTestId("stack-environment-revision").textContent).toBe(
+        "Revision 3",
+      );
+    });
+
+    it("sends the running revision again when none is newer", async ({
+      expect,
+    }) => {
+      const stack = aStack();
+      stack.environments[0]!.revision = 3;
+      world.stacks = [stack];
+      await open();
+      expect(deployButton()?.textContent).toBe("Redeploy");
+      fireEvent.click(deployButton()!);
+      await waitFor(() => expect(world.deployed).toEqual([{ revision: 3 }]));
+    });
+
+    it("shows a reader the step, and none of the verbs", async ({ expect }) => {
+      world.readOnly = true;
+      world.deployments = [{ id: "d1", status: "queued", revision: 3 }];
+      await open();
+      expect((await screen.findByTestId("stack-deploy-step")).textContent).toBe(
+        "Queued",
+      );
+      expect(deployButton()).toBeNull();
+      expect(screen.queryByTestId("stack-upload")).toBeNull();
+    });
   });
 });

@@ -28,6 +28,7 @@ import { useReleaseArtifacts } from "../components/project/artifacts/useReleaseA
 import { useQuestErrorsRow } from "../components/project/quests/useQuestErrorsRow.tsx";
 import { useQuestLiveRow } from "../components/project/quests/useQuestLiveRow.tsx";
 import { useReportErrorTypeOptions } from "../components/project/reports/useReportErrorTypeOptions.ts";
+import { stackLabel } from "../components/project/stacks/stackLabel.ts";
 
 /**
  * Deploy's part of the project shell, registered on core's
@@ -207,8 +208,8 @@ export class DeployShell {
       },
     });
 
-    // A stack environment's page ends its trail with the pair (#Q4808):
-    // "Acme > Stacks > shop / production", the crumb linking to its first
+    // A stack environment's page ends its trail with its name (#Q4808):
+    // "Acme > Stacks > shop-production", the crumb linking to its first
     // tab. Read from the route's own params, so it names the page before
     // the stacks read answers.
     this.shell.registerCrumb({
@@ -218,7 +219,7 @@ export class DeployShell {
         const env = ctx.params.env;
         return ROUTES_STACK.includes(ctx.routeName) && stack && env
           ? {
-              label: `${stack} / ${env}`,
+              label: stackLabel(stack, env),
               href: ctx.path("stackServices", {
                 projectSlug: ctx.projectSlug,
                 stack,

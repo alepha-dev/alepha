@@ -116,16 +116,19 @@ test.describe("the stack console", () => {
       await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
     });
 
-    await test.step("the environment page says nothing is deployed yet", async () => {
+    await test.step("the environment page names it, and says why it cannot deploy yet", async () => {
       await expect(page.getByTestId("stack-environment-page")).toBeVisible();
       // The bare URL lands on the Services tab, a route of its own (#Q4808).
       await expect(page).toHaveURL(/\/stacks\/shop\/production\/services$/);
       await expect(
         page.getByTestId("stack-environment-page").locator("h1"),
-      ).toHaveText("shop / production");
-      await expect(
-        page.getByText("Deploy the stack to see its services here."),
-      ).toBeVisible();
+      ).toHaveText("shop-production");
+      // Never deployed: the services are the newest revision's.
+      await expect(page.getByTestId("stack-service-cache")).toBeVisible();
+      await expect(page.getByTestId("stack-deploy")).toBeDisabled();
+      await expect(page.getByTestId("stack-deploy-blocked")).toContainText(
+        "No machine",
+      );
     });
 
     await test.step("variables: the missing one is named, then set, and never shown", async () => {

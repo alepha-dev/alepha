@@ -28,6 +28,7 @@ export const useStackEnvironment = () => {
 
   return {
     project,
+    stacks,
     stackName,
     envName,
     stack,

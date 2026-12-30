@@ -27,6 +27,7 @@ import { currentInstanceAtom } from "./atoms/currentInstanceAtom.ts";
 import { currentInstancesAtom } from "./atoms/currentInstancesAtom.ts";
 import { ANALYTICS_DIMENSIONS } from "./components/project/apps/analyticsDimensions.ts";
 import { appInsightsFiltersSchema } from "./components/project/apps/appInsightsFiltersSchema.ts";
+import { stackLabel } from "./components/project/stacks/stackLabel.ts";
 
 export { ANALYTICS_DIMENSIONS };
 
@@ -299,7 +300,7 @@ export class DeployRouter {
     head: (props, previous) => {
       const at = props as { stackName?: string; envName?: string } | undefined;
       const name =
-        at?.stackName && at.envName ? `${at.stackName} / ${at.envName}` : "";
+        at?.stackName && at.envName ? stackLabel(at.stackName, at.envName) : "";
       return {
         title: `${previous?.title ?? ""} › Stacks${name ? ` › ${name}` : ""}`,
       };

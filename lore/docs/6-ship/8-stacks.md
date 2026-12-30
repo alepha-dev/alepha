@@ -55,8 +55,8 @@ environment.
 1. Open **Stacks** and click **+** (**New stack**). Type a **Name**, an
    **Environment** (`production` unless you change it), choose the **Machine**,
    and click **Create**. Its page opens.
-2. Upload its Compose file with **Upload compose**, in its row's menu on the
-   **Stacks** page. That is the stack's first revision.
+2. Click **Upload compose** at the top right and pick its Compose file. That is
+   the stack's first revision.
 
 To add an environment to a stack you already have, click **+** again and pick
 the stack's name in the list. The machine you choose for a new stack is also
@@ -71,8 +71,8 @@ or the same one again with **Redeploy**, uploads a Compose file, and deletes.
 ## Uploading a revision
 
 A revision is a `compose.yml`, or a gzip or zstd tar bundle holding one with
-the files it mounts. Upload it with **Upload compose** in a row's menu on the
-**Stacks** page. A revision belongs to the stack, so every environment of that
+the files it mounts. Upload it with **Upload compose**, at the top of an
+environment's page or in its row's menu on the **Stacks** page. A revision belongs to the stack, so every environment of that
 stack can deploy it.
 
 Lore checks the file before storing anything, against every machine the stack
@@ -107,8 +107,13 @@ first, and **Compare** shows the difference between any two.
 
 ## Deploying
 
-On an environment's page, click **Deploy revision N** at the top right: it
-sends the newest revision. The **Deploys** tab follows it.
+On an environment's page, the button at the top right says what it will send:
+**Deploy revision N** when a newer revision waits, **Redeploy** to send the
+running one again. While a deploy runs, its step shows beside the button, on
+every tab.
+
+When the button is disabled, what is missing is named beside it, and links to
+where to fix it: no machine, or a variable that is not set.
 
 Lore checks everything before anything reaches the server, and refuses:
 
@@ -207,10 +212,10 @@ service `edge-api` gives `LORE_PERSONA_KEY_EDGE_API`.
 
 ## The environment page
 
-An environment's page names it at the top, with the revision it runs, its
-machine, how many of its services are running and **Deploy revision N**. Under
-it are seven tabs, each with its own address, so a tab can be linked and
-stays open on a reload:
+An environment's page names it at the top, with how many of its services run,
+its revision, its machine and its last deploy. Click the name to switch to
+another of the project's stacks, on the same tab. Each tab has its own address,
+so it can be linked and stays open on a reload:
 
 | Tab       | What it shows                                                                                |
 | --------- | -------------------------------------------------------------------------------------------- |
