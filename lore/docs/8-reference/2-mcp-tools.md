@@ -492,22 +492,22 @@ refused.
 Some of Lore is not reachable over MCP. Reach for the page or the
 [CLI](/lore/docs/reference-cli) instead:
 
-| Surface                                                                   | Where it is                                                                          |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Creating or deleting a project                                            | `lore project create` and `lore project delete`.                                     |
-| Members, ranks and project settings                                       | The project's Settings.                                                              |
-| [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                                     |
-| Deleting a feedback report                                                | The Feedback page.                                                                   |
-| Deleting an error                                                         | The Errors page.                                                                     |
-| Error ignore rules                                                        | **Settings ▸ Quests ▸ Feedback** (under **Errors**).                                 |
-| Pushing a build                                                           | CI, with `lore artifacts push`.                                                      |
-| Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                               |
-| Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                             |
-| Creating a stack, uploading a revision, its variables and routes          | `lore stack`, and the Stacks page.                                                   |
-| Buying a server, and a signed-in host agent as the default                | `lore machine provision` and `lore agent default`.                                   |
-| Adding an [account](/lore/docs/project-accounts), or replacing its secret | **Settings ▸ Machines ▸ Accounts**, `lore account create` and `lore account rotate`. |
-| Container registry credentials                                            | `lore registry`.                                                                     |
-| API keys and account settings                                             | Your account, from a signed-in session.                                              |
+| Surface                                                                   | Where it is                                                               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Creating or deleting a project                                            | `lore project create` and `lore project delete`.                          |
+| Members, ranks and project settings                                       | The project's Settings.                                                   |
+| [Notifications](/lore/docs/project-notifications)                         | The bell. A comment naming someone reaches them.                          |
+| Deleting a feedback report                                                | The Feedback page.                                                        |
+| Deleting an error                                                         | The Errors page.                                                          |
+| Error ignore rules                                                        | **Settings ▸ Quests ▸ Feedback** (under **Errors**).                      |
+| Pushing a build                                                           | CI, with `lore artifacts push`.                                           |
+| Building an app, or taking a deployed copy down                           | `lore deploy` and `lore apps destroy`.                                    |
+| Secrets of a deployed copy                                                | `lore secrets`, and the Environment tab.                                  |
+| Creating a stack, uploading a revision, its variables and routes          | `lore stack`, and the Stacks page.                                        |
+| Buying a server, and a signed-in host agent as the default                | `lore machine provision` and `lore agent default`.                        |
+| Adding an [account](/lore/docs/project-accounts), or replacing its secret | **Settings ▸ Accounts**, `lore account create` and `lore account rotate`. |
+| Container registry credentials                                            | `lore registry`.                                                          |
+| API keys and account settings                                             | Your account, from a signed-in session.                                   |
 
 ## Next
 
