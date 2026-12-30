@@ -1,11 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DocNode } from "../../scripts/interfaces.ts";
-import {
-  findMatchedKeyword,
-  flattenTree,
-  type SearchableDoc,
-} from "../../src/helpers/search.ts";
+import { flattenTree } from "../../src/helpers/search.ts";
 
 describe("flattenTree", () => {
   test("returns empty array for empty input", () => {
@@ -153,76 +149,5 @@ describe("flattenTree", () => {
     const result = flattenTree(nodes);
 
     expect(result.map((n) => n.name)).toEqual(["A", "B", "C"]);
-  });
-});
-
-describe("findMatchedKeyword", () => {
-  const createDoc = (
-    name: string,
-    href: string,
-    keywords: string[],
-  ): SearchableDoc => ({
-    name,
-    href,
-    keywords,
-    keywordsJoined: keywords.join(" "),
-  });
-
-  test("returns null for empty query", () => {
-    const doc = createDoc("Test", "/test", ["keyword"]);
-    expect(findMatchedKeyword(doc, "")).toBeNull();
-  });
-
-  test("returns null when name matches query", () => {
-    const doc = createDoc("Security", "/docs/security", [
-      "auth",
-      "permissions",
-    ]);
-    expect(findMatchedKeyword(doc, "sec")).toBeNull();
-  });
-
-  test("returns null when href matches query", () => {
-    const doc = createDoc("Auth Guide", "/docs/security", [
-      "auth",
-      "permissions",
-    ]);
-    expect(findMatchedKeyword(doc, "security")).toBeNull();
-  });
-
-  test("returns matching keyword when name and href don't match", () => {
-    const doc = createDoc("Getting Started", "/docs/intro", [
-      "authentication",
-      "setup",
-    ]);
-    expect(findMatchedKeyword(doc, "auth")).toBe("authentication");
-  });
-
-  test("returns shortest matching keyword", () => {
-    const doc = createDoc("Guide", "/docs/guide", [
-      "authentication",
-      "auth",
-      "authorize",
-    ]);
-    expect(findMatchedKeyword(doc, "auth")).toBe("auth");
-  });
-
-  test("is case-insensitive", () => {
-    const doc = createDoc("Guide", "/docs/guide", ["Authentication"]);
-    expect(findMatchedKeyword(doc, "AUTH")).toBe("Authentication");
-  });
-
-  test("returns null when no keywords match", () => {
-    const doc = createDoc("Guide", "/docs/guide", ["setup", "config"]);
-    expect(findMatchedKeyword(doc, "auth")).toBeNull();
-  });
-
-  test("returns null for doc without keywords", () => {
-    const doc = createDoc("Guide", "/docs/guide", []);
-    expect(findMatchedKeyword(doc, "anything")).toBeNull();
-  });
-
-  test("handles partial keyword matches", () => {
-    const doc = createDoc("API", "/docs/api", ["useAction", "useRouter"]);
-    expect(findMatchedKeyword(doc, "action")).toBe("useAction");
   });
 });

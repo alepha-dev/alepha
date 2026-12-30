@@ -729,16 +729,6 @@ export class TreeCommand {
   }
 
   /**
-   * Generate display name for package documentation.
-   * Returns just the final part (slug) since the parent directory already provides context.
-   * e.g., "Api Files" -> "api-files" (not "@alepha/plugins/api-files")
-   */
-  getPackageDisplayName(_categoryPath: string, itemName: string): string {
-    // Just return the slug of the item name - the directory structure provides context
-    return this.slug(itemName);
-  }
-
-  /**
    * A doc's name in `.gen/`, and the one place the product-plus-slug pair is
    * turned into a filename. Framework pages keep their bare slug so the
    * generated tree is unchanged for the pages that did not move.

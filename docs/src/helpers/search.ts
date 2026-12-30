@@ -40,25 +40,3 @@ export const flattenTree = (nodes: DocNode[]): SearchableDoc[] => {
   }
   return result;
 };
-
-/**
- * Find the best matching keyword for display
- */
-export const findMatchedKeyword = (
-  doc: SearchableDoc,
-  query: string,
-): string | null => {
-  if (!query) return null;
-  const q = query.toLowerCase();
-
-  // Don't show keyword match if name or path already matches
-  if (doc.name.toLowerCase().includes(q)) return null;
-  if (doc.href.toLowerCase().includes(q)) return null;
-
-  // Find matching keywords
-  const matches = doc.keywords.filter((kw) => kw.toLowerCase().includes(q));
-  if (!matches.length) return null;
-
-  // Return shortest match (most specific)
-  return matches.sort((a, b) => a.length - b.length)[0];
-};

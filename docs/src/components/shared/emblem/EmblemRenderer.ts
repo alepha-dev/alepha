@@ -396,10 +396,6 @@ export abstract class EmblemRenderer {
     return 1 + (c + 1) * x ** 3 + c * x ** 2;
   }
 
-  protected easeInOut(k: number): number {
-    return k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
-  }
-
   protected fract(v: number): number {
     return v - Math.floor(v);
   }
