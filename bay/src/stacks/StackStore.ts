@@ -494,10 +494,13 @@ export class StackStore {
     return plan;
   }
 
-  /** Keep the last revisions and the applied one; drop the rest from disk and state. */
-  public async prune(stack: string, env: string): Promise<void> {
+  /**
+   * Keep the last revisions and the applied one; drop the rest from disk and
+   * state, and answer the images they named.
+   */
+  public async prune(stack: string, env: string): Promise<string[]> {
     const record = this.get(stack, env);
-    if (!record) return;
+    if (!record) return [];
     const keep = new Set(
       record.revisions
         .map((r) => r.number)
@@ -506,7 +509,7 @@ export class StackStore {
     );
     keep.add(record.revision);
     const drop = record.revisions.filter((r) => !keep.has(r.number));
-    if (!drop.length) return;
+    if (!drop.length) return [];
     for (const r of drop)
       rmSync(this.revisionDir(stack, env, r.number), {
         recursive: true,
@@ -515,5 +518,6 @@ export class StackStore {
     await this.mutate(stack, env, (rec) => {
       rec.revisions = rec.revisions.filter((r) => keep.has(r.number));
     });
+    return drop.flatMap((r) => Object.values(r.digests));
   }
 }

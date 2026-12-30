@@ -813,7 +813,8 @@ ln -s ../packages/lib node_modules/lib
         };
         docker.publishedPorts = async () => new Map([[5432, 45432]]);
         docker.waitHealthy = async () => ({ declared: true });
-        docker.removeContainer = async (name) => {
+        docker.removeContainer = async (name, options) => {
+          expect(options).toEqual({ volumes: true });
           removed.push(name);
         };
         const ci = alepha.inject(CiDispatcher);

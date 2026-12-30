@@ -296,7 +296,9 @@ export class Runners {
       const ids = await this.docker.listByLabel(DockerClient.CI_JOB_LABEL);
       let removed = 0;
       for (const cid of ids) {
-        await this.docker.removeContainer(cid).catch(() => {});
+        await this.docker
+          .removeContainer(cid, { volumes: true })
+          .catch(() => {});
         removed++;
       }
       if (removed > 0) {

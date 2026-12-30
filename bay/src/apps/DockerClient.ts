@@ -536,9 +536,17 @@ export class DockerClient {
     });
   }
 
-  public async removeContainer(name: string): Promise<void> {
+  /**
+   * `volumes` takes the anonymous volumes the image declared with it, which
+   * Docker otherwise keeps for ever: for a throwaway container only, since
+   * they may hold what an app wrote. A named volume is never removed.
+   */
+  public async removeContainer(
+    name: string,
+    options: { volumes?: boolean } = {},
+  ): Promise<void> {
     await this.request("DELETE", `/containers/${name}`, {
-      query: { force: "true" },
+      query: { force: "true", ...(options.volumes ? { v: "true" } : {}) },
     }).catch((error) => {
       if (!(error instanceof DockerError) || error.data.status !== 404)
         throw error;

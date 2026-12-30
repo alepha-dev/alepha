@@ -1609,7 +1609,13 @@ describe("stack service dumps", () => {
       create: async (name: string, spec: any) => {
         created.push({ name, spec });
       },
-      removeContainer: async (name: string) => {
+      removeContainer: async (
+        name: string,
+        options?: { volumes?: boolean },
+      ) => {
+        // Postgres declares a volume: without this each test leaves a copy of
+        // the database on the disk (#Q6662).
+        expect(options).toEqual({ volumes: true });
         removed.push(name);
       },
       listByLabel: async (label: string) => {

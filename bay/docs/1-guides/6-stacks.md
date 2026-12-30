@@ -218,6 +218,7 @@ bay stacks rollback crm/production --revision 3
 ```
 
 Bay keeps the last 10 revisions of an environment, and always the one applied.
+An image only a dropped revision named is deleted from the host.
 
 An app service waits for its first artifact: the deploy lists it as pending.
 It comes from the project (`alepha deploy`, or Lore), or by hand into one

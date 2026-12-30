@@ -8,6 +8,7 @@ import { Apps } from "../apps/Apps.ts";
 import { AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { ContainerSpecBuilder } from "../apps/ContainerSpecBuilder.ts";
+import { ImagePruner } from "../apps/ImagePruner.ts";
 import { ReplicaHealth } from "../apps/ReplicaHealth.ts";
 import { RollbackWatchdog } from "../apps/RollbackWatchdog.ts";
 import { BackupCommands } from "../backups/BackupCommands.ts";
@@ -81,6 +82,7 @@ export const AlephaBayDaemon = $module({
     ContainerSpecBuilder,
     RollbackWatchdog,
     AppSupervisor,
+    ImagePruner,
     AppLogReader,
     HostChangeNotifier,
     ServiceDumpRegistry,

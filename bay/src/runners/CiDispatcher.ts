@@ -155,7 +155,9 @@ export class CiDispatcher {
       return out;
     } finally {
       for (const container of startedContainers.toReversed()) {
-        await this.docker.removeContainer(container).catch(() => {});
+        await this.docker
+          .removeContainer(container, { volumes: true })
+          .catch(() => {});
       }
       if (releaseWorkspace) {
         await releaseWorkspace().catch((error) => {

@@ -9,6 +9,7 @@ import { AppDeployer } from "../apps/AppDeployer.ts";
 import { type AppRecord, AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
 import { type ContainerGauges, DockerClient } from "../apps/DockerClient.ts";
+import { ImagePruner } from "../apps/ImagePruner.ts";
 import { ReplicaHealth } from "../apps/ReplicaHealth.ts";
 import { HostChangeNotifier } from "../backups/HostChangeNotifier.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -63,6 +64,7 @@ export class Stacks {
   protected readonly ledger = $inject(Ledger);
   protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly composeRunner = $inject(ComposeRunner);
+  protected readonly images = $inject(ImagePruner);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly locks = new Map<string, Promise<unknown>>();
   public readonly inFlight = new InFlight();
@@ -412,7 +414,7 @@ export class Stacks {
       });
       this.stacks.writeModelSnapshot(dir, snapshot);
       await this.tcpSync.sync();
-      await this.stacks.prune(stack, env);
+      await this.images.remove(await this.stacks.prune(stack, env));
       this.hostChanges.notify(
         `stack-deploy:${StackStore.stackKey(stack, env)}`,
       );

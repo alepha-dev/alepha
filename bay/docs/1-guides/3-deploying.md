@@ -192,7 +192,9 @@ transitioning from an archive member when needed while keeping its stack
 network, routes, `APP_SECRET`, and user-set variables. When an image app is
 replaced by a new digest, the two-minute health watch rolls back to the
 previous digest, port, health path, and volumes if three consecutive probes
-fail. A standalone archive app and a standalone image app still cannot share a
+fail. Bay keeps the images of the last three deploys, the running one and the
+rollback target always among them, and deletes older ones from the host. A
+standalone archive app and a standalone image app still cannot share a
 name: remove one first.
 
 Bay sends registry credentials only for a stack member, so a standalone image

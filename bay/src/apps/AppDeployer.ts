@@ -636,6 +636,15 @@ export class AppDeployer {
       runtime: "image",
       static: false,
       image: opts.image,
+      images: [
+        ...new Set([
+          opts.image,
+          ...(existing?.runtime === "image" && existing.image
+            ? [existing.image]
+            : []),
+          ...(existing?.images ?? []),
+        ]),
+      ],
       containerPort: opts.containerPort,
       healthPath: opts.healthPath,
       deployedAt: this.dateTime.nowISOString(),

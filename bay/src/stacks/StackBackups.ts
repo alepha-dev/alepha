@@ -570,7 +570,7 @@ export class StackBackups {
       `${DockerClient.RESTORE_TEST_LABEL}=1`,
     );
     for (const id of ids) {
-      await this.supervisor.docker.removeContainer(id);
+      await this.supervisor.docker.removeContainer(id, { volumes: true });
     }
     if (ids.length) {
       this.log.info("Swept leftover stack restore-test containers", {
@@ -757,7 +757,7 @@ export class StackBackups {
             );
           } finally {
             await this.supervisor.docker
-              .removeContainer(testContainer)
+              .removeContainer(testContainer, { volumes: true })
               .catch(() => {});
           }
         } else {
@@ -779,7 +779,7 @@ export class StackBackups {
             });
           } finally {
             await this.supervisor.docker
-              .removeContainer(testContainer)
+              .removeContainer(testContainer, { volumes: true })
               .catch(() => {});
           }
         }

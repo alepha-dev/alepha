@@ -129,6 +129,8 @@ export const appRecordSchema = z
     entry: z.string().optional(),
     static: z.boolean(),
     image: z.string().optional(),
+    /** Images an image app was deployed on and the host still holds, newest first. */
+    images: z.array(z.string()).optional(),
     containerPort: z.number().optional(),
     /** Persistent Docker named volumes mounted into an image app across replicas. */
     volumes: z

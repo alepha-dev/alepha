@@ -43,6 +43,7 @@ import { type AppRecord, AppStore } from "./AppStore.ts";
 import { AppSupervisor } from "./AppSupervisor.ts";
 import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
 import { DockerClient } from "./DockerClient.ts";
+import { ImagePruner } from "./ImagePruner.ts";
 import { ReplicaHealth } from "./ReplicaHealth.ts";
 
 export { DeployFailure };
@@ -96,6 +97,7 @@ export class Apps {
   protected readonly backups = $inject(Backups);
   protected readonly hostChanges = $inject(HostChangeNotifier);
   protected readonly stacks = $inject(Stacks);
+  protected readonly images = $inject(ImagePruner);
   protected readonly dateTime = $inject(DateTimeProvider);
   /** Every command and control call running: the stop waits for them. */
   public readonly inFlight = new InFlight();
@@ -406,6 +408,7 @@ export class Apps {
         } else {
           await this.supervisor.remove(result.app).catch(() => {});
         }
+        await this.images.remove([input.image]);
         throw new DeployFailure(
           { running: wasRunning },
           {
@@ -429,6 +432,12 @@ export class Apps {
           volumes: result.previous.volumes,
         });
       }
+      await this.images.pruneApp(
+        key,
+        result.previous?.runtime === "image"
+          ? result.previous.image
+          : undefined,
+      );
       return deployed;
     } finally {
       release();
