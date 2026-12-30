@@ -14,8 +14,13 @@ import {
   useSidebar,
 } from "@alepha/ui";
 import type { ChatAssistantController } from "@lore/chat/api";
-import { BotCreateDialog, botPageId } from "@lore/chat/web";
-import { canInProject, currentProjectAtom, useJobLive } from "@lore/core/web";
+import { BotCreateDialog, botPageId, ChatFeedHub } from "@lore/chat/web";
+import {
+  canInProject,
+  currentProjectAtom,
+  MemberFeedHub,
+  useJobLive,
+} from "@lore/core/web";
 import { DateTimeProvider } from "alepha/datetime";
 import {
   useAction,
@@ -272,6 +277,21 @@ const AgentsSidebar = () => {
     [queries, conversationsKey, jobsRun],
   );
   const jobLive = useJobLive(jobsRun);
+
+  // A session a job started, continued or ended moves in or out of Pinned
+  // (#Q6595), whoever started that job.
+  const chatFeed = useInject(ChatFeedHub);
+  const memberFeed = useInject(MemberFeedHub);
+  useEffect(
+    () =>
+      chatFeed.onFrame((frame) => {
+        if (frame.type !== "room.changed" || frame.projectId !== projectId) {
+          return;
+        }
+        memberFeed.refresh(["assistant-conversations", projectId]);
+      }),
+    [chatFeed, memberFeed, projectId],
+  );
 
   const [pinning, setPinning] = useState(false);
   const pinningRef = useRef(false);

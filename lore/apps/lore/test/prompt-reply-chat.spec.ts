@@ -395,11 +395,12 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
     const second = await brief("Tuesday's brief.");
     expect(second.input.session!.id).not.toBe(first.input.session!.id);
 
-    // Both briefs share the prompt's session, named after it.
+    // Both briefs share the prompt's session, named after it. Both start
+    // pinned (#Q6595), so the one created last comes first.
     const listed = await personal.listConversations(w.projectId, w.owner.id);
     expect(listed.items.map((it) => [it.id, it.title])).toEqual([
-      [briefRoom!.id, "Team notes"],
       [opened.roomId, "When is the next release?"],
+      [briefRoom!.id, "Team notes"],
     ]);
     // On a schedule, the list of every bot shows that session and not the
     // runs' own beside it.
@@ -411,8 +412,8 @@ describe("a prompt run's reply in chat (#Q4900)", () => {
       all: true,
     });
     expect(every.items.map((it) => it.id)).toEqual([
-      briefRoom!.id,
       opened.roomId,
+      briefRoom!.id,
     ]);
     const posted = await w.repos.chatMessages.findMany({
       where: { roomId: { eq: briefRoom!.id } },

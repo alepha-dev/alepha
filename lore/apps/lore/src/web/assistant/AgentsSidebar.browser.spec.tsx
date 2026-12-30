@@ -1,11 +1,12 @@
 import { SidebarProvider } from "@alepha/ui";
-import { ChatI18n } from "@lore/chat/web";
+import { ChatFeedHub, ChatI18n } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
 import {
   currentProjectAtom,
   I18n,
   jobCiRunsAtom,
   jobLiveAtom,
+  MemberFeedHub,
 } from "@lore/core/web";
 import {
   act,
@@ -227,6 +228,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -378,6 +381,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -460,6 +465,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.inject(ChatI18n);
     alepha.store.set(
       currentProjectAtom,
@@ -886,6 +893,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1004,6 +1013,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1127,6 +1138,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1254,6 +1267,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1372,6 +1387,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1515,6 +1532,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1610,6 +1629,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),
@@ -1646,6 +1667,68 @@ describe("AgentsSidebar (#Q5590)", () => {
         ),
       ).toBeTruthy(),
     );
+  });
+
+  it("moves a job's session in and out of Pinned when the feed says its room changed (#Q6595)", async ({
+    expect,
+  }) => {
+    const now = new Date();
+    let pinned = true;
+    class FakeLinkProvider extends LinkProvider {
+      override client(): any {
+        return virtualClientFake({
+          listAssistantConversations: async () => ({
+            items: [
+              makeItem("00000000-0000-4000-8000-0000000000c1", now, {
+                title: "Nightly check",
+                pinned,
+                ...(pinned ? { pinnedAt: now.toISOString() } : {}),
+              }),
+            ],
+            hasMore: false,
+          }),
+        });
+      }
+    }
+    alepha = Alepha.create()
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaReact)
+      .with(AlephaReactI18n)
+      .with(AlephaReactRouter);
+    alepha.inject(Routes);
+    alepha.inject(I18n);
+    alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
+    alepha.store.set(
+      currentProjectAtom,
+      projectFixture({ id: 1, slug: "acme", capabilities: ["chat"] }),
+    );
+    await alepha.start();
+    await alepha.inject(I18nProvider).setLang("en");
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <SidebarProvider>
+          <AgentsSidebar />
+        </SidebarProvider>
+      </AlephaContext.Provider>,
+    );
+    const group = async (name: string) =>
+      within(await screen.findByTestId(`agents-group-${name}`));
+    expect((await group("pinned")).getByText("Nightly check")).toBeTruthy();
+
+    pinned = false;
+    act(() =>
+      alepha!.inject(ChatFeedHub).publish({
+        type: "room.changed",
+        projectId: 1,
+        roomId: "00000000-0000-4000-8000-0000000000c1",
+      }),
+    );
+    expect((await group("today")).getByText("Nightly check")).toBeTruthy();
+    expect(screen.queryByTestId("agents-group-pinned")).toBeNull();
   });
 
   it("retains sessions across same-scope invalidation without leaking across bot filters (#Q5641, #Q5958)", async ({
@@ -1711,6 +1794,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     const project = projectFixture({
       id: 1,
       slug: "acme",
@@ -1827,6 +1912,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat", "prompts"] }),
@@ -1984,6 +2071,8 @@ describe("AgentsSidebar (#Q5590)", () => {
     alepha.inject(Routes);
     alepha.inject(I18n);
     alepha.inject(AppI18n);
+    alepha.inject(ChatFeedHub);
+    alepha.inject(MemberFeedHub);
     alepha.store.set(
       currentProjectAtom,
       projectFixture({ capabilities: ["chat"] }),

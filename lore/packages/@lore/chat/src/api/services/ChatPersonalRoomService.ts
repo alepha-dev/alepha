@@ -345,6 +345,8 @@ export class ChatPersonalRoomService {
         createdBy: userId,
         personalOf: userId,
         agent: agentKey,
+        // Pinned until its member unpins it (#Q6595).
+        pinnedAt: this.dateTime.nowISOString(),
         ...own,
       });
       await this.members.create({ roomId: room.id, userId });

@@ -149,6 +149,9 @@ export class JobSessionService implements JobSessionHandler {
         room = await this.rooms.updateById(found.id, {
           hostJobId: job.id,
           updatedAt: now,
+          // Pinned again while it runs (#Q6595); one still pinned keeps its
+          // place.
+          pinnedAt: found.pinnedAt ?? now,
         });
         reusedRoom = true;
       }
@@ -162,6 +165,8 @@ export class JobSessionService implements JobSessionHandler {
         ...(job.startedBy ? { createdBy: job.startedBy } : {}),
         agent: bot,
         hostJobId: job.id,
+        // Pinned while its job runs (#Q6595): its end unpins it.
+        pinnedAt: now,
       });
     }
 
@@ -213,11 +218,14 @@ export class JobSessionService implements JobSessionHandler {
       });
     }
 
+    const recipients = await this.audience.of(room);
+    // The job's own `job.changed` frames may leave before its room exists:
+    // this one tells the lists of sessions (#Q6595).
+    await this.publishRoom(room, recipients);
     // Only broadcast `message.created` immediately when appending to an
     // existing room that a member's tab may already have open; brand-new rooms
-    // have no active subscribers yet and `job.changed` already notifies lists.
+    // have no active subscribers yet.
     if (reusedRoom) {
-      const recipients = await this.audience.of(room);
       const messageService = this.alepha.inject(ChatMessageService);
       if (opening) {
         await this.live.send(recipients, {
@@ -990,9 +998,58 @@ export class JobSessionService implements JobSessionHandler {
         },
       };
     });
-    if (!updated) return;
-    await this.rooms.updateById(room.id, { updatedAt: now });
-    await this.publishUpdated(room, updated);
+    const answer =
+      updated ??
+      (await this.messages.findOne({
+        where: { id: { eq: tracker.answerMessageId } },
+      }));
+    const unpinned =
+      !JobSessionService.waiting(answer) && (await this.unpin(room, job.id));
+    if (updated) {
+      await this.rooms.updateById(room.id, { updatedAt: now });
+      await this.publishUpdated(room, updated);
+    }
+    if (unpinned) {
+      await this.publishRoom(room, await this.audience.of(room));
+    }
+  }
+
+  /**
+   * Takes a session out of Pinned once its job ended (#Q6595), whoever pinned
+   * it. The statement compares the job: a session a newer one continued since
+   * stays pinned. Answers whether it was unpinned.
+   */
+  protected async unpin(room: ChatRoom, jobId: string): Promise<boolean> {
+    try {
+      await this.rooms.updateOne(
+        {
+          id: { eq: room.id },
+          hostJobId: { eq: jobId },
+          pinnedAt: { isNotNull: true },
+        },
+        { pinnedAt: null },
+        { touch: false },
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof DbEntityNotFoundError) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * Tells who reads a session that its row in the lists changed: created,
+   * continued or unpinned.
+   */
+  protected async publishRoom(
+    room: ChatRoom,
+    recipients: string[],
+  ): Promise<void> {
+    await this.live.send(recipients, {
+      type: "room.changed",
+      projectId: room.projectId,
+      roomId: room.id,
+    });
   }
 
   protected async publishUpdated(

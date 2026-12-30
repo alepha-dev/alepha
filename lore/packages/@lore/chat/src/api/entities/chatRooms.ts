@@ -73,9 +73,10 @@ export const chatRooms = $entity({
      */
     generatedTitle: z.text({ maxLength: 120 }).optional(),
     /**
-     * When the owner pinned this personal agent session in Agents mode
-     * (#Q5590). Only ever set on personal rooms (`personalOf`) or `Job`
-     * session rooms (`agent: "runner"`).
+     * When this agent session was pinned in Agents mode (#Q5590). Only ever
+     * set on personal rooms (`personalOf`) or `Job` session rooms
+     * (`agent: "runner"`). A session is born pinned, and a job's is unpinned
+     * when its job ends (#Q6595).
      */
     pinnedAt: z.datetime().optional(),
     /**

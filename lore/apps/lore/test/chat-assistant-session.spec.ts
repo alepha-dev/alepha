@@ -483,9 +483,15 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       (await import("@lore/chat/api")).ChatPersonalRoomService,
     );
     const roomsDb = (roomsRepo as any).rooms;
+    // Both are born pinned (#Q6595): start from two unpinned sessions.
     await roomsDb.updateById(
       first.roomId,
-      { updatedAt: oldUpdatedAt },
+      { updatedAt: oldUpdatedAt, pinnedAt: null },
+      { touch: false },
+    );
+    await roomsDb.updateById(
+      second.roomId,
+      { pinnedAt: null },
       { touch: false },
     );
 

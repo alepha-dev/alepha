@@ -72,6 +72,9 @@ two panes beside the project sidebar:
     jobs that are not over, wait on a person, or failed. Turn **Automated** on
     to add the automated runs that ended well: those started by an event, a
     schedule, a landing, or another run. A pinned session always shows.
+  - A new session starts under **Pinned**. Your own chat stays there until you
+    unpin it. A job's session leaves it when its job ends, whatever the outcome,
+    unless the job waits on an answer; continuing the session pins it again.
   - The **All bots** menu narrows the list to one bot, which turns **Automated**
     on. Going back to **All bots** turns it off.
   - Job sessions show to members holding `machine:read`, on a project with
