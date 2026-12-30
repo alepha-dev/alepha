@@ -129,16 +129,6 @@ export class BunInstaller {
     );
   }
 
-  public static async bunVersionOf(binary: string): Promise<string> {
-    const proc = Bun.spawn([binary, "--version"], {
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const out = await new Response(proc.stdout).text();
-    await proc.exited;
-    return out.trim();
-  }
-
   protected async download(url: string): Promise<Uint8Array> {
     const response = await fetch(url, { redirect: "follow" });
     if (!response.ok) {

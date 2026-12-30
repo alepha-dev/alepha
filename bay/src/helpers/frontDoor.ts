@@ -28,9 +28,6 @@ export const FRONT_DOOR: NetworkSpec = {
 
 export const FRONT_DOOR_PORT = 7880;
 
-/** What Lore writes as the tunnel's service: the front-door listener. */
-export const FRONT_DOOR_ORIGIN = `http://${FRONT_DOOR.gateway}:${FRONT_DOOR_PORT}`;
-
 /** The nftables table Bay owns, `inet bay_frontdoor`. */
 export const NFT_TABLE = "bay_frontdoor";
 

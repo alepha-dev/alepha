@@ -892,13 +892,6 @@ export class AppProxy {
     return undefined;
   }
 
-  public async findStatic(
-    app: AppRecord,
-    urlPath: string,
-  ): Promise<string | undefined> {
-    return (await this.findStaticEntry(app, urlPath))?.path;
-  }
-
   protected async serveFallback(
     request: Request,
     app: AppRecord,

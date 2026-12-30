@@ -10,9 +10,6 @@ export const CADDY_IMAGE =
 
 export const CADDY_KEY = "_ingress/caddy";
 
-/** Let's Encrypt's production directory, Caddy's own default. */
-export const LETS_ENCRYPT = "https://acme-v02.api.letsencrypt.org/directory";
-
 /** Where, under `apps.dataDir`, Caddy keeps what it owns. */
 export interface CaddyDirs {
   /** Mounted read-only at /etc/caddy: the Caddyfile Bay writes. */

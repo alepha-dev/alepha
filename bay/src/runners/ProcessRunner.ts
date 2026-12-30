@@ -8,7 +8,6 @@ import { AlephaError, $inject } from "alepha";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDocs } from "../core/BayDocs.ts";
 import { AGENT_ADAPTERS, adapterNames } from "../helpers/adapters.ts";
-import { NAME_PATTERN } from "../helpers/jobSpec.ts";
 
 /** Who a job runs as. */
 export interface JobsUser {
@@ -515,9 +514,5 @@ export class ProcessRunner {
     } catch {
       return false;
     }
-  }
-
-  public static validWorkspaceName(name: string): boolean {
-    return NAME_PATTERN.test(name);
   }
 }

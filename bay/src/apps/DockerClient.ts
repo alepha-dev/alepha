@@ -700,21 +700,4 @@ export class DockerClient {
     const info = await this.inspect(name);
     return Number(info?.RestartCount ?? 0);
   }
-
-  /** Containers Bay created, by their instance key. */
-  public async listBay(): Promise<
-    Array<{ name: string; key: string; state: string }>
-  > {
-    const list = await this.json<any[]>("GET", "/containers/json", {
-      query: {
-        all: "true",
-        filters: JSON.stringify({ label: [DockerClient.DOCKER_KEY_LABEL] }),
-      },
-    });
-    return list.map((c) => ({
-      name: String(c.Names?.[0] ?? "").replace(/^\//, ""),
-      key: c.Labels?.[DockerClient.DOCKER_KEY_LABEL] ?? "",
-      state: c.State ?? "",
-    }));
-  }
 }

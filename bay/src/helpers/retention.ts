@@ -82,14 +82,6 @@ export interface Decision {
   incomplete?: boolean;
 }
 
-export const keepsSomething = (r: RetentionRules): boolean =>
-  r.keep > 0 ||
-  r.hourly > 0 ||
-  r.daily > 0 ||
-  r.weekly > 0 ||
-  r.monthly > 0 ||
-  r.yearly > 0;
-
 /** An incomplete upload younger than this may still be uploading. */
 const DEAD_UPLOAD_AGE = 24 * 3600_000;
 /** How far back a backup counts toward "normal size". */
