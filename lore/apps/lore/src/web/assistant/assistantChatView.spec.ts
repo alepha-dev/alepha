@@ -89,6 +89,29 @@ describe("deriveView, a woken session (#Q5803)", () => {
   });
 });
 
+describe("deriveView, who wrote a message (#Q6598)", () => {
+  it("marks what the reader did not write, a person's or a job's own prompt", ({
+    expect,
+  }) => {
+    const { items } = deriveView(
+      [
+        stored({ id: "mine" }),
+        stored({ id: "theirs", authorId: "u2" }),
+        stored({ id: "prompt", authorId: undefined }),
+      ],
+      optimistic,
+      undefined,
+      "u1",
+    );
+    expect(items.map((it) => [it.id, it.byOther ?? false])).toEqual([
+      ["mine", false],
+      ["theirs", true],
+      ["prompt", true],
+      ["local-1", false],
+    ]);
+  });
+});
+
 describe("deriveView, a bot's cards (#E249, #Q5879)", () => {
   it("hangs each card on the card_show step that showed it, skipping a refused call", ({
     expect,

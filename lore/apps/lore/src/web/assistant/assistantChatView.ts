@@ -68,6 +68,10 @@ export const deriveView = (
   wakeNotice: (wake: NonNullable<ChatMessageResource["wake"]>) => string = (
     wake,
   ) => `Woken: ${wake.note}`,
+  /**
+   * The member reading: what anybody else wrote is marked as such.
+   */
+  readerId?: string,
 ) => {
   const items: AiChatItem[] = [];
   const jobIdByMessageId: Record<string, string> = {};
@@ -92,6 +96,7 @@ export const deriveView = (
         ...(msg.attachments.length ? { files: msg.attachments } : {}),
         // Lore woke the session (#Q5803): a row, not the member's bubble.
         ...(msg.wake ? { notice: wakeNotice(msg.wake) } : {}),
+        ...(readerId && msg.authorId !== readerId ? { byOther: true } : {}),
       });
       continue;
     }

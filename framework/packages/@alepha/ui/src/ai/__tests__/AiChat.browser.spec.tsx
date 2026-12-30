@@ -2046,7 +2046,9 @@ describe("AiChat", () => {
     const thread = view.getByTestId("ai-chat-thread");
     Object.defineProperty(thread, "scrollHeight", { get: () => 900 });
     Object.defineProperty(thread, "clientHeight", { get: () => 200 });
-    Object.defineProperty(thread, "scrollTop", { value: 100, writable: true });
+    Object.defineProperty(thread, "scrollTop", { value: 700, writable: true });
+    fireEvent.scroll(thread);
+    thread.scrollTop = 100;
     fireEvent.scroll(thread);
     await view.findByTestId("ai-chat-jump-latest");
 

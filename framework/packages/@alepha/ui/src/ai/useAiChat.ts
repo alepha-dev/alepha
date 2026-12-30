@@ -480,6 +480,12 @@ export interface AiChatItem {
    */
   notice?: string;
   /**
+   * A `user` line somebody else wrote, in a conversation several people read:
+   * unlike the reader's own, it does not bring a thread they scrolled up back
+   * to its end.
+   */
+  byOther?: boolean;
+  /**
    * The tool, on a `tool` line.
    */
   name?: string;

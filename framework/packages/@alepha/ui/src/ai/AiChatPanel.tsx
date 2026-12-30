@@ -12,10 +12,8 @@ import {
   type ComponentType,
   type HTMLAttributes,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useRef,
-  useState,
 } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
@@ -45,6 +43,7 @@ import {
   AiChatToolTrace,
 } from "./AiChatToolTrace.tsx";
 import type { AiChatFile, AiChatItem, UseAiChat } from "./useAiChat.ts";
+import { useAiChatFollow } from "./useAiChatFollow.ts";
 import { useAiChatReveal } from "./useAiChatReveal.ts";
 
 /**
@@ -294,7 +293,8 @@ export interface AiChatPanelProps extends AiChatViewProps {
 export const AiChatPanel = (props: AiChatPanelProps) => {
   const { tr } = useI18n();
   const { chat } = props;
-  const thread = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const composerBand = useRef<HTMLDivElement>(null);
   const busy = chat.loading && !chat.pending;
   const empty = chat.items.length === 0 && !chat.streaming && !busy;
   // A stored conversation loading, not a turn running: its transcript is
@@ -302,43 +302,20 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
   const opening =
     busy && !chat.answering && chat.items.length === 0 && !chat.streaming;
 
-  // The thread follows its newest line only while the reader is at the
-  // bottom (#Q5797): once they scroll up to read, a new line no longer pulls
-  // them down, and a button brings them back. Opening a conversation and
-  // sending a message land at the bottom again.
-  const pinned = useRef(true);
   // The conversation the reader scrolled up in, if any: another one opens
   // at the bottom, with no button.
   const conversation = chat.conversationId ?? "new";
-  const [scrolledUpIn, setScrolledUpIn] = useState<string | undefined>();
-  const scrolledUp = scrolledUpIn === conversation;
-  const toBottom = () => {
-    const node = thread.current;
-    if (node) {
-      node.scrollTop = node.scrollHeight;
-    }
-  };
-  const pin = () => {
-    pinned.current = true;
-    setScrolledUpIn(undefined);
-    toBottom();
-  };
-  const onThreadScroll = () => {
-    const node = thread.current;
-    if (!node) return;
-    const atBottom =
-      node.scrollHeight - node.scrollTop - node.clientHeight <=
-      AI_CHAT_PIN_THRESHOLD_PX;
-    pinned.current = atBottom;
-    setScrolledUpIn(atBottom ? undefined : conversation);
-  };
+  const { thread, scrolledUp, pin, follow, onScroll, onClickCapture } =
+    useAiChatFollow({
+      content,
+      band: composerBand,
+      chat,
+      conversation,
+      empty,
+    });
   const send = (message: string) => {
     pin();
     return chat.send(message);
-  };
-
-  const follow = () => {
-    if (pinned.current) toBottom();
   };
 
   // The text a turn writes flows in, and only that text renders as it does.
@@ -355,20 +332,9 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     </AiChatStreamedText>
   );
 
-  useEffect(() => {
-    follow();
-  }, [chat.items.length, chat.streaming, chat.activity, chat.pending]);
-
-  // Another conversation opens at its newest line.
-  useEffect(() => {
-    pinned.current = true;
-    toBottom();
-  }, [conversation]);
-
   // A new conversation's composer sits in the middle (`emptyComposer`), then
   // glides to the bottom with the first message. It is the same element in
   // both places, so what it holds (a draft, files, the focus) stays.
-  const composerBand = useRef<HTMLDivElement>(null);
   const centredTop = useRef<number | undefined>(undefined);
   const centred = empty && Boolean(props.emptyComposer);
   const sent = chat.items.length > 0;
@@ -532,7 +498,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
       )}
       <div
         ref={thread}
-        onScroll={onThreadScroll}
+        onScroll={onScroll}
         data-testid="ai-chat-thread"
         // The skeleton is hidden from assistive tech: the thread says it is
         // loading instead.
@@ -544,6 +510,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
         className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
       >
         <div
+          ref={content}
+          onClickCapture={onClickCapture}
           data-testid="ai-chat-thread-inner"
           // `shrink-0` on every line: in a scrolling column a card (overflow
           // hidden, so no content minimum) would shrink to its border once
@@ -735,12 +703,6 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     </div>
   );
 };
-
-/**
- * How near the bottom, in pixels, the thread still counts as at it: a
- * reader a line or so up still follows the conversation.
- */
-const AI_CHAT_PIN_THRESHOLD_PX = 48;
 
 /**
  * One line of the thread: a message, or a run of consecutive tool calls

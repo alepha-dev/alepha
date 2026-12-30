@@ -15,6 +15,7 @@ import {
   useInject,
   useQueryClient,
 } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter } from "alepha/react/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export const useAssistantChat = (
   // member feed's `refresh` (#Q5924): the same turn moves its job, whose
   // `job.changed` frames ask for the same reads within a few milliseconds.
   const feed = useInject(MemberFeedHub);
+  const readerId = useAuth().user?.id;
 
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessageResource[]>([]);
@@ -564,12 +566,16 @@ export const useAssistantChat = (
 
   const view = useMemo(
     () =>
-      deriveView(messages, optimisticUser, (wake) =>
-        wake.event
-          ? tr("assistant.wake.wokenOn", { args: [wake.event, wake.note] })
-          : tr("assistant.wake.woken", { args: [wake.note] }),
+      deriveView(
+        messages,
+        optimisticUser,
+        (wake) =>
+          wake.event
+            ? tr("assistant.wake.wokenOn", { args: [wake.event, wake.note] })
+            : tr("assistant.wake.woken", { args: [wake.note] }),
+        readerId,
       ),
-    [messages, optimisticUser, tr],
+    [messages, optimisticUser, tr, readerId],
   );
 
   const decideAction = useAction<[decision: "approve" | "deny"], void>(
