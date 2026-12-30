@@ -35,8 +35,8 @@ export interface CloudflareProbeResponse {
 
 /**
  * The whole Cloudflare client Lore has: one authenticated `GET`, and since
- * the front door (#E200) the writes it needs on tunnels, DNS records,
- * Worker custom domains and notification policies, through {@link request}.
+ * the front door (#E200) the writes it needs on tunnels and DNS records,
+ * through {@link request}.
  *
  * ⚠️ **Not `alepha/cli/infra-lib`'s `CloudflareApi`.** That one injects
  * `WranglerApi`, which injects `ShellProvider`, so it cannot enter a Worker

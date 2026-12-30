@@ -1592,15 +1592,6 @@ export default {
   "permission.group.quality": "Qualité",
   "permission.quality.read": "Lire la couverture et les totaux de tests",
   "permission.quality.push": "Enregistrer la couverture et les totaux de tests",
-  "permission.group.host": "Hébergements",
-  "permission.host.read":
-    "Voir les hébergements du projet et leur console, et ceux qui lui sont prêtés",
-  "permission.host.update":
-    "Modifier un hébergement du projet : ses réglages, son secret, son jeton, ses commandes et ses journaux",
-  "permission.host.lend": "Prêter un hébergement au projet, et le reprendre",
-  "permission.host.create": "Ajouter un hébergement au projet",
-  "permission.host.delete":
-    "Supprimer un hébergement du projet, ou le déplacer vers un autre",
   "permission.group.machine": "Machines",
   "permission.machine.read":
     "Voir les machines du projet, leur version et leur état",
@@ -1610,11 +1601,6 @@ export default {
   "permission.machine.delete": "Supprimer une machine du projet",
   "permission.machine.lend": "Prêter une machine au projet, et la reprendre",
   "permission.group.prompt": "Prompts",
-  "permission.group.agent_account": "Comptes d'agent",
-  "permission.agent_account.read":
-    "Voir les comptes d'agent avec lesquels les tâches du projet se connectent",
-  "permission.agent_account.manage":
-    "Ajouter, prêter, révoquer et supprimer des comptes d'agent",
   "permission.group.account": "Comptes",
   "permission.account.read":
     "Voir les comptes du projet : fournisseurs, capacités, jamais un secret",

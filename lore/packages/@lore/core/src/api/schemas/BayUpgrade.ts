@@ -151,34 +151,4 @@ export class BayUpgrade {
         behind && !BAY_UPGRADABLE_MODES.includes(input.upgradeMode ?? ""),
     };
   }
-
-  /**
-   * The one line that upgrades a host from its own shell. `BAY_UPDATE_UNIT`
-   * makes that run install the handoff drop-in too, so the next upgrade can
-   * be started from Lore. Word for word what Bay answers in its own refusal.
-   */
-  static byHandCommand(version: string): string {
-    return `curl -sSL https://alepha.dev/bay/install.sh | sudo BAY_VERSION=${version} BAY_UPDATE_UNIT=yes sh`;
-  }
-
-  /**
-   * `install.sh` pinned to one version: how a host is put back on the Bay it
-   * ran before, from its own shell. Lore never sends a host back itself.
-   */
-  static installCommand(version: string): string {
-    return `curl -sSL https://alepha.dev/bay/install.sh | sudo BAY_VERSION=${version} sh`;
-  }
-
-  /**
-   * Why a host is upgraded by hand, from the mode it reports.
-   */
-  static byHandReason(upgradeMode: string | undefined): string {
-    if (upgradeMode === "restart") {
-      return "its systemd unit lacks the handoff drop-in";
-    }
-    if (upgradeMode === "manual") {
-      return "its Bay does not run under systemd";
-    }
-    return "its Bay is too old to be upgraded from Lore";
-  }
 }

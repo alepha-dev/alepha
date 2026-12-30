@@ -33,21 +33,9 @@ export interface CloudflareDnsRecord {
 }
 
 /**
- * A Worker custom domain binding.
- */
-export interface CloudflareWorkerDomain {
-  id: string;
-  hostname: string;
-  service: string;
-  environment?: string;
-  zone_id?: string;
-}
-
-/**
  * The Cloudflare calls the front door makes (#E200): tunnels, their
- * configuration and connections, DNS records, Worker custom domains and
- * notification policies. Every one takes the API token as an argument, from
- * the `cloudflare` host the front door uses, opened at the moment of use.
+ * configuration, zones and DNS records. Every one takes the API token as an
+ * argument, opened at the moment of use.
  *
  * Built on {@link CloudflareProbeService}, the one Cloudflare client Lore
  * has, so a spec's fake Cloudflare API is that class swapped out.
@@ -96,87 +84,6 @@ export class CloudflareTunnelApi {
       throw new CloudflareApiError({ what: "read the tunnel token", answer });
     }
     return answer.data;
-  }
-
-  /**
-   * Replaces the tunnel's secret. ⚠️ Replicas already connected stay
-   * connected: {@link deleteConnections} is what cuts them, once the
-   * replicas have restarted on the new token.
-   */
-  async rotateSecret(
-    token: string,
-    accountId: string,
-    tunnelId: string,
-    secret: string,
-  ): Promise<void> {
-    await this.call(
-      "rotate the tunnel secret",
-      "PATCH",
-      `/accounts/${accountId}/cfd_tunnel/${tunnelId}`,
-      token,
-      { tunnel_secret: secret },
-    );
-  }
-
-  /**
-   * Drops the tunnel's connections. When `connectorId` is given only that
-   * connector's; Cloudflare's `client_id` parameter.
-   */
-  async deleteConnections(
-    token: string,
-    accountId: string,
-    tunnelId: string,
-    connectorId?: string,
-  ): Promise<void> {
-    const query = connectorId
-      ? `?client_id=${encodeURIComponent(connectorId)}`
-      : "";
-    await this.call(
-      "delete the tunnel connections",
-      "DELETE",
-      `/accounts/${accountId}/cfd_tunnel/${tunnelId}/connections${query}`,
-      token,
-    );
-  }
-
-  /**
-   * The tunnel's connectors, with when each connected.
-   */
-  async connections(
-    token: string,
-    accountId: string,
-    tunnelId: string,
-  ): Promise<Array<{ id: string; openedAt?: string }>> {
-    const answer = await this.call(
-      "read the tunnel connections",
-      "GET",
-      `/accounts/${accountId}/cfd_tunnel/${tunnelId}/connections`,
-      token,
-    );
-    const rows = Array.isArray(answer.data) ? answer.data : [];
-    return rows.flatMap((row: any) =>
-      typeof row?.id === "string"
-        ? [{ id: row.id, openedAt: row.conns?.[0]?.opened_at }]
-        : [],
-    );
-  }
-
-  /**
-   * Deletes the tunnel; a tunnel already gone is not an error.
-   */
-  async deleteTunnel(
-    token: string,
-    accountId: string,
-    tunnelId: string,
-  ): Promise<void> {
-    await this.call(
-      "delete the tunnel",
-      "DELETE",
-      `/accounts/${accountId}/cfd_tunnel/${tunnelId}`,
-      token,
-      undefined,
-      [404],
-    );
   }
 
   /**
@@ -321,100 +228,6 @@ export class CloudflareTunnelApi {
         });
     // A validation error (400, not 10000) proves the write was allowed.
     return write.ok || (write.status === 400 && !write.errors.includes(10000));
-  }
-
-  /**
-   * The Worker custom domains bound to a hostname.
-   */
-  async workerDomains(
-    token: string,
-    accountId: string,
-    hostname: string,
-  ): Promise<CloudflareWorkerDomain[]> {
-    const answer = await this.call(
-      "read the Worker custom domains",
-      "GET",
-      `/accounts/${accountId}/workers/domains?hostname=${encodeURIComponent(hostname)}`,
-      token,
-    );
-    return (Array.isArray(answer.data) ? answer.data : []).filter(
-      (row: any) => row?.hostname === hostname && typeof row?.id === "string",
-    ) as CloudflareWorkerDomain[];
-  }
-
-  async deleteWorkerDomain(
-    token: string,
-    accountId: string,
-    domainId: string,
-  ): Promise<void> {
-    await this.call(
-      "detach the Worker custom domain",
-      "DELETE",
-      `/accounts/${accountId}/workers/domains/${domainId}`,
-      token,
-      undefined,
-      [404],
-    );
-  }
-
-  async putWorkerDomain(
-    token: string,
-    accountId: string,
-    domain: Omit<CloudflareWorkerDomain, "id">,
-  ): Promise<void> {
-    await this.call(
-      "attach the Worker custom domain",
-      "PUT",
-      `/accounts/${accountId}/workers/domains`,
-      token,
-      domain,
-    );
-  }
-
-  /**
-   * The account's notification policies of one alert type.
-   */
-  async notificationPolicies(
-    token: string,
-    accountId: string,
-    alertType: string,
-  ): Promise<Array<{ id: string; name: string }>> {
-    const answer = await this.call(
-      "read the notification policies",
-      "GET",
-      `/accounts/${accountId}/alerting/v3/policies`,
-      token,
-    );
-    return (Array.isArray(answer.data) ? answer.data : []).filter(
-      (row: any) => row?.alert_type === alertType,
-    ) as Array<{ id: string; name: string }>;
-  }
-
-  async createNotificationPolicy(
-    token: string,
-    accountId: string,
-    policy: {
-      name: string;
-      alertType: string;
-      emails: string[];
-      description?: string;
-    },
-  ): Promise<{ id: string }> {
-    const answer = await this.call(
-      "create the notification policy",
-      "POST",
-      `/accounts/${accountId}/alerting/v3/policies`,
-      token,
-      {
-        name: policy.name,
-        description: policy.description,
-        alert_type: policy.alertType,
-        enabled: true,
-        mechanisms: { email: policy.emails.map((id) => ({ id })) },
-        filters: {},
-      },
-    );
-    return { id: String(answer.result?.id ?? "") };
   }
 
   protected async call(

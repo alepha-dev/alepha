@@ -1559,15 +1559,6 @@ export default {
   "permission.group.quality": "Quality",
   "permission.quality.read": "Read coverage and test totals",
   "permission.quality.push": "Record coverage and test totals",
-  "permission.group.host": "Hosts",
-  "permission.host.read":
-    "See the project's hosts and their consoles, and the hosts lent to it",
-  "permission.host.update":
-    "Change a host of the project: its switches, secret, token, commands and logs",
-  "permission.host.lend": "Lend a host to the project, and take it back",
-  "permission.host.create": "Add a host to the project",
-  "permission.host.delete":
-    "Delete a host of the project, or move it to another",
   "permission.group.machine": "Machines",
   "permission.machine.read":
     "See the project's machines, their version and state",
@@ -1577,11 +1568,6 @@ export default {
   "permission.machine.delete": "Delete a machine of the project",
   "permission.machine.lend": "Lend a machine to the project, and take it back",
   "permission.group.prompt": "Prompts",
-  "permission.group.agent_account": "Agent accounts",
-  "permission.agent_account.read":
-    "See the agent accounts the project's jobs sign in with",
-  "permission.agent_account.manage":
-    "Add, lend, revoke and delete agent accounts",
   "permission.group.account": "Accounts",
   "permission.account.read":
     "See the accounts the project holds: providers, capabilities, never a secret",
