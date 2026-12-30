@@ -265,6 +265,8 @@ test.describe("the stack console", () => {
         .fill("shop.example.test");
       await save.click();
       await expect(save).toBeDisabled();
+      // Disabled while it saves too: a reload then cancels the request.
+      await expect(save).not.toHaveAttribute("aria-busy");
       await page.reload();
       await expect(
         page.getByTestId("stack-settings-domain").locator("input"),
