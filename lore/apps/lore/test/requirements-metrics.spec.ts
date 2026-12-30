@@ -3,6 +3,7 @@ import {
   RequirementController,
   RequirementMetricService,
 } from "@lore/plan-requirements/api";
+import { requirements } from "@lore/plan-requirements/schemas";
 import { DeployAnalytics } from "@lore/ship/api";
 import { appInstances, monitors, sigils } from "@lore/ship/schemas";
 import { $repository } from "alepha/orm";
@@ -22,6 +23,7 @@ class MetricProbe {
   sigils = $repository(sigils);
   copies = $repository(appInstances);
   monitors = $repository(monitors);
+  requirements = $repository(requirements);
 }
 
 describe("metric requirements", () => {
@@ -240,6 +242,142 @@ describe("metric requirements", () => {
     const service = ctx.alepha.inject(RequirementMetricService);
     expect(await service.evaluateAll()).toBe(2);
     expect((await t.read(availability.number)).metricEvaluatedAt).toBeTruthy();
+  });
+
+  describe("a push monitor (#Q6555)", () => {
+    const setupPush = async () => {
+      const t = await setup({ track: false, uptime: true });
+      const probe = ctx.alepha.inject(MetricProbe);
+      const push = await probe.monitors.create({
+        projectId: ctx.projectId,
+        appInstanceId: t.copy.id,
+        name: "acme nightly",
+        kind: "push",
+        target: "",
+        statusSince: new Date().toISOString(),
+        nextCheckAt: new Date().toISOString(),
+      } as never);
+      // What the prober records of a push monitor: up, in 0 ms.
+      await t.analytics.probes.recordMany([
+        {
+          monitorId: push.id,
+          result: "up",
+          prober: "local",
+          count: 10,
+          up: 10,
+          latencyMs: 0,
+        },
+      ] as never);
+      return { ...t, probe, push };
+    };
+
+    it("verifies a requirement by its availability", async ({ expect }) => {
+      const t = await setupPush();
+      const req = await t.create({
+        kind: "availability",
+        monitorId: t.push.id,
+        threshold: 99,
+      });
+      expect(req.metricValue).toBe(100);
+      expect(req.status).toBe("verified");
+    });
+
+    it("is refused for a latency, on create and on update, saying why", async ({
+      expect,
+    }) => {
+      const t = await setupPush();
+      const latency = {
+        kind: "latency",
+        monitorId: t.push.id,
+        threshold: 300,
+      };
+      await expect(t.create(latency)).rejects.toThrow(
+        /"acme nightly" is a push monitor.*has no latency/,
+      );
+      const req = await t.create({
+        kind: "availability",
+        monitorId: t.push.id,
+        threshold: 99,
+      });
+      await expect(
+        t.api.updateRequirement.fetch(
+          { params: { id: req.id }, body: { metric: latency as never } },
+          t.as,
+        ),
+      ).rejects.toThrow(/has no latency/);
+      expect((await t.read(req.number)).metric?.kind).toBe("availability");
+    });
+
+    it("reads no data for a latency saved before it was refused", async ({
+      expect,
+    }) => {
+      const t = await setupPush();
+      const req = await t.create({
+        kind: "latency",
+        monitorId: t.monitor.id,
+        threshold: 300,
+      });
+      await t.probe.requirements.updateById(req.id, {
+        metric: { ...req.metric, monitorId: t.push.id },
+        metricStatus: "verified",
+        metricValue: 0,
+      } as never);
+
+      await ctx.alepha.inject(RequirementMetricService).evaluateAll();
+
+      const after = await t.read(req.number);
+      expect(after.status).toBe("no_data");
+      expect(after.metricValue).toBeUndefined();
+    });
+
+    it("is passed over by a latency that names no monitor, and no data when the copy has only that one", async ({
+      expect,
+    }) => {
+      const t = await setupPush();
+      await t.analytics.probes.recordMany([
+        {
+          monitorId: t.monitor.id,
+          result: "up",
+          prober: "local",
+          count: 10,
+          up: 10,
+          latencyMs: 900,
+        },
+      ] as never);
+      // The push monitor is the copy's first: the other one is made again.
+      const [http] = await t.probe.monitors.findMany({
+        where: { id: { eq: t.monitor.id } },
+      });
+      await t.probe.monitors.deleteById(http.id);
+      const alone = await t.create({ kind: "latency", threshold: 300 });
+      expect(alone.status).toBe("no_data");
+
+      await t.probe.monitors.create(http as never);
+      const both = await t.create({ kind: "latency", threshold: 300 });
+      expect(both.metricValue).toBe(90);
+      expect(both.status).toBe("verified");
+    });
+  });
+
+  it("reads no data from a monitor of another project", async ({ expect }) => {
+    const t = await setup({ track: false, uptime: true });
+    const foreign = "7d0f3c52-5a0e-4b8e-9a53-0d6f2b1c4e11";
+    await t.analytics.probes.recordMany([
+      {
+        monitorId: foreign,
+        result: "up",
+        prober: "local",
+        count: 10,
+        up: 10,
+        latencyMs: 900,
+      },
+    ] as never);
+    const req = await t.create({
+      kind: "availability",
+      monitorId: foreign,
+      threshold: 99,
+    });
+    expect(req.status).toBe("no_data");
   });
 
   it("shows no data without the Ship option, and never moves statusSince for it", async ({

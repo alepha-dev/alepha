@@ -272,6 +272,9 @@ export class RequirementController {
       response: requirementResourceSchema,
     },
     handler: async ({ params, body, user }) => {
+      if (body.metric) {
+        await this.metrics.assertMeasurable(params.projectId, body.metric);
+      }
       const number = await this.requirementNumber.next(
         String(params.projectId),
       );
@@ -303,6 +306,9 @@ export class RequirementController {
     },
     handler: async ({ params, body, user }) => {
       const before = this.owned.get<Requirement>();
+      if (body.metric) {
+        await this.metrics.assertMeasurable(before.projectId, body.metric);
+      }
       const sourceMoved =
         (body.sourceFolioId !== undefined &&
           body.sourceFolioId !== before.sourceFolioId) ||

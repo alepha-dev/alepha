@@ -104,7 +104,10 @@ export class RequirementCommand {
       .text({ description: "The HTTP method, for --metric-kind api." })
       .optional(),
     "metric-monitor": z
-      .text({ description: "The monitor's id; else the copy's first monitor." })
+      .text({
+        description:
+          "The monitor's id; else the copy's first monitor. A push monitor has no latency.",
+      })
       .optional(),
     "metric-app": z.text({ description: "The app copy's app." }).optional(),
     "metric-env": z

@@ -1,11 +1,12 @@
 import { REQUEST_BUCKETS, VITALS_BUCKETS } from "@alepha/lore/sigil";
 import { ProjectSecurityService } from "@lore/core/api";
 import { DeployAnalytics } from "@lore/ship/api";
-import { appInstances, monitors } from "@lore/ship/schemas";
+import { appInstances, type Monitor, monitors } from "@lore/ship/schemas";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
+import { BadRequestError } from "alepha/server";
 
 import { requirementMetricDays } from "../entities/requirementMetricDays.ts";
 import { type Requirement, requirements } from "../entities/requirements.ts";
@@ -112,8 +113,25 @@ export class RequirementMetricService {
   }
 
   /**
+   * Refuse a measure that can never have a value (#Q6555): the latency of a
+   * push monitor. The app calls Lore, so there is nothing to time.
+   */
+  public async assertMeasurable(
+    projectId: number,
+    metric: RequirementMetric,
+  ): Promise<void> {
+    if (metric.kind !== "latency" || !metric.monitorId) return;
+    const monitor = await this.monitorOf(projectId, metric);
+    if (monitor?.kind !== "push") return;
+    throw new BadRequestError(
+      `"${monitor.name}" is a push monitor: the app calls Lore, so it has no latency. Measure its availability, or the latency of another monitor`,
+    );
+  }
+
+  /**
    * One evaluation, read only. No data when the Ship option the kind needs
-   * is off, the copy or monitor is missing, or the window holds no point.
+   * is off, the copy or monitor is missing, the monitor is a push one asked
+   * for its latency, or the window holds no point.
    */
   public async evaluate(
     projectId: number,
@@ -275,16 +293,18 @@ export class RequirementMetricService {
 
   /**
    * A monitor's availability (percentage of `up` probes) or latency (the
-   * percentile of its hourly means).
+   * percentile of its hourly means). A push monitor's probes all read 0 ms
+   * (#Q6555), so its latency has no value.
    */
   protected async monitor(
     projectId: number,
     metric: RequirementMetric,
     since: string,
   ): Promise<number | undefined> {
-    const monitorId =
-      metric.monitorId ?? (await this.monitorOf(projectId, metric));
-    if (!monitorId) return undefined;
+    const monitor = await this.monitorOf(projectId, metric);
+    if (!monitor) return undefined;
+    if (metric.kind === "latency" && monitor.kind === "push") return undefined;
+    const monitorId = monitor.id;
     if (metric.kind === "availability") {
       const result = await this.analytics.probes.query({
         since,
@@ -331,17 +351,31 @@ export class RequirementMetricService {
     return Math.round(sorted[sorted.length - 1].mean);
   }
 
+  /**
+   * The monitor a metric names, in its project, else the first of its app
+   * copy that can answer: a latency passes over the push monitors.
+   */
   protected async monitorOf(
     projectId: number,
     metric: RequirementMetric,
-  ): Promise<string | undefined> {
-    const copy = await this.copyOf(projectId, metric);
-    if (!copy) return undefined;
+  ): Promise<Pick<Monitor, "id" | "name" | "kind"> | undefined> {
+    const copy = metric.monitorId
+      ? undefined
+      : await this.copyOf(projectId, metric);
+    if (!metric.monitorId && !copy) return undefined;
     const [monitor] = await this.monitors.findMany({
-      where: { projectId: { eq: projectId }, appInstanceId: { eq: copy.id } },
-      columns: ["id"],
+      where: {
+        projectId: { eq: projectId },
+        ...(metric.monitorId
+          ? { id: { eq: metric.monitorId } }
+          : {
+              appInstanceId: { eq: copy?.id },
+              ...(metric.kind === "latency" ? { kind: { ne: "push" } } : {}),
+            }),
+      },
+      columns: ["id", "name", "kind"],
       limit: 1,
     });
-    return monitor?.id;
+    return monitor;
   }
 }

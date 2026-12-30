@@ -30,7 +30,7 @@ export const requirementMetricSchema = z.object({
   method: z.string().max(16).optional(),
   /**
    * The monitor, for availability and latency; else the first monitor of
-   * the app copy.
+   * the app copy that can answer. A push monitor has no latency.
    */
   monitorId: z.uuid().optional(),
   app: z.string().max(100).optional(),

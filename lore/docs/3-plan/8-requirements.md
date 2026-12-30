@@ -73,7 +73,8 @@ availability**, **A monitor's latency** and **An API's latency**:
 - a web vital (LCP, INP or CLS) at a percentile, for a path pattern of the
   app's sigil (`/checkout/*`);
 - the availability of a monitor, in percent;
-- the latency of a monitor, at a percentile;
+- the latency of a monitor, at a percentile. A push monitor has none: the app
+  calls Lore, so there is nothing to time;
 - the latency of the app's server at a percentile, on the routes a pattern
   matches (`/api/orders/*`), for one HTTP method or all of them. Only
   successful answers count.

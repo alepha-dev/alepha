@@ -72,7 +72,9 @@ const fieldsSchema = z.object({
     .optional(),
   metric_monitor: z
     .uuid()
-    .describe("The monitor's id; else the first monitor of the app copy.")
+    .describe(
+      "The monitor's id; else the first monitor of the app copy. A push monitor has no latency.",
+    )
     .optional(),
   metric_app: z.string().max(100).describe("The app copy's app.").optional(),
   metric_env: z
