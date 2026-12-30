@@ -94,7 +94,7 @@ const StatusBarAgentQuota = (props: StatusBarAgentQuotaProps) => {
             {/* The bar goes on a phone (#Q5842): the label and the
                 percentage say it. */}
             <span
-              className="bg-muted inline-flex h-1.5 w-7 overflow-hidden rounded-full max-md:hidden"
+              className="bg-foreground/15 inline-flex h-1.5 w-7 overflow-hidden rounded-full max-md:hidden"
               aria-hidden="true"
             >
               <span
