@@ -33,6 +33,7 @@ import { CodeCommitDecorator } from "./services/CodeCommitDecorator.ts";
 import { CodeCommitIndex } from "./services/CodeCommitIndex.ts";
 import { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 import { CodeCompareService } from "./services/CodeCompareService.ts";
+import { CodeDependencyReader } from "./services/CodeDependencyReader.ts";
 import { CodeDiffService } from "./services/CodeDiffService.ts";
 import { CodePushRecorder } from "./services/CodePushRecorder.ts";
 import { CodeReadAccess } from "./services/CodeReadAccess.ts";
@@ -43,6 +44,7 @@ import { GitBrowserRedirect } from "./services/GitBrowserRedirect.ts";
 import { GitReceivePack } from "./services/GitReceivePack.ts";
 import { GitRepositoryService } from "./services/GitRepositoryService.ts";
 import { GitTreeDiff } from "./services/GitTreeDiff.ts";
+import { LockfileParser } from "./services/LockfileParser.ts";
 import { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
 import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
 import { LoreJobCiRuns } from "./services/LoreJobCiRuns.ts";
@@ -79,6 +81,8 @@ export const LoreBuildApi = $module({
     BuildProjectDeletion,
     GitRepositoryService,
     LoreJsonService,
+    LockfileParser,
+    CodeDependencyReader,
     DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,
@@ -330,6 +334,12 @@ export {
   CodeCompareService,
   type CodeComparison,
 } from "./services/CodeCompareService.ts";
+export {
+  type CodeDependency,
+  CodeDependencyReader,
+  type CodeDependencyReading,
+  type CodeDependencyUse,
+} from "./services/CodeDependencyReader.ts";
 export { CodeDiffService } from "./services/CodeDiffService.ts";
 export { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 export {

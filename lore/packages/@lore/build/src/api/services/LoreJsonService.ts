@@ -230,8 +230,9 @@ export class LoreJsonService {
 
   /**
    * The package manager a tree uses, and its install when it has a lockfile.
+   * The one place that is decided: the Dependencies tab reads it too.
    */
-  protected async toolchainAt(
+  public async toolchainAt(
     repo: CodeRepository,
     commit: string,
   ): Promise<{ manager: PackageManager; install?: string; lockfile?: string }> {
