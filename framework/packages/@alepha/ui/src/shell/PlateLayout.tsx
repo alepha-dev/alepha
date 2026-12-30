@@ -92,12 +92,14 @@ export const PlateLayout = (props: PlateLayoutProps) => (
     <div
       data-slot="plate-band"
       className={cn(
-        // Solid `bg-card`, not a `/30` tint: a tint over the page is the
-        // page's black in dark mode. In light it is the same white.
-        "bg-card border-border shrink-0",
-        // Folder tabs end on their own ruled strip (below), so only the
-        // underline variant takes the band's bottom border.
-        props.tabsVariant === "underline" && "border-b",
+        "border-border shrink-0",
+        // Under folder tabs the band takes the shell header's fill, so the
+        // active tile is the only lit shape in it (#Q6629), and it ends on
+        // its own ruled strip (below). The underline variant has no tile: it
+        // keeps a solid `bg-card`, and takes the band's bottom border.
+        props.tabsVariant === "underline"
+          ? "bg-card border-b"
+          : "bg-background",
       )}
     >
       {props.plate}

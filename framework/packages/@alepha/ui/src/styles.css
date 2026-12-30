@@ -130,7 +130,10 @@
  * Surfaces: three rules, the same in light, dark and every theme.
  *
  * 1. CONTENT is `bg-card`: messages, table rows, a form's card, a detail
- *    pane. White in light; one step above the page in dark.
+ *    pane. White in light; one step above the page in dark. Two things are
+ *    the page itself rather than something on it, and take `bg-background`:
+ *    a `PlateLayout`'s band and body under folder tabs, and, in dark only,
+ *    the rows of a table that fills the page (`data-table-rows` below).
  * 2. CHROME is `chrome` (below): what frames content - rails, a list that
  *    picks what the content shows, headers, toolbars, footers, a composer's
  *    band. One step off the content in either theme.
@@ -631,6 +634,25 @@
 }
 .bg-secondary {
   --surface: var(--secondary);
+}
+
+/*
+ * In dark, the rows of a table that fills the page take the page's fill
+ * (#Q6629): dark is the page, grey is the controls around it. On `bg-card`
+ * they were a third tone between the two. Light keeps them white, since its
+ * page fill can be nearly the toolbar's.
+ *
+ * "Fills the page" is read off the table's own `flex-1`, the class that hands
+ * it the height of its column. A table in a card, a dialog or a sheet may
+ * fill that box the same way, and stays on `bg-card` with it.
+ */
+.dark
+  [data-slot="data-table"].flex-1
+  [data-slot="data-table-rows"]:not(
+    :is([data-slot="card"], [role="dialog"], [role="alertdialog"]) *
+  ) {
+  --surface: var(--background);
+  background-color: var(--background);
 }
 
 @layer base {

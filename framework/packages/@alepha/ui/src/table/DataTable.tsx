@@ -708,6 +708,7 @@ export const DataTable = <
   const table = (
     <div
       ref={setRoot}
+      data-slot={rail ? undefined : "data-table"}
       className={cn(
         "flex flex-col gap-2",
         // Beside the rail the table and the rail are one panel: every band
@@ -853,10 +854,13 @@ export const DataTable = <
       <div
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
         tabIndex={0}
+        data-slot="data-table-rows"
         className={cn(
           // `bg-card`: the rows are content between the chrome bands, and
           // keep their own surface on a muted page (a Plate's body) instead
-          // of taking the chrome's colour through a transparent panel.
+          // of taking the chrome's colour through a transparent panel. A
+          // table that fills the page takes the page's fill in dark: the
+          // `data-table-rows` rule in `styles.css`.
           "bg-card focus-visible:ring-ring/50 flex min-h-0 flex-1 flex-col overflow-auto rounded-md border outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
           (showToolbar || showSummary || showMobilePresets) &&
             "-mt-2 rounded-t-none border-t-0",
@@ -1075,7 +1079,10 @@ export const DataTable = <
   return (
     <ClientOnly>
       {rail ? (
-        <div className={cn("flex min-h-0", props.className)}>
+        <div
+          data-slot="data-table"
+          className={cn("flex min-h-0", props.className)}
+        >
           {rail}
           {table}
         </div>

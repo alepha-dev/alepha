@@ -367,11 +367,16 @@ export const AppShell = (props: AppShellProps) => {
   const headerNode = (
     <header
       data-slot="app-shell-topbar"
-      className={
-        headerOutside
-          ? "bg-sidebar flex h-14 shrink-0 items-center gap-2 px-4"
-          : "bg-background flex h-14 shrink-0 items-center gap-2 border-b px-4"
-      }
+      className={cn(
+        "flex h-14 shrink-0 items-center gap-2 px-4",
+        headerOutside ? "bg-sidebar" : "bg-background border-b",
+        // Over a page that opens on folder tabs, the header and the tab band
+        // are one surface (#Q6629): no line between them. Not on a phone,
+        // where a page may hide its band.
+        !headerOutside &&
+          props.fill &&
+          "md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",
+      )}
     >
       {/* This bar is one non-wrapping flex line, and on a Lore project page it
           carries the trigger, a separator, the breadcrumbs, a split button,
