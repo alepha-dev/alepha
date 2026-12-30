@@ -1254,7 +1254,6 @@ export default {
   "stacks.deploys.step.verifying": "Vérification",
   "stacks.deploys.step.deploying": "Déploiement",
   "stacks.environment.stopped": "Arrêtée",
-  "stacks.host.default": "celui de la stack",
   "stacks.host.unset": "aucune machine",
   "stacks.revision.file": "Fichier compose ou archive",
   "stacks.revision.none": "jamais déployée",
@@ -1363,24 +1362,17 @@ export default {
   "stacks.backups.empty": "Ce service ne déclare aucune sauvegarde.",
   "stacks.backups.serviceDescription":
     "Sauvegardes planifiées et tests de restauration exécutés par Bay pour ce service.",
-  "stacks.settings.host": "Machine",
-  "stacks.settings.host.description":
-    "Où se déploient les environnements de cette stack.",
-  "stacks.settings.host.stack": "Par défaut pour $1",
-  "stacks.settings.override": "Remplacement pour $1",
-  "stacks.settings.override.description":
-    "Exécuter cet environnement sur une autre machine, moins chère pour la préproduction par exemple.",
+  "stacks.settings.host.description": "Où cette stack se déploie.",
   "stacks.settings.baseDomain": "Domaine de base",
   "stacks.settings.baseDomain.description":
     "Ce contre quoi les labels de route du fichier compose sont résolus. Vide : la valeur par défaut de la machine.",
   "stacks.settings.save": "Enregistrer",
   "stacks.settings.saved": "Enregistré",
-  "stacks.settings.danger": "Zone dangereuse",
-  "stacks.settings.delete": "Supprimer l'environnement",
+  "stacks.settings.host.rowDescription": "Les machines prêtées à ce projet.",
+  "stacks.settings.host.default": "Par défaut ($1)",
+  "stacks.settings.delete": "Supprimer cette stack",
   "stacks.settings.delete.description":
-    "Oublie l'environnement, ses routes et ses variables dans Lore. Rien n'est modifié sur la machine.",
-  "stacks.settings.delete.confirm": "Supprimer $1 ?",
-  "stacks.settings.deleted": "Environnement supprimé",
+    "L'oublie dans Lore, avec ses domaines et ses variables. Ce qui tourne sur la machine continue de tourner.",
   "app.tab.backups": "Sauvegardes",
   "backup.title": "Sauvegardes",
   "backup.description":

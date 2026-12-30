@@ -252,12 +252,32 @@ test.describe("the stack console", () => {
       await expect(panel.getByTestId("stack-panel-deploy")).toBeDisabled();
     });
 
-    await test.step("settings render", async () => {
+    await test.step("settings: the base domain is saved, and Delete asks, then goes back to the list", async () => {
       await page
         .getByTestId("stack-tabs")
         .getByRole("link", { name: "Settings", exact: true })
         .click();
-      await expect(page.getByTestId("stack-settings")).toBeVisible();
+      const save = page.getByTestId("stack-settings-domain-save");
+      await expect(save).toBeDisabled();
+      await page
+        .getByTestId("stack-settings-domain")
+        .locator("input")
+        .fill("shop.example.test");
+      await save.click();
+      await expect(save).toBeDisabled();
+      await page.reload();
+      await expect(
+        page.getByTestId("stack-settings-domain").locator("input"),
+      ).toHaveValue("shop.example.test");
+
+      await page.getByTestId("stack-environment-delete").click();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toContainText("Delete shop-production?");
+      // Its last environment: the stack goes with it.
+      await expect(dialog).toContainText("revisions go too");
+      await dialog.getByRole("button", { name: "Delete" }).click();
+      await expect(page).toHaveURL(/\/stacks$/);
+      await expect(page.getByText("shop-production")).toHaveCount(0);
     });
   });
 });

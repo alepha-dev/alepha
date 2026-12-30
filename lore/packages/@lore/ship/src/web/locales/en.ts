@@ -1225,7 +1225,6 @@ export default {
   "stacks.deploys.step.verifying": "Verifying",
   "stacks.deploys.step.deploying": "Deploying",
   "stacks.environment.stopped": "Stopped",
-  "stacks.host.default": "the stack's default",
   "stacks.host.unset": "no machine",
   "stacks.revision.file": "Compose file or bundle",
   "stacks.revision.none": "never deployed",
@@ -1331,23 +1330,17 @@ export default {
   "stacks.backups.empty": "This service declares no backup hook.",
   "stacks.backups.serviceDescription":
     "Scheduled dumps and restore tests Bay runs for this stack service.",
-  "stacks.settings.host": "Machine",
-  "stacks.settings.host.description": "Where this stack's environments deploy.",
-  "stacks.settings.host.stack": "Default for $1",
-  "stacks.settings.override": "Override for $1",
-  "stacks.settings.override.description":
-    "Run this environment on another machine, a cheaper one for staging for example.",
+  "stacks.settings.host.description": "Where this stack deploys to.",
   "stacks.settings.baseDomain": "Base domain",
   "stacks.settings.baseDomain.description":
     "What the compose file's route labels resolve against. Empty uses the machine's default.",
   "stacks.settings.save": "Save",
   "stacks.settings.saved": "Saved",
-  "stacks.settings.danger": "Danger zone",
-  "stacks.settings.delete": "Delete environment",
+  "stacks.settings.host.rowDescription": "The machines lent to this project.",
+  "stacks.settings.host.default": "Default ($1)",
+  "stacks.settings.delete": "Delete this stack",
   "stacks.settings.delete.description":
-    "Forgets the environment, its routes and its variables in Lore. Nothing on the machine is touched.",
-  "stacks.settings.delete.confirm": "Delete $1?",
-  "stacks.settings.deleted": "Environment deleted",
+    "Forgets it in Lore, with its domains and its variables. What runs on the machine keeps running.",
   "app.tab.backups": "Backups",
   "backup.title": "Backups",
   "backup.description":

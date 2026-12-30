@@ -219,12 +219,12 @@ its revision, its machine and its last deploy. Click the name to switch to
 another of the project's stacks, on the same tab. Each tab has its own address,
 so it can be linked and stays open on a reload:
 
-| Tab       | What it shows                                                                          |
-| --------- | -------------------------------------------------------------------------------------- |
-| Services  | Its services: how each runs, where it answers, and whether its data is backed up.      |
-| Deploys   | Its deploys and the stack's revisions: errors, differences, and **Roll back**.         |
-| Variables | Its variables, never their values.                                                     |
-| Settings  | The stack's default machine, this environment's own, its base domain, and deleting it. |
+| Tab       | What it shows                                                                     |
+| --------- | --------------------------------------------------------------------------------- |
+| Services  | Its services: how each runs, where it answers, and whether its data is backed up. |
+| Deploys   | Its deploys and the stack's revisions: errors, differences, and **Roll back**.    |
+| Variables | Its variables, never their values.                                                |
+| Settings  | Its base domain, the machine it deploys to, and deleting it.                      |
 
 ### A service
 
@@ -331,8 +331,8 @@ See [The lore CLI](/lore/docs/reference-cli#container-registries).
 
 ## Removing
 
-**Delete**, in a row's menu on the **Stacks** page, forgets that environment in
-Lore, with its domains and variables. When it was the stack's last environment,
+**Delete**, in a row's menu on the **Stacks** page or on the environment's
+**Settings** tab, forgets that environment in Lore, with its domains and variables. When it was the stack's last environment,
 the stack goes too, with its revisions. Lore asks first and says which. Member
 apps stay, as ordinary instances.
 

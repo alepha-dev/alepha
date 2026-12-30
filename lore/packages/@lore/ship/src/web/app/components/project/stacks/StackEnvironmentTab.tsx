@@ -9,9 +9,7 @@ import { useStackEnvironment } from "./useStackEnvironment.ts";
 
 /**
  * The body of one tab of a stack environment (#Q4808): every tab route
- * renders this, and the route's name says which tab it draws. Settings
- * keeps a reading measure, as an app's Settings does; the others run the
- * full width.
+ * renders this, and the route's name says which tab it draws.
  */
 const StackEnvironmentTab = () => {
   const router = useRouter();
@@ -41,6 +39,9 @@ const StackEnvironmentTab = () => {
     case "stackVariables":
       return (
         <StackVariablesTab
+          // The switcher changes environment without leaving the tab, and a
+          // half-typed value must not follow it there.
+          key={environment.id}
           target={target}
           latestRevision={stack.latestRevision}
           serviceHref={(service) =>
@@ -50,15 +51,14 @@ const StackEnvironmentTab = () => {
       );
     case "stackSettings":
       return (
-        <div className="flex max-w-3xl flex-col gap-4 p-4">
-          <StackSettingsTab
-            target={target}
-            stack={stack}
-            environment={environment}
-            machines={machines}
-            projectSlug={project.slug ?? ""}
-          />
-        </div>
+        <StackSettingsTab
+          key={environment.id}
+          target={target}
+          stack={stack}
+          environment={environment}
+          machines={machines}
+          projectSlug={project.slug ?? ""}
+        />
       );
     default:
       return (
