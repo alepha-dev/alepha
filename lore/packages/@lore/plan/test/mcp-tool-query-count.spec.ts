@@ -111,9 +111,13 @@ const setup = async () => {
     ) => Promise<unknown>;
   };
   const measured = database.measured.bind(database);
-  database.measured = (fn, site) => {
-    if (!site?.cached) statements.push(`${site?.op} ${site?.table}`);
-    return measured(fn, site);
+  // Read after it ran, as the rule does: a cache hit is known only then.
+  database.measured = async (fn, site) => {
+    try {
+      return await measured(fn, site);
+    } finally {
+      if (!site?.cached) statements.push(`${site?.op} ${site?.table}`);
+    }
   };
 
   return {
@@ -208,7 +212,7 @@ describe("MCP tool query count", () => {
     await ctx.alepha.stop();
   });
 
-  it("updates every linked field of a quest and moves it in at most 31 statements", async () => {
+  it("updates every linked field of a quest and moves it in at most 27 statements", async () => {
     const ctx = await setup();
     const { alepha, project } = ctx;
     const releases = alepha.inject(ReleaseController);
@@ -240,7 +244,8 @@ describe("MCP tool query count", () => {
       expectedUpdatedAt: quest.updatedAt,
     });
 
-    // 43 before #Q6386, 30 with it: the epic's resource was built twice to read its id,
+    // Counted without the cache hits since #Q6615, which lowered the bound
+    // from 31 to 27. 43 before #Q6386, 30 with it: the epic's resource was built twice to read its id,
     // the release's tag was found by counting every release's quests, the
     // quest was read once more for its project, and the move wrote the quest
     // twice. One more since #Q6591: the numbers of both epics, by id, for the
@@ -248,7 +253,7 @@ describe("MCP tool query count", () => {
     expect(
       ctx.statements.length,
       ctx.statements.join("\n"),
-    ).toBeLessThanOrEqual(31);
+    ).toBeLessThanOrEqual(27);
     // The rollup and the review counts of an epic nobody asked for.
     expect(ctx.statements.join("\n")).not.toMatch(/epic_review/);
 
@@ -262,6 +267,67 @@ describe("MCP tool query count", () => {
       area: "app/new",
       tags: ["perf"],
     });
+    await alepha.stop();
+  });
+
+  it("creates a quest with every link into an epic in at most 29 statements", async () => {
+    const ctx = await setup();
+    const { alepha, project } = ctx;
+    const releases = alepha.inject(ReleaseController);
+    const release = await ctx.asUser(ctx.project.createdBy, () =>
+      releases.createRelease({
+        params: { projectId: project.id },
+        body: { tag: "1.0.0" },
+      }),
+    );
+    const epic = await createTestEpic(alepha, project);
+    // Through the tool, not `createTestQuest`: that one does not take the
+    // project's next number, and the quest created below would reuse it.
+    const linked = [];
+    for (let i = 0; i < 5; i++) {
+      linked.push(
+        await ctx.call(ctx.questTools.quest_create, {
+          project: project.id,
+          title: `Linked ${i}`,
+          description: "",
+          area: "app",
+          priority: "low",
+        }),
+      );
+    }
+
+    ctx.statements.length = 0;
+    const created = await ctx.call(ctx.questTools.quest_create, {
+      project: project.id,
+      title: "Created with everything",
+      description: linked.map((it) => `See #Q${it.shortId}.`).join("\n"),
+      area: "app",
+      priority: "low",
+      dependsOn_shortId: linked[0].shortId,
+      epic_number: epic.number,
+      release_tag: "1.0.0",
+      assignee: "owner",
+    });
+    const statements = [...ctx.statements];
+
+    // 40 before #Q6615: the epic was built twice, once for its status and
+    // once for the answer of the attach, and the project, the members and
+    // the release were read again.
+    expect(statements.length, statements.join("\n")).toBeLessThanOrEqual(29);
+    // The rollup and the review counts of an epic nobody asked for.
+    expect(statements.join("\n")).not.toMatch(/epic_review/);
+
+    expect(created).toMatchObject({ status: "draft", assignee: "owner" });
+    const row = await alepha
+      .inject(WorkTestEntities)
+      .quests.getById(created.id);
+    expect(row).toMatchObject({
+      epicId: epic.id,
+      releaseId: release.id,
+      dependsOn: linked[0].id,
+      acceptedBy: ctx.owner.id,
+    });
+    expect(row.draftAt).toBeDefined();
     await alepha.stop();
   });
 

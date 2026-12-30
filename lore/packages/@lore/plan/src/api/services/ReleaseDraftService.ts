@@ -135,6 +135,17 @@ export class ReleaseDraftService {
   }
 
   /**
+   * Whether {@link assertQuestEnters} would refuse this quest in a draft
+   * release. Reads nothing.
+   */
+  public keepsOut(
+    quest: Pick<Quest, "acceptedAt" | "completedAt" | "heldAt">,
+    epic: Pick<Epic, "number" | "status"> | undefined,
+  ): boolean {
+    return this.whyQuestStaysOut(quest, epic) !== undefined;
+  }
+
+  /**
    * Refuse to create a quest in a draft release and in an epic that is not a
    * draft, before anything is written: its epic would make it to do.
    */

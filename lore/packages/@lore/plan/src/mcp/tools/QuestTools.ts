@@ -564,9 +564,10 @@ export class QuestTools {
         : undefined;
       let epicId: number | undefined;
       if (params.epic_number != null) {
-        const epic = await this.alepha.inject(EpicController).getEpicByNumber({
-          params: { projectId, number: params.epic_number },
-        });
+        const epic = await this.epicRefs.byNumber(
+          projectId,
+          params.epic_number,
+        );
         this.drafts.assertDraftableInto(epic, params.draft);
         epicId = epic.id;
       }

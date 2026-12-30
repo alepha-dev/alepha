@@ -213,9 +213,10 @@ export class QuestUpdateService {
 
     // Validate draft compatibility before writing when filing into an epic
     // (#E178, #Q5474). Existence, project ownership, `epic:write`, and plan
-    // editability are enforced by `EpicController.attachQuest` inside the
+    // editability are enforced by `EpicController.moveQuest` inside the
     // transaction below so every refusal rolls back cleanly.
-    if (body.epicId != null) {
+    // Both checks are about a draft, so nothing is read without one.
+    if (body.epicId != null && (body.draft || target?.draft)) {
       const epic = await this.epics.findOne({
         where: {
           id: { eq: body.epicId },
@@ -264,6 +265,7 @@ export class QuestUpdateService {
         // Born a draft in a draft release, asked or not (#Q6382).
         draft: body.draft || target?.draft !== undefined,
         createdBy: user.id,
+        project,
       });
 
       await this.database.afterCommit(() =>

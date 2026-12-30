@@ -97,18 +97,13 @@ export class ProjectMembershipService {
     // `organization_members` with `include: { user: true }` brings each
     // member's `createdAt` (for `joinedAt`) and `rank` in the same query
     // without extra round trips (#Q5615).
-    const [memberRows, full, ranks, holders] = await Promise.all([
+    const [memberRows, full, ranks] = await Promise.all([
       this.membersWith.findMany({
         where: { organizationId: { eq: organizationId } },
         include: { user: true },
       }),
       this.callerHolds(projectId, "member:read", user),
       query.ranks ? this.ranks.ranksOf(organizationId) : undefined,
-      // One read of the members and one of the rank definitions, cached:
-      // who may be handed a quest (#Q3648).
-      query.assignable
-        ? this.ranks.holdersOf(organizationId, "quest:update")
-        : undefined,
     ]);
     const rankNameOf = ranks
       ? new Map(ranks.map((rank) => [rank.key, rank.name]))
@@ -127,13 +122,20 @@ export class ProjectMembershipService {
         ...(rank ? { rank } : {}),
       };
     };
-    if (!holders) {
+    if (!query.assignable) {
       return activeRows.map(card);
     }
-    const assignable = new Set(holders);
+    // Who may be handed a quest (#Q3648), from the ranks of the rows above
+    // and the rank definitions, cached: `RankService.holdersOf` answers the
+    // same and reads the members again.
+    const assignable = new Map<string, boolean>();
+    for (const key of new Set(activeRows.map((row) => row.rank ?? "member"))) {
+      const permissions = await this.ranks.permissionsOf(organizationId, key);
+      assignable.set(key, this.ranks.grants(permissions ?? [], "quest:update"));
+    }
     return activeRows.map((row) => ({
       ...card(row),
-      assignable: assignable.has(row.user.id),
+      assignable: assignable.get(row.rank ?? "member") ?? false,
     }));
   }
 

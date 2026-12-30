@@ -24,8 +24,9 @@ export class QuestEventSources {
   public async create(
     data: Parameters<typeof this.sources.create>[0],
     actorId: string | undefined,
+    known?: Pick<Project, "id" | "slug" | "title">,
   ): Promise<Quest> {
-    const project = await this.projects.getById(data.projectId);
+    const project = known ?? (await this.projects.getById(data.projectId));
     return this.sources.sourceCreate(
       data,
       { projectId: data.projectId, shortId: data.shortId },

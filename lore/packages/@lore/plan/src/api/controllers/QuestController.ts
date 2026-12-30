@@ -130,13 +130,12 @@ export class QuestController {
     handler: async ({ body, user }) =>
       this.updates.createQuest(body, this.owned.authority<Project>(), user, {
         attachEpic: async (epicId, questId) => {
-          await this.alepha.inject(EpicController).attachQuest(
-            {
-              params: { id: epicId },
-              body: { questId },
-            },
-            { user },
-          );
+          await this.alepha
+            .inject(EpicController)
+            .moveQuest(
+              { params: { id: epicId }, body: { questId, to: "in" } },
+              { user },
+            );
         },
         assignQuest: (questId, userId) =>
           this.assignQuest(

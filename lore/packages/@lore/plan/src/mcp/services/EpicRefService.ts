@@ -98,6 +98,17 @@ export class EpicRefService {
    * The id of the epic a tool names by number, from the same narrow read.
    */
   async idOf(projectId: number, number: number): Promise<number> {
+    return (await this.byNumber(projectId, number)).id;
+  }
+
+  /**
+   * The epic a tool names by number, with its id, from the same narrow read:
+   * what a tool that also checks the epic's status asks for.
+   */
+  async byNumber(
+    projectId: number,
+    number: number,
+  ): Promise<EpicRef & { id: number }> {
     const refs = await this.epicController().getEpicRefs({
       params: { projectId },
     });
@@ -107,6 +118,11 @@ export class EpicRefService {
         `Epic ${formatReference("epic", number)} not found in this project`,
       );
     }
-    return epic.id;
+    return {
+      id: epic.id,
+      number: epic.number,
+      title: epic.title,
+      status: epic.status,
+    };
   }
 }

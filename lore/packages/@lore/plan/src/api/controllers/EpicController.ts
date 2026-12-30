@@ -985,10 +985,13 @@ export class EpicController {
     }
 
     // In a draft release after the move, by its own release or by the
-    // epic's it inherits, it must be able to be a draft (#Q6382).
-    const draftRelease = await this.releaseDrafts.draftReleaseOf(quest, epic);
-    if (draftRelease) {
-      this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
+    // epic's it inherits, it must be able to be a draft (#Q6382). The
+    // release is read only when something keeps the quest out of a draft one.
+    if (this.releaseDrafts.keepsOut(quest, epic)) {
+      const draftRelease = await this.releaseDrafts.draftReleaseOf(quest, epic);
+      if (draftRelease) {
+        this.releaseDrafts.assertQuestEnters(draftRelease, quest, epic);
+      }
     }
 
     // The epic owns its quests' draft (#Q4373): into a draft epic the

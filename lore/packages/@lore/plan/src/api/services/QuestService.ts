@@ -1,5 +1,5 @@
 import { BotSignatures, ProjectLimits } from "@lore/core/api";
-import { projects } from "@lore/core/schemas";
+import { type Project, projects } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository, $sequence } from "alepha/orm";
 import { ForbiddenError } from "alepha/server";
@@ -90,6 +90,11 @@ export interface CreateQuestInput {
    * Id of the user creating the quest.
    */
   createdBy: string;
+  /**
+   * The quest's project, from a caller whose gate already read it. Without
+   * it the create reads it, for the event it records.
+   */
+  project?: Pick<Project, "id" | "slug" | "title">;
 }
 
 /**
@@ -272,6 +277,6 @@ export class QuestService {
       history: [],
       ...this.drafts.atCreation(input.draft),
     };
-    return this.questEvents.create(data, input.createdBy);
+    return this.questEvents.create(data, input.createdBy, input.project);
   }
 }

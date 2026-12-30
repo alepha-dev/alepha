@@ -354,8 +354,13 @@ export class ProjectSecurityService {
     projectId: number,
     userId: string,
     permission: string,
+    organizationId?: string,
   ): Promise<boolean> {
-    const permissions = await this.permissionsIn(projectId, userId);
+    const permissions = await this.permissionsIn(
+      projectId,
+      userId,
+      organizationId,
+    );
     return this.grants(permissions, permission);
   }
 
@@ -377,22 +382,30 @@ export class ProjectSecurityService {
    *
    * Memoized per request via `ResourceGateMemoProvider` so multiple
    * permission checks in one request share one lookup (#Q5391).
+   *
+   * @param organizationId this project's organization, from a caller that
+   *   holds the project's row: a transaction reads past the cache.
    */
   async permissionsIn(
     projectId: number,
     userId: string,
+    organizationId?: string,
   ): Promise<string[] | undefined> {
     return this.memo.resolve(
       `${ProjectSecurityService.PERMISSIONS_MEMO_PREFIX}${projectId}:${userId}`,
       async () => {
-        const project = await this.projects.findOne(
-          { where: { id: { eq: projectId } } },
-          { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
-        );
-        if (!project?.organizationId) return undefined;
+        const organization =
+          organizationId ??
+          (
+            await this.projects.findOne(
+              { where: { id: { eq: projectId } } },
+              { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+            )
+          )?.organizationId;
+        if (!organization) return undefined;
         const member = await this.members.findOne({
           where: {
-            organizationId: { eq: project.organizationId },
+            organizationId: { eq: organization },
             userId: { eq: userId },
           },
         });
@@ -400,8 +413,7 @@ export class ProjectSecurityService {
         return (
           (await this.alepha
             .inject(RankService)
-            .permissionsOf(project.organizationId, member.rank ?? "member")) ??
-          []
+            .permissionsOf(organization, member.rank ?? "member")) ?? []
         );
       },
     );

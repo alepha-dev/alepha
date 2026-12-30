@@ -545,6 +545,7 @@ export class QuestLifecycleService {
         quest.projectId,
         targetUserId,
         "quest:update",
+        project.organizationId ?? undefined,
       ))
     ) {
       throw new BadRequestError(
