@@ -4,6 +4,7 @@ import type { UiState } from "./atoms/uiAtom.ts";
 import type { UiThemeList } from "./atoms/uiThemeListAtom.ts";
 import { uiThemeListAtom } from "./atoms/uiThemeListAtom.ts";
 import { UiPersistence } from "./services/UiPersistence.ts";
+import { UiThemeStorage } from "./services/UiThemeStorage.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -16,7 +17,10 @@ export * from "./hooks/useTheme.ts";
 export * from "./hooks/useUiState.ts";
 export * from "./hooks/useVisionMode.ts";
 export * from "./helpers/SchemaControl.ts";
+export * from "./schemas/uiStoredThemeSchema.ts";
+export * from "./schemas/uiThemeSchema.ts";
 export * from "./services/UiPersistence.ts";
+export * from "./services/UiThemeStorage.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -43,5 +47,5 @@ declare module "alepha" {
 export const AlephaReactUi = $module({
   name: "alepha.react.ui",
   atoms: [uiThemeListAtom],
-  services: [UiPersistence],
+  services: [UiPersistence, UiThemeStorage],
 });

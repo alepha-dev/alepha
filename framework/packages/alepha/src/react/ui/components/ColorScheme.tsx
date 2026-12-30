@@ -1,23 +1,31 @@
-import { useStore } from "alepha/react";
-import { useEffect } from "react";
+import { useAlepha, useStore } from "alepha/react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
+import { UiThemePainter } from "../helpers/UiThemePainter.ts";
 import { useColorMode } from "../hooks/useColorMode.ts";
 import { useTheme } from "../hooks/useTheme.ts";
 import { useVisionMode } from "../hooks/useVisionMode.ts";
+import { UiThemeStorage } from "../services/UiThemeStorage.ts";
 
-const FONT_LINK_ID = "alepha-theme-fonts";
+const never = () => () => {};
 
 /**
  * Applies `class="dark"`, an optional theme palette class (`theme-<name>`)
  * and the vision mode (the class `cvd` and `data-vision`) to the document
  * root, syncing whenever the underlying atom mutates. Also injects the active theme's `fontHref` stylesheet as a
  * single `<link id="alepha-theme-fonts">` in `<head>`, swapping it when the
- * theme changes and removing it when the theme declares no font.
+ * theme changes and removing it when the theme declares no font, and one more
+ * link for each of its `fontHrefs`.
  *
  * A theme declaring `texture: false` or `glow: false` marks the root with
  * `data-theme-texture="off"` or `data-theme-glow="off"`, so the app's CSS can
  * leave the decoration out.
+ *
+ * A custom theme (one with a `base`) puts its base's class on the root, marks
+ * it `data-theme-custom`, and sets its own `tokens` as inline custom
+ * properties. While the theme list does not hold it, it is read from the
+ * browser's copy (`UiThemeStorage`), the one the boot script painted.
  *
  * Mount once near the root of your tree (typically inside the layout).
  *
@@ -35,19 +43,33 @@ export const ColorScheme = () => {
   const { theme } = useTheme();
   const { vision } = useVisionMode();
   const [list] = useStore(uiThemeListAtom);
+  const alepha = useAlepha();
 
-  // Resolved to a plain string so the effect below depends on the value, not
-  // on the identity of an array that is rebuilt on every render.
-  const themes = list ?? [];
-  const active = themes.find((t) => t.id === theme) ?? themes[0];
-  const fontHref = active?.fontHref;
-  const textureOff = active?.texture === false;
-  const glowOff = active?.glow === false;
+  // False on the hydration pass, where the hooks above answer the defaults
+  // and not this visitor's preferences: painting those would undo the boot
+  // script, and take away font stylesheets only to load them again.
+  const settled = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+
+  const active = useMemo(() => {
+    if (!settled) return undefined;
+    const themes = list ?? [];
+    const listed = themes.find((it) => it.id === theme);
+    if (listed) return listed;
+    // Registered with the boot script: without it, there is no copy to keep.
+    const stored = alepha.has(UiThemeStorage)
+      ? alepha.inject(UiThemeStorage).read()?.theme
+      : undefined;
+    return stored?.id === theme ? stored : themes[0];
+  }, [settled, list, theme, alepha]);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!settled) return;
     document.documentElement.classList.toggle("dark", resolved === "dark");
-  }, [resolved]);
+  }, [settled, resolved]);
 
   /**
    * The UNRESOLVED preference, for the things `.dark` cannot express.
@@ -61,56 +83,30 @@ export const ColorScheme = () => {
    * disagree with prerendered HTML at hydration. See `ButtonDark`.
    */
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!settled) return;
     document.documentElement.setAttribute("data-color-mode", mode);
-  }, [mode]);
+  }, [settled, mode]);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (!settled) return;
     const root = document.documentElement;
     root.classList.toggle("cvd", vision === "cvd");
     root.setAttribute("data-vision", vision);
-  }, [vision]);
+  }, [settled, vision]);
+
+  // The boot script paints all of this on the first frame (`UiPersistence`):
+  // the rule for picking the theme is the same in both.
+  useEffect(() => {
+    if (!settled) return;
+    UiThemePainter.paintClass(theme, active);
+    UiThemePainter.paintMarks(active);
+    UiThemePainter.paintFonts(active);
+  }, [settled, theme, active]);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    const previous: string[] = [];
-    root.classList.forEach((cls) => {
-      if (cls.startsWith("theme-")) previous.push(cls);
-    });
-    for (const cls of previous) root.classList.remove(cls);
-    if (theme && theme !== "default") root.classList.add(`theme-${theme}`);
-  }, [theme]);
-
-  // The boot script sets the same two marks on the first paint
-  // (`UiPersistence`): the rule for picking the theme is the same in both.
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    const mark = (name: string, off: boolean) =>
-      off ? root.setAttribute(name, "off") : root.removeAttribute(name);
-    mark("data-theme-texture", textureOff);
-    mark("data-theme-glow", glowOff);
-  }, [textureOff, glowOff]);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const existing = document.getElementById(FONT_LINK_ID);
-    if (!fontHref) {
-      existing?.remove();
-      return;
-    }
-    if (existing?.getAttribute("href") === fontHref) {
-      return;
-    }
-    existing?.remove();
-    const link = document.createElement("link");
-    link.id = FONT_LINK_ID;
-    link.rel = "stylesheet";
-    link.href = fontHref;
-    document.head.appendChild(link);
-  }, [fontHref]);
+    if (!settled) return;
+    UiThemePainter.paintTokens(active, resolved, vision);
+  }, [settled, active, resolved, vision]);
 
   return null;
 };

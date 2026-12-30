@@ -6,9 +6,10 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { uiAtom } from "../atoms/uiAtom.ts";
-import { type UiTheme, uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
+import { uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
 import { ColorScheme } from "../components/ColorScheme.tsx";
 import { AlephaReactUi, UiPersistence } from "../index.ts";
+import type { UiTheme } from "../schemas/uiThemeSchema.ts";
 
 /**
  * A theme turns its texture or its glow off, and `<html>` says so: from the

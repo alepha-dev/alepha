@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { uiAtom } from "../atoms/uiAtom.ts";
-import { type UiTheme, uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
+import { uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
 import { ColorScheme } from "../components/ColorScheme.tsx";
+import type { UiTheme } from "../schemas/uiThemeSchema.ts";
 
 /**
  * The font `<link>` used to be injected by `<ButtonTheme/>`, which only
