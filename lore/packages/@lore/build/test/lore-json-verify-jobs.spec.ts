@@ -413,7 +413,11 @@ describe("lore.json verify jobs (#Q6588)", () => {
         .inject(LoreJsonService)
         .forProject(world.projectId);
       expect(config.verify).toMatch(/exit 1$/);
-      expect(config.verifyMinutes).toBeUndefined();
+      expect(config.verifyMinutes).toBe(120);
+      const [job] = Object.values(
+        CiOrchestratorService.builtinVerify(config)?.jobs ?? {},
+      );
+      expect(job?.timeoutMinutes).toBe(120);
       const jobs = CiOrchestratorService.builtinVerify(config)!.jobs;
       expect(Object.keys(jobs)).toEqual(["verify"]);
       expect(jobs.verify!.steps.at(-1)!.run).toBe(config.verify);

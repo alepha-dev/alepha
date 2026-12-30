@@ -157,7 +157,11 @@ export class CiOrchestratorService {
               job(name, { name, run: it.run }, it),
             ]),
           )
-        : { verify: job("verify", step("verify", config.verify)) },
+        : {
+            verify: job("verify", step("verify", config.verify), {
+              timeoutMinutes: LoreJsonService.VERIFY_COMMAND_TIMEOUT_MINUTES,
+            }),
+          },
     };
   }
 

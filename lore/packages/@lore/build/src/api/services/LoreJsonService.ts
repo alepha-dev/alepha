@@ -23,8 +23,8 @@ export interface LoreProjectConfig {
    */
   verifyJobs?: LoreVerifyJobs;
   /**
-   * How long `verifyJobs` may take side by side: the longest chain of
-   * `needs`, each job at its time limit.
+   * How long the check may take: a command's time limit, or for `verifyJobs`
+   * the longest chain of `needs`, each job at its own.
    */
   verifyMinutes?: number;
   cache?: string[];
@@ -84,7 +84,16 @@ export class LoreJsonService {
   public static readonly PATH = "lore.json";
   public static readonly MAX_COMMAND = 4096;
   public static readonly MAX_CACHE = 20;
+  /**
+   * The time limit of a verify job that gives none.
+   */
   public static readonly VERIFY_TIMEOUT_MINUTES = 30;
+  /**
+   * The time limit of a check that is one command (#Q6610): the whole gate
+   * in a row, on a machine shared with other jobs. It stops a hung job, it
+   * does not grade a slow one.
+   */
+  public static readonly VERIFY_COMMAND_TIMEOUT_MINUTES = 120;
   public static readonly MAX_TIMEOUT_MINUTES = 720;
   public static readonly PACKAGE = "package.json";
 
@@ -193,7 +202,10 @@ export class LoreJsonService {
             verifyMinutes: LoreJsonService.minutesOf(verify),
           }
         : verify
-          ? { verify }
+          ? {
+              verify,
+              verifyMinutes: LoreJsonService.VERIFY_COMMAND_TIMEOUT_MINUTES,
+            }
           : {}),
       ...(cache ? { cache } : {}),
     };
@@ -209,6 +221,7 @@ export class LoreJsonService {
       const script = (await this.packageAt(repo, tip))?.scripts?.verify;
       if (typeof script === "string" && script.trim()) {
         config.verify = `${toolchain.manager} run verify`;
+        config.verifyMinutes = LoreJsonService.VERIFY_COMMAND_TIMEOUT_MINUTES;
         detected.verify = LoreJsonService.PACKAGE;
       }
     }

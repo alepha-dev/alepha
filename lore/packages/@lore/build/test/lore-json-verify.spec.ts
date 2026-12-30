@@ -187,6 +187,7 @@ describe("lore.json verify: the built-in check and the protected default branch 
     expect(await loreJson.forProject(project.id)).toEqual({
       setup: "yarn install --immutable",
       verify: "yarn alepha verify",
+      verifyMinutes: 120,
       cache: ["node_modules", ".yarn/cache"],
     });
 
@@ -232,7 +233,7 @@ describe("lore.json verify: the built-in check and the protected default branch 
         { name: "verify", run: "yarn alepha verify" },
       ],
       cache: ["node_modules", ".yarn/cache"],
-      timeoutMinutes: 30,
+      timeoutMinutes: 120,
     });
     const pending = await statuses.listStatuses(repo, sha);
     expect(pending.map((it) => [it.context, it.state])).toEqual([
@@ -367,6 +368,7 @@ describe("lore.json verify: the built-in check and the protected default branch 
     expect(await loreJson.forProject(project.id)).toEqual({
       setup: "bun install --frozen-lockfile",
       verify: "bun run verify",
+      verifyMinutes: 120,
       detected: { setup: "bun.lock", verify: "package.json" },
     });
 
@@ -398,6 +400,7 @@ describe("lore.json verify: the built-in check and the protected default branch 
     const expected = {
       setup: "yarn install --immutable",
       verify: "yarn run verify",
+      verifyMinutes: 120,
       detected: { setup: "yarn.lock", verify: "package.json" },
     };
     expect(await loreJson.forProject(project.id, yarn)).toEqual(expected);
@@ -441,6 +444,7 @@ describe("lore.json verify: the built-in check and the protected default branch 
     expect(await loreJson.forProject(project.id)).toEqual({
       setup: "bun install --frozen-lockfile",
       verify: "make check",
+      verifyMinutes: 120,
       detected: { setup: "bun.lock" },
     });
   }, 30_000);

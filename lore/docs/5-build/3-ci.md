@@ -64,7 +64,7 @@ optional and wins over the detection:
   setup fails the job, with its output in the job's log.
 - **`verify`** is the project's check. With one, Lore runs **Verify**, a
   built-in check with no pipeline to define: `setup`, then `verify`, with a
-  30-minute limit, its status named `verify` on the commit. It can also be
+  2-hour limit, its status named `verify` on the commit. It can also be
   several jobs, see [Several jobs](#several-jobs).
 - **`cache`** lists workspace folders Verify keeps between runs, as a
   pipeline job's `cache`.
