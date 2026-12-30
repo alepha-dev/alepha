@@ -1,5 +1,6 @@
 import {
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -31,14 +32,14 @@ export interface AssistantSessionPillsProps {
 }
 
 /**
- * Per-conversation session override pills rendered beside `+` in
- * `ChatInput`'s `toolbarStart` slot (#Q5422):
- * - **Model pill**: switches between `Default` and `session.availableModels`.
- * - **`./src` pill**, for an agent whose base source is `read`: before the
- *   first message, a menu of Read-only, Read-write (#Q6477) and no code;
- *   after it, toggles `read` ↔ `none`, and a session that writes stays so.
- *   Locked when the base source is `none`.
- * Both are disabled while a turn is `running` or `paused`.
+ * The session's model and `./src` source, beside `+` in `ChatInput`'s
+ * `toolbarStart` slot (#Q5422):
+ * - **Model pill**: a menu of `Default` and `session.availableModels`.
+ * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
+ *   for an agent whose base source is `read`; locked when it is `none`.
+ *
+ * Both are picked before the first message, and are plain labels after it
+ * (#Q6597). They are disabled while that first message is being sent.
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   const { tr } = useI18n();
@@ -61,6 +62,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
 
   const models = session.availableModels ?? [];
   const baseSource = session.defaultSource;
+  // An agent that reads no code has nothing to pick, in any session.
   const sourceReadOnly = baseSource !== "read";
   const effectiveSource: "write" | "read" | "none" = sourceReadOnly
     ? "none"
@@ -68,21 +70,11 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
         props.draftOverrides?.sourceOverride !== undefined
       ? (props.draftOverrides.sourceOverride ?? "read")
       : (session.sourceOverride ?? session.source);
-  // Read-write is for good, from the first message.
-  const writes = props.hasConversation && effectiveSource === "write";
 
-  const lockTooltip = "Wait for the current turn to finish before changing";
+  const lockTooltip = tr("assistant.pills.locked");
   const sourceTooltip = sourceReadOnly
-    ? "Source checkout is off for this agent"
-    : writes
-      ? tr("assistant.source.writeKept")
-      : props.locked
-        ? lockTooltip
-        : `${
-            effectiveSource === "read"
-              ? "Disable ./src checkout for this conversation"
-              : "Re-enable read-only ./src checkout"
-          }. ${tr("assistant.source.writeLate")}`;
+    ? tr("assistant.source.off")
+    : lockTooltip;
 
   const sourceLabel = (
     <>
@@ -117,6 +109,41 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
       disabled: false,
     },
   ] as const;
+
+  if (props.hasConversation) {
+    const label =
+      "text-muted-foreground flex h-6 items-center gap-1 rounded-full px-2 text-xs";
+    return (
+      <div
+        className="flex min-w-0 items-center gap-1"
+        data-testid="assistant-session-pills"
+      >
+        <Tooltip>
+          <TooltipTrigger
+            render={<span className={cn(label, "max-w-36 min-w-0")} />}
+            data-testid="assistant-pill-model"
+          >
+            <Cpu className="size-3 shrink-0" />
+            <span className="truncate">{modelLabel}</span>
+          </TooltipTrigger>
+          <TooltipContent>{tr("assistant.model.fixed")}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={<span className={cn(label, "shrink-0 font-mono")} />}
+            data-testid="assistant-pill-source"
+          >
+            {sourceLabel}
+          </TooltipTrigger>
+          <TooltipContent>
+            {sourceReadOnly
+              ? tr("assistant.source.off")
+              : tr("assistant.source.fixed")}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -188,7 +215,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
         </DropdownMenu>
       )}
 
-      {!props.hasConversation && !sourceReadOnly && !props.locked ? (
+      {!sourceReadOnly && !props.locked ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -234,13 +261,9 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
               type="button"
               variant="minimal"
               size="xs"
-              disabled={sourceReadOnly || writes || props.locked}
+              disabled
               data-testid="assistant-pill-source"
-              aria-pressed={effectiveSource !== "none"}
-              className="text-muted-foreground hover:text-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal"
-              onClick={() =>
-                props.onSelectSource(effectiveSource === "read" ? "none" : null)
-              }
+              className="text-muted-foreground h-6 gap-1 rounded-full px-2 font-mono text-xs font-normal"
             >
               {sourceLabel}
             </Button>

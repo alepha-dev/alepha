@@ -1025,38 +1025,6 @@ export class ChatPersonalRoomService {
   }
 
   /**
-   * Updates per-conversation narrow-only model/source overrides and recycles
-   * any warm live job (#Q5417).
-   */
-  public async updateSession(
-    projectId: number,
-    roomId: string,
-    user: UserAccountToken,
-    patch: {
-      modelOverride?: string | null;
-      sourceOverride?: ChatSource | null;
-    },
-  ): Promise<AssistantSessionResource> {
-    this.assertCanChat(user);
-    const room = await this.personalRoom(projectId, roomId, user.id);
-    const agentKey = room.agent ?? "lore";
-    const agentRow =
-      agentKey === "lore"
-        ? undefined
-        : await this.liveAgent(projectId, agentKey);
-    if (agentKey !== "lore" && !agentRow) {
-      throw new NotFoundError("This agent no longer exists");
-    }
-    await this.hostSessions.updateSessionOverrides(
-      room,
-      user,
-      { handle: agentRow?.handle ?? "lore", agent: agentRow },
-      patch,
-    );
-    return this.getSession(projectId, user, { roomId });
-  }
-
-  /**
    * Cancels the session's live warm job while keeping `sessionId` so the next
    * turn resumes history (#Q5417).
    */

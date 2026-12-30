@@ -281,7 +281,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     ).rejects.toThrow();
   });
 
-  it("enforces override validation, recycles warm job on PATCH and restart, and refuses while running", async ({
+  it("fixes the model and the source at the first message, and restarts the warm job only once idle (#Q6597)", async ({
     expect,
   }) => {
     const assistant = w.alepha.inject(ChatAssistantController);
@@ -292,7 +292,11 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     const sent = await assistant.sendAssistantMessage.run(
       {
         params: { projectId: w.projectId },
-        body: { body: "First turn" },
+        body: {
+          body: "First turn",
+          modelOverride: "claude-haiku-5-5",
+          sourceOverride: "none",
+        },
       },
       { user: w.owner },
     );
@@ -304,17 +308,7 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       step: "running",
     });
 
-    // While running: PATCH overrides and restart are refused with 409.
-    await expect(
-      assistant.updateAssistantSession.run(
-        {
-          params: { projectId: w.projectId, roomId: sent.roomId },
-          body: { modelOverride: "claude-haiku-5-5" },
-        },
-        { user: w.owner },
-      ),
-    ).rejects.toThrow(/running/);
-
+    // While running, a restart is refused with 409.
     await expect(
       assistant.restartAssistantSession.run(
         { params: { projectId: w.projectId, roomId: sent.roomId } },
@@ -340,46 +334,22 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
     });
     const originalSessionId = beforeRow!.sessionId;
 
-    // Widening sourceOverride to "read" is refused (400).
-    await expect(
-      assistant.updateAssistantSession.run(
+    const again = (body: {
+      modelOverride?: string | null;
+      sourceOverride?: "read" | "none" | null;
+    }) =>
+      assistant.sendAssistantMessage.run(
         {
-          params: { projectId: w.projectId, roomId: sent.roomId },
-          body: { sourceOverride: "read" },
+          params: { projectId: w.projectId },
+          body: { roomId: sent.roomId, body: "Second turn", ...body } as never,
         },
         { user: w.owner },
-      ),
-    ).rejects.toThrow(/narrow/);
-
-    // Invalid model is refused (400).
+      );
+    // No source to widen to, and no model of another agent (400).
+    await expect(again({ sourceOverride: "read" })).rejects.toThrow(/narrow/);
     await expect(
-      assistant.updateAssistantSession.run(
-        {
-          params: { projectId: w.projectId, roomId: sent.roomId },
-          body: { modelOverride: "not-a-claude-model" },
-        },
-        { user: w.owner },
-      ),
+      again({ modelOverride: "not-a-claude-model" }),
     ).rejects.toThrow(/does not belong/);
-
-    // Valid PATCH saves overrides and recycles the warm job while keeping sessionId.
-    const patched = await assistant.updateAssistantSession.run(
-      {
-        params: { projectId: w.projectId, roomId: sent.roomId },
-        body: { modelOverride: "claude-haiku-5-5", sourceOverride: "none" },
-      },
-      { user: w.owner },
-    );
-    expect(patched.modelOverride).toBe("claude-haiku-5-5");
-    expect(patched.sourceOverride).toBe("none");
-    expect(patched.source).toBe("none");
-    expect(patched.warm).toBe(false);
-
-    const afterRow = await sessionRepo.findOne({
-      where: { roomId: { eq: sent.roomId } },
-    });
-    expect(afterRow?.sessionId).toBe(originalSessionId);
-    expect(afterRow?.jobId).toBeUndefined();
 
     // Restart warm session on an already-idle session succeeds cleanly and preserves sessionId.
     const restarted = await assistant.restartAssistantSession.run(
@@ -391,6 +361,19 @@ describe("assistant session metadata, overrides, and rich trace (#Q5417)", () =>
       where: { roomId: { eq: sent.roomId } },
     });
     expect(afterRestart?.sessionId).toBe(originalSessionId);
+    expect(afterRestart?.jobId).toBeUndefined();
+
+    // A later message carries no other choice into the session.
+    await again({ modelOverride: null, sourceOverride: null });
+    const session = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: { roomId: sent.roomId } },
+      { user: w.owner },
+    );
+    expect(session.modelOverride).toBe("claude-haiku-5-5");
+    expect(
+      (await sessionRepo.findOne({ where: { roomId: { eq: sent.roomId } } }))
+        ?.sourceOverride,
+    ).toBe("none");
   });
 
   it("reads legacy agentRun rows without new step fields cleanly", async ({

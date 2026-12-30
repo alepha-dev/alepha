@@ -28,7 +28,7 @@ import {
   DbEntityNotFoundError,
 } from "alepha/orm";
 import { SecurityProvider, type UserAccountToken } from "alepha/security";
-import { BadRequestError, ConflictError } from "alepha/server";
+import { ConflictError } from "alepha/server";
 
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
@@ -566,21 +566,23 @@ export class ChatHostSessions {
           ? await this.resumes.unread(existing, trigger, agentHandle)
           : [];
 
+      // The model and the source are picked before the session starts, and
+      // stay (#Q6597): one that is lost and begins again keeps its own.
+      const picks = existing?.started ? undefined : options;
       const initialModelOverride =
-        typeof options?.modelOverride === "string" &&
-        options.modelOverride.trim()
-          ? options.modelOverride.trim()
+        typeof picks?.modelOverride === "string" && picks.modelOverride.trim()
+          ? picks.modelOverride.trim()
           : undefined;
       const initialSourceOverride =
-        options?.sourceOverride === "none" ||
-        (options?.sourceOverride === "write" && !existing)
-          ? options.sourceOverride
+        picks?.sourceOverride === "none" ||
+        (picks?.sourceOverride === "write" && !existing)
+          ? picks.sourceOverride
           : undefined;
       // A session that writes does so for good, and none starts writing
       // halfway (#E262).
       const setsSource =
-        options?.sourceOverride !== undefined &&
-        options.sourceOverride !== "write" &&
+        picks?.sourceOverride !== undefined &&
+        picks.sourceOverride !== "write" &&
         existing?.sourceOverride !== "write";
 
       // The running answer, then the claim that makes it the session's, then
@@ -641,7 +643,7 @@ export class ChatHostSessions {
           pendingMessage: null as never,
           lastSpokeAt: now,
           model: null as never,
-          ...(moved || options?.modelOverride !== undefined
+          ...(moved || picks?.modelOverride !== undefined
             ? { modelOverride: (initialModelOverride ?? null) as never }
             : {}),
           ...(setsSource
@@ -659,10 +661,10 @@ export class ChatHostSessions {
           activeAnswerId: answer.id,
           lastMessageId: trigger.id,
           lastSpokeAt: now,
-          ...(!existing.started && options?.modelOverride !== undefined
+          ...(picks?.modelOverride !== undefined
             ? { modelOverride: (initialModelOverride ?? null) as never }
             : {}),
-          ...(!existing.started && setsSource
+          ...(setsSource
             ? { sourceOverride: (initialSourceOverride ?? null) as never }
             : {}),
         });
@@ -2275,139 +2277,6 @@ export class ChatHostSessions {
       if (jobId) {
         await this.cancelUnderLock(jobId, userId);
       }
-    });
-  }
-
-  /**
-   * Saves per-conversation narrow-only overrides on `chat_sessions` (creating
-   * an unstarted row if none exists yet) and recycles any warm live job so the
-   * next turn launches under the new model/source (#Q5417).
-   */
-  public async updateSessionOverrides(
-    room: ChatRoom,
-    user: UserAccountToken,
-    target: ChatHostTarget,
-    patch: {
-      modelOverride?: string | null;
-      sourceOverride?: ChatSource | null;
-    },
-  ): Promise<ChatSession> {
-    const agentKey = ChatHostSessions.agentKeyOf(target);
-    const lockKey = ChatHostSessions.lockKeyOf(room.id, user.id, agentKey);
-    return this.serialize(lockKey, async () => {
-      const resolved = await this.engine.of(room.projectId, target.agent);
-      if (!resolved.ok) {
-        throw new BadRequestError(resolved.reason);
-      }
-
-      if (patch.sourceOverride === "read") {
-        throw new BadRequestError(
-          "Source override can only narrow read to none; it cannot widen source mode.",
-        );
-      }
-
-      const trimmedModel =
-        typeof patch.modelOverride === "string"
-          ? patch.modelOverride.trim()
-          : patch.modelOverride;
-      if (typeof trimmedModel === "string" && trimmedModel.length > 0) {
-        const hostModels = resolved.host.hostAgentModels?.[resolved.agent];
-        if (!modelBelongsTo(resolved.agent, trimmedModel, hostModels)) {
-          throw new BadRequestError(
-            `The model "${trimmedModel}" does not belong to ${resolved.agent}.`,
-          );
-        }
-      }
-
-      const existing = await this.sessions.findOne({
-        where: {
-          roomId: { eq: room.id },
-          userId: { eq: user.id },
-          agentKey: { eq: agentKey },
-        },
-      });
-      if (
-        patch.sourceOverride === "write" ||
-        (patch.sourceOverride !== undefined &&
-          existing?.sourceOverride === "write")
-      ) {
-        throw new BadRequestError(ChatHostSessions.WRITE_IS_FOR_GOOD);
-      }
-
-      if (existing?.activeAnswerId) {
-        const active = await this.messages.findOne({
-          where: { id: { eq: existing.activeAnswerId } },
-        });
-        if (
-          active?.agentRun?.status === "running" ||
-          active?.agentRun?.status === "paused"
-        ) {
-          throw new ConflictError(
-            "Cannot change session overrides while a turn is running or waiting on a confirmation.",
-          );
-        }
-      }
-
-      const nextModelOverride =
-        patch.modelOverride === undefined
-          ? undefined
-          : trimmedModel && trimmedModel.length > 0
-            ? trimmedModel
-            : null;
-      const nextSourceOverride =
-        patch.sourceOverride === undefined
-          ? undefined
-          : resolved.source === "none"
-            ? null
-            : patch.sourceOverride;
-
-      let updated: ChatSession;
-      if (!existing) {
-        const sessionId = randomUUID();
-        updated = await this.sessions.create({
-          projectId: room.projectId,
-          roomId: room.id,
-          userId: user.id,
-          agentKey,
-          sessionId,
-          started: false,
-          hostId: resolved.host.id,
-          agentCli: resolved.agent,
-          workspace: ChatHostSessions.workspaceOf(sessionId),
-          logOffset: 0,
-          ...(nextModelOverride ? { modelOverride: nextModelOverride } : {}),
-          ...(nextSourceOverride ? { sourceOverride: nextSourceOverride } : {}),
-        });
-      } else {
-        const prevJobId = existing.jobId;
-        updated = await this.sessions.updateById(existing.id, {
-          ...(nextModelOverride !== undefined
-            ? {
-                modelOverride: nextModelOverride as never,
-                model: null as never,
-              }
-            : {}),
-          ...(nextSourceOverride !== undefined
-            ? {
-                sourceOverride: nextSourceOverride as never,
-                ...(nextSourceOverride === "none"
-                  ? { commit: null as never, ref: null as never }
-                  : {}),
-              }
-            : {}),
-          ...(prevJobId
-            ? {
-                jobId: null as never,
-                pendingCommandId: null as never,
-                pendingMessage: null as never,
-              }
-            : {}),
-        });
-        if (prevJobId) {
-          await this.cancelUnderLock(prevJobId, user.id);
-        }
-      }
-      return updated;
     });
   }
 

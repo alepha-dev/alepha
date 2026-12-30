@@ -67,10 +67,6 @@ export interface AssistantComposerProps extends AiChatComposerProps {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
   };
-  /**
-   * True while a `PATCH .../session` override request is in flight.
-   */
-  sessionUpdating?: boolean;
   onSelectModel?: (modelOverride: string | null) => void;
   onSelectSource?: (sourceOverride: "none" | "write" | null) => void;
   /**
@@ -329,7 +325,6 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   const sessionLocked = Boolean(
     props.busy ||
     waiting ||
-    props.sessionUpdating ||
     props.session?.activeStatus === "running" ||
     props.session?.activeStatus === "paused",
   );

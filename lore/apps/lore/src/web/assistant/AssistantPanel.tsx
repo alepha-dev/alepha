@@ -228,30 +228,6 @@ const AssistantPanel = () => {
 
   const assistantApi = useClient<ChatAssistantController>();
   const searchApi = useClient<SearchController>();
-  const updateSessionAction = useAction<
-    [
-      body: {
-        modelOverride?: string | null;
-        sourceOverride?: "none" | "write" | null;
-      },
-    ],
-    void
-  >(
-    {
-      handler: async (_ctx, body) => {
-        if (!projectId || !chat.conversationId) return;
-        await assistantApi.updateAssistantSession({
-          params: { projectId, roomId: chat.conversationId },
-          body,
-        });
-      },
-      invalidates: [
-        ["assistant-session", projectId, chat.conversationId],
-        ["assistant-conversations", projectId],
-      ],
-    },
-    [assistantApi, projectId, chat.conversationId],
-  );
   const restartAction = useAction(
     {
       handler: async () => {
@@ -649,21 +625,11 @@ const AssistantPanel = () => {
     return out;
   };
 
-  const handleSelectModel = (modelOverride: string | null) => {
-    if (!chat.conversationId) {
-      setDraftOverrides((current) => ({ ...current, modelOverride }));
-      return;
-    }
-    void updateSessionAction.run({ modelOverride });
-  };
-
-  const handleSelectSource = (sourceOverride: "none" | "write" | null) => {
-    if (!chat.conversationId) {
-      setDraftOverrides((current) => ({ ...current, sourceOverride }));
-      return;
-    }
-    void updateSessionAction.run({ sourceOverride });
-  };
+  // Both are sent with the first message, and fixed from then on (#Q6597).
+  const handleSelectModel = (modelOverride: string | null) =>
+    setDraftOverrides((current) => ({ ...current, modelOverride }));
+  const handleSelectSource = (sourceOverride: "none" | "write" | null) =>
+    setDraftOverrides((current) => ({ ...current, sourceOverride }));
 
   const openInAgents = () => {
     if (!project) return;
@@ -771,7 +737,6 @@ const AssistantPanel = () => {
             draftSeq={draftSeq}
             quote={quote}
             onClearQuote={() => setQuote(undefined)}
-            sessionUpdating={updateSessionAction.loading}
             onSelectModel={handleSelectModel}
             onSelectSource={handleSelectSource}
             canWrite={

@@ -271,27 +271,6 @@ export class ChatAssistantController {
       this.service.getSession(params.projectId, user!, query),
   });
 
-  public readonly updateAssistantSession = $action({
-    method: "PATCH",
-    path: "/projects/:projectId/chat/assistant/conversations/:roomId/session",
-    use: [this.ownsMember()],
-    description:
-      "Update per-conversation narrow-only model/source overrides and recycle any warm live job.",
-    schema: {
-      params: z.object({
-        projectId: z.integer(),
-        roomId: z.uuid(),
-      }),
-      body: z.object({
-        modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
-        sourceOverride: z.enum(["read", "none", "write"]).nullable().optional(),
-      }),
-      response: assistantSessionResourceSchema,
-    },
-    handler: async ({ params, body, user }) =>
-      this.service.updateSession(params.projectId, params.roomId, user!, body),
-  });
-
   public readonly restartAssistantSession = $action({
     method: "POST",
     path: "/projects/:projectId/chat/assistant/conversations/:roomId/restart",

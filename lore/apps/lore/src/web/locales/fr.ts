@@ -70,10 +70,12 @@ export default {
     "Demande les permissions machine:read et quest:update.",
   "assistant.source.none": "Sans code",
   "assistant.source.none.hint": "Travaille avec Lore seulement.",
-  "assistant.source.writeKept":
-    "Cette session reste en lecture et écriture. Démarrez une nouvelle session pour changer.",
-  "assistant.source.writeLate":
-    "La lecture et écriture se choisit avant le premier message.",
+  "assistant.source.fixed":
+    "La source est fixée dès que la session démarre. Démarrez une nouvelle session pour en changer.",
+  "assistant.source.off": "Ce bot ne lit pas le code.",
+  "assistant.model.fixed":
+    "Le modèle est fixé dès que la session démarre. Démarrez une nouvelle session pour en changer.",
+  "assistant.pills.locked": "Fixé dès que le message est envoyé.",
   "assistant.job.title": "Runner",
   "assistant.job.newSession": "Lancer un prompt",
   "assistant.job.launcherSubtitle":

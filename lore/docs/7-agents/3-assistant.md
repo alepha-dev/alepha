@@ -167,15 +167,13 @@ browser offers speech recognition, types what you say.
 - **`#` reference picker**: type `#` followed by a number or title fragment to
   search quests, folios, and epics (`#E3`, `#Q12`, `#F7`). Picking a match
   inserts its reference and highlights it inline.
-- **Model and `./src` pills**: sit beside **+** in the composer bar and apply
-  per-conversation overrides (held locally before turn 1, or saved to the
-  session after turn 1, which recycles any warm process). The **Model** pill
-  switches between **Default** and the runner's available models. The **`./src`**
-  pill says what the session does with the code. Before the first message it
-  offers **Read-only**, the default, **Read-write** and **No code**. After it, a
-  session that reads can be switched off (`none`) and back to `read`; one that
-  writes stays so. When the agent's base source is `none`, the pill is locked.
-  Both pills lock while a turn is running or paused.
+- **Model and `./src` pills**: sit beside **+** in the composer bar. Pick both
+  before the first message: the **Model** pill offers **Default** and the
+  runner's available models, the **`./src`** pill what the session does with the
+  code, **Read-only**, the default, **Read-write** or **No code**. Both are fixed
+  once the session starts: the pills then only say what it uses, and another
+  choice means a new session. A bot that does not read the code has nothing to
+  pick under **`./src`**.
 - **Read-write sessions**: the bot works in a git worktree of its own, pushes
   the branch of the quest it accepted, and Lore lands it. It takes
   `machine:read` and `quest:update`, checked at every message. Work it did not

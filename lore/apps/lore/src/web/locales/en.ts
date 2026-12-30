@@ -66,10 +66,12 @@ export default {
     "Needs the machine:read and quest:update permissions.",
   "assistant.source.none": "No code",
   "assistant.source.none.hint": "Works from Lore alone.",
-  "assistant.source.writeKept":
-    "This session stays read-write. Start a new session to change it.",
-  "assistant.source.writeLate":
-    "Read-write is picked before the first message.",
+  "assistant.source.fixed":
+    "The source is fixed once the session starts. Start a new session to change it.",
+  "assistant.source.off": "This bot does not read the code.",
+  "assistant.model.fixed":
+    "The model is fixed once the session starts. Start a new session to change it.",
+  "assistant.pills.locked": "Fixed once the message is sent.",
   "assistant.job.title": "Runner",
   "assistant.job.newSession": "Run prompt",
   "assistant.job.launcherSubtitle":

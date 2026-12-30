@@ -150,58 +150,48 @@ describe("AssistantComposer (#Q5422)", () => {
     expect(marks.map((m) => m.textContent)).toEqual(["#E223"]);
   });
 
-  it("toggles ./src read <-> none when base is read, locks when base is none, and disables pills while busy or paused", () => {
-    const { rerender, alepha, sources, baseProps } = renderComposer();
-
-    const sourcePill = screen.getByTestId("assistant-pill-source");
-    expect(sourcePill.textContent).toContain("./src: read");
-    expect((sourcePill as HTMLButtonElement).disabled).toBe(false);
-
-    fireEvent.click(sourcePill);
-    expect(sources).toEqual(["none"]);
-
-    // Base source = none: read-only, cannot widen.
-    rerender(
-      <AlephaContext.Provider value={alepha}>
-        <TooltipProvider>
-          <AssistantComposer
-            {...baseProps}
-            session={{
-              ...SESSION_READ,
-              defaultSource: "none",
-              source: "none",
-            }}
-          />
-        </TooltipProvider>
-      </AlephaContext.Provider>,
-    );
-    expect(
-      (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    expect(screen.getByTestId("assistant-pill-source").textContent).toContain(
-      "./src: none",
-    );
-
-    // Busy: both model and source pills are disabled.
-    rerender(
-      <AlephaContext.Provider value={alepha}>
-        <TooltipProvider>
-          <AssistantComposer {...baseProps} busy={true} />
-        </TooltipProvider>
-      </AlephaContext.Provider>,
-    );
-    expect(
-      (screen.getByTestId("assistant-pill-model") as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    expect(
-      (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+  it("draws both pills as plain labels once the session started (#Q6597)", async () => {
+    renderComposer({
+      session: {
+        ...SESSION_READ,
+        modelOverride: "claude-haiku-5-5",
+        sourceOverride: "none",
+        source: "none",
+      },
+      busy: true,
+    });
+    const model = screen.getByTestId("assistant-pill-model");
+    const source = screen.getByTestId("assistant-pill-source");
+    expect(model.textContent).toBe("claude-haiku-5-5");
+    expect(source.textContent).toBe("./src: none");
+    for (const [pill, why] of [
+      [model, "assistant.model.fixed"],
+      [source, "assistant.source.fixed"],
+    ] as const) {
+      expect(pill.tagName).toBe("SPAN");
+      expect(pill.querySelector(".lucide-chevron-down")).toBeNull();
+      fireEvent.click(pill);
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent.focus(pill);
+      expect(await screen.findByText(why)).toBeTruthy();
+      fireEvent.blur(pill);
+    }
   });
 
-  it("offers read-write before the first message, disabled with the reason without the rights, and locks it after (#Q6477)", async () => {
+  it("picks the model before the first message, and locks both menus while it is sent", async () => {
+    const { models, unmount } = renderComposer({ conversationId: undefined });
+    fireEvent.click(screen.getByTestId("assistant-pill-model"));
+    fireEvent.click(await screen.findByTestId("assistant-pill-model-default"));
+    expect(models).toEqual([null]);
+    unmount();
+
+    renderComposer({ conversationId: undefined, busy: true });
+    for (const id of ["assistant-pill-model", "assistant-pill-source"]) {
+      expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it("offers read-write before the first message, disabled with the reason without the rights (#Q6477)", async () => {
     const { unmount, sources } = renderComposer({
       conversationId: undefined,
       canWrite: true,
@@ -223,17 +213,6 @@ describe("AssistantComposer (#Q5422)", () => {
     fireEvent.click(off);
     expect(denied.sources).toEqual([]);
     denied.unmount();
-
-    const kept = renderComposer({
-      canWrite: true,
-      session: { ...SESSION_READ, source: "write", sourceOverride: "write" },
-    });
-    const pill = screen.getByTestId(
-      "assistant-pill-source",
-    ) as HTMLButtonElement;
-    expect(pill.textContent).toContain("./src: read-write");
-    expect(pill.disabled).toBe(true);
-    kept.unmount();
 
     // A bot that reads no code has nothing to pick.
     renderComposer({

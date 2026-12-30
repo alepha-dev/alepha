@@ -99,7 +99,11 @@ describe("a bot session that writes (#Q6491)", () => {
 
   const send = async (
     body: string,
-    input: { roomId?: string; sourceOverride?: "write" | "none" } = {},
+    input: {
+      roomId?: string;
+      modelOverride?: string;
+      sourceOverride?: "write" | "none" | null;
+    } = {},
   ) => {
     const sent = await w.alepha
       .inject(ChatPersonalRoomService)
@@ -220,14 +224,6 @@ describe("a bot session that writes (#Q6491)", () => {
   it("refuses a change to or from read-write after the first message (#Q6477)", async ({
     expect,
   }) => {
-    const update = (roomId: string, sourceOverride: "none" | "write" | null) =>
-      w.alepha.inject(ChatAssistantController).updateAssistantSession.run(
-        {
-          params: { projectId: w.projectId, roomId },
-          body: { sourceOverride },
-        },
-        { user: w.owner },
-      );
     const read = await send("What is this?");
     await say(read.session.jobId!, [INIT, RESULT]);
     await end(read.session.jobId!);
@@ -235,9 +231,15 @@ describe("a bot session that writes (#Q6491)", () => {
     await expect(
       send("Fix it", { roomId: read.roomId, sourceOverride: "write" }),
     ).rejects.toThrow(picked);
-    await expect(update(read.roomId, "write")).rejects.toThrow(picked);
-    // What it could change before, it still can.
-    expect((await update(read.roomId, "none")).source).toBe("none");
+    // Nor does it stop reading (#Q6597).
+    const still = await send("Go on", {
+      roomId: read.roomId,
+      sourceOverride: "none",
+    });
+    expect(still.session.sourceOverride).toBeUndefined();
+    expect((await jobOf(still.session.jobId)).input.source).toEqual({
+      mode: "read",
+    });
 
     const write = await send("Fix it", { sourceOverride: "write" });
     await say(write.session.jobId!, [INIT, RESULT]);
@@ -245,8 +247,29 @@ describe("a bot session that writes (#Q6491)", () => {
     await expect(
       send("Read", { roomId: write.roomId, sourceOverride: "none" }),
     ).rejects.toThrow(picked);
-    await expect(update(write.roomId, "none")).rejects.toThrow(picked);
-    await expect(update(write.roomId, null)).rejects.toThrow(picked);
+  });
+
+  it("keeps the model and the source of a session that is lost and starts again (#Q6597)", async ({
+    expect,
+  }) => {
+    const first = await send("What is this?", {
+      modelOverride: "claude-haiku-5-5",
+      sourceOverride: "none",
+    });
+    // Failed before the agent opened the conversation.
+    await end(first.session.jobId!, "failed");
+
+    const again = await send("Once more", {
+      roomId: first.roomId,
+      modelOverride: "claude-opus-5-6",
+      sourceOverride: null,
+    });
+    expect(again.session.sessionId).not.toBe(first.session.sessionId);
+    expect(again.session.modelOverride).toBe("claude-haiku-5-5");
+    expect(again.session.sourceOverride).toBe("none");
+    const job = await jobOf(again.session.jobId);
+    expect(job.input.model).toBe("claude-haiku-5-5");
+    expect(job.input.source).toEqual({ mode: "none" });
   });
 
   it("asks machine:read and quest:update at every message, and keeps nothing of a refused one (#Q6477)", async ({
