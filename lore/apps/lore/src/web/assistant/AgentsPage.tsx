@@ -10,17 +10,11 @@ import type {
   ChatMessageResource,
 } from "@lore/chat/schemas";
 import type { HostJobController } from "@lore/core/api";
-import {
-  HOST_JOB_CHANGED,
-  JobCiRuns,
-  JobSilence,
-  type TraceStepCard,
-} from "@lore/core/schemas";
+import { HOST_JOB_CHANGED, JobCiRuns, JobSilence } from "@lore/core/schemas";
 import {
   ComposerTray,
   currentProjectAtom,
   InlineTypedReferences,
-  type JobChildCardStep,
   JobCiMatch,
   jobLiveAtom,
   lastModePath,
@@ -58,9 +52,12 @@ import { assistantOpenAtom } from "./assistantOpenAtom.ts";
 import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { useAssistantRuntime } from "./assistantRuntime.ts";
+import { AssistantToolSteps } from "./AssistantToolSteps.ts";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
+import { JobLoreItems } from "./cards/JobLoreItems.ts";
 import JobQueuedCard from "./cards/JobQueuedCard.tsx";
+import LoreWritingStatus from "./cards/lore/LoreWritingStatus.tsx";
 import { sessionFilePath } from "./files/sessionFiles.ts";
 import SessionStepFile from "./files/SessionStepFile.tsx";
 import { useSessionCode } from "./files/useSessionCode.ts";
@@ -326,78 +323,15 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
     return [...ids];
   }, [isJobSession, primaryHostJobId, chatMessages]);
-  const toolSteps = useMemo<JobChildCardStep[]>(() => {
-    if (!isJobSession) return [];
-    const steps: JobChildCardStep[] = [];
-    // The questions a job's answer asked (#Q5764), drawn at the `ask`
-    // steps that asked them, the latest at the last one. A harness that
-    // names the call otherwise (ACP) gets it at the answer's last step, so
-    // a waiting question always has its card.
-    const askOf = new Map<string, NonNullable<JobChildCardStep["pending"]>>();
-    for (const msg of chatMessages ?? []) {
-      const pending = msg.agentRun?.pending;
-      if (!pending) continue;
-      const asks = [...(msg.agentRun?.asked ?? []), pending].map((it) => ({
-        ...it,
-        messageId: msg.id,
-      }));
-      const tools = (chatItems ?? []).filter(
-        (item) => item.role === "tool" && item.id.startsWith(`${msg.id}-tool-`),
-      );
-      const named = tools.filter((item) =>
-        /(^|[._\s:-])ask$/i.test(item.name ?? ""),
-      );
-      const anchors = named.length ? named : tools.slice(-1);
-      for (let k = 1; k <= Math.min(asks.length, anchors.length); k += 1) {
-        askOf.set(anchors[anchors.length - k]!.id, asks[asks.length - k]!);
-      }
-    }
-    // A tool line's id is `<message id>-tool-<n>` (`useAssistantChat`).
-    const jobIdOf = (itemId: string): string | undefined =>
-      chatJobIds?.[itemId.replace(/-tool-\d+$/, "")];
-    // A run of consecutive tool calls is one folded trace (`AiChatPanel`'s
-    // grouping): a message between two calls starts the next run.
-    let run = -1;
-    let inRun = false;
-    for (const item of chatItems ?? []) {
-      if (item.role !== "tool") {
-        inRun = false;
-        continue;
-      }
-      if (!inRun) {
-        run += 1;
-        inRun = true;
-      }
-      if (!item.name) continue;
-      steps.push({
-        run,
-        ...(item.stepId ? { id: item.stepId } : {}),
-        name: item.name,
-        state: item.running
-          ? "running"
-          : item.denied
-            ? "denied"
-            : item.isError
-              ? "failed"
-              : "done",
-        ...(item.background ? { background: true } : {}),
-        ...(item.detail ? { detail: item.detail } : {}),
-        ...(item.result !== undefined ? { result: item.result } : {}),
-        ...(item.summary ? { summary: item.summary } : {}),
-        ...(item.startedAt ? { startedAt: item.startedAt } : {}),
-        ...(item.kind ? { kind: item.kind } : {}),
-        ...(item.durationMs !== undefined
-          ? { durationMs: item.durationMs }
-          : {}),
-        ...(item.previewTruncated ? { previewTruncated: true } : {}),
-        ...(item.card ? { card: item.card as TraceStepCard } : {}),
-        ...(item.jobUrl ? { jobUrl: item.jobUrl } : {}),
-        ...(jobIdOf(item.id) ? { jobId: jobIdOf(item.id) } : {}),
-        ...(askOf.has(item.id) ? { pending: askOf.get(item.id)! } : {}),
-      });
-    }
-    return steps;
-  }, [isJobSession, chatItems, chatJobIds, chatMessages]);
+  const toolSteps = useMemo(
+    () =>
+      AssistantToolSteps.read({
+        messages: chatMessages ?? NO_MESSAGES,
+        items: chatItems ?? [],
+        jobIds: chatJobIds,
+      }),
+    [chatItems, chatJobIds, chatMessages],
+  );
   const hostJobKey = ["job-session-host-job", primaryHostJobId];
   const hostJobQuery = useQuery(
     {
@@ -533,6 +467,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     commit: effectiveSession?.commit,
     enabled: files.steps.length > 0,
   });
+  const loreWriting = JobLoreItems.writing(toolSteps);
   const jobChildCards = useJobChildCards({
     projectId,
     projectSlug,
@@ -866,6 +801,8 @@ const AgentsPage = (props: AgentsPageProps) => {
                   job={queuedJob}
                   onMoved={() => queryClient.invalidate(hostJobKey)}
                 />
+              ) : loreWriting ? (
+                <LoreWritingStatus tool={loreWriting} />
               ) : undefined
             }
           />

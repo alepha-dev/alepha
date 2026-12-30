@@ -143,6 +143,12 @@ export interface JobChildCardEntry {
   key: string;
   order: number;
   /**
+   * Also draws in a plain conversation with a bot, which no job backs: its
+   * `hostJobId` is empty then. Off, it is only given the steps of a job's
+   * session.
+   */
+  conversations?: boolean;
+  /**
    * A HOOK called by the `Job` Agent Session view for each registered entry
    * (e.g. core's cards of the CI runs a job starts).
    */

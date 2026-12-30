@@ -74,7 +74,7 @@ describe("useAssistantToolLabel", () => {
     await mount("en", [
       ["quest_list", "done"],
       ["quest_objective_set", "running"],
-      ["epic_update", "done"],
+      ["epic_ready", "done"],
       ["epic_delete", "denied"],
       ["release_create", "failed"],
     ]);
@@ -83,20 +83,20 @@ describe("useAssistantToolLabel", () => {
     expect(text("quest_objective_set-running")).toBe(
       "Running quest objective set",
     );
-    expect(text("epic_update-done")).toBe("Ran epic update");
+    expect(text("epic_ready-done")).toBe("Ran epic ready");
     expect(text("epic_delete-denied")).toBe("Running epic delete cancelled");
     expect(text("release_create-failed")).toBe("Running release create failed");
   });
 
   it("reads a tool's name in French too", async ({ expect }) => {
     await mount("fr", [
-      ["epic_update", "done"],
+      ["epic_ready", "done"],
       ["Read", "running"],
       ["Bash", "done"],
       ["mcp__lore__quest_list", "done"],
     ]);
-    expect(screen.getByTestId("epic_update-done").textContent).toBe(
-      "Exécuté : epic update",
+    expect(screen.getByTestId("epic_ready-done").textContent).toBe(
+      "Exécuté : epic ready",
     );
     expect(screen.getByTestId("Read-running").textContent).toBe(
       "Lecture d'un fichier",

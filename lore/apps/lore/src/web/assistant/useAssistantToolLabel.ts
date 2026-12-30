@@ -36,6 +36,7 @@ const LABELLED = new Set([
   // Handing a quest to a member, which starts nothing (#Q4819).
   "quest_assign",
   "epic_create",
+  "epic_update",
   "feedback_accept",
   "feedback_reject",
   "dashboard_card_add",
@@ -57,7 +58,7 @@ const LABELLED = new Set([
  * while it runs, "Listed quests" once done, and the running label marked
  * failed or cancelled otherwise. A tool outside the set, any of the MCP's
  * others a large-toolset vendor is offered (#Q4631), reads from its name:
- * "Running epic update", "Ran epic update".
+ * "Running epic ready", "Ran epic ready".
  */
 export const useAssistantToolLabel = (): AiChatToolLabel => {
   const { tr } = useI18n();

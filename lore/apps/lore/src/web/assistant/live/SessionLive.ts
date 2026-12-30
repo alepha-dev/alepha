@@ -37,6 +37,10 @@ export interface SessionLiveStep {
    * How far its command says it is (#Q6543).
    */
   run?: TraceRun;
+  /**
+   * The number of the quest an update is about (#Q6592).
+   */
+  quest?: number;
 }
 
 /**
@@ -141,7 +145,12 @@ export class SessionLive {
 
   protected static stepOf(tool: AgentRunTool): SessionLiveStep {
     const command = SessionLive.commandOf(tool);
-    const run = JobRunView.runOf(tool.card as TraceStepCard | undefined);
+    const card = tool.card as TraceStepCard | undefined;
+    const run = JobRunView.runOf(card);
+    const quest =
+      card?.type === "lore" && card.tool === "quest_update"
+        ? card.number
+        : undefined;
     const label = command ? SessionLive.commandLabel(command) : tool.target;
     return {
       ...(tool.id ? { id: tool.id } : {}),
@@ -151,6 +160,7 @@ export class SessionLive {
       ...(tool.startedAt ? { startedAt: tool.startedAt } : {}),
       background: tool.background === true,
       ...(run ? { run } : {}),
+      ...(quest ? { quest } : {}),
     };
   }
 

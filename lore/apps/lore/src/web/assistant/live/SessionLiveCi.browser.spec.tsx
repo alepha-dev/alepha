@@ -171,6 +171,32 @@ describe("A job that waits on a CI run", () => {
     ]);
   });
 
+  it("says a quest is being written, and which one is updated", async ({
+    expect,
+  }) => {
+    const live = (tool: string, quest?: number) => ({
+      phase: "running" as const,
+      steps: [],
+      main: {
+        tool,
+        topic: "tool" as const,
+        background: false,
+        ...(quest ? { quest } : {}),
+      },
+    });
+    await show(
+      <>
+        <SessionLiveHeader live={live("quest_create")} />
+        <SessionLiveHeader live={live("quest_update", 12)} />
+      </>,
+    );
+    expect(
+      screen
+        .getAllByTestId("session-live-header")
+        .map((it) => it.querySelector("[aria-live]")?.textContent),
+    ).toEqual(["Writing a quest", "Updating #Q12"]);
+  });
+
   it("lists the run in Running now, leading to the call that started it", async ({
     expect,
   }) => {

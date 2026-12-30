@@ -40,7 +40,7 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import AssistantAgentPicker from "./AssistantAgentPicker.tsx";
 import AssistantComposer from "./AssistantComposer.tsx";
@@ -63,9 +63,12 @@ import AssistantQuotable from "./AssistantQuotable.tsx";
 import AssistantReply from "./AssistantReply.tsx";
 import { publishAssistantRuntime } from "./assistantRuntime.ts";
 import AssistantStarters from "./AssistantStarters.tsx";
+import { AssistantToolSteps } from "./AssistantToolSteps.ts";
 import AssistantWelcome from "./AssistantWelcome.tsx";
 import { AssistantCards } from "./cards/AssistantCards.ts";
 import AssistantCardStep from "./cards/AssistantCardStep.tsx";
+import { JobLoreItems } from "./cards/JobLoreItems.ts";
+import LoreWritingStatus from "./cards/lore/LoreWritingStatus.tsx";
 import {
   isJobAgentId,
   RUNNER_AGENT_ID,
@@ -75,6 +78,7 @@ import { useAssistantChat } from "./useAssistantChat.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
 import { useAssistantStatus } from "./useAssistantStatus.ts";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
+import { useJobChildCards } from "./useJobChildCards.tsx";
 
 /**
  * Lore's assistant (#Q3211, #Q4898, #Q5579), mounted once at the layout's root
@@ -660,6 +664,23 @@ const AssistantPanel = () => {
     }
   };
 
+  const toolSteps = useMemo(
+    () =>
+      AssistantToolSteps.read({ messages: chat.messages, items: chat.items }),
+    [chat.messages, chat.items],
+  );
+  // The quests and folios the bot writes (#Q6592), as on the Agents page.
+  const { renderToolCard: renderLoreCard } = useJobChildCards({
+    projectId: project?.id ?? 0,
+    projectSlug: project?.slug ?? "",
+    hostJobId: "",
+    hostJobIds: [],
+    running: false,
+    toolSteps,
+  });
+
+  const loreWriting = JobLoreItems.writing(toolSteps);
+
   const panelProps = project
     ? {
         chat,
@@ -677,6 +698,9 @@ const AssistantPanel = () => {
         toolLabel,
         toolSummary,
         spinner: <LoreLens />,
+        busyIndicator: loreWriting ? (
+          <LoreWritingStatus tool={loreWriting} />
+        ) : undefined,
         confirmCard: assistantConfirmCard,
         renderContent: (content: string) => (
           <AssistantQuotable onQuote={setQuote}>
@@ -694,7 +718,8 @@ const AssistantPanel = () => {
             projectSlug={project.slug}
           />
         ),
-        // A card the bot showed, under its `card_show` step (#E249).
+        // A card the bot showed, under its `card_show` step (#E249), else what
+        // it wrote in Lore.
         renderToolCard: (step: AiChatToolStep) => {
           const payload = AssistantCards.payloadOf(step.card);
           return payload ? (
@@ -704,7 +729,9 @@ const AssistantPanel = () => {
               projectSlug={project.slug}
               botName={title}
             />
-          ) : undefined;
+          ) : (
+            renderLoreCard?.(step)
+          );
         },
         onClose: () => setOpen(false),
         onMaximize: openInAgents,

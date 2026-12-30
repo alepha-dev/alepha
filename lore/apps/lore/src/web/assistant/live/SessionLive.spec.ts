@@ -65,6 +65,23 @@ describe("SessionLive (#Q6540)", () => {
     expect(live?.steps.map((step) => step.id)).toEqual(["bg", "fg"]);
   });
 
+  it("knows the quest an update is about", ({ expect }) => {
+    const call = (tool: string) =>
+      SessionLive.read(
+        answer({
+          tools: [
+            bash("", {
+              name: `mcp__lore__${tool}`,
+              kind: undefined,
+              card: { type: "lore", tool, entity: "quest", number: 12 },
+            } as Partial<Tool>),
+          ],
+        }),
+      )?.main?.quest;
+    expect(call("quest_update")).toBe(12);
+    expect(call("quest_get")).toBeUndefined();
+  });
+
   it("thinks while a command runs in the background", ({ expect }) => {
     const live = SessionLive.read(
       answer({ tools: [bash("yarn build", { background: true })] }),

@@ -7,6 +7,8 @@ import {
 import { useInject } from "alepha/react";
 import { Fragment, type ReactNode } from "react";
 
+const NO_STEPS: JobChildCardStep[] = [];
+
 /**
  * Evaluates every provider registered on `JobChildCardRegistry` (e.g.
  * `@lore/build`'s commit cards) and merges their step cards and fallback
@@ -26,13 +28,25 @@ export const useJobChildCards = (
   renderAfterItems: ReactNode;
 } => {
   const registry = useInject(JobChildCardRegistry);
-  const entries = registry.entries();
-  const renderers = entries.map((entry) => ({
-    key: entry.key,
-    renderer: entry.useCards(context),
-  }));
+  const inJob = context.hostJobIds.length > 0;
+  // A plain conversation has no job: only the cards that say they draw
+  // there see its steps (#Q6592). Every hook still runs, on none.
+  const none = { ...context, toolSteps: NO_STEPS };
+  const renderers = registry
+    .entries()
+    .map((entry) => ({
+      key: entry.key,
+      draws: inJob || entry.conversations === true,
+      renderer: entry.useCards(
+        inJob || entry.conversations === true ? context : none,
+      ),
+    }))
+    .filter((it) => it.draws);
 
-  if (renderers.length === 0 || context.hostJobIds.length === 0) {
+  if (
+    renderers.length === 0 ||
+    (!inJob && !context.toolSteps.some((step) => step.card))
+  ) {
     return { renderToolCard: undefined, renderAfterItems: null };
   }
 

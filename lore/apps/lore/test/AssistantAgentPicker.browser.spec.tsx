@@ -7,6 +7,7 @@ import {
   AssistantSuggestionRegistry,
   currentProjectAtom,
   ElementReferenceRegistry,
+  JobChildCardRegistry,
   I18n,
   MemberFeedHub,
   SpeechRecognitionProvider,
@@ -373,6 +374,7 @@ describe("AssistantPanel", () => {
       .with(MemberFeedHub)
       .with(ElementReferenceRegistry)
       .with(AssistantSuggestionRegistry)
+      .with(JobChildCardRegistry)
       .with(SpeechRecognitionProvider);
     alepha.inject(BotConsent);
     await alepha.start();

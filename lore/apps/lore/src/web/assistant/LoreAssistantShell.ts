@@ -140,6 +140,8 @@ export class LoreAssistantShell {
     this.jobChildCards.register({
       key: "lore",
       order: 22,
+      // A quest filed in a plain conversation is a card too (#Q6592).
+      conversations: true,
       useCards: useJobLoreCards,
     });
     this.jobChildCards.register({

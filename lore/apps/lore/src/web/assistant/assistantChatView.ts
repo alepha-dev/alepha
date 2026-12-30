@@ -6,6 +6,7 @@ import {
   type AssistantCardStepPayload,
   AssistantCards,
 } from "./cards/AssistantCards.ts";
+import { JobLoreItems } from "./cards/JobLoreItems.ts";
 import { JobRunView } from "./cards/JobRunView.ts";
 
 /**
@@ -41,11 +42,17 @@ const stepTimes = (step: {
 };
 
 /**
- * The step's command shows how far it is in a card of its own (#Q6543): the
- * line under the conversation would only repeat it.
+ * The step shows in a card of its own what it does now, a command how far it
+ * is (#Q6543), a quest or a folio being written (#Q6591): the line under the
+ * conversation would only repeat it.
  */
-const hasLiveCard = (step: { card?: unknown }): boolean =>
-  JobRunView.runOf(step.card as TraceStepCard | undefined) !== undefined;
+const hasLiveCard = (step: { card?: unknown }): boolean => {
+  const card = step.card as TraceStepCard | undefined;
+  return (
+    JobRunView.runOf(card) !== undefined ||
+    (card?.type === "lore" && JobLoreItems.WRITTEN.has(card.tool))
+  );
+};
 
 /**
  * Projects personal chat room messages onto `<AiChatPanel>`'s `UseAiChat` view

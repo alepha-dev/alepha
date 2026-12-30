@@ -573,7 +573,8 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   <div
                     key={row.key}
                     data-testid="ai-chat-tool-card"
-                    className="me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col"
+                    // A step another card already shows draws an empty one.
+                    className="me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col empty:hidden"
                   >
                     {row.node}
                   </div>

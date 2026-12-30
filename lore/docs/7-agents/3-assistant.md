@@ -89,7 +89,8 @@ two panes beside the project sidebar:
   again**, **Start fresh**, **Move to…**, **Download log**, **Prompt**, **Copy
   prompt**, and **Cancel** on job sessions).
 - **Conversation column**: centered at a readable measure, with per-answer
-  **Copy** (raw Markdown) actions under every completed reply. On job
+  **Copy** (raw Markdown) actions under every completed reply. What the bot
+  writes in Lore shows as [cards](#what-the-bot-writes-in-lore). On job
   sessions, a CI run the job starts renders as a card under the call that
   started it, the same for a Lore CI pipeline and a GitHub workflow: its steps
   or jobs as they go, the time left by the last run that passed, and a link to
@@ -294,6 +295,27 @@ A bot shows at most four cards in one answer, one of them asking.
 members who may edit the dashboard: it puts a copy on one of the project's
 dashboards, where a bot can also keep one up to date. See
 [Bot cards](/lore/docs/project-dashboard#bot-cards).
+
+### What the bot writes in Lore
+
+A quest, a folio or an epic a bot writes shows as a card in the conversation,
+in your own chats, in the floating assistant and in job sessions. Rooms do not
+have these cards.
+
+- **While it is written**, a pen writes the title, the text and the objectives
+  as the bot produces them. It needs an agent that streams its calls, and for a
+  job a machine whose Bay is recent enough; otherwise the card shows a line of
+  ink until the text arrives at once. The pen stays still when your system asks
+  for reduced motion.
+- **A filed quest** shows its number, area, status, title, first lines,
+  priority, size and tags. Its status, assignee and objectives are the quest's
+  own and stay up to date. Click the objectives to unfold them. **Assign to
+  me** and **Run job** show on a quest to do, **Ready** on a draft, each only if
+  you may use it.
+- **An update** shows only what changed.
+- **Several quests** filed in a row share one card, one line each.
+- **A comment, a status change or a ticked objective** takes one line.
+- **A refused call** shows the title and the reason.
 
 ### Mockups
 
