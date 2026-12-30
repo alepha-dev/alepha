@@ -128,6 +128,7 @@ export const AiChatMessage = (props: AiChatMessageProps) => {
     const files = item.files ?? [];
     return (
       <div
+        data-slot="ai-chat-user"
         data-testid="ai-chat-user"
         // ⚠️ Lifted in dark (#Q4663): `muted` is L 0.27 there, and the float
         // card, itself lifted to stand off the page (#Q4593), is about 0.25,

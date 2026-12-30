@@ -703,151 +703,184 @@ body::before {
 }
 
 /* ────────────────────────────────────────────────────────────────────────
- * Tangor — warm paper, book-cloth terracotta.
+ * Tangor: the Claude desktop app, neutral greys around one clay (#Q6589).
  *
- * ⚠️ Named `claude` until 2026-09-12, and the rename is the NAME only: not
- * one token moved. The values stay a transcription rather than an
- * invention, because they are still Anthropic's — ivory #F0EEE6, paper
- * #FAF9F5, slate #262624, and the book-cloth orange the Claude mark is
- * drawn in. Knowing that is what the rest of this block is for; renaming it
- * to the citrus hybrid its orange reads as does not make the provenance go
- * away, and a future edit that treats these numbers as free choices will
- * drift the palette away from the thing it is a transcription of.
+ * A transcription, not an invention: the values are the app's own (20.10192,
+ * read from its stylesheet on 2026-12-30), written as opaque colours where it
+ * uses black or white at reduced opacity, since `--foreground` and the
+ * surfaces are also mixed and layered here. A future edit that treats them as
+ * free choices drifts the theme away from what it stands for. Until #Q6589 it
+ * was the app's former palette: ivory paper, brown darks, a serif.
  *
- * Last held against the source on 2026-11-26 (#Q4437), the palette the
- * Claude desktop app ships: page, card, sidebar and orange had not moved in
- * either mode. The text had, to #141413 on light and #FAF9F5 on dark, and
- * `--foreground` followed it.
+ * Two steps and no more. The chrome (rail, sidebar, status bar) is one grey,
+ * and the page sits in it a step away: lighter in light, DARKER in dark. A
+ * card in dark is the chrome's grey again, lit on the page.
  *
- * Two of those anchors are transcribed with a correction. The source
- * orange, #D97757, carries white at 3.9:1 and sits at 4.2:1 on a dark card,
- * both under 4.5 — fine on claude.ai, where it is mostly a large button, and
- * not fine in Lore, where `--primary` is also link text in a quest list. So
- * light darkens it to #B85434 (4.8:1 on white) and dark lifts it to #DF7C5C
- * (4.5:1 on a card). The hue and chroma are untouched: it still reads as the
- * same orange, one step either side of it.
+ * `--primary` is the app's blue, #257de0, for what Lore draws small: a dot, a
+ * link, a check, a bar. It is corrected for text, as Mona's is: darker in
+ * light (5:1 on white), lighter in dark (6:1 on the page). A solid button
+ * is not blue in the app but near-black, near-white in dark: see the rules
+ * after the two blocks.
  *
- * The light stepping is the source's and inverts the usual one: sidebar
- * (0.948) is the DARKEST surface, page (0.982) sits above it, and cards go
- * to pure white. Every other theme here steps the other way. The chrome
- * recedes and the content floats, which is the whole gesture of the app it
- * comes from.
- *
- * Neutrals are warm, not grey: every one carries ~0.005 chroma at hue 95-106
- * so the ivory stays ivory instead of drifting to a cool grey next to the
- * orange.
- *
- * `--danger` is the one token pushed AWAY from the source palette on
- * purpose. A warm-red danger at hue 31 sat seven degrees from a
- * terracotta primary at hue 38, and in dark mode Delete and the primary
- * action rendered as the same swatch: #E0705C beside #DF7C5C. Both are now
- * real reds (hue 27 light, 22 dark) at roughly three times the oklab
- * separation. The dark value is shadcn's stock dark destructive,
- * which is where an independent search for "red enough to separate, light
- * enough to stay legible as error text on a card" lands anyway.
+ * The clay, #d97757, is kept for a bot at work (`--lore-lens-ink`) and for the
+ * picker's swatch. The app spends it as sparingly.
  * ──────────────────────────────────────────────────────────────────────── */
 
 .theme-tangor {
-  /* The source's faces are proprietary: Anthropic Serif and Anthropic Sans
-   * today, Copernicus when this was transcribed. Source Serif 4 was picked as
-   * the nearest free face to Copernicus by construction (transitional,
-   * moderate contrast, the same sturdy text-weight roman) and stands in for
-   * its successor too. The text is Source Sans 3, its own superfamily
-   * sibling, so the two agree without being tuned to.
-   *
-   * The mono is IBM Plex Mono rather than the superfamily's Source Code Pro,
-   * and that is the one deliberate break: holding the whole app to two
-   * monospace faces is worth more than a third family completing a set, and
-   * Plex's humanist warmth sits closer to this paper than JetBrains' would. */
-  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-  --font-heading:
-    "Source Serif 4", "Iowan Old Style", "Charter", Georgia, serif;
+  /* The app's face is proprietary. Host Grotesk is the nearest free one by
+   * measure: the same line of interface text is 701px wide in it, 705px in
+   * the app's. The mono stays IBM Plex Mono: two monospace faces for the
+   * whole app are enough. */
+  --font-sans: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius: 0.75rem;
-  --heading-tracking: -0.015em;
-  --heading-weight: 600;
-  --shadow-color: 31 30 28;
+  /* 8px, so the composer (`rounded-2xl`) is 14px, as in the app. */
+  --radius: 0.5rem;
+  --heading-tracking: 0;
+  --heading-weight: 520;
+  --shadow-color: 11 11 11;
   --shadow-alpha: 0.06;
-  --background: oklch(0.982 0.005 95);
-  --foreground: oklch(0.19 0.002 107);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.19 0.002 107);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.19 0.002 107);
-  --primary: oklch(0.566 0.138 38.2);
-  --primary-foreground: oklch(0.99 0.004 95);
-  --secondary: oklch(0.939 0.012 95);
-  --secondary-foreground: oklch(0.19 0.002 107);
-  --muted: oklch(0.939 0.012 95);
-  --muted-foreground: oklch(0.51 0.012 95);
-  --accent-foreground: oklch(0.19 0.002 107);
+  --background: #ffffff;
+  --foreground: #1a1a1a;
+  --card: #ffffff;
+  --card-foreground: #1a1a1a;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a1a;
+  --primary: #1f6fc9;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f3f3;
+  --secondary-foreground: #1a1a1a;
+  --muted: #f3f3f3;
+  --muted-foreground: #636363;
+  --accent-foreground: #1a1a1a;
+  --success: #18812f;
+  --success-text: #18812f;
+  --warning-text: #895902;
   --danger: oklch(0.505 0.19 27);
   --danger-text: oklch(0.505 0.19 27);
-  --danger-foreground: oklch(0.99 0.004 95);
-  --border: oklch(0.875 0.015 95);
-  --input: oklch(0.875 0.015 95);
-  --ring: oklch(0.566 0.138 38.2);
-  --sidebar: oklch(0.948 0.011 95);
-  --sidebar-foreground: oklch(0.19 0.002 107);
-  --sidebar-primary: oklch(0.566 0.138 38.2);
-  --sidebar-primary-foreground: oklch(0.99 0.004 95);
-  --sidebar-accent-foreground: oklch(0.19 0.002 107);
-  --sidebar-ring: oklch(0.566 0.138 38.2);
-  --folio-tree-directory: oklch(0.6 0.115 95);
-  --folio-tree-folio: oklch(0.55 0.085 232);
-  --nav-tone-primary: oklch(0.566 0.138 38.2);
-  --nav-tone-indigo: oklch(0.49 0.18 268);
+  --danger-foreground: #ffffff;
+  --border: rgb(0 0 0 / 12%);
+  --input: rgb(0 0 0 / 12%);
+  --ring: #757575;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #1a1a1a;
+  --sidebar-primary: #1f6fc9;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent-foreground: #1a1a1a;
+  --sidebar-ring: #757575;
+  --folio-tree-directory: oklch(0.6 0.115 80);
+  --folio-tree-folio: oklch(0.55 0.085 245);
+  --lore-lens-ink: 217 119 87;
+  --nav-tone-primary: #1f6fc9;
+  --nav-tone-indigo: oklch(0.49 0.18 280);
   --nav-tone-success: oklch(0.48 0.12 156);
   --nav-tone-warning: oklch(0.55 0.13 76);
   --nav-tone-info: oklch(0.5 0.11 210);
-  --nav-tone-neutral: oklch(0.51 0.012 95);
+  --nav-tone-neutral: #636363;
 }
 
-/*
- * Dark keeps the same inversion, reading the other way: sidebar (0.236) is
- * the darkest, page (0.268) sits above it, cards (0.308) above that. So the
- * card is the lit surface in both modes, which is the one structural idea
- * the theme has to carry across.
- */
 .dark.theme-tangor,
 .theme-tangor.dark {
-  --shadow-color: 13 12 11;
-  --shadow-alpha: 0.35;
-  --background: oklch(0.268 0.004 106);
-  --foreground: oklch(0.982 0.005 95);
-  --card: oklch(0.308 0.004 106);
-  --card-foreground: oklch(0.982 0.005 95);
-  --popover: oklch(0.308 0.004 106);
-  --popover-foreground: oklch(0.982 0.005 95);
-  --primary: oklch(0.69 0.131 38.8);
-  --primary-foreground: oklch(0.24 0.004 106);
-  --secondary: oklch(0.347 0.005 106);
-  --secondary-foreground: oklch(0.982 0.005 95);
-  --muted: oklch(0.347 0.005 106);
-  --muted-foreground: oklch(0.76 0.014 97.5);
-  --accent: oklch(0.386 0.008 97.5);
-  --accent-foreground: oklch(0.982 0.005 95);
+  --shadow-color: 0 0 0;
+  --shadow-alpha: 0.24;
+  --background: #191919;
+  --foreground: #efefef;
+  --card: #1f1f1f;
+  --card-foreground: #efefef;
+  --popover: #303030;
+  --popover-foreground: #efefef;
+  --primary: #559bea;
+  --primary-foreground: #191919;
+  --secondary: #252525;
+  --secondary-foreground: #efefef;
+  --muted: #252525;
+  --muted-foreground: #9c9c9c;
+  --accent: rgb(255 255 255 / 15%);
+  --accent-foreground: #efefef;
+  --success: #53c556;
+  --success-foreground: #191919;
+  --success-text: #53c556;
+  --warning-text: #e49c06;
   --danger: oklch(0.704 0.191 22.2);
-  --danger-text: oklch(0.704 0.191 22.2);
-  --danger-foreground: oklch(0.24 0.004 106);
-  --border: oklch(0.362 0.007 106);
-  --input: oklch(0.347 0.005 106);
-  --ring: oklch(0.69 0.131 38.8);
-  --sidebar: oklch(0.236 0.004 106);
-  --sidebar-foreground: oklch(0.982 0.005 95);
-  --sidebar-primary: oklch(0.69 0.131 38.8);
-  --sidebar-primary-foreground: oklch(0.24 0.004 106);
-  --sidebar-accent: oklch(0.386 0.008 97.5);
-  --sidebar-accent-foreground: oklch(0.982 0.005 95);
-  --sidebar-ring: oklch(0.69 0.131 38.8);
-  --folio-tree-directory: oklch(0.78 0.11 96);
-  --folio-tree-folio: oklch(0.71 0.085 232);
-  --nav-tone-primary: oklch(0.71 0.13 38.8);
-  --nav-tone-indigo: oklch(0.79 0.11 250);
+  --danger-text: oklch(0.74 0.165 22.2);
+  --danger-foreground: #191919;
+  --border: rgb(255 255 255 / 12%);
+  --input: rgb(255 255 255 / 12%);
+  --ring: #9c9c9c;
+  --sidebar: #1f1f1f;
+  --sidebar-foreground: #efefef;
+  --sidebar-primary: #559bea;
+  --sidebar-primary-foreground: #191919;
+  --sidebar-accent: rgb(255 255 255 / 15%);
+  --sidebar-accent-foreground: #efefef;
+  --sidebar-ring: #9c9c9c;
+  --folio-tree-directory: oklch(0.78 0.11 82);
+  --folio-tree-folio: oklch(0.71 0.085 245);
+  --nav-tone-primary: #559bea;
+  --nav-tone-indigo: oklch(0.76 0.12 285);
   --nav-tone-success: oklch(0.82 0.12 162);
   --nav-tone-warning: oklch(0.82 0.12 78);
   --nav-tone-info: oklch(0.83 0.11 205);
-  --nav-tone-neutral: oklch(0.74 0.014 97.5);
+  --nav-tone-neutral: #9c9c9c;
+}
+
+/* The chrome is one grey from edge to edge: around a project's shell, the rail
+ * and the status bar are drawn on the body, which is the page's colour. */
+.theme-tangor body:has(.lore-project-sidebar) {
+  background-color: var(--sidebar);
+}
+
+/* A solid primary button is ink, not the accent, and flat, as in the app.
+ * `--primary` is set on the button itself, so its border and its hover, both
+ * mixed from it, follow. `group/button` is the kit's own mark on a Button: its
+ * `data-slot` is replaced when a tooltip or a menu renders it. A caller that
+ * gives the button another fill has no `bg-primary` left. */
+.theme-tangor [class~="group/button"][class~="bg-primary"] {
+  --primary: #191919;
+  --primary-foreground: #ffffff;
+}
+
+.theme-tangor [class~="group/button"][class~="bg-primary"]:hover {
+  --primary: #3a3a3a;
+}
+
+.dark.theme-tangor [class~="group/button"][class~="bg-primary"] {
+  --primary: #efefef;
+  --primary-foreground: #191919;
+}
+
+/* `--tw-shadow` and not `box-shadow`, which also draws the focus ring. */
+.theme-tangor [class~="group/button"][class~="bg-linear-to-b"] {
+  --tw-shadow: 0 0 #0000;
+  background-image: none;
+}
+
+/* The status bar is chrome of the shell, not a band inside the page. */
+.theme-tangor .lore-project-status-bar {
+  background-color: var(--sidebar);
+}
+
+/* A selected tab is the same flat grey as the current row. */
+.theme-tangor
+  [data-slot="segmented"][data-tone="neutral"]
+  > [data-slot="segmented-thumb"] {
+  background-color: var(--accent);
+  box-shadow: none;
+}
+
+/* The current row is a flat grey, with no outline: the kit draws it as a card
+ * in a hairline (`navStyle="tiles"`). */
+.theme-tangor
+  [data-nav-style="tiles"]
+  [data-sidebar="menu-button"][data-active]:not(
+    [data-collapsible="icon"] [data-sidebar="menu-button"]
+  ) {
+  background-color: var(--sidebar-accent);
+  box-shadow: none;
+}
+
+/* The reader's bubble sits one quiet step off the page, as `--muted` does. */
+.dark.theme-tangor [data-slot="ai-chat-user"] {
+  background-color: var(--muted);
 }
 
 /* ────────────────────────────────────────────────────────────────────────

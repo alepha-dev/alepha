@@ -157,6 +157,48 @@ describe("LoreSpriteRenderer resolution", () => {
     expect(requestAnimationFrame).not.toHaveBeenCalled();
   });
 
+  it("draws the lens in the theme's own ink when it has one (#Q6589)", ({
+    expect,
+  }) => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+    const nothing = () => undefined;
+    const strokesOf = (ink?: string) => {
+      const strokes: string[] = [];
+      const canvas = document.createElement("canvas");
+      if (ink) canvas.style.setProperty("--lore-lens-ink", ink);
+      Object.defineProperty(canvas, "getContext", {
+        value: () => ({
+          setTransform: nothing,
+          clearRect: nothing,
+          translate: nothing,
+          scale: nothing,
+          save: nothing,
+          restore: nothing,
+          beginPath: nothing,
+          fill: nothing,
+          stroke: nothing,
+          arc: nothing,
+          createRadialGradient: () => ({ addColorStop: nothing }),
+          set strokeStyle(value: string) {
+            strokes.push(value);
+          },
+        }),
+      });
+      document.body.append(canvas);
+      const lens = new LoreSpriteLensRenderer(canvas, {});
+      lens.start();
+      lens.destroy();
+      canvas.remove();
+      return strokes;
+    };
+
+    expect(strokesOf("217 119 87")[0]).toMatch(/^rgba\(217,119,87,0\.\d+\)$/);
+    expect(strokesOf()[0]).toMatch(/^rgba\(24,24,28,0\.\d+\)$/);
+  });
+
   it("follows the layout box when it does change", ({ expect }) => {
     vi.stubGlobal("devicePixelRatio", 1);
     const canvas = canvasWithContext();

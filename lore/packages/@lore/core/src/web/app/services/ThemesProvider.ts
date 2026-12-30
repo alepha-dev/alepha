@@ -41,7 +41,7 @@ export class ThemesProvider {
     {
       id: "tangor",
       label: "Tangor",
-      swatch: ["#b85434", "#f0eee6", "#faf9f5", "#262624"],
+      swatch: ["#d97757", "#efefef", "#ffffff", "#191919"],
       fontHref: "/fonts/tangor.css",
       // Flat surfaces, like the desktop app its palette comes from (#Q6583).
       texture: false,

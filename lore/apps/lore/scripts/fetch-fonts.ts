@@ -60,7 +60,7 @@ const THEMES: Theme[] = [
   },
   {
     id: "tangor",
-    url: "https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600&family=Source+Serif+4:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap",
+    url: "https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300..800&family=IBM+Plex+Mono:wght@400;500&display=swap",
   },
   {
     id: "mona",

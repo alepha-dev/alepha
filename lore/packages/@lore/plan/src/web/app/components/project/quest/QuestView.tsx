@@ -1117,7 +1117,7 @@ const QuestView = (props: QuestViewProps) => {
                   // The default Button, so the page's main action is the
                   // theme's primary. It was a fixed blue-600 under a border
                   // the Button mixes from `--primary`: a blue button with a
-                  // green edge in Forest, an orange one in Tangor (#Q4500).
+                  // green edge in Forest (#Q4500).
                   <Button
                     type="button"
                     disabled={

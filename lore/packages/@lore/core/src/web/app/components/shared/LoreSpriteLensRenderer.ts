@@ -17,11 +17,29 @@ import {
  * It keeps her clock and her gaze, which is what makes it hers: the pupil
  * glances and blinks at random, so the mark never reads as a loop. The dial
  * turns one way, faster then slower, without ever stopping.
+ *
+ * A theme may give it a colour of its own, `--lore-lens-ink`, an RGB triplet
+ * (`217 119 87`). Without one it is drawn in her ink, like the rest of her.
  */
 export class LoreSpriteLensRenderer extends LoreSpriteRenderer {
+  protected themeInk?: string;
+
   public constructor(canvas: HTMLCanvasElement, options: LoreSpriteOptions) {
     super(canvas, options);
     this.nextPingAt = Number.POSITIVE_INFINITY;
+  }
+
+  protected override readTheme(): void {
+    super.readTheme();
+    const ink = getComputedStyle(this.canvas)
+      .getPropertyValue("--lore-lens-ink")
+      .trim();
+    this.themeInk = ink ? ink.split(/\s+/).join(",") : undefined;
+  }
+
+  protected override ink(alpha: number): string {
+    if (!this.themeInk) return super.ink(alpha);
+    return `rgba(${this.themeInk},${this.clamp(alpha, 0, 1).toFixed(3)})`;
   }
 
   protected override introBurst(): void {
