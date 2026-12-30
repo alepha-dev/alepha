@@ -114,7 +114,6 @@ class Routes {
     children: () => [
       this.services,
       this.deploys,
-      this.revisions,
       this.variables,
       this.settings,
     ],
@@ -128,11 +127,6 @@ class Routes {
   deploys = $page({
     name: "stackDeploys",
     path: "/deploys",
-    component: () => null,
-  });
-  revisions = $page({
-    name: "stackRevisions",
-    path: "/revisions",
     component: () => null,
   });
   variables = $page({
@@ -246,12 +240,11 @@ describe("StackEnvironmentLayout", () => {
     expect(links.map((it) => it.textContent)).toEqual([
       "Services",
       "Deploys",
-      "Revisions",
       "Variables",
       "Settings",
     ]);
     expect(links.map((it) => it.getAttribute("href"))).toEqual(
-      ["services", "deploys", "revisions", "variables", "settings"].map(
+      ["services", "deploys", "variables", "settings"].map(
         (tab) => `/acme/stacks/shop/production/${tab}`,
       ),
     );

@@ -102,8 +102,8 @@ reason is listed at once:
 A value that holds a variable (`network_mode: ${NET}`) is checked at deploy, on
 the server, which knows what it becomes.
 
-The **Revisions** tab of an environment lists the stack's revisions, newest
-first, and **Compare** shows the difference between any two.
+Click a revision on the **Deploys** tab to read its Compose file, compared with
+the revision before it, or with any other you pick in the list above it.
 
 ## Deploying
 
@@ -124,14 +124,16 @@ Lore checks everything before anything reaches the server, and refuses:
 - a Compose file that uses a required variable this environment has not set,
   naming every one.
 
-Then it queues the deploy for the server. The **Deploys** tab follows it: its
-status, and how many services it created, changed and removed.
+Then it queues the deploy for the server. The **Deploys** tab follows it. It
+lists the environment's deploys, newest first, with what each changed, and the
+revisions never deployed there, marked **Not deployed**. The deploy that runs
+now reads **Live**. Click a failed one to read its error.
 
 ### Rolling back
 
 A rollback deploys an earlier revision again, and it is the same operation as a
-deploy: on the **Revisions** tab, click **Deploy this revision** on the one
-you want.
+deploy: on the **Deploys** tab, open the one you want and click **Roll back**.
+Lore asks first.
 
 ⚠️ **The Compose file goes back. Volumes and their data do not.**
 
@@ -220,8 +222,7 @@ so it can be linked and stays open on a reload:
 | Tab       | What it shows                                                                          |
 | --------- | -------------------------------------------------------------------------------------- |
 | Services  | Its services: how each runs, where it answers, and whether its data is backed up.      |
-| Deploys   | Its deploys, newest first, with what each changed.                                     |
-| Revisions | The stack's revisions and their differences, each with **Deploy this revision**.       |
+| Deploys   | Its deploys and the stack's revisions: errors, differences, and **Roll back**.         |
 | Variables | Its variables, never their values.                                                     |
 | Settings  | The stack's default machine, this environment's own, its base domain, and deleting it. |
 

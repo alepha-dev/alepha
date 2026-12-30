@@ -323,7 +323,6 @@ export class DeployRouter {
 
   stackServices = this.stackTab("stackServices", "/services", "Services");
   stackDeploys = this.stackTab("stackDeploys", "/deploys", "Deploys");
-  stackRevisions = this.stackTab("stackRevisions", "/revisions", "Revisions");
   stackVariables = this.stackTab("stackVariables", "/variables", "Variables");
   stackSettings = this.stackTab("stackSettings", "/settings", "Settings");
 
@@ -334,6 +333,15 @@ export class DeployRouter {
   stackRoutes = this.stackRedirect("stackRoutes", "/routes");
   stackVolumes = this.stackRedirect("stackVolumes", "/volumes");
   stackBackups = this.stackRedirect("stackBackups", "/backups");
+
+  /**
+   * And the one Deploys took in (#Q6641).
+   */
+  stackRevisions = this.stackRedirect(
+    "stackRevisions",
+    "/revisions",
+    "stackDeploys",
+  );
 
   projectApps = $pageProject({
     name: "projectApps",
@@ -766,9 +774,13 @@ export class DeployRouter {
   }
 
   /**
-   * An address of a stack environment that shows its Services tab.
+   * An address of a stack environment that opens one of its tabs.
    */
-  protected stackRedirect(name: string, path: string) {
+  protected stackRedirect(
+    name: string,
+    path: string,
+    to: "stackServices" | "stackDeploys" = "stackServices",
+  ) {
     return $page({
       name,
       path,
@@ -782,7 +794,7 @@ export class DeployRouter {
           throw new NotFoundError("Stack environment not found");
         }
         throw new Redirection({
-          redirect: this.router.path("stackServices", {
+          redirect: this.router.path(to, {
             params: {
               projectSlug: project.slug,
               stack: at.stackName,

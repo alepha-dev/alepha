@@ -1,14 +1,8 @@
 export interface StackTab {
-  route:
-    | "stackServices"
-    | "stackDeploys"
-    | "stackRevisions"
-    | "stackVariables"
-    | "stackSettings";
+  route: "stackServices" | "stackDeploys" | "stackVariables" | "stackSettings";
   labelKey:
     | "stacks.tab.services"
     | "stacks.tab.deploys"
-    | "stacks.tab.revisions"
     | "stacks.tab.variables"
     | "stacks.tab.settings";
   fill?: boolean;
@@ -22,8 +16,7 @@ export interface StackTab {
  */
 export const STACK_TABS: StackTab[] = [
   { route: "stackServices", labelKey: "stacks.tab.services", fill: true },
-  { route: "stackDeploys", labelKey: "stacks.tab.deploys" },
-  { route: "stackRevisions", labelKey: "stacks.tab.revisions" },
+  { route: "stackDeploys", labelKey: "stacks.tab.deploys", fill: true },
   { route: "stackVariables", labelKey: "stacks.tab.variables" },
   { route: "stackSettings", labelKey: "stacks.tab.settings" },
 ];

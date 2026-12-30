@@ -203,7 +203,7 @@ test.describe("the stack console", () => {
       await expect(page.getByTestId("stack-service-cache")).toBeVisible();
     });
 
-    await test.step("revisions: two compared line by line", async () => {
+    await test.step("deploys: a revision never deployed, compared line by line with the one before", async () => {
       const { items } = await api<{ items: Array<{ id: string }> }>(
         page,
         "GET",
@@ -225,15 +225,18 @@ test.describe("the stack console", () => {
           text: compose("8-alpine"),
         },
       );
-      await page.reload();
-      await page
-        .getByTestId("stack-tabs")
-        .getByRole("link", { name: "Revisions", exact: true })
-        .click();
+      // The Revisions tab's address opens Deploys, which took it in.
+      await page.goto(`/${slug}/stacks/shop/production/revisions`);
+      await expect(page).toHaveURL(/\/stacks\/shop\/production\/deploys$/);
       await expect(page.getByTestId("stack-revision-row")).toHaveCount(2);
-      const diff = page.getByTestId("stack-revision-diff");
-      await expect(diff).toContainText("- ");
+      await page.getByText("Revision 2", { exact: true }).click();
+      await expect(page).toHaveURL(/\/deploys\?revision=2$/);
+      const panel = page.getByTestId("stack-deploy-panel");
+      const diff = panel.getByTestId("stack-revision-diff");
+      await expect(diff).toContainText("redis:7-alpine");
       await expect(diff).toContainText("redis:8-alpine");
+      // No machine: there is nowhere to send it.
+      await expect(panel.getByTestId("stack-panel-deploy")).toBeDisabled();
     });
 
     await test.step("settings render", async () => {

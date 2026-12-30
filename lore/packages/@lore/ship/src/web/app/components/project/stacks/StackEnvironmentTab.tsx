@@ -1,7 +1,7 @@
 import { useRouter, useRouterState } from "alepha/react/router";
 
 import StackDeploysTab from "./StackDeploysTab.tsx";
-import StackRevisionsTab from "./StackRevisionsTab.tsx";
+import { stackLabel } from "./stackLabel.ts";
 import StackServicesTab from "./StackServicesTab.tsx";
 import StackSettingsTab from "./StackSettingsTab.tsx";
 import StackVariablesTab from "./StackVariablesTab.tsx";
@@ -25,15 +25,12 @@ const StackEnvironmentTab = () => {
   switch (routerState.name) {
     case "stackDeploys":
       return (
-        <div className="p-4">
-          <StackDeploysTab target={target} />
-        </div>
-      );
-    case "stackRevisions":
-      return (
-        <div className="p-4">
-          <StackRevisionsTab target={target} env={environment.env} />
-        </div>
+        <StackDeploysTab
+          target={target}
+          label={stackLabel(stack.name, environment.env)}
+          applied={environment.revision}
+          hasMachine={Boolean(environment.machineId ?? stack.machineId)}
+        />
       );
     case "stackVariables":
       return (
