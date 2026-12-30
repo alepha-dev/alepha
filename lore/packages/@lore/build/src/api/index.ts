@@ -50,6 +50,8 @@ import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
 import { LoreJobCiRuns } from "./services/LoreJobCiRuns.ts";
 import { LoreJsonService } from "./services/LoreJsonService.ts";
 import { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
+import { NpmPackageService } from "./services/NpmPackageService.ts";
+import { NpmRegistry } from "./services/NpmRegistry.ts";
 
 /**
  * The server half of `@lore/build`, Lore's fourth pillar (#E162, restored in
@@ -83,6 +85,8 @@ export const LoreBuildApi = $module({
     LoreJsonService,
     LockfileParser,
     CodeDependencyReader,
+    NpmRegistry,
+    NpmPackageService,
     DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,
@@ -174,6 +178,10 @@ export {
   type CodeCommitStatusRow,
   codeCommitStatuses,
 } from "./entities/codeCommitStatuses.ts";
+export {
+  type CodeNpmPackageRow,
+  codeNpmPackages,
+} from "./entities/codeNpmPackages.ts";
 export {
   type CodeRepository,
   codeRepositories,
@@ -340,6 +348,13 @@ export {
   type CodeDependencyReading,
   type CodeDependencyUse,
 } from "./services/CodeDependencyReader.ts";
+export { NpmPackageService } from "./services/NpmPackageService.ts";
+export { type NpmAnswer, NpmRegistry } from "./services/NpmRegistry.ts";
+export {
+  type NpmRelease,
+  type NpmUpdate,
+  NpmVersions,
+} from "./services/NpmVersions.ts";
 export { CodeDiffService } from "./services/CodeDiffService.ts";
 export { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 export {
