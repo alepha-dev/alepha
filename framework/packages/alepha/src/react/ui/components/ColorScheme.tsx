@@ -15,6 +15,10 @@ const FONT_LINK_ID = "alepha-theme-fonts";
  * single `<link id="alepha-theme-fonts">` in `<head>`, swapping it when the
  * theme changes and removing it when the theme declares no font.
  *
+ * A theme declaring `texture: false` or `glow: false` marks the root with
+ * `data-theme-texture="off"` or `data-theme-glow="off"`, so the app's CSS can
+ * leave the decoration out.
+ *
  * Mount once near the root of your tree (typically inside the layout).
  *
  * The font link lives here rather than in `<ButtonTheme/>` because a picker
@@ -35,7 +39,10 @@ export const ColorScheme = () => {
   // Resolved to a plain string so the effect below depends on the value, not
   // on the identity of an array that is rebuilt on every render.
   const themes = list ?? [];
-  const fontHref = (themes.find((t) => t.id === theme) ?? themes[0])?.fontHref;
+  const active = themes.find((t) => t.id === theme) ?? themes[0];
+  const fontHref = active?.fontHref;
+  const textureOff = active?.texture === false;
+  const glowOff = active?.glow === false;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -75,6 +82,17 @@ export const ColorScheme = () => {
     for (const cls of previous) root.classList.remove(cls);
     if (theme && theme !== "default") root.classList.add(`theme-${theme}`);
   }, [theme]);
+
+  // The boot script sets the same two marks on the first paint
+  // (`UiPersistence`): the rule for picking the theme is the same in both.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const mark = (name: string, off: boolean) =>
+      off ? root.setAttribute(name, "off") : root.removeAttribute(name);
+    mark("data-theme-texture", textureOff);
+    mark("data-theme-glow", glowOff);
+  }, [textureOff, glowOff]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

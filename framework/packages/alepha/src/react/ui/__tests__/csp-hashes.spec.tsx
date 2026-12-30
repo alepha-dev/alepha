@@ -7,7 +7,7 @@ import { AlephaServer, helmetOptions, ServerProvider } from "alepha/server";
 import { Suspense, use } from "react";
 import { describe, it } from "vitest";
 
-import { AlephaReactUi } from "../index.ts";
+import { AlephaReactUi, uiThemeListAtom } from "../index.ts";
 
 /**
  * The constant inline scripts the framework writes into a document are
@@ -104,6 +104,30 @@ describe("CSP hashes of the framework's constant inline scripts", () => {
       }
       // A data block is not governed by script-src, and is not hashed.
       expect(allowed).not.toContain(hashOf('{"@type":"Thing"}'));
+    } finally {
+      await alepha.stop();
+    }
+  });
+
+  it("keeps the boot script allowed when a theme turns its texture off, the theme list written before it", async ({
+    expect,
+  }) => {
+    const { alepha, base } = await start();
+    try {
+      alepha.store.set(uiThemeListAtom, [
+        { id: "default", label: "Default" },
+        { id: "flat", label: "Flat", texture: false },
+      ]);
+      const response = await fetch(`${base}/`);
+      const html = await response.text();
+      const allowed = scriptSrc(response);
+
+      const boot = inlineScripts(html).find((it) => it.includes("alepha-ui"));
+      expect(allowed).toContain(hashOf(boot as string));
+
+      const list = html.indexOf('[["default",0,0],["flat",1,0]]');
+      expect(list).toBeGreaterThan(-1);
+      expect(list).toBeLessThan(html.indexOf(boot as string));
     } finally {
       await alepha.stop();
     }

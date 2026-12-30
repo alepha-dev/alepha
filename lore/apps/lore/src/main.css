@@ -1615,3 +1615,32 @@ body::before {
     display: none;
   }
 }
+
+/* ────────────────────────────────────────────────────────────────────────
+ * Themes without a texture or a glow (#Q6583).
+ *
+ * A theme that sets `texture: false` or `glow: false` in `ThemesProvider`
+ * marks `<html>`, on the first paint too, and every pattern and every soft
+ * light of this file is left out under the mark. Last in the file, so it wins
+ * over the `.dark` rules of equal specificity. A new decoration adds its
+ * selector here: `test/theme-decorations.spec.ts` fails until it does.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+[data-theme-texture="off"] body::before,
+[data-theme-texture="off"] [data-sidebar="sidebar"]:not([data-mobile])::before,
+[data-theme-texture="off"] [data-slot="sidebar-wrapper"]::before,
+[data-theme-texture="off"] .lore-quest-log-facets::before,
+[data-theme-glow="off"] .lore-project-sidebar::after,
+[data-theme-glow="off"] .lore-create-backdrop::before,
+[data-theme-glow="off"] .lore-create-backdrop::after {
+  content: none;
+}
+
+[data-theme-texture="off"] .lore-page-dots,
+[data-theme-texture="off"] .lore-empty-dots {
+  background-image: none;
+}
+
+[data-theme-texture="off"] .lore-create-backdrop-lattice {
+  display: none;
+}

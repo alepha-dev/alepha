@@ -31,6 +31,19 @@ export const uiThemeListAtom = $atom({
        * `<ColorScheme/>` as a single `<link>` when the theme is selected.
        */
       fontHref: z.string().optional(),
+      /**
+       * `false` turns off the app's background texture (dots, a grid, a
+       * lattice) under this theme: `<html>` carries
+       * `data-theme-texture="off"`, for the app's CSS to read. Left out, the
+       * texture is drawn.
+       */
+      texture: z.boolean().optional(),
+      /**
+       * `false` turns off the app's decorative glow under this theme:
+       * `<html>` carries `data-theme-glow="off"`, for the app's CSS to read.
+       * Left out, the glow is drawn.
+       */
+      glow: z.boolean().optional(),
     }),
   ),
   default: [{ id: "default", label: "Default" }],

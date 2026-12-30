@@ -28,6 +28,41 @@ test.describe("theme no-flash", () => {
     expect(klass).toContain("theme-lavandula");
   });
 
+  // Tangor turns off its texture and its glow (#Q6583). `body::before` is the
+  // dotted pattern every page sits on.
+  for (const { theme, mark, pattern } of [
+    { theme: "tangor", mark: "off", pattern: "none" },
+    { theme: "forest", mark: null, pattern: '""' },
+  ]) {
+    test(`theme-${theme} paints with texture and glow ${mark ?? "on"}`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await context.addCookies([
+        {
+          name: "alepha-ui",
+          value: cookieValue("dark", theme),
+          url: String(baseURL),
+        },
+      ]);
+
+      const read = () =>
+        page.evaluate(() => ({
+          texture: document.documentElement.getAttribute("data-theme-texture"),
+          glow: document.documentElement.getAttribute("data-theme-glow"),
+          pattern: getComputedStyle(document.body, "::before").content,
+        }));
+      const expected = { texture: mark, glow: mark, pattern };
+
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      expect(await read()).toEqual(expected);
+
+      await waitForHydration(page);
+      expect(await read()).toEqual(expected);
+    });
+  }
+
   test("no dark class without cookie + system=light", async ({
     context,
     page,

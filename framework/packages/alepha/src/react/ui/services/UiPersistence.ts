@@ -1,7 +1,9 @@
-import { $head } from "alepha/react/head";
+import { $inject, Alepha } from "alepha";
+import { $head, type Head } from "alepha/react/head";
 import { $cookie } from "alepha/server/cookies";
 
 import { uiAtom } from "../atoms/uiAtom.ts";
+import { uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
 
 /**
  * Binds the {@link uiAtom} to an `alepha-ui` cookie + injects an inline
@@ -16,6 +18,8 @@ import { uiAtom } from "../atoms/uiAtom.ts";
  * but not on cross-origin requests.
  */
 export class UiPersistence {
+  protected readonly alepha = $inject(Alepha);
+
   /**
    * Inline `<script>` rendered by SSR into the document `<head>`. Runs
    * synchronously before any CSS or React hydration: reads the `alepha-ui`
@@ -26,7 +30,8 @@ export class UiPersistence {
    * `--alepha-sidebar-width` when a resizable shell's width was kept, and
    * the vision mode: the class
    * `cvd` when the colour-blind palette is on, and `data-vision` (`cvd` or
-   * `normal`) always.
+   * `normal`) always. A theme that declares `texture: false` or
+   * `glow: false` sets `data-theme-texture="off"` or `data-theme-glow="off"`.
    *
    * Those attributes are what lets the server render the same markup for every
    * visitor and still paint each one's preferences on the first frame: the
@@ -37,7 +42,34 @@ export class UiPersistence {
    * with React-effect-based theming. Failures are swallowed silently: at
    * worst the page paints in light mode for one frame.
    */
-  protected static readonly colorSchemeBoot = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)alepha-ui=([^;]+)/);var s=m?JSON.parse(decodeURIComponent(m[1])):{};var mode=s.mode||"system";var dark=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(dark)r.classList.add("dark");if(s.theme&&s.theme!=="default")r.classList.add("theme-"+s.theme);r.setAttribute("data-color-mode",mode);r.setAttribute("data-sidebar",s.sidebar&&s.sidebar.collapsed?"collapsed":"expanded");if(s.sidebar&&s.sidebar.width>0)r.style.setProperty("--alepha-sidebar-width",s.sidebar.width+"px");var v=s.vision==="cvd"?"cvd":"normal";if(v==="cvd")r.classList.add("cvd");r.setAttribute("data-vision",v);}catch(e){}})();`;
+  protected static readonly colorSchemeBoot = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)alepha-ui=([^;]+)/);var s=m?JSON.parse(decodeURIComponent(m[1])):{};var mode=s.mode||"system";var dark=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(dark)r.classList.add("dark");if(s.theme&&s.theme!=="default")r.classList.add("theme-"+s.theme);r.setAttribute("data-color-mode",mode);r.setAttribute("data-sidebar",s.sidebar&&s.sidebar.collapsed?"collapsed":"expanded");if(s.sidebar&&s.sidebar.width>0)r.style.setProperty("--alepha-sidebar-width",s.sidebar.width+"px");var v=s.vision==="cvd"?"cvd":"normal";if(v==="cvd")r.classList.add("cvd");r.setAttribute("data-vision",v);var e=document.getElementById("alepha-themes"),l=e?JSON.parse(e.textContent):[],t=l.find(function(x){return x[0]===(s.theme||"default")})||l[0];if(t&&t[1])r.setAttribute("data-theme-texture","off");if(t&&t[2])r.setAttribute("data-theme-glow","off");}catch(e){}})();`;
+
+  /**
+   * What the boot script needs of the theme list, in a data block it reads by
+   * id: `[id, texture off, glow off]` for each theme, in the list's order,
+   * since an unknown id follows the first theme (as in `ColorScheme`). Empty
+   * when no theme turns anything off.
+   *
+   * ⚠️ Never inside the script itself: a Content Security Policy allows that
+   * script by the hash of its exact text, so it has to stay constant. A data
+   * block is not governed by the policy.
+   */
+  protected themeDecorations(): Head {
+    const themes = this.alepha.store.get(uiThemeListAtom) ?? [];
+    if (!themes.some((it) => it.texture === false || it.glow === false)) {
+      return {};
+    }
+    const content = JSON.stringify(
+      themes.map((it) => [
+        it.id,
+        it.texture === false ? 1 : 0,
+        it.glow === false ? 1 : 0,
+      ]),
+    );
+    return {
+      script: [{ id: "alepha-themes", type: "application/json", content }],
+    };
+  }
 
   /**
    * `prefix: false` because everything except the server reads and writes this
@@ -60,6 +92,13 @@ export class UiPersistence {
     sameSite: "lax",
     prefix: false,
   });
+
+  /**
+   * A function, so it reads the theme list at each render: an app fills the
+   * list on boot, after this class exists. Declared before `head`, whose
+   * script reads the block as it runs.
+   */
+  themes = $head(() => this.themeDecorations());
 
   head = $head({
     script: [{ content: UiPersistence.colorSchemeBoot }],

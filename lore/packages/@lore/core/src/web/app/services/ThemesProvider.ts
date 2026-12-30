@@ -43,6 +43,9 @@ export class ThemesProvider {
       label: "Tangor",
       swatch: ["#b85434", "#f0eee6", "#faf9f5", "#262624"],
       fontHref: "/fonts/tangor.css",
+      // Flat surfaces, like the desktop app its palette comes from (#Q6583).
+      texture: false,
+      glow: false,
     },
     {
       id: "mona",
