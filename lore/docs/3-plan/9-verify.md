@@ -92,8 +92,8 @@ the use case says so.
 
 A failed criterion opens an error in the project's
 [errors inbox](/lore/docs/ship-errors) once every quest covering the use case
-is done, and only when the project has Ship's **Track** option on. While the
-quests are open, the failure is **In development** and opens nothing. A
+is done, and only when the project has Ship's **Track apps** option on. While
+the quests are open, the failure is **In development** and opens nothing. A
 later pass resolves the error.
 
 A failed criterion's note reads best for a person when it uses these
