@@ -8,7 +8,7 @@ import {
   LoreAudits,
   ProjectRepositoryService,
 } from "@lore/core/api";
-import { type ProjectRepository, users } from "@lore/core/schemas";
+import { type JobKey, type ProjectRepository, users } from "@lore/core/schemas";
 import { $hook, $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -115,7 +115,7 @@ export class WorkflowService {
     body: WorkflowDispatchBody,
     user: UserAccountToken,
   ): Promise<{ id: string }> {
-    await this.refuseJobKey(user);
+    const key = await this.refuseJobKey(user);
     const connection = await this.require(projectId);
     const token = await this.repositories.readToken(connection);
     const workflow = (await this.workflows(connection, token)).find(
@@ -141,6 +141,7 @@ export class WorkflowService {
       ...(Object.keys(inputs).length ? { inputs } : {}),
       requestedBy: user.id,
       requestedAt: this.dateTime.nowISOString(),
+      ...(key ? { startedByJobId: key.jobId } : {}),
     });
     await this.audits.github.logSuccess("dispatch", {
       ...this.audits.actor(user),
@@ -218,16 +219,19 @@ export class WorkflowService {
 
   /**
    * An agent job never starts, re-runs or cancels a workflow through Lore,
-   * except a bot's own call, under its member's rights (#Q5093).
+   * except a bot's own call, under its member's rights (#Q5093): its key is
+   * answered.
    */
-  protected async refuseJobKey(user: UserAccountToken): Promise<void> {
+  protected async refuseJobKey(
+    user: UserAccountToken,
+  ): Promise<JobKey | undefined> {
     // The caller's token, then the request's: a tool call reaches the
     // action with the session's user, the key on the request.
     const keys = this.alepha.inject(JobKeyService);
     const key =
       (await keys.scopeOf(user).catch(() => undefined)) ??
       (await keys.current().catch(() => undefined));
-    if (!key || keys.isChatCall(key)) return;
+    if (!key || keys.isChatCall(key)) return key;
     throw new ForbiddenError(
       "An agent job cannot start, re-run or cancel a workflow: a member does it",
     );
@@ -522,7 +526,7 @@ export class WorkflowService {
    * `refs/heads/main`, `refs/tags/v1` and `main` name the same ref as the
    * run's `head_branch`.
    */
-  protected sameRef(ref: string, branch: string): boolean {
+  public sameRef(ref: string, branch: string): boolean {
     return ref.replace(/^refs\/(heads|tags)\//, "") === branch;
   }
 

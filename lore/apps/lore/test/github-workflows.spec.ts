@@ -4,6 +4,8 @@ import {
   GitHubTransport,
   GitHubWebhookHandlers,
   type GitHubWebhookContext,
+  JobCiRunController,
+  JobKeyService,
 } from "@lore/core/api";
 import { jobKeys, projectRepositories } from "@lore/core/schemas";
 import { MemoryGitHubTransport } from "@lore/core/testing";
@@ -12,6 +14,7 @@ import { workflowDispatches } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
 import { audits } from "alepha/api/audits";
 import { AlephaApiUsers } from "alepha/api/users";
+import { DateTimeProvider } from "alepha/datetime";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -514,5 +517,299 @@ describe("GitHub workflows from Lore", () => {
       ),
     ).rejects.toThrow("An agent job cannot start");
     expect(w.github.sent("POST", /dispatches$|cancel$/)).toHaveLength(0);
+  });
+});
+
+/**
+ * What a session reads of the workflow its job started (#Q6572): the run's
+ * jobs and steps from GitHub, at a cost that does not grow with its readers.
+ */
+describe("The GitHub runs of an agent job", () => {
+  const START = Date.parse("2026-12-30T10:00:00.000Z");
+  const iso = (seconds: number) =>
+    new Date(START + seconds * 1000).toISOString();
+  const step = (name: string, from?: number, to?: number, bad = false) => ({
+    name,
+    status:
+      from === undefined
+        ? "pending"
+        : to === undefined
+          ? "in_progress"
+          : "completed",
+    conclusion: to === undefined ? null : bad ? "failure" : "success",
+    started_at: from === undefined ? null : iso(from),
+    completed_at: to === undefined ? null : iso(to),
+  });
+  const job = (
+    id: number,
+    name: string,
+    steps: ReturnType<typeof step>[],
+    from: number,
+    to?: number,
+  ) => ({
+    id,
+    name,
+    status: to === undefined ? "in_progress" : "completed",
+    conclusion:
+      to === undefined
+        ? null
+        : steps.some((it) => it.conclusion === "failure")
+          ? "failure"
+          : "success",
+    started_at: iso(from),
+    completed_at: to === undefined ? null : iso(to),
+    html_url: `https://github.com/acme/web/actions/runs/${RUN_ID}/job/${id}`,
+    steps,
+  });
+  const run = (id: number, status: string, conclusion?: string) => ({
+    id,
+    workflow_id: 13,
+    name: "Deploy",
+    display_title: "Deploy (dry run)",
+    head_branch: "main",
+    event: "workflow_dispatch",
+    status,
+    conclusion: conclusion ?? null,
+    html_url: `https://github.com/acme/web/actions/runs/${id}`,
+    created_at: iso(2),
+    run_started_at: iso(2),
+    updated_at: iso(60),
+  });
+
+  const started = async () => {
+    const w = await setup();
+    await w.connect();
+    const time = w.alepha.inject(DateTimeProvider);
+    time.pause();
+    const jobId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const apiKeyId = crypto.randomUUID();
+    await w.rows.keys.create({
+      apiKeyId,
+      jobId,
+      projectId: w.project.id,
+      userId: w.owner.id,
+      chatSessionId: sessionId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const caller = {
+      ...w.owner,
+      credential: { type: "api-key", id: apiKeyId },
+    } as UserAccountToken;
+    const { id } = await w.alepha.context.run(() => {
+      w.alepha.store.set(currentUserAtom, caller);
+      w.alepha.store.set("alepha.http.request", { user: caller } as never);
+      w.alepha.context.set(JobKeyService.CHAT_CALL_KEY, {
+        call: { sessionId, userId: w.owner.id, tool: "workflow_run" },
+      } as never);
+      return w.api.dispatchWorkflow({
+        params: { projectId: w.project.id },
+        body: { workflowId: 13, ref: "main" },
+      });
+    });
+    // The clock of this spec's GitHub.
+    await w.rows.dispatches.updateById(id, { requestedAt: iso(0) });
+    const now = async (seconds: number) =>
+      await time.travel(START + seconds * 1000 - time.nowMillis());
+    const read = async (jobIds: string | undefined = jobId) =>
+      (
+        await w.alepha.inject(JobCiRunController).listJobCiRuns.fetch(
+          {
+            params: { projectId: w.project.id },
+            query: jobIds ? { jobIds } : {},
+          },
+          w.as(w.owner),
+        )
+      ).data.runs;
+    const reads = () =>
+      w.github.sent("GET", new RegExp(`/actions/runs/${RUN_ID}(/jobs)?$`))
+        .length;
+    return { ...w, id, jobId, now, read, reads };
+  };
+
+  it("shows a run nobody was told of yet, then its jobs, and those to come from the last passed run", async ({
+    expect,
+  }) => {
+    const w = await started();
+    await w.now(3);
+    w.github.on("GET", /^\/repos\/acme\/web\/actions\/workflows\/13\/runs$/, {
+      json: { workflow_runs: [] },
+    });
+    expect(await w.read()).toEqual([
+      {
+        ci: "github",
+        id: w.id,
+        jobId: w.jobId,
+        name: "Deploy",
+        ref: "main",
+        status: "starting",
+        requestedAt: iso(0),
+        jobs: [],
+      },
+    ]);
+
+    // GitHub has it, and its delivery never came.
+    w.github.on(
+      "GET",
+      /^\/repos\/acme\/web\/actions\/workflows\/13\/runs$/,
+      (request) => ({
+        json: {
+          workflow_runs: new URL(request.url).searchParams.get("status")
+            ? [run(600, "completed", "success")]
+            : [run(RUN_ID, "in_progress")],
+        },
+      }),
+    );
+    w.github.on("GET", new RegExp(`^/repos/acme/web/actions/runs/${RUN_ID}$`), {
+      json: run(RUN_ID, "in_progress"),
+    });
+    w.github.on("GET", /^\/repos\/acme\/web\/actions\/runs\/600\/jobs$/, {
+      json: {
+        jobs: [
+          job(1, "build", [step("Setup", 2, 5), step("Build", 5, 35)], 2, 35),
+          job(2, "ship", [step("Push", 35, 60)], 35, 60),
+        ],
+      },
+    });
+    w.github.on(
+      "GET",
+      new RegExp(`^/repos/acme/web/actions/runs/${RUN_ID}/jobs$`),
+      {
+        json: {
+          jobs: [job(9, "build", [step("Setup", 4, 6), step("Build", 6)], 4)],
+        },
+      },
+    );
+    await w.now(20);
+    const [read] = await w.read();
+    expect(read).toEqual({
+      ci: "github",
+      id: w.id,
+      jobId: w.jobId,
+      name: "Deploy (dry run)",
+      ref: "main",
+      status: "running",
+      url: `https://github.com/acme/web/actions/runs/${RUN_ID}`,
+      requestedAt: iso(0),
+      startedAt: iso(2),
+      usualMs: 58_000,
+      jobs: [
+        {
+          id: "9",
+          name: "build",
+          state: "running",
+          startedAt: iso(4),
+          usualMs: 33_000,
+          url: `https://github.com/acme/web/actions/runs/${RUN_ID}/job/9`,
+          steps: [
+            {
+              name: "Setup",
+              state: "passed",
+              startedAt: iso(4),
+              ms: 2000,
+              usualMs: 3000,
+            },
+            {
+              name: "Build",
+              state: "running",
+              startedAt: iso(6),
+              usualMs: 30_000,
+            },
+          ],
+        },
+        {
+          id: "next:ship",
+          name: "ship",
+          state: "pending",
+          usualMs: 25_000,
+          steps: [{ name: "Push", state: "pending", usualMs: 25_000 }],
+        },
+      ],
+    });
+    expect((await w.read("")).map((it) => it.id)).toEqual([w.id]);
+  });
+
+  it("reads a live run once for everybody, and one that ended never again", async ({
+    expect,
+  }) => {
+    const w = await started();
+    await w.rows.dispatches.updateById(w.id, {
+      runId: RUN_ID,
+      runStatus: "in_progress",
+    });
+    const jobs = new RegExp(`^/repos/acme/web/actions/runs/${RUN_ID}/jobs$`);
+    const it = new RegExp(`^/repos/acme/web/actions/runs/${RUN_ID}$`);
+    w.github.on("GET", /\/workflows\/13\/runs$/, {
+      json: { workflow_runs: [] },
+    });
+    w.github.on("GET", it, { json: run(RUN_ID, "in_progress") });
+    w.github.on("GET", jobs, {
+      json: { jobs: [job(9, "build", [step("Build", 4)], 4)] },
+    });
+    await w.now(10);
+    await Promise.all([w.read(), w.read(), w.read()]);
+    await w.read();
+    expect(w.reads()).toBe(2);
+
+    w.github.on("GET", it, { json: run(RUN_ID, "completed", "failure") });
+    w.github.on("GET", jobs, {
+      json: { jobs: [job(9, "build", [step("Build", 4, 14, true)], 4, 15)] },
+    });
+    await w.now(20);
+    const [ended] = await w.read();
+    expect(ended).toMatchObject({ status: "failed", endedAt: iso(15) });
+    expect(ended?.jobs[0]?.steps[0]?.state).toBe("failed");
+    expect(w.reads()).toBe(4);
+    // Its delivery was lost: what GitHub said is kept, and it moves no more.
+    expect(await w.rows.dispatches.findById(w.id)).toMatchObject({
+      runStatus: "completed",
+      runConclusion: "failure",
+    });
+    expect(await w.read("")).toEqual([]);
+    await w.now(3_000);
+    await w.read();
+    expect(w.reads()).toBe(4);
+
+    // Run again from GitHub: it moves again.
+    await w.rows.dispatches.updateById(w.id, { runStatus: "queued" });
+    w.github.on("GET", it, { json: run(RUN_ID, "in_progress") });
+    w.github.on("GET", jobs, {
+      json: { jobs: [job(10, "build", [step("Build", 3_000)], 3_000)] },
+    });
+    expect((await w.read())[0]?.status).toBe("running");
+  });
+
+  it("keeps what Lore knows when GitHub does not answer", async ({
+    expect,
+  }) => {
+    const w = await started();
+    await w.rows.dispatches.updateById(w.id, {
+      runId: RUN_ID,
+      runStatus: "in_progress",
+      runUrl: `https://github.com/acme/web/actions/runs/${RUN_ID}`,
+    });
+    await w.now(10);
+    expect(await w.read()).toEqual([
+      {
+        ci: "github",
+        id: w.id,
+        jobId: w.jobId,
+        name: "Deploy",
+        ref: "main",
+        status: "running",
+        url: `https://github.com/acme/web/actions/runs/${RUN_ID}`,
+        requestedAt: iso(0),
+        jobs: [],
+      },
+    ]);
+  });
+
+  it("drops a request that never got a run", async ({ expect }) => {
+    const w = await started();
+    w.github.on("GET", /\/workflows\/13\/runs$/, {
+      json: { workflow_runs: [] },
+    });
+    await w.now(16 * 60);
+    expect(await w.read()).toEqual([]);
   });
 });

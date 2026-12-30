@@ -592,7 +592,12 @@ export class GitHubClient {
   async listWorkflowRuns(
     token: string,
     repo: { owner: string; name: string },
-    query: { workflowId?: number; per_page?: number } = {},
+    query: {
+      workflowId?: number;
+      per_page?: number;
+      event?: string;
+      status?: string;
+    } = {},
   ): Promise<any[]> {
     const path =
       query.workflowId !== undefined
@@ -600,9 +605,44 @@ export class GitHubClient {
         : `/repos/${this.slug(repo)}/actions/runs`;
     const answer = await this.request("GET", path, {
       auth: { as: "token", token },
-      query: { per_page: query.per_page ?? 20 },
+      query: {
+        per_page: query.per_page ?? 20,
+        event: query.event,
+        status: query.status,
+      },
     });
     return answer.data.workflow_runs ?? [];
+  }
+
+  async getWorkflowRun(
+    token: string,
+    repo: { owner: string; name: string },
+    runId: number,
+  ): Promise<any> {
+    const answer = await this.request(
+      "GET",
+      `/repos/${this.slug(repo)}/actions/runs/${runId}`,
+      { auth: { as: "token", token } },
+    );
+    return answer.data;
+  }
+
+  /**
+   * The jobs of a run's latest attempt, with their steps. GitHub makes a job
+   * once those it needs ended: one to come is not listed.
+   */
+  async listWorkflowRunJobs(
+    token: string,
+    repo: { owner: string; name: string },
+    runId: number,
+  ): Promise<any[]> {
+    return await this.pages(
+      `/repos/${this.slug(repo)}/actions/runs/${runId}/jobs`,
+      { as: "token", token },
+      (data) => data.jobs ?? [],
+      { filter: "latest" },
+      300,
+    );
   }
 
   async rerunWorkflowRun(

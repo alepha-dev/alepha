@@ -1,0 +1,85 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "40fd78d7-cc8e-4d0d-9383-0c9c7fd65f86",
+  "prevIds": ["a5ba2570-badb-4e41-b003-85b9543fcef4"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "workflow_dispatches",
+        "started_by_job_id"
+      ],
+      "writes": [
+        "s|col|public.workflow_dispatches.started_by_job_id",
+        "n|col|public.workflow_dispatches.started_by_job_id",
+        "e|col|public.workflow_dispatches.started_by_job_id"
+      ],
+      "reads": ["n|tbl|public.workflow_dispatches", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workflow_dispatches",
+        "workflow_dispatches_started_by_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.workflow_dispatches_started_by_job_id_idx",
+        "n|idx|public.workflow_dispatches_started_by_job_id_idx",
+        "e|idx|public.workflow_dispatches_started_by_job_id_idx",
+        "n|rel|public.workflow_dispatches_started_by_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.workflow_dispatches",
+        "n|sch|public",
+        "n|col|public.workflow_dispatches.started_by_job_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workflow_dispatches",
+        "name": "started_by_job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workflow_dispatches",
+        "name": "workflow_dispatches_started_by_job_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "started_by_job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

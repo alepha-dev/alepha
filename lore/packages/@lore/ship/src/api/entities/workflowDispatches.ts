@@ -27,6 +27,8 @@ export const workflowDispatches = $entity({
       onDelete: "set null",
     }),
     requestedAt: z.string(),
+    // The agent job that asked for it (#E266): what its session shows.
+    startedByJobId: z.uuid().optional(),
     runId: z.int64().optional(),
     runUrl: z.string().max(500).optional(),
     runStatus: z.string().max(20).optional(),
@@ -37,6 +39,7 @@ export const workflowDispatches = $entity({
   indexes: [
     { columns: ["projectId", "requestedAt"] },
     { columns: ["projectId", "runId"] },
+    { columns: ["startedByJobId"] },
   ],
 });
 

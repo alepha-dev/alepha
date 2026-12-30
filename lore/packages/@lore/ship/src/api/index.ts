@@ -79,6 +79,7 @@ import { ShipCodeContext } from "./services/ShipCodeContext.ts";
 export { MachineIngressProber } from "./services/MachineIngressProber.ts";
 export { ShipAudits } from "./services/ShipAudits.ts";
 export { MachineIngressService } from "./services/MachineIngressService.ts";
+import { GitHubJobCiRuns } from "./services/GitHubJobCiRuns.ts";
 import { HostCloudflareService } from "./services/HostCloudflareService.ts";
 import { IncidentsMetric } from "./services/IncidentsMetric.ts";
 import { LiveQuestService } from "./services/LiveQuestService.ts";
@@ -234,6 +235,8 @@ export const LoreShipApi = $module({
     // The connected repository's GitHub workflows (#Q4366): its
     // `workflow_run` handler registers at start, so it is listed.
     WorkflowService,
+    // Their runs in the session of the job that started them (#E266).
+    GitHubJobCiRuns,
     StackComposeParser,
     StackTargets,
     StackMachines,
