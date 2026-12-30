@@ -1,6 +1,7 @@
 import { z } from "alepha";
 
 import { codeCommitSummarySchema } from "./codeCommitSummarySchema.ts";
+import { codeDependencyStateSchema } from "./codeDependencyStateSchema.ts";
 import { codeRefSchema } from "./codeRefSchema.ts";
 import { gitRepositorySchema } from "./gitRepositorySchema.ts";
 
@@ -25,4 +26,11 @@ export const codeRepositoryDetailSchema = z.object({
    * The default branch's files and commits; absent on an empty repository.
    */
   counts: z.object({ files: z.integer(), commits: z.integer() }).optional(),
+  /**
+   * How many packages are behind npm; absent without a `package.json` at the
+   * root of the default branch.
+   */
+  dependencies: z
+    .object({ state: codeDependencyStateSchema, behind: z.integer() })
+    .optional(),
 });

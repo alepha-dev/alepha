@@ -9,10 +9,12 @@ import { CiRunController } from "./controllers/CiRunController.ts";
 import { CiSecretController } from "./controllers/CiSecretController.ts";
 import { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 import { CodeCommitStatusController } from "./controllers/CodeCommitStatusController.ts";
+import { CodeDependencyController } from "./controllers/CodeDependencyController.ts";
 import { GitHttpController } from "./controllers/GitHttpController.ts";
 import { CiScheduleJobs } from "./jobs/CiScheduleJobs.ts";
 import { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 import { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
+import { CodeDependencyJobs } from "./jobs/CodeDependencyJobs.ts";
 import { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./services/BuildAudits.ts";
 import { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
@@ -34,6 +36,7 @@ import { CodeCommitIndex } from "./services/CodeCommitIndex.ts";
 import { CodeCommitStatusService } from "./services/CodeCommitStatusService.ts";
 import { CodeCompareService } from "./services/CodeCompareService.ts";
 import { CodeDependencyReader } from "./services/CodeDependencyReader.ts";
+import { CodeDependencyService } from "./services/CodeDependencyService.ts";
 import { CodeDiffService } from "./services/CodeDiffService.ts";
 import { CodePushRecorder } from "./services/CodePushRecorder.ts";
 import { CodeReadAccess } from "./services/CodeReadAccess.ts";
@@ -87,6 +90,8 @@ export const LoreBuildApi = $module({
     CodeDependencyReader,
     NpmRegistry,
     NpmPackageService,
+    CodeDependencyService,
+    CodeDependencyJobs,
     DefaultBranchVerifyGuard,
     CodeReadAccess,
     CodeCommitStatusService,
@@ -95,6 +100,7 @@ export const LoreBuildApi = $module({
     CodeWorkspaceService,
     CodeBrowserController,
     CodeCommitStatusController,
+    CodeDependencyController,
     CiPipelineValidator,
     CiGlobMatcher,
     CiPipelineService,
@@ -150,6 +156,7 @@ export { CiRunController } from "./controllers/CiRunController.ts";
 export { CiSecretController } from "./controllers/CiSecretController.ts";
 export { CodeBrowserController } from "./controllers/CodeBrowserController.ts";
 export { CodeCommitStatusController } from "./controllers/CodeCommitStatusController.ts";
+export { CodeDependencyController } from "./controllers/CodeDependencyController.ts";
 export { GitHttpController } from "./controllers/GitHttpController.ts";
 export { type CodeCiJobRow, codeCiJobs } from "./entities/codeCiJobs.ts";
 export {
@@ -179,6 +186,10 @@ export {
   codeCommitStatuses,
 } from "./entities/codeCommitStatuses.ts";
 export {
+  type CodeDependenciesRow,
+  codeDependencies,
+} from "./entities/codeDependencies.ts";
+export {
   type CodeNpmPackageRow,
   codeNpmPackages,
 } from "./entities/codeNpmPackages.ts";
@@ -189,6 +200,7 @@ export {
 export { CodeBackupJobs } from "./jobs/CodeBackupJobs.ts";
 export { CodeBlameJobs } from "./jobs/CodeBlameJobs.ts";
 export { CiScheduleJobs } from "./jobs/CiScheduleJobs.ts";
+export { CodeDependencyJobs } from "./jobs/CodeDependencyJobs.ts";
 export { CodeIndexJobs } from "./jobs/CodeIndexJobs.ts";
 export { buildCapabilityOptionsSchema } from "./schemas/buildCapabilityOptionsSchema.ts";
 export {
@@ -348,6 +360,7 @@ export {
   type CodeDependencyReading,
   type CodeDependencyUse,
 } from "./services/CodeDependencyReader.ts";
+export { CodeDependencyService } from "./services/CodeDependencyService.ts";
 export { NpmPackageService } from "./services/NpmPackageService.ts";
 export { type NpmAnswer, NpmRegistry } from "./services/NpmRegistry.ts";
 export {

@@ -14,6 +14,7 @@ import {
 import { GitBackend, type GitCommit } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CodeBackupJobs } from "../jobs/CodeBackupJobs.ts";
+import { CodeDependencyJobs } from "../jobs/CodeDependencyJobs.ts";
 import { CodeIndexJobs } from "../jobs/CodeIndexJobs.ts";
 import { BuildAudits } from "./BuildAudits.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
@@ -42,6 +43,7 @@ export class CodePushRecorder {
   protected readonly backups = $inject(CodeBackupJobs);
   protected readonly index = $inject(CodeCommitIndex);
   protected readonly indexJobs = $inject(CodeIndexJobs);
+  protected readonly dependencyJobs = $inject(CodeDependencyJobs);
   protected readonly ci = $inject(CiOrchestratorService);
 
   /**
@@ -177,6 +179,20 @@ export class CodePushRecorder {
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+
+    // An import and the first push count too: both bring a default branch.
+    const moved = updated.some(
+      (command) =>
+        command.ref === defaultRef && command.newId !== GitReceivePack.ZERO,
+    );
+    if (moved) {
+      await this.dependencyJobs.start(push.repository.id).catch((error) =>
+        this.log.warn("Could not check the dependencies after a push", {
+          repository: push.repository.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
 
     await this.audits.code.logSuccess("push", {
       ...auditActor(push.user),

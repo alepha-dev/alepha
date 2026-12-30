@@ -13,6 +13,7 @@ import { GitBackend, type GitRefTip } from "../backends/GitBackend.ts";
 import type { CodeCommitRow } from "../entities/codeCommits.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
 import { CodeBlameJobs } from "../jobs/CodeBlameJobs.ts";
+import { CodeDependencyJobs } from "../jobs/CodeDependencyJobs.ts";
 import { CodeIndexJobs } from "../jobs/CodeIndexJobs.ts";
 import type { codeBlameSchema } from "../schemas/codeBlameSchema.ts";
 import type { CodeBranch } from "../schemas/codeBranchSchema.ts";
@@ -36,6 +37,7 @@ import { CodeCommitDecorator } from "./CodeCommitDecorator.ts";
 import { type CodeCommitBy, CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { CodeCompareService } from "./CodeCompareService.ts";
+import { CodeDependencyService } from "./CodeDependencyService.ts";
 import { CodeShaCache } from "./CodeShaCache.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 
@@ -76,6 +78,8 @@ export class CodeBrowserService {
   protected readonly audits = $inject(BuildAudits);
   protected readonly blames = $inject(CodeBlameService);
   protected readonly blameJobs = $inject(CodeBlameJobs);
+  protected readonly dependencies = $inject(CodeDependencyService);
+  protected readonly dependencyJobs = $inject(CodeDependencyJobs);
 
   /**
    * One commit's summary: the index's row, or the backend's commit while
@@ -143,7 +147,8 @@ export class CodeBrowserService {
   /**
    * The repository page's header. Opening it starts the backfill when the
    * index lacks the default branch's tip: a repository from before the
-   * index is indexed the first time anyone looks.
+   * index is indexed the first time anyone looks. It starts the check of its
+   * dependencies the same way.
    */
   public async detail(
     repository: CodeRepository,
@@ -156,6 +161,8 @@ export class CodeBrowserService {
       ? Boolean(await this.index.find(repository.id, tip.sha))
       : true;
     if (!indexed) await this.indexJobs.start(repository.id);
+    const dependencies = await this.dependencies.summary(repository, tip?.sha);
+    if (dependencies?.owed) await this.dependencyJobs.start(repository.id);
     return {
       repository: await this.repositories.toResource(repository, base),
       branches,
@@ -163,6 +170,10 @@ export class CodeBrowserService {
       head: tip ? await this.summary(repository, tip.sha) : undefined,
       indexing: !indexed,
       counts: tip ? await this.countsOf(repository, tip.sha) : undefined,
+      dependencies: dependencies && {
+        state: dependencies.state,
+        behind: dependencies.behind,
+      },
     };
   }
 
