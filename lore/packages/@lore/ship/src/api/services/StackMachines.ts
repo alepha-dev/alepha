@@ -571,11 +571,32 @@ export class StackMachines {
           state: typeof svc.state === "string" ? svc.state : undefined,
           running: svc.state === "running",
           domains: Array.isArray(svc.domains) ? svc.domains : undefined,
+          ...StackMachines.gaugesOf(svc),
           ...StackMachines.replicasOf(svc),
         });
       }
     }
     return { reportedAt: row.at, apps, stacks };
+  }
+
+  /**
+   * A running service's figures. Absent on a stopped one, and from a Bay that
+   * does not report them.
+   */
+  static gaugesOf(svc: Tree): {
+    startedAt?: string;
+    restarts?: number;
+    memoryBytes?: number;
+  } {
+    return {
+      ...(typeof svc.startedAt === "string"
+        ? { startedAt: svc.startedAt }
+        : {}),
+      ...(typeof svc.restarts === "number" ? { restarts: svc.restarts } : {}),
+      ...(typeof svc.memoryBytes === "number"
+        ? { memoryBytes: svc.memoryBytes }
+        : {}),
+    };
   }
 
   /**

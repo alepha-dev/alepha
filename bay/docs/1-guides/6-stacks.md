@@ -346,7 +346,9 @@ bay stacks logs crm/production db --lines 1000
 bay stacks scale crm/production web 3        # an app service at 3 replicas, live
 ```
 
-`logs` takes up to 2,000 lines. `scale` changes an app service's replicas
+`list --json` also carries each running service's start time, restarts and
+memory in use, summed over an app service's replicas. `logs` takes up to 2,000
+lines. `scale` changes an app service's replicas
 without a deploy; the file's `x-lore.replicas`, when it has one, wins again at
 the next deploy. For a shell in a service's container, use Docker on the host
 (`docker exec`), which needs Docker access that `bay-control` alone does not

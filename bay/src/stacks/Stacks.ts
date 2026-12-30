@@ -8,7 +8,7 @@ import { $logger } from "alepha/logger";
 import { AppDeployer } from "../apps/AppDeployer.ts";
 import { type AppRecord, AppStore } from "../apps/AppStore.ts";
 import { AppSupervisor } from "../apps/AppSupervisor.ts";
-import { DockerClient } from "../apps/DockerClient.ts";
+import { type ContainerGauges, DockerClient } from "../apps/DockerClient.ts";
 import { ReplicaHealth } from "../apps/ReplicaHealth.ts";
 import { HostChangeNotifier } from "../backups/HostChangeNotifier.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
@@ -935,6 +935,23 @@ export class Stacks {
     );
   }
 
+  /** A service's start time, restarts and memory, over its replicas for an app. */
+  protected async gaugesOf(member: AppRecord): Promise<ContainerGauges> {
+    const containers =
+      member.serviceKind === "app"
+        ? (member.replicas ?? []).map((r) => r.container)
+        : [
+            DockerClient.containerName(
+              AppStore.appKey(member.name, member.env),
+            ),
+          ];
+    return DockerClient.sumGauges(
+      await Promise.all(
+        containers.map((name) => this.supervisor.docker.gauges(name)),
+      ),
+    );
+  }
+
   /** What `bay stacks list` and Lore's inventory show. */
   public async status(): Promise<
     Array<{
@@ -949,6 +966,10 @@ export class Stacks {
         /** An app service's replicas, each serving or not. */
         replicas?: Array<{ index: number; healthy: boolean; restarts: number }>;
         replicaCount?: number;
+        /** When it started, its restarts and its memory: absent unless running. */
+        startedAt?: string;
+        restarts?: number;
+        memoryBytes?: number;
       }>;
       tcp: number[];
     }>
@@ -991,6 +1012,7 @@ export class Stacks {
                   replicaCount: AppStore.replicaCountOf(m),
                 }
               : {}),
+            ...(await this.gaugesOf(m)),
           })),
         ),
       })),

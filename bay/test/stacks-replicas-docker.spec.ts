@@ -273,6 +273,16 @@ describe.skipIf(!(socket && hasCompose))(
         { index: 2, healthy: true, restarts: 0 },
         { index: 3, healthy: true, restarts: 0 },
       ]);
+      // The figures Lore's Stacks page shows, for both kinds of service.
+      const services = (await stacks.status()).find(
+        (e) => e.key === `rep/${env}`,
+      )!.services;
+      for (const name of ["web", "db"]) {
+        const service = services.find((m) => m.service === name)!;
+        expect(Date.parse(service.startedAt!)).toBeLessThanOrEqual(Date.now());
+        expect(service.restarts).toBe(0);
+        expect(service.memoryBytes).toBeGreaterThan(1_000_000);
+      }
     });
 
     it("loses no request when a replica dies under load, and takes it back once it answers", async () => {

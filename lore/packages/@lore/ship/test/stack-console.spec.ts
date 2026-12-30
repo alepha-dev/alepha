@@ -168,6 +168,34 @@ describe("the stack console", () => {
     expect(services.find((s) => s.name === "db")?.replicas).toBeUndefined();
   });
 
+  it("carries a running service's start, restarts and memory, and leaves them out for a Bay that reports none", async ({
+    expect,
+  }) => {
+    const { w, machineId, params } = await arrange();
+    const measured = structuredClone(stacksPart);
+    const figures = {
+      startedAt: "2026-12-30T10:00:00.123456789Z",
+      restarts: 0,
+      memoryBytes: 62_914_560,
+    };
+    Object.assign(measured.list[0]!.services[1]!, figures);
+    await w.rows.inventories.create({
+      machineId,
+      at: new Date().toISOString(),
+      data: { stacks: measured },
+    });
+    const { services } = (
+      await alepha
+        .inject(StackDeployController)
+        .listStackServices.fetch({ params }, { user: w.user })
+    ).data;
+    expect(services.find((s) => s.name === "umami")).toMatchObject(figures);
+    const db = services.find((s) => s.name === "db")!;
+    expect(db.memoryBytes).toBeUndefined();
+    expect(db.restarts).toBeUndefined();
+    expect(db.startedAt).toBeUndefined();
+  });
+
   it("restarts, stops and starts one service by its member name, and refuses one the revision lacks", async ({
     expect,
   }) => {

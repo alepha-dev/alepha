@@ -71,6 +71,14 @@ export interface NetworkSpec {
   gateway: string;
 }
 
+/** What a running container measures: every field absent when unknown. */
+export interface ContainerGauges {
+  /** RFC 3339, as Docker writes it. */
+  startedAt?: string;
+  restarts?: number;
+  memoryBytes?: number;
+}
+
 export interface LogLine {
   stream: "stdout" | "stderr";
   text: string;
@@ -94,6 +102,8 @@ export class DockerClient {
   public static readonly CI_JOB_LABEL = "dev.alepha.bay.ci-job";
 
   protected static readonly CALL_TIMEOUT = 30_000;
+  /** Figures are worth a short wait only: the report goes without them. */
+  protected static readonly GAUGES_TIMEOUT = 3_000;
   protected static readonly START_TIMEOUT = 120_000;
   protected static readonly PULL_TIMEOUT = 15 * 60_000;
   protected static readonly STOP_MARGIN = 15_000;
@@ -699,5 +709,67 @@ export class DockerClient {
   public async restartCount(name: string): Promise<number> {
     const info = await this.inspect(name);
     return Number(info?.RestartCount ?? 0);
+  }
+
+  /**
+   * What a running container measures: when it started, how many times Docker
+   * restarted it, and the memory it uses now. Empty when it is not running,
+   * and without what Docker did not answer in time: the machine's report never
+   * waits on a slow container, and never carries a zero nobody measured.
+   */
+  public async gauges(name: string): Promise<ContainerGauges> {
+    const timeoutMs = DockerClient.GAUGES_TIMEOUT;
+    const [info, stats] = await Promise.all([
+      this.json("GET", `/containers/${name}/json`, { timeoutMs }).catch(
+        () => undefined,
+      ),
+      // `one-shot` skips the second sample Docker takes for a CPU rate.
+      this.json("GET", `/containers/${name}/stats`, {
+        query: { stream: "false", "one-shot": "true" },
+        timeoutMs,
+      }).catch(() => undefined),
+    ]);
+    if (!info?.State?.Running || info.State.Restarting) return {};
+    const memoryBytes = DockerClient.memoryInUse(stats?.memory_stats);
+    return {
+      ...(info.State.StartedAt
+        ? { startedAt: String(info.State.StartedAt) }
+        : {}),
+      restarts: Number(info.RestartCount ?? 0),
+      ...(memoryBytes === undefined ? {} : { memoryBytes }),
+    };
+  }
+
+  /**
+   * The memory in use as `docker stats` counts it: without the page cache the
+   * kernel can drop, under its cgroup v1 or v2 name.
+   */
+  public static memoryInUse(
+    memory:
+      | { usage?: number; stats?: Record<string, number | undefined> }
+      | undefined,
+  ): number | undefined {
+    if (!memory?.usage) return undefined;
+    const cache =
+      memory.stats?.total_inactive_file ?? memory.stats?.inactive_file ?? 0;
+    return cache < memory.usage ? memory.usage - cache : memory.usage;
+  }
+
+  /**
+   * One service's figures from its replicas': up since the oldest one started,
+   * restarts and memory summed. When Docker gave no memory for one of them,
+   * none is given: a partial sum reads as the whole.
+   */
+  public static sumGauges(all: ContainerGauges[]): ContainerGauges {
+    const running = all.filter((g) => g.startedAt !== undefined);
+    if (!running.length) return {};
+    const memory = running.map((g) => g.memoryBytes);
+    return {
+      startedAt: running.map((g) => g.startedAt!).toSorted()[0],
+      restarts: running.reduce((n, g) => n + (g.restarts ?? 0), 0),
+      ...(memory.every((m) => m !== undefined)
+        ? { memoryBytes: memory.reduce((n, m) => n + m, 0) }
+        : {}),
+    };
   }
 }

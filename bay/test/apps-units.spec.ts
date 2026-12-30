@@ -1470,3 +1470,74 @@ describe("image app named volumes, stack transitions, and rollback (#Q5375)", ()
     ]);
   });
 });
+
+describe("a container's figures", () => {
+  const MiB = 1024 * 1024;
+  const docker = (
+    info: unknown,
+    stats: object | ((init: { timeout: number }) => Promise<Response>),
+  ) =>
+    new DockerClient("/tmp/fake.sock", {
+      fetchRaw: async (url: string, init: { timeout: number }) =>
+        url.includes("/stats?")
+          ? typeof stats === "function"
+            ? stats(init)
+            : Response.json(stats)
+          : Response.json(info),
+    } as any);
+  const running = {
+    State: { Running: true, StartedAt: "2026-12-30T10:00:00Z" },
+    RestartCount: 2,
+  };
+
+  it("reads the start, the restarts and the memory without the page cache, on cgroup v1 and v2", async () => {
+    for (const key of ["inactive_file", "total_inactive_file"]) {
+      const client = docker(running, {
+        memory_stats: { usage: 100 * MiB, stats: { [key]: 40 * MiB } },
+      });
+      expect(await client.gauges("web")).toEqual({
+        startedAt: "2026-12-30T10:00:00Z",
+        restarts: 2,
+        memoryBytes: 60 * MiB,
+      });
+    }
+  });
+
+  it("answers nothing for a stopped container", async () => {
+    const client = docker(
+      { State: { Running: false, StartedAt: "2026-12-30T10:00:00Z" } },
+      { memory_stats: {} },
+    );
+    expect(await client.gauges("web")).toEqual({});
+  });
+
+  it("goes without the memory when Docker does not answer in time", async () => {
+    let timeout = 0;
+    const client = docker(running, async (init: { timeout: number }) => {
+      timeout = init.timeout;
+      throw new Error("timed out");
+    });
+    expect(await client.gauges("web")).toEqual({
+      startedAt: "2026-12-30T10:00:00Z",
+      restarts: 2,
+    });
+    expect(timeout).toBeLessThanOrEqual(3_000);
+  });
+
+  it("sums a service's replicas, and gives no memory when one of them has none", () => {
+    const one = { startedAt: "2026-12-30T11:00:00Z", restarts: 1 };
+    const two = { startedAt: "2026-12-30T10:00:00Z", restarts: 2 };
+    expect(
+      DockerClient.sumGauges([
+        { ...one, memoryBytes: 10 },
+        { ...two, memoryBytes: 5 },
+        {},
+      ]),
+    ).toEqual({ startedAt: two.startedAt, restarts: 3, memoryBytes: 15 });
+    expect(DockerClient.sumGauges([{ ...one, memoryBytes: 10 }, two])).toEqual({
+      startedAt: two.startedAt,
+      restarts: 3,
+    });
+    expect(DockerClient.sumGauges([{}])).toEqual({});
+  });
+});
