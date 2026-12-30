@@ -100,6 +100,33 @@ describe("NpmRegistry (#Q6632)", () => {
     }
   });
 
+  it("lets the event loop turn while it reads a large document, received at once (#Q6658)", async ({
+    expect,
+  }) => {
+    const versions = Object.fromEntries(
+      Array.from({ length: 4000 }, (_, i) => [
+        `1.0.${i}`,
+        { description: "x".repeat(2000) },
+      ]),
+    );
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ versions, "dist-tags": { latest: "1.0.3999" } }),
+    );
+    const registry = boot(() => new Response(bytes));
+
+    let turns = 0;
+    const clock = setInterval(() => turns++, 1);
+    const answer = await registry
+      .read("ui")
+      .finally(() => clearInterval(clock));
+
+    expect(answer).toMatchObject({ kind: "ok", latest: "1.0.3999" });
+    // One turn is owed every `TURN_BYTES`; a busy machine may skip some.
+    const owed = Math.floor(bytes.length / NpmRegistry.TURN_BYTES);
+    expect(owed).toBeGreaterThan(25);
+    expect(turns).toBeGreaterThan(owed / 4);
+  });
+
   it("answers failed for a timeout, a broken or an endless document", async ({
     expect,
   }) => {

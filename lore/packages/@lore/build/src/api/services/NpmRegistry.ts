@@ -2,6 +2,7 @@ import { AlephaError } from "alepha";
 
 import { CodeDependencyReader } from "./CodeDependencyReader.ts";
 import { LockfileParser } from "./LockfileParser.ts";
+import { NpmDocumentReader } from "./NpmDocumentReader.ts";
 import { type NpmRelease, NpmVersions } from "./NpmVersions.ts";
 
 /**
@@ -20,6 +21,11 @@ export class NpmRegistry {
   public static readonly TIMEOUT_MILLIS = 60_000;
   public static readonly MAX_BYTES = 128 * 1024 * 1024;
   public static readonly MAX_RELEASES = 3000;
+  /**
+   * How much of a document is read before the event loop turns: a few
+   * milliseconds, on a busy server too.
+   */
+  public static readonly TURN_BYTES = 256 * 1024;
 
   /**
    * One package. `etag` is the last answer's: npm then says `unchanged`
@@ -36,7 +42,7 @@ export class NpmRegistry {
       });
       if (response.ok) {
         return this.digest(
-          JSON.parse(await this.text(response)),
+          await this.document(response),
           response.headers.get("etag") ?? undefined,
         );
       }
@@ -65,22 +71,48 @@ export class NpmRegistry {
     });
   }
 
-  protected async text(response: Response): Promise<string> {
-    const decoder = new TextDecoder();
+  /**
+   * The fields Lore reads of npm's answer, taken as it arrives.
+   *
+   * ⚠️ Awaiting the body is not enough for the event loop to turn: bytes that
+   * are here already are handed over without it.
+   */
+  protected async document(response: Response): Promise<unknown> {
+    const document = new NpmDocumentReader();
     let size = 0;
-    let text = "";
+    let sinceTurn = 0;
     const reader = response.body?.getReader();
-    while (reader) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > NpmRegistry.MAX_BYTES) {
-        await reader.cancel().catch(() => {});
-        throw new AlephaError("npm's answer is too large");
+    try {
+      while (reader) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > NpmRegistry.MAX_BYTES) {
+          throw new AlephaError("npm's answer is too large");
+        }
+        for (let at = 0; at < value.length; at += NpmRegistry.TURN_BYTES) {
+          const part = value.subarray(at, at + NpmRegistry.TURN_BYTES);
+          document.push(part);
+          sinceTurn += part.length;
+          if (sinceTurn >= NpmRegistry.TURN_BYTES) {
+            sinceTurn = 0;
+            await this.turn();
+          }
+        }
       }
-      text += decoder.decode(value, { stream: true });
+    } catch (error) {
+      await reader?.cancel().catch(() => {});
+      throw error;
     }
-    return text + decoder.decode();
+    // Sorting what is kept takes a few milliseconds more: a turn each.
+    await this.turn();
+    const kept = document.finish();
+    await this.turn();
+    return kept;
+  }
+
+  protected turn(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   /**
