@@ -11,6 +11,7 @@ import {
 import { type Machine, machines } from "../entities/machines.ts";
 import { HostJobService, type HostLogJob } from "../services/HostJobService.ts";
 import { MachineAlerts } from "../services/MachineAlerts.ts";
+import { MachineAutoUpgrade } from "../services/MachineAutoUpgrade.ts";
 import { MachineCommandService } from "../services/MachineCommandService.ts";
 import { MachineService } from "../services/MachineService.ts";
 import { MachineTokenService } from "../services/MachineTokenService.ts";
@@ -34,6 +35,7 @@ export class MachineSocketController {
   protected readonly service = $inject(MachineService);
   protected readonly commands = $inject(MachineCommandService);
   protected readonly alerts = $inject(MachineAlerts);
+  protected readonly upgrades = $inject(MachineAutoUpgrade);
   protected readonly jobs = $inject(HostJobService);
 
   /**
@@ -141,6 +143,7 @@ export class MachineSocketController {
         case "event":
           if (await this.service.recordEvent(machine, message)) {
             await this.alerts.unitChanged(machine, message);
+            await this.upgrades.failed(machine, message);
           }
           return;
         case "stats":

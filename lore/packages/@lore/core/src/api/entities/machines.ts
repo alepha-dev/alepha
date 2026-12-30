@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { upgradeChannelSchema } from "../../machine/schemas/machineConfigSchema.ts";
 import { projects } from "./projects.ts";
 
 /**
@@ -97,6 +98,35 @@ export const machines = $entity({
      * When the deferred upgrade was recorded (#Q5687).
      */
     pendingUpgradeAt: z.string().max(40).optional(),
+    /**
+     * The deferred upgrade is Lore's own (#Q6580): it waits for every running
+     * job, not the write ones only, and goes with `upgradeAuto`.
+     */
+    pendingUpgradeAuto: z.boolean().optional(),
+    /**
+     * Whether the machine's Bay upgrades itself, and on which channel, as its
+     * last inventory said (#Q6580). Unset for a Bay older than 1.9.0, which is
+     * left to the button.
+     */
+    upgradeAuto: z.boolean().optional(),
+    upgradeChannel: upgradeChannelSchema.optional(),
+    /**
+     * Since when the machine is behind its channel, whichever version that
+     * was then: its queue is held once this is a day old.
+     */
+    upgradeBehindSince: z.string().max(40).optional(),
+    /** The version never sent again by itself, and why: a newer one is. */
+    upgradeSkipped: z
+      .object({
+        version: z.string().max(32),
+        reason: z.enum(["handoff", "restart", "install", "rolled-back"]),
+        at: z.string().max(40),
+      })
+      .optional(),
+    /** How many times in a row a version did not install. */
+    upgradeInstallFailures: z
+      .object({ version: z.string().max(32), count: z.integer() })
+      .optional(),
   }),
   indexes: [
     { columns: ["projectId", "slug"], unique: true },

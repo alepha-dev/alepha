@@ -272,6 +272,15 @@ export class HostJobService {
   }
 
   /**
+   * Whether the end of `job` may be what an upgrade of its machine waits for
+   * (#Q5687, #Q6580): a write job for one somebody asked for, any for an
+   * automatic one. A child ends under a parent that still runs.
+   */
+  protected static freesMachine(job: HostJob): boolean {
+    return HostJobService.laneOf(job) === "write" || !job.parentJobId;
+  }
+
+  /**
    * {@link lane}, for a reader with no queue at hand.
    */
   public static laneOf(
@@ -661,10 +670,10 @@ export class HostJobService {
         busyAt: this.state.now(),
       });
       if (moved) {
-        if (job.machineId && HostJobService.laneOf(job) === "write") {
+        if (job.machineId && HostJobService.freesMachine(job)) {
           await this.alepha
             .inject(MachineConsoleService)
-            .tryFlushPendingUpgrade(job.machineId)
+            .jobEnded(job.machineId)
             .catch((error) =>
               this.log.warn(
                 "Could not flush pending Bay upgrade after job busy requeue",
@@ -703,10 +712,10 @@ export class HostJobService {
             2000,
           ),
       });
-      if (moved && job.machineId && HostJobService.laneOf(job) === "write") {
+      if (moved && job.machineId && HostJobService.freesMachine(job)) {
         await this.alepha
           .inject(MachineConsoleService)
-          .tryFlushPendingUpgrade(job.machineId)
+          .jobEnded(job.machineId)
           .catch((error) =>
             this.log.warn(
               "Could not flush pending Bay upgrade after job pull retry",
@@ -1043,10 +1052,10 @@ export class HostJobService {
       await this.queueService.cancelChildren(job.id);
     }
     if (!job.machineId) return ended;
-    if (HostJobService.laneOf(ended) === "write") {
+    if (HostJobService.freesMachine(ended)) {
       await this.alepha
         .inject(MachineConsoleService)
-        .tryFlushPendingUpgrade(job.machineId)
+        .jobEnded(job.machineId)
         .catch((error) =>
           this.log.warn("Could not flush pending Bay upgrade after job ended", {
             machineId: job.machineId,

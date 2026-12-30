@@ -1,0 +1,206 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c784ae76-4b36-418f-92d9-95be79de0029",
+  "prevIds": ["40fd78d7-cc8e-4d0d-9383-0c9c7fd65f86"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "machines_upgrade_channel_enum"],
+      "writes": [
+        "s|enum|public.machines_upgrade_channel_enum",
+        "n|enum|public.machines_upgrade_channel_enum",
+        "e|enum|public.machines_upgrade_channel_enum",
+        "n|type|public.machines_upgrade_channel_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "pending_upgrade_auto"
+      ],
+      "writes": [
+        "s|col|public.machines.pending_upgrade_auto",
+        "n|col|public.machines.pending_upgrade_auto",
+        "e|col|public.machines.pending_upgrade_auto"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "upgrade_auto"],
+      "writes": [
+        "s|col|public.machines.upgrade_auto",
+        "n|col|public.machines.upgrade_auto",
+        "e|col|public.machines.upgrade_auto"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "upgrade_channel"],
+      "writes": [
+        "s|col|public.machines.upgrade_channel",
+        "n|col|public.machines.upgrade_channel",
+        "e|col|public.machines.upgrade_channel"
+      ],
+      "reads": [
+        "n|tbl|public.machines",
+        "n|sch|public",
+        "n|enum|public.machines_upgrade_channel_enum"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "upgrade_behind_since"
+      ],
+      "writes": [
+        "s|col|public.machines.upgrade_behind_since",
+        "n|col|public.machines.upgrade_behind_since",
+        "e|col|public.machines.upgrade_behind_since"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machines", "upgrade_skipped"],
+      "writes": [
+        "s|col|public.machines.upgrade_skipped",
+        "n|col|public.machines.upgrade_skipped",
+        "e|col|public.machines.upgrade_skipped"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "machines",
+        "upgrade_install_failures"
+      ],
+      "writes": [
+        "s|col|public.machines.upgrade_install_failures",
+        "n|col|public.machines.upgrade_install_failures",
+        "e|col|public.machines.upgrade_install_failures"
+      ],
+      "reads": ["n|tbl|public.machines", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machines_upgrade_channel_enum",
+        "values": ["stable", "latest"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "pending_upgrade_auto",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "upgrade_auto",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "upgrade_channel",
+        "type": "machines_upgrade_channel_enum",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "upgrade_behind_since",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "upgrade_skipped",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machines",
+        "name": "upgrade_install_failures",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

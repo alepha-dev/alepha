@@ -275,6 +275,16 @@ export const upgradeConfigSchema = z
   .loose();
 
 /**
+ * The `upgrade` part of a machine's inventory: what applies there now. A Bay
+ * that does not run from its install folder reports `auto` as false, whatever
+ * its configuration says.
+ */
+export const machineUpgradePolicySchema = z.object({
+  auto: z.boolean(),
+  channel: upgradeChannelSchema,
+});
+
+/**
  * The configuration Lore holds and pushes: every section but the machine's
  * own `lore` one.
  */

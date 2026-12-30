@@ -7,6 +7,7 @@ import {
   MACHINE_CONFIG_SECRET_KEYS,
   MACHINE_LOCAL_CONFIG_SECTION,
 } from "../../machine/constants.ts";
+import { machineUpgradePolicySchema } from "../../machine/schemas/machineConfigSchema.ts";
 import type {
   MachineConfigAckFrame,
   MachineConfigFrame,
@@ -19,6 +20,7 @@ import { machineEvents } from "../entities/machineEvents.ts";
 import { machineInventories } from "../entities/machineInventories.ts";
 import { machineProjects } from "../entities/machineProjects.ts";
 import { type Machine, machines } from "../entities/machines.ts";
+import { BayUpgrade } from "../schemas/BayUpgrade.ts";
 import { CredentialSealService } from "./CredentialSealService.ts";
 import { MachineCommandTransport } from "./MachineCommandTransport.ts";
 import { MachineGaugeSeries } from "./MachineGaugeSeries.ts";
@@ -203,6 +205,7 @@ export class MachineService {
    */
   async hello(machine: Machine, frame: MachineHelloFrame): Promise<void> {
     await this.machines.updateById(machine.id, {
+      ...this.versionMoved(machine, frame.version),
       version: frame.version,
       platform: frame.platform,
       arch: frame.arch,
@@ -231,6 +234,34 @@ export class MachineService {
           },
       { config: this.reported(frame.config as Tree, machine) },
     );
+  }
+
+  /**
+   * What a Bay that came back as another version says of its automatic
+   * upgrades (#Q6580). A newer one went through: the machine starts being
+   * behind over again. An older one is a rollback by hand, which the next
+   * sweep must not undo: the version it left is not sent again by itself.
+   */
+  protected versionMoved(machine: Machine, version: string): Partial<Machine> {
+    const order = BayUpgrade.compare(version, machine.version);
+    if (!order) return {};
+    if (order < 0) {
+      return {
+        upgradeSkipped: {
+          version: machine.version!,
+          reason: "rolled-back",
+          at: this.now(),
+        },
+      };
+    }
+    const skipped = machine.upgradeSkipped?.version;
+    return {
+      upgradeBehindSince: null as never,
+      upgradeInstallFailures: null as never,
+      ...(skipped && (BayUpgrade.compare(version, skipped) ?? -1) >= 0
+        ? { upgradeSkipped: null as never }
+        : {}),
+    };
   }
 
   /**
@@ -368,6 +399,34 @@ export class MachineService {
       { machineId: machine.id, at: frame.at, data: frame.data },
       { target: ["machineId"], set: { at: frame.at, data: frame.data } },
     );
+    await this.recordUpgradePolicy(machine, frame.data.upgrade);
+  }
+
+  /**
+   * How the machine's Bay is upgraded, from its inventory (#Q6580), on its
+   * row: the sweep looks for it. A day behind one channel says nothing of
+   * another.
+   */
+  protected async recordUpgradePolicy(
+    machine: Machine,
+    reported: unknown,
+  ): Promise<void> {
+    const said = machineUpgradePolicySchema.safeParse(reported);
+    const auto = said.success ? said.data.auto : undefined;
+    const channel = said.success ? said.data.channel : undefined;
+    if (
+      (machine.upgradeAuto ?? undefined) === auto &&
+      (machine.upgradeChannel ?? undefined) === channel
+    ) {
+      return;
+    }
+    await this.machines.updateById(machine.id, {
+      upgradeAuto: auto ?? (null as never),
+      upgradeChannel: channel ?? (null as never),
+      ...((machine.upgradeChannel ?? undefined) !== channel
+        ? { upgradeBehindSince: null as never }
+        : {}),
+    });
   }
 
   /**

@@ -221,6 +221,28 @@ describe("AutoUpgrade", () => {
     });
   });
 
+  it("tells Lore at once when auto or the channel changes, and of nothing else", async () => {
+    const { alepha, paths } = await create({
+      lore: { url: "https://lore.test", token: "t" },
+    });
+    await alepha.start();
+    const inventory = alepha.inject(MachineInventory);
+    let sent = 0;
+    inventory.send = async () => {
+      sent++;
+    };
+    const config = alepha.inject(ConfigStore);
+    await config.set(paths.config, "upgrade:auto", false);
+    await config.reload();
+    expect(sent).toBe(1);
+    await config.set(paths.config, "upgrade:channel", "latest");
+    await config.reload();
+    expect(sent).toBe(2);
+    await config.set(paths.config, "runners:lanes:read", 3);
+    await config.reload();
+    expect(sent).toBe(2);
+  });
+
   it("tries again after a busy machine, and does not hold it against the version", async () => {
     await tags({ latest: "1.3.0" });
     const { auto, upgrader, real, ledger, state } = await create();

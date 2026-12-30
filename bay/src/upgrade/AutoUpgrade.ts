@@ -69,6 +69,24 @@ export class AutoUpgrade {
         channel: this.config.current.upgrade.channel,
       }));
 
+      // Lore acts on what the inventory says: turned off, or moved to another
+      // channel, it is told at once, not at the next inventory (#Q6580).
+      this.config.onChange((next, previous) => {
+        if (
+          !this.paths ||
+          !this.linked ||
+          (next.upgrade.auto === previous?.upgrade.auto &&
+            next.upgrade.channel === previous?.upgrade.channel)
+        ) {
+          return;
+        }
+        void this.inventory
+          .send()
+          .catch((error) =>
+            this.log.warn("Could not send the inventory", { error }),
+          );
+      });
+
       this.daemon.register({
         name: "auto-upgrade",
         start: async ({ paths }) => {

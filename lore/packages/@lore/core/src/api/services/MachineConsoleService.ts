@@ -50,6 +50,7 @@ import { AgentHostService } from "./AgentHostService.ts";
 import { BayReleaseTarget } from "./BayReleaseTarget.ts";
 import { HostJobs } from "./HostJobs.ts";
 import { HostJobService, type MachineRunners } from "./HostJobService.ts";
+import { MachineAutoUpgrade } from "./MachineAutoUpgrade.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
@@ -87,6 +88,14 @@ export class MachineConsoleService {
   protected readonly agentHosts = $inject(AgentHostService);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly memberships = $inject(ProjectMembershipService);
+
+  /** What a machine's row holds of a deferred upgrade, cleared. */
+  public static readonly NO_PENDING_UPGRADE = {
+    pendingUpgradeVersion: null as never,
+    pendingUpgradeBy: null as never,
+    pendingUpgradeAt: null as never,
+    pendingUpgradeAuto: null as never,
+  };
 
   constructor() {
     // A job still queued or running on the machine holds it.
@@ -306,7 +315,7 @@ export class MachineConsoleService {
       projectRows,
       projectLoans,
     );
-    const target = this.target.version();
+    const targets = await this.targetsOf(rows);
     const out = new Map<string, MachineSummary>();
     for (const machine of rows) {
       const data = (inventories.find((it) => it.machineId === machine.id)
@@ -317,6 +326,10 @@ export class MachineConsoleService {
           ? { at: machine.gaugesAt, gauges: machine.gauges }
           : undefined;
       const modules = machine.modules ?? [];
+      const version = MachineConsoleService.versionState(
+        machine.version,
+        targets.get(machine.upgradeChannel),
+      );
       const doctor = data.doctor as
         | { checks?: MachineDoctorCheck[] }
         | undefined;
@@ -411,14 +424,7 @@ export class MachineConsoleService {
         agents: (Array.isArray(runners?.tools) ? runners.tools : [])
           .filter((tool) => tool.kind === "agent" && tool.found)
           .map((tool) => tool.name),
-        ...(MachineConsoleService.versionState(machine.version, target)
-          ? {
-              version: MachineConsoleService.versionState(
-                machine.version,
-                target,
-              ),
-            }
-          : {}),
+        ...(version ? { version } : {}),
       });
     }
     return out;
@@ -544,14 +550,20 @@ export class MachineConsoleService {
 
   /**
    * A machine's Bay against the one this Lore installs: `custom` for a
-   * pre-release or build suffix, else `behind` or `current`.
+   * pre-release or build suffix, else `behind` or `current`. A build of the
+   * `latest` channel is one Lore sends (#Q6580), not a custom one.
    */
   public static versionState(
     version: string | undefined | null,
     target: string | undefined,
   ): MachineSummary["version"] {
     if (!version) return undefined;
-    if (/^\d+\.\d+\.\d+[-+]/.test(version)) return "custom";
+    if (
+      /^\d+\.\d+\.\d+[-+]/.test(version) &&
+      BayUpgrade.latestNumber(version) === undefined
+    ) {
+      return "custom";
+    }
     if (!target || !BayUpgrade.isVersion(version)) return undefined;
     const order = BayUpgrade.compare(target, version);
     if (order === undefined) return undefined;
@@ -915,7 +927,7 @@ export class MachineConsoleService {
           : `Machine "${machine.slug}" has not said which Bay it runs yet`,
       );
     }
-    const wanted = version ?? this.target.version();
+    const wanted = version ?? (await this.target.shown(machine.upgradeChannel));
     if (!wanted) {
       throw new BadRequestError(
         "This Lore was not built from a release, so it has no Bay version to install. Name one with a version",
@@ -928,6 +940,15 @@ export class MachineConsoleService {
     if (order === undefined) {
       throw new BadRequestError(
         `"${wanted}" is not a version: an upgrade names a release as x.y.z`,
+      );
+    }
+    if (
+      order < 0 &&
+      version === undefined &&
+      BayUpgrade.latestNumber(current)
+    ) {
+      throw new BadRequestError(
+        `Machine "${machine.slug}" runs Bay ${current}, and this Lore has nothing newer to install`,
       );
     }
     if (order < 0) {
@@ -947,6 +968,8 @@ export class MachineConsoleService {
         pendingUpgradeVersion: wanted,
         pendingUpgradeBy: by ?? (null as never),
         pendingUpgradeAt: now,
+        // An automatic one pending becomes theirs, with the button's rule.
+        pendingUpgradeAuto: null as never,
       });
       // Re-check immediately after persisting pendingUpgradeVersion to close
       // the TOCTOU window where the last write job finished in between (#Q5729).
@@ -958,11 +981,10 @@ export class MachineConsoleService {
     }
     const created = await this.database.transactional(async () => {
       if (machine.pendingUpgradeVersion) {
-        await this.machines.updateById(machine.id, {
-          pendingUpgradeVersion: null as never,
-          pendingUpgradeBy: null as never,
-          pendingUpgradeAt: null as never,
-        });
+        await this.machines.updateById(
+          machine.id,
+          MachineConsoleService.NO_PENDING_UPGRADE,
+        );
       }
       return await this.commands.createPending(
         machine,
@@ -994,15 +1016,22 @@ export class MachineConsoleService {
       return { cancelled: false };
     }
     await this.machines.updateById(machine.id, {
-      pendingUpgradeVersion: null as never,
-      pendingUpgradeBy: null as never,
-      pendingUpgradeAt: null as never,
+      ...MachineConsoleService.NO_PENDING_UPGRADE,
+      // An automatic one would be back at the next sweep: its day restarts.
+      ...(machine.pendingUpgradeAuto
+        ? { upgradeBehindSince: this.dateTime.nowISOString() }
+        : {}),
     });
-    await this.alepha.inject(HostJobService).resume(machine.id);
-    await this.alepha.events
-      .emit("machine:inventory", { machineId: machine.id })
-      .catch(() => {});
+    await this.reopenQueue(machine.id);
     return { cancelled: true, version: previous };
+  }
+
+  /** Dispatches what a pending upgrade held, now that it is gone. */
+  async reopenQueue(machineId: string): Promise<void> {
+    await this.alepha.inject(HostJobService).resume(machineId);
+    await this.alepha.events
+      .emit("machine:inventory", { machineId })
+      .catch(() => {});
   }
 
   /**
@@ -1017,11 +1046,22 @@ export class MachineConsoleService {
     return Boolean(await this.flushPendingUpgrade(machineId));
   }
 
+  /**
+   * A job of the machine ended: sends the upgrade somebody asked for that
+   * waited for it, else the automatic one the machine is due (#Q6580).
+   */
+  async jobEnded(machineId: string): Promise<void> {
+    if (await this.tryFlushPendingUpgrade(machineId)) return;
+    await this.alepha.inject(MachineAutoUpgrade).tryConsider(machineId);
+  }
+
   protected async flushPendingUpgrade(
     machineId: string,
   ): Promise<MachineCommand | undefined> {
     const machine = await this.machines.findById(machineId);
-    if (!machine?.pendingUpgradeVersion) return undefined;
+    if (!machine?.pendingUpgradeVersion || machine.pendingUpgradeAuto) {
+      return undefined;
+    }
     if (!this.service.isOnline(machine)) return undefined;
 
     const targetVersion = machine.pendingUpgradeVersion;
@@ -1038,16 +1078,9 @@ export class MachineConsoleService {
           id: { eq: machine.id },
           pendingUpgradeVersion: { eq: targetVersion },
         },
-        {
-          pendingUpgradeVersion: null as never,
-          pendingUpgradeBy: null as never,
-          pendingUpgradeAt: null as never,
-        },
+        MachineConsoleService.NO_PENDING_UPGRADE,
       );
-      await this.alepha.inject(HostJobService).resume(machine.id);
-      await this.alepha.events
-        .emit("machine:inventory", { machineId: machine.id })
-        .catch(() => {});
+      await this.reopenQueue(machine.id);
       return undefined;
     }
 
@@ -1060,11 +1093,7 @@ export class MachineConsoleService {
           id: { eq: machine.id },
           pendingUpgradeVersion: { eq: targetVersion },
         },
-        {
-          pendingUpgradeVersion: null as never,
-          pendingUpgradeBy: null as never,
-          pendingUpgradeAt: null as never,
-        },
+        MachineConsoleService.NO_PENDING_UPGRADE,
       );
       if (claimed.length === 0) {
         return undefined;
@@ -1651,6 +1680,17 @@ export class MachineConsoleService {
 
   // ------------------------------------------------------------- internals
 
+  /** The version each channel among `rows` is upgraded to. */
+  protected async targetsOf(
+    rows: Machine[],
+  ): Promise<Map<Machine["upgradeChannel"], string | undefined>> {
+    const out = new Map<Machine["upgradeChannel"], string | undefined>();
+    for (const channel of new Set(rows.map((it) => it.upgradeChannel))) {
+      out.set(channel, await this.target.shown(channel));
+    }
+    return out;
+  }
+
   protected async resources(
     rows: Machine[],
     projectId: number | undefined,
@@ -1666,7 +1706,7 @@ export class MachineConsoleService {
         },
       }),
     ]);
-    const target = this.target.version();
+    const targets = await this.targetsOf(rows);
     // The machine a run naming none takes (#Q5266): the one set by hand
     // while it still runs jobs, else the oldest that does, as runs pick it.
     const defaultId =
@@ -1700,6 +1740,7 @@ export class MachineConsoleService {
       });
     }
     return rows.map((machine) => {
+      const target = targets.get(machine.upgradeChannel);
       const home = projectId === undefined || machine.projectId === projectId;
       const ingress = this.ingress(machine);
       const online = this.service.isOnline(machine);
@@ -1747,6 +1788,16 @@ export class MachineConsoleService {
           : {}),
         ...(machine.pendingUpgradeAt
           ? { pendingUpgradeAt: machine.pendingUpgradeAt }
+          : {}),
+        ...(machine.pendingUpgradeAuto ? { pendingUpgradeAuto: true } : {}),
+        ...(machine.upgradeAuto != null
+          ? { upgradeAuto: machine.upgradeAuto }
+          : {}),
+        ...(machine.upgradeChannel
+          ? { upgradeChannel: machine.upgradeChannel }
+          : {}),
+        ...(machine.upgradeSkipped
+          ? { upgradeSkipped: machine.upgradeSkipped }
           : {}),
         ...(machine.configRevision !== undefined
           ? { configRevision: machine.configRevision }

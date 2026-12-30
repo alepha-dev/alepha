@@ -77,6 +77,7 @@ import { GitLabDeliveryJobs } from "./jobs/GitLabDeliveryJobs.ts";
 import { HostJobJobs } from "./jobs/HostJobJobs.ts";
 import { HourlyJobs } from "./jobs/HourlyJobs.ts";
 import { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
+import { MachineUpgradeJobs } from "./jobs/MachineUpgradeJobs.ts";
 import { ProjectEventDeliveryJobs } from "./jobs/ProjectEventDeliveryJobs.ts";
 import { ProjectEventJobs } from "./jobs/ProjectEventJobs.ts";
 import { ProjectExportJobs } from "./jobs/ProjectExportJobs.ts";
@@ -122,6 +123,7 @@ import { AgentJobs } from "./services/AgentJobs.ts";
 import { AgentJobSteps } from "./services/AgentJobSteps.ts";
 import { AgentMemoryFolioPort } from "./services/AgentMemoryFolioPort.ts";
 import { AnthropicKeyProbe } from "./services/AnthropicKeyProbe.ts";
+import { BayRegistry } from "./services/BayRegistry.ts";
 import { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 import { BotSignatures } from "./services/BotSignatures.ts";
 import { BranchJobs } from "./services/BranchJobs.ts";
@@ -189,6 +191,7 @@ import { LoreAudits } from "./services/LoreAudits.ts";
 import { LoreAuditService } from "./services/LoreAuditService.ts";
 import { MachineAlerts } from "./services/MachineAlerts.ts";
 import { MachineAuth } from "./services/MachineAuth.ts";
+import { MachineAutoUpgrade } from "./services/MachineAutoUpgrade.ts";
 import { MachineCommandService } from "./services/MachineCommandService.ts";
 import { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 import { MachineConsoleService } from "./services/MachineConsoleService.ts";
@@ -323,6 +326,7 @@ export const LoreCoreApi = $module({
     CoreBuckets,
     // The Bay release a host upgrade targets (#E152), core's since #E166.
     BayReleaseTarget,
+    BayRegistry,
     // The host project events (#Q4115): Core, so they exist with Ship off.
     // The account project events, every provider (#Q5082).
     AccountProjectEvents,
@@ -555,6 +559,8 @@ export const LoreCoreApi = $module({
     // What members do with machines (#Q4951): the page, the CLI, the MCP.
     MachineUsageRegistry,
     MachineConsoleService,
+    MachineAutoUpgrade,
+    MachineUpgradeJobs,
     ProjectMachineController,
     AdminMachineController,
     // A member's live feed (#Q4759): one socket per tab, every package.
@@ -1342,6 +1348,7 @@ export { AccountQuotaJobs } from "./jobs/AccountQuotaJobs.ts";
 export { AgentAccountBackfillJobs } from "./jobs/AgentAccountBackfillJobs.ts";
 export { AccountProjectEvents } from "./services/AccountProjectEvents.ts";
 export { MachineAlertJobs } from "./jobs/MachineAlertJobs.ts";
+export { MachineUpgradeJobs } from "./jobs/MachineUpgradeJobs.ts";
 export { MachineAlerts } from "./services/MachineAlerts.ts";
 export { MachineAuth } from "./services/MachineAuth.ts";
 export { MachineProjectEvents } from "./services/MachineProjectEvents.ts";
@@ -1351,6 +1358,7 @@ export { MachineCommandTransport } from "./services/MachineCommandTransport.ts";
 export { MachineMetrics } from "./services/MachineMetrics.ts";
 export { MachineGaugeSeries } from "./services/MachineGaugeSeries.ts";
 export { MachineService } from "./services/MachineService.ts";
+export { MachineAutoUpgrade } from "./services/MachineAutoUpgrade.ts";
 export { MachineConsoleService } from "./services/MachineConsoleService.ts";
 export { MachineUsageRegistry } from "./services/MachineUsageRegistry.ts";
 export { MachineSocketController } from "./controllers/MachineSocketController.ts";
@@ -1395,6 +1403,7 @@ export { HostJobService, type HostLogJob } from "./services/HostJobService.ts";
 export { HostJobSpecService } from "./services/HostJobSpecService.ts";
 export { HostJobStateService } from "./services/HostJobStateService.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";
+export { BayRegistry } from "./services/BayRegistry.ts";
 export { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 export { CoreBuckets } from "./services/CoreBuckets.ts";
 export { AgentHostController } from "./controllers/AgentHostController.ts";

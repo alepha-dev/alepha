@@ -1,5 +1,7 @@
 import { type Infer, z } from "alepha";
 
+import { upgradeChannelSchema } from "../../machine/schemas/machineConfigSchema.ts";
+
 /**
  * How a machine takes public traffic (#Q4952): Cloudflare Tunnel through an
  * Account, a managed Caddy on :80/:443, or nothing public at all.
@@ -142,7 +144,10 @@ export const machineResourceSchema = z.object({
   ingress: machineIngressModeSchema.optional(),
   /** The Account a `cloudflare` ingress runs through (#E206). */
   ingressAccountId: z.uuid().optional(),
-  /** The Bay version this Lore installs, when it knows one. */
+  /**
+   * The Bay version this Lore installs on the machine, its channel's, when
+   * it knows one.
+   */
   targetVersion: z.string().optional(),
   /** Whether the machine runs an older Bay than {@link targetVersion}. */
   upgradable: z.boolean(),
@@ -155,6 +160,22 @@ export const machineResourceSchema = z.object({
    * When the deferred upgrade was requested (#Q5687).
    */
   pendingUpgradeAt: z.string().optional(),
+  /** The deferred upgrade is an automatic one: it waits for every job. */
+  pendingUpgradeAuto: z.boolean().optional(),
+  /**
+   * Whether the machine's Bay upgrades itself, as it reports it (#E267);
+   * left out by a Bay too old to say.
+   */
+  upgradeAuto: z.boolean().optional(),
+  upgradeChannel: upgradeChannelSchema.optional(),
+  /** The version not sent again automatically, and why. */
+  upgradeSkipped: z
+    .object({
+      version: z.string(),
+      reason: z.enum(["handoff", "restart", "install", "rolled-back"]),
+      at: z.string(),
+    })
+    .optional(),
   configRevision: z.integer().optional(),
   configAckRevision: z.integer().optional(),
   configError: z.string().optional(),
