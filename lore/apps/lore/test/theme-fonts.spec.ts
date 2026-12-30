@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { ThemeFonts } from "@lore/core/schemas";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -160,5 +161,97 @@ describe("theme fonts", () => {
         `${theme} names ${families.join(" / ")} for ${token}, and ${theme}.css carries none of them`,
       ).toBe(true);
     }
+  });
+
+  /**
+   * The families a custom theme mixes, one stylesheet each. Same silent
+   * failure as above when a file is missing: the next face of the stack.
+   */
+  describe("hosted families", () => {
+    const sheetOf = (href: string) =>
+      readFileSync(join(LORE_ROOT, "public", href), "utf8");
+
+    it("lists the nine families, each with a role", () => {
+      expect(ThemeFonts.ALL.map((it) => it.id)).toEqual([
+        "inter",
+        "geist",
+        "host-grotesk",
+        "ibm-plex-sans",
+        "mona-sans",
+        "spectral",
+        "cinzel",
+        "jetbrains-mono",
+        "ibm-plex-mono",
+      ]);
+      expect(ThemeFonts.forRole("text")).toHaveLength(6);
+      expect(ThemeFonts.forRole("heading")).toHaveLength(7);
+      expect(ThemeFonts.forRole("code")).toHaveLength(2);
+      for (const font of ThemeFonts.ALL) {
+        expect(!!font.heading, font.id).toBe(font.roles.includes("heading"));
+      }
+    });
+
+    it.each(ThemeFonts.ALL)(
+      "$label has its stylesheet and its files",
+      (font) => {
+        const sheet = sheetOf(font.href);
+        const names = new Set(
+          [...sheet.matchAll(/font-family:\s*["']([^"']+)["']/g)].map(
+            (it) => it[1]!,
+          ),
+        );
+        expect([...names]).toEqual([font.label]);
+        expect(familiesIn(font.stack)[0]).toBe(font.label);
+
+        const files = [...sheet.matchAll(/url\(([^)]+)\)/g)].map(
+          (it) => it[1]!,
+        );
+        expect(files.length).toBeGreaterThan(0);
+        for (const file of files) {
+          expect(file).toMatch(/^\/fonts\/files\/[^/]+\.woff2$/);
+          const path = join(LORE_ROOT, "public", file);
+          expect(existsSync(path), file).toBe(true);
+          expect(statSync(path).size, file).toBeGreaterThan(1000);
+        }
+      },
+    );
+
+    it.each(ThemeFonts.ALL)(
+      "$label carries the weights of its roles",
+      (font) => {
+        const weights = [
+          ...sheetOf(font.href).matchAll(/font-weight:\s*([\d ]+);/g),
+        ].map((it) => it[1]!.trim().split(" ").map(Number));
+        const wanted = font.roles.includes("text")
+          ? [400, 500, 600, 700]
+          : font.roles.includes("code")
+            ? [400, 500]
+            : [500, 700];
+        for (const weight of wanted) {
+          expect(
+            weights.some(
+              ([from, to = from]) => weight >= from! && weight <= to!,
+            ),
+            `${font.label} at ${weight}`,
+          ).toBe(true);
+        }
+      },
+    );
+
+    it("carries Spectral's italic", () => {
+      expect(sheetOf(ThemeFonts.get("spectral")!.href)).toMatch(
+        /font-style:\s*italic/,
+      );
+    });
+
+    it.each(ALL_THEMES)("%s names its faces as the list does", (theme) => {
+      for (const token of ["--font-sans", "--font-heading", "--font-mono"]) {
+        const stack = faceFor(theme, token);
+        const font = ThemeFonts.ALL.find(
+          (it) => it.label === familiesIn(stack)[0],
+        );
+        expect(font?.stack, `${theme} ${token}`).toBe(stack);
+      }
+    });
   });
 });

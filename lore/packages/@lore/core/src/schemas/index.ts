@@ -840,3 +840,9 @@ export {
   REFERENCE_LETTERS,
   type ReferenceKind,
 } from "./typedReference.ts";
+export {
+  type ThemeFont,
+  type ThemeFontId,
+  type ThemeFontRole,
+  ThemeFonts,
+} from "./ThemeFonts.ts";
