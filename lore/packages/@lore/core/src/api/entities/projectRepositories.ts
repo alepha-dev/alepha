@@ -31,8 +31,8 @@ export const PROJECT_REPOSITORY_DISCONNECT_REASONS = [
  * numeric repository id is the identity, within its forge: a GitLab project
  * and a GitHub repository may share a number, so every lookup by
  * `repositoryId` also names the forge. A rename or a transfer changes `owner`
- * and `name` and breaks nothing, and the names a record was made under stay
- * matchable through `formerNames` (#Q4367).
+ * and `name` and breaks nothing, and the names a record was made under are
+ * kept in `formerNames` (#Q4367).
  *
  * - `codeAccountId` is the `code` account the repository is reached through
  *   (#E206's accounts): a GitHub App installation or a GitLab token. Null on
@@ -74,8 +74,7 @@ export const projectRepositories = $entity({
     fullPath: z.string().min(1).max(1000),
     defaultBranch: z.string().min(1).max(255),
     /**
-     * Earlier `owner/name` of the repository, newest first, at most ten: a
-     * pull request recorded before a rename still matches its row.
+     * Earlier `owner/name` of the repository, newest first, at most ten.
      */
     formerNames: z.array(z.string().max(1000)).max(10).optional(),
     connectedBy: db.ref(z.uuid().optional(), () => users.cols.id, {

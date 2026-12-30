@@ -587,30 +587,6 @@ export class EpicWorkflowService {
   }
 
   /**
-   * A `landing` epic one of whose quests was reopened, a job's pull request
-   * closed unmerged (#Q5099), goes back to `in_progress`: its work is not
-   * done. Its `completedAt` is cleared, as the quest's is.
-   */
-  async reopenLanding(epicId: number, user?: UserAccountToken): Promise<void> {
-    const ids = await this.epics.updateMany(
-      { id: { eq: epicId }, status: { eq: "landing" } },
-      { status: "in_progress", completedAt: null as never },
-    );
-    if (ids.length === 0) return;
-    const epic = await this.epics.findById(epicId);
-    if (epic) {
-      await this.logStatus(
-        { ...epic, status: "landing" },
-        "in_progress",
-        user,
-        {
-          reopened: true,
-        },
-      );
-    }
-  }
-
-  /**
    * The open quests of an epic, as a subquery for `notExists`: not completed,
    * not shelved, not deleted (the repository's own soft-delete filter).
    * `epicId` is a value for one epic, or the outer `epics.id` column to

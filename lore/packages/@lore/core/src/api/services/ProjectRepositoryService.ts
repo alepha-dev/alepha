@@ -242,18 +242,6 @@ export class ProjectRepositoryService {
   }
 
   /**
-   * Whether a row (a pull request, a connection) is of this repository on
-   * its forge.
-   */
-  sameRepository(a: RepositoryKey, b: RepositoryKey): boolean {
-    return (
-      a.codeProvider === b.codeProvider &&
-      a.baseUrl === b.baseUrl &&
-      a.repositoryId === b.repositoryId
-    );
-  }
-
-  /**
    * A GitHub repository's key: what GitHub's deliveries name.
    */
   githubKey(repositoryId: number): RepositoryKey {
@@ -556,73 +544,6 @@ export class ProjectRepositoryService {
     });
     const base = row.baseUrl.replace(/\/+$/, "");
     return `${base}/${nextSlug}.git`;
-  }
-
-  /**
-   * Whether `owner/name` (a GitLab `fullPath`) names this row's repository,
-   * now or before a rename (#Q4367).
-   */
-  names(row: ProjectRepository, fullName: string): boolean {
-    const wanted = fullName.toLowerCase();
-    return (
-      row.fullPath.toLowerCase() === wanted ||
-      (row.formerNames ?? []).some((it) => it.toLowerCase() === wanted)
-    );
-  }
-
-  /**
-   * Whether a recorded URL may be a pull request on some forge Lore knows:
-   * GitHub's `/pull/<n>`, GitLab's `/-/merge_requests/<iid>`, or Lore Git's
-   * `/code/pulls/<n>` (and legacy `/code/<repo>/pulls/<n>`). A cheap test
-   * that spares a read when nothing recorded is one.
-   */
-  looksLikePullRequest(url: string): boolean {
-    return /\/pull\/\d+|\/-\/merge_requests\/\d+|\/code(?:\/[^/]+)?\/pulls\/\d+/.test(
-      url,
-    );
-  }
-
-  /**
-   * The number of the pull request (a GitLab merge request's `iid`) a
-   * recorded URL names on this row's repository, now or under a former
-   * name, or undefined (#E208, #E225): a URL of another forge, host or
-   * repository names nothing here, whatever its number.
-   */
-  pullRequestNumberOf(row: ProjectRepository, raw: string): number | undefined {
-    const url = raw.trim();
-    if (row.codeProvider === "github") {
-      const match =
-        /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(
-          url,
-        );
-      return match && this.names(row, match[1]) ? Number(match[2]) : undefined;
-    }
-    const base = `${row.baseUrl.replace(/\/+$/, "")}/`;
-    if (!url.toLowerCase().startsWith(base.toLowerCase())) return undefined;
-    if (row.codeProvider === "lore") {
-      const match =
-        /^([^/]+)\/code(?:\/([^/]+))?\/pulls\/(\d+)(?:[/?#]|$)/.exec(
-          url.slice(base.length),
-        );
-      if (!match) return undefined;
-      const [, projectSlug, legacyRepoSlug, num] = match;
-      const matchesProject =
-        projectSlug.toLowerCase() === row.owner.toLowerCase() ||
-        (row.formerNames ?? []).some(
-          (it) => it.split("/")[0]?.toLowerCase() === projectSlug.toLowerCase(),
-        );
-      if (legacyRepoSlug) {
-        return this.names(row, `${projectSlug}/${legacyRepoSlug}`) ||
-          matchesProject
-          ? Number(num)
-          : undefined;
-      }
-      return matchesProject ? Number(num) : undefined;
-    }
-    const match = /^(.+?)\/-\/merge_requests\/(\d+)(?:[/?#]|$)/.exec(
-      url.slice(base.length),
-    );
-    return match && this.names(row, match[1]) ? Number(match[2]) : undefined;
   }
 
   /**

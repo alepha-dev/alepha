@@ -586,20 +586,6 @@ describe("git smart HTTP, push recording, deletion & merge", () => {
     expect(conn!.fullPath).toBe(`${newSlug}/${repo!.slug}`);
     expect(conn!.formerNames).toContain(`${oldSlug}/${repo!.slug}`);
 
-    // PR URL matching recognizes both the new slug and the former slug.
-    expect(
-      projectRepos.pullRequestNumberOf(
-        conn!,
-        `${baseUrl}/${newSlug}/code/pulls/7`,
-      ),
-    ).toBe(7);
-    expect(
-      projectRepos.pullRequestNumberOf(
-        conn!,
-        `${baseUrl}/${oldSlug}/code/pulls/7`,
-      ),
-    ).toBe(7);
-
     // Real git clone using the synced projects.repositoryUrl succeeds.
     const clonedDir = join(workDir, "rename-cloned");
     await runGit(workDir, [

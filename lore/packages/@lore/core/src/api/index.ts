@@ -793,7 +793,6 @@ export { GitLabDeliveryJobs } from "./jobs/GitLabDeliveryJobs.ts";
 export { CodeRepositoryController } from "./controllers/CodeRepositoryController.ts";
 export {
   GitLabClient,
-  type GitLabMergeRequest,
   type GitLabProject,
   type GitLabTokenSelf,
 } from "./services/GitLabClient.ts";

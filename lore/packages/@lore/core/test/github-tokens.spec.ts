@@ -308,7 +308,6 @@ describe("installation tokens", () => {
       permissions: { contents: "write", workflows: "write" },
     });
     expect(first.token).toBe("ghs_no_wf");
-    expect(await tokens.canWriteWorkflows(15)).toBe(false);
 
     // Another repository on the same installation omits workflows immediately (no second 422).
     const other = await tokens.installationToken({
@@ -336,7 +335,6 @@ describe("installation tokens", () => {
       permissions: { contents: "write", workflows: "write" },
     });
     expect(refreshed.token).toBe("ghs_with_wf");
-    expect(await tokens.canWriteWorkflows(15)).toBe(true);
   });
 
   it("keeps the removed-repository error when fallback without workflows also returns 422 (#Q5570)", async ({
@@ -350,31 +348,6 @@ describe("installation tokens", () => {
         permissions: { contents: "write", workflows: "write" },
       }),
     ).rejects.toThrow(/no longer holds this repository/);
-  });
-
-  it("reads installation permissions from GET /app/installations/:id for canWriteWorkflows (#Q5570)", async ({
-    expect,
-  }) => {
-    const { tokens, github } = await setup();
-    github.on("GET", /^\/app\/installations\/21$/, {
-      json: {
-        id: 21,
-        permissions: { contents: "write", workflows: "write" },
-      },
-    });
-    github.on("GET", /^\/app\/installations\/22$/, {
-      json: {
-        id: 22,
-        permissions: { contents: "write", pull_requests: "write" },
-      },
-    });
-    expect(await tokens.canWriteWorkflows(21)).toBe(true);
-    expect(await tokens.canWriteWorkflows(22)).toBe(false);
-    // Cached: no second HTTP request for either installation.
-    expect(await tokens.canWriteWorkflows(21)).toBe(true);
-    expect(await tokens.canWriteWorkflows(22)).toBe(false);
-    expect(github.sent("GET", /^\/app\/installations\/21$/)).toHaveLength(1);
-    expect(github.sent("GET", /^\/app\/installations\/22$/)).toHaveLength(1);
   });
 });
 

@@ -130,7 +130,7 @@ export class GitHubTokenService {
     }
     this.workflowsKnown.set(installationId, { at: now, granted });
   }
-  protected readonly workflowsPending = new Map<number, Promise<boolean>>();
+
   protected bot?: { at: number; identity: Promise<GitHubBotIdentity> };
 
   /**
@@ -228,44 +228,6 @@ export class GitHubTokenService {
   }
 
   /**
-   * Whether an installation has granted `workflows: "write"` (#Q5570):
-   * answered from the cached token-minting outcome or
-   * `GET /app/installations/:id`, cached for {@link WORKFLOWS_TTL_MS} and
-   * cleared on {@link forget}.
-   *
-   * When no GitHub App is configured, GitHub is unreachable, or the response
-   * omits a permissions map, answers `true` so a transient read failure never
-   * falsely blocks workflow pull requests; if the installation actually lacks
-   * `workflows: "write"`, the HTTP 422 fallback in {@link installationToken}
-   * records `false` on the next write or merge attempt.
-   */
-  async canWriteWorkflows(installationId: number): Promise<boolean> {
-    const known = this.knownWorkflowsGrant(installationId);
-    if (known !== undefined) return known;
-    const pending = this.workflowsPending.get(installationId);
-    if (pending) return await pending;
-    let lookup: Promise<boolean> | undefined;
-    lookup = (async () => {
-      if (!(await this.apps.credentials())) return true;
-      const info = await this.client.getInstallation(installationId);
-      if (!info.permissions) return true;
-      const granted = info.permissions.workflows === "write";
-      if (this.workflowsPending.get(installationId) === lookup) {
-        this.rememberWorkflowsGrant(installationId, granted);
-      }
-      return granted;
-    })()
-      .catch(() => true)
-      .finally(() => {
-        if (this.workflowsPending.get(installationId) === lookup) {
-          this.workflowsPending.delete(installationId);
-        }
-      });
-    this.workflowsPending.set(installationId, lookup);
-    return await lookup;
-  }
-
-  /**
    * Drops every cached token of an installation: uninstalled, suspended,
    * permissions updated, or a repository removed from it.
    */
@@ -274,7 +236,6 @@ export class GitHubTokenService {
       if (key.startsWith(`${installationId}:`)) this.cache.delete(key);
     }
     this.workflowsKnown.delete(installationId);
-    this.workflowsPending.delete(installationId);
   }
 
   /**

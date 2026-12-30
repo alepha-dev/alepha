@@ -548,9 +548,8 @@ describe("a connection GitHub ends or renames", () => {
     const project = await ctx.rows.projects.findById(ctx.project.id);
     expect(project!.repositoryUrl).toBe("https://github.com/acme-labs/solo2");
     const [row] = await ctx.rows.repositories.findMany({});
-    expect(ctx.service.names(row, "acme/solo")).toBe(true);
-    expect(ctx.service.names(row, "ACME-LABS/solo2")).toBe(true);
-    expect(ctx.service.names(row, "acme/web")).toBe(false);
+    expect(row.fullPath).toBe("acme-labs/solo2");
+    expect(row.formerNames).toEqual(["acme/solo"]);
   });
 });
 

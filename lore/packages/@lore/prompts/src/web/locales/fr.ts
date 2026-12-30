@@ -1,13 +1,6 @@
 export default {
   "spotlight.group.prompts": "Invites",
   "jobs.field.progress": "Progression",
-  "jobs.landingBatch.status.open": "En cours de fusion",
-  "jobs.landingBatch.status.merged": "Fusionné",
-  "jobs.landingBatch.status.closed": "Fermé",
-  "jobs.landingBatch.status.abandoned": "Abandonné",
-  "jobs.landingBatch.outcome.taken": "Pris",
-  "jobs.landingBatch.outcome.landed": "Fusionné",
-  "jobs.landingBatch.outcome.skipped": "Écarté",
   "project.settings.tab.prompts": "Invites",
   "project.settings.tab.jobs": "Tâches",
   "project.reports.nav.agents": "Agents",

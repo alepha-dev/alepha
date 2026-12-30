@@ -130,35 +130,6 @@ describe("code forge keys", () => {
     ]);
   });
 
-  it("reads a merge request's number only on its own host and path", ({
-    expect,
-  }) => {
-    const row = {
-      codeProvider: "gitlab",
-      baseUrl: "https://git.example.app",
-      fullPath: "acme/dept/team/shop",
-      formerNames: [],
-    } as never;
-    expect(
-      service.pullRequestNumberOf(
-        row,
-        "https://git.example.app/acme/dept/team/shop/-/merge_requests/12#note_1",
-      ),
-    ).toBe(12);
-    expect(
-      service.pullRequestNumberOf(
-        row,
-        "https://gitlab.com/acme/dept/team/shop/-/merge_requests/12",
-      ),
-    ).toBeUndefined();
-    expect(
-      service.pullRequestNumberOf(
-        row,
-        "https://git.example.app/acme/dept/other/-/merge_requests/12",
-      ),
-    ).toBeUndefined();
-  });
-
   it("counts a connected repository as a use of its code account", async ({
     expect,
   }) => {

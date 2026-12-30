@@ -243,14 +243,6 @@ export class GitRepositoryService {
   }
 
   /**
-   * Resolve the project slug once for batched {@link toResource} calls.
-   */
-  public async projectSlugOf(projectId: number): Promise<string> {
-    const project = await this.projects.findById(projectId);
-    return project?.slug ?? String(projectId);
-  }
-
-  /**
    * Base origin for clone URLs: `PUBLIC_URL` when set, else the request's
    * origin.
    */

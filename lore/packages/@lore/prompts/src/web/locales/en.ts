@@ -1,13 +1,6 @@
 export default {
   "spotlight.group.prompts": "Prompts",
   "jobs.field.progress": "Progress",
-  "jobs.landingBatch.status.open": "Landing",
-  "jobs.landingBatch.status.merged": "Merged",
-  "jobs.landingBatch.status.closed": "Closed",
-  "jobs.landingBatch.status.abandoned": "Abandoned",
-  "jobs.landingBatch.outcome.taken": "Taken",
-  "jobs.landingBatch.outcome.landed": "Landed",
-  "jobs.landingBatch.outcome.skipped": "Skipped",
   "project.settings.tab.prompts": "Prompts",
   "project.settings.tab.jobs": "Jobs",
   "project.reports.nav.agents": "Agents",

@@ -46,29 +46,6 @@ export interface GitLabTokenSelf {
 }
 
 /**
- * A merge request as GitLab answers it, the fields Lore reads.
- */
-export interface GitLabMergeRequest {
-  id: number;
-  iid: number;
-  title: string;
-  description?: string;
-  state: string;
-  draft: boolean;
-  webUrl: string;
-  sourceBranch: string;
-  targetBranch: string;
-  sourceProjectId?: number;
-  targetProjectId?: number;
-  sha: string;
-  authorId?: number;
-  authorUsername?: string;
-  updatedAt?: string;
-  mergedAt?: string;
-  closedAt?: string;
-}
-
-/**
  * The calls Lore makes to a GitLab instance, gitlab.com or self-hosted
  * (#Q4971, epic #E208): REST v4 over {@link GitLabTransport}, no SDK, the
  * token in `PRIVATE-TOKEN`. An error becomes a Lore error naming the status
@@ -234,26 +211,6 @@ export class GitLabClient {
     }
   }
 
-  async getMergeRequest(
-    baseUrl: string,
-    token: string,
-    projectId: number,
-    iid: number,
-  ): Promise<GitLabMergeRequest | undefined> {
-    try {
-      const { data } = await this.request(
-        baseUrl,
-        token,
-        "GET",
-        `/projects/${projectId}/merge_requests/${iid}`,
-      );
-      return this.mergeRequest(data);
-    } catch (error) {
-      if (error instanceof NotFoundError) return undefined;
-      throw error;
-    }
-  }
-
   /**
    * A user's access level on a project, inherited ones included: `0` when
    * they are no member.
@@ -356,44 +313,6 @@ export class GitLabClient {
       private: data?.visibility !== "public",
       webUrl: this.text(data?.web_url, 1000),
       ...(access ? { accessLevel: access } : {}),
-    };
-  }
-
-  mergeRequest(data: any): GitLabMergeRequest {
-    return {
-      id: Number(data?.id),
-      iid: Number(data?.iid),
-      title: this.text(data?.title, 500),
-      ...(this.text(data?.description, 65_536)
-        ? { description: this.text(data.description, 65_536) }
-        : {}),
-      state: this.text(data?.state, 20),
-      draft: data?.draft === true || data?.work_in_progress === true,
-      webUrl: this.text(data?.web_url ?? data?.url, 1000),
-      sourceBranch: this.text(data?.source_branch, 255),
-      targetBranch: this.text(data?.target_branch, 255),
-      ...(Number(data?.source_project_id)
-        ? { sourceProjectId: Number(data.source_project_id) }
-        : {}),
-      ...(Number(data?.target_project_id)
-        ? { targetProjectId: Number(data.target_project_id) }
-        : {}),
-      sha: this.text(data?.sha ?? data?.last_commit?.id, 64),
-      ...(Number(data?.author?.id ?? data?.author_id)
-        ? { authorId: Number(data?.author?.id ?? data?.author_id) }
-        : {}),
-      ...(this.text(data?.author?.username, 100)
-        ? { authorUsername: this.text(data.author.username, 100) }
-        : {}),
-      ...(this.text(data?.updated_at, 40)
-        ? { updatedAt: this.text(data.updated_at, 40) }
-        : {}),
-      ...(this.text(data?.merged_at, 40)
-        ? { mergedAt: this.text(data.merged_at, 40) }
-        : {}),
-      ...(this.text(data?.closed_at, 40)
-        ? { closedAt: this.text(data.closed_at, 40) }
-        : {}),
     };
   }
 
