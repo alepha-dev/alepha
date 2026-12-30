@@ -44,6 +44,12 @@ export const uiThemeSchema = z.object({
    */
   glow: z.boolean().optional(),
   /**
+   * `false` draws solid buttons flat under this theme, without the light
+   * along their top: `<html>` carries `data-theme-sheen="off"`, for the
+   * app's CSS to read. Left out, buttons keep it.
+   */
+  sheen: z.boolean().optional(),
+  /**
    * The id of the theme this one starts from. With it, the theme is a
    * custom one, made by a user, with no class in any stylesheet: `<html>`
    * carries the base's class and `data-theme-custom`, and `tokens` go over

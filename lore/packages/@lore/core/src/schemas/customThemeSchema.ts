@@ -70,6 +70,10 @@ export const customThemeSchema = z.object({
   shadow: z.integer().min(0).max(THEME_SHADOW_MAX).optional(),
   texture: z.boolean().optional(),
   glow: z.boolean().optional(),
+  /**
+   * The light along the top of solid buttons.
+   */
+  sheen: z.boolean().optional(),
   uppercaseHeadings: z.boolean().optional(),
 });
 

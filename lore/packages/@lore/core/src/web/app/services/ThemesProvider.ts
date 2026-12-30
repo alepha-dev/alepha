@@ -47,6 +47,7 @@ export class ThemesProvider {
       // Flat surfaces, like the desktop app its palette comes from (#Q6583).
       texture: false,
       glow: false,
+      sheen: false,
     },
     {
       id: "mona",

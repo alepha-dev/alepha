@@ -27,6 +27,7 @@ describe("custom theme", () => {
     label: "Copper",
     base: "mona",
     glow: false,
+    sheen: false,
     fontHref: "/fonts/mona.css",
     fontHrefs: ["/fonts/family-spectral.css", "/fonts/family-cinzel.css"],
     tokens: {
@@ -58,6 +59,7 @@ describe("custom theme", () => {
     custom: root.getAttribute("data-theme-custom"),
     texture: root.getAttribute("data-theme-texture"),
     glow: root.getAttribute("data-theme-glow"),
+    sheen: root.getAttribute("data-theme-sheen"),
     fonts: fonts(),
   });
 
@@ -132,6 +134,7 @@ describe("custom theme", () => {
         custom: "--primary --danger",
         texture: null,
         glow: "off",
+        sheen: "off",
         fonts: [
           "/fonts/mona.css",
           "/fonts/family-spectral.css",
@@ -186,6 +189,7 @@ describe("custom theme", () => {
         custom: null,
         texture: null,
         glow: null,
+        sheen: null,
         fonts: ["/fonts/default.css"],
       });
     });

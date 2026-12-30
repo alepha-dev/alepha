@@ -125,7 +125,7 @@ describe("CSP hashes of the framework's constant inline scripts", () => {
       const boot = inlineScripts(html).find((it) => it.includes("alepha-ui"));
       expect(allowed).toContain(hashOf(boot as string));
 
-      const list = html.indexOf('[["default",0,0],["flat",1,0]]');
+      const list = html.indexOf('[["default",0,0,0],["flat",1,0,0]]');
       expect(list).toBeGreaterThan(-1);
       expect(list).toBeLessThan(html.indexOf(boot as string));
     } finally {

@@ -98,6 +98,7 @@ export class UiThemePainter {
       off ? root.setAttribute(name, "off") : root.removeAttribute(name);
     mark("data-theme-texture", theme?.texture === false);
     mark("data-theme-glow", theme?.glow === false);
+    mark("data-theme-sheen", theme?.sheen === false);
   }
 
   /**

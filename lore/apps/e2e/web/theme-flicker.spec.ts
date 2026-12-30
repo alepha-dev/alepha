@@ -28,13 +28,14 @@ test.describe("theme no-flash", () => {
     expect(klass).toContain("theme-lavandula");
   });
 
-  // Tangor turns off its texture and its glow (#Q6583). `body::before` is the
+  // Tangor turns off its texture, its glow (#Q6583) and its
+  // sheen (#Q6622). `body::before` is the
   // dotted pattern every page sits on.
   for (const { theme, mark, pattern } of [
     { theme: "tangor", mark: "off", pattern: "none" },
     { theme: "forest", mark: null, pattern: '""' },
   ]) {
-    test(`theme-${theme} paints with texture and glow ${mark ?? "on"}`, async ({
+    test(`theme-${theme} paints with texture, glow and sheen ${mark ?? "on"}`, async ({
       context,
       page,
       baseURL,
@@ -51,9 +52,10 @@ test.describe("theme no-flash", () => {
         page.evaluate(() => ({
           texture: document.documentElement.getAttribute("data-theme-texture"),
           glow: document.documentElement.getAttribute("data-theme-glow"),
+          sheen: document.documentElement.getAttribute("data-theme-sheen"),
           pattern: getComputedStyle(document.body, "::before").content,
         }));
-      const expected = { texture: mark, glow: mark, pattern };
+      const expected = { texture: mark, glow: mark, sheen: mark, pattern };
 
       await page.goto("/", { waitUntil: "domcontentloaded" });
       expect(await read()).toEqual(expected);

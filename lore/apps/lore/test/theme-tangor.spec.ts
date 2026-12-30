@@ -30,11 +30,7 @@ describe("the Tangor theme", () => {
       intent: "primary",
     }).split(/\s+/);
 
-    expect([...named].sort()).toEqual([
-      "bg-linear-to-b",
-      "bg-primary",
-      "group/button",
-    ]);
+    expect([...named].sort()).toEqual(["bg-primary", "group/button"]);
     expect(classes).toEqual(expect.arrayContaining([...named]));
   });
 

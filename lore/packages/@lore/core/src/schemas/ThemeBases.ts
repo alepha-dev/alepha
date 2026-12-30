@@ -42,6 +42,7 @@ export interface ThemeBase {
   shadowAlpha: { light: number; dark: number };
   texture: boolean;
   glow: boolean;
+  sheen: boolean;
   uppercaseHeadings: boolean;
 }
 
@@ -86,6 +87,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.08, dark: 0.08 },
       texture: true,
       glow: true,
+      sheen: true,
       uppercaseHeadings: false,
     },
     {
@@ -119,6 +121,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.14, dark: 0.14 },
       texture: true,
       glow: true,
+      sheen: true,
       uppercaseHeadings: false,
     },
     {
@@ -152,6 +155,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.22, dark: 0.22 },
       texture: true,
       glow: true,
+      sheen: true,
       uppercaseHeadings: true,
     },
     {
@@ -189,6 +193,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.16, dark: 0.16 },
       texture: true,
       glow: true,
+      sheen: true,
       uppercaseHeadings: false,
     },
     {
@@ -222,6 +227,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.06, dark: 0.24 },
       texture: false,
       glow: false,
+      sheen: false,
       uppercaseHeadings: false,
     },
     {
@@ -255,6 +261,7 @@ export class ThemeBases {
       shadowAlpha: { light: 0.05, dark: 0.6 },
       texture: true,
       glow: true,
+      sheen: true,
       uppercaseHeadings: false,
     },
   ];

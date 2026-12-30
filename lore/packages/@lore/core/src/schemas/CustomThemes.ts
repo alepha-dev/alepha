@@ -24,6 +24,7 @@ export interface CustomThemeSettings {
   shadow: number;
   texture: boolean;
   glow: boolean;
+  sheen: boolean;
   uppercaseHeadings: boolean;
 }
 
@@ -64,6 +65,7 @@ export class CustomThemes {
       shadow: 100,
       texture: base.texture,
       glow: base.glow,
+      sheen: base.sheen,
       uppercaseHeadings: base.uppercaseHeadings,
     };
   }
@@ -88,6 +90,7 @@ export class CustomThemes {
       shadow: theme.shadow ?? base.shadow,
       texture: theme.texture ?? base.texture,
       glow: theme.glow ?? base.glow,
+      sheen: theme.sheen ?? base.sheen,
       uppercaseHeadings: theme.uppercaseHeadings ?? base.uppercaseHeadings,
     };
   }
@@ -150,6 +153,7 @@ export class CustomThemes {
       ...CustomThemes.stylesheets(settings, base),
       texture: settings.texture,
       glow: settings.glow,
+      sheen: settings.sheen,
       tokens: { light: mode("light"), dark: mode("dark") },
     };
   }

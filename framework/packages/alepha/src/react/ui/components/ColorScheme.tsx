@@ -18,9 +18,9 @@ const never = () => () => {};
  * theme changes and removing it when the theme declares no font, and one more
  * link for each of its `fontHrefs`.
  *
- * A theme declaring `texture: false` or `glow: false` marks the root with
- * `data-theme-texture="off"` or `data-theme-glow="off"`, so the app's CSS can
- * leave the decoration out.
+ * A theme declaring `texture: false`, `glow: false` or `sheen: false` marks
+ * the root with `data-theme-texture="off"`, `data-theme-glow="off"` or
+ * `data-theme-sheen="off"`, so the app's CSS can leave the decoration out.
  *
  * A custom theme (one with a `base`) puts its base's class on the root, marks
  * it `data-theme-custom`, and sets its own `tokens` as inline custom

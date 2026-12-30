@@ -28,6 +28,7 @@ const FULL = {
   shadow: 150,
   texture: false,
   glow: false,
+  sheen: false,
   uppercaseHeadings: true,
 } satisfies Partial<CustomTheme>;
 
@@ -257,6 +258,19 @@ describe("CustomThemes", () => {
     });
     expect(theme.glow).toBe(false);
     expect(theme.texture).toBe(true);
+  });
+
+  it("lets a theme based on Tangor turn the sheen on, and keeps Tangor's without a choice", () => {
+    const tangor = { id: "custom-t", name: "T", base: "tangor" } as const;
+
+    expect(CustomThemes.toUiTheme(tangor).sheen).toBe(false);
+    expect(CustomThemes.toUiTheme({ ...tangor, sheen: true }).sheen).toBe(true);
+    expect(
+      CustomThemes.toSaved(tangor, {
+        ...CustomThemes.ofBase("tangor"),
+        sheen: true,
+      }),
+    ).toEqual({ ...tangor, sheen: true });
   });
 
   it("takes the picker's swatch from both modes", () => {

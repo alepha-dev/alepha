@@ -263,6 +263,7 @@ export default {
   "theme.dialog.effects": "Effets",
   "theme.dialog.effects.texture": "Texture",
   "theme.dialog.effects.glow": "Lueur",
+  "theme.dialog.effects.sheen": "Reflet des boutons",
   "theme.dialog.effects.uppercaseHeadings": "Titres en majuscules",
   "theme.dialog.preview": "Aperçu du thème",
   "theme.dialog.contrast": "Contraste",

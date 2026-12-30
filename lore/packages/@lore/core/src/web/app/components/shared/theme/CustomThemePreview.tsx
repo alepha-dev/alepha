@@ -127,7 +127,8 @@ const CustomThemePreview = (props: CustomThemePreviewProps) => {
               ...CustomThemePreview.BUTTON,
               color: "var(--primary-foreground)",
               backgroundColor: "var(--primary)",
-              borderColor: "var(--primary)",
+              borderColor: "color-mix(in oklch, var(--primary), black 25%)",
+              ...(settings.sheen && CustomThemePreview.SHEEN),
             }}
           >
             {tr("theme.preview.primary")}
@@ -199,6 +200,16 @@ CustomThemePreview.TITLE = {
   fontWeight: "var(--heading-weight, 600)",
   letterSpacing: "var(--heading-tracking, normal)",
   textTransform: "var(--heading-transform, none)",
+} as CSSProperties;
+
+/**
+ * The light the kit's solid button carries (`@alepha/ui`, `Button.tsx`).
+ */
+CustomThemePreview.SHEEN = {
+  backgroundImage:
+    "linear-gradient(to bottom, rgb(255 255 255 / 0.15), transparent)",
+  boxShadow:
+    "inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.15)",
 } as CSSProperties;
 
 CustomThemePreview.BUTTON = {

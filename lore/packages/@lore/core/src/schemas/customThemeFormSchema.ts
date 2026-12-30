@@ -29,6 +29,7 @@ export const customThemeFormSchema = z.object({
   shadow: z.integer().min(0).max(THEME_SHADOW_MAX),
   texture: z.boolean(),
   glow: z.boolean(),
+  sheen: z.boolean(),
   uppercaseHeadings: z.boolean(),
 });
 

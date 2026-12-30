@@ -12,16 +12,17 @@ import { AlephaReactUi, UiPersistence } from "../index.ts";
 import type { UiTheme } from "../schemas/uiThemeSchema.ts";
 
 /**
- * A theme turns its texture or its glow off, and `<html>` says so: from the
+ * A theme turns its texture, its glow or its sheen off, and `<html>` says so: from the
  * boot script on the first paint, then from `<ColorScheme/>`. Both read the
  * same list and must agree, or the decoration flashes at hydration.
  */
 describe("theme decorations", () => {
   const THEMES: UiTheme[] = [
     { id: "default", label: "Default" },
-    { id: "flat", label: "Flat", texture: false, glow: false },
+    { id: "flat", label: "Flat", texture: false, glow: false, sheen: false },
     { id: "still", label: "Still", glow: false },
-    { id: "loud", label: "Loud", texture: true, glow: true },
+    { id: "matte", label: "Matte", sheen: false },
+    { id: "loud", label: "Loud", texture: true, glow: true, sheen: true },
   ];
 
   const root = document.documentElement;
@@ -29,6 +30,7 @@ describe("theme decorations", () => {
   const marks = () => ({
     texture: root.getAttribute("data-theme-texture"),
     glow: root.getAttribute("data-theme-glow"),
+    sheen: root.getAttribute("data-theme-sheen"),
   });
 
   const block = () => document.getElementById("alepha-themes");
@@ -39,16 +41,18 @@ describe("theme decorations", () => {
     root.className = "";
     root.removeAttribute("data-theme-texture");
     root.removeAttribute("data-theme-glow");
+    root.removeAttribute("data-theme-sheen");
   };
 
   beforeEach(reset);
   afterEach(reset);
 
   const EXPECTED = [
-    ["default", { texture: null, glow: null }],
-    ["flat", { texture: "off", glow: "off" }],
-    ["still", { texture: null, glow: "off" }],
-    ["loud", { texture: null, glow: null }],
+    ["default", { texture: null, glow: null, sheen: null }],
+    ["flat", { texture: "off", glow: "off", sheen: "off" }],
+    ["still", { texture: null, glow: "off", sheen: null }],
+    ["matte", { texture: null, glow: null, sheen: "off" }],
+    ["loud", { texture: null, glow: null, sheen: null }],
   ] as const;
 
   describe("ColorScheme", () => {
@@ -77,19 +81,19 @@ describe("theme decorations", () => {
       expect(marks()).toEqual(expected);
     });
 
-    it("drops the marks when the next theme draws both", async () => {
+    it("drops the marks when the next theme draws them all", async () => {
       const { setTheme } = await setup("flat");
-      expect(marks()).toEqual({ texture: "off", glow: "off" });
+      expect(marks()).toEqual({ texture: "off", glow: "off", sheen: "off" });
 
       await act(async () => setTheme("default"));
 
-      expect(marks()).toEqual({ texture: null, glow: null });
+      expect(marks()).toEqual({ texture: null, glow: null, sheen: null });
     });
 
     it("follows the first theme when the selected id is unknown", async () => {
       await setup("gone", [THEMES[1]!, THEMES[0]!]);
 
-      expect(marks()).toEqual({ texture: "off", glow: "off" });
+      expect(marks()).toEqual({ texture: "off", glow: "off", sheen: "off" });
     });
   });
 
@@ -133,11 +137,11 @@ describe("theme decorations", () => {
       const flatFirst = [THEMES[1]!, THEMES[2]!];
 
       boot(undefined, flatFirst);
-      expect(marks()).toEqual({ texture: "off", glow: "off" });
+      expect(marks()).toEqual({ texture: "off", glow: "off", sheen: "off" });
 
       reset();
       boot("gone", flatFirst);
-      expect(marks()).toEqual({ texture: "off", glow: "off" });
+      expect(marks()).toEqual({ texture: "off", glow: "off", sheen: "off" });
     });
 
     it("still paints the theme when the app declares no list", () => {
@@ -145,14 +149,14 @@ describe("theme decorations", () => {
 
       expect(root.classList.contains("theme-forest")).toBe(true);
       expect(root.getAttribute("data-vision")).toBe("normal");
-      expect(marks()).toEqual({ texture: null, glow: null });
+      expect(marks()).toEqual({ texture: null, glow: null, sheen: null });
     });
 
     it("writes no block when no theme turns anything off", () => {
-      boot("loud", [THEMES[0]!, THEMES[3]!]);
+      boot("loud", [THEMES[0]!, THEMES[4]!]);
 
       expect(block()).toBe(null);
-      expect(marks()).toEqual({ texture: null, glow: null });
+      expect(marks()).toEqual({ texture: null, glow: null, sheen: null });
     });
   });
 });

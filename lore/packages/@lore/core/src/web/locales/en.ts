@@ -254,6 +254,7 @@ export default {
   "theme.dialog.effects": "Effects",
   "theme.dialog.effects.texture": "Texture",
   "theme.dialog.effects.glow": "Glow",
+  "theme.dialog.effects.sheen": "Button sheen",
   "theme.dialog.effects.uppercaseHeadings": "Uppercase headings",
   "theme.dialog.preview": "Preview of the theme",
   "theme.dialog.contrast": "Contrast",

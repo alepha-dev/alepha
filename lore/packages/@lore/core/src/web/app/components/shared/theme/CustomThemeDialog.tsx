@@ -292,17 +292,17 @@ const CustomThemeDialog = (props: CustomThemeDialogProps) => {
                 )}
                 {section(
                   tr("theme.dialog.effects"),
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {(["texture", "glow", "uppercaseHeadings"] as const).map(
-                      (key) => (
-                        <Control
-                          key={key}
-                          input={form.input[key]}
-                          label={tr(`theme.dialog.effects.${key}`)}
-                          switch
-                        />
-                      ),
-                    )}
+                  <div className="grid grid-cols-2 gap-3">
+                    {(
+                      ["texture", "glow", "sheen", "uppercaseHeadings"] as const
+                    ).map((key) => (
+                      <Control
+                        key={key}
+                        input={form.input[key]}
+                        label={tr(`theme.dialog.effects.${key}`)}
+                        switch
+                      />
+                    ))}
                   </div>,
                 )}
               </div>

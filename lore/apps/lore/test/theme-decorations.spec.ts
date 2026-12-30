@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { buttonVariants } from "@alepha/ui";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -42,5 +43,25 @@ describe("theme decorations", () => {
 
     expect(decorations.size).toBeGreaterThan(5);
     expect([...decorations].filter((it) => !offSelectors.has(it))).toEqual([]);
+  });
+
+  // It names classes of the kit's Button: a rename there would leave it
+  // matching nothing, and the sheen on, with no error anywhere.
+  it("takes the sheen off by classes every solid button has", () => {
+    const sheen = rules.filter((rule) =>
+      rule.selectors.some((it) => it.startsWith('[data-theme-sheen="off"]')),
+    );
+    expect(sheen).toHaveLength(1);
+    expect(sheen[0]!.body).toContain("background-image: none");
+    expect(sheen[0]!.body).toContain("--tw-shadow:");
+
+    const named = [
+      ...sheen[0]!.selectors[0]!.matchAll(/\[class~="([^"]+)"\]/g),
+    ].map((it) => it[1]!);
+    expect(named).toEqual(["group/button", "bg-linear-to-b"]);
+    for (const intent of ["primary", "danger", "none"] as const) {
+      const classes = buttonVariants({ variant: "solid", intent }).split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(named));
+    }
   });
 });

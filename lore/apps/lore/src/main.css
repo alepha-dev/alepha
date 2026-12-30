@@ -830,12 +830,12 @@ body::before {
   background-color: var(--sidebar);
 }
 
-/* A solid primary button is ink, not the accent, and flat, as in the app.
- * `--primary` is set on the button itself, so its border and its hover, both
- * mixed from it, follow. `group/button` is the kit's own mark on a Button: its
- * `data-slot` is replaced when a tooltip or a menu renders it. A caller that
- * gives the button another fill has no `bg-primary` left. A custom theme based
- * on Tangor keeps the primary its author chose. */
+/* A solid primary button is ink, not the accent, as in the app; the theme also
+ * turns its sheen off. `--primary` is set on the button itself, so its border
+ * and its hover, both mixed from it, follow. `group/button` is the kit's own
+ * mark on a Button: its `data-slot` is replaced when a tooltip or a menu
+ * renders it. A caller that gives the button another fill has no `bg-primary`
+ * left. A custom theme based on Tangor keeps the primary its author chose. */
 .theme-tangor:not([data-theme-custom])
   [class~="group/button"][class~="bg-primary"] {
   --primary: #191919;
@@ -851,12 +851,6 @@ body::before {
   [class~="group/button"][class~="bg-primary"] {
   --primary: #efefef;
   --primary-foreground: #191919;
-}
-
-/* `--tw-shadow` and not `box-shadow`, which also draws the focus ring. */
-.theme-tangor [class~="group/button"][class~="bg-linear-to-b"] {
-  --tw-shadow: 0 0 #0000;
-  background-image: none;
 }
 
 /* The status bar is chrome of the shell, not a band inside the page. */
@@ -1655,9 +1649,9 @@ body::before {
 }
 
 /* ────────────────────────────────────────────────────────────────────────
- * Themes without a texture or a glow (#Q6583).
+ * Themes without a texture, a glow (#Q6583) or a button sheen (#Q6622).
  *
- * A theme that sets `texture: false` or `glow: false` in `ThemesProvider`
+ * A theme that sets `texture: false`, `glow: false` or `sheen: false`
  * marks `<html>`, on the first paint too, and every pattern and every soft
  * light of this file is left out under the mark. Last in the file, so it wins
  * over the `.dark` rules of equal specificity. A new decoration adds its
@@ -1681,4 +1675,12 @@ body::before {
 
 [data-theme-texture="off"] .lore-create-backdrop-lattice {
   display: none;
+}
+
+/* The light along the top of a solid button (`@alepha/ui`'s `Button`), named by
+ * the classes it carries. `--tw-shadow` and not `box-shadow`, which also draws
+ * the focus ring. */
+[data-theme-sheen="off"] [class~="group/button"][class~="bg-linear-to-b"] {
+  --tw-shadow: 0 0 #0000;
+  background-image: none;
 }

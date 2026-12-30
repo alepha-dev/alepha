@@ -254,6 +254,7 @@ describe("MemberThemes", () => {
         shadow: 200,
         texture: false,
         glow: false,
+        sheen: false,
         uppercaseHeadings: false,
       });
     }
