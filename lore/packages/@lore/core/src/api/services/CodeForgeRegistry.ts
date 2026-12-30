@@ -162,6 +162,10 @@ export interface CodeForgeProvider {
 export interface CodeForgeProjectConfig {
   setup?: string;
   verify?: string;
+  /**
+   * How long the check may take when it is several jobs (#Q6588).
+   */
+  verifyMinutes?: number;
   cache?: string[];
 }
 

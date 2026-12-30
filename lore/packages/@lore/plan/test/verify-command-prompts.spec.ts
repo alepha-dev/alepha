@@ -53,4 +53,21 @@ describe("prompts name lore.json's verify command (#Q5851)", () => {
       "`alepha verify`",
     );
   });
+
+  it("waits on lore/land as long as the verify jobs may take (#Q6588)", ({
+    expect,
+  }) => {
+    const context = { codeProvider: "lore" as const, verifyCommand: "yarn v" };
+    const minutes = (verifyMinutes?: number) => [
+      ...new Set(
+        landPromptTextFor({ ...context, verifyMinutes }).match(
+          /at most \d+ minutes per round/g,
+        ),
+      ),
+    ];
+    expect(minutes()).toEqual(["at most 20 minutes per round"]);
+    expect(minutes(70)).toEqual(["at most 70 minutes per round"]);
+    // Never less than the wait it had.
+    expect(minutes(5)).toEqual(["at most 20 minutes per round"]);
+  });
 });

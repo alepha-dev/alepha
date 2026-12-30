@@ -272,6 +272,11 @@ export interface BuiltinPrompt {
      * a prompt names it rather than leaving the check to AGENTS.md.
      */
     verifyCommand?: string;
+    /**
+     * How long that check may take on Lore CI when it is several jobs
+     * (#Q6588): the landing run waits as long.
+     */
+    verifyMinutes?: number;
   }) => string;
   /**
    * What a copy of it says that a run of it does not (#Q5139): appended to

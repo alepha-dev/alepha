@@ -4,6 +4,7 @@ import {
   type BuiltinPrompt,
   ChatSkillDirectory,
   type ChatSkillSummary,
+  type CodeForgeProjectConfig,
   CodeForgeRegistry,
   JobSessions,
   ProjectRepositoryService,
@@ -998,6 +999,7 @@ export class PromptService {
     codeProvider?: CodeProvider;
     hasCiPipelines?: boolean;
     verifyCommand?: string;
+    verifyMinutes?: number;
     bots?: ReadonlySet<string>;
   }> {
     const [project, usableBots] = await Promise.all([
@@ -1027,11 +1029,13 @@ export class PromptService {
         ? forge.projectConfig(projectId).catch(() => ({}))
         : {},
     ]);
-    const verifyCommand = (config as { verify?: string }).verify;
+    const { verify: verifyCommand, verifyMinutes } =
+      config as CodeForgeProjectConfig;
     return {
       codeProvider,
       hasCiPipelines,
       ...(verifyCommand ? { verifyCommand } : {}),
+      ...(verifyMinutes ? { verifyMinutes } : {}),
       bots,
     };
   }
@@ -1043,6 +1047,7 @@ export class PromptService {
       codeProvider?: CodeProvider;
       hasCiPipelines?: boolean;
       verifyCommand?: string;
+      verifyMinutes?: number;
       bots?: ReadonlySet<string>;
     },
     lastJobSessionRoomId?: string,
@@ -1058,6 +1063,7 @@ export class PromptService {
             codeProvider: context?.codeProvider,
             hasCiPipelines: context?.hasCiPipelines,
             verifyCommand: context?.verifyCommand,
+            verifyMinutes: context?.verifyMinutes,
           }) ?? builtin.text)
         : (row?.text ?? ""),
       source: row?.source ?? builtin?.source ?? "read",

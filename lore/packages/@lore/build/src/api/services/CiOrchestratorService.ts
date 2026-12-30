@@ -38,6 +38,7 @@ import {
 } from "../entities/codeRepositories.ts";
 import type { CiDispatch } from "../schemas/ciDispatchSchema.ts";
 import type { CiJob } from "../schemas/ciJobSchema.ts";
+import type { CiPipelineJob } from "../schemas/ciPipelineJobSchema.ts";
 import type { CiRunDetail } from "../schemas/ciRunDetailSchema.ts";
 import type { CiRunSummary } from "../schemas/ciRunSummarySchema.ts";
 import {
@@ -55,7 +56,11 @@ import { CiSchedulerService } from "./CiSchedulerService.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
 import { type GitRefCommand, GitReceivePack } from "./GitReceivePack.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
-import { type LoreProjectConfig, LoreJsonService } from "./LoreJsonService.ts";
+import {
+  type LoreProjectConfig,
+  type LoreVerifyJob,
+  LoreJsonService,
+} from "./LoreJsonService.ts";
 
 /**
  * What a run listing may be narrowed by. `ref` is exact; `search` looks in the
@@ -83,15 +88,14 @@ export interface CiRunFilters {
 export class CiOrchestratorService {
   /**
    * The built-in Verify check (#Q5851, epic #E248): the project's `verify`
-   * command, run as a one-job run with no pipeline row. Its slug is what
-   * `ci_run` names, its status context is `verify`, and its name marks it,
-   * saying which file the command comes from (#Q6183).
+   * command, or its verify jobs (#Q6588), run with no pipeline row. Its slug
+   * is what `ci_run` names, its status context is `verify`, and its name marks
+   * it, saying which file the command comes from (#Q6183).
    */
   public static readonly VERIFY_SLUG = "verify";
   public static readonly VERIFY_CONTEXT = "verify";
   public static readonly VERIFY_NAME = "Verify (lore.json)";
   public static readonly VERIFY_DETECTED_NAME = "Verify (package.json)";
-  public static readonly VERIFY_TIMEOUT_MINUTES = 30;
   /**
    * The branch Lore's landing job stacks and verifies (`QuestLandingService`
    * in `@lore/plan`, which Build does not import).
@@ -114,16 +118,31 @@ export class CiOrchestratorService {
 
   /**
    * The built-in check's definition: `setup` then `verify`, `cache` as a
-   * pipeline job's. A step whose command was detected names its file.
+   * pipeline job's. Each verify job is one of these, with its own `needs` and
+   * time limit, and the ones that wait for nothing run in parallel. A step
+   * whose command was detected names its file.
    */
   public static builtinVerify(
     config: LoreProjectConfig,
   ): BuiltinPipeline | undefined {
     if (!config.verify) return undefined;
-    const { detected } = config;
+    const { detected, verifyJobs } = config;
+    const setup = config.setup;
     const step = (name: "setup" | "verify", run: string) => ({
       name: detected?.[name] ? `${name} (${detected[name]})` : name,
       run,
+    });
+    const job = (
+      name: string,
+      verify: { name: string; run: string },
+      options: Pick<LoreVerifyJob, "needs" | "timeoutMinutes"> = {},
+    ): CiPipelineJob => ({
+      name,
+      ...(options.needs ? { needs: options.needs } : {}),
+      steps: [...(setup ? [step("setup", setup)] : []), verify],
+      ...(config.cache?.length ? { cache: config.cache } : {}),
+      timeoutMinutes:
+        options.timeoutMinutes ?? LoreJsonService.VERIFY_TIMEOUT_MINUTES,
     });
     return {
       slug: CiOrchestratorService.VERIFY_SLUG,
@@ -131,17 +150,14 @@ export class CiOrchestratorService {
         ? CiOrchestratorService.VERIFY_DETECTED_NAME
         : CiOrchestratorService.VERIFY_NAME,
       triggers: { pull_request: {} },
-      jobs: {
-        verify: {
-          name: "verify",
-          steps: [
-            ...(config.setup ? [step("setup", config.setup)] : []),
-            step("verify", config.verify),
-          ],
-          ...(config.cache?.length ? { cache: config.cache } : {}),
-          timeoutMinutes: CiOrchestratorService.VERIFY_TIMEOUT_MINUTES,
-        },
-      },
+      jobs: verifyJobs
+        ? Object.fromEntries(
+            Object.entries(verifyJobs).map(([name, it]) => [
+              name,
+              job(name, { name, run: it.run }, it),
+            ]),
+          )
+        : { verify: job("verify", step("verify", config.verify)) },
     };
   }
 
@@ -1203,10 +1219,12 @@ export class CiOrchestratorService {
     const project = await this.projects.findById(run.projectId);
     if (!project) return;
     const projectSlug = project.slug ?? String(project.id);
+    if (CiOrchestratorService.isBuiltinVerify(run)) {
+      await this.syncVerifyStatus(repo, run, projectSlug);
+      return;
+    }
     const items = jobs.map((job) => ({
-      context: CiOrchestratorService.isBuiltinVerify(run)
-        ? CiOrchestratorService.VERIFY_CONTEXT
-        : `${run.pipelineName} / ${job.name || job.jobKey}`,
+      context: `${run.pipelineName} / ${job.name || job.jobKey}`,
       state: (job.status === "succeeded"
         ? "passing"
         : job.status === "queued" || job.status === "running"
@@ -1227,6 +1245,107 @@ export class CiOrchestratorService {
           error: error instanceof Error ? error.message : String(error),
         }),
       );
+  }
+
+  /**
+   * The built-in check's one status, from every job of its run (#Q6588):
+   * passing once all of them passed, failing as soon as one did not. The
+   * default branch opens on it, so no job may write it for itself.
+   *
+   * Two jobs ending together each read the jobs then write, and the one that
+   * read first may write last: the jobs are read again after the write, until
+   * they say what was written. A run started after this one on the same commit
+   * speaks for it alone.
+   */
+  protected async syncVerifyStatus(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    projectSlug: string,
+  ): Promise<void> {
+    const later = await this.runs.findMany({
+      where: {
+        repositoryId: { eq: repo.id },
+        pipelineSlug: { eq: CiOrchestratorService.VERIFY_SLUG },
+        sha: { eq: run.sha },
+        runNumber: { gt: run.runNumber },
+      },
+    });
+    if (later.some((row) => CiOrchestratorService.isBuiltinVerify(row))) return;
+
+    let written: string | undefined;
+    for (let round = 0; round < 10; round++) {
+      const status = CiOrchestratorService.verifyStatusOf(
+        await this.ciJobs.findMany({
+          where: { runId: { eq: run.id } },
+          orderBy: [{ column: "jobKey", direction: "asc" }],
+        }),
+      );
+      const { job, ...item } = status;
+      const said = JSON.stringify([item, job.id]);
+      if (said === written) return;
+      try {
+        await this.commitStatuses.setStatuses(
+          repo,
+          run.sha,
+          undefined,
+          [
+            {
+              context: CiOrchestratorService.VERIFY_CONTEXT,
+              ...item,
+              targetUrl: `/${projectSlug}/settings/pipelines/runs/${run.id}?job=${job.id}`,
+            },
+          ],
+          { allowSystem: true, projectSlug },
+        );
+      } catch (error) {
+        this.log.warn("Could not sync the verify commit status", {
+          runId: run.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      written = said;
+    }
+  }
+
+  /**
+   * What the built-in check's jobs say together, and the job to open for it:
+   * the one that failed, else one that runs. A skipped job only follows one
+   * that failed, so it is named last.
+   */
+  protected static verifyStatusOf(jobs: CodeCiJobRow[]): {
+    state: "passing" | "pending" | "failing";
+    description: string;
+    job: CodeCiJobRow;
+  } {
+    const passed = jobs.filter((job) => job.status === "succeeded");
+    const bad = jobs.filter(
+      (job) =>
+        job.status !== "succeeded" &&
+        job.status !== "queued" &&
+        job.status !== "running",
+    );
+    const failed = bad.find((job) => job.status !== "skipped") ?? bad[0];
+    const state = failed
+      ? "failing"
+      : passed.length === jobs.length
+        ? "passing"
+        : "pending";
+    const job =
+      failed ??
+      jobs.find((it) => it.status === "running") ??
+      jobs.find((it) => it.status === "queued") ??
+      jobs[0]!;
+    return {
+      state,
+      description:
+        jobs.length === 1
+          ? `CI job ${job.status}`
+          : failed
+            ? `${failed.name || failed.jobKey} ${failed.status.replace("_", " ")}`
+            : `${passed.length} of ${jobs.length} jobs passed`,
+      job,
+    };
   }
 
   protected async syncJobStatus(

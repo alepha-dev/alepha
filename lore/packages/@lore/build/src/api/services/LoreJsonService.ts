@@ -3,6 +3,7 @@ import { $logger } from "alepha/logger";
 
 import { GitBackend } from "../backends/GitBackend.ts";
 import type { CodeRepository } from "../entities/codeRepositories.ts";
+import { CiPipelineValidator } from "./CiPipelineValidator.ts";
 import { GitRepositoryService } from "./GitRepositoryService.ts";
 
 /**
@@ -12,7 +13,20 @@ import { GitRepositoryService } from "./GitRepositoryService.ts";
  */
 export interface LoreProjectConfig {
   setup?: string;
+  /**
+   * One command that runs the whole check. With `verifyJobs`, theirs
+   * joined, in the order their `needs` allow.
+   */
   verify?: string;
+  /**
+   * The check as named jobs (#Q6588), when `lore.json` gives some.
+   */
+  verifyJobs?: LoreVerifyJobs;
+  /**
+   * How long `verifyJobs` may take side by side: the longest chain of
+   * `needs`, each job at its time limit.
+   */
+  verifyMinutes?: number;
   cache?: string[];
   /**
    * The file each detected command was read from: a lockfile for `setup`,
@@ -22,11 +36,26 @@ export interface LoreProjectConfig {
 }
 
 /**
+ * One job of the check. `timeoutMinutes` is absent for the default,
+ * {@link LoreJsonService.VERIFY_TIMEOUT_MINUTES}.
+ */
+export interface LoreVerifyJob {
+  run: string;
+  needs?: string[];
+  timeoutMinutes?: number;
+}
+
+/**
+ * The jobs by name, each after the ones it needs.
+ */
+export type LoreVerifyJobs = Record<string, LoreVerifyJob>;
+
+/**
  * `lore.json`'s own keys: `false` turns a detection off.
  */
 export interface LoreJsonFile {
   setup?: string | false;
-  verify?: string | false;
+  verify?: string | false | LoreVerifyJobs;
   cache?: string[];
 }
 
@@ -37,7 +66,9 @@ export interface LoreJsonFile {
  * repository, never from the branch under test, so a job cannot rewrite its
  * own gate: a change to it takes effect once it is on the default branch.
  * Unknown keys (the CLI's `project`, `url`, `apps`) are ignored; a key of the
- * wrong type is dropped, never fatal.
+ * wrong type is dropped, never fatal. Verify jobs that cannot be run as
+ * written are the exception: they become a check that fails and says why,
+ * since dropping them would leave the default branch unprotected (#Q6588).
  *
  * What it leaves out is detected (#Q6183):
  *
@@ -53,6 +84,8 @@ export class LoreJsonService {
   public static readonly PATH = "lore.json";
   public static readonly MAX_COMMAND = 4096;
   public static readonly MAX_CACHE = 20;
+  public static readonly VERIFY_TIMEOUT_MINUTES = 30;
+  public static readonly MAX_TIMEOUT_MINUTES = 720;
   public static readonly PACKAGE = "package.json";
 
   /**
@@ -153,7 +186,15 @@ export class LoreJsonService {
     const { setup, verify, cache } = await this.readAt(repo, tip);
     const config: LoreProjectConfig = {
       ...(setup ? { setup } : {}),
-      ...(verify ? { verify } : {}),
+      ...(typeof verify === "object"
+        ? {
+            verify: LoreJsonService.commandOf(verify),
+            verifyJobs: verify,
+            verifyMinutes: LoreJsonService.minutesOf(verify),
+          }
+        : verify
+          ? { verify }
+          : {}),
       ...(cache ? { cache } : {}),
     };
     if (setup !== undefined && verify !== undefined) return config;
@@ -292,7 +333,12 @@ export class LoreJsonService {
         : undefined;
     };
     const setup = command(json.setup);
-    const verify = command(json.verify);
+    const verify =
+      json.verify &&
+      typeof json.verify === "object" &&
+      !Array.isArray(json.verify)
+        ? LoreJsonService.parseJobs(json.verify as Record<string, unknown>)
+        : command(json.verify);
     const cache = Array.isArray(json.cache)
       ? json.cache
           .filter(
@@ -311,6 +357,126 @@ export class LoreJsonService {
       ...(verify !== undefined ? { verify } : {}),
       ...(cache.length ? { cache } : {}),
     };
+  }
+
+  /**
+   * The verify jobs, each after the ones it needs, or a command that fails
+   * with the reason when they cannot be run as written.
+   */
+  protected static parseJobs(
+    raw: Record<string, unknown>,
+  ): LoreVerifyJobs | string {
+    const refuse = (reason: string) =>
+      `echo '${`lore.json: ${reason}`.replaceAll("'", `'\\''`)}' >&2; exit 1`;
+    const names = Object.keys(raw);
+    if (names.length === 0) return refuse("verify has no job");
+    if (names.length > CiPipelineValidator.MAX_JOBS_PER_PIPELINE) {
+      return refuse(
+        `verify has ${names.length} jobs, at most ${CiPipelineValidator.MAX_JOBS_PER_PIPELINE} are allowed`,
+      );
+    }
+
+    const pending = new Map<string, LoreVerifyJob>();
+    for (const name of names) {
+      const label = `verify job ${JSON.stringify(name.slice(0, 80))}`;
+      if (!CiPipelineValidator.JOB_KEY_PATTERN.test(name)) {
+        return refuse(
+          `${label} has an invalid name: use letters, digits, "-" and "_", 64 at most`,
+        );
+      }
+      const value = raw[name];
+      const { run, needs, timeoutMinutes } = (
+        typeof value === "string" ? { run: value } : (value ?? {})
+      ) as Record<string, unknown>;
+      if (
+        typeof run !== "string" ||
+        !run.trim() ||
+        run.length > LoreJsonService.MAX_COMMAND
+      ) {
+        return refuse(
+          `${label} needs a command, as a string or in "run", of ${LoreJsonService.MAX_COMMAND} characters at most`,
+        );
+      }
+      if (
+        timeoutMinutes !== undefined &&
+        (!Number.isInteger(timeoutMinutes) ||
+          (timeoutMinutes as number) < 1 ||
+          (timeoutMinutes as number) > LoreJsonService.MAX_TIMEOUT_MINUTES)
+      ) {
+        return refuse(
+          `${label} has an invalid timeoutMinutes: a whole number from 1 to ${LoreJsonService.MAX_TIMEOUT_MINUTES}`,
+        );
+      }
+      if (
+        needs !== undefined &&
+        !(
+          Array.isArray(needs) &&
+          needs.every((need) => typeof need === "string")
+        )
+      ) {
+        return refuse(`${label} has an invalid needs: a list of job names`);
+      }
+      const unknown = (needs as string[] | undefined)?.find(
+        (need) => !names.includes(need),
+      );
+      if (unknown !== undefined) {
+        return refuse(
+          `${label} needs ${JSON.stringify(unknown.slice(0, 80))}, which is not a job`,
+        );
+      }
+      pending.set(name, {
+        run: run.trim(),
+        ...((needs as string[] | undefined)?.length
+          ? { needs: [...new Set(needs as string[])] }
+          : {}),
+        ...(timeoutMinutes !== undefined
+          ? { timeoutMinutes: timeoutMinutes as number }
+          : {}),
+      });
+    }
+
+    const jobs: LoreVerifyJobs = {};
+    while (pending.size > 0) {
+      const ready = [...pending].filter(([, job]) =>
+        (job.needs ?? []).every((need) => !pending.has(need)),
+      );
+      if (ready.length === 0) {
+        const stuck = [...pending.keys()].map((name) => JSON.stringify(name));
+        return refuse(`verify jobs ${stuck.join(", ")} wait for each other`);
+      }
+      for (const [name, job] of ready) {
+        jobs[name] = job;
+        pending.delete(name);
+      }
+    }
+    return jobs;
+  }
+
+  /**
+   * The jobs as one command, for whoever runs the check outside Lore CI. One
+   * that `&&` would take apart is grouped.
+   */
+  protected static commandOf(jobs: LoreVerifyJobs): string {
+    return Object.values(jobs)
+      .map(({ run }) =>
+        /\|\||[;&\n]/.test(run.replaceAll("&&", "")) ? `(${run})` : run,
+      )
+      .join(" && ");
+  }
+
+  protected static minutesOf(jobs: LoreVerifyJobs): number {
+    const ends = new Map<string, number>();
+    for (const [name, job] of Object.entries(jobs)) {
+      const start = Math.max(
+        0,
+        ...(job.needs ?? []).map((need) => ends.get(need) ?? 0),
+      );
+      ends.set(
+        name,
+        start + (job.timeoutMinutes ?? LoreJsonService.VERIFY_TIMEOUT_MINUTES),
+      );
+    }
+    return Math.max(...ends.values());
   }
 }
 

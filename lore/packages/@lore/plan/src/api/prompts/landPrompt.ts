@@ -26,19 +26,26 @@ export const landPromptTextFor = (context: {
   codeProvider?: CodeProvider;
   hasCiPipelines?: boolean;
   verifyCommand?: string;
+  verifyMinutes?: number;
 }): string => {
   const isLore = context.codeProvider === "lore";
   const isGitHub = context.codeProvider === "github";
   const builtinVerify = isLore && Boolean(context.verifyCommand);
   const useLoreCi =
     isLore && (Boolean(context.hasCiPipelines) || builtinVerify);
+  // Verify jobs say how long they may take (#Q6588): a landing run that stopped
+  // watching before them would give up on a check still running.
+  const watchMinutes = Math.max(
+    LANDING_WATCH_MINUTES,
+    context.verifyMinutes ?? 0,
+  );
   const verifyBatch = builtinVerify
-    ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\`: every push of it runs Lore's built-in \`verify\` check (${verifyWords(context)}, after \`lore.json\`'s \`setup\`) on Lore CI. Wait for it with \`ci_run\` of pipeline \`verify\` on \`${QuestLandingService.LANDING_BRANCH}\` (bounded \`waitSeconds <= 30\`, it adopts the run the push started), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until it is green.${context.hasCiPipelines ? ` Run the project's other enabled pipelines the same way (\`ci_pipeline_list\`, \`ci_run\`).` : ""}
+    ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\`: every push of it runs Lore's built-in \`verify\` check (${verifyWords(context)}, after \`lore.json\`'s \`setup\`) on Lore CI. Wait for it with \`ci_run\` of pipeline \`verify\` on \`${QuestLandingService.LANDING_BRANCH}\` (bounded \`waitSeconds <= 30\`, it adopts the run the push started), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${watchMinutes} minutes per round) until it is green.${context.hasCiPipelines ? ` Run the project's other enabled pipelines the same way (\`ci_pipeline_list\`, \`ci_run\`).` : ""}
 - Lore refuses a push of the base branch whose tip has no passing \`verify\` status: fast-forward only to the very commit \`verify\` passed on, never past a red or missing one.`
     : useLoreCi
-      ? `- Run Lore CI on \`${QuestLandingService.LANDING_BRANCH}\` inside this job's write slot: list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${LANDING_WATCH_MINUTES} minutes per round) until all checks are green.`
+      ? `- Run Lore CI on \`${QuestLandingService.LANDING_BRANCH}\` inside this job's write slot: list enabled pipelines with \`ci_pipeline_list\`, invoke \`ci_run\` for each matching pipeline (with bounded \`waitSeconds <= 30\`), and poll \`ci_run_get\` / inspect failures with \`ci_job_logs\` (at most ${watchMinutes} minutes per round) until all checks are green.`
       : isGitHub
-        ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${LANDING_WATCH_MINUTES} minutes per round); if no remote CI workflow triggers, run ${verifyWords(context)}.`
+        ? `- Push \`${QuestLandingService.LANDING_BRANCH}\` with \`--force-with-lease\` so remote GitHub Actions Verify runs on it, watch the run to completion (e.g. \`gh run list --branch ${QuestLandingService.LANDING_BRANCH} --limit 1\` and \`gh run watch <id>\`, or inspect failures with \`gh run view <id> --log-failed\`, at most ${watchMinutes} minutes per round); if no remote CI workflow triggers, run ${verifyWords(context)}.`
         : `- Run ${verifyWords(context)} on \`${QuestLandingService.LANDING_BRANCH}\`.`;
   const baseCheck = `- Before fixing a red, check whether it is the base branch's by reproducing the failing step on the base branch. If the base fails the same check, the fault is the base's: file its fix as a quest that is ready to be taken (\`quest_create\`, no \`draft\`, priority high), naming this landing batch, its last objective "once the check is green on the base, comment on the held landing quests that the base is fixed so Lore runs the batch again". Then end the run without touching the base branch: the branches stay \`landing\`, and a later landing run takes them again once the base is fixed.`;
   return `Land the \`landing\` branches of the Lore project "{{project}}" (Quest Flow, no pull request): stack the branches listed under "The batch" below (each a branch and the \`landing\` quests worked on it: an epic's \`e/<n>\`, a loose quest's \`q/<id>\`, or a run's branch holding several quests) onto the latest base branch on \`${QuestLandingService.LANDING_BRANCH}\`, verify the stacked batch once, and fast-forward the base branch once green.
@@ -60,7 +67,7 @@ export const landPromptTextFor = (context: {
 ## Turning it green
 
 ${verifyBatch}
-- Never end your turn while a verification or a CI run is still running: wait for its result in this run, polling it at most ${LANDING_WATCH_MINUTES} minutes per round. A run that ends "waiting for the checks" pushes nothing, lands nothing, and leaves its batch for nobody.
+- Never end your turn while a verification or a CI run is still running: wait for its result in this run, polling it at most ${watchMinutes} minutes per round. A run that ends "waiting for the checks" pushes nothing, lands nothing, and leaves its batch for nobody.
 - A red check is fixed in the commit it belongs to, pushed with \`--force-with-lease\` if remote, and verified again. At most ${LANDING_ROUNDS} rounds.
 ${baseCheck}
 

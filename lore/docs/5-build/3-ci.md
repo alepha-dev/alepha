@@ -64,7 +64,8 @@ optional and wins over the detection:
   setup fails the job, with its output in the job's log.
 - **`verify`** is the project's check. With one, Lore runs **Verify**, a
   built-in check with no pipeline to define: `setup`, then `verify`, with a
-  30-minute limit, its status named `verify` on the commit.
+  30-minute limit, its status named `verify` on the commit. It can also be
+  several jobs, see [Several jobs](#several-jobs).
 - **`cache`** lists workspace folders Verify keeps between runs, as a
   pipeline job's `cache`.
 
@@ -77,6 +78,50 @@ drop the check: a new `verify` takes effect once it is on the default branch.
 What the command runs (the script, and what it calls) is the branch's own, as
 in any CI, and so is the lockfile, so a branch that changes package manager is
 installed with the new one.
+
+### Several jobs
+
+A check too long for one job is split into named ones, which run in parallel:
+
+```json
+{
+  "setup": "yarn install --immutable",
+  "verify": {
+    "checks": "yarn lint && yarn typecheck",
+    "test": { "run": "yarn test", "timeoutMinutes": 60 },
+    "e2e": {
+      "run": "yarn e2e",
+      "needs": ["checks"],
+      "timeoutMinutes": 40
+    }
+  }
+}
+```
+
+A job is a command, or an object:
+
+| Key              | What it is                                                     |
+| ---------------- | -------------------------------------------------------------- |
+| `run`            | The command. Required.                                         |
+| `needs`          | The jobs that must pass before this one starts                 |
+| `timeoutMinutes` | Its time limit, from 1 to 720 minutes. 30 when it is not given |
+
+- Each job has its own checkout, and runs `setup` first.
+- They start together when the machines have room: each takes a slot of the
+  [write lane](#multi-machine-pools-and-the-write-lane), or all share the slot
+  of the job that asked for the check.
+- Jobs running side by side do not share a cached `node_modules`: the first one
+  takes it, and the others install theirs.
+- The commit still has one status, `verify`. It passes once every job passed,
+  and fails as soon as one does not. A rerun of the failed jobs alone is enough
+  to turn it green.
+- Up to 20 jobs, named with letters, digits, `-` and `_`.
+
+Jobs Lore cannot run as they are written (a job with no command, a `needs` that
+names no job, two jobs waiting for each other) make Verify fail, with the reason
+in its log, so a mistake never leaves the default branch unprotected. Since
+`lore.json` is read from the default branch, the owner corrects it there with
+`git push -o lore.skip-verify`.
 
 ### When Verify runs
 
@@ -111,7 +156,8 @@ option changes nothing for anybody else.
 ## Agent jobs and their prompts
 
 Lore's own prompts name the project's `verify` command when it has
-one; without it, they leave the check to the repository's agent
+one, the commands of its jobs one after the other when it has several; without
+it, they leave the check to the repository's agent
 instructions.
 
 ## Defining pipelines

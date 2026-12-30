@@ -360,6 +360,8 @@ export { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
 export { DefaultBranchVerifyGuard } from "./services/DefaultBranchVerifyGuard.ts";
 export {
   type LoreProjectConfig,
+  type LoreVerifyJob,
+  type LoreVerifyJobs,
   LoreJsonService,
 } from "./services/LoreJsonService.ts";
 export { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
