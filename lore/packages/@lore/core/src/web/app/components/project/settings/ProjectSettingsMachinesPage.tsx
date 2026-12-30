@@ -79,6 +79,7 @@ import {
   MachineSummaryFormat,
   machineStatusValues,
 } from "../../machine/machineSummaryFormat.ts";
+import MachineUpgradeBadges from "../../machine/MachineUpgradeBadges.tsx";
 import { MachineUpgradeState } from "../../machine/machineUpgradeState.ts";
 import { useRank } from "../../shared/useRank.ts";
 import MachineAgentsCell from "./MachineAgentsCell.tsx";
@@ -387,7 +388,7 @@ const ProjectSettingsMachinesPage = () => {
   const upgradeAction = useAction<[machine: MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
-        if (!project || machine.pendingUpgradeVersion) return;
+        if (!project || !MachineUpgradeState.offered(machine)) return;
         if (alepha.store.get(machineUpgradesAtom).active[machine.id]) return;
         const queued = await api.upgradeMachine({
           params: { projectId: project.id, machine: machine.id },
@@ -815,8 +816,7 @@ const ProjectSettingsMachinesPage = () => {
     if (
       machine.home &&
       machine.can.update &&
-      machine.upgradable &&
-      !machine.pendingUpgradeVersion
+      MachineUpgradeState.offered(machine)
     ) {
       actions.push({
         icon: ArrowUpCircle,
@@ -967,7 +967,7 @@ const ProjectSettingsMachinesPage = () => {
                       {tr("machines.default")}
                     </Badge>
                   )}
-                  {row.pendingUpgradeVersion && (
+                  {row.pendingUpgradeVersion && !row.pendingUpgradeAuto && (
                     <Tooltip>
                       <TooltipTrigger
                         render={
@@ -1226,6 +1226,7 @@ const ProjectSettingsMachinesPage = () => {
                         </TooltipContent>
                       </Tooltip>
                     )}
+                  <MachineUpgradeBadges machine={row} compact />
                 </span>
               ) : null,
           },

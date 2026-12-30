@@ -70,7 +70,7 @@ export class MachineTools {
   machine_get = $tool({
     title: "Read a machine",
     description:
-      "One machine: what it reported (inventory, stats, events), its configuration without secrets, and its last commands. Needs machine:read.",
+      "One machine: what it reported (inventory, stats, events), its configuration without secrets, whether its Bay upgrades itself (`upgradeAuto`, `upgradeChannel`) and the version it skips with why (`upgradeSkipped`), and its last commands. Needs machine:read.",
     annotations: { readOnlyHint: true },
     schema: { params: machineParams, result: machineDetailSchema },
     handler: async ({ params }) =>
@@ -199,7 +199,11 @@ export class MachineTools {
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
-        version: z.string().max(32).optional().describe("The release, x.y.z."),
+        version: z
+          .string()
+          .max(32)
+          .optional()
+          .describe("The exact version, x.y.z or x.y.z-latest.<n>."),
         cancel: z
           .boolean()
           .optional()

@@ -35,6 +35,7 @@ const world = {
   userProjects: [] as Array<Record<string, unknown>>,
   patches: [] as unknown[],
   unlent: [] as unknown[],
+  machine: {} as Record<string, unknown>,
 };
 
 /**
@@ -83,6 +84,7 @@ class FakeLinkProvider extends LinkProvider {
         stats: [],
         events: [],
         commands: [],
+        ...world.machine,
       }),
       patchMachineConfig: async (request: unknown) => {
         world.patches.push(request);
@@ -121,6 +123,7 @@ describe("MachineSettings", () => {
     world.userProjects = [];
     world.patches = [];
     world.unlent = [];
+    world.machine = {};
     await alepha?.stop();
     alepha = undefined;
   });
@@ -230,6 +233,65 @@ describe("MachineSettings", () => {
         },
       ]),
     );
+  });
+
+  it("turns automatic upgrades off and moves the channel, one patch (#Q6581)", async ({
+    expect,
+  }) => {
+    world.machine = {
+      version: "1.9.0",
+      upgradeAuto: true,
+      upgradeChannel: "stable",
+    };
+    await show();
+    // Not in the configuration: Bay's default, on.
+    const auto = screen.getByTestId("machine-config-upgrade_auto");
+    expect(auto.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByTestId("machine-config-upgrade-since")).toBeNull();
+    fireEvent.click(auto);
+    const save = screen.getByTestId("machine-config-upgrade-save");
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(world.patches).toMatchObject([
+        { body: { set: { "upgrade:auto": false }, expectedRevision: 4 } },
+      ]),
+    );
+  });
+
+  it("says from which Bay the upgrade settings apply on an older one (#Q6581)", async ({
+    expect,
+  }) => {
+    world.machine = { version: "1.8.0" };
+    await show();
+    expect(screen.getByTestId("machine-config-upgrade-since").textContent).toBe(
+      "Bay 1.8.0",
+    );
+  });
+
+  it("offers the button while an automatic upgrade waits, and not while somebody's does (#Q6581)", async ({
+    expect,
+  }) => {
+    world.machine = {
+      version: "1.9.0",
+      targetVersion: "1.9.1",
+      upgradable: true,
+      upgradeAuto: true,
+      pendingUpgradeVersion: "1.9.1",
+      pendingUpgradeAuto: true,
+    };
+    await show();
+    expect(screen.getByTestId("machine-upgrade")).toBeTruthy();
+    expect(screen.getByTestId("machine-upgrade-cancel")).toBeTruthy();
+    cleanup();
+    await alepha?.stop();
+
+    world.machine = { ...world.machine, pendingUpgradeAuto: undefined };
+    await show();
+    expect(screen.queryByTestId("machine-upgrade")).toBeNull();
+    expect(screen.getByTestId("machine-upgrade-cancel")).toBeTruthy();
   });
 
   it("refuses a value Bay would refuse, naming the key, and sends nothing", async ({

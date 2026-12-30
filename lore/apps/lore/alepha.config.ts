@@ -164,6 +164,8 @@ export default defineConfig({
         "../../../framework/packages/@alepha/ui/src",
       ],
       dynamicPrefixes: [
+        // `machines.upgrade.skipped.${reason}` (MachineUpgradeBadges).
+        "machines.upgrade.skipped.",
         // The words of the analytics datasets, read by dataset and by key
         // on the admin analytics page (#Q6251).
         "analytics.",

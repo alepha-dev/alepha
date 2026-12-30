@@ -28,7 +28,7 @@ An app instance is written `<name>/<env>`, a stack environment
 | `bay stop [--user]`                                     | stop the service, or a Bay started with `--foreground`                                                       |
 | `bay restart [--user]`                                  | restart the service                                                                                          |
 | `bay install [--version x.y.z] [--skip-service] [--user]` | install a version from npm, provenance checked, with its Bun, the launcher and the service; on a running Bay, upgrade it instead |
-| `bay upgrade <x.y.z> [--user]`                          | ask the running Bay to upgrade to that exact version; never to an older one                                  |
+| `bay upgrade <version> [--user]`                        | ask the running Bay to upgrade to that exact version, `x.y.z` or `x.y.z-latest.<n>`; never to an older one   |
 
 See [Installation](/bay/docs/guides-installation), and
 [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).

@@ -2,6 +2,7 @@ import type { ClientRequestOptions } from "alepha/server";
 
 import type { MachineResource } from "../../../../api/schemas/machineResourceSchema.ts";
 import { settleBulk } from "../shared/bulkOutcome.ts";
+import { MachineUpgradeState } from "./machineUpgradeState.ts";
 
 /** The Machines list's bulk actions (#Q5276). */
 export type MachineBulkKind =
@@ -46,8 +47,7 @@ export class MachineBulk {
       case "upgrade":
         return (
           machine.can.update &&
-          machine.upgradable &&
-          !machine.pendingUpgradeVersion &&
+          MachineUpgradeState.offered(machine) &&
           !upgradingIds?.has(machine.id)
         );
       case "restart":

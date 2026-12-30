@@ -1,4 +1,10 @@
-import { Badge, Button, useDialog, useToast } from "@alepha/ui";
+import {
+  Badge,
+  Button,
+  textLinkUnderlineClassName,
+  useDialog,
+  useToast,
+} from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
@@ -7,6 +13,8 @@ import { useI18n } from "alepha/react/i18n";
 import { useState } from "react";
 
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
+import { loreDocsUrl } from "../../helpers/docsUrl.ts";
+import { OutboundLink } from "../shared/OutboundLink.tsx";
 import {
   fieldName,
   type MachineConfigField,
@@ -108,6 +116,9 @@ const MachineConfigSection = (props: MachineConfigSectionProps) => {
   );
 
   const canEdit = props.machine.can.update;
+  // Only a Bay that upgrades itself reports whether it does (#Q6578).
+  const tooOld =
+    Boolean(props.machine.version) && props.machine.upgradeAuto === undefined;
   const busy = save.loading || replace.loading;
   const runners = inventoryPart(props.machine, "runners");
   const hostLocal = (key: "runners:user" | "runners:path") =>
@@ -172,8 +183,29 @@ const MachineConfigSection = (props: MachineConfigSectionProps) => {
     <SettingsSection
       id={props.spec.id}
       title={tr(props.spec.title)}
-      description={tr(props.spec.description)}
+      description={
+        props.spec.guide ? (
+          <OutboundLink
+            href={loreDocsUrl(props.spec.guide.slug)}
+            className={textLinkUnderlineClassName}
+          >
+            {tr(props.spec.guide.label)}
+          </OutboundLink>
+        ) : props.spec.description ? (
+          tr(props.spec.description)
+        ) : undefined
+      }
     >
+      {props.spec.id === "upgrade" && tooOld && (
+        <SettingsRow label={tr("machine.config.upgrade.since")}>
+          <span
+            className="text-muted-foreground font-mono text-xs"
+            data-testid="machine-config-upgrade-since"
+          >
+            {`Bay ${props.machine.version}`}
+          </span>
+        </SettingsRow>
+      )}
       {props.spec.rows.map((row) => (
         <SettingsRow
           key={row.label + (row.fields[0]?.key ?? row.hostLocal ?? "")}

@@ -564,6 +564,68 @@ describe("ProjectSettingsMachinesPage", () => {
       row.textContent?.includes(name),
     ) as HTMLElement;
 
+  it("tells the latest channel, an automatic pending upgrade and a skipped version apart (#Q6581)", async ({
+    expect,
+  }) => {
+    const base = {
+      home: true,
+      can: { update: true, delete: true, lend: true },
+    };
+    world.machines = [
+      machine({
+        ...base,
+        version: "1.8.1-latest.9",
+        upgradable: true,
+        upgradeAuto: true,
+        upgradeChannel: "latest",
+        pendingUpgradeVersion: "1.8.1-latest.42",
+        pendingUpgradeAuto: true,
+        summary: {
+          hardware: null,
+          load: null,
+          jobs: null,
+          health: { state: "healthy", checks: [] },
+          lends: [],
+          version: "behind",
+          agents: [],
+        },
+      }),
+      machine({
+        ...base,
+        id: "00000000-0000-4000-8000-0000000000d1",
+        slug: "studio",
+        version: "1.7.0",
+        upgradable: true,
+        upgradeAuto: true,
+        upgradeChannel: "stable",
+        upgradeSkipped: {
+          version: "1.8.0",
+          reason: "rolled-back",
+          at: "2026-12-30T10:00:00.000Z",
+        },
+      }),
+    ];
+    try {
+      await show();
+      const latest = within(rowOf("ovh-2"));
+      expect(latest.getByTestId("machine-channel-latest")).toBeTruthy();
+      expect(
+        latest.getByTestId("machine-upgrade-pending-auto").textContent,
+      ).toBe("Automatic upgrade pending");
+      expect(latest.queryByTestId("machine-upgrade-pending")).toBeNull();
+      expect(
+        latest.getByTestId("machine-version").getAttribute("data-state"),
+      ).toBe("behind");
+      const stable = within(rowOf("studio"));
+      expect(stable.queryByTestId("machine-channel-latest")).toBeNull();
+      expect(stable.getByTestId("machine-upgrade-skipped").textContent).toBe(
+        "Skips 1.8.0",
+      );
+    } finally {
+      world.machines = undefined;
+    }
+  });
+
   it("draws state, version, upgrade, modules and ingress per machine", async ({
     expect,
   }) => {

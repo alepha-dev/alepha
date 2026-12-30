@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 
+import MachineUpgradeBadges from "./MachineUpgradeBadges.tsx";
 import { useMachine } from "./useMachine.ts";
 
 /**
@@ -130,15 +131,18 @@ const MachineLayout = () => {
                 {`Bay ${machine.version}`}
               </span>
             )}
+            <MachineUpgradeBadges machine={machine} />
             {machine.pendingUpgradeVersion && (
               <span className="inline-flex items-center gap-2">
-                <Badge
-                  variant="tint"
-                  tone="warning"
-                  data-testid="machine-upgrade-pending"
-                >
-                  {`${tr("machines.state.upgradePending")} (Bay ${machine.pendingUpgradeVersion})`}
-                </Badge>
+                {!machine.pendingUpgradeAuto && (
+                  <Badge
+                    variant="tint"
+                    tone="warning"
+                    data-testid="machine-upgrade-pending"
+                  >
+                    {`${tr("machines.state.upgradePending")} (Bay ${machine.pendingUpgradeVersion})`}
+                  </Badge>
+                )}
                 {machine.home && machine.can.update && (
                   <Button
                     type="button"

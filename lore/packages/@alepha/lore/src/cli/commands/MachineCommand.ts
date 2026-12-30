@@ -136,6 +136,27 @@ export class MachineCommand {
           ["version", machine.version],
           ["target", machine.targetVersion],
           [
+            "auto upgrade",
+            machine.upgradeAuto === undefined
+              ? undefined
+              : machine.upgradeAuto
+                ? "on"
+                : "off",
+          ],
+          ["channel", machine.upgradeChannel],
+          [
+            "pending upgrade",
+            machine.pendingUpgradeVersion
+              ? `${machine.pendingUpgradeVersion}${machine.pendingUpgradeAuto ? " (automatic, once every job ends)" : ""}`
+              : undefined,
+          ],
+          [
+            "skipped",
+            machine.upgradeSkipped
+              ? `${machine.upgradeSkipped.version} (${machine.upgradeSkipped.reason})`
+              : undefined,
+          ],
+          [
             "platform",
             [machine.platform, machine.arch].filter(Boolean).join("/"),
           ],
@@ -329,7 +350,7 @@ export class MachineCommand {
   public readonly upgradeAll = $command({
     name: "upgrade-all",
     description:
-      "Upgrade every machine of the project that runs an older Bay than this Lore installs (or cancel pending upgrades with --cancel)",
+      "Upgrade every machine of the project that runs an older Bay than the one this Lore installs on it (or cancel pending upgrades with --cancel)",
     use: [$projectFlag()],
     flags: z.object({
       cancel: z
@@ -377,7 +398,11 @@ export class MachineCommand {
     args: MachineCommand.MACHINE_ARG,
     use: [$projectFlag()],
     flags: z.object({
-      version: z.text({ description: "The release, x.y.z." }).optional(),
+      version: z
+        .text({
+          description: "The exact version, x.y.z or x.y.z-latest.<n>.",
+        })
+        .optional(),
       cancel: z
         .boolean()
         .describe("Cancel a pending upgrade and reopen the job queue.")

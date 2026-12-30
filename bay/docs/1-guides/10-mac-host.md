@@ -91,9 +91,11 @@ A job only runs while the Mac is awake and logged in:
   or log in by hand after each restart.
 - **No sleep**: `sudo pmset -a sleep 0`, and in System Settings > Energy, start
   up automatically after a power failure.
-- **Upgrades** come from Lore or from `bay upgrade <x.y.z>`: on macOS the new
+- **Upgrades** install themselves while no job runs, unless `upgrade:auto` is
+  `false`; Lore and `bay upgrade <x.y.z>` start one too. On macOS the new
   version is installed beside the old one, the symlinks move, and launchd
-  restarts the LaunchAgent. See [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
+  restarts the LaunchAgent. If the new version does not serve within 60
+  seconds, Bay goes back to the one that ran. See [Upgrading Bay](/bay/docs/guides-installation#upgrading-bay).
 
 ## Remove it
 

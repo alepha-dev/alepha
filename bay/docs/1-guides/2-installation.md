@@ -231,6 +231,8 @@ The keys, with their defaults:
 | ---------------------------------- | ------------------ | ----------------------------------------------------------------------- |
 | `lore:url`, `lore:token`           |                    | the Lore link, see [Connecting to Lore](/bay/docs/guides-lore-connector) |
 | `lore:registry`                    | npmjs              | the npm registry Bay upgrades from                                      |
+| `upgrade:auto`                     | `true`             | whether Bay upgrades itself; see [Upgrading Bay](#upgrading-bay)        |
+| `upgrade:channel`                  | `stable`           | the versions it follows: `stable`, the releases, or `latest`, every build of Bay's main branch |
 | `metrics:enabled`                  | `true`             | the metrics module                                                      |
 | `metrics:interval`                 | `1m`               | how often gauges are reported                                           |
 | `metrics:units`                    | `[]`               | systemd units reported when they fail or recover                        |
@@ -344,15 +346,60 @@ Every `bay` command takes `--user` to name the user-mode Bay even as root.
 
 ## Upgrading Bay
 
+From 1.9.0 on, Bay upgrades itself. It is on by default; turn it off, and Bay
+stays where it is until you upgrade it:
+
 ```bash
-sudo bay upgrade 1.2.0
+sudo bay set upgrade:auto false
 ```
 
-`bay upgrade <x.y.z>` asks the running Bay to move to that exact version. From
-Lore, the machine's page has an **Upgrade Bay** action, and the `lore` CLI has
-`lore machine upgrade <machine>` (see [Machines](/lore/docs/project-hosts)).
-Re-running the installer on a machine whose Bay runs does the same, to the
-latest version or `BAY_VERSION`.
+It follows one of two channels:
+
+| `upgrade:channel` | Versions                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `stable`          | the releases, `x.y.z`: the default                                                                 |
+| `latest`          | every build of Bay's main branch, `x.y.z-latest.<n>`, several a day, and a release once it is newer |
+
+```bash
+sudo bay set upgrade:channel latest
+```
+
+⚠️ The `latest` channel is not what `latest` means to the installer or to npm,
+which is the last release.
+
+Leaving `latest` for `stable` never goes back to an older version: Bay stays on
+the build it runs until the next release.
+
+An automatic upgrade runs only while no job runs on the machine, whatever its
+kind, and never during a deploy, a backup or a restore. Who starts it depends on
+the machine:
+
+- **Linked to Lore**, Lore sends it, to a version it knows: on `stable`, the
+  release Lore itself runs; on `latest`, a build no newer than Lore. A machine
+  still busy after a day behind takes no new job until those running end, then
+  upgrades. See [Machines](/lore/docs/project-hosts#upgrade-bay).
+- **Not linked**, Bay asks npm about once an hour.
+
+A version that does not work is not tried again by itself: one that did not
+start, one that failed to install three times, and one you
+[rolled back from](#rolling-back). The next version is.
+
+Bay upgrades itself only when it runs from the folder `bay install` fills, so
+never from a checkout.
+
+To upgrade by hand, now or with `upgrade:auto` off:
+
+```bash
+sudo bay upgrade 1.9.1
+```
+
+`bay upgrade` asks the running Bay to move to that exact version, `x.y.z` or
+`x.y.z-latest.<n>`. From Lore, the machine's page has an **Upgrade Bay** action,
+and the `lore` CLI has `lore machine upgrade <machine>`. Re-running the
+installer on a machine whose Bay runs does the same, to the last release or
+`BAY_VERSION`.
+
+Whoever asks, an upgrade goes like this:
 
 1. The new version is installed beside the running one, into
    `versions/<x.y.z>/`, with the same provenance check as an install, and with
@@ -364,15 +411,19 @@ latest version or `BAY_VERSION`.
    so no connection is refused in between. A long-lived connection the old
    process held (a WebSocket, an MQTT client) is closed and reconnects to the
    new one. systemd follows the new process through the PID file.
-3. Under launchd (macOS), the symlinks move and the LaunchAgent restarts.
+3. Under launchd (macOS), the symlinks move and the LaunchAgent restarts Bay.
+   A new version that does not serve within 60 seconds is taken back: the
+   symlinks move to the version that ran, and it is started again.
 4. Versions older than the one that was running, and the Buns none of the kept
    versions pins, are removed.
 
 An upgrade is refused while Bay works on something it must not drop (a deploy,
 a backup, a restore, a write job): the error lists what runs, and you try
-again once it is done. A new version that exits, or is not ready within 60
-seconds, is stopped; the symlinks never moved, and the running Bay carries on.
-Every failure is reported to Lore.
+again once it is done. The other way round, a deploy, a backup or a restore
+that meets an upgrade waits for it, up to 3 minutes. Under systemd or with no
+supervisor, a new version that exits, or is not ready within 60 seconds, is
+stopped; the symlinks never moved, and the running Bay carries on. Every
+failure is reported to Lore.
 
 `bay upgrade` and Lore never go to an older version: a version below the
 running one is refused, and the running one is a no-op.
@@ -392,6 +443,10 @@ sudo bay stop
 sudo bay install --version 1.1.0          # moves the symlinks and starts Bay
 bay version
 ```
+
+The version you left is not installed again automatically: Bay waits for a newer
+one. To install it all the same, name it: `sudo bay upgrade 1.2.0`. To stay on
+the older version whatever comes out, set `upgrade:auto` to `false`.
 
 `config.json` and `state.json` are never touched by an upgrade or a rollback.
 A version no longer in `versions/` is downloaded again, with its provenance

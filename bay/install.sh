@@ -26,7 +26,8 @@
 # Needs curl, unzip, and sha256sum or shasum.
 #
 # Environment:
-#   BAY_VERSION       the exact version to install, x.y.z (default: latest)
+#   BAY_VERSION       the exact version to install, x.y.z or x.y.z-latest.<n>
+#                     (default: the last release)
 #   BAY_USER=1        install the user-mode Bay (default as a non-root user)
 #   BAY_SKIP_SERVICE=1
 #                     write no service and start nothing: a container, or a

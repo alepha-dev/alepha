@@ -132,7 +132,7 @@ before anything runs. These are all the kinds Bay takes:
 | `job-cancel`           | `runners` | stops a running job                                                                                          |
 | `job-message`          | `runners` | writes a member's message to a running job                                                                   |
 | `job-workspace-remove` | `runners` | removes a project's job workspace, or all of them; refused while a job runs in it                             |
-| `upgrade`              | always    | installs a newer Bay, named by its exact version, and hands over to it                                       |
+| `upgrade`              | always    | installs a newer Bay, named by its exact version, and hands over to it; Lore sends it by itself unless `upgrade:auto` is `false` |
 | `bay-restart`          | always    | restarts Bay through its supervisor; refused while a job runs, or when no supervisor would start Bay again    |
 
 A command of a module that is off fails with the key that turns it on
@@ -153,8 +153,8 @@ whoever controls Lore, can ask of this machine:
 - An artifact or a bundle is named by its SHA-256 and checked before it is
   unpacked. A stack bundle goes through the same checks as a
   [compose file](/bay/docs/guides-stacks#the-compose-file) deployed by hand.
-- `upgrade` carries a version, `x.y.z`, and nothing else: no address, no
-  checksum. Bay installs it from the npm registry it installs itself from,
+- `upgrade` carries a version, `x.y.z` or `x.y.z-latest.<n>`, and whether to
+  refuse while any job runs; nothing else: no address, no checksum. Bay installs it from the npm registry it installs itself from,
   with its provenance checked, and **refuses a version older than the one
   running**, so a Lore that was taken over cannot put the machine back on a
   release with a known flaw. See
@@ -179,9 +179,11 @@ commands queued for it. It runs nothing on the machine.
 Beside acknowledgements, the machine sends Lore:
 
 - its **inventory** on every welcome and whenever the metrics module finds it
-  due: the host, its apps, the job tools, the ingress and the backup target;
+  due: the host, its apps, the job tools, the ingress, the backup target, and
+  whether it upgrades itself and on which channel, sent again when that changes;
 - **gauges** every `metrics:interval` (1 minute by default);
 - **events**: `config.overridden`, `upgraded` and `upgrade-failed`,
+  with the step that failed (`install`, `handoff` or `restart`),
   `unit.changed` for a watched systemd unit, and the backups' own
   (`backup.completed`, `backup.failed`, `restore.completed`, ...).
 

@@ -1792,6 +1792,19 @@ export default {
   "machines.state.upgradePending": "Mise à jour en attente",
   "machines.state.upgradePendingTooltip":
     "En attente de la fin des jobs d'écriture avant de passer à Bay $1.",
+  "machines.state.upgradeAutoPending": "Mise à jour automatique en attente",
+  "machines.state.upgradeAutoPendingTooltip":
+    "Bay $1 s'installe dès que tous les jobs en cours sont finis ; aucun nouveau job ne démarre.",
+  "machines.upgrade.latest": "latest",
+  "machines.upgrade.skipped": "Ignore $1",
+  "machines.upgrade.skipped.handoff":
+    "Cette version n'a pas démarré sur cette machine.",
+  "machines.upgrade.skipped.restart":
+    "Cette version n'est pas revenue après le redémarrage.",
+  "machines.upgrade.skipped.install":
+    "Cette version a échoué trois fois à s'installer.",
+  "machines.upgrade.skipped.rolled-back":
+    "Cette machine est revenue en arrière depuis cette version.",
   "machines.state.upgrading": "Mise à jour…",
   "machines.state.upgradingTooltip":
     "Installation de Bay $1 et redémarrage de l'agent.",
@@ -2048,6 +2061,11 @@ export default {
   "machine.config.runners.copilotHost": "Hôte Copilot",
   "machine.config.runners.copilotHost.description":
     "Un hôte GitHub Enterprise pour Copilot ; vide pour github.com.",
+  "machine.config.upgrade": "Mises à jour",
+  "machine.config.upgrade.guide": "Le guide des machines",
+  "machine.config.upgrade.auto": "Mettre à jour automatiquement",
+  "machine.config.upgrade.channel": "Canal",
+  "machine.config.upgrade.since": "Prend effet à partir de Bay 1.9.0",
   "machine.config.metrics": "Métriques",
   "machine.config.metrics.description":
     "Les mesures que la machine envoie à Lore : processeur, mémoire, disque et unités surveillées.",

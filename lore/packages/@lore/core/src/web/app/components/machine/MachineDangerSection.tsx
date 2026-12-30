@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
 import { PublicUrl } from "../../services/PublicUrl.ts";
 import { useRank } from "../shared/useRank.ts";
+import { MachineUpgradeState } from "./machineUpgradeState.ts";
 import { useMachine } from "./useMachine.ts";
 
 export interface MachineDangerSectionProps {
@@ -218,9 +219,14 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
               label={tr("machine.settings.upgrade")}
               description={
                 props.machine.pendingUpgradeVersion
-                  ? tr("machine.settings.upgrade.pending", {
-                      args: [props.machine.pendingUpgradeVersion],
-                    })
+                  ? tr(
+                      props.machine.pendingUpgradeAuto
+                        ? "machines.state.upgradeAutoPendingTooltip"
+                        : "machine.settings.upgrade.pending",
+                      {
+                        args: [props.machine.pendingUpgradeVersion],
+                      },
+                    )
                   : upgrading
                     ? tr("machine.settings.upgrade.upgrading", {
                         args: [
@@ -239,36 +245,40 @@ const MachineDangerSection = (props: MachineDangerSectionProps) => {
                       : tr("machine.settings.upgrade.current")
               }
             >
-              {props.machine.pendingUpgradeVersion ? (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  loading={cancelUpgrade.loading}
-                  disabled={!props.machine.can.update || busy}
-                  onClick={() => void cancelUpgrade.run()}
-                  data-testid="machine-upgrade-cancel"
-                >
-                  {tr("machines.action.cancelUpgrade")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outlined"
-                  loading={upgrade.loading || upgrading}
-                  disabled={
-                    !props.machine.can.update ||
-                    !props.machine.upgradable ||
-                    upgrading ||
-                    busy
-                  }
-                  onClick={() => void upgrade.run()}
-                  data-testid="machine-upgrade"
-                >
-                  {tr("machines.action.upgrade", {
-                    args: [props.machine.targetVersion ?? ""],
-                  })}
-                </Button>
-              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                {props.machine.pendingUpgradeVersion && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    loading={cancelUpgrade.loading}
+                    disabled={!props.machine.can.update || busy}
+                    onClick={() => void cancelUpgrade.run()}
+                    data-testid="machine-upgrade-cancel"
+                  >
+                    {tr("machines.action.cancelUpgrade")}
+                  </Button>
+                )}
+                {(!props.machine.pendingUpgradeVersion ||
+                  MachineUpgradeState.offered(props.machine)) && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    loading={upgrade.loading || upgrading}
+                    disabled={
+                      !props.machine.can.update ||
+                      !props.machine.upgradable ||
+                      upgrading ||
+                      busy
+                    }
+                    onClick={() => void upgrade.run()}
+                    data-testid="machine-upgrade"
+                  >
+                    {tr("machines.action.upgrade", {
+                      args: [props.machine.targetVersion ?? ""],
+                    })}
+                  </Button>
+                )}
+              </div>
             </SettingsRow>
             <SettingsRow
               label={tr("machines.action.reenrol")}

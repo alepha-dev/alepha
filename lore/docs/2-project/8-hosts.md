@@ -21,7 +21,7 @@ Each row of the list reads:
 | **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                                                                                                                                                                                                   |
 | **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it                                                                                                                                                                              |
 | **Agents**     | One mark per agent (Claude, Copilot, Antigravity, Codex), hollow when its CLI is missing; hover one for where a job gets its sign-in: on the host, from the project's account, or none yet. A warning sits beside a host-only agent (Antigravity) that needs a sign-in on the machine |
-| **Bay**        | Its version: amber when an upgrade is available, violet for a custom build                                                                                                                                                                                                            |
+| **Bay**        | Its version: amber when an upgrade is available, violet for a custom build; **latest** for that channel, and the version it skips, with why                                                                                                                                           |
 | **Platform**   | Linux or macOS and the architecture (hidden at first)                                                                                                                                                                                                                                 |
 | **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                                                                                                                                                                                      |
 
@@ -162,7 +162,7 @@ Click a machine's name:
 | **Metrics**  | The page to watch a machine by: its state, last reading, uptime and Bay, then one card per gauge (CPU, memory, disk, load) with its current value, its min, average and max, and its chart with average and peak lines over the last hour (minute buckets), 24 hours, 7 or 30 days. Minute buckets are kept 48 hours, hourly 30 days and daily 400. A stretch with no reading shows as a gap. |
 | **Runners**  | What its runners module reports. The tab shows only on a machine that reports runners.                                                                                                                                                                                                                                                                                                        |
 | **Commands** | What Lore asked of it, when, with the status and the reason, newest first and a page at a time, narrowed by command, status, day or words of the reason.                                                                                                                                                                                                                                      |
-| **Settings** | A section per subject: **General** (its names, and **Make default**), **Status**, **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.                                                          |
+| **Settings** | A section per subject: **General** (its names, and **Make default**), **Status**, **Upgrades** (automatic or not, and the channel), **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.        |
 
 A machine lent to the project is read only there: it is managed from its home
 project. Two things stay yours to do: make it this project's default, and
@@ -196,12 +196,36 @@ one replica, so move it to Postgres first. A stack's compose file can set
 
 ## Upgrade Bay
 
+From Bay 1.9.0 on, a machine upgrades itself, with nothing to press. The
+**Upgrades** section of its **Settings** tab turns that off, and picks the
+channel:
+
+- **stable**: the releases. The machine gets the one your Lore runs, so it
+  follows once Lore itself is upgraded.
+- **latest**: every build of Bay's main branch, up to the one your Lore was
+  built from. On a Lore that is a release, it means the releases too.
+
+An automatic upgrade is sent while no job runs on the machine, whatever its
+kind. A machine still busy after a day behind reads **Automatic upgrade
+pending**: new jobs stay in its queue, and it upgrades once those running end.
+**Cancel pending upgrade** gives it another day, and the upgrade button installs
+it without waiting for the jobs that change no code.
+
+A version that did not start on the machine, that failed to install three times,
+or that somebody rolled back from is not sent there again: the machine reads
+**Skips x.y.z**. The next version is sent, and the button still sends that one.
+
+A machine on an older Bay gets 1.9.0 by the button, then follows by itself.
+
+### By hand
+
 The list shows each machine's Bay version, and a badge when your Lore installs a
 newer one. **Upgrade to Bay x.y.z**, in the row menu, upgrades one machine; to
 upgrade several, tick them and pick **Upgrade**. The machine has to be online,
 and Lore never downgrades. A machine running a pre-release of Bay (its version
 in violet, such as `1.3.0-rc.1`) is offered every release from its own `x.y.z`
-on, so it gets back on a release from Lore.
+on, so it gets back on a release from Lore. A build of the `latest` channel is
+not one: it is upgraded to that channel's newest build.
 
 The machine installs the new version from npm beside the running one, checks
 its provenance, and hands over without dropping a connection. It refuses while
@@ -315,8 +339,11 @@ lore machine delete web-1 --yes
 other; `null` removes one, and `--expected-revision` refuses the patch when the
 configuration moved since you read it.
 Read the current one with `lore machine get web-1 --output json`.
+`lore machine config patch web-1 --set upgrade:auto=false` turns automatic
+upgrades off, and `--set upgrade:channel=latest` moves the machine to that
+channel; `lore machine get` shows both, and the version it skips.
 `upgrade-all` upgrades every machine of the project that runs an older Bay than
-your Lore installs; `--cancel`, on either upgrade, drops the pending ones.
+the one your Lore installs on it; `--cancel`, on either upgrade, drops the pending ones.
 `restart` restarts Bay through its supervisor, so a tool installed since or a
 config edited by hand is read again; it is refused while a job runs on the
 machine, and a Bay too old to know it says it needs an upgrade.

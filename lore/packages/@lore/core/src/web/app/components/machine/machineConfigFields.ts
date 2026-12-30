@@ -1,7 +1,11 @@
 import { z } from "alepha";
 
-import { machineConfigSchema } from "../../../../machine/schemas/machineConfigSchema.ts";
+import {
+  machineConfigSchema,
+  upgradeChannelSchema,
+} from "../../../../machine/schemas/machineConfigSchema.ts";
 import type en from "../../../locales/en.ts";
+import type { LoreGuide } from "../../helpers/docsUrl.ts";
 
 type Key = keyof typeof en;
 
@@ -39,9 +43,11 @@ export interface MachineConfigSecretRow {
 }
 
 export interface MachineConfigSectionSpec {
-  id: "runners" | "metrics" | "apps";
+  id: "upgrade" | "runners" | "metrics" | "apps";
   title: Key;
-  description: Key;
+  /** One line under the title, or the guide's link instead. */
+  description?: Key;
+  guide?: { slug: LoreGuide; label: Key };
   rows: MachineConfigRow[];
   secrets?: MachineConfigSecretRow[];
 }
@@ -53,6 +59,25 @@ const field = (
 ): MachineConfigField => ({ key, kind, ...extra });
 
 export const MACHINE_CONFIG_SECTIONS: MachineConfigSectionSpec[] = [
+  {
+    id: "upgrade",
+    title: "machine.config.upgrade",
+    guide: { slug: "project-hosts", label: "machine.config.upgrade.guide" },
+    rows: [
+      {
+        label: "machine.config.upgrade.auto",
+        fields: [field("upgrade:auto", "switch")],
+      },
+      {
+        label: "machine.config.upgrade.channel",
+        fields: [
+          field("upgrade:channel", "select", {
+            items: upgradeChannelSchema.options,
+          }),
+        ],
+      },
+    ],
+  },
   {
     id: "runners",
     title: "machine.config.runners",

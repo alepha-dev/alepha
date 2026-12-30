@@ -16,6 +16,39 @@ export class MachineUpgradeState {
   public static readonly POLL_TIMEOUT_MS = 300_000;
 
   /**
+   * The version a machine that upgrades itself is not sent again, and why.
+   * Undefined once it runs that version: nothing is skipped any more.
+   */
+  public static skipped(
+    machine: Pick<
+      MachineResource,
+      "version" | "upgradeAuto" | "upgradeSkipped"
+    >,
+  ): MachineResource["upgradeSkipped"] {
+    if (!machine.upgradeAuto) return undefined;
+    return machine.upgradeSkipped?.version === machine.version
+      ? undefined
+      : machine.upgradeSkipped;
+  }
+
+  /**
+   * Whether the upgrade button is offered: a newer Bay to install, and no
+   * upgrade somebody asked for already waiting. An automatic one that waits
+   * is taken over by the button (#Q6580).
+   */
+  public static offered(
+    machine: Pick<
+      MachineResource,
+      "upgradable" | "pendingUpgradeVersion" | "pendingUpgradeAuto"
+    >,
+  ): boolean {
+    return (
+      machine.upgradable &&
+      (!machine.pendingUpgradeVersion || machine.pendingUpgradeAuto === true)
+    );
+  }
+
+  /**
    * Whether `machine` has settled onto the upgraded Bay version.
    */
   public static isUpgraded(

@@ -1751,6 +1751,16 @@ export default {
   "machines.state.upgradePending": "Upgrade pending",
   "machines.state.upgradePendingTooltip":
     "Waiting for running write jobs to finish before upgrading to Bay $1.",
+  "machines.state.upgradeAutoPending": "Automatic upgrade pending",
+  "machines.state.upgradeAutoPendingTooltip":
+    "Bay $1 installs once every running job ends; no new job starts.",
+  "machines.upgrade.latest": "latest",
+  "machines.upgrade.skipped": "Skips $1",
+  "machines.upgrade.skipped.handoff": "It did not start on this machine.",
+  "machines.upgrade.skipped.restart": "It did not come back after the restart.",
+  "machines.upgrade.skipped.install": "It failed to install three times.",
+  "machines.upgrade.skipped.rolled-back":
+    "This machine was rolled back from it.",
   "machines.state.upgrading": "Upgrading…",
   "machines.state.upgradingTooltip":
     "Installing Bay $1 and restarting the machine agent.",
@@ -2000,6 +2010,11 @@ export default {
   "machine.config.runners.copilotHost": "Copilot host",
   "machine.config.runners.copilotHost.description":
     "A GitHub Enterprise host for Copilot; empty for github.com.",
+  "machine.config.upgrade": "Upgrades",
+  "machine.config.upgrade.guide": "The Machines guide",
+  "machine.config.upgrade.auto": "Upgrade automatically",
+  "machine.config.upgrade.channel": "Channel",
+  "machine.config.upgrade.since": "Takes effect from Bay 1.9.0",
   "machine.config.metrics": "Metrics",
   "machine.config.metrics.description":
     "The readings the machine sends Lore: CPU, memory, disk and watched units.",

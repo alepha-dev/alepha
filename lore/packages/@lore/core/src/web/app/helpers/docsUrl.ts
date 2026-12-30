@@ -31,6 +31,7 @@ const GUIDES = [
   "project-bots",
   "project-github",
   "project-gitlab",
+  "project-hosts",
   "plan-releases",
   "plan-personas",
   "plan-use-cases",
@@ -40,6 +41,8 @@ const GUIDES = [
   "remember-tables",
 ] as const;
 
+export type LoreGuide = (typeof GUIDES)[number];
+
 /**
  * Link to one page of Lore's own guides.
  *
@@ -48,5 +51,4 @@ const GUIDES = [
  * will look exactly as reasonable the next time somebody writes it. A slug
  * with no guide is a type error rather than a 404.
  */
-export const loreDocsUrl = (slug: (typeof GUIDES)[number]): string =>
-  `${DOCS_ROOT}/${slug}`;
+export const loreDocsUrl = (slug: LoreGuide): string => `${DOCS_ROOT}/${slug}`;
