@@ -44,11 +44,10 @@ export const planCapabilityOptionsSchema = z.object({
    */
   cost: z.boolean().default(false),
   /**
-   * Leave the My quests pane out of the Quests pages, for every member
-   * (#Q6487). Named for hiding, so that a project that never said keeps the
-   * pane: off is the only default an option may have.
+   * The My quests pane beside the Quests pages, for every member (#Q6606):
+   * a project that never said has none.
    */
-  hideQuestLog: z.boolean().default(false),
+  questLog: z.boolean().default(false),
   feedback: z.boolean().default(false),
   requirements: z.boolean().default(false),
   /**

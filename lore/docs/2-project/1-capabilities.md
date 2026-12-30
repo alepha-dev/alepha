@@ -54,7 +54,7 @@ A list of quests and a board are always there when Plan is on. See
 | **Timer**                             | The time a quest actually took.                                                                                                      |
 | **Reminders**                         | A nudge to whoever holds a quest that has gone quiet.                                                                                |
 | **Cost**                              | What working each quest cost, on quests, epics and the dashboard. See [What a quest cost](/lore/docs/plan-quests#what-a-quest-cost). |
-| **Hide My quests**                    | Takes the My quests pane away from the Quests pages, for every member.                                                               |
+| **My quests**                         | A pane beside the Quests pages listing the quests assigned to you, for every member.                                                 |
 | **Feedback**                          | A request form for your users and an inbox to triage what they send. See [Feedback](/lore/docs/plan-feedback).                       |
 | **Requirements**                      | Personas, use cases and requirements, verified by runs. See [Requirements](/lore/docs/plan-requirements).                            |
 | **Block a release on a failing Must** | Refuses to publish a release while one of its Must requirements fails; off, it is only a warning. Needs **Requirements**.            |

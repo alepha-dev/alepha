@@ -376,12 +376,11 @@ epic** or **By assignee**, with an **Unassigned** lane last. A To do card with
 an assignee shows their avatar, and dragging it to In progress starts it only
 for its assignee: anybody else is refused, with the reason.
 
-The **My quests** pane beside the list, the board and a quest's page lists the
-quests assigned to you. It starts folded to a narrow rail showing how many
+A project that wants it turns on **My quests** in **Settings ▸ Quests**, off by
+default, for every member: a pane beside the list, the board and a quest's
+page that lists the quests assigned to you. It starts folded to a narrow rail showing how many
 there are: click the rail to open it, and it stays as you leave it. Those you
-have not started wait under **Up next**, below the ones in progress. A project
-that has no use for it turns on **Hide My quests** in **Settings ▸ Quests**:
-the pane and its rail then go away for every member.
+have not started wait under **Up next**, below the ones in progress.
 
 **Add a card** in a column creates a quest from its title
 alone, in the area the board is filtered on or else the project's first area;

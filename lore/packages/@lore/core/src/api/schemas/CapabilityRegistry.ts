@@ -239,11 +239,11 @@ export class CapabilityRegistry {
           preselected: false,
         },
         {
-          // The My quests pane beside the Quests pages, taken away (#Q6487).
-          key: "hideQuestLog",
-          labelKey: "project.capability.plan.option.hideQuestLog.label",
-          descriptionKey:
-            "project.capability.plan.option.hideQuestLog.description",
+          // The My quests pane beside the Quests pages, for a project that asks
+          // for it (#Q6606).
+          key: "questLog",
+          labelKey: "project.capability.plan.option.questLog.label",
+          descriptionKey: "project.capability.plan.option.questLog.description",
           wizard: false,
           preselected: false,
         },

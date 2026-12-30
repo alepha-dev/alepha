@@ -704,9 +704,9 @@ export default {
   "project.capability.plan.option.cost.label": "Coût",
   "project.capability.plan.option.cost.description":
     "Afficher ce qu'a coûté chaque quête, sur les quêtes, les epics et le tableau de bord.",
-  "project.capability.plan.option.hideQuestLog.label": "Masquer Mes quêtes",
-  "project.capability.plan.option.hideQuestLog.description":
-    "Retirer le volet Mes quêtes des pages de quêtes, pour tous les membres.",
+  "project.capability.plan.option.questLog.label": "Mes quêtes",
+  "project.capability.plan.option.questLog.description":
+    "Afficher le volet Mes quêtes à côté des pages de quêtes, pour tous les membres.",
   "project.capability.plan.option.feedback.label": "Retours",
   "project.capability.plan.option.feedback.description":
     "Un formulaire de demande pour tout compte Lore connecté, et une boîte de tri.",

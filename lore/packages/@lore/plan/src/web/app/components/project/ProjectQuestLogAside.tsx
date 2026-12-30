@@ -24,9 +24,9 @@ import QuestLogSkeleton from "./QuestLogSkeleton.tsx";
  * otherwise nothing, and a control that expands a pane the viewport then
  * refuses to show.
  *
- * A project may hide it for everybody (Plan's `hideQuestLog`, #Q6487):
- * neither pane nor rail then. The project is in its atom before the first
- * render, so the pane is never drawn and then taken away.
+ * Only a project that turned it on has it (Plan's `questLog`, #Q6606):
+ * neither pane nor rail otherwise. The project is in its atom before the
+ * first render, so the pane never arrives after the page.
  */
 const ProjectQuestLogAside = () => {
   const [project] = useStore(currentProjectAtom);
@@ -35,7 +35,7 @@ const ProjectQuestLogAside = () => {
   // on every pointer move. Written to the atom once, on release.
   const [dragWidth, setDragWidth] = useState<number | undefined>();
 
-  if (capabilityOption(project, "plan", "hideQuestLog")) {
+  if (!capabilityOption(project, "plan", "questLog")) {
     return null;
   }
 

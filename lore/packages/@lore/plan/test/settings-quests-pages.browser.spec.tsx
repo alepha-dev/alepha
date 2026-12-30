@@ -166,7 +166,7 @@ describe("Settings > Quests' pages", () => {
 
     expect(container.querySelector("#quests")).toBeTruthy();
     expect(screen.getByText("Estimates")).toBeTruthy();
-    expect(screen.getByText("Hide My quests")).toBeTruthy();
+    expect(screen.getByText("My quests")).toBeTruthy();
     expect(screen.queryByText("Block a release on a failing Must")).toBeNull();
     for (const id of ["#board", "#areas", "#tags", "#feedback"]) {
       expect(container.querySelector(id), id).toBeNull();

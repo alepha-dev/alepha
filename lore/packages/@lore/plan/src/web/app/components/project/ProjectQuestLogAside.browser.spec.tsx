@@ -15,8 +15,9 @@ import { PlanI18n } from "../../services/PlanI18n.ts";
 import ProjectQuestLogAside from "./ProjectQuestLogAside.tsx";
 
 /**
- * The Quest Log pane beside the Quests pages (#Q4887): collapsed to its
- * rail until the reader opens it, and kept as they leave it.
+ * The Quest Log pane beside the Quests pages (#Q4887), for a project that
+ * turned it on (#Q6606): collapsed to its rail until the reader opens it, and
+ * kept as they leave it.
  */
 describe("ProjectQuestLogAside", () => {
   let alepha: Alepha | undefined;
@@ -35,7 +36,7 @@ describe("ProjectQuestLogAside", () => {
 
   const mount = async (
     persisted?: { collapsed: boolean },
-    options?: Record<string, boolean>,
+    options: Record<string, boolean> = { questLog: true },
   ) => {
     if (persisted) {
       document.cookie = `lor.quests.log-collapsed=${encodeURIComponent(
@@ -52,16 +53,14 @@ describe("ProjectQuestLogAside", () => {
       .with(PlanI18n);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
-    if (options) {
-      alepha.store.set(currentProjectAtom, {
-        ...projectFixture({ title: "Acme", slug: "acme" }),
-        // Set here rather than through the fixture, which turns every option
-        // it is not given ON, so it cannot say "never set".
-        capabilities: [
-          { key: "plan", enabledAt: "2026-01-01T00:00:00.000Z", options },
-        ],
-      });
-    }
+    alepha.store.set(currentProjectAtom, {
+      ...projectFixture({ title: "Acme", slug: "acme" }),
+      // Set here rather than through the fixture, which turns every option
+      // it is not given ON, so it cannot say "never set".
+      capabilities: [
+        { key: "plan", enabledAt: "2026-01-01T00:00:00.000Z", options },
+      ],
+    });
     render(
       <AlephaContext.Provider value={alepha}>
         <ProjectQuestLogAside />
@@ -104,32 +103,20 @@ describe("ProjectQuestLogAside", () => {
     expect(screen.queryByTestId("quest-log-rail")).toBeNull();
   });
 
-  it("draws neither pane nor rail for a project that hides it (#Q6487)", async () => {
-    for (const collapsed of [true, false]) {
-      const app = await mount({ collapsed }, { hideQuestLog: true });
-
-      expect(screen.queryByTestId("quest-log-rail")).toBeNull();
-      expect(screen.queryByTestId("quest-log")).toBeNull();
-      // The reader's own state waits untouched, for the day it is shown again.
-      expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(collapsed);
-
-      cleanup();
-      await app.stop();
-    }
-  });
-
-  it("keeps the pane for a project with the switch off, or that never set it", async () => {
-    const stored: Array<Record<string, boolean>> = [
-      { hideQuestLog: false },
-      {},
-    ];
+  it("draws neither pane nor rail for a project with the switch off, or that never set it (#Q6606)", async () => {
+    const stored: Array<Record<string, boolean>> = [{ questLog: false }, {}];
     for (const options of stored) {
-      const app = await mount({ collapsed: false }, options);
+      for (const collapsed of [true, false]) {
+        const app = await mount({ collapsed }, options);
 
-      expect(await screen.findByTestId("quest-log")).toBeDefined();
+        expect(screen.queryByTestId("quest-log-rail")).toBeNull();
+        expect(screen.queryByTestId("quest-log")).toBeNull();
+        // The reader's own state waits untouched, for the day it is shown.
+        expect(app.store.get(questLogCollapsedAtom).collapsed).toBe(collapsed);
 
-      cleanup();
-      await app.stop();
+        cleanup();
+        await app.stop();
+      }
     }
   });
 });
