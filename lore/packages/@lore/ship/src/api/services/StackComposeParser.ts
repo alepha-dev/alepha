@@ -606,15 +606,42 @@ export class StackComposeParser {
    * is required.
    */
   protected variables(text: string): StackModel["variables"] {
-    const found = new Map<string, boolean>();
-    const pattern =
-      /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(:?[-?+][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
     // YAML comments are not interpolated: an example in a comment is not a
     // variable the deploy must supply.
     const values = text
       .split("\n")
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
+    return this.interpolated(values);
+  }
+
+  /**
+   * The variables each service interpolates, by service name: which one a
+   * variable is for, where the model holds the file's only. Read from the
+   * text of a stored revision, so a file that no longer reads names none.
+   */
+  public variablesByService(text: string): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    let root: unknown;
+    try {
+      root = parseYaml(text, { schema: StackComposeParser.YAML_SCHEMA });
+    } catch {
+      return out;
+    }
+    const services = this.map(this.map(root)?.services) ?? {};
+    for (const [name, service] of Object.entries(services)) {
+      out.set(
+        name,
+        this.interpolated(JSON.stringify(service) ?? "").map((v) => v.name),
+      );
+    }
+    return out;
+  }
+
+  protected interpolated(values: string): StackModel["variables"] {
+    const found = new Map<string, boolean>();
+    const pattern =
+      /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(:?[-?+][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
     for (const match of values.matchAll(pattern)) {
       const name = match[1] ?? match[3];
       if (!name) {

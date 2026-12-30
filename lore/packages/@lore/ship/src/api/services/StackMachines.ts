@@ -21,6 +21,30 @@ import type { StackModel } from "../schemas/stackModelSchema.ts";
 
 type Tree = Record<string, any>;
 
+/** What a machine last reported of its stacks. */
+export interface StackInventory {
+  reportedAt: string;
+  apps: Array<{
+    stack: string;
+    env: string;
+    service: string;
+    state?: string;
+    running?: boolean;
+    domains?: string[];
+    memoryBytes?: number;
+    restarts?: number;
+    startedAt?: string;
+    replicaCount?: number;
+    replicas?: Array<{ index: number; healthy: boolean; restarts: number }>;
+  }>;
+  stacks: Array<{
+    stack: string;
+    env: string;
+    stopped?: boolean;
+    notBackedUp?: string[];
+  }>;
+}
+
 /**
  * Stacks on machines (the TypeScript Bay): which machine a stack
  * environment runs on, whether it may, and its commands.
@@ -510,46 +534,44 @@ export class StackMachines {
    * inventory: one entry per member service, and each environment's
    * stopped flag.
    */
-  async inventoryOf(machineId: string): Promise<
-    | {
-        reportedAt: string;
-        apps: Array<{
-          stack: string;
-          env: string;
-          service: string;
-          state?: string;
-          running?: boolean;
-          domains?: string[];
-          memoryBytes?: number;
-          restarts?: number;
-          startedAt?: string;
-          replicaCount?: number;
-          replicas?: Array<{
-            index: number;
-            healthy: boolean;
-            restarts: number;
-          }>;
-        }>;
-        stacks: Array<{
-          stack: string;
-          env: string;
-          stopped?: boolean;
-          notBackedUp?: string[];
-        }>;
-      }
-    | undefined
-  > {
-    const [row] = await this.inventories.findMany({
-      where: { machineId: { eq: machineId } },
-      orderBy: { column: "at", direction: "desc" },
-      limit: 1,
+  async inventoryOf(machineId: string): Promise<StackInventory | undefined> {
+    return (await this.inventoriesOf([machineId])).get(machineId);
+  }
+
+  /**
+   * {@link inventoryOf} for several machines, in one read. A machine that
+   * never reported its stacks is absent from the answer.
+   */
+  async inventoriesOf(
+    machineIds: string[],
+  ): Promise<Map<string, StackInventory>> {
+    const out = new Map<string, StackInventory>();
+    if (machineIds.length === 0) {
+      return out;
+    }
+    const rows = await this.inventories.findMany({
+      where: { machineId: { inArray: [...new Set(machineIds)] } },
+      columns: ["machineId", "at", "data"],
     });
-    const list = (row?.data as Tree | undefined)?.stacks?.list;
-    if (!row || !Array.isArray(list)) {
+    for (const row of rows) {
+      const inventory = this.readInventory(row);
+      if (inventory) {
+        out.set(row.machineId, inventory);
+      }
+    }
+    return out;
+  }
+
+  protected readInventory(row: {
+    at: string;
+    data: unknown;
+  }): StackInventory | undefined {
+    const list = (row.data as Tree | undefined)?.stacks?.list;
+    if (!Array.isArray(list)) {
       return undefined;
     }
-    const apps = [];
-    const stacks = [];
+    const apps: StackInventory["apps"] = [];
+    const stacks: StackInventory["stacks"] = [];
     for (const entry of list as Tree[]) {
       const [stack, env] = String(entry.key ?? "").split("/");
       if (!stack || !env) {

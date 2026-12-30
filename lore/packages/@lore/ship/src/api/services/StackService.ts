@@ -18,6 +18,7 @@ import {
   stackRevisions,
 } from "../entities/stackRevisions.ts";
 import { type Stack, stacks } from "../entities/stacks.ts";
+import type { StackModel } from "../schemas/stackModelSchema.ts";
 import { ArtifactService } from "./ArtifactService.ts";
 import { StackBundleReader } from "./StackBundleReader.ts";
 import { StackComposeParser } from "./StackComposeParser.ts";
@@ -362,6 +363,60 @@ export class StackService {
       where: { stackId: { eq: stack.id } },
       orderBy: { column: "number", direction: "desc" },
     });
+  }
+
+  /**
+   * The newest revision number of each stack, by stack id, in one read and
+   * without a compose text: every Stacks page asks it.
+   */
+  async latestRevisionsOf(stackIds: string[]): Promise<Map<string, number>> {
+    if (stackIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.revisions.aggregate({
+      select: { stackId: true, number: { max: true } },
+      where: { stackId: { inArray: stackIds } },
+      groupBy: ["stackId"],
+    });
+    return new Map(
+      rows.flatMap((row) =>
+        row.number.max === null
+          ? []
+          : [[row.stackId, row.number.max] as [string, number]],
+      ),
+    );
+  }
+
+  /**
+   * The model of the revision each environment runs, by environment id, in
+   * one read.
+   */
+  async appliedModelsOf(
+    environments: StackEnvironment[],
+  ): Promise<Map<string, StackModel>> {
+    const applied = environments.filter((e) => e.revision !== undefined);
+    if (applied.length === 0) {
+      return new Map();
+    }
+    const rows = await this.revisions.findMany({
+      where: {
+        stackId: { inArray: [...new Set(applied.map((e) => e.stackId))] },
+        number: { inArray: [...new Set(applied.map((e) => e.revision!))] },
+      },
+      columns: ["stackId", "number", "model"],
+    });
+    const models = new Map<string, StackModel>();
+    for (const environment of applied) {
+      const row = rows.find(
+        (r) =>
+          r.stackId === environment.stackId &&
+          r.number === environment.revision,
+      );
+      if (row) {
+        models.set(environment.id, JSON.parse(row.model) as StackModel);
+      }
+    }
+    return models;
   }
 
   async getRevision(stack: Stack, number: number): Promise<StackRevision> {

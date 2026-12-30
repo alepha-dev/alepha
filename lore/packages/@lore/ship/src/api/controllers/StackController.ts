@@ -7,11 +7,17 @@ import {
   okSchema,
 } from "alepha/server";
 
+import type { StackDeployment } from "../entities/stackDeployments.ts";
 import type { Stack } from "../entities/stacks.ts";
-import { stackEnvironmentResourceSchema } from "../schemas/stackEnvironmentResourceSchema.ts";
+import {
+  type StackEnvironmentResource,
+  stackEnvironmentResourceSchema,
+} from "../schemas/stackEnvironmentResourceSchema.ts";
 import { stackResourceSchema } from "../schemas/stackResourceSchema.ts";
 import { stackRevisionResourceSchema } from "../schemas/stackRevisionResourceSchema.ts";
 import { uploadStackRevisionBodySchema } from "../schemas/uploadStackRevisionBodySchema.ts";
+import { StackConsoleService } from "../services/StackConsoleService.ts";
+import { StackDeployService } from "../services/StackDeployService.ts";
 import { StackMachines } from "../services/StackMachines.ts";
 import { StackService } from "../services/StackService.ts";
 import { TestHostnameResolver } from "../services/TestHostnameResolver.ts";
@@ -26,6 +32,8 @@ import { TestHostnameResolver } from "../services/TestHostnameResolver.ts";
  */
 export class StackController {
   protected readonly stacks = $inject(StackService);
+  protected readonly deploys = $inject(StackDeployService);
+  protected readonly console = $inject(StackConsoleService);
   protected readonly testHostnames = $inject(TestHostnameResolver);
   protected readonly onMachines = $inject(StackMachines);
 
@@ -417,17 +425,33 @@ export class StackController {
       rows.map((s) => s.id),
     );
     const ids = environments.map((e) => e.id);
-    const [routes, members, latest] = await Promise.all([
+    const [routes, members, latest, deploys] = await Promise.all([
       this.stacks.routesOf(ids),
       this.stacks.membersOf(ids),
-      Promise.all(rows.map((s) => this.stacks.revisionsOf(s))),
+      this.stacks.latestRevisionsOf(rows.map((s) => s.id)),
+      this.deploys.newestOf(ids),
     ]);
-    return rows.map((stack, i) => {
+    // Reading the newest deploy may have just recorded its success, after the
+    // environment was read.
+    const current = environments.map((e) => {
+      const deploy = deploys.get(e.id);
+      return deploy?.status === "succeeded"
+        ? { ...e, revision: deploy.revision }
+        : e;
+    });
+    const summaries = await this.console.summariesOf(
+      current.map((environment) => ({
+        stack: rows.find((s) => s.id === environment.stackId)!,
+        environment,
+        routes: routes.filter((r) => r.environmentId === environment.id),
+      })),
+    );
+    return rows.map((stack) => {
       const { createdBy: _createdBy, ...row } = stack;
       return {
         ...row,
-        latestRevision: latest[i][0]?.number,
-        environments: environments
+        latestRevision: latest.get(stack.id),
+        environments: current
           .filter((e) => e.stackId === stack.id)
           .map((e) => ({
             ...e,
@@ -437,9 +461,26 @@ export class StackController {
             members: members
               .filter((m) => m.stackEnvironmentId === e.id)
               .map((m) => ({ id: m.id, app: m.app, env: m.env })),
+            lastDeploy: this.lastDeployOf(deploys.get(e.id)),
+            ...summaries.get(e.id),
           })),
       };
     });
+  }
+
+  protected lastDeployOf(
+    row: StackDeployment | undefined,
+  ): StackEnvironmentResource["lastDeploy"] {
+    return row
+      ? {
+          id: row.id,
+          revision: row.revision,
+          status: row.status,
+          step: row.step,
+          createdAt: row.createdAt,
+          finishedAt: row.finishedAt,
+        }
+      : undefined;
   }
 
   protected async environmentResource(stack: Stack, environmentId: string) {

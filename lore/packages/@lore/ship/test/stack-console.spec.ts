@@ -44,7 +44,6 @@ const stacksPart = {
         },
       ],
       tcp: [],
-      notBackedUp: ["umami-db-data"],
     },
   ],
 };
@@ -109,6 +108,11 @@ describe("the stack console", () => {
     ).data;
     expect(before.services.map((s) => s.name)).toEqual(["db", "umami"]);
     expect(before.volumes).toEqual([{ name: "umami-db-data" }]);
+    expect(before.deployed).toBe(true);
+    expect(before.services[0]).toMatchObject({
+      mounts: [{ volume: "umami-db-data", target: "/var/lib/postgresql/data" }],
+      variables: [],
+    });
 
     await w.rows.inventories.create({
       machineId,
@@ -127,6 +131,94 @@ describe("the stack console", () => {
     });
     expect(after.volumes).toEqual([{ name: "umami-db-data", backedUp: false }]);
     expect(after.reportedAt).toBeDefined();
+  });
+
+  it("calls a volume covered only when a service mounting it declares a hook, and leaves an app service's unsaid", async ({
+    expect,
+  }) => {
+    const { w, stack, machineId, params } = await arrange();
+    const compose = [
+      "services:",
+      "  db:",
+      "    image: postgres:17-alpine",
+      "    environment:",
+      "      POSTGRES_PASSWORD: ${DB_PASSWORD}",
+      "    volumes: ['db-data:/var/lib/postgresql/data']",
+      "    x-lore: { backup: { postgres: { user: crm, db: crm } } }",
+      "  cache:",
+      "    image: redis:7-alpine",
+      "    volumes: ['cache-data:/data']",
+      "  web:",
+      "    environment:",
+      "      DATABASE_URL: postgres://crm:${DB_PASSWORD}@db/crm",
+      "      # ${NOT_A_VARIABLE}",
+      "      THEME: ${THEME:-light}",
+      "    volumes: ['web-data:/data']",
+      "    x-lore: { app: crm }",
+      "volumes: { db-data: {}, cache-data: {}, web-data: {} }",
+    ].join("\n");
+    await alepha.inject(StackController).uploadStackRevision.fetch(
+      {
+        params: { projectId: w.project.id, stackId: stack.id },
+        body: { file: new File([compose], "compose.yml") },
+      },
+      { user: w.user },
+    );
+    await w.rows.inventories.create({
+      machineId,
+      at: new Date().toISOString(),
+      data: { stacks: stacksPart },
+    });
+    const read = async () =>
+      (
+        await alepha
+          .inject(StackDeployController)
+          .listStackServices.fetch({ params }, { user: w.user })
+      ).data;
+
+    // The applied revision asks for nothing, the newest one does.
+    const applied = await read();
+    expect(applied.revision).toBe(1);
+    expect(applied.services.map((s) => s.name)).toEqual(["db", "umami"]);
+    expect(applied.newestVariables).toEqual([
+      { name: "DB_PASSWORD", required: true, services: ["db", "web"] },
+      { name: "THEME", required: false, services: ["web"] },
+    ]);
+
+    await w.rows.environments.updateById(params.environmentId, { revision: 2 });
+    const newest = await read();
+    expect(newest.volumes).toEqual([
+      { name: "cache-data", backedUp: false },
+      { name: "db-data", backedUp: true },
+      { name: "web-data" },
+    ]);
+    const db = newest.services.find((s) => s.name === "db")!;
+    expect(db.backupKind).toBe("postgres");
+    expect(db.variables).toEqual(["DB_PASSWORD"]);
+    expect(JSON.stringify(newest)).not.toContain("crm:");
+  });
+
+  it("answers the newest revision's services before the first deploy, with no state", async ({
+    expect,
+  }) => {
+    const { w, machineId, params } = await arrange();
+    await w.rows.environments.updateById(params.environmentId, {
+      revision: null,
+    });
+    await w.rows.inventories.create({
+      machineId,
+      at: new Date().toISOString(),
+      data: { stacks: stacksPart },
+    });
+    const { data } = await alepha
+      .inject(StackDeployController)
+      .listStackServices.fetch({ params }, { user: w.user });
+    expect(data.deployed).toBe(false);
+    expect(data.revision).toBeUndefined();
+    expect(data.services.map((s) => [s.name, s.running])).toEqual([
+      ["db", undefined],
+      ["umami", undefined],
+    ]);
   });
 
   it("carries each replica of a service the machine runs several of, serving or not", async ({

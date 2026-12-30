@@ -27,6 +27,7 @@ import {
   artifacts,
   deployments,
   monitors,
+  stackDeployments,
   stackEnvironments,
   stackRevisions,
   stacks,
@@ -44,6 +45,7 @@ export class StackRows {
   public readonly stacks = $repository(stacks);
   public readonly environments = $repository(stackEnvironments);
   public readonly revisions = $repository(stackRevisions);
+  public readonly stackDeployments = $repository(stackDeployments);
   public readonly commands = $repository(machineCommands);
   public readonly deployments = $repository(deployments);
   public readonly artifacts = $repository(artifacts);

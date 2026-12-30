@@ -2,6 +2,7 @@ import type { Infer } from "alepha";
 import { z } from "alepha";
 
 import { appInstances } from "../entities/appInstances.ts";
+import { stackDeployments } from "../entities/stackDeployments.ts";
 import { stackEnvironmentRoutes } from "../entities/stackEnvironmentRoutes.ts";
 import { stackEnvironments } from "../entities/stackEnvironments.ts";
 
@@ -17,6 +18,38 @@ export const stackEnvironmentResourceSchema = stackEnvironments.schema.extend({
   members: z.array(
     appInstances.schema.pick({ id: true, app: true, env: true }),
   ),
+  /** The newest deploy, whatever became of it. Absent before the first. */
+  lastDeploy: stackDeployments.schema
+    .pick({
+      id: true,
+      revision: true,
+      status: true,
+      step: true,
+      createdAt: true,
+      finishedAt: true,
+    })
+    .optional(),
+  /**
+   * Each service of the applied revision, running or not. Absent until the
+   * machine has reported this environment.
+   */
+  serviceStates: z
+    .array(z.object({ name: z.string(), running: z.boolean() }))
+    .optional(),
+  /**
+   * The full domains it answers on: its own routes, then what the machine
+   * resolved from the file's labels.
+   */
+  addresses: z
+    .array(
+      z.object({
+        domain: z.string(),
+        service: z.string(),
+        /** An added route travels with the next deploy, and is not served yet. */
+        pending: z.boolean().optional(),
+      }),
+    )
+    .optional(),
 });
 
 export type StackEnvironmentResource = Infer<

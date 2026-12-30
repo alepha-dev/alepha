@@ -759,6 +759,69 @@ export class StackDeployService {
   }
 
   /**
+   * The newest deploy of each environment, by environment id, brought up to
+   * date. Two reads for any number of environments.
+   */
+  async newestOf(
+    environmentIds: string[],
+  ): Promise<Map<string, StackDeployment>> {
+    if (environmentIds.length === 0) {
+      return new Map();
+    }
+    const newest = await this.rows.aggregate({
+      select: { environmentId: true, createdAt: { max: true } },
+      where: { environmentId: { inArray: environmentIds } },
+      groupBy: ["environmentId"],
+    });
+    const at = newest.flatMap((row) => row.createdAt.max ?? []);
+    if (at.length === 0) {
+      return new Map();
+    }
+    const rows = await this.rows.findMany({
+      where: {
+        environmentId: { inArray: environmentIds },
+        createdAt: { inArray: at },
+      },
+      orderBy: { column: "createdAt", direction: "asc" },
+    });
+    return new Map(
+      (await this.sync(rows)).map((row) => [row.environmentId, row]),
+    );
+  }
+
+  /**
+   * What the page of deploys cannot say, since it stops at 50: which deploy
+   * the environment runs (the newest that succeeded, a rollback included) and
+   * every revision it was ever asked to run.
+   */
+  async historyOf(
+    environmentId: string,
+  ): Promise<{ live?: string; deployedRevisions: number[] }> {
+    const [[live], revisions] = await Promise.all([
+      this.rows.findMany({
+        where: {
+          environmentId: { eq: environmentId },
+          status: { eq: "succeeded" },
+        },
+        columns: ["id"],
+        orderBy: { column: "createdAt", direction: "desc" },
+        limit: 1,
+      }),
+      this.rows.findMany({
+        where: { environmentId: { eq: environmentId } },
+        distinct: ["revision"],
+        columns: ["revision"],
+      }),
+    ]);
+    return {
+      live: live?.id,
+      deployedRevisions: revisions
+        .map((row) => row.revision)
+        .toSorted((a, b) => b - a),
+    };
+  }
+
+  /**
    * Brings open rows up to date from their commands, and writes a terminal
    * status back so it outlives the command's pruning.
    */

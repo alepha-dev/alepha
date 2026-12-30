@@ -94,7 +94,19 @@ export class StackDeployController {
       "A stack environment's deploys, newest first, with each one's plan and service outcomes.",
     schema: {
       params: this.params,
-      response: z.object({ items: z.array(stackDeploymentResourceSchema) }),
+      response: z.object({
+        items: z.array(stackDeploymentResourceSchema),
+        /**
+         * The deploy the environment runs: the newest that succeeded. It may
+         * be older than the ones listed.
+         */
+        live: z.uuid().optional(),
+        /**
+         * Every revision ever deployed here, newest first, past the ones
+         * listed.
+         */
+        deployedRevisions: z.array(z.integer()).optional(),
+      }),
     },
     handler: async ({ params }) => {
       const stack = await this.stacks.get(params.projectId, params.stackId);
@@ -102,10 +114,11 @@ export class StackDeployController {
         stack,
         params.environmentId,
       );
+      // Listed first: it writes the status of a deploy that just ended.
+      const items = await this.deploys.list(environment.id);
       return {
-        items: (await this.deploys.list(environment.id)).map((row) =>
-          this.resource(row),
-        ),
+        items: items.map((row) => this.resource(row)),
+        ...(await this.deploys.historyOf(environment.id)),
       };
     },
   });
