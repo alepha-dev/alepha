@@ -190,6 +190,30 @@ describe("Lore admin analytics views", () => {
     expect(hour("2026-12-23T16")).toBeNull();
   });
 
+  it("counts a slow check as passed, never among the failed ones (#Q6560)", async () => {
+    const monitor = await repos.monitors.create({
+      projectId: project.id,
+      name: "Site",
+      kind: "http",
+      target: "https://acme.example",
+      statusSince: "2026-12-01T00:00:00.000Z",
+      nextCheckAt: "2026-12-01T00:00:00.000Z",
+    });
+    const row = { monitorId: monitor.id };
+    await alepha.inject(DeployAnalytics).probes.recordMany([
+      { ...row, result: "up", count: 4, up: 4, latencyMs: 400 },
+      { ...row, result: "latency", count: 3, up: 3, latencyMs: 9000 },
+      { ...row, result: "status", count: 1, up: 0, latencyMs: 0 },
+    ]);
+
+    const failed = await read("uptime_probes", "monitorId", {
+      metric: "failed",
+      metrics: ["uptime", "failed"],
+    });
+    expect(failed.metrics.map((it) => it.value)).toEqual([7 / 8, 1]);
+    expect(failed.rows).toEqual([["Site (Acme)", 1]]);
+  });
+
   it("names an app and an error, and reads people apart from bots", async () => {
     const sigil = await repos.sigils.create({
       projectId: project.id,

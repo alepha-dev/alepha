@@ -104,8 +104,9 @@ export class DeployAnalytics {
             measure: "count",
             where: {
               result: {
+                // `latency` is a slow check, and a slow check passes.
                 inArray: probeResultSchema.shape.result.options.filter(
-                  (result) => result !== "up",
+                  (result) => result !== "up" && result !== "latency",
                 ),
               },
             },
