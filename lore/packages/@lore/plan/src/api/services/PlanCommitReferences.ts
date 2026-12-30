@@ -7,7 +7,7 @@ import {
 } from "@lore/core/api";
 import { $inject } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
-import { $repository } from "alepha/orm";
+import { $repository, type SQL, sql } from "alepha/orm";
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
@@ -28,6 +28,24 @@ export class PlanCommitReferences {
    */
   public static readonly REFERENCE = /(?<![\w#])#Q(\d{1,9})\b/g;
 
+  /**
+   * How many characters of a sha the database compares: the shortest a trail
+   * records (`questCommitSchema`), so a prefix either way shares them.
+   */
+  public static readonly SHORT = 7;
+
+  /**
+   * How many commits one statement asks about, so that the quests it answers
+   * stay few. A blame, or the branches of a repository, can name thousands:
+   * past {@link STATEMENTS} of them, each asks about more.
+   */
+  public static readonly ASKED = 500;
+
+  /**
+   * The most statements one lookup runs, under the `db.repeated-query` limit.
+   */
+  public static readonly STATEMENTS = 8;
+
   protected readonly registry = $inject(CommitReferenceRegistry);
   protected readonly audits = $inject(PlanAudits);
   protected readonly dt = $inject(DateTimeProvider);
@@ -43,49 +61,103 @@ export class PlanCommitReferences {
 
   /**
    * The quests whose trail holds each sha (#Q4136), by prefix either way
-   * (a trail records 7 to 40 characters): every quest of the project with a
-   * trail is read once, so a page of fifty commits costs one query.
+   * (a trail records 7 to 40 characters). The database answers only the
+   * quests that share a sha's first characters (#Q6648), one statement for a
+   * page of commits, and the exact match is made here.
    */
   protected async questsFor(
     projectId: number,
     shas: string[],
   ): Promise<Map<string, CommitQuest[]>> {
     const found = new Map<string, CommitQuest[]>(shas.map((sha) => [sha, []]));
-    const rows = await this.quests.findMany({
-      where: { projectId: { eq: projectId }, commits: { isNotNull: true } },
-      columns: [
-        "shortId",
-        "title",
-        "commits",
-        "acceptedAt",
-        "completedAt",
-        "landingAt",
-        "reviewAt",
-        "shelvedAt",
-        "heldAt",
-        "draftAt",
-        "workedByJobId",
-      ],
-    });
-    const wanted = shas.map((sha) => sha.toLowerCase());
-    for (const quest of rows) {
-      for (const commit of quest.commits ?? []) {
-        const recorded = commit.sha.toLowerCase();
-        wanted.forEach((sha, index) => {
-          if (!sha.startsWith(recorded) && !recorded.startsWith(sha)) return;
-          const list = found.get(shas[index]!)!;
-          if (list.some((it) => it.number === quest.shortId)) return;
-          list.push({
-            number: quest.shortId,
-            title: quest.title,
-            status: this.mapper.questStatus(quest),
-            ...(quest.workedByJobId ? { jobId: quest.workedByJobId } : {}),
-          });
-        });
+    const asked = new Map<string, string[]>();
+    for (const sha of found.keys()) {
+      const short = this.shortOf(sha);
+      asked.set(short, [...(asked.get(short) ?? []), sha]);
+    }
+    const shorts = [...asked.keys()];
+    const size = Math.max(
+      PlanCommitReferences.ASKED,
+      Math.ceil(shorts.length / PlanCommitReferences.STATEMENTS),
+    );
+    for (let i = 0; i < shorts.length; i += size) {
+      const rows = await this.quests.findMany({
+        where: {
+          and: [
+            { projectId: { eq: projectId }, commits: { isNotNull: true } },
+            this.holdsOneOf(shorts.slice(i, i + size)),
+          ],
+        },
+        columns: [
+          "shortId",
+          "title",
+          "commits",
+          "acceptedAt",
+          "completedAt",
+          "landingAt",
+          "reviewAt",
+          "shelvedAt",
+          "heldAt",
+          "draftAt",
+          "workedByJobId",
+        ],
+      });
+      for (const quest of rows) {
+        for (const commit of quest.commits ?? []) {
+          const recorded = commit.sha.toLowerCase();
+          for (const sha of asked.get(this.shortOf(recorded)) ?? []) {
+            const wanted = sha.toLowerCase();
+            if (!wanted.startsWith(recorded) && !recorded.startsWith(wanted)) {
+              continue;
+            }
+            const list = found.get(sha)!;
+            if (list.some((it) => it.number === quest.shortId)) continue;
+            list.push({
+              number: quest.shortId,
+              title: quest.title,
+              status: this.mapper.questStatus(quest),
+              ...(quest.workedByJobId ? { jobId: quest.workedByJobId } : {}),
+            });
+          }
+        }
       }
     }
     for (const list of found.values()) list.sort((a, b) => a.number - b.number);
     return found;
+  }
+
+  protected shortOf(sha: string): string {
+    return sha.slice(0, PlanCommitReferences.SHORT).toLowerCase();
+  }
+
+  /**
+   * One commit of the trail starts with one of `shorts`. They are bound as
+   * one JSON value, whatever their number.
+   */
+  protected holdsOneOf(shorts: string[]): SQL {
+    const trail = this.quests.table.commits;
+    const list = JSON.stringify(shorts);
+    const length = sql.raw(String(PlanCommitReferences.SHORT));
+    if (this.quests.provider.dialect === "sqlite") {
+      return sql`EXISTS (
+        SELECT 1 FROM json_each(${trail}) AS it
+        WHERE lower(substr(json_extract(it.value, '$.sha'), 1, ${length}))
+          IN (SELECT value FROM json_each(${list}))
+      )`;
+    }
+    // A trail written before the driver stopped encoding JSON twice is a
+    // string that holds the array.
+    return sql`EXISTS (
+      SELECT 1 FROM jsonb_array_elements(
+        CASE jsonb_typeof(${trail})
+          WHEN 'array' THEN ${trail}
+          WHEN 'string' THEN (${trail} #>> '{}')::jsonb
+          ELSE '[]'::jsonb
+        END
+      ) AS it
+      WHERE lower(left(it ->> 'sha', ${length}))
+        IN (SELECT jsonb_array_elements_text(${list}::text::jsonb))
+    )`;
   }
 
   protected async record(

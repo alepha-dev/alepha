@@ -7,7 +7,7 @@ import { AlephaSecurity } from "alepha/security";
 import { AlephaServer } from "alepha/server";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
-import { LorePlanApi } from "../src/api/index.ts";
+import { LorePlanApi, PlanCommitReferences } from "../src/api/index.ts";
 import {
   createTestProject,
   createTestQuest,
@@ -150,5 +150,68 @@ describe("PlanCommitReferences", () => {
     ]);
     expect(found.get(sha("f"))?.map((it) => it.number)).toEqual([31]);
     expect(found.get(sha("0"))).toEqual([]);
+  });
+
+  it("matches a short and a full sha either way, in any letter case, and nothing that only starts alike (#Q6648)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const at = new Date().toISOString();
+    const full = "abcdef0123456789abcdef0123456789abcdef01";
+    const alike = `abcdef0${"9".repeat(33)}`;
+    const trail = (shortId: number, ...shas: string[]) =>
+      createTestQuest(alepha, project, {
+        shortId,
+        commits: shas.map((it) => ({ sha: it, at })),
+      });
+    await trail(40, full.slice(0, 7).toUpperCase());
+    await trail(41, sha("1"), full.toUpperCase());
+    await trail(42, alike);
+    await trail(43);
+    await createTestQuest(alepha, project, { shortId: 44 });
+
+    const registry = alepha.inject(CommitReferenceRegistry);
+    const asked = [full, full.slice(0, 9), full.toUpperCase(), alike];
+    const found = await registry.questsForCommits(project.id, asked);
+
+    expect(
+      asked.map((it) => found.get(it)?.map((quest) => quest.number)),
+    ).toEqual([
+      [40, 41],
+      [40, 41],
+      [40, 41],
+      [40, 42],
+    ]);
+  });
+
+  it("asks about thousands of commits in a few statements (#Q6648)", async ({
+    expect,
+  }) => {
+    const project = await createTestProject(alepha);
+    const at = new Date().toISOString();
+    const asked = Array.from({ length: 6_001 }, (_, i) =>
+      `${i.toString(16).padStart(7, "0")}`.padEnd(40, "a"),
+    );
+    await createTestQuest(alepha, project, {
+      shortId: 50,
+      commits: [
+        { sha: asked[0]!, at },
+        { sha: asked.at(-1)!, at },
+      ],
+    });
+
+    let reads = 0;
+    alepha.events.on("repository:read:before", ({ tableName }) => {
+      if (tableName === "quests") reads += 1;
+    });
+    const found = await alepha
+      .inject(CommitReferenceRegistry)
+      .questsForCommits(project.id, asked);
+
+    expect(reads).toBe(PlanCommitReferences.STATEMENTS);
+    expect(found.size).toBe(asked.length);
+    expect(
+      asked.filter((it) => found.get(it)!.some((quest) => quest.number === 50)),
+    ).toEqual([asked[0], asked.at(-1)]);
   });
 });
