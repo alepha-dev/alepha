@@ -45,7 +45,7 @@ const fieldsSchema = z.object({
   metric_kind: z
     .enum(["vital", "availability", "latency", "api"])
     .describe(
-      "Verify it by a measure instead of use cases: a web vital of the app copy's sigil, a monitor's availability or latency, or `api`, the latency of the app's server on the routes metric_path matches (2xx answers only). Needs an app built with Alepha.",
+      "Verify it by a measure instead of use cases: a web vital of the app copy's sigil, a monitor's availability or latency, or `api`, the latency of the app's server on the routes metric_path matches (2xx answers only). `vital` and `api` need an app built with Alepha.",
     )
     .optional(),
   metric_vital: z

@@ -262,9 +262,11 @@ const RequirementDetail = (props: RequirementDetailProps) => {
                 })}
               </p>
             ) : null}
-            <p className="text-muted-foreground text-xs">
-              {tr("requirements.requirement.metric.alephaOnly")}
-            </p>
+            {it.metric.kind === "vital" || it.metric.kind === "api" ? (
+              <p className="text-muted-foreground text-xs">
+                {tr("requirements.requirement.metric.alephaOnly")}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

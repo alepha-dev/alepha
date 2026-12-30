@@ -81,7 +81,7 @@ export class RequirementCommand {
     "metric-kind": z
       .enum(["vital", "availability", "latency", "api"])
       .describe(
-        "Verify it by a measure: a web vital, a monitor's availability or latency, or api, the server's latency on the routes --metric-path matches. Needs an app built with Alepha.",
+        "Verify it by a measure: a web vital, a monitor's availability or latency, or api, the server's latency on the routes --metric-path matches. vital and api need an app built with Alepha.",
       )
       .optional(),
     "metric-vital": z

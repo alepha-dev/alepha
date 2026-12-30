@@ -32,6 +32,7 @@ import type { RequirementRow } from "../../../../api/schemas/requirementRowSchem
 import { PlanRequirementsI18n } from "../../services/PlanRequirementsI18n.ts";
 import RequirementsPage from "../pages/RequirementsPage.tsx";
 import RequirementDetail from "./RequirementDetail.tsx";
+import RequirementSheet from "./RequirementSheet.tsx";
 import RequirementsSourceChanged from "./RequirementsSourceChanged.tsx";
 
 const aRequirement = (
@@ -546,4 +547,66 @@ describe("Requirements screens", () => {
       screen.getByTestId("metric-sparkline").querySelectorAll("circle"),
     ).toHaveLength(2);
   });
+
+  it.for([
+    ["vital", true],
+    ["api", true],
+    ["availability", false],
+    ["latency", false],
+  ] as const)(
+    "says a measure needs an app built with Alepha when it reads the sigil: %s (#Q6554)",
+    async ([kind, needed], { expect }) => {
+      const app = await boot(["requirement:read", "requirement:write"]);
+      const i18n = app.inject(I18nProvider);
+      const requirement = aRequirement({
+        criteria: [],
+        metric: { kind, threshold: 99 },
+        status: "no_data",
+      });
+      const view = render(
+        <AlephaContext.Provider value={app}>
+          <DialogProvider>
+            <RequirementDetail
+              requirement={requirement}
+              releases={[]}
+              onChange={() => {}}
+              onEdit={() => {}}
+              onDeleted={() => {}}
+            />
+            <RequirementSheet
+              projectId={1}
+              requirement={requirement}
+              open
+              onOpenChange={() => {}}
+              onSubmit={() => {}}
+            />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      const pane = await screen.findByTestId("requirement-metric");
+      const form = await screen.findByTestId("metric-fields");
+      const expectSentence = (sentence: string) => {
+        for (const place of [pane, form]) {
+          if (needed) expect(place.textContent).toContain(sentence);
+          else expect(place.textContent).not.toContain("Alepha");
+        }
+      };
+
+      expectSentence(
+        "Needs an app built with Alepha: the measure is read from its sigil.",
+      );
+      try {
+        await act(() => i18n.setLang("fr"));
+        await waitFor(() =>
+          expect(pane.textContent).toContain("Vérifiée par une métrique"),
+        );
+        expectSentence(
+          "Nécessite une app construite avec Alepha : la mesure est lue depuis son sigil.",
+        );
+      } finally {
+        await act(() => i18n.setLang("en"));
+        view.unmount();
+      }
+    },
+  );
 });

@@ -146,7 +146,7 @@ export default {
   "requirements.requirement.metric": "Métrique",
   "requirements.requirement.metric.title": "Vérifiée par une métrique",
   "requirements.requirement.metric.alephaOnly":
-    "Nécessite une app construite avec Alepha : la mesure est lue depuis son sigil et ses moniteurs.",
+    "Nécessite une app construite avec Alepha : la mesure est lue depuis son sigil.",
   "requirements.requirement.metric.since": "depuis le $1",
   "requirements.requirement.metric.evaluated": "Évaluée le $1",
   "requirements.requirement.metric.empty":

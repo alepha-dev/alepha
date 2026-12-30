@@ -266,9 +266,11 @@ const RequirementSheet = (props: RequirementSheetProps) => {
                 className="flex flex-col gap-4 rounded-md border p-3"
                 data-testid="metric-fields"
               >
-                <p className="text-muted-foreground text-xs">
-                  {tr("requirements.requirement.metric.alephaOnly")}
-                </p>
+                {verifyBy === "vital" || verifyBy === "api" ? (
+                  <p className="text-muted-foreground text-xs">
+                    {tr("requirements.requirement.metric.alephaOnly")}
+                  </p>
+                ) : null}
                 {verifyBy === "vital" ? (
                   <div className="grid grid-cols-2 gap-4">
                     <Control
