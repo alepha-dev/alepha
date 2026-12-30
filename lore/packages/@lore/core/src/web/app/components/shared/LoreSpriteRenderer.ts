@@ -172,9 +172,11 @@ export class LoreSpriteRenderer {
       this.readTheme();
       if (this.reducedMotion) this.drawStill();
     });
+    // `style` too: a custom theme's colours are set there, over the class of
+    // its base, which does not change when the theme is edited (#Q6620).
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "style"],
     });
     this.observers.push(() => theme.disconnect());
 

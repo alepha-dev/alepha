@@ -214,4 +214,29 @@ describe("LoreSpriteRenderer resolution", () => {
     for (const callback of resized) callback();
     expect(canvas.width).toBe(240);
   });
+
+  it("draws again when a custom theme changes the page's style and not its class (#Q6620)", async ({
+    expect,
+  }) => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+    let drawn = 0;
+    class Probe extends LoreSpriteLensRenderer {
+      protected override draw(): void {
+        drawn += 1;
+      }
+    }
+    renderer = new Probe(canvasWithContext(), {});
+    renderer.start();
+    const before = drawn;
+    document.documentElement.style.setProperty("--primary", "#aa3355");
+
+    try {
+      await vi.waitFor(() => expect(drawn).toBeGreaterThan(before));
+    } finally {
+      document.documentElement.style.removeProperty("--primary");
+    }
+  });
 });

@@ -834,17 +834,21 @@ body::before {
  * `--primary` is set on the button itself, so its border and its hover, both
  * mixed from it, follow. `group/button` is the kit's own mark on a Button: its
  * `data-slot` is replaced when a tooltip or a menu renders it. A caller that
- * gives the button another fill has no `bg-primary` left. */
-.theme-tangor [class~="group/button"][class~="bg-primary"] {
+ * gives the button another fill has no `bg-primary` left. A custom theme based
+ * on Tangor keeps the primary its author chose. */
+.theme-tangor:not([data-theme-custom])
+  [class~="group/button"][class~="bg-primary"] {
   --primary: #191919;
   --primary-foreground: #ffffff;
 }
 
-.theme-tangor [class~="group/button"][class~="bg-primary"]:hover {
+.theme-tangor:not([data-theme-custom])
+  [class~="group/button"][class~="bg-primary"]:hover {
   --primary: #3a3a3a;
 }
 
-.dark.theme-tangor [class~="group/button"][class~="bg-primary"] {
+.dark.theme-tangor:not([data-theme-custom])
+  [class~="group/button"][class~="bg-primary"] {
   --primary: #efefef;
   --primary-foreground: #191919;
 }

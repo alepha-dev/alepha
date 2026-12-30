@@ -17,7 +17,11 @@ describe("the Tangor theme", () => {
 
   it("names only classes a solid primary button has", () => {
     const named = new Set(
-      [...css.matchAll(/\.theme-tangor ([^{},]*group\/button[^{},]*)\{/g)]
+      [
+        ...css.matchAll(
+          /\.theme-tangor(?::not\(\[data-theme-custom\]\))?\s+([^{},]*group\/button[^{},]*)\{/g,
+        ),
+      ]
         .flatMap((rule) => [...rule[1]!.matchAll(/\[class~="([^"]+)"\]/g)])
         .map((it) => it[1]!),
     );
@@ -32,5 +36,19 @@ describe("the Tangor theme", () => {
       "group/button",
     ]);
     expect(classes).toEqual(expect.arrayContaining([...named]));
+  });
+
+  it("leaves the button of a custom theme based on it in its own primary", () => {
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+      ([, selector, body]) =>
+        selector!.includes(".theme-tangor") &&
+        selector!.includes("group/button") &&
+        /--primary(-foreground)?:/.test(body!),
+    );
+
+    expect(rules).toHaveLength(3);
+    for (const [, selector] of rules) {
+      expect(selector).toContain(".theme-tangor:not([data-theme-custom])");
+    }
   });
 });

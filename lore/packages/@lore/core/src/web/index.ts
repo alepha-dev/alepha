@@ -19,6 +19,7 @@ import { userProjectsAtom } from "./app/atoms/userProjectsAtom.ts";
 import AccountDeleteWarning from "./app/components/account/AccountDeleteWarning.tsx";
 import { LoreAccountSections } from "./app/components/account/LoreAccountSections.ts";
 import MemberFeedConnection from "./app/components/MemberFeedConnection.tsx";
+import MemberThemesLoader from "./app/components/MemberThemesLoader.tsx";
 import { SpeechRecognitionProvider } from "./app/components/shared/chat-input/SpeechRecognitionProvider.ts";
 import { ElementReferenceBatcher } from "./app/components/shared/element/ElementReferenceBatcher.ts";
 import UserCardBlockAction from "./app/components/shared/UserCardBlockAction.tsx";
@@ -45,6 +46,7 @@ import { UserCardActionRegistry } from "./app/registries/UserCardActionRegistry.
 import { BrowserDownload } from "./app/services/BrowserDownload.ts";
 import { I18n } from "./app/services/I18n.ts";
 import { MemberFeedHub } from "./app/services/MemberFeedHub.ts";
+import { MemberThemes } from "./app/services/MemberThemes.ts";
 import { NotificationSoundPreference } from "./app/services/NotificationSoundPreference.ts";
 import { ProjectIconColor } from "./app/services/ProjectIconColor.ts";
 import { PublicUrl } from "./app/services/PublicUrl.ts";
@@ -113,6 +115,12 @@ export const LoreCoreWeb = $module({
     alepha.inject(ShellExtensionRegistry).registerOverlay({
       key: "member-feed",
       component: MemberFeedConnection,
+    });
+    // A member's custom themes (#E269), read at the layout's root too.
+    alepha.inject(MemberThemes);
+    alepha.inject(ShellExtensionRegistry).registerOverlay({
+      key: "member-themes",
+      component: MemberThemesLoader,
     });
     // The notification chime (#Q5651), shared by core's sound switch and
     // chat's listener: `@alepha/ui` has no module, so it is registered
