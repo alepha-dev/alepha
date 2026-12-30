@@ -22,6 +22,22 @@ Without a project override, the framework runs these steps sequentially:
 
 The first failure stops the pipeline. This checks the app's default build, not every runtime, deployed environment or SSR response. There are no verify flags: the `verify` key of `alepha.config.ts` changes the pipeline. Project CLI extensions can replace the command.
 
+## At the root of a workspace
+
+A repository that holds several apps has `workspaces` in its root `package.json` and no root `src/`. There, `alepha verify` checks every workspace with its own `alepha.config.ts`:
+
+| Where                 | Steps                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Once, at the root     | Lint, conventions, then Vitest when the root or any workspace has specs                                        |
+| In each app           | Clean, typecheck, migrations check, build and browser tests, each under the same conditions as in a single app |
+| In each other package | Typecheck, when it has its own `tsconfig.json`                                                                 |
+
+Every app goes through a step before the next step starts, and each line names its app (`apps/web: alepha build`).
+
+- The tests run as one `alepha test` at the root, with the root's Vitest config: an app's `test` options are not read there. When the apps need different environments, list them as Vitest `projects` there. The browser tests of the apps are left out of it.
+- The root's `verify` key applies to every app. `false` on a step in an app's own `verify` key skips it in that app; an app's `before`, `after` and `steps` are not read.
+- With no `alepha.config.ts` in any workspace, the steps are those of a single app, run at the root.
+
 ## Changing the pipeline
 
 ```typescript

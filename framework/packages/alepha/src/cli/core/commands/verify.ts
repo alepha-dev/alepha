@@ -1,12 +1,27 @@
 import { $inject, Alepha } from "alepha";
-import { $command, type RunnerMethod } from "alepha/command";
+import { $command } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
 import { checkOptions } from "../atoms/checkOptions.ts";
-import { type VerifyTask, verifyOptions } from "../atoms/verifyOptions.ts";
+import {
+  type VerifyOptions,
+  type VerifyTask,
+  verifyOptions,
+} from "../atoms/verifyOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
 import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
+import { type WorkspaceApp, WorkspaceApps } from "../services/WorkspaceApps.ts";
+
+/**
+ * A step as it runs: its name, its command, and the app it runs in when that
+ * is not the folder `alepha verify` was typed in.
+ */
+interface VerifyStep {
+  name: string;
+  run: string;
+  root?: string;
+}
 
 export class VerifyCommand {
   protected readonly utils = $inject(AlephaCliUtils);
@@ -14,6 +29,7 @@ export class VerifyCommand {
   protected readonly pm = $inject(PackageManagerUtils);
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
+  protected readonly workspace = $inject(WorkspaceApps);
 
   /**
    * Whether the project has any tests to run.
@@ -39,9 +55,8 @@ export class VerifyCommand {
   }
 
   /**
-   * Run a series of verification commands to ensure code quality and correctness.
+   * The steps this project's verification runs, in order:
    *
-   * This command runs the following checks in order:
    * - Clean the project
    * - Format and lint the code (oxlint then oxfmt, one pass)
    * - Check the conventions (`alepha check`), unless the config says
@@ -52,36 +67,155 @@ export class VerifyCommand {
    * - Build the project (skipped for Expo projects)
    * - Run the browser tests (skipped when the project has none)
    * - Clean the project again
+   *
+   * At the root of a workspace, {@link workspaceSteps} says which of them run
+   * in each app instead.
    */
-  protected async runVerifyTask(
-    run: RunnerMethod,
-    task: VerifyTask,
-  ): Promise<void> {
-    if (typeof task === "string") {
-      await run(task);
-    } else {
-      await run(task.run, { alias: task.name });
-    }
-  }
-
-  /**
-   * The steps this project's verification runs, in order.
-   */
-  protected async tasks(root: string): Promise<VerifyTask[]> {
+  protected async steps(root: string): Promise<VerifyStep[]> {
     const cfg = this.alepha.store.get(verifyOptions) ?? {};
 
     if (cfg.steps) {
-      return cfg.steps;
+      return cfg.steps.map((it) => this.toStep(it));
     }
 
-    const tasks: VerifyTask[] = [...(cfg.before ?? [])];
+    const apps = await this.workspace.apps(root);
+    const steps =
+      apps.length > 0
+        ? await this.workspaceSteps(root, cfg, apps)
+        : await this.projectSteps(root, cfg);
+
+    return [
+      ...(cfg.before ?? []).map((it) => this.toStep(it)),
+      ...steps,
+      ...(cfg.after ?? []).map((it) => this.toStep(it)),
+    ];
+  }
+
+  protected async projectSteps(
+    root: string,
+    cfg: VerifyOptions,
+  ): Promise<VerifyStep[]> {
+    const steps: VerifyStep[] = [];
+    const isExpo = await this.pm.hasExpo(root);
 
     if (cfg.clean !== false) {
-      tasks.push("alepha clean");
+      steps.push(this.toStep("alepha clean"));
     }
 
+    steps.push(...this.lintSteps(cfg));
+
+    if (cfg.typecheck !== false) {
+      steps.push(this.toStep("alepha typecheck"));
+    }
+
+    steps.push(...(await this.testSteps(root, cfg)));
+
+    // Unconditional on purpose. This used to be gated on a `migrations/`
+    // directory existing, which inverted the check: a project that had
+    // generated migrations was verified, and one with entities and no
+    // migrations at all (the state that ships a server which boots green
+    // and 500s on its first query) was waved through. The command itself
+    // returns cleanly when the app has no database, so there is nothing
+    // left for a gate to protect.
+    if (cfg.migrations !== false) {
+      steps.push(this.toStep("alepha db migrations check"));
+    }
+
+    if (cfg.build !== false && !isExpo) {
+      steps.push(this.toStep("alepha build"));
+    }
+
+    // After the build, which it then reuses, and before the last clean.
+    if (cfg.e2e !== false && !isExpo && (await this.e2e.hasSpecs(root))) {
+      steps.push(this.toStep("alepha e2e"));
+    }
+
+    if (cfg.clean !== false) {
+      steps.push(this.toStep("alepha clean"));
+    }
+
+    return steps;
+  }
+
+  /**
+   * The root of a workspace has no code of its own: lint, check and the tests
+   * run once, there, for the whole repository, and what needs an app runs in
+   * each app. An app's own `verify` turns a step off for it.
+   *
+   * One step for every app before the next step: a type error in the last app
+   * costs less than the build of the first one.
+   */
+  protected async workspaceSteps(
+    root: string,
+    cfg: VerifyOptions,
+    apps: WorkspaceApp[],
+  ): Promise<VerifyStep[]> {
+    const inApps = (
+      key: "clean" | "typecheck" | "migrations" | "build" | "e2e",
+      command: string,
+      among = apps,
+    ) =>
+      among
+        .filter(
+          (app) => cfg[key] !== false && app.config.verify?.[key] !== false,
+        )
+        .map((app) => this.toStep(command, app));
+
+    const built: WorkspaceApp[] = [];
+    const browsed: WorkspaceApp[] = [];
+    for (const app of apps) {
+      if (await this.pm.hasExpo(app.root)) {
+        continue;
+      }
+      built.push(app);
+      const dir = app.config.e2e?.dir ?? E2eRunner.DIR;
+      if (await this.e2e.hasSpecs(app.root, dir)) {
+        browsed.push(app);
+      }
+    }
+
+    return [
+      ...inApps("clean", "alepha clean"),
+      ...this.lintSteps(cfg),
+      ...inApps("typecheck", "alepha typecheck", [
+        ...(await this.typedPackages(root, apps)),
+        ...apps,
+      ]),
+      ...(await this.testSteps(root, cfg)),
+      ...inApps("migrations", "alepha db migrations check"),
+      ...inApps("build", "alepha build", built),
+      ...inApps("e2e", "alepha e2e", browsed),
+      ...inApps("clean", "alepha clean"),
+    ];
+  }
+
+  /**
+   * The workspaces that are no app and have a `tsconfig.json`: a type check
+   * reports the files of its own folder only, so an app's says nothing of the
+   * packages it imports.
+   */
+  protected async typedPackages(
+    root: string,
+    apps: WorkspaceApp[],
+  ): Promise<WorkspaceApp[]> {
+    const packages: WorkspaceApp[] = [];
+    for (const name of await this.workspace.workspaces(root)) {
+      const folder = this.fs.join(root, name);
+      if (
+        !apps.some((app) => app.name === name) &&
+        (await this.utils.exists(folder, "tsconfig.json"))
+      ) {
+        packages.push({ name, root: folder, config: {} });
+      }
+    }
+    return packages;
+  }
+
+  protected lintSteps(cfg: VerifyOptions): VerifyStep[] {
+    const steps: VerifyStep[] = [];
+
     if (cfg.lint !== false) {
-      tasks.push("alepha lint");
+      steps.push(this.toStep("alepha lint"));
     }
 
     // Between lint and typecheck: a convention finding is cheaper to read
@@ -93,45 +227,38 @@ export class VerifyCommand {
       cfg.check !== false &&
       this.alepha.store.get(checkOptions)?.enabled !== false
     ) {
-      tasks.push("alepha check");
+      steps.push(this.toStep("alepha check"));
     }
 
-    if (cfg.typecheck !== false) {
-      tasks.push("alepha typecheck");
+    return steps;
+  }
+
+  protected async testSteps(
+    root: string,
+    cfg: VerifyOptions,
+  ): Promise<VerifyStep[]> {
+    if (cfg.test === false) {
+      return [];
     }
-
-    if (cfg.test !== false && (await this.hasTests(root))) {
-      tasks.push("alepha test");
+    const roots = [
+      root,
+      ...(await this.workspace.workspaces(root)).map((it) =>
+        this.fs.join(root, it),
+      ),
+    ];
+    for (const it of roots) {
+      if (await this.hasTests(it)) {
+        return [this.toStep("alepha test")];
+      }
     }
+    return [];
+  }
 
-    // Unconditional on purpose. This used to be gated on a `migrations/`
-    // directory existing, which inverted the check: a project that had
-    // generated migrations was verified, and one with entities and no
-    // migrations at all (the state that ships a server which boots green
-    // and 500s on its first query) was waved through. The command itself
-    // returns cleanly when the app has no database, so there is nothing
-    // left for a gate to protect.
-    if (cfg.migrations !== false) {
-      tasks.push("alepha db migrations check");
-    }
-
-    const isExpo = await this.pm.hasExpo(root);
-    if (cfg.build !== false && !isExpo) {
-      tasks.push("alepha build");
-    }
-
-    // After the build, which it then reuses, and before the last clean.
-    if (cfg.e2e !== false && !isExpo && (await this.e2e.hasSpecs(root))) {
-      tasks.push("alepha e2e");
-    }
-
-    if (cfg.clean !== false) {
-      tasks.push("alepha clean");
-    }
-
-    tasks.push(...(cfg.after ?? []));
-
-    return tasks;
+  protected toStep(task: VerifyTask, app?: WorkspaceApp): VerifyStep {
+    const step = typeof task === "string" ? { name: task, run: task } : task;
+    return app
+      ? { name: `${app.name}: ${step.name}`, run: step.run, root: app.root }
+      : step;
   }
 
   public readonly verify = $command({
@@ -139,10 +266,10 @@ export class VerifyCommand {
     description: "Verify the Alepha project",
     progress: true,
     handler: async ({ root, run }) => {
-      const tasks = await this.tasks(root);
-      run.plan(tasks.map((it) => (typeof it === "string" ? it : it.name)));
-      for (const task of tasks) {
-        await this.runVerifyTask(run, task);
+      const steps = await this.steps(root);
+      run.plan(steps.map((it) => it.name));
+      for (const step of steps) {
+        await run(step.run, { alias: step.name, root: step.root });
       }
     },
   });

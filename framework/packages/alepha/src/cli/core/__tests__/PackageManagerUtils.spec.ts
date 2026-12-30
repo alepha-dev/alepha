@@ -169,6 +169,30 @@ describe("getWorkspaceContext: workspace membership", () => {
     expect(ctx.isPackage).toBe(true);
   });
 
+  it("lists the workspaces a root declares, and only those", async () => {
+    const pm = await seed({
+      "/repo/package.json": {
+        workspaces: {
+          packages: ["./apps/*", "packages/**/*", "!packages/**/dist"],
+        },
+      },
+      "/repo/apps/web/package.json": {},
+      "/repo/apps/notes/README.md": "",
+      "/repo/packages/shared/package.json": {},
+      "/repo/packages/shared/dist/package.json": {},
+      "/repo/packages/shared/node_modules/dep/package.json": {},
+      "/repo/packages/@acme/ui/package.json": {},
+      "/repo/tools/gen/package.json": {},
+    });
+
+    expect(await pm.listWorkspaces("/repo")).toEqual([
+      "apps/web",
+      "packages/@acme/ui",
+      "packages/shared",
+    ]);
+    expect(await pm.listWorkspaces("/repo/apps/web")).toEqual([]);
+  });
+
   it("refuses an unrelated parent repo that does not declare us", async () => {
     const pm = await seed({
       "/other/yarn.lock": "",

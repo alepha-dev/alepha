@@ -183,26 +183,11 @@ export class PackageManagerUtils {
     candidate: string,
     target: string,
   ): Promise<boolean> {
-    let patterns: string[];
-    try {
-      const raw = await this.fs.readTextFile(
-        this.fs.join(candidate, "package.json"),
-      );
-      const pkg = JSON.parse(raw) as {
-        workspaces?: string[] | { packages?: string[] };
-      };
-      patterns = Array.isArray(pkg.workspaces)
-        ? pkg.workspaces
-        : (pkg.workspaces?.packages ?? []);
-    } catch {
-      return false;
-    }
-
+    const patterns = await this.workspacePatterns(candidate);
     if (patterns.length === 0) {
       return false;
     }
 
-    // `packages/*` -> `^packages/[^/]+$`, `packages/**` -> `^packages/.+$`.
     // The candidate is always an ancestor of the target (we walked up to it),
     // so a prefix strip is enough and avoids needing path.relative here.
     const normalise = (value: string) => value.replace(/\\/g, "/");
@@ -211,17 +196,118 @@ export class PackageManagerUtils {
     if (!to.startsWith(`${from}/`)) {
       return false;
     }
-    const relative = to.slice(from.length + 1);
 
-    return patterns.some((pattern) => {
-      // One pass, so `**` is matched before `*` without needing a sentinel.
-      // npm and yarn accept `./apps/*` for `apps/*`.
-      const source = pattern
-        .replace(/^\.\//, "")
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*\*|\*/g, (token) => (token === "**" ? ".*" : "[^/]*"));
-      return new RegExp(`^${source}/?$`).test(relative);
-    });
+    return this.isWorkspace(to.slice(from.length + 1), patterns);
+  }
+
+  /**
+   * The folders `root` declares as its workspaces and that hold a
+   * `package.json`, relative to it and sorted. Empty with no `workspaces`.
+   */
+  public async listWorkspaces(root: string): Promise<string[]> {
+    const patterns = await this.workspacePatterns(root);
+    const found: string[] = [];
+
+    const walk = async (relative: string): Promise<void> => {
+      const entries = await this.fs
+        .ls(this.fs.join(root, relative))
+        .catch(() => [] as string[]);
+      for (const entry of entries.sort()) {
+        const child = relative ? `${relative}/${entry}` : entry;
+        if (
+          entry === "node_modules" ||
+          !patterns.some((it) => this.leadsToWorkspace(child, it))
+        ) {
+          continue;
+        }
+        const path = this.fs.join(root, child);
+        // A dangling link has no stat.
+        const stat = await this.fs.stat(path).catch(() => undefined);
+        if (!stat?.isDirectory) {
+          continue;
+        }
+        if (
+          this.isWorkspace(child, patterns) &&
+          (await this.fs.exists(this.fs.join(path, "package.json")))
+        ) {
+          found.push(child);
+        }
+        await walk(child);
+      }
+    };
+
+    if (patterns.length > 0) {
+      await walk("");
+    }
+    return found;
+  }
+
+  /**
+   * The `workspaces` patterns of a `package.json`, `./` stripped: npm and
+   * yarn accept `./apps/*` for `apps/*`. None when it is unreadable.
+   */
+  protected async workspacePatterns(dir: string): Promise<string[]> {
+    try {
+      const raw = await this.fs.readTextFile(this.fs.join(dir, "package.json"));
+      const { workspaces } = JSON.parse(raw) as {
+        workspaces?: string[] | { packages?: string[] };
+      };
+      const patterns = Array.isArray(workspaces)
+        ? workspaces
+        : (workspaces?.packages ?? []);
+      return patterns.map((it) => it.replace(/^(!?)\.\//, "$1"));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Whether a folder is one of the workspaces: a pattern takes it and no
+   * `!pattern` leaves it out.
+   */
+  protected isWorkspace(relative: string, patterns: string[]): boolean {
+    const matches = (pattern: string) => this.globRegex(pattern).test(relative);
+    return (
+      patterns.some((it) => !it.startsWith("!") && matches(it)) &&
+      !patterns.some((it) => it.startsWith("!") && matches(it.slice(1)))
+    );
+  }
+
+  /**
+   * Whether a folder is a workspace of this pattern, or may hold one, so a
+   * walk never lists the rest of the repository.
+   */
+  protected leadsToWorkspace(relative: string, pattern: string): boolean {
+    const wanted = pattern.replace(/\/+$/, "").split("/");
+    for (const [index, segment] of relative.split("/").entries()) {
+      if (wanted[index] === "**") {
+        return true;
+      }
+      if (
+        wanted[index] === undefined ||
+        !this.globRegex(wanted[index]).test(segment)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * `packages/*` -> `^packages/[^/]*$`, `packages/**` -> `^packages/.*$`, and
+   * the `**` of `packages/**\/*` may stand for no folder at all.
+   */
+  protected globRegex(pattern: string): RegExp {
+    const tokens: Record<string, string> = {
+      "**/": "(?:.*/)?",
+      "**": ".*",
+      "*": "[^/]*",
+    };
+    // One pass, so `**` is matched before `*` without needing a sentinel.
+    const source = pattern
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*\/|\*\*|\*/g, (token) => tokens[token]);
+    return new RegExp(`^${source}/?$`);
   }
 
   protected async checkWorkspaceRoot(

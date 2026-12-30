@@ -58,6 +58,11 @@ export class E2eRunner {
   protected static readonly CONFIG = /^playwright\.config\.[cm]?[jt]s$/;
 
   /**
+   * Where browser tests are when `e2e.dir` says nothing.
+   */
+  public static readonly DIR = "e2e";
+
+  /**
    * The name of the app under test among the servers.
    */
   protected static readonly APP = "app";
@@ -87,16 +92,19 @@ export class E2eRunner {
    * The folder of the browser tests, relative to the app.
    */
   public get dir(): string {
-    return (this.options as E2eOptions).dir ?? "e2e";
+    return (this.options as E2eOptions).dir ?? E2eRunner.DIR;
   }
 
   /**
    * Whether the app has browser tests: a spec in the folder, and a file there
    * that names Playwright, so a Vitest suite in a folder called `e2e` stays
    * with `alepha test`.
+   *
+   * @param dir - The folder of an app other than the one this process runs,
+   *   whose `e2e.dir` is not in the store.
    */
-  public async hasSpecs(root: string): Promise<boolean> {
-    const files = await this.files(root);
+  public async hasSpecs(root: string, dir = this.dir): Promise<boolean> {
+    const files = await this.files(root, dir);
     if (!files.some((file) => E2eRunner.SPEC.test(file))) {
       return false;
     }
@@ -104,9 +112,7 @@ export class E2eRunner {
       if (!/\.[cm]?[jt]sx?$/.test(file)) {
         continue;
       }
-      const content = await this.fs.readTextFile(
-        this.fs.join(root, this.dir, file),
-      );
+      const content = await this.fs.readTextFile(this.fs.join(root, dir, file));
       if (/\bplaywright\b/.test(content)) {
         return true;
       }
@@ -129,9 +135,9 @@ export class E2eRunner {
     return undefined;
   }
 
-  protected async files(root: string): Promise<string[]> {
+  protected async files(root: string, dir: string): Promise<string[]> {
     const files = await this.fs
-      .ls(this.fs.join(root, this.dir), { recursive: true })
+      .ls(this.fs.join(root, dir), { recursive: true })
       .catch(() => [] as string[]);
     return files.filter((file) => !/(^|[\\/])node_modules[\\/]/.test(file));
   }
@@ -549,7 +555,7 @@ export class E2eRunner {
       );
     }
 
-    const setup = (await this.files(root)).some((file) =>
+    const setup = (await this.files(root, this.dir)).some((file) =>
       E2eRunner.SETUP.test(file),
     );
     const tested: NonNullable<typeof projects> =

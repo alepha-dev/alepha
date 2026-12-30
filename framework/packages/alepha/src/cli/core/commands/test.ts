@@ -12,6 +12,7 @@ import { E2eRunner } from "../services/E2eRunner.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 import { SharedTools } from "../services/SharedTools.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
+import { WorkspaceApps } from "../services/WorkspaceApps.ts";
 
 export class TestCommand {
   protected readonly alepha = $inject(Alepha);
@@ -21,6 +22,7 @@ export class TestCommand {
   protected readonly scaffolder = $inject(ProjectScaffolder);
   protected readonly tools = $inject(SharedTools);
   protected readonly viteUtils = $inject(ViteUtils);
+  protected readonly workspace = $inject(WorkspaceApps);
 
   protected readonly configFileNames = [
     "vitest.config.ts",
@@ -302,6 +304,26 @@ export default async (env) => {
   }
 
   /**
+   * The folders of browser tests under `root`: the project's own, and at the
+   * root of a workspace those of its apps.
+   */
+  protected async e2eDirs(root: string): Promise<string[]> {
+    const dirs: string[] = [];
+    if (await this.e2e.hasSpecs(root)) {
+      dirs.push(this.e2e.dir);
+    }
+    for (const app of await this.workspace.apps(root, {
+      lenient: true,
+    })) {
+      const dir = app.config.e2e?.dir ?? E2eRunner.DIR;
+      if (await this.e2e.hasSpecs(app.root, dir)) {
+        dirs.push(`${app.name}/${dir}`);
+      }
+    }
+    return dirs;
+  }
+
+  /**
    * The vitest flags that turn a run into a pair of machine-readable reports,
    * written where every Alepha project already ignores them: `coverage/` is
    * vitest's own `reportsDirectory` and is gitignored by the templates.
@@ -415,9 +437,9 @@ export default async (env) => {
 
       // Playwright's specs carry the same names, and Vitest cannot run them:
       // they belong to `alepha e2e`.
-      const exclude = (await this.e2e.hasSpecs(root))
-        ? `--exclude ${JSON.stringify(`${this.e2e.dir}/**`)}`
-        : "";
+      const exclude = (await this.e2eDirs(root))
+        .map((it) => `--exclude ${JSON.stringify(`${it}/**`)}`)
+        .join(" ");
 
       const reports = flags.coverage ? this.reportArgs() : "";
 

@@ -44,6 +44,8 @@ The `test` step is skipped when the project has no tests, and `build` is skipped
 npm run verify
 ```
 
+In a repository of several apps, run it at the root: it checks each of them. See [At the root of a workspace](/docs/cli-commands-verify#at-the-root-of-a-workspace).
+
 ## What Each Command Does
 
 ### lint

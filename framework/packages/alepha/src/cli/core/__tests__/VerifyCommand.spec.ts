@@ -10,6 +10,10 @@ import { describe, expect, it } from "vitest";
 
 import { defineConfig } from "../../config/defineConfig.ts";
 import { VerifyCommand } from "../commands/verify.ts";
+import {
+  type WorkspaceAppConfig,
+  WorkspaceApps,
+} from "../services/WorkspaceApps.ts";
 
 class TestVerifyCommand extends VerifyCommand {
   public testHasTests = this.hasTests.bind(this);
@@ -208,6 +212,167 @@ describe("VerifyCommand", () => {
         },
       });
       expect(commands).toEqual(["yarn lint", "yarn test", "yarn build"]);
+    });
+  });
+
+  describe("at the root of a workspace", () => {
+    const seed = {
+      "/repo/package.json": '{ "workspaces": ["apps/*", "packages/*"] }',
+      "/repo/apps/api/package.json": "{}",
+      "/repo/apps/api/alepha.config.ts": "",
+      "/repo/apps/web/package.json": "{}",
+      "/repo/apps/web/alepha.config.ts": "",
+    };
+
+    const runAt = async (
+      files: Record<string, string>,
+      options: {
+        config?: Parameters<typeof defineConfig>[0];
+        apps?: Record<string, WorkspaceAppConfig>;
+      } = {},
+    ) => {
+      // The files are in memory, so a config cannot be imported.
+      class TestWorkspaceApps extends WorkspaceApps {
+        protected async readConfig(app: string): Promise<WorkspaceAppConfig> {
+          return options.apps?.[app] ?? {};
+        }
+      }
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+        .with({ provide: FileSystemProvider, use: MemoryFileSystemProvider })
+        .with({ provide: ShellProvider, use: MemoryShellProvider })
+        .with({ provide: WorkspaceApps, use: TestWorkspaceApps });
+      if (options.config) {
+        defineConfig(options.config)(alepha);
+      }
+      const fs = alepha.inject(MemoryFileSystemProvider);
+      for (const [path, content] of Object.entries(files)) {
+        await fs.writeFile(path, content);
+      }
+      await alepha
+        .inject(CliProvider)
+        .run(alepha.inject(VerifyCommand).verify, { root: "/repo" });
+      return alepha
+        .inject(MemoryShellProvider)
+        .calls.map((it) =>
+          [it.options.root?.replace("/repo/", ""), it.command]
+            .filter(Boolean)
+            .join(" > "),
+        );
+    };
+
+    it("runs lint, check and the tests once, and the rest in each app", async () => {
+      expect(
+        await runAt({
+          ...seed,
+          "/repo/apps/api/test/users.spec.ts": "",
+          "/repo/apps/web/e2e/home.spec.ts":
+            'import { test } from "@playwright/test";',
+        }),
+      ).toEqual([
+        "apps/api > alepha clean",
+        "apps/web > alepha clean",
+        "alepha lint",
+        "alepha check",
+        "apps/api > alepha typecheck",
+        "apps/web > alepha typecheck",
+        "alepha test",
+        "apps/api > alepha db migrations check",
+        "apps/web > alepha db migrations check",
+        "apps/api > alepha build",
+        "apps/web > alepha build",
+        "apps/web > alepha e2e",
+        "apps/api > alepha clean",
+        "apps/web > alepha clean",
+      ]);
+    });
+
+    it("runs the tests of a package that is no app", async () => {
+      const files = {
+        ...seed,
+        "/repo/packages/shared/package.json": "{}",
+        "/repo/packages/shared/src/sum.ts": "",
+      };
+      expect(await runAt(files)).not.toContain("alepha test");
+      expect(
+        await runAt({ ...files, "/repo/packages/shared/src/sum.spec.ts": "" }),
+      ).toContain("alepha test");
+    });
+
+    it("type checks a package that is no app, when it has a tsconfig.json", async () => {
+      const commands = await runAt({
+        ...seed,
+        "/repo/packages/shared/package.json": "{}",
+        "/repo/packages/shared/tsconfig.json": "{}",
+        "/repo/packages/assets/package.json": "{}",
+      });
+      expect(commands.filter((it) => it.includes("packages/"))).toEqual([
+        "packages/shared > alepha typecheck",
+      ]);
+    });
+
+    it("builds no Expo app", async () => {
+      const commands = await runAt({
+        ...seed,
+        "/repo/apps/web/package.json": '{ "dependencies": { "expo": "*" } }',
+      });
+      expect(commands).toContain("apps/api > alepha build");
+      expect(commands).not.toContain("apps/web > alepha build");
+      expect(commands).toContain("apps/web > alepha typecheck");
+    });
+
+    it("turns a step off everywhere from the root, and in one app from its own config", async () => {
+      const commands = await runAt(seed, {
+        config: { verify: { build: false, clean: false } },
+        apps: { "/repo/apps/web": { verify: { migrations: false } } },
+      });
+      expect(commands).toEqual([
+        "alepha lint",
+        "alepha check",
+        "apps/api > alepha typecheck",
+        "apps/web > alepha typecheck",
+        "apps/api > alepha db migrations check",
+      ]);
+    });
+
+    it("finds the browser tests in the folder the app's config names", async () => {
+      expect(
+        await runAt(
+          {
+            ...seed,
+            "/repo/apps/web/browser/home.spec.ts":
+              'import { test } from "@playwright/test";',
+          },
+          { apps: { "/repo/apps/web": { e2e: { dir: "browser" } } } },
+        ),
+      ).toContain("apps/web > alepha e2e");
+    });
+
+    it("keeps verify.steps", async () => {
+      expect(
+        await runAt(seed, { config: { verify: { steps: ["yarn test"] } } }),
+      ).toEqual(["yarn test"]);
+    });
+
+    it("is one app when the root has a src/", async () => {
+      expect(await runAt({ ...seed, "/repo/src/main.server.ts": "" })).toEqual([
+        "alepha clean",
+        "alepha lint",
+        "alepha check",
+        "alepha typecheck",
+        "alepha db migrations check",
+        "alepha build",
+        "alepha clean",
+      ]);
+    });
+
+    it("runs the tests of workspaces with no Alepha app among them", async () => {
+      const commands = await runAt({
+        "/repo/package.json": '{ "workspaces": ["packages/*"] }',
+        "/repo/packages/shared/package.json": "{}",
+        "/repo/packages/shared/test/sum.spec.ts": "",
+      });
+      expect(commands).toContain("alepha test");
+      expect(commands).toContain("alepha typecheck");
     });
   });
 });

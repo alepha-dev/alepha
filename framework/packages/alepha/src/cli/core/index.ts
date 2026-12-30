@@ -76,6 +76,7 @@ import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { SharedTools } from "./services/SharedTools.ts";
 import { StackTraceResolver } from "./services/StackTraceResolver.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
+import { WorkspaceApps } from "./services/WorkspaceApps.ts";
 import { WorkspaceCompiler } from "./services/WorkspaceCompiler.ts";
 import { WorkspacePacker } from "./services/WorkspacePacker.ts";
 import { BuildClientTask } from "./tasks/BuildClientTask.ts";
@@ -155,6 +156,7 @@ export * from "./services/DockerImageBuilder.ts";
 export * from "./services/DrizzleKitRunner.ts";
 export * from "./services/E2ePorts.ts";
 export * from "./services/E2eRunner.ts";
+export * from "./services/WorkspaceApps.ts";
 export * from "./services/MigrationSafetyChecker.ts";
 export * from "./services/ViteUtils.ts";
 export * from "./services/DesktopAdapterResolver.ts";
@@ -236,6 +238,7 @@ export const AlephaCliServices = $module({
     DrizzleKitRunner,
     E2ePorts,
     E2eRunner,
+    WorkspaceApps,
     MigrationSafetyChecker,
     DbMigrationService,
     OxcConfigService,

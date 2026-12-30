@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { Alepha } from "alepha";
 import { CliProvider } from "alepha/command";
 import {
@@ -12,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { defineConfig } from "../../config/defineConfig.ts";
 import { TestCommand } from "../commands/test.ts";
+import { WorkspaceApps } from "../services/WorkspaceApps.ts";
 
 describe("alepha test", () => {
   const createTestEnv = () => {
@@ -34,6 +39,48 @@ describe("alepha test", () => {
     await cli.run(cmd.test, { root: "/project" });
 
     expect(shell.calls[0].command).not.toMatch(/--project/);
+  });
+
+  it("should leave the browser tests of every app out at the root of a workspace", async () => {
+    // On disk: an app's config is imported.
+    const root = await mkdtemp(join(tmpdir(), "alepha-workspace-"));
+    try {
+      const files = {
+        "package.json": '{ "workspaces": ["apps/*"] }',
+        "apps/api/package.json": "{}",
+        "apps/api/alepha.config.ts": "export default () => ({});",
+        "apps/api/e2e/home.spec.ts": 'import "@playwright/test";',
+        "apps/web/package.json": "{}",
+        "apps/web/alepha.config.ts":
+          'export default Object.assign(() => ({}), { [Symbol.for("alepha.cli.config")]: { e2e: { dir: "browser" } } });',
+        "apps/web/browser/home.spec.ts": 'import "@playwright/test";',
+        // One that needs a variable of its own `.env` stops no test.
+        "apps/worker/package.json": "{}",
+        "apps/worker/alepha.config.ts": 'throw new Error("TOKEN is not set");',
+        "apps/worker/e2e/home.spec.ts": 'import "@playwright/test";',
+      };
+      for (const [path, content] of Object.entries(files)) {
+        await mkdir(dirname(join(root, path)), { recursive: true });
+        await writeFile(join(root, path), content);
+      }
+      const alepha = Alepha.create({ env: { LOG_LEVEL: "silent" } })
+        .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+        .with({ provide: ShellProvider, use: MemoryShellProvider });
+
+      await alepha
+        .inject(CliProvider)
+        .run(alepha.inject(TestCommand).test, { root });
+
+      const { command } = alepha.inject(MemoryShellProvider).calls[0];
+      expect(command).toContain('--exclude "apps/api/e2e/**"');
+      expect(command).toContain('--exclude "apps/web/browser/**"');
+      expect(command).toContain('--exclude "apps/worker/e2e/**"');
+      await expect(alepha.inject(WorkspaceApps).apps(root)).rejects.toThrow(
+        "apps/worker/alepha.config.ts does not load: TOKEN is not set",
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("should generate a vitest config under node_modules/.alepha when no vite/vitest config exists", async () => {
