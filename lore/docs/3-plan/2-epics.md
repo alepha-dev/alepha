@@ -206,7 +206,10 @@ The epic's folios are kept: they are unfiled from it, never deleted.
 
 A plan is usually reviewed before anyone works it, often by an agent you hand
 the epic's **Review Epic** prompt to (see
-[Prompts](/lore/docs/agents-prompts)). Each review is kept on the epic's
+[Prompts](/lore/docs/agents-prompts)). A bot that files an epic for you starts
+its review by itself (see
+[Prompts that run in their own session](/lore/docs/agents-assistant#prompts-that-run-in-their-own-session)).
+Each review is kept on the epic's
 **Review** tab, as numbered items of four kinds:
 
 - **Blockers**: problems that stop the plan as written, such as a premise the

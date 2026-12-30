@@ -168,7 +168,9 @@ browser offers speech recognition, types what you say.
   history; hidden while a turn is running). The project's chat-enabled prompts
   are listed as skills too, even while a turn runs: picking one inserts
   `/<name> ` so you can add arguments, and sending a message starting with
-  `/<name>` explicitly invokes that skill via `prompt_get`.
+  `/<name>` explicitly invokes that skill via `prompt_get`. A prompt that
+  writes code or has a bot of its own, such as `/work-epic 12`, starts
+  [a session of its own](#prompts-that-run-in-their-own-session) instead.
 - **`#` reference picker**: type `#` followed by a number or title fragment to
   search quests, folios, and epics (`#E3`, `#Q12`, `#F7`). Picking a match
   inserts its reference and highlights it inline.
@@ -391,6 +393,33 @@ the project's chat-enabled prompts as **skills**: when your request matches
 one, the agent loads it with `prompt_get` and follows its steps. After solving
 a recurring problem, if your rank can manage prompts, the agent can also
 propose saving a reusable prompt via `prompt_create`.
+
+### Prompts that run in their own session
+
+A prompt that writes code, or that a bot of its own runs, never runs inside
+the conversation: `work-epic`, `work-quest`, `review-epic`, `triage` and your
+own prompts whose source is **write**. Ask for one, in your words or with
+`/<name>`, and the agent starts it at once with `prompt_run`, then links its
+session. It needs the rights and the machine any run needs: without them, the
+agent says why it could not start.
+
+**An epic it files is reviewed at once.** When the epic and its quests are
+filed, the agent starts **Review Epic** in a session of its own, waits for it
+to end, then comes back with what it found:
+
+1. It asks the review's open blockers and questions one at a time, each as a
+   card with the review's suggestions, and records your answers on the epic.
+2. When nothing is left open, it shows a **Start work** button. One click marks
+   the epic ready and starts **Work on epic** in a new session. Without that
+   click, or your own request, no work starts.
+
+Say you want no review and it starts none. In a chat room the agent cannot be
+woken: it links the review's session, and the questions wait on the epic's
+**Review** tab. Turn off **Available in chat** on `review-epic` or `work-epic`
+to keep the agent from starting it.
+
+A conversation already open keeps the rules it started with: start a new one
+after changing a prompt's settings.
 
 For how-to questions about Lore itself, the agent consults
 `https://alepha.dev/lore/llms.txt` and links real guide URLs.

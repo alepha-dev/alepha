@@ -51,7 +51,8 @@ last run beside three tabs:
   including signed-in **`<Agent> (host)`** options with live quota bars — and
   **Model**). A prompt with a `room` arg also has **Bot**, the bot that posts
   its reply into the room. Every prompt has **Available in chat**, which lists
-  it as a skill agents can load in chat sessions. Each of these is saved as soon
+  it for the agents of chat sessions, to follow or to start as a session of
+  its own. Each of these is saved as soon
   as you pick it. The **Trigger** follows, set in place and saved with
   **Save**, with the switch that turns it on or off.
 

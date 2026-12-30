@@ -182,7 +182,7 @@ export default {
   "prompts.settings.bot.default": "@lore (default)",
   "prompts.settings.chatSkill": "Available in chat",
   "prompts.settings.chatSkill.description":
-    "List this prompt as a skill in chat sessions so agents can load and follow it.",
+    "List this prompt in chat sessions, so agents can follow it or start it as a session of its own.",
   "prompts.editor.create": "New prompt",
   "prompts.editor.duplicate": "Duplicate $1",
   "prompts.editor.edit": "Edit $1",

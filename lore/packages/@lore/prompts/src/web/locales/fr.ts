@@ -183,7 +183,7 @@ export default {
   "prompts.settings.bot.default": "@lore (par défaut)",
   "prompts.settings.chatSkill": "Disponible dans la discussion",
   "prompts.settings.chatSkill.description":
-    "Lister cette invite comme compétence dans les discussions pour que les agents puissent la charger et la suivre.",
+    "Lister cette invite dans les discussions, pour que les agents puissent la suivre ou la lancer dans une session à part.",
   "prompts.editor.create": "Nouvelle invite",
   "prompts.editor.duplicate": "Dupliquer $1",
   "prompts.editor.edit": "Modifier $1",

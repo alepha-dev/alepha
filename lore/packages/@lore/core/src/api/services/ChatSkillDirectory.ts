@@ -9,6 +9,12 @@ export interface ChatSkillSummary {
   title: string;
   description: string;
   args: Array<{ name: string; type: string }>;
+  /**
+   * The bot whose job runs it, by handle (#Q6624): a prompt that writes code
+   * or that a job-mode bot runs. A chat bot starts it as a session of its
+   * own. Absent: a skill the chat bot follows itself.
+   */
+  jobBot?: string;
 }
 
 /**

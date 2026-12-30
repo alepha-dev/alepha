@@ -1,6 +1,7 @@
 import {
   AgentJobs,
   ChatSkillDirectory,
+  type ChatSkillSummary,
   ProjectRoster,
   type ProjectRosterEntry,
   ProjectSecurityService,
@@ -30,6 +31,7 @@ import { type ChatMessage, chatMessages } from "../entities/chatMessages.ts";
 import type { ChatRoom } from "../entities/chatRooms.ts";
 import type { ChatSource } from "../schemas/botResourceSchema.ts";
 import { BotMemoryService } from "./BotMemoryService.ts";
+import { ChatJobPrompts } from "./ChatJobPrompts.ts";
 import { ChatSessionTitle } from "./ChatSessionTitle.ts";
 
 /**
@@ -286,6 +288,7 @@ export class ChatHostPreamble {
       capabilities,
       permissions,
       input.agent?.tools ?? input.tools ?? undefined,
+      { source: input.source, where: input.where ?? "room" },
     );
     if (skillsBlock) {
       sections.push(skillsBlock);
@@ -502,8 +505,9 @@ export class ChatHostPreamble {
   }
 
   /**
-   * Lists the project's chat-enabled skills filtered by the `prompts`
-   * capability and the agent's `prompt_get` allowlist (#Q4901, #Q5417).
+   * Lists the project's chat-enabled prompts, filtered by the `prompts`
+   * capability and the agent's tools (#Q4901, #Q5417): a skill needs
+   * `prompt_get`, one a job runs `prompt_run` (#Q6624).
    */
   public async availableSkills(
     projectId: number,
@@ -511,84 +515,58 @@ export class ChatHostPreamble {
     capabilities?: Awaited<
       ReturnType<ProjectSecurityService["capabilitiesOf"]>
     >,
-  ): Promise<
-    Array<{
-      name: string;
-      description: string;
-      args: Array<{ name: string; type: string }>;
-    }>
-  > {
+  ): Promise<ChatSkillSummary[]> {
     const caps =
       capabilities ?? (await this.security.capabilitiesOf(projectId));
     if (!this.security.hasCapability(caps, "prompts")) {
       return [];
     }
-    const allowSet =
-      allowedTools && allowedTools.length > 0
-        ? new Set(allowedTools)
-        : undefined;
-    if (allowSet && !allowSet.has("prompt_get")) {
-      return [];
-    }
+    const allowed = (tool: string) =>
+      !allowedTools?.length || allowedTools.includes(tool);
     const skills = await this.chatSkills.list(projectId);
-    return skills.map((skill) => ({
-      name: skill.name,
-      description: skill.description,
-      args: skill.args.map((a) => ({ name: a.name, type: a.type })),
-    }));
+    return skills.filter((skill) =>
+      allowed(skill.jobBot ? ChatJobPrompts.RUN_TOOL : "prompt_get"),
+    );
   }
 
   /**
-   * Lists the project's chat-enabled prompts as skills via `ChatSkillDirectory`
-   * when the `prompts` capability is on, and adds the `prompt_create` proposal
-   * rule when the member holds `prompt:manage` (#Q4901).
+   * What the bot is told of the project's chat-enabled prompts when the
+   * `prompts` capability is on (#Q4901): those it follows here, those it
+   * starts as sessions of their own, and an epic's review and work
+   * (#Q6624, `ChatJobPrompts`). Adds the `prompt_create` proposal rule when
+   * the member holds `prompt:manage`.
    */
   protected async buildSkillsSection(
     projectId: number,
     capabilities: Awaited<ReturnType<ProjectSecurityService["capabilitiesOf"]>>,
     permissions: string[] | undefined,
-    allowedTools?: string[],
+    allowedTools: string[] | undefined,
+    session: { source: ChatSource; where: "room" | "panel" },
   ): Promise<string | undefined> {
     if (!this.security.hasCapability(capabilities, "prompts")) {
       return undefined;
     }
-    const allowSet =
-      allowedTools && allowedTools.length > 0
-        ? new Set(allowedTools)
-        : undefined;
-    const canCreatePrompt = !allowSet || allowSet.has("prompt_create");
+    const allowed = (tool: string) =>
+      !allowedTools?.length || allowedTools.includes(tool);
     const skills = await this.availableSkills(
       projectId,
       allowedTools,
       capabilities,
     );
     const canManagePrompts =
-      canCreatePrompt && permissions
+      allowed("prompt_create") && permissions
         ? this.ranks.grants(permissions, "prompt:manage")
         : false;
-    const parts: string[] = [];
-    if (skills.length > 0) {
-      const list = skills
-        .map((skill) => {
-          const args = skill.args.length
-            ? ` (args: ${skill.args.map((a) => `${a.name}:${a.type}`).join(", ")})`
-            : "";
-          const desc = skill.description.trim()
-            ? `: ${skill.description.trim()}`
-            : "";
-          return `- \`${skill.name}\`${args}${desc}`;
-        })
-        .join("\n");
-      parts.push(
-        [
-          "## Project skills",
-          "",
-          `This project defines reusable prompts you can load as skills. When a request matches one of them, call \`prompt_get\` with its \`name\` and \`project: ${projectId}\` and follow its steps. A message starting with \`/<name>\` explicitly invokes that skill: load it with \`prompt_get\` and treat any trailing text as context or arguments.`,
-          "",
-          list,
-        ].join("\n"),
-      );
-    }
+    const parts = [
+      ChatJobPrompts.skillsSection(projectId, skills),
+      ChatJobPrompts.jobsSection(projectId, skills, {
+        writes: session.source === "write",
+      }),
+      // Only a member's own session is ever woken, never a room.
+      ChatJobPrompts.epicSection(skills, {
+        canWait: session.where === "panel" && allowed(ChatJobPrompts.WAKE_TOOL),
+      }),
+    ].filter((it) => it !== undefined);
     if (canManagePrompts) {
       parts.push(
         "After solving a non-trivial recurring problem that this project will meet again, propose saving a reusable prompt with `prompt_create`.",

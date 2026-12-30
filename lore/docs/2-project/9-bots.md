@@ -198,7 +198,10 @@ tools its playbook needs, or leave it empty to offer every tool
 When the **Prompts** capability is enabled, every chat session's first message
 includes an index of the project's chat-enabled prompts (`chatSkill` on, the
 default). When a request matches one, the bot calls `prompt_get` to load its
-steps. To keep a prompt out of chat sessions, switch off **Available in chat**
+steps. A prompt that writes code, or that a bot of its own runs, is started as
+[a session of its own](/lore/docs/agents-assistant#prompts-that-run-in-their-own-session)
+instead: a bot whose **Tools** are narrowed needs `prompt_run` for it, and
+`session_wake_on` to wait for its end. To keep a prompt out of chat sessions, switch off **Available in chat**
 on the prompt's **Settings** tab (or pass `--no-chat-skill` in the CLI).
 
 ## Talking to a bot

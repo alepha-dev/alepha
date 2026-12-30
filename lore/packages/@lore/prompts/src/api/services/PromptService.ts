@@ -127,7 +127,8 @@ export class PromptService {
   /**
    * Lists the project's chat-enabled prompts (`chatSkill !== false`) as skills
    * for a chat session's first-message preamble (#Q4901), only when the
-   * `prompts` capability is on.
+   * `prompts` capability is on. One that writes code, or that a job-mode bot
+   * runs, names the bot whose job it is (#Q6624).
    */
   public async listChatSkills(projectId: number): Promise<ChatSkillSummary[]> {
     const capabilities = await this.security.capabilitiesOf(projectId);
@@ -142,6 +143,9 @@ export class PromptService {
         title: item.title,
         description: item.description,
         args: item.args.map((arg) => ({ name: arg.name, type: arg.type })),
+        ...(item.bot || item.source === "write"
+          ? { jobBot: this.builtinBots.jobBotOf(item.bot) }
+          : {}),
       }));
   }
 
