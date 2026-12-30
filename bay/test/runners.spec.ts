@@ -2313,10 +2313,15 @@ exit 3
       git(rebasing.dir, "checkout", "--quiet", "-b", "q/14");
       await commit(rebasing.dir, "fourteen.txt");
       git(rebasing.dir, "push", "--quiet", "origin", "q/14");
-      execFileSync(
-        "git",
-        ["-c", "sequence.editor=sed -i 1ibreak", "rebase", "-i", "HEAD~1"],
-        { cwd: rebasing.dir, stdio: "ignore" },
+      // The shell writes the todo list itself: `sed -i` differs on macOS.
+      git(
+        rebasing.dir,
+        "-c",
+        "sequence.editor=printf 'break\\n' >",
+        "rebase",
+        "--quiet",
+        "-i",
+        "HEAD~1",
       );
       expect(await rebasing.release()).toBe(
         "kept acme/chat-1, a rebase under way",
