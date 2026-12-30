@@ -550,8 +550,54 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # Vitest writes each module it transformed to this folder and reads it
+      # back in the next run, which takes about 20% off a shard (#Q6576). An
+      # entry is found by the content of its source, so a changed file is
+      # transformed again whatever is restored here, and Vitest drops an entry
+      # whose imports no longer resolve to the same files.
+      #
+      # The key holds what an entry does not: our Vitest configs and plugins
+      # (Vitest knows a plugin by its name only), the tsconfig files the
+      # transform reads, and the `exports` maps an import resolves through.
+      # ⚠️ No `restore-keys`: they would bring back the entries of another key.
+      - name: Restore Vitest's transform cache
+        id: vitest-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: lore/node_modules/.vitest-cache
+          key: >-
+            ${{ runner.os }}-${{ runner.arch }}-lore-vitest-v1-${{ matrix.shard }}of${{ strategy.job-total }}-${{ hashFiles(
+              'yarn.lock',
+              'framework/scripts/vitest.projects.ts',
+              'framework/packages/alepha/src/testing/vitest/*.ts',
+              'framework/packages/alepha/tsconfig.base.json',
+              'framework/packages/*/tsconfig.json',
+              'framework/packages/*/*/tsconfig.json',
+              'framework/packages/*/package.json',
+              'framework/packages/*/*/package.json',
+              'lore/vitest.config.ts',
+              'lore/tsconfig.json',
+              'lore/apps/lore/vitest.config.ts',
+              'lore/apps/lore/tsconfig.json',
+              'lore/apps/lore/package.json',
+              'lore/packages/*/*/vitest.config.ts',
+              'lore/packages/*/*/tsconfig.json',
+              'lore/packages/*/*/package.json'
+            ) }}
+
       - name: Test Project
         run: yarn alepha test --shard ${{ matrix.shard }}/10
+
+      # Once per key, about 70 MB a shard, and from `lore/land` alone, where
+      # nearly every run is: a cache is read from its own branch and `main`
+      # only, so one saved by a pull request would take the same room to serve
+      # that pull request alone.
+      - name: Save Vitest's transform cache
+        if: steps.vitest-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/lore/land'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: lore/node_modules/.vitest-cache
+          key: ${{ steps.vitest-cache.outputs.cache-primary-key }}
 
   # ──────────────────────────────────────────────────────────────────────
   # Lore on Postgres (#Q3473): Lore's migrations/postgres applied to an empty
