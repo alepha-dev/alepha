@@ -849,6 +849,23 @@ export default {
   "errors.filter.allStatuses": "Tous les statuts",
   "errors.filter.status": "Statut",
   "errors.filter.sigil": "Sigil",
+  "errors.preset.open": "Ouverts",
+  "errors.preset.open.hint": "Toutes les erreurs ouvertes",
+  "errors.preset.untrusted": "À valider",
+  "errors.preset.untrusted.hint":
+    "Pas encore de confiance : ouvertes, en attente d'un membre",
+  "errors.preset.triage": "À trier",
+  "errors.preset.triage.hint":
+    "Ouvertes et de confiance : les agents peuvent les lire",
+  "errors.preset.crashes": "Plantages",
+  "errors.preset.crashes.hint": "Plantages ouverts",
+  "errors.preset.violations": "Règles",
+  "errors.preset.violations.hint":
+    "Violations de règle ouvertes : rien n'a échoué",
+  "errors.preset.resolved": "Résolus",
+  "errors.preset.resolved.hint": "Erreurs marquées résolues",
+  "errors.preset.all": "Tous",
+  "errors.preset.all.hint": "Toutes les erreurs, sans filtre",
   "errors.col.error": "Erreur",
   "errors.col.app": "Application",
   "errors.col.page": "Page",

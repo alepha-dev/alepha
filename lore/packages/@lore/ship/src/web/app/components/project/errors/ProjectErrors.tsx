@@ -10,6 +10,7 @@ import {
   DataTable,
   type DataTableFilterFields,
   type DataTableFilterValues,
+  type DataTablePreset,
 } from "@alepha/ui/table";
 import {
   currentProjectAtom,
@@ -23,12 +24,15 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
   AppWindow,
+  Bug,
   CheckCircle2,
   CircleDot,
   Gauge,
+  ListTodo,
   Send,
   ShieldCheck,
   ShieldOff,
+  ShieldQuestion,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
@@ -80,6 +84,15 @@ const ProjectErrors = () => {
   const [sigilOptions, setSigilOptions] = useState<
     { id: string; label: string }[]
   >([]);
+  // The rail's badges (#Q6587), off the same response: the whole project's
+  // counts, whatever the filters, so every refresh a verb asks for moves them.
+  // Named by their project: the page stays mounted from one to the next.
+  const [read, setRead] = useState<{
+    projectId: number;
+    open: number;
+    untrusted: number;
+  }>();
+  const counts = read?.projectId === project?.id ? read : undefined;
   // Whether the filters hide open errors: one app's only, or resolved rows
   // only. An empty page there is "no match", the table's own state; anywhere
   // else it means no open error is left, which the companion says.
@@ -370,6 +383,60 @@ const ProjectErrors = () => {
     },
   } satisfies DataTableFilterFields;
 
+  // The rail (#Q6587). A preset clears the app filter with the rest: its
+  // badge counts the whole project, so its click lists the whole project.
+  const presets: DataTablePreset<typeof filterFields>[] = [
+    {
+      key: "open",
+      label: tr("errors.preset.open"),
+      hint: tr("errors.preset.open.hint"),
+      icon: CircleDot,
+      count: counts?.open,
+      values: { status: ["open"] },
+    },
+    {
+      key: "untrusted",
+      label: tr("errors.preset.untrusted"),
+      hint: tr("errors.preset.untrusted.hint"),
+      icon: ShieldQuestion,
+      count: counts?.untrusted,
+      tone: "danger",
+      values: { status: ["open"], trusted: "untrusted" },
+    },
+    {
+      key: "triage",
+      label: tr("errors.preset.triage"),
+      hint: tr("errors.preset.triage.hint"),
+      icon: ListTodo,
+      count: counts && counts.open - counts.untrusted,
+      values: { status: ["open"], trusted: "trusted" },
+    },
+    {
+      key: "crashes",
+      label: tr("errors.preset.crashes"),
+      hint: tr("errors.preset.crashes.hint"),
+      icon: Bug,
+      group: "type",
+      values: { status: ["open"], type: "crash" },
+    },
+    {
+      key: "violations",
+      label: tr("errors.preset.violations"),
+      hint: tr("errors.preset.violations.hint"),
+      icon: Gauge,
+      group: "type",
+      values: { status: ["open"], type: "violation" },
+    },
+    {
+      key: "resolved",
+      label: tr("errors.preset.resolved"),
+      hint: tr("errors.preset.resolved.hint"),
+      icon: CheckCircle2,
+      group: "closed",
+      values: { status: ["resolved"] },
+    },
+  ];
+
   // Fetch one server-paginated slice, keep the sidebar badge and sigil filter
   // options in sync, and map directly to the `Page` shape DataTable consumes.
   const fetchProjectErrors = async ({
@@ -430,6 +497,11 @@ const ProjectErrors = () => {
     // infinite refetch loop. `store.set` updates the atom without subscribing.
     alepha.store.set(currentErrorCountAtom, { count: res.openCount });
     setSigilOptions(res.sigils);
+    setRead({
+      projectId: project.id,
+      open: res.openCount,
+      untrusted: res.awaitingTrust,
+    });
 
     return {
       content: res.items,
@@ -450,6 +522,9 @@ const ProjectErrors = () => {
   return (
     <div className="flex min-h-0 flex-1 flex-col p-2">
       <DataTable<ProjectErrorResource, typeof filterFields>
+        // A table reads its stored filters once, at mount: another project is
+        // another table, or a preset lit here would stay lit there.
+        key={project?.id}
         className="min-h-0 flex-1"
         persistenceKey={project ? `lor.errors.${project.id}` : "lor.errors"}
         defaultSort={{ field: "count", direction: "desc" }}
@@ -468,6 +543,13 @@ const ProjectErrors = () => {
         filters={{
           fields: filterFields,
           initialValues: { status: ["open"] },
+          presets: {
+            items: presets,
+            all: {
+              label: tr("errors.preset.all"),
+              hint: tr("errors.preset.all.hint"),
+            },
+          },
           onChange: (values) => {
             const statuses = normalizeProjectErrorStatuses(values.status ?? []);
             // `"all"` is the sigil value an old stored filter may still

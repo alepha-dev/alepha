@@ -17,6 +17,18 @@ The inbox shows the open errors, the highest count first, each with its app,
 the page it happened on and when it was last seen. The **Status** filter also
 shows the resolved ones, and the ones forwarded to a quest.
 
+The rail beside the list holds the views you come back to, each one click away:
+
+- **Open**: every open error, which is what the page opens on;
+- **Untrusted**: the open errors no member trusted yet;
+- **Triage**: the open errors a member trusted, which agents may read;
+- **Crashes** and **Rules**: the open crashes, and the open rule violations;
+- **Resolved**: the resolved ones;
+- **All**: every error, with no filter.
+
+The first three carry a count of the whole project. A view replaces every
+filter you had set, the app included.
+
 ![The Errors inbox, one row per distinct failure](/screenshots/lore/errors-light.png)
 
 Each row says where the error came from (**Browser**, **Server** or **Use case
