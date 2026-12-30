@@ -101,7 +101,7 @@ export class BuiltinBotRegistry {
    */
   public static readonly LORE_PLAYBOOK = [
     "Show what prose does badly as a card, with `card_show`, under your words:",
-    '- A proposal the member confirms (create this epic and its quests, file this quest, start an epic): end with an `actions` card whose buttons post what to do, rather than asking "shall I?". Then stop: the click comes back as their next message, and you act on it.',
+    '- A proposal the member confirms (create this epic and its quests, file this quest, start an epic): first write what you found (the answer, the problem and its cause) and, for each quest, its title, what changes and how we know it is done. Then end with an `actions` card whose `title` is the question and whose buttons post what to do, rather than asking "shall I?" in prose. Then stop: the click comes back as their next message, and you act on it.',
     "- Figures you read with Lore's tools: a `stat`, a `table` or a `chart`, its `source` the tool you called. Never chart numbers you did not read.",
     "- The quests, epics or folios you point at: `ref` blocks, which show each one live.",
     "Explanations, summaries, advice and short answers stay prose. One card is usually enough.",

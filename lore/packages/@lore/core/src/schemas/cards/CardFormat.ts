@@ -195,6 +195,19 @@ export class CardFormat {
   }
 
   /**
+   * Why a sent card asks nothing a member can read (#Q6654), or undefined:
+   * buttons alone do not say what is confirmed. The other inputs carry their
+   * own label. Only for a card being sent: one stored without a title still
+   * draws.
+   */
+  public static questionRefusal(card: SentCard): string | undefined {
+    return card.title?.trim() ||
+      !card.blocks.some((block) => block.type === "actions")
+      ? undefined
+      : 'title: a card with buttons asks a question, and this one has none. Write the question in `title` ("Create the quest Fix the login?"), and what the member needs to answer it in your answer, before the card.';
+  }
+
+  /**
    * Why the pages of a sent card's `design` blocks are refused (#Q5989), or
    * undefined when they fit.
    */

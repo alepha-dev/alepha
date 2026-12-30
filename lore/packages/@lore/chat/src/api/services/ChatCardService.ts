@@ -115,7 +115,9 @@ export class ChatCardService {
       card.blocks.map(() => ChatCardService.NO_FILE),
     );
     const refusal =
-      CardFormat.designRefusal(card) ?? CardFormat.refusalOf(draft, existing);
+      CardFormat.questionRefusal(card) ??
+      CardFormat.designRefusal(card) ??
+      CardFormat.refusalOf(draft, existing);
     if (refusal) {
       throw new BadRequestError(refusal);
     }

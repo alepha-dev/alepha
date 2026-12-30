@@ -143,6 +143,68 @@ describe("CardInputTray (#Q5872)", () => {
     expect(screen.getByRole("button", { name: "Yes" })).toBeDefined();
   });
 
+  it("shows what a button does under its label, and names the button by its label (#Q6654)", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            title: "File the quest?",
+            blocks: [
+              {
+                type: "actions",
+                buttons: [
+                  {
+                    label: "Create it",
+                    description: "One quest, with three objectives",
+                    posts: "Create the quest",
+                  },
+                  { label: "Not now", posts: "Not now" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+
+    const create = screen.getByRole("button", { name: "Create it" });
+    expect(create.textContent).toBe(
+      "Create itOne quest, with three objectives",
+    );
+    const described = create.getAttribute("aria-describedby")!;
+    expect(document.getElementById(described)?.textContent).toBe(
+      "One quest, with three objectives",
+    );
+    expect(create.hasAttribute("title")).toBe(false);
+    const later = screen.getByRole("button", { name: "Not now" });
+    expect(later.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("still draws a card stored without a title", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            blocks: [
+              {
+                type: "actions",
+                buttons: [
+                  { label: "Yes", posts: "yes" },
+                  { label: "No", posts: "no" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(screen.getByTestId("card-input-panel").textContent).toContain(
+      "Yes / No",
+    );
+  });
+
   it("shows nothing to another member", async () => {
     await mount([answer("0193f000-0000-7000-8000-000000000001")], OTHER);
     expect(screen.queryByTestId("card-input-tray")).toBeNull();

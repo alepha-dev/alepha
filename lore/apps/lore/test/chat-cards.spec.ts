@@ -64,6 +64,7 @@ describe("card_show (#Q5873)", () => {
     // A card with input tells the bot to end its turn.
     const asked = await w.mcp(token, "card_show", {
       v: 1,
+      title: "Create the epic?",
       blocks: [
         {
           type: "actions",
@@ -71,7 +72,39 @@ describe("card_show (#Q5873)", () => {
         },
       ],
     });
-    expect(text(asked)).toContain("End your turn now");
+    expect(text(asked)).toContain("Your turn ends here");
+  });
+
+  it("refuses buttons without the question they answer, and says to write it (#Q6654)", async ({
+    expect,
+  }) => {
+    const { token } = await w.mention("@lore show me");
+    const blocks = [
+      { type: "actions", buttons: [{ label: "Yes", posts: "yes" }] },
+    ];
+    for (const card of [
+      { v: 1, blocks },
+      { v: 1, title: "  ", blocks },
+    ]) {
+      const refused = await w.mcp(token, "card_show", card);
+      expect(refused.result?.isError).toBe(true);
+      expect(text(refused)).toContain("Write the question in `title`");
+    }
+    const answer = (await w.messages()).find((it) => it.agent === "lore")!;
+    expect(answer.cards ?? []).toEqual([]);
+
+    // A choice carries its own question.
+    const choice = await w.mcp(token, "card_show", {
+      v: 1,
+      blocks: [
+        {
+          type: "choice",
+          label: "Which release?",
+          options: [{ label: "1.0" }, { label: "1.1" }],
+        },
+      ],
+    });
+    expect(choice.result?.isError).not.toBe(true);
   });
 
   it("refuses an unknown block, and caps an answer at 4 cards and one with input", async ({
@@ -87,6 +120,7 @@ describe("card_show (#Q5873)", () => {
 
     const ask = {
       v: 1,
+      title: "Shall I?",
       blocks: [{ type: "actions", buttons: [{ label: "Yes", posts: "yes" }] }],
     };
     expect((await w.mcp(token, "card_show", ask)).result?.isError).not.toBe(
@@ -353,6 +387,7 @@ describe("card input (#Q5872)", () => {
   }) => {
     const named = (posts: string) => ({
       v: 1,
+      title: "Create the epic?",
       blocks: [{ type: "actions", buttons: [{ label: "Create it", posts }] }],
     });
     const messageId = await askedAndDone(named("@Lore, create the epic"));
@@ -374,6 +409,7 @@ describe("card input (#Q5872)", () => {
     const posts = "@lore's queue: retry it";
     const messageId = await askedAndDone({
       v: 1,
+      title: "Retry the job?",
       blocks: [{ type: "actions", buttons: [{ label: "Retry", posts }] }],
     });
     await answer(messageId, { posts });
@@ -712,6 +748,7 @@ describe("cards in the assistant (#Q5879)", () => {
     const token = await w.keyOf(job!.id);
     const shown = await w.mcp(token, "card_show", {
       v: 1,
+      title: "Create the epic?",
       blocks: [
         {
           type: "actions",

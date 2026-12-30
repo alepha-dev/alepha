@@ -54,6 +54,7 @@ describe("statements of a card answer (#Q5995)", () => {
   const ask = async (roomId: string, token: string): Promise<string> => {
     await w.mcp(token, "card_show", {
       v: 1,
+      title: "Create the epic?",
       blocks: [
         {
           type: "actions",

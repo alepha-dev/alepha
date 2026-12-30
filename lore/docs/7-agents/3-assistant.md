@@ -287,7 +287,7 @@ from outside Lore, drawn marked **not verified by Lore**.
 
 **Blocks that ask.** A card may carry one question:
 
-- `actions`, buttons: `{ "type": "actions", "buttons": [{ "label": "Create it", "posts": "Create the epic" }] }`
+- `actions`, buttons: `{ "type": "actions", "buttons": [{ "label": "Create it", "description": "The epic and its four quests", "posts": "Create the epic" }] }`
 - `choice`, one option or several: `{ "type": "choice", "label": "Which release?", "options": [{ "label": "0.40" }, { "label": "0.41" }] }`
 - `field`, one input: `{ "type": "field", "name": "title", "label": "Title" }`
 - `form`, up to ten fields sent together: `{ "type": "form", "fields": [{ "name": "tag", "label": "Release tag", "required": true }] }`
@@ -302,6 +302,10 @@ A card is answered once. Its question then goes, since your message says the
 answer, and so does the card when it held nothing else. You can also answer by
 typing: your next message to the bot answers its open card, by a button's
 number or text, or in your own words. This is how `lore chat` answers a card.
+
+A bot writes what it found and what it proposes before the card, and a card
+with buttons always has a title, the question they answer: one without is
+refused. A button's `description` shows under its label.
 
 A bot shows at most four cards in one answer, one of them asking.
 

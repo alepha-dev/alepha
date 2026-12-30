@@ -217,6 +217,8 @@ describe("chat session preamble and tool policy (#Q4895)", () => {
     expect(prompt).toContain("./src");
     expect(prompt).toContain("https://alepha.dev/lore/llms.txt");
     expect(prompt).toContain('assignee: "me"');
+    // The finding comes before the card, whatever the playbook (#Q6654).
+    expect(prompt).toContain("Before a card that asks, write in your answer");
     expect(prompt).toContain("## You are Jarvis");
     expect(prompt).toContain("<persona-and-playbook>");
     expect(prompt).toContain("Always answer in concise bullet points.");

@@ -1,4 +1,4 @@
-import { Button } from "@alepha/ui";
+import { Button, cn } from "@alepha/ui";
 import {
   type CardAnswerInput,
   type CardBlock,
@@ -7,6 +7,7 @@ import {
 import { BotConsent } from "@lore/core/web";
 import { useAction, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
+import { useId } from "react";
 
 import type { ChatMessageController } from "../../../../api/controllers/ChatMessageController.ts";
 import CardInputForm from "./CardInputForm.tsx";
@@ -34,6 +35,7 @@ const CardInputPanel = (props: CardInputPanelProps) => {
   const { tr } = useI18n();
   const api = useClient<ChatMessageController>();
   const consent = useInject(BotConsent);
+  const descriptionId = useId();
   const send = useAction<[input: CardAnswerInput], void>(
     {
       handler: async (_context, input) => {
@@ -90,13 +92,30 @@ const CardInputPanel = (props: CardInputPanelProps) => {
               key={index}
               size="sm"
               variant={index === 0 ? "solid" : "outlined"}
-              title={button.description}
+              aria-label={button.label}
+              aria-describedby={
+                button.description ? `${descriptionId}-${index}` : undefined
+              }
+              className={cn(
+                button.description &&
+                  "h-auto max-w-full shrink flex-col items-start gap-0 py-1 text-start whitespace-normal",
+              )}
               loading={loading}
               disabled={loading}
               data-testid="card-input-button"
               onClick={() => void send.run(button.input)}
             >
-              {button.label}
+              <span>{button.label}</span>
+              {/* Under the label rather than in a tooltip, which a phone
+                  never shows (#Q6654). */}
+              {button.description && (
+                <span
+                  id={`${descriptionId}-${index}`}
+                  className="text-xs font-normal"
+                >
+                  {button.description}
+                </span>
+              )}
             </Button>
           ))}
         </div>

@@ -93,7 +93,7 @@ export class ChatJobPrompts {
     }
     if (work) {
       lines.push(
-        `- **${review ? "Nothing left open" : "Once the epic and every one of its quests are filed"}**: end with a \`card_show\` holding \`{ "type": "actions", "buttons": [{ "label": "Start work", "posts": "Start work on #E12" }] }\`, with the epic's own number and in the member's language. Never start an epic's work without that click or the member's own request.`,
+        `- **${review ? "Nothing left open" : "Once the epic and every one of its quests are filed"}**: end with a \`card_show\` whose \`title\` asks whether to start the work, holding \`{ "type": "actions", "buttons": [{ "label": "Start work", "posts": "Start work on #E12" }] }\`, with the epic's own number and in the member's language. Never start an epic's work without that click or the member's own request.`,
         "- **The click, or the member asking for the epic's work, is their decision that its plan is ready**: mark a `draft` epic ready with `epic_set_status`, then start `work-epic` on it. If a review blocker is still open and they did not click, name it and ask first.",
       );
     }
