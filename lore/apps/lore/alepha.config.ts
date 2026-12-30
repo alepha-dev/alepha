@@ -166,6 +166,12 @@ export default defineConfig({
       dynamicPrefixes: [
         // `machines.upgrade.skipped.${reason}` (MachineUpgradeBadges).
         "machines.upgrade.skipped.",
+        // The fields of the Custom theme dialog and its contrast rows (#E269),
+        // by setting.
+        "theme.dialog.colors.",
+        "theme.dialog.contrast.",
+        "theme.dialog.effects.",
+        "theme.dialog.fonts.",
         // The words of the analytics datasets, read by dataset and by key
         // on the admin analytics page (#Q6251).
         "analytics.",

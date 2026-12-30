@@ -1,9 +1,15 @@
 import { ButtonSettings } from "@alepha/ui/shell";
 import { useInject } from "alepha/react";
+import { useAuth } from "alepha/react/auth";
 import { useI18n } from "alepha/react/i18n";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { ShellExtensionRegistry } from "../../../registries/ShellExtensionRegistry.ts";
+import { lazyPart } from "../lazyPart.tsx";
+
+const CustomThemeDialog = lazyPart(
+  () => import("../theme/CustomThemeDialog.tsx"),
+);
 
 export interface HeaderActionsProps {
   /**
@@ -57,6 +63,9 @@ export interface HeaderActionsProps {
  */
 const HeaderActions = (props: HeaderActionsProps) => {
   const { tr } = useI18n();
+  // A member's own themes are kept with their account (#E269).
+  const signedIn = useAuth().user !== undefined;
+  const [themeDialog, setThemeDialog] = useState<{ themeId?: string }>();
   // The app's own controls (`ShellExtensionRegistry`), after the surface's:
   // core names none of them.
   const extensions = useInject(ShellExtensionRegistry).headerActions();
@@ -73,26 +82,43 @@ const HeaderActions = (props: HeaderActionsProps) => {
     );
 
   return (
-    <ButtonSettings
-      // The header carried eight icon buttons on a phone, half of them
-      // settings a reader changes about once (feedback #P2144). Signed in
-      // they now live in the account menu; this drops them for a signed-out
-      // visitor on a phone.
-      compact
-      before={before}
-      labels={{
-        signIn: tr("header.actions.login"),
-        account: tr("header.actions.profile"),
-        admin: tr("header.actions.admin"),
-        logout: tr("header.actions.logout"),
-        language: tr("header.actions.language"),
-        theme: tr("header.actions.theme"),
-        colorMode: tr("header.actions.colorMode"),
-        colorModeSystem: tr("header.actions.colorMode.system"),
-        colorModeDark: tr("header.actions.colorMode.dark"),
-        colorModeLight: tr("header.actions.colorMode.light"),
-      }}
-    />
+    <>
+      <ButtonSettings
+        // The header carried eight icon buttons on a phone, half of them
+        // settings a reader changes about once (feedback #P2144). Signed in
+        // they now live in the account menu; this drops them for a signed-out
+        // visitor on a phone.
+        compact
+        before={before}
+        onCreateTheme={signedIn ? () => setThemeDialog({}) : undefined}
+        onEditTheme={
+          signedIn
+            ? (theme) => setThemeDialog({ themeId: theme.id })
+            : undefined
+        }
+        labels={{
+          signIn: tr("header.actions.login"),
+          account: tr("header.actions.profile"),
+          admin: tr("header.actions.admin"),
+          logout: tr("header.actions.logout"),
+          language: tr("header.actions.language"),
+          theme: tr("header.actions.theme"),
+          colorMode: tr("header.actions.colorMode"),
+          colorModeSystem: tr("header.actions.colorMode.system"),
+          colorModeDark: tr("header.actions.colorMode.dark"),
+          colorModeLight: tr("header.actions.colorMode.light"),
+          customThemes: tr("header.actions.customThemes"),
+          createTheme: tr("header.actions.createTheme"),
+          editTheme: (name) => tr("header.actions.editTheme", { args: [name] }),
+        }}
+      />
+      {themeDialog && (
+        <CustomThemeDialog
+          themeId={themeDialog.themeId}
+          onClose={() => setThemeDialog(undefined)}
+        />
+      )}
+    </>
   );
 };
 

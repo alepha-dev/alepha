@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Alepha, z } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext } from "alepha/react";
@@ -31,6 +31,7 @@ describe("ControlSelect - the picked option's icon on the trigger", () => {
     value: colour,
     label: colour,
     icon: <span data-testid={`swatch-${colour}`} />,
+    fontFamily: `Face-${colour}`,
   }));
 
   const Probe = (props: { multi?: boolean; value?: string }) => {
@@ -71,5 +72,20 @@ describe("ControlSelect - the picked option's icon on the trigger", () => {
     expect(
       multi.container.querySelector('[data-slot="trigger-option-icon"]'),
     ).toBeNull();
+  });
+
+  it("draws a label in its option's `fontFamily`, on the trigger and in the list", async () => {
+    const alepha = await start();
+    const ui = mount(alepha, <Probe value="blue" />);
+    const trigger = ui.getByRole("combobox");
+    const faceOf = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[style*="font-family"]')?.style
+        .fontFamily;
+    expect(faceOf(trigger)).toBe("Face-blue");
+
+    fireEvent.click(trigger);
+    expect(faceOf(await screen.findByRole("option", { name: "red" }))).toBe(
+      "Face-red",
+    );
   });
 });

@@ -114,6 +114,19 @@ export class CustomThemes {
   }
 
   /**
+   * Whether anything differs from the base.
+   */
+  public static isChanged(settings: CustomThemeSettings): boolean {
+    const {
+      id: _i,
+      name: _n,
+      base: _b,
+      ...changes
+    } = CustomThemes.toSaved({ id: "", name: "" }, settings);
+    return Object.keys(changes).length > 0;
+  }
+
+  /**
    * The theme the page paints: the base's class, and the tokens of what the
    * member changed over it.
    */

@@ -16,6 +16,7 @@ export interface ComboOption {
   description?: string;
   tag?: string;
   icon?: ReactNode;
+  fontFamily?: string;
   disabled?: boolean;
   /**
    * Marks the synthetic "create new" row injected by `createNewEntry`.
@@ -56,6 +57,8 @@ const optDisabled = (o: SelectOption) =>
   typeof o === "string" ? false : Boolean(o.disabled);
 const optIcon = (o: SelectOption): ReactNode =>
   typeof o === "string" ? undefined : o.icon;
+const optFontFamily = (o: SelectOption) =>
+  typeof o === "string" ? undefined : o.fontFamily;
 
 /**
  * The popup's rows, and the selection they are matched against, derived from
@@ -77,6 +80,7 @@ export const resolveComboboxItems = (
     description: optDesc(o),
     tag: optTag(o),
     icon: optIcon(o),
+    fontFamily: optFontFamily(o),
     disabled: optDisabled(o),
   }));
 

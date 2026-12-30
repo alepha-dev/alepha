@@ -272,10 +272,11 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
    * avatar says which value is picked before the word does. A multi-select's
    * trigger names several values, so it draws none.
    */
-  const selectedIcon =
+  const selectedOption =
     !props.multi && selected[0]
-      ? options.find((o) => o.value === selected[0])?.icon
+      ? options.find((o) => o.value === selected[0])
       : undefined;
+  const selectedIcon = selectedOption?.icon;
 
   /**
    * The `x` that puts a `clearable` field back to empty in one click.
@@ -383,7 +384,12 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
                       {opt.tag}
                     </span>
                   )}
-                  <span className="truncate">{opt.label}</span>
+                  <span
+                    className="truncate"
+                    style={{ fontFamily: opt.fontFamily }}
+                  >
+                    {opt.label}
+                  </span>
                 </div>
                 {opt.description && (
                   <span className="text-muted-foreground truncate text-xs">
@@ -514,7 +520,10 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
               every gap the same space, and truncation eats from the end of
               the value rather than squeezing the two apart.
             */}
-              <span className="truncate">
+              <span
+                className="truncate"
+                style={{ fontFamily: selectedOption?.fontFamily }}
+              >
                 {props.triggerPrefix && selected.length > 0 && (
                   <span className="text-muted-foreground">
                     {props.triggerPrefix}{" "}

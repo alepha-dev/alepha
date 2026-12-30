@@ -7,6 +7,18 @@ export class HexColors {
   public static readonly WHITE = "#ffffff";
 
   /**
+   * A colour as somebody types it (`#1A2B3C`, `1a2b3c`, `#abc`), written
+   * `#rrggbb`, or `undefined` when it is not one yet.
+   */
+  public static parse(text: string): string | undefined {
+    const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim())?.[1];
+    if (!digits) return undefined;
+    const full =
+      digits.length === 3 ? digits.replaceAll(/./g, (it) => it + it) : digits;
+    return `#${full.toLowerCase()}`;
+  }
+
+  /**
    * `share` of `over` laid on `color`, from 0 (none) to 1 (all of it), channel
    * by channel, as a browser composites a translucent colour.
    */

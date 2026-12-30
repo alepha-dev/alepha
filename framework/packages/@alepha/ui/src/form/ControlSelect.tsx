@@ -611,6 +611,12 @@ export type SelectOption =
        */
       icon?: ReactNode;
       /**
+       * The CSS `font-family` the label is drawn in, in the row and on the
+       * trigger of a single select: for a list of fonts. Not read by
+       * `segmented`.
+       */
+      fontFamily?: string;
+      /**
        * A segment's accessible name and tooltip, drawn as an icon button's
        * is. Given with an `icon`, the segment shows the icon alone: the
        * tooltip says what the label would have. Read by `segmented` only.

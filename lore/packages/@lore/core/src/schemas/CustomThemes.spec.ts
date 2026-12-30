@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { USER_PREFERENCE_MAX_BYTES } from "../api/schemas/userPreferenceSchema.ts";
 import { CustomThemes } from "./CustomThemes.ts";
 import { type CustomTheme, customThemeSchema } from "./customThemeSchema.ts";
+import { HexColors } from "./HexColors.ts";
 import { ThemeBases } from "./ThemeBases.ts";
 import { ThemeFonts } from "./ThemeFonts.ts";
 
@@ -299,6 +300,17 @@ describe("CustomThemes", () => {
       expect(Object.keys(untouched).sort()).toEqual(
         Object.keys(preview).sort(),
       );
+    }
+  });
+});
+
+describe("HexColors.parse", () => {
+  it("reads a colour as it is typed, and nothing that is not one yet", () => {
+    expect(HexColors.parse(" #1A2b3C ")).toBe("#1a2b3c");
+    expect(HexColors.parse("1a2b3c")).toBe("#1a2b3c");
+    expect(HexColors.parse("#abc")).toBe("#aabbcc");
+    for (const text of ["", "#", "#ab", "#abcd", "#12345g", "red"]) {
+      expect(HexColors.parse(text)).toBeUndefined();
     }
   });
 });
