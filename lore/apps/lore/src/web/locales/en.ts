@@ -103,6 +103,8 @@ export default {
   "assistant.live.running.tests": "Running tests",
   "assistant.live.waiting.verify": "Waiting on Verify",
   "assistant.live.waiting.tests": "Waiting on tests",
+  "assistant.live.waiting.ci": "Waiting on $1",
+  "assistant.live.ci.failed": "$1 failed",
   "assistant.live.waiting.command": "Waiting on a command",
   "assistant.live.waiting.many": "Waiting on $1 commands",
   "assistant.live.silent.header": "Silent",

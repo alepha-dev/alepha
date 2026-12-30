@@ -1,9 +1,12 @@
 import type { ChatMessageResource } from "@lore/chat/schemas";
 import {
+  type JobCiRun,
+  JobCiRuns,
   type TraceRun,
   type TraceStepCard,
   TraceStepCards,
 } from "@lore/core/schemas";
+import { JobCiMatch } from "@lore/core/web";
 
 import { JobRunView } from "../cards/JobRunView.ts";
 
@@ -52,7 +55,11 @@ export interface SessionLiveState {
    */
   main?: SessionLiveStep;
   /**
-   * Everything that runs now, oldest first.
+   * The CI run it waits on (#Q6574), whatever else the state is about.
+   */
+  ci?: JobCiRun;
+  /**
+   * Everything that runs now on its machine, oldest first.
    */
   steps: SessionLiveStep[];
 }
@@ -86,15 +93,54 @@ export class SessionLive {
     return { phase: "thinking", since: SessionLive.thinkingSince(run), steps };
   }
 
-  protected static stepOf(tool: AgentRunTool): SessionLiveStep {
-    const command =
-      tool.card?.type === "shell" ||
+  /**
+   * The state with the CI run the job waits on. A call answers at once and
+   * the run goes on, so the job looks idle, or its turn is over, while it
+   * moves. A command that says how far it is comes first.
+   */
+  public static withCi(
+    live: SessionLiveState | undefined,
+    runs: readonly JobCiRun[],
+  ): SessionLiveState | undefined {
+    const ci = JobCiRuns.latestMoving(runs);
+    if (!ci || live?.main?.run) return live;
+    if (live?.phase === "running") return { ...live, ci };
+    return {
+      phase: "waiting",
+      since: ci.startedAt ?? ci.requestedAt,
+      ci,
+      steps: live?.steps ?? [],
+    };
+  }
+
+  /**
+   * The calls of an answer that start a CI run and where each is, or nothing.
+   */
+  public static ciStarters(message: ChatMessageResource): string | undefined {
+    const starters = (message.agentRun?.tools ?? []).flatMap((tool, index) =>
+      JobCiMatch.ciOf({
+        name: tool.name,
+        state: tool.state,
+        detail: SessionLive.commandOf(tool) ?? tool.target,
+      })
+        ? [`${index}:${tool.state}`]
+        : [],
+    );
+    return starters.length > 0 ? starters.join(" ") : undefined;
+  }
+
+  protected static commandOf(tool: AgentRunTool): string | undefined {
+    return tool.card?.type === "shell" ||
       tool.card?.type === "tests" ||
       tool.card?.type === "git"
-        ? tool.card.command
-        : tool.kind === "shell"
-          ? tool.target
-          : undefined;
+      ? tool.card.command
+      : tool.kind === "shell"
+        ? tool.target
+        : undefined;
+  }
+
+  protected static stepOf(tool: AgentRunTool): SessionLiveStep {
+    const command = SessionLive.commandOf(tool);
     const run = JobRunView.runOf(tool.card as TraceStepCard | undefined);
     const label = command ? SessionLive.commandLabel(command) : tool.target;
     return {

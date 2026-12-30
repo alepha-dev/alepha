@@ -3,6 +3,7 @@ import { useInject, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useEffect, useState } from "react";
 
+import { jobCiRunsAtom } from "../atoms/jobCiRunsAtom.ts";
 import { jobLiveAtom } from "../atoms/jobLiveAtom.ts";
 import {
   type JobLiveRef,
@@ -13,7 +14,8 @@ import {
 export interface JobLiveReader {
   of: (ref: JobLiveRef) => JobLiveState | undefined;
   /**
-   * That state in two words: `test 43%`, `silent 17m`.
+   * That state in two words: `test 43%`, `release 14/40`,
+   * `silent 17m`.
    */
   text: (state: JobLiveState) => string;
 }
@@ -26,6 +28,7 @@ export const useJobLive = (active: boolean): JobLiveReader => {
   const { tr } = useI18n();
   const dateTime = useInject(DateTimeProvider);
   const [entries] = useStore(jobLiveAtom);
+  const [ciRuns] = useStore(jobCiRunsAtom);
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -39,10 +42,11 @@ export const useJobLive = (active: boolean): JobLiveReader => {
   }, [active, dateTime]);
 
   return {
-    of: (ref) => JobLiveView.of(entries, ref, dateTime.nowMillis()),
+    of: (ref) => JobLiveView.of(entries, ref, dateTime.nowMillis(), ciRuns),
     text: (state) => {
       if (state.silent) return tr("jobs.live.silent", { args: [state.silent] });
       const step = state.step ?? tr("jobs.live.tests");
+      if (state.count) return `${step} ${state.count}`;
       return state.percent === undefined ? step : `${step} ${state.percent}%`;
     },
   };

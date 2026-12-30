@@ -830,10 +830,12 @@ const AgentsSidebar = () => {
         ? jobLive.of({
             status: "running",
             roomId: conversation.id,
+            jobId: conversation.hostJobId ?? undefined,
             lastEventAt: conversation.lastEventAt,
             idleSeconds: conversation.idleSeconds,
           })
         : undefined;
+    const liveText = live && jobLive.text(live);
     const job = live?.silent ? "silent" : jobState;
     const hasDot =
       !job &&
@@ -908,9 +910,18 @@ const AgentsSidebar = () => {
                 "h-8 w-full gap-2 px-2 text-left",
                 // Room for the trailing slot (the age or the `...` menu,
                 // #Q5759) and, when shown, the status dot.
-                live ? "pe-20" : hasDot ? "pe-16" : "pe-12",
+                hasDot ? "pe-16" : "pe-12",
                 !selected && "hover:bg-hover-weak",
               )}
+              // What runs is as long as its name (#Q6574), in 11px mono: the
+              // title ends where it begins, up to its own cap.
+              style={
+                liveText
+                  ? {
+                      paddingInlineEnd: `${Math.min(liveText.length, 20) * 6.7 + 16}px`,
+                    }
+                  : undefined
+              }
             >
               <AgentsSessionBot {...botOf(conversation)} job={job} />
               <span className="min-w-0 flex-1 truncate text-sm">
@@ -933,7 +944,7 @@ const AgentsSidebar = () => {
                     data-testid="assistant-rail-live"
                     data-tone={live.tone}
                     className={cn(
-                      "col-start-1 row-start-1 font-mono text-[11px] whitespace-nowrap tabular-nums",
+                      "col-start-1 row-start-1 max-w-[20ch] truncate font-mono text-[11px] tabular-nums",
                       live.tone === "warn"
                         ? "text-warning-text"
                         : live.tone === "bad"
@@ -943,7 +954,7 @@ const AgentsSidebar = () => {
                         "group-focus-within/session:opacity-0 group-hover/session:opacity-0 group-has-[[data-popup-open]]/session:opacity-0 max-md:hidden",
                     )}
                   >
-                    {jobLive.text(live)}
+                    {liveText}
                   </span>
                 )}
                 {!selected && !live && (
@@ -970,7 +981,7 @@ const AgentsSidebar = () => {
                           data-testid="assistant-rail-actions"
                           className={cn(
                             "pointer-events-auto col-start-1 row-start-1",
-                            !selected &&
+                            (!selected || live) &&
                               "group-focus-within/session:opacity-100 group-hover/session:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 md:opacity-0",
                           )}
                         />

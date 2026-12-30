@@ -108,6 +108,23 @@ export class JobCiRuns {
   }
 
   /**
+   * What a run is called in a few words: `Release (dry run)` is `Release`.
+   */
+  public static shortName(run: JobCiRun): string {
+    return run.name.replace(/ \([^()]*\)$/, "") || run.name;
+  }
+
+  /**
+   * The run to say when several move: the last one asked for.
+   */
+  public static latestMoving(runs: readonly JobCiRun[]): JobCiRun | undefined {
+    return runs
+      .filter((run) => JobCiRuns.moving(run))
+      .toSorted((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+      .at(-1);
+  }
+
+  /**
    * What to name a running run by: the step of its only job.
    */
   public static current(run: JobCiRun): string | undefined {

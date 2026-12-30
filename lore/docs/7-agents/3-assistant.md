@@ -94,7 +94,8 @@ two panes beside the project sidebar:
   started it, the same for a Lore CI pipeline and a GitHub workflow: its steps
   or jobs as they go, the time left by the last run that passed, and a link to
   the run. A Lore CI step opens on its log; a failed GitHub step links to its
-  own.
+  own. While the run goes on, the toolbar, a strip above the message box and the
+  sessions list say which run the job waits on.
 - **Right inspector** (collapsible to a rail on desktop, remembered in the
   browser; opens in a sheet on narrow screens):
   - **Touched**: every Lore entity (`#Q`, `#E`, `#F`) of the session, then the

@@ -109,6 +109,8 @@ export default {
   "assistant.live.running.tests": "Tests en cours",
   "assistant.live.waiting.verify": "En attente de Verify",
   "assistant.live.waiting.tests": "En attente des tests",
+  "assistant.live.waiting.ci": "En attente de $1",
+  "assistant.live.ci.failed": "$1 en échec",
   "assistant.live.waiting.command": "En attente d'une commande",
   "assistant.live.waiting.many": "En attente de $1 commandes",
   "assistant.live.silent.header": "Silencieux",

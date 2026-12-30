@@ -12,10 +12,28 @@ import type {
 import type { HostJobController } from "@lore/core/api";
 import {
   HOST_JOB_CHANGED,
+  JobCiRuns,
   JobSilence,
   type TraceStepCard,
 } from "@lore/core/schemas";
-import { ComposerTray, currentProjectAtom, InlineTypedReferences, type JobChildCardStep, jobLiveAtom, lastModePath, MemberFeedHub, pageStatusAtom, sidePanelAtom, useElapsed, useInspectorReference, useJobLive, useMemberFeed, usePageCrumb } from "@lore/core/web";
+import {
+  ComposerTray,
+  currentProjectAtom,
+  InlineTypedReferences,
+  type JobChildCardStep,
+  JobCiMatch,
+  jobLiveAtom,
+  lastModePath,
+  MemberFeedHub,
+  pageStatusAtom,
+  sidePanelAtom,
+  useElapsed,
+  useInspectorReference,
+  useJobCiRuns,
+  useJobLive,
+  useMemberFeed,
+  usePageCrumb,
+} from "@lore/core/web";
 import {
   JobSessionActions,
   JobSessionOperationalSection,
@@ -415,8 +433,42 @@ const AgentsPage = (props: AgentsPageProps) => {
       hostJobDetail?.status,
     ],
   );
+  // The CI runs its calls started (#Q6574): a call answers at once, and the
+  // job waits on the run, or ended its turn, while it moves.
+  const ciRuns = useJobCiRuns({ projectId, hostJobIds, follows: true });
+  const shownLive = SessionLive.withCi(sessionLive, ciRuns);
+  // What the lists and the tab's title say of it, before a frame says it.
+  const jobLive = useJobLive(Boolean(shownLive));
+  const jobLiveState =
+    shownLive && currentConversationId
+      ? jobLive.of({
+          ...hostJobDetail,
+          status: "running",
+          roomId: currentConversationId,
+          jobId: hostJobDetail?.id,
+          idleSeconds: hostJobDetail?.input.idleSeconds,
+        })
+      : undefined;
+  const pageStatus = jobLiveState ? jobLive.text(jobLiveState) : undefined;
+  useEffect(() => {
+    alepha.store.set(pageStatusAtom, pageStatus);
+    return () => {
+      alepha.store.set(pageStatusAtom, undefined);
+    };
+  }, [alepha, pageStatus]);
   const waitingLive =
-    sessionLive?.phase === "waiting" ? sessionLive : undefined;
+    shownLive?.phase === "waiting" || shownLive?.ci ? shownLive : undefined;
+  const movingCi = useMemo(() => {
+    const { byStep } = JobCiMatch.match(ciRuns, toolSteps);
+    return ciRuns
+      .filter((run) => JobCiRuns.moving(run))
+      .map((run) => ({
+        run,
+        stepId: toolSteps.find((step) =>
+          byStep.get(JobCiMatch.keyOf(step))?.includes(run),
+        )?.id,
+      }));
+  }, [ciRuns, toolSteps]);
   // A job that writes nothing (#Q6544), counted by the quarter minute here:
   // the strip and the top bar count each second on their own.
   useElapsed(sessionLive ? hostJobDetail?.lastEventAt : undefined, true, 15);
@@ -434,24 +486,6 @@ const AgentsPage = (props: AgentsPageProps) => {
   useEffect(() => {
     if (silentSince) queryClient.invalidate(hostJobKey);
   }, [chatMessages]);
-  // What the lists and the tab's title say of it, before a frame says it.
-  const jobLive = useJobLive(Boolean(sessionLive));
-  const jobLiveState =
-    sessionLive && currentConversationId
-      ? jobLive.of({
-          ...hostJobDetail,
-          status: "running",
-          roomId: currentConversationId,
-          idleSeconds: hostJobDetail?.input.idleSeconds,
-        })
-      : undefined;
-  const pageStatus = jobLiveState ? jobLive.text(jobLiveState) : undefined;
-  useEffect(() => {
-    alepha.store.set(pageStatusAtom, pageStatus);
-    return () => {
-      alepha.store.set(pageStatusAtom, undefined);
-    };
-  }, [alepha, pageStatus]);
   useEffect(() => {
     if (!isJobSession || !currentConversationId) return;
     const entries = alepha.store.get(jobLiveAtom);
@@ -721,8 +755,8 @@ const AgentsPage = (props: AgentsPageProps) => {
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
       headerState={
-        sessionLive ? (
-          <SessionLiveHeader live={sessionLive} silentSince={silentSince} />
+        shownLive ? (
+          <SessionLiveHeader live={shownLive} silentSince={silentSince} />
         ) : undefined
       }
       headerActions={
@@ -822,8 +856,8 @@ const AgentsPage = (props: AgentsPageProps) => {
             }}
             renderAfterItems={jobChildCards.renderAfterItems}
             busyLabel={
-              sessionLive && sessionLive.phase !== "thinking"
-                ? liveLabel(sessionLive)
+              shownLive && shownLive.phase !== "thinking"
+                ? liveLabel(shownLive)
                 : undefined
             }
             busyIndicator={
@@ -864,16 +898,19 @@ const AgentsPage = (props: AgentsPageProps) => {
               : undefined
           }
           liveSections={
-            isJobSession && (sessionLive || hasActivity) ? (
+            isJobSession && (shownLive || hasActivity) ? (
               <>
                 <SessionRunningNow
                   steps={sessionLive?.steps ?? []}
+                  ciRuns={movingCi}
                   onFocusStep={runtime.focusStep}
                 />
                 <SessionActivitySection
                   messages={chatMessages ?? NO_MESSAGES}
                   live={Boolean(sessionLive)}
-                  separator={Boolean(sessionLive?.steps.length)}
+                  separator={Boolean(
+                    shownLive?.steps.length || movingCi.length,
+                  )}
                 />
               </>
             ) : undefined

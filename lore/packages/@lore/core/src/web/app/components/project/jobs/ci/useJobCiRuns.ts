@@ -18,6 +18,10 @@ export interface UseJobCiRunsOptions {
    * A step that starts one runs now.
    */
   starting?: boolean;
+  /**
+   * It shows what the session's cards read, and asks for no read itself.
+   */
+  follows?: boolean;
 }
 
 /**
@@ -59,6 +63,7 @@ export const useJobCiRuns = (options: UseJobCiRunsOptions): JobCiRun[] => {
   );
   const moves =
     enabled &&
+    !options.follows &&
     (options.starting ||
       query.data?.runs.some((run) => JobCiRuns.moving(run)) === true);
   useAction(

@@ -1,7 +1,12 @@
 import { SidebarProvider } from "@alepha/ui";
 import { ChatI18n } from "@lore/chat/web";
 import { projectFixture, virtualClientFake } from "@lore/core/testing";
-import { currentProjectAtom, I18n, jobLiveAtom } from "@lore/core/web";
+import {
+  currentProjectAtom,
+  I18n,
+  jobCiRunsAtom,
+  jobLiveAtom,
+} from "@lore/core/web";
 import {
   act,
   cleanup,
@@ -824,6 +829,34 @@ describe("AgentsSidebar (#Q5590)", () => {
     expect(said("Quiet")).toEqual(["silent 17m", "warn", "silent", false]);
     // Its machine does not count the time a job waits on a person.
     expect(said("Asking")).toEqual([undefined, undefined, "waiting", true]);
+
+    // A CI run one of them started, and waits on (#Q6574).
+    act(() => {
+      alepha!.store.set(jobLiveAtom, {});
+      alepha!.store.set(jobCiRunsAtom, [
+        {
+          ci: "lore",
+          id: "run",
+          jobId: `00000000-0000-4000-8000-000000000191`,
+          name: "Release",
+          ref: "main",
+          status: "running",
+          requestedAt: now.toISOString(),
+          jobs: [
+            { id: "1", name: "a", state: "passed", steps: [] },
+            { id: "2", name: "b", state: "running", steps: [] },
+          ],
+        },
+      ]);
+    });
+    await waitFor(() =>
+      expect(said("Checking")).toEqual([
+        "release 1/2",
+        "live",
+        "running",
+        false,
+      ]),
+    );
   });
 
   it("keeps + Run prompt and + New session clickable while the open session is running (#Q5895)", async ({

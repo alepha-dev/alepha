@@ -1,4 +1,5 @@
 import type { ChatMessageResource } from "@lore/chat/schemas";
+import type { JobCiRun } from "@lore/core/schemas";
 import { describe, it } from "vitest";
 
 import { SessionLive } from "./SessionLive.ts";
@@ -118,5 +119,63 @@ describe("SessionLive (#Q6540)", () => {
     expect(SessionLive.topicOf("yarn alepha verify")).toBe("verify");
     expect(SessionLive.topicOf("cd framework && yarn v")).toBe("verify");
     expect(SessionLive.topicOf("git log --grep 'yarn v'")).toBe("command");
+  });
+});
+
+/**
+ * A job whose call started a CI run and answered (#Q6574): nothing of the
+ * run is in its messages.
+ */
+describe("SessionLive.withCi (#Q6574)", () => {
+  const ci = (over: Partial<JobCiRun> = {}): JobCiRun => ({
+    ci: "github",
+    id: "run",
+    jobId: "job",
+    name: "Release",
+    ref: "main",
+    status: "running",
+    requestedAt: at(1),
+    startedAt: at(5),
+    jobs: [],
+    ...over,
+  });
+
+  it("waits on the run once the agent has nothing else to do, or ended its turn", ({
+    expect,
+  }) => {
+    const thinking = SessionLive.read(answer({}));
+    const waiting = { phase: "waiting", since: at(5), ci: ci(), steps: [] };
+    expect(SessionLive.withCi(thinking, [ci()])).toEqual(waiting);
+    expect(SessionLive.withCi(undefined, [ci()])).toEqual(waiting);
+    expect(
+      SessionLive.withCi(undefined, [ci({ startedAt: undefined })])?.since,
+    ).toBe(at(1));
+  });
+
+  it("keeps the call in flight, with the run beside it", ({ expect }) => {
+    const live = SessionLive.read(answer({ tools: [bash("sleep 60")] }));
+    const shown = SessionLive.withCi(live, [ci()]);
+    expect(shown?.phase).toBe("running");
+    expect(shown?.main?.label).toBe("sleep 60");
+    expect(shown?.ci?.id).toBe("run");
+  });
+
+  it("changes nothing once the run ended", ({ expect }) => {
+    const live = SessionLive.read(answer({}));
+    expect(SessionLive.withCi(live, [ci({ status: "passed" })])).toBe(live);
+    expect(SessionLive.withCi(undefined, [])).toBeUndefined();
+  });
+
+  it("knows an answer that starts one, and when that call moved on", ({
+    expect,
+  }) => {
+    const starters = (...tools: Tool[]) =>
+      SessionLive.ciStarters(answer({ tools })[0]!);
+    const call = (state: Tool["state"]) =>
+      bash("", { name: "mcp__lore__workflow_run", kind: undefined, state });
+    expect(starters(bash("ls"))).toBeUndefined();
+    expect(starters(call("running"))).toBe("0:running");
+    expect(starters(bash("ls"), call("done"))).toBe("1:done");
+    expect(starters(bash("lore ci dispatch release"))).toBe("0:running");
   });
 });

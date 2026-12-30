@@ -552,7 +552,12 @@ export {
 } from "./app/components/shared/useUserPreferenceStorage.ts";
 export { usePageCrumb } from "./app/components/shared/usePageCrumb.ts";
 export { pageCrumbAtom } from "./app/atoms/pageCrumbAtom.ts";
+export { jobCiRunsAtom } from "./app/atoms/jobCiRunsAtom.ts";
 export { jobLiveAtom } from "./app/atoms/jobLiveAtom.ts";
+export { JobCiMatch } from "./app/components/project/jobs/ci/JobCiMatch.ts";
+export { default as JobCiProgress } from "./app/components/project/jobs/ci/JobCiProgress.tsx";
+export { default as JobCiStatus } from "./app/components/project/jobs/ci/JobCiStatus.tsx";
+export { useJobCiRuns } from "./app/components/project/jobs/ci/useJobCiRuns.ts";
 export { pageStatusAtom } from "./app/atoms/pageStatusAtom.ts";
 export { type JobLiveReader, useJobLive } from "./app/hooks/useJobLive.ts";
 export { useElapsed } from "./app/hooks/useElapsed.ts";

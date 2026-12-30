@@ -1,3 +1,4 @@
+import { JobCiRuns } from "@lore/core/schemas";
 import { useI18n } from "alepha/react/i18n";
 
 import { JobRunView } from "../cards/JobRunView.ts";
@@ -6,13 +7,18 @@ import type { SessionLiveState } from "./SessionLive.ts";
 
 /**
  * Says what a job does now in a few words: "Thinking", "Running tests",
- * "Waiting on tests".
+ * "Waiting on tests", "Waiting on Release".
  */
 export const useLiveLabel = (): ((state: SessionLiveState) => string) => {
   const { tr } = useI18n();
   const toolLabel = useAssistantToolLabel();
   return (state) => {
     const main = state.main;
+    if (state.phase === "waiting" && state.ci) {
+      return tr("assistant.live.waiting.ci", {
+        args: [JobCiRuns.shortName(state.ci)],
+      });
+    }
     if (state.phase === "thinking" || !main) {
       return tr("assistant.live.thinking");
     }

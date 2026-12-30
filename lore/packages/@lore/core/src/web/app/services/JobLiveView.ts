@@ -1,5 +1,7 @@
 import type { Infer } from "alepha";
 
+import { JobCiRuns } from "../../../api/schemas/JobCiRuns.ts";
+import type { JobCiRun } from "../../../api/schemas/jobCiRunSchema.ts";
 import {
   JobSilence,
   type JobSilenceSource,
@@ -28,6 +30,10 @@ export interface JobLiveState {
   silent?: string;
   step?: string;
   percent?: number;
+  /**
+   * How much of the CI run it waits on ended: `14/40`.
+   */
+  count?: string;
   progress?: number;
 }
 
@@ -39,6 +45,7 @@ export class JobLiveView {
     entries: JobLiveEntries,
     ref: JobLiveRef,
     nowMs: number,
+    ciRuns: readonly JobCiRun[] = [],
   ): JobLiveState | undefined {
     if (ref.status !== "running") return undefined;
     const entry =
@@ -53,12 +60,36 @@ export class JobLiveView {
         silent: LiveFormat.minutes(silence.silentMs),
       };
     }
-    if (!entry?.running) return undefined;
+    if (!entry?.running) {
+      const jobId = ref.jobId ?? entry?.jobId;
+      const run = JobCiRuns.latestMoving(
+        ciRuns.filter((it) => it.jobId === jobId),
+      );
+      return run && JobLiveView.ofCi(run, nowMs);
+    }
     return {
       tone: entry.failed ? "bad" : "live",
       ...(entry.step ? { step: entry.step } : {}),
       ...(entry.percent !== undefined ? { percent: entry.percent } : {}),
       ...(entry.progress !== undefined ? { progress: entry.progress } : {}),
+    };
+  }
+
+  /**
+   * A job that waits on a CI run: `release 14/40`.
+   */
+  protected static ofCi(run: JobCiRun, nowMs: number): JobLiveState {
+    const { ended, total } = JobCiRuns.counts(run);
+    const progress = JobCiRuns.progress(run, nowMs);
+    return {
+      tone: JobCiRuns.failed(run) ? "bad" : "live",
+      step: JobCiRuns.shortName(run).toLowerCase(),
+      ...(total > 0 && !JobCiRuns.waits(run)
+        ? { count: `${ended}/${total}` }
+        : {}),
+      ...(progress !== undefined
+        ? { progress: Math.floor(progress * 100) }
+        : {}),
     };
   }
 }
