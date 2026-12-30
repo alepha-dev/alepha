@@ -58,6 +58,12 @@ git push
 `lore` command as git's credential helper for that instance. From then on,
 `git fetch`, `git pull` and `git push` work as with any other host.
 
+The helper runs the `lore` you typed. When that one is later removed, for
+instance with the project whose `node_modules` it was in, git runs the `lore`
+on your `PATH` instead, and without one, `npx @alepha/lore`. A helper that an
+older `lore` installed has no such fallback: run `lore login` again to replace
+it.
+
 In an existing checkout, `lore code remote --add` adds the project's repository
 as a remote named `lore`.
 

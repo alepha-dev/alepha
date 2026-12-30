@@ -13,14 +13,31 @@ export class LoreGitCredentials {
   protected readonly log = $logger();
 
   /**
-   * The helper line git runs, naming the current executable.
+   * The helper line git runs. It names the current executable, and outlives
+   * it (#Q6630): the line is global, while the `lore` that wrote it is often
+   * a project's own, in a `node_modules` that goes with its checkout. Once
+   * the script or its runtime is gone, the line runs the `lore` on `PATH`,
+   * then `npx @alepha/lore`.
+   *
+   * A shell function, because git appends the operation (`get`) to the line.
    */
   public helperCommand(): string {
-    const argv = globalThis.process?.argv ?? [];
-    const node = argv[0];
-    const script = argv[1];
-    if (!node || !script) return "!lore git-credential";
-    return `!${this.quote(node)} ${this.quote(script)} git-credential`;
+    const [node, script] = this.executable();
+    const fallback =
+      'if command -v lore >/dev/null 2>&1; then lore "$@"; else npx --yes @alepha/lore "$@"; fi';
+    if (!node || !script) {
+      return `!f() { ${fallback}; }; f git-credential`;
+    }
+    const runtime = this.quote(node);
+    const file = this.quote(script);
+    return `!f() { if [ -x ${runtime} ] && [ -f ${file} ]; then ${runtime} ${file} "$@"; el${fallback}; }; f git-credential`;
+  }
+
+  /**
+   * The runtime and the script of this process.
+   */
+  protected executable(): Array<string | undefined> {
+    return (globalThis.process?.argv ?? []).slice(0, 2);
   }
 
   /**
