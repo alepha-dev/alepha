@@ -41,7 +41,7 @@ export class StacksCommand {
     path: P,
     body?: ControlRequest<`${M} ${P}` & ControlRouteKey>,
   ): Promise<ControlResponse<`${M} ${P}` & ControlRouteKey>> {
-    return this.control.request(
+    return this.control.requestWaiting(
       this.paths.controlSocket(user),
       method,
       path,

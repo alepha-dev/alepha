@@ -15,6 +15,7 @@ import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon } from "../src/daemon/BayDaemon.ts";
+import { Ledger } from "../src/daemon/Ledger.ts";
 import { MachineLink } from "../src/link/MachineLink.ts";
 
 /**
@@ -36,6 +37,8 @@ async function setup(
     state?: Record<string, unknown>;
     /** Called with the state store before the daemon starts. */
     prepare?: (state: StateStore) => void;
+    /** The command Lore sends holds the ledger, frozen from the start. */
+    duringUpgrade?: boolean;
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "bay-link-"));
@@ -113,9 +116,17 @@ async function setup(
   await state.load(paths.state);
   options.prepare?.(state);
   let runs = 0;
-  link.handle("noop", async () => {
-    runs += 1;
-  });
+  const ledger = alepha.inject(Ledger);
+  const held: string[][] = [];
+  link.handle(
+    "noop",
+    async () => {
+      runs += 1;
+      held.push(ledger.running());
+    },
+    { ledgered: options.duringUpgrade },
+  );
+  if (options.duringUpgrade) ledger.freeze();
   const running = daemon.run(paths);
   const until = async (what: () => boolean) => {
     const deadline = Date.now() + 3000;
@@ -135,6 +146,8 @@ async function setup(
     received,
     until,
     runs: () => runs,
+    ledger,
+    held,
     state,
     config,
     cleanup,
@@ -178,6 +191,27 @@ describe("the Lore link", () => {
       const acks = ctx.received.filter((f) => f.type === "ack");
       expect(acks.filter((f) => f.status === "running")).toHaveLength(1);
       expect(acks.every((f) => f.id === COMMAND_ID)).toBe(true);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("leaves a deploy that arrives during an upgrade unanswered, so the next Bay is sent it, or runs it once if the upgrade fails (#Q6586)", async () => {
+    const ctx = await setup({ duringUpgrade: true });
+    const acks = () => ctx.received.filter((f) => f.type === "ack");
+    try {
+      await ctx.until(() => ctx.received.some((f) => f.type === "config-ack"));
+      await Bun.sleep(100);
+      // Lore sends again, on the next hello, what was never acknowledged.
+      expect(acks()).toEqual([]);
+      expect(ctx.runs()).toBe(0);
+
+      ctx.ledger.unfreeze();
+      await ctx.until(() => acks().some((f) => f.status === "done"));
+      expect(ctx.runs()).toBe(1);
+      // No upgrade starts under it, from before its first ack to its end.
+      expect(ctx.held).toEqual([["noop asked by Lore"]]);
+      expect(ctx.ledger.running()).toEqual([]);
     } finally {
       await ctx.cleanup();
     }

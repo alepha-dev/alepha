@@ -8,6 +8,8 @@ import { Alepha } from "alepha";
 import { ControlClient, ControlError } from "../src/control/ControlClient.ts";
 import { ControlRefusal, ControlServer } from "../src/control/ControlServer.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { Ledger } from "../src/daemon/Ledger.ts";
+import { LedgerBusy } from "../src/errors/BayErrors.ts";
 import { AlephaBayDaemon } from "../src/modules/AlephaBayDaemon.ts";
 import {
   CONTROL_ROUTES,
@@ -121,6 +123,119 @@ describe("control client errors", () => {
     } finally {
       await rm(p.dataDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a request that meets an upgrade (#Q6586)", () => {
+  const create = async () => {
+    const where = await paths();
+    const alepha = Alepha.create();
+    const ledger = alepha.inject(Ledger);
+    const seen: unknown[] = [];
+    const serve = async (run: () => unknown = () => ({ done: true })) => {
+      const server = Alepha.create().inject(ControlServer);
+      serveStatus(server);
+      server.route("POST", "/v1/work", ({ body }) => {
+        seen.push(body);
+        return ledger.run("deploy web/production", async () => run());
+      });
+      await server.start(where);
+      return server;
+    };
+    const client = Alepha.create().inject(ControlClient);
+    client.retryMillis = 20;
+    const said: string[] = [];
+    (client as unknown as { out: unknown }).out = {
+      error: (text: string) => said.push(text),
+    };
+    const send = () =>
+      client.requestWaiting(where.socket, "POST", "/v1/work", { a: 1 });
+    return { where, ledger, seen, serve, client, said, send };
+  };
+
+  it("is sent again until it is taken, and says once that it waits", async () => {
+    const ctx = await create();
+    const server = await ctx.serve();
+    try {
+      ctx.ledger.freeze();
+      const answer = ctx.send();
+      await Bun.sleep(120);
+      expect(ctx.seen.length).toBeGreaterThan(2);
+      ctx.ledger.unfreeze();
+      expect(await answer).toEqual({ done: true });
+      expect(ctx.said).toHaveLength(1);
+      expect(ctx.seen.every((body) => (body as { a: number }).a === 1)).toBe(
+        true,
+      );
+    } finally {
+      await server.stop();
+      await rm(ctx.where.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  for (const stale of [false, true]) {
+    it(`waits while the socket is ${stale ? "there with nobody behind it" : "gone"}, then reaches the next Bay`, async () => {
+      const ctx = await create();
+      const old = await ctx.serve();
+      ctx.ledger.freeze();
+      const answer = ctx.send();
+      await Bun.sleep(60);
+      await old.stop();
+      if (stale) {
+        // What a Bay that was killed leaves: a socket file and no listener.
+        const killed = Bun.spawn([
+          process.execPath,
+          "-e",
+          `Bun.serve({ unix: ${JSON.stringify(ctx.where.socket)}, fetch: () => new Response() }); process.kill(process.pid, "SIGKILL");`,
+        ]);
+        await killed.exited;
+      }
+      await Bun.sleep(100);
+      ctx.ledger.unfreeze();
+      const before = ctx.seen.length;
+      const next = await ctx.serve();
+      try {
+        expect(await answer).toEqual({ done: true });
+        expect(ctx.seen.length).toBe(before + 1);
+      } finally {
+        await next.stop();
+        await rm(ctx.where.dataDir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it("gives up with the refusal once the time is over", async () => {
+    const ctx = await create();
+    const server = await ctx.serve();
+    ctx.client.waitMillis = 80;
+    try {
+      ctx.ledger.freeze();
+      await expect(ctx.send()).rejects.toThrow("handing over to a new version");
+      expect(ctx.seen.length).toBeGreaterThan(1);
+    } finally {
+      await server.stop();
+      await rm(ctx.where.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("sends nothing twice on any other failure", async () => {
+    const ctx = await create();
+    // Never reachable: at once, as before.
+    await expect(ctx.send()).rejects.toThrow("no Bay answers");
+    // Busy with work of its own, a 503 as well.
+    let server = await ctx.serve(() => {
+      throw new LedgerBusy("Bay cannot upgrade while this is running");
+    });
+    await expect(ctx.send()).rejects.toThrow("while this is running");
+    await server.stop();
+    server = await ctx.serve(() => {
+      throw new Error("the deploy failed halfway");
+    });
+    await expect(ctx.send()).rejects.toThrow("failed halfway");
+    await server.stop();
+    expect(ctx.seen).toHaveLength(2);
+    expect(ctx.said).toEqual([]);
+    await rm(ctx.where.dataDir, { recursive: true, force: true });
   });
 });
 

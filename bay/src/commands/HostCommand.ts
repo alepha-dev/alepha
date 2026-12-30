@@ -39,7 +39,7 @@ export class HostCommand {
     if (!(await this.control.alive(socket))) {
       throw new CommandError("Bay is not running (bay start)");
     }
-    return this.control.request<T>(socket, "POST", path, body);
+    return this.control.requestWaiting<T>(socket, "POST", path, body);
   }
 
   public readonly backup = $command({

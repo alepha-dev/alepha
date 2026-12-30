@@ -21,6 +21,7 @@ import { StateStore } from "../config/StateStore.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import type { BayPathSet } from "../core/BayPaths.ts";
 import { BayDaemon } from "../daemon/BayDaemon.ts";
+import { Ledger } from "../daemon/Ledger.ts";
 import {
   deletePath,
   getPath,
@@ -49,6 +50,16 @@ export interface CommandContext {
  * A handler resolves once the command is done, or with `"deferred"` when
  * another process acknowledges it (the Bay an upgrade hands over to).
  */
+export interface HandleOptions {
+  /**
+   * Work an upgrade or a restart must not cut (a deploy, a backup, a
+   * restore): the command holds the ledger from before its first ack, so
+   * neither starts under it. One that arrives during either waits, unanswered,
+   * and Lore sends it again to the Bay that comes up (#Q6586).
+   */
+  ledgered?: boolean;
+}
+
 export type CommandHandler = (
   command: MachineCommandFrame,
   context: CommandContext,
@@ -94,7 +105,9 @@ export class MachineLink {
   protected readonly info = $inject(BayInfo);
   protected readonly links = $inject(LinkProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly ledger = $inject(Ledger);
   protected readonly handlers = new Map<string, CommandHandler>();
+  protected readonly ledgered = new Set<string>();
   protected readonly running = new Set<string>();
   protected readonly settled = new Map<string, MachineClientFrame>();
   protected readonly welcomeListeners: Array<() => void | Promise<void>> = [];
@@ -159,11 +172,16 @@ export class MachineLink {
   /**
    * Run `handler` for every command of `kind`.
    */
-  public handle(kind: string, handler: CommandHandler): void {
+  public handle(
+    kind: string,
+    handler: CommandHandler,
+    options: HandleOptions = {},
+  ): void {
     if (this.handlers.has(kind)) {
       throw new AlephaError(`A handler for "${kind}" is registered twice`);
     }
     this.handlers.set(kind, handler);
+    if (options.ledgered) this.ledgered.add(kind);
   }
 
   public get connected(): boolean {
@@ -548,7 +566,11 @@ export class MachineLink {
       return;
     }
     this.running.add(command.id);
+    let release = () => {};
     try {
+      if (this.ledgered.has(command.kind)) {
+        release = await this.ledger.enter(`${command.kind} asked by Lore`);
+      }
       ack("running");
       const outcome = await handler(command, { api: this.api(), ack });
       if (outcome !== "deferred" && !this.settled.has(command.id)) {
@@ -562,6 +584,7 @@ export class MachineLink {
         ),
       });
     } finally {
+      release();
       this.running.delete(command.id);
     }
   }

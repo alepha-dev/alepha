@@ -10,6 +10,11 @@ export class BayOutput {
     process.stdout.write(`${text}\n`);
   }
 
+  /** Said beside the answer, on stderr: a `--json` answer stays one document. */
+  public error(text: string): void {
+    process.stderr.write(`${text}\n`);
+  }
+
   public json(value: unknown): void {
     process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
   }

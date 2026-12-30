@@ -32,10 +32,26 @@ export const LedgerBusy = ControlRefusal.extend({
 });
 export type LedgerBusy = InstanceType<typeof LedgerBusy>;
 
-/** Control socket client error surfaced to CLI users. */
+/**
+ * Refused with HTTP 503 because this Bay is leaving, for a new version or a
+ * restart, and nothing of the request was done: the one refusal that is safe
+ * to send again, and worth it, since a Bay is back within a minute or so
+ * (#Q6586). The control socket answers its name as `code`.
+ */
+export const BayLeaving = LedgerBusy.extend({
+  name: "BAY_LEAVING",
+  default: { status: 503 },
+  message: "Bay is leaving",
+});
+export type BayLeaving = InstanceType<typeof BayLeaving>;
+
+/**
+ * Control socket client error surfaced to CLI users. `code` is the refusal's
+ * own when it has one (`BAY_LEAVING`), or `BAY_UNREACHABLE`: no Bay answers.
+ */
 export const ControlError = CommandError.extend({
   name: "BAY_CONTROL_ERROR",
-  schema: z.object({ status: z.number() }),
+  schema: z.object({ status: z.number(), code: z.string().optional() }),
   default: { status: 500 },
   message: "Control request failed",
 });

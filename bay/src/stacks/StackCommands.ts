@@ -146,36 +146,39 @@ export class StackCommands {
         context: CommandContext,
       ) => Promise<Record<string, unknown>>,
     ) =>
-      this.link.handle(kind, (command, context) =>
-        this.stacks.inFlight.run(async () => {
-          try {
-            this.stacks.refuseIfStopping();
-            if (!this.config.current.apps.enabled)
-              throw new AlephaError(
-                "this machine does not run apps (apps:enabled is off)",
+      this.link.handle(
+        kind,
+        (command, context) =>
+          this.stacks.inFlight.run(async () => {
+            try {
+              this.stacks.refuseIfStopping();
+              if (!this.config.current.apps.enabled)
+                throw new AlephaError(
+                  "this machine does not run apps (apps:enabled is off)",
+                );
+              const extra = await run(command.id, command.payload, context);
+              await this.lore.finish(
+                command.id,
+                context,
+                {
+                  status: "done",
+                  ...extra,
+                },
+                "a stack command's outcome",
               );
-            const extra = await run(command.id, command.payload, context);
-            await this.lore.finish(
-              command.id,
-              context,
-              {
-                status: "done",
-                ...extra,
-              },
-              "a stack command's outcome",
-            );
-          } catch (error) {
-            await this.lore.finish(
-              command.id,
-              context,
-              {
-                status: "failed",
-                reason: (error as Error).message.slice(0, 2000),
-              },
-              "a stack command's outcome",
-            );
-          }
-        }),
+            } catch (error) {
+              await this.lore.finish(
+                command.id,
+                context,
+                {
+                  status: "failed",
+                  reason: (error as Error).message.slice(0, 2000),
+                },
+                "a stack command's outcome",
+              );
+            }
+          }),
+        { ledgered: kind === "stack-deploy" },
       );
 
     handle("stack-deploy", async (id, payload, context) => {

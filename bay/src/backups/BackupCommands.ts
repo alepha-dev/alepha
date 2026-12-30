@@ -22,6 +22,9 @@ import { ServiceDumpRegistry } from "./ServiceDumpRegistry.ts";
  * Compose-service dumps.
  */
 export class BackupCommands {
+  /** The commands an upgrade waits for, and that wait for an upgrade. */
+  protected static readonly LEDGERED = ["backup", "restore", "backup-verify"];
+
   protected readonly config = $inject(ConfigStore);
   protected readonly control = $inject(ControlServer);
   protected readonly link = $inject(MachineLink);
@@ -117,31 +120,35 @@ export class BackupCommands {
         context: CommandContext,
       ) => Promise<Record<string, unknown>>,
     ) =>
-      this.link.handle(kind, async (command, context) => {
-        try {
-          if (!this.config.current.apps.enabled)
-            throw new AlephaError(
-              "this machine does not run apps (apps:enabled is off)",
+      this.link.handle(
+        kind,
+        async (command, context) => {
+          try {
+            if (!this.config.current.apps.enabled)
+              throw new AlephaError(
+                "this machine does not run apps (apps:enabled is off)",
+              );
+            const backup = await run(command.payload, context);
+            await this.lore.finish(
+              command.id,
+              context,
+              { status: "done", backup },
+              "a backup command's outcome",
             );
-          const backup = await run(command.payload, context);
-          await this.lore.finish(
-            command.id,
-            context,
-            { status: "done", backup },
-            "a backup command's outcome",
-          );
-        } catch (error) {
-          await this.lore.finish(
-            command.id,
-            context,
-            {
-              status: "failed",
-              reason: BackupInventory.clip((error as Error).message),
-            },
-            "a backup command's outcome",
-          );
-        }
-      });
+          } catch (error) {
+            await this.lore.finish(
+              command.id,
+              context,
+              {
+                status: "failed",
+                reason: BackupInventory.clip((error as Error).message),
+              },
+              "a backup command's outcome",
+            );
+          }
+        },
+        { ledgered: BackupCommands.LEDGERED.includes(kind) },
+      );
     handle("backup", async (payload) => {
       const cmd = machineAppBackupPayloadSchema.parse(payload);
       const member = this.composeMember(keyOf(cmd));

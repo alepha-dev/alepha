@@ -5,7 +5,7 @@ import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
 import type { BayPathSet } from "../core/BayPaths.ts";
-import { ControlRefusal } from "../errors/BayErrors.ts";
+import { BayLeaving, ControlRefusal } from "../errors/BayErrors.ts";
 import {
   CONTROL_ROUTES,
   type ControlMethod,
@@ -150,7 +150,15 @@ export class ControlServer {
           error,
         );
       }
-      return Response.json({ error: message }, { status });
+      return Response.json(
+        {
+          error: message,
+          ...(error instanceof BayLeaving
+            ? { code: ControlClient.LEAVING }
+            : {}),
+        },
+        { status },
+      );
     }
   }
 

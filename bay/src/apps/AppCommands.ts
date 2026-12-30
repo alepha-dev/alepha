@@ -158,8 +158,11 @@ export class AppCommands {
           });
         }
       };
-      this.link.handle(kind, (command, context) =>
-        this.apps.inFlight.run(() => runCommand(command, context)),
+      this.link.handle(
+        kind,
+        (command, context) =>
+          this.apps.inFlight.run(() => runCommand(command, context)),
+        { ledgered: kind === "deploy" },
       );
     };
     const keyOf = (payload: unknown) => {
