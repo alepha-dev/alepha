@@ -12,7 +12,7 @@ import {
   ProjectSecurityService,
 } from "@lore/core/api";
 import type { MachineJobCiStep } from "@lore/core/machine";
-import { hostJobs, machines, projects } from "@lore/core/schemas";
+import { hostJobs, type JobKey, machines, projects } from "@lore/core/schemas";
 import { $inject, Alepha } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -614,7 +614,7 @@ export class CiOrchestratorService {
       })
     ).find((row) => this.samePipeline(row, pipeline));
     if (existingActive) {
-      return this.toDetail(existingActive);
+      return this.toDetail(await this.startedBy(existingActive, parent.id));
     }
 
     // 2. Promote/adopt an identical queued standalone run to avoid duplicates & deadlock.
@@ -632,6 +632,7 @@ export class CiOrchestratorService {
     if (existingQueued) {
       const promoted = await this.runs.updateById(existingQueued.id, {
         parentJobId: parent.id,
+        startedByJobId: parent.id,
       });
       await this.scheduler.schedule(input.projectId);
       return this.toDetail(promoted);
@@ -645,6 +646,7 @@ export class CiOrchestratorService {
       ref: input.ref,
       sha,
       parentJobId: parent.id,
+      startedByJobId: parent.id,
       triggeredBy: input.user?.id,
     });
     await this.scheduler.schedule(input.projectId);
@@ -710,6 +712,7 @@ export class CiOrchestratorService {
       ref,
       sha,
       inputs: validatedInputs,
+      startedByJobId: await this.callingJob(user),
       triggeredBy: user?.id,
     });
     await this.audits.ci.logSuccess("dispatch", {
@@ -772,6 +775,7 @@ export class CiOrchestratorService {
       where: { runId: { eq: original.id } },
     });
 
+    const startedByJobId = await this.callingJob(user);
     const runNumber = await this.codeCiRunNumber.next(String(repo.id));
     const originalByKey = new Map(originalJobs.map((j) => [j.jobKey, j]));
     const { newRun, createdJobs } = await this.database.transactional(
@@ -793,6 +797,7 @@ export class CiOrchestratorService {
           ...(original.inputs ? { inputs: original.inputs } : {}),
           snapshot: original.snapshot,
           status: "queued",
+          ...(startedByJobId ? { startedByJobId } : {}),
           ...(user?.id ? { triggeredBy: user.id } : {}),
         });
 
@@ -988,6 +993,7 @@ export class CiOrchestratorService {
     ref: string;
     sha: string;
     parentJobId?: string;
+    startedByJobId?: string;
     inputs?: Record<string, string | boolean>;
     triggeredBy?: string;
   }): Promise<CodeCiRunRow> {
@@ -1004,6 +1010,9 @@ export class CiOrchestratorService {
         ref: input.ref,
         sha: input.sha,
         ...(input.parentJobId ? { parentJobId: input.parentJobId } : {}),
+        ...(input.startedByJobId
+          ? { startedByJobId: input.startedByJobId }
+          : {}),
         ...(input.inputs ? { inputs: input.inputs } : {}),
         snapshot: input.pipeline.jobs,
         status: "queued",
@@ -1500,14 +1509,45 @@ export class CiOrchestratorService {
     return inputs;
   }
 
+  /**
+   * The job key a call holds: the caller's token, then the request's, since a
+   * tool call reaches here with the member's session.
+   */
+  protected async callerKey(
+    user: UserAccountToken | undefined,
+  ): Promise<JobKey | undefined> {
+    return (
+      (user
+        ? await this.jobKeys.scopeOf(user).catch(() => undefined)
+        : undefined) ?? (await this.jobKeys.current().catch(() => undefined))
+    );
+  }
+
+  /**
+   * The agent job a call comes from, when it comes from one (#E266).
+   */
+  protected async callingJob(
+    user: UserAccountToken | undefined,
+  ): Promise<string | undefined> {
+    return (await this.callerKey(user))?.jobId;
+  }
+
+  /**
+   * A run nobody's job asked for yet, now a job's: its session shows it.
+   */
+  protected async startedBy(
+    run: CodeCiRunRow,
+    jobId: string,
+  ): Promise<CodeCiRunRow> {
+    if (run.startedByJobId || run.parentJobId) return run;
+    return this.runs.updateById(run.id, { startedByJobId: jobId });
+  }
+
   protected async refuseNonChatJobKey(
     user: UserAccountToken | undefined,
     toolName: string,
   ): Promise<void> {
-    const key =
-      (user
-        ? await this.jobKeys.scopeOf(user).catch(() => undefined)
-        : undefined) ?? (await this.jobKeys.current().catch(() => undefined));
+    const key = await this.callerKey(user);
     if (!key) return;
     if (this.jobKeys.isChatCallTo(key, [toolName])) return;
     throw new ForbiddenError(

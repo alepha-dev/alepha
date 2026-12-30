@@ -18,6 +18,7 @@ import { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
 import { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 import { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
 import { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
+import { CiLogFollower } from "./services/CiLogFollower.ts";
 import { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 import { CiPipelineService } from "./services/CiPipelineService.ts";
 import { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
@@ -42,6 +43,7 @@ import { GitRepositoryService } from "./services/GitRepositoryService.ts";
 import { GitTreeDiff } from "./services/GitTreeDiff.ts";
 import { LoreCodeForgeProvider } from "./services/LoreCodeForgeProvider.ts";
 import { LoreGitTokenService } from "./services/LoreGitTokenService.ts";
+import { LoreJobCiRuns } from "./services/LoreJobCiRuns.ts";
 import { LoreJsonService } from "./services/LoreJsonService.ts";
 import { LoreRepoConnection } from "./services/LoreRepoConnection.ts";
 
@@ -88,6 +90,8 @@ export const LoreBuildApi = $module({
     CiSecretService,
     CiSchedulerService,
     CiOrchestratorService,
+    CiLogFollower,
+    LoreJobCiRuns,
     CiPipelineController,
     CiRunController,
     CiSecretController,

@@ -14,6 +14,7 @@ import { NodeHttpServerProvider } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { CiOrchestratorService, CiPipelineService } from "../src/api/index.ts";
+import { LoreJobCiRuns } from "../src/api/services/LoreJobCiRuns.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 class RecordingTransport extends MachineCommandTransport {
@@ -322,6 +323,18 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     expect(started.text).not.toContain("cannot");
     expect(started.isError).toBe(false);
     expect(inputsOf(started)).toMatchObject({ mode: "dry-run", note: "hello" });
+    // The job that asked for it shows it.
+    const [shown] = await world.alepha
+      .inject(LoreJobCiRuns)
+      .list(world.projectId, {});
+    expect(shown).toMatchObject({
+      name: "release",
+      inputs: ["dry-run", "hello"],
+    });
+    expect(
+      (await world.alepha.inject(McpProbe).hostJobs.getById(shown!.jobId)).input
+        .workspace,
+    ).toBe("prompt-release-dry-run");
 
     const lied = await dispatch(dry, {
       pipeline: "release",

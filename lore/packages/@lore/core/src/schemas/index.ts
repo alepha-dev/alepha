@@ -455,6 +455,24 @@ export {
 } from "../api/schemas/TraceStepCards.ts";
 export { type TraceRunCounts, TraceRuns } from "../api/schemas/TraceRuns.ts";
 export {
+  type JobCiCounts,
+  type JobCiGroup,
+  JobCiRuns,
+} from "../api/schemas/JobCiRuns.ts";
+export {
+  type JobCiJob,
+  jobCiJobSchema,
+  type JobCiProvider,
+  type JobCiRun,
+  jobCiRunSchema,
+} from "../api/schemas/jobCiRunSchema.ts";
+export {
+  type JobCiState,
+  type JobCiStep,
+  jobCiStepSchema,
+  type JobCiTask,
+} from "../api/schemas/jobCiStepSchema.ts";
+export {
   JobSilence,
   type JobSilenceSource,
   type JobSilenceState,

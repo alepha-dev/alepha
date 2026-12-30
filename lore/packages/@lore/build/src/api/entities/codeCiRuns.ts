@@ -39,6 +39,10 @@ export const codeCiRuns = $entity({
     sha: z.string().regex(/^[0-9a-f]{40}$/),
     pullRequestNumber: z.integer().min(1).optional(),
     parentJobId: z.uuid().optional(),
+    // The agent job that asked for the run (#E266): what its session shows.
+    // `parentJobId` says more, that the run takes that job's slot and stops
+    // with it, and a dispatched run does neither.
+    startedByJobId: z.uuid().optional(),
     inputs: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
     snapshot: z.record(z.string(), ciPipelineJobSchema),
     status: db.default(
@@ -56,6 +60,7 @@ export const codeCiRuns = $entity({
     { columns: ["repositoryId", "createdAt"] },
     { columns: ["projectId", "status"] },
     { columns: ["repositoryId", "pipelineSlug", "sha"] },
+    { columns: ["startedByJobId"] },
   ],
 });
 

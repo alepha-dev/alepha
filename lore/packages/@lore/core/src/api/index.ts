@@ -32,6 +32,7 @@ import { GitHubWebhookController } from "./controllers/GitHubWebhookController.t
 import { HomeController } from "./controllers/HomeController.ts";
 import { HostJobController } from "./controllers/HostJobController.ts";
 import { InvitationController } from "./controllers/InvitationController.ts";
+import { JobCiRunController } from "./controllers/JobCiRunController.ts";
 import { LegalController } from "./controllers/LegalController.ts";
 import { MachineController } from "./controllers/MachineController.ts";
 import { MachineSocketController } from "./controllers/MachineSocketController.ts";
@@ -178,6 +179,7 @@ import { HostsMetric } from "./services/HostsMetric.ts";
 import { HostStatsMetric } from "./services/HostStatsMetric.ts";
 import { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
 import { HourlyChecks } from "./services/HourlyChecks.ts";
+import { JobCiRunRegistry } from "./services/JobCiRunRegistry.ts";
 import { JobKeyService } from "./services/JobKeyService.ts";
 import { JobSessions } from "./services/JobSessions.ts";
 import { Lander } from "./services/Lander.ts";
@@ -569,6 +571,9 @@ export const LoreCoreApi = $module({
     HostJobService,
     HostJobJobs,
     HostJobController,
+    // The CI runs agent jobs start: Build and Ship register their CI (#E266).
+    JobCiRunRegistry,
+    JobCiRunController,
     // Agent hosts (#Q3985, core since #Q4891): host reads and role work with
     // `prompts` off so host-backed chat does not depend on Prompts.
     AgentHostService,
@@ -1373,6 +1378,13 @@ export { HostsMetric } from "./services/HostsMetric.ts";
 export { HostStatsMetric } from "./services/HostStatsMetric.ts";
 export { HostUnitsMetric } from "./services/HostUnitsMetric.ts";
 export { HostJobController } from "./controllers/HostJobController.ts";
+export { JobCiRunController } from "./controllers/JobCiRunController.ts";
+export {
+  type JobCiRunQuery,
+  JobCiRunRegistry,
+  type JobCiRunSource,
+  type JobCiStepLogQuery,
+} from "./services/JobCiRunRegistry.ts";
 export { HostJobLogService } from "./services/HostJobLogService.ts";
 export { HostJobPokeService } from "./services/HostJobPokeService.ts";
 export {
