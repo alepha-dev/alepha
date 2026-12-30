@@ -19,7 +19,7 @@ import type { AiChatItem } from "./useAiChat.ts";
 export interface AiChatMessageProps {
   item: AiChatItem;
   /**
-   * The reply's text while its last words are still showing, drawn in place
+   * The reply's text as it flows in, drawn in place
    * of `item.content`: see `useAiChatReveal`.
    */
   streamed?: ReactNode;

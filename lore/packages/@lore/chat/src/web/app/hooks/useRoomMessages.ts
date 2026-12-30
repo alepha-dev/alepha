@@ -109,6 +109,8 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     [api, projectId, roomId],
   );
 
+  const [revision, setRevision] = useState(0);
+
   // What this tab sent and the server has not answered yet (#Q4112),
   // drawn after the stored messages until the answer replaces it.
   const [sending, setSending] = useState<ChatMessageResource[]>([]);
@@ -190,7 +192,15 @@ export const useRoomMessages = (projectId: number, roomId?: string) => {
     loading: query.loading || query.loadingMore,
     loadOlder: query.loadMore,
     // Through the member feed, which waits for a hidden tab (#Q4759).
-    resync: () => feed.refresh(key),
+    resync: () => {
+      setRevision((current) => current + 1);
+      feed.refresh(key);
+    },
+    /**
+     * Changes on each `resync`: an answer it brings further shows at once,
+     * instead of flowing in as one being written.
+     */
+    revision,
     apply,
     /**
      * A message this tab just sent, shown before its frame arrives.

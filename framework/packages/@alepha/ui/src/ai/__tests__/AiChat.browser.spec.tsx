@@ -9,7 +9,16 @@ import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks, expectAccessible } from "alepha/testing/react";
 import { type ComponentType, useState } from "react";
 import { createPortal } from "react-dom";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { TooltipProvider } from "../../core/Tooltip.tsx";
 import { type AiChatActivity, AiChat, type AiChatProps } from "../AiChat.tsx";
@@ -150,8 +159,23 @@ const PersonaFloatLayout = (props: Partial<AiChatProps>) => {
 describe("AiChat", () => {
   let alepha: Alepha | undefined;
 
+  // What a reply says is read as soon as it lands: how it flows in has specs
+  // of its own (`AiChatPanelReveal`).
+  const matchMedia = window.matchMedia;
+  const still = ((query: string) => ({
+    matches: query.includes("reduce"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
   beforeAll(() => {
     setupJsdomMocks();
+  });
+  beforeEach(() => {
+    window.matchMedia = still;
+  });
+  afterAll(() => {
+    window.matchMedia = matchMedia;
   });
 
   afterEach(async () => {
@@ -1759,6 +1783,7 @@ describe("AiChat", () => {
   });
 
   it("closes a floating card with a plain fade, and brings it back whole when reopened mid-close (#Q4568)", async () => {
+    window.matchMedia = matchMedia;
     const animations: Array<{
       keyframes: Keyframe[];
       onfinish: (() => void) | null;
@@ -1836,6 +1861,7 @@ describe("AiChat", () => {
   });
 
   it("grows to full screen from the card, and back, as one surface (#Q4568)", async () => {
+    window.matchMedia = matchMedia;
     const keyframes: Keyframe[][] = [];
     const animate = vi.fn((frames: Keyframe[]) => {
       keyframes.push(frames);

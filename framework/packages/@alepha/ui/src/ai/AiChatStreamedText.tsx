@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useSyncExternalStore } from "react";
 
+import { MarkdownFadeContext } from "../markdown/MarkdownFadeContext.ts";
 import type { StreamReveal } from "./StreamReveal.ts";
 
 export interface AiChatStreamedTextProps {
@@ -14,6 +15,7 @@ export interface AiChatStreamedTextProps {
 
 /**
  * The one part of the thread that renders as a streamed text is revealed.
+ * Every `MarkdownView` in it fades its new words in.
  */
 export const AiChatStreamedText = (props: AiChatStreamedTextProps) => {
   const { reveal } = props;
@@ -22,6 +24,11 @@ export const AiChatStreamedText = (props: AiChatStreamedTextProps) => {
     reveal.shown,
     reveal.shown,
   );
+  useSyncExternalStore(reveal.subscribe, reveal.settled, reveal.settled);
   useLayoutEffect(() => props.onShown?.(), [text]);
-  return props.children(text);
+  return (
+    <MarkdownFadeContext.Provider value={reveal.fade}>
+      {props.children(text)}
+    </MarkdownFadeContext.Provider>
+  );
 };

@@ -42,6 +42,7 @@ import {
   type AiChatToolSummary,
   AiChatToolTrace,
 } from "./AiChatToolTrace.tsx";
+import type { StreamReveal } from "./StreamReveal.ts";
 import type { AiChatFile, AiChatItem, UseAiChat } from "./useAiChat.ts";
 import { useAiChatFollow } from "./useAiChatFollow.ts";
 import { useAiChatReveal } from "./useAiChatReveal.ts";
@@ -318,9 +319,10 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
     return chat.send(message);
   };
 
-  // The text a turn writes flows in, and only that text renders as it does.
-  const { reveal, tail } = useAiChatReveal(chat);
-  const streamed = (
+  // What arrives while the reader watches flows in, and only that text
+  // renders as it does.
+  const reveals = useAiChatReveal(chat);
+  const streamed = (reveal: StreamReveal) => (
     <AiChatStreamedText reveal={reveal} onShown={follow}>
       {(text) =>
         props.renderContent ? (
@@ -542,7 +544,10 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                     key={row.key}
                     data-testid="ai-chat-tool-card"
                     // A step another card already shows draws an empty one.
-                    className="me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col empty:hidden"
+                    className={cn(
+                      "me-4 flex max-w-[calc(100%-1rem)] min-w-0 flex-col empty:hidden",
+                      reveals.steps.has(row.id) && "alepha-fade-in",
+                    )}
                   >
                     {row.node}
                   </div>
@@ -567,7 +572,11 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   <AiChatMessage
                     key={row.item.id}
                     item={row.item}
-                    streamed={row.item === tail ? streamed : undefined}
+                    streamed={
+                      reveals.messages.has(row.item.id)
+                        ? streamed(reveals.messages.get(row.item.id)!)
+                        : undefined
+                    }
                     renderLink={props.renderLink}
                     renderContent={props.renderContent}
                     renderUserContent={props.renderUserContent}
@@ -610,7 +619,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
                   data-testid="ai-chat-streaming"
                   className="me-4 max-w-[calc(100%-1rem)] min-w-0 self-start text-sm leading-relaxed break-words"
                 >
-                  {streamed}
+                  {streamed(reveals.stream)}
                 </div>
               )}
               {busy && !opening && !chat.streaming && props.busyIndicator}
@@ -710,7 +719,7 @@ export const AiChatPanel = (props: AiChatPanelProps) => {
  */
 type AiChatRow =
   | { kind: "message"; item: AiChatItem }
-  | { kind: "card"; key: string; node: ReactNode }
+  | { kind: "card"; key: string; id: string; node: ReactNode }
   | {
       kind: "tools";
       key: string;
@@ -788,6 +797,7 @@ const groupToolRuns = (
         rows.push({
           kind: "card",
           key: `${conversation}-card-${item.id}`,
+          id: item.id,
           node: card,
         });
         continue;

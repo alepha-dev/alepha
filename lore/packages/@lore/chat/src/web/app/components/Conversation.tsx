@@ -69,6 +69,10 @@ export interface ConversationProps {
   users: ProjectUser[];
   members: string[];
   messages: ChatMessageResource[];
+  /**
+   * Changes when they are read again after a lost connection.
+   */
+  revision?: number;
   hasMore: boolean;
   loading: boolean;
   canWrite: boolean;
@@ -468,6 +472,7 @@ const Conversation = (props: ConversationProps) => {
       <ChatMessageRow
         key={message.id}
         message={message}
+        revision={props.revision}
         pending={pending}
         author={authorOf(message)}
         user={message.authorId ? userById.get(message.authorId) : undefined}

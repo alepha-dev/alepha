@@ -9,6 +9,8 @@ const OPEN_LINK_MAX = 200;
  * there: a bold or a code span the cut left open is closed, and a link still
  * being written waits, instead of its raw marks showing for a moment.
  *
+ * A table shows row by row, from the moment it reads as a table.
+ *
  * Only the last line is looked at, since these marks end with their line,
  * and nothing is touched inside a fenced block.
  */
@@ -18,6 +20,12 @@ export const closeStreamedMarkdown = (cut: string): string => {
 
   const start = cut.lastIndexOf("\n") + 1;
   const before = cut.slice(0, start);
+  // A table's row waits for its end, and its header for the line under it.
+  if (/^\s*\|/.test(cut.slice(start))) {
+    return /(?:^|\n)\s*\|[^\n]*\n\s*\|[^\n]*\n$/.test(before)
+      ? before
+      : before.replace(/(^|\n)\s*\|[^\n]*\n$/, "$1");
+  }
   let line = cut.slice(start);
 
   // Code first: a mark inside it is text.

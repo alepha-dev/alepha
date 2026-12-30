@@ -1,4 +1,6 @@
+import { MarkdownFade } from "../markdown/MarkdownFade.ts";
 import { closeStreamedMarkdown } from "./closeStreamedMarkdown.ts";
+import { streamedBlocks } from "./streamedBlocks.ts";
 
 /**
  * Turns text that arrives in blocks into text that flows: what is hidden is
@@ -29,9 +31,11 @@ export class StreamReveal {
    */
   public static readonly PAUSE_MS = 2000;
   /**
-   * The longest the end of a finished text takes to show.
+   * How long each character left of a finished text takes to show: about the
+   * pace it was streaming at, up to {@link FINISH_MAX_MS} for all of it.
    */
-  public static readonly FINISH_MS = 350;
+  public static readonly FINISH_MS_PER_CHAR = 4;
+  public static readonly FINISH_MAX_MS = 1500;
   /**
    * How far back a cut looks for the start of its word: a longer one (a URL)
    * is cut where it is.
@@ -48,6 +52,13 @@ export class StreamReveal {
   protected arrivedAt?: number;
   protected steppedAt = 0;
   protected frame?: number;
+  protected endedAt?: number;
+  protected blocks: Array<[start: number, end: number]> = [];
+
+  /**
+   * When each word was first drawn, for `MarkdownView` to fade it in.
+   */
+  public readonly fade = new MarkdownFade(() => this.now());
 
   /**
    * The text it starts with was there before the reader looked: shown whole.
@@ -62,6 +73,13 @@ export class StreamReveal {
    * The text to draw now.
    */
   public readonly shown = (): string => this.drawn;
+
+  /**
+   * Whether all of a finished text has shown and faded in: it is then drawn
+   * once more, as plain text.
+   */
+  public readonly settled = (): boolean =>
+    !this.streaming && this.frame === undefined;
 
   public readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -78,6 +96,7 @@ export class StreamReveal {
     this.streaming = false;
     this.arrivedAt = undefined;
     this.gap = StreamReveal.FIRST_GAP_MS;
+    this.fade.still = true;
     this.draw();
   }
 
@@ -102,8 +121,18 @@ export class StreamReveal {
         this.position,
         StreamReveal.sharedLength(this.text, text),
       );
-    } else if (!streaming && !this.streaming && this.frame === undefined) {
-      // Nothing was streaming: a finished text that grew is an edit too.
+      // What comes after it is new, wherever the text before it had got to.
+      this.fade.keep(
+        text.slice(0, this.position).match(/\S+(?=\s)/g)?.length ?? 0,
+      );
+    } else if (
+      !streaming &&
+      !this.streaming &&
+      this.frame === undefined &&
+      this.text !== ""
+    ) {
+      // Nothing was streaming: a finished text that grew is an edit too. One
+      // that was empty has only now arrived.
       this.show(text);
       return;
     }
@@ -122,13 +151,21 @@ export class StreamReveal {
     }
     this.text = text;
     this.streaming = streaming;
+    this.blocks = streamedBlocks(text, streaming);
+    this.endedAt = undefined;
+    this.fade.still = false;
 
-    const spread = this.gap * StreamReveal.SPREAD;
+    const left = text.length - this.position;
     this.speed =
-      (text.length - this.position) /
-      (streaming ? spread : Math.min(spread, StreamReveal.FINISH_MS));
+      left /
+      (streaming
+        ? this.gap * StreamReveal.SPREAD
+        : Math.min(
+            StreamReveal.FINISH_MAX_MS,
+            Math.max(1, left * StreamReveal.FINISH_MS_PER_CHAR),
+          ));
     this.draw();
-    if (this.frame === undefined && this.position < text.length) {
+    if (this.frame === undefined && !this.isDone()) {
       this.steppedAt = now;
       this.frame = this.nextFrame(this.step);
     }
@@ -146,7 +183,7 @@ export class StreamReveal {
    * Start the clock again after a {@link stop}, if text is still hidden.
    */
   public resume(): void {
-    if (this.frame !== undefined || this.position >= this.text.length) return;
+    if (this.frame !== undefined || this.isDone()) return;
     this.steppedAt = this.now();
     this.frame = this.nextFrame(this.step);
   }
@@ -159,23 +196,52 @@ export class StreamReveal {
       this.text.length,
       this.position + this.speed * (now - this.steppedAt),
     );
+    // Within a code block or a table, on to its end: it shows in one piece.
+    const { position } = this;
+    const block = this.blocks.find(
+      ([start, end]) => start < position && position < end,
+    );
+    if (block) this.position = block[1];
     this.steppedAt = now;
-    this.frame =
-      this.position < this.text.length ? this.nextFrame(this.step) : undefined;
+    if (this.position >= this.text.length) this.endedAt ??= now;
+    const done = this.isDone();
+    this.frame = done ? undefined : this.nextFrame(this.step);
     this.draw();
+    if (done && !this.streaming) this.tell();
   };
+
+  /**
+   * Nothing left to show, nor, once the text is finished, to fade in.
+   */
+  protected isDone(): boolean {
+    if (this.position < this.text.length) return false;
+    if (this.streaming || this.fade.still) return true;
+    return (
+      this.endedAt !== undefined &&
+      this.steppedAt - this.endedAt > MarkdownFade.DURATION_MS
+    );
+  }
 
   protected draw(): void {
     const next = this.cut();
     if (next === this.drawn) return;
     this.drawn = next;
+    this.tell();
+  }
+
+  protected tell(): void {
     for (const listener of this.listeners) listener();
   }
 
   protected cut(): string {
     const { text } = this;
-    if (this.position >= text.length) return text;
+    if (this.position >= text.length) {
+      // Caught up with the stream, not at the end: it may stop inside a mark.
+      return this.streaming ? closeStreamedMarkdown(text) : text;
+    }
     let end = Math.floor(this.position);
+    if (this.blocks.some((block) => block[1] === end))
+      return text.slice(0, end);
     // The last whole word before the position.
     const from = Math.max(0, end - StreamReveal.WORD_MAX);
     const space = /\s\S*$/.exec(text.slice(from, end + 1));

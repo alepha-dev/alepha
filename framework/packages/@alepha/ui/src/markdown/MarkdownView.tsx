@@ -3,13 +3,23 @@ import * as React from "react";
 void React;
 
 import "./MarkdownView.css";
-import { lazy, type ReactNode, Suspense } from "react";
-import ReactMarkdown from "react-markdown";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useMemo,
+} from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { SessionImage } from "../core/SessionImage.tsx";
 import { DiagramErrorBoundary } from "./diagram/DiagramErrorBoundary.tsx";
+import { FadeIn } from "./FadeIn.tsx";
+import { MarkdownFadeContext } from "./MarkdownFadeContext.ts";
 import { markdownLinkClassName } from "./markdownLinkClassName.ts";
+import { FADE_PIECE, FADE_WORD, rehypeFade } from "./rehypeFade.ts";
 import { rehypeHighlight } from "./rehypeHighlight.ts";
 import { remarkSpoiler } from "./remarkSpoiler.ts";
 import { SpoilerSpan } from "./SpoilerSpan.tsx";
@@ -37,6 +47,15 @@ import { SpoilerSpan } from "./SpoilerSpan.tsx";
  *     grep -rl 'addBorderSegments\|sequenceDiagram' dist/public/
  */
 const MermaidFence = lazy(() => import("./diagram/MermaidFence.tsx"));
+
+/*
+ * Context exemption: `react-markdown` draws the elements, so nothing of the
+ * view's can be passed to them. A map of components made for each render
+ * would draw the whole document again from nothing.
+ */
+const MarkdownViewContext = createContext<
+  Pick<MarkdownViewProps, "renderLink" | "renderImage" | "trailing">
+>({});
 
 export interface MarkdownViewProps {
   content: string;
@@ -154,15 +173,14 @@ export type MarkdownLinkRenderer = (link: {
  * markup turns every markdown surface in every app into an injection point.
  */
 export const MarkdownView = (props: MarkdownViewProps) => {
-  return (
-    <div
-      // `data-slot`, matching every other block here, so a host page can
-      // reach the prose root without a wrapper class. Lore's folio
-      // document uses it to make this inherit the reading size instead
-      // of the `text-sm` default below.
-      data-slot="markdown-view"
-      className={`max-w-none text-sm leading-relaxed ${props.className ?? ""}`}
-    >
+  const fade = useContext(MarkdownFadeContext);
+  const trails = Boolean(props.trailing);
+  // Parsed again only when it must be: a thread draws all its messages each
+  // time one of them grows. What a link or an image needs of the props comes
+  // by the context, so it stays current. Words fading in are drawn again.
+  const drawing = fade?.isFading() ? {} : undefined;
+  const document = useMemo(
+    () => (
       <ReactMarkdown
         // ⚠️ `remarkSpoiler` runs AFTER `remarkGfm`, and the order is
         // load-bearing: by then a `| a | b |` row is a table with cells, so
@@ -177,162 +195,219 @@ export const MarkdownView = (props: MarkdownViewProps) => {
         // fifteen grammars in `HIGHLIGHT_LANGUAGES`: `rehype-highlight`
         // kept all 37 of lowlight's `common` set in the chunk whatever it
         // was given. A fence in any other language renders plain.
-        rehypePlugins={
-          props.trailing
-            ? [
-                [rehypeHighlight, { detect: true, plainText: ["mermaid"] }],
-                rehypeTrailing,
-              ]
-            : [[rehypeHighlight, { detect: true, plainText: ["mermaid"] }]]
-        }
-        components={{
-          h1: ({ children }) => (
-            <h1 className="mt-6 mb-3 text-2xl font-semibold tracking-tight">
-              {children}
-            </h1>
-          ),
-          h2: ({ children }) => (
-            <h2 className="mt-6 mb-2 text-xl font-semibold tracking-tight">
-              {children}
-            </h2>
-          ),
-          h3: ({ children }) => (
-            <h3 className="mt-4 mb-2 text-base font-semibold">{children}</h3>
-          ),
-          p: ({ children }) => <p className="my-3">{children}</p>,
-          ul: ({ children }) => (
-            <ul className="my-3 list-disc space-y-1 ps-5">{children}</ul>
-          ),
-          // `start` carries the number the list was written with: "2." is a
-          // list that starts at 2, never redrawn from 1.
-          ol: ({ node: _node, className: _className, children, ...rest }) => (
-            <ol {...rest} className="my-3 list-decimal space-y-1 ps-5">
-              {children}
-            </ol>
-          ),
-          li: ({ children }) => <li className="ps-1">{children}</li>,
-          a: ({ href, children }) =>
-            props.renderLink ? (
-              props.renderLink({
-                href,
-                children,
-                className: markdownLinkClassName,
-              })
-            ) : (
-              <a href={href} className={markdownLinkClassName}>
-                {children}
-              </a>
-            ),
-          code: ({ children, className }) => {
-            const isBlock =
-              className?.includes("language-") || className?.includes("hljs");
-            if (isBlock) {
-              return <code className={`${className} text-xs`}>{children}</code>;
-            }
-            return (
-              <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[0.85em]">
-                {children}
-              </code>
-            );
-          },
-          pre: ({ children, node }) => {
-            const block = (
-              <pre className="border-border my-4 overflow-auto rounded-md border bg-transparent p-3 text-xs">
-                {children}
-              </pre>
-            );
-            const source = mermaidSource(node);
-            if (!source) return block;
-            return (
-              <DiagramErrorBoundary fallback={block}>
-                {/*
+        rehypePlugins={[
+          [rehypeHighlight, { detect: true, plainText: ["mermaid"] }],
+          ...(fade ? [[rehypeFade, { fade }] as [typeof rehypeFade, any]] : []),
+          ...(trails ? [rehypeTrailing] : []),
+        ]}
+        components={components}
+      >
+        {props.content}
+      </ReactMarkdown>
+    ),
+    [props.content, trails, fade, drawing],
+  );
+  return (
+    <MarkdownViewContext.Provider value={props}>
+      <div
+        // `data-slot`, matching every other block here, so a host page can
+        // reach the prose root without a wrapper class. Lore's folio
+        // document uses it to make this inherit the reading size instead
+        // of the `text-sm` default below.
+        data-slot="markdown-view"
+        className={`max-w-none text-sm leading-relaxed ${props.className ?? ""}`}
+      >
+        {document}
+      </div>
+    </MarkdownViewContext.Provider>
+  );
+};
+
+/**
+ * The age `rehypeFade` puts on what fades in.
+ */
+const ageOf = (props: object): number | undefined =>
+  (props as { "data-age"?: number })["data-age"];
+
+const fadeIn = ({ children, ...rest }: { children?: ReactNode }) => (
+  <FadeIn age={ageOf(rest)}>{children}</FadeIn>
+);
+
+/**
+ * How each element is drawn. One object for every view, and what a view was
+ * given is read from its context: a component made on each render is a new
+ * one to React, which would draw the whole document again from nothing each
+ * time it grows.
+ */
+const components: Components = {
+  h1: ({ children }) => (
+    <h1 className="mt-6 mb-3 text-2xl font-semibold tracking-tight">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-6 mb-2 text-xl font-semibold tracking-tight">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-4 mb-2 text-base font-semibold">{children}</h3>
+  ),
+  p: ({ children }) => <p className="my-3">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="my-3 list-disc space-y-1 ps-5">{children}</ul>
+  ),
+  // `start` carries the number the list was written with: "2." is a
+  // list that starts at 2, never redrawn from 1.
+  ol: ({ node: _node, className: _className, children, ...rest }) => (
+    <ol {...rest} className="my-3 list-decimal space-y-1 ps-5">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="ps-1">{children}</li>,
+  a: ({ href, children }) => (
+    <MarkdownViewContext.Consumer>
+      {(view) =>
+        view.renderLink ? (
+          view.renderLink({
+            href,
+            children,
+            className: markdownLinkClassName,
+          })
+        ) : (
+          <a href={href} className={markdownLinkClassName}>
+            {children}
+          </a>
+        )
+      }
+    </MarkdownViewContext.Consumer>
+  ),
+  code: ({ children, className }) => {
+    const isBlock =
+      className?.includes("language-") || className?.includes("hljs");
+    if (isBlock) {
+      return <code className={`${className} text-xs`}>{children}</code>;
+    }
+    return (
+      <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[0.85em]">
+        {children}
+      </code>
+    );
+  },
+  pre: ({ children, node, ...rest }) => {
+    const block = (
+      <FadeIn
+        as="pre"
+        age={ageOf(rest)}
+        className="border-border my-4 overflow-auto rounded-md border bg-transparent p-3 text-xs"
+      >
+        {children}
+      </FadeIn>
+    );
+    const source = mermaidSource(node);
+    if (!source) return block;
+    return (
+      <DiagramErrorBoundary fallback={block}>
+        {/*
                   The loading state IS the code block: the fence is already on
                   screen, and swapping it for the diagram when the chunk lands
                   costs no spinner and no second layout.
                 */}
-                <Suspense fallback={block}>
-                  <MermaidFence source={source} fallback={block} />
-                </Suspense>
-              </DiagramErrorBoundary>
-            );
-          },
-          // A `<span>` is a spoiler's or a highlighted token's, and the only
-          // thing that marks a spoiler is the `data-spoiler` property
-          // `remarkSpoiler` puts there. `node` is react-markdown's hast node,
-          // never an attribute: spread, every token carried
-          // `node="[object Object]"`.
-          //
-          // ⚠️ The cast is not laziness: react-markdown types a span's props
-          // as `HTMLAttributes<HTMLSpanElement>`, which PERMITS writing a
-          // `data-*` attribute in JSX and does not declare one for reading.
-          // The alternative - a custom `hName` with its own `components` key -
-          // needs a cast into `components`, whose type is keyed on intrinsic
-          // elements, so it buys nothing (the same note `mermaidSource`
-          // already carries).
-          span: ({ children, node: _node, ...rest }) => {
-            const data = rest as {
-              "data-spoiler"?: unknown;
-              "data-trailing-slot"?: string;
-            };
-            if (data["data-spoiler"])
-              return <SpoilerSpan>{children}</SpoilerSpan>;
-            if (data["data-trailing-slot"] === "inline") {
-              return <span className="ms-1">{props.trailing}</span>;
-            }
-            if (data["data-trailing-slot"] === "block") {
-              return (
-                <div
-                  data-slot="markdown-trailing-block"
-                  className="mt-1 leading-none"
-                >
-                  {props.trailing}
-                </div>
-              );
-            }
-            return <span {...rest}>{children}</span>;
-          },
-          blockquote: ({ children }) => (
-            <blockquote className="border-muted-foreground/30 my-3 border-s-2 ps-4 italic">
-              {children}
-            </blockquote>
-          ),
-          hr: () => <hr className="border-border my-6" />,
-          img: ({ src, alt, title }) =>
-            props.renderImage ? (
-              props.renderImage({
-                src: typeof src === "string" ? src : undefined,
-                alt,
-                title,
-              })
-            ) : (
-              <SessionImage
-                src={src}
-                alt={alt}
-                title={title}
-                className="max-w-full"
-              />
-            ),
-          // In its own scroll box: a table wider than its column scrolls on
-          // its own rather than overflowing the page around it (#Q4546).
-          table: ({ children }) => (
-            <div className="my-4 max-w-full overflow-x-auto">
-              <table className="border-collapse text-xs">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => (
-            <th className="border-border border px-2 py-1 text-start font-medium">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="border-border border px-2 py-1">{children}</td>
-          ),
-        }}
-      >
-        {props.content}
-      </ReactMarkdown>
-    </div>
-  );
+        <Suspense fallback={block}>
+          <MermaidFence source={source} fallback={block} />
+        </Suspense>
+      </DiagramErrorBoundary>
+    );
+  },
+  // A `<span>` is a spoiler's or a highlighted token's, and the only
+  // thing that marks a spoiler is the `data-spoiler` property
+  // `remarkSpoiler` puts there. `node` is react-markdown's hast node,
+  // never an attribute: spread, every token carried
+  // `node="[object Object]"`.
+  //
+  // ⚠️ The cast is not laziness: react-markdown types a span's props
+  // as `HTMLAttributes<HTMLSpanElement>`, which PERMITS writing a
+  // `data-*` attribute in JSX and does not declare one for reading.
+  // The alternative - a custom `hName` with its own `components` key -
+  // needs a cast into `components`, whose type is keyed on intrinsic
+  // elements, so it buys nothing (the same note `mermaidSource`
+  // already carries).
+  span: ({ children, node: _node, ...rest }) => {
+    const data = rest as {
+      "data-spoiler"?: unknown;
+      "data-trailing-slot"?: string;
+    };
+    if (data["data-spoiler"]) return <SpoilerSpan>{children}</SpoilerSpan>;
+    if (data["data-trailing-slot"] === "inline") {
+      return (
+        <span className="ms-1">
+          <MarkdownViewContext.Consumer>
+            {(view) => view.trailing}
+          </MarkdownViewContext.Consumer>
+        </span>
+      );
+    }
+    if (data["data-trailing-slot"] === "block") {
+      return (
+        <div data-slot="markdown-trailing-block" className="mt-1 leading-none">
+          <MarkdownViewContext.Consumer>
+            {(view) => view.trailing}
+          </MarkdownViewContext.Consumer>
+        </div>
+      );
+    }
+    return <span {...rest}>{children}</span>;
+  },
+  blockquote: ({ children }) => (
+    <blockquote className="border-muted-foreground/30 my-3 border-s-2 ps-4 italic">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="border-border my-6" />,
+  img: ({ src, alt, title }) => (
+    <MarkdownViewContext.Consumer>
+      {(view) =>
+        view.renderImage ? (
+          view.renderImage({
+            src: typeof src === "string" ? src : undefined,
+            alt,
+            title,
+          })
+        ) : (
+          <SessionImage
+            src={src}
+            alt={alt}
+            title={title}
+            className="max-w-full"
+          />
+        )
+      }
+    </MarkdownViewContext.Consumer>
+  ),
+  // In its own scroll box: a table wider than its column scrolls on
+  // its own rather than overflowing the page around it (#Q4546).
+  table: ({ children, node: _node, ...rest }) => (
+    <FadeIn
+      as="div"
+      age={ageOf(rest)}
+      className="my-4 max-w-full overflow-x-auto"
+    >
+      <table className="border-collapse text-xs">{children}</table>
+    </FadeIn>
+  ),
+  th: ({ children }) => (
+    <th className="border-border border px-2 py-1 text-start font-medium">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border-border border px-2 py-1">{children}</td>
+  ),
+  // Not an HTML element, so not a key `components` declares.
+  ...({
+    [FADE_WORD]: fadeIn,
+    [FADE_PIECE]: fadeIn,
+  } as Components),
 };
 
 /**

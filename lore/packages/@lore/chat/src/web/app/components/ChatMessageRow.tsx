@@ -8,7 +8,7 @@ import {
   useDialog,
   UserAvatar,
 } from "@alepha/ui";
-import { useStreamReveal } from "@alepha/ui/ai";
+import { AiChatStreamedText, useStreamReveal } from "@alepha/ui/ai";
 import {
   BotAvatar,
   DiscussionAttachments,
@@ -58,6 +58,10 @@ export interface ChatMessageRowProps {
   handles: Array<{ name: string }>;
   canEdit: boolean;
   canDelete: boolean;
+  /**
+   * Changes when the room is read again after a lost connection.
+   */
+  revision?: number;
   /**
    * Somebody else wrote it, or a bot: the reader may report it to the admins.
    */
@@ -162,12 +166,13 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
   const [reacting, setReacting] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const editing = draft !== undefined;
-  // An agent's answer still streaming types itself out (#Q4190); anything
-  // that arrives finished is shown as it is.
-  const body = useStreamReveal(
-    message.body,
-    !!message.agent && message.agentRun?.status === "running",
-  );
+  // An agent's answer flows in as it is written (#Q4190), its end included;
+  // what was there when the room opened is shown as it is.
+  const reveal = useStreamReveal({
+    text: message.body,
+    streaming: !!message.agent && message.agentRun?.status === "running",
+    revision: props.revision,
+  });
 
   // The editor takes focus when it opens, as the menu item asked.
   useEffect(() => {
@@ -429,29 +434,33 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
           </div>
         ) : (
           <div className="text-sm">
-            {body.trim() && (
-              <LoreViewer
-                // A chat line, not a document: no space above the first
-                // paragraph, tighter paragraphs, the room's line height.
-                className={cn(
-                  "leading-[1.45]! [&_p]:my-1.5 [&>*:has(+[data-slot='markdown-trailing-block'])]:mb-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
-                  // A mention is a pill, blue on blue, as in Slack.
-                  "[&_a[href*='?mention=']]:rounded [&_a[href*='?mention=']]:bg-blue-500/15 [&_a[href*='?mention=']]:px-0.5 [&_a[href*='?mention=']]:font-medium [&_a[href*='?mention=']]:text-blue-700 [&_a[href*='?mention=']]:no-underline [&_a[href*='?mention=']]:hover:bg-blue-500/25 dark:[&_a[href*='?mention=']]:text-blue-300",
-                )}
-                element={{
-                  kind: "chat",
-                  projectId: props.projectId,
-                  projectSlug: props.projectSlug,
-                  id: message.id,
-                }}
-                content={chatMarkdown(body, {
-                  projectSlug: props.projectSlug,
-                  members: props.handles,
-                })}
-                trailing={editedMarker}
-                onReferenceClick={props.onReferenceClick}
-              />
-            )}
+            <AiChatStreamedText reveal={reveal}>
+              {(body) =>
+                body.trim() ? (
+                  <LoreViewer
+                    // A chat line, not a document: no space above the first
+                    // paragraph, tighter paragraphs, the room's line height.
+                    className={cn(
+                      "leading-[1.45]! [&_p]:my-1.5 [&>*:has(+[data-slot='markdown-trailing-block'])]:mb-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
+                      // A mention is a pill, blue on blue, as in Slack.
+                      "[&_a[href*='?mention=']]:rounded [&_a[href*='?mention=']]:bg-blue-500/15 [&_a[href*='?mention=']]:px-0.5 [&_a[href*='?mention=']]:font-medium [&_a[href*='?mention=']]:text-blue-700 [&_a[href*='?mention=']]:no-underline [&_a[href*='?mention=']]:hover:bg-blue-500/25 dark:[&_a[href*='?mention=']]:text-blue-300",
+                    )}
+                    element={{
+                      kind: "chat",
+                      projectId: props.projectId,
+                      projectSlug: props.projectSlug,
+                      id: message.id,
+                    }}
+                    content={chatMarkdown(body, {
+                      projectSlug: props.projectSlug,
+                      members: props.handles,
+                    })}
+                    trailing={editedMarker}
+                    onReferenceClick={props.onReferenceClick}
+                  />
+                ) : null
+              }
+            </AiChatStreamedText>
             {/* The files, as tiles: an image zooms in the lightbox, as on a
                 quest or a feedback item. */}
             {message.attachments.length > 0 && (
@@ -463,7 +472,7 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                 <DiscussionAttachments items={message.attachments} />
               </div>
             )}
-            {!body.trim() && editedMarker && (
+            {!message.body.trim() && editedMarker && (
               <div className="mt-0.5 leading-none">{editedMarker}</div>
             )}
           </div>

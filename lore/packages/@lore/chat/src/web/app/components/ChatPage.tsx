@@ -595,6 +595,7 @@ const ChatPage = () => {
       users={users}
       members={(memberPage?.items ?? []).map((member) => member.userId)}
       messages={conversation.messages}
+      revision={conversation.revision}
       sending={conversation.sending}
       hasMore={conversation.hasMore}
       loading={conversation.loading}

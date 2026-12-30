@@ -94,6 +94,8 @@ export const useAssistantChat = (
 
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatMessageResource[]>([]);
+  // How many times they were read again: what that brings shows at once.
+  const [revision, setRevision] = useState(0);
   const [optimisticUser, setOptimisticUser] = useState<
     OptimisticUserMessage | undefined
   >();
@@ -207,6 +209,7 @@ export const useAssistantChat = (
         }
         const chronological = page.items.toReversed();
         setMessages(chronological);
+        setRevision((current) => current + 1);
         for (const msg of chronological) {
           if (msg.agentRun?.status === "done") {
             notifyToolsDone(msg);
@@ -650,6 +653,7 @@ export const useAssistantChat = (
     jobIdByMessageId: view.jobIdByMessageId,
     items: view.items,
     streaming: view.streaming,
+    revision,
     activity: view.activity,
     pending: view.pending,
     error,

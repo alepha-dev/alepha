@@ -78,6 +78,12 @@ interface HighlightNode {
 }
 
 /**
+ * One for every document: registering the grammars on each render cost more
+ * than parsing a chat message.
+ */
+let lowlight: ReturnType<typeof createLowlight> | undefined;
+
+/**
  * Syntax highlighting for `<pre><code>`, over lowlight with
  * {@link HIGHLIGHT_LANGUAGES} registered: `rehype-highlight`'s behaviour for
  * the two options `MarkdownView` uses, without its 37-grammar default.
@@ -86,7 +92,8 @@ interface HighlightNode {
  * and never throws, as it did under `rehype-highlight`.
  */
 export const rehypeHighlight = (options: RehypeHighlightOptions = {}) => {
-  const lowlight = createLowlight(HIGHLIGHT_LANGUAGES);
+  lowlight ??= createLowlight(HIGHLIGHT_LANGUAGES);
+  const highlighter = lowlight;
 
   return (tree: HighlightNode) => {
     visit(tree, "element", (node: HighlightNode, _index, parent) => {
@@ -109,14 +116,14 @@ export const rehypeHighlight = (options: RehypeHighlightOptions = {}) => {
         ...node.properties,
         className: classes.includes("hljs") ? classes : ["hljs", ...classes],
       };
-      if (lang && !lowlight.registered(lang)) return;
+      if (lang && !highlighter.registered(lang)) return;
 
       const text = toText(node as Parameters<typeof toText>[0], {
         whitespace: "pre",
       });
       const result = lang
-        ? lowlight.highlight(lang, text)
-        : lowlight.highlightAuto(text);
+        ? highlighter.highlight(lang, text)
+        : highlighter.highlightAuto(text);
 
       if (!lang && result.data?.language) {
         (node.properties.className as string[]).push(

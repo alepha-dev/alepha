@@ -104,16 +104,66 @@ describe("StreamReveal", () => {
     expect(text.length - lengths.at(-1)!).toBeLessThan(40);
   });
 
-  it("finishes quickly once the text is complete", ({ expect }) => {
-    const reveal = new SteppedReveal();
-    const text = SENTENCE.repeat(20);
-    reveal.update(text, true);
-    reveal.advance(FRAME_MS * 2);
-    reveal.update(text, false);
-    expect(reveal.shown()).not.toBe(text);
+  it("ends a finished text in a time that follows what is left, up to a limit", ({
+    expect,
+  }) => {
+    const finish = (text: string) => {
+      const reveal = new SteppedReveal();
+      reveal.update(text, false);
+      let ms = 0;
+      while (reveal.shown() !== text && ms < 10_000) {
+        reveal.advance(FRAME_MS);
+        ms += FRAME_MS;
+      }
+      return ms;
+    };
 
-    reveal.advance(StreamReveal.FINISH_MS + FRAME_MS * 2);
-    expect(reveal.shown()).toBe(text);
+    const one = finish(SENTENCE);
+    expect(one).toBeGreaterThan(150);
+    expect(one).toBeLessThan(400);
+    expect(finish(SENTENCE.repeat(3))).toBeGreaterThan(one * 2);
+    expect(finish(SENTENCE.repeat(100))).toBeLessThanOrEqual(
+      StreamReveal.FINISH_MAX_MS + FRAME_MS * 2,
+    );
+  });
+
+  it("shows a code block and a table in one piece", ({ expect }) => {
+    const code = "```ts\nconst first = 1;\nconst second = 2;\n```";
+    const table = "| Step | Time |\n| --- | --- |\n| build | 10 s |";
+    const text = `Before it.\n\n${code}\n\nBetween them.\n\n${table}\n\nAfter it.`;
+    const reveal = new SteppedReveal();
+    reveal.update(text, true);
+    const seen = new Set<string>();
+    while (reveal.shown() !== text) {
+      reveal.advance(FRAME_MS);
+      seen.add(reveal.shown());
+    }
+
+    for (const shown of seen) {
+      if (shown.includes("```")) expect(shown).toContain(code);
+      if (shown.includes("|")) expect(shown).toContain(table);
+    }
+    expect(seen.size).toBeGreaterThan(5);
+  });
+
+  it("draws a table still being written row by row, never its raw header", ({
+    expect,
+  }) => {
+    const reveal = new SteppedReveal();
+    const text = `Here:\n\n| Step | Time |\n| --- | --- |\n| build | 10 s |\n| deploy | ${"slow ".repeat(20)}`;
+    reveal.update(text, true);
+    const tables = new Set<string>();
+    for (let i = 0; i < 30; i += 1) {
+      reveal.advance(FRAME_MS);
+      const shown = reveal.shown();
+      if (shown !== text && shown.includes("|")) tables.add(shown);
+    }
+
+    expect(tables.size).toBeGreaterThan(0);
+    for (const shown of tables) {
+      expect(shown).toContain("| --- | --- |\n");
+      expect(shown.endsWith("\n")).toBe(true);
+    }
   });
 
   it("starts another piece of text from its first word", ({ expect }) => {

@@ -560,6 +560,11 @@ export interface UseAiChat {
    */
   streaming: string;
   /**
+   * Changes when `items` was read again as a whole, after a lost connection:
+   * what is new in it shows at once instead of flowing in.
+   */
+  revision?: number;
+  /**
    * The tool running right now, for a progress line.
    */
   activity?: string;

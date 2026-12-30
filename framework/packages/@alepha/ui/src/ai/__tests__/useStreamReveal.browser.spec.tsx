@@ -1,15 +1,19 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, it } from "vitest";
 
+import { AiChatStreamedText } from "../AiChatStreamedText.tsx";
 import { useStreamReveal } from "../useStreamReveal.ts";
 
 interface ProbeProps {
   text: string;
   streaming: boolean;
+  revision?: number;
 }
 
 const Probe = (props: ProbeProps) => (
-  <p data-testid="shown">{useStreamReveal(props.text, props.streaming)}</p>
+  <AiChatStreamedText reveal={useStreamReveal(props)}>
+    {(text) => <p data-testid="shown">{text}</p>}
+  </AiChatStreamedText>
 );
 
 const shown = () => screen.getByTestId("shown").textContent ?? "";
@@ -80,11 +84,40 @@ describe("useStreamReveal", () => {
     expect(shown()).toBe(LONG);
   });
 
+  it("reveals an answer whose words all come with its end", async ({
+    expect,
+  }) => {
+    const view = render(<Probe text="" streaming />);
+    view.rerender(<Probe text={LONG} streaming={false} />);
+
+    expect(shown()).not.toBe(LONG);
+    await waitFor(() => expect(shown()).toBe(LONG), { timeout: 3000 });
+  });
+
+  it("shows at once what is read again after a lost connection", ({
+    expect,
+  }) => {
+    const view = render(<Probe text="Let me look." streaming revision={0} />);
+    view.rerender(<Probe text="Let me look." streaming revision={1} />);
+    view.rerender(<Probe text={LONG} streaming revision={1} />);
+
+    expect(shown()).toBe(LONG);
+  });
+
   it("shows an edit at once rather than retyping it", ({ expect }) => {
     const view = render(<Probe text="" streaming />);
     view.rerender(<Probe text={LONG} streaming />);
     view.rerender(<Probe text="Something else entirely." streaming={false} />);
 
     expect(shown()).toBe("Something else entirely.");
+  });
+
+  it("shows at once the words added to a finished message that had none", ({
+    expect,
+  }) => {
+    const view = render(<Probe text="" streaming={false} />);
+    view.rerender(<Probe text={LONG} streaming={false} />);
+
+    expect(shown()).toBe(LONG);
   });
 });

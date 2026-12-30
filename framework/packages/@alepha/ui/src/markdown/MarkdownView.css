@@ -224,3 +224,28 @@
 [data-slot="markdown-view"] [data-spoiler="revealed"] {
   background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
+
+/*
+ * A word of a text being written, or a whole block of it, as it appears
+ * (`FadeIn`). `top`, not a transform: a transform does nothing on inline
+ * text, and making the word `inline-block` would move the line breaks. The
+ * duration is `MarkdownFade.DURATION_MS`.
+ */
+@keyframes alepha-fade-in {
+  from {
+    opacity: 0;
+    top: 0.2em;
+  }
+}
+
+.alepha-fade-in {
+  position: relative;
+  top: 0;
+  animation: alepha-fade-in 250ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alepha-fade-in {
+    animation: none;
+  }
+}
