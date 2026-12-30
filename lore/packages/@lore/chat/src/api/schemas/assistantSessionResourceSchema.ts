@@ -5,6 +5,8 @@ import {
 } from "@lore/core/schemas";
 import { type Infer, z } from "alepha";
 
+import { botUnavailableSchema } from "./botUnavailableSchema.ts";
+
 /**
  * What a session that writes has not pushed (#Q6492).
  */
@@ -43,6 +45,10 @@ export const assistantSessionResourceSchema = z.object({
    * the right bot in the sidebar and header (#Q5579, #Q5597).
    */
   agent: z.text().optional(),
+  /**
+   * Why its bot cannot answer now, absent while it can (#Q6607).
+   */
+  unavailable: botUnavailableSchema.optional(),
   /**
    * The title the member set via `renameAssistantConversation` (#Q5664),
    * else the one the bot gave the session with its first answer (#Q5987).

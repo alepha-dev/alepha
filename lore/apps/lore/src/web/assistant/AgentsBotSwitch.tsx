@@ -20,7 +20,6 @@ export interface AgentsBotSwitchProps {
   agents: AssistantAgent[];
   jobAgents: AssistantAgent[];
   showLore: boolean;
-  projectTitle: string;
   /**
    * Another bot was picked, `undefined` for Lore.
    */
@@ -89,7 +88,6 @@ const AgentsBotSwitch = (props: AgentsBotSwitchProps) => {
             agents={props.showLore ? props.agents : []}
             jobAgents={props.jobAgents}
             showLore={props.showLore}
-            projectTitle={props.projectTitle}
             testId="agents-bot-switch-option"
           />
         </DropdownMenuRadioGroup>

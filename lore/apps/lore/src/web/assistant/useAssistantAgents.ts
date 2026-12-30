@@ -54,8 +54,9 @@ export const DEFAULT_RUNNER_AGENT: AssistantAgent = {
 
 export interface UseAssistantAgentsOptions {
   /**
-   * Whether the built-in `Lore` / custom chat bots are available to this
-   * caller (`project:read` + `ai:chat`; Chat on or off, #Q5697).
+   * Whether the built-in `Lore` / custom chat bots are listed for this
+   * caller (`project:read` + `ai:chat`; Chat on or off, #Q5697), an engine
+   * answering or not (#Q6607).
    */
   chatAllowed?: boolean;
   /**
@@ -183,7 +184,7 @@ export const useAssistantAgents = (
   ): { agent?: AssistantAgent; id?: string } => {
     const jobAgent = jobAgents.find((agent) => agent.id === raw);
     if (jobAgent) return { agent: jobAgent, id: jobAgent.id };
-    // No bot engine, or a member without `ai:chat`: default to Job.
+    // A member without `ai:chat`: default to a job bot.
     if (!chatAllowed && jobAgents[0]) {
       return { agent: jobAgents[0], id: jobAgents[0].id };
     }

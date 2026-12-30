@@ -45,7 +45,6 @@ describe("AgentsBotSwitch (#Q6112)", () => {
           agents={[MIMI]}
           jobAgents={[]}
           showLore
-          projectTitle="Acme"
           onSelect={(id) => picked.push(id)}
           {...props}
         />

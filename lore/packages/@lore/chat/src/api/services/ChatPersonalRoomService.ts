@@ -48,6 +48,7 @@ import { type ChatRoom, chatRooms } from "../entities/chatRooms.ts";
 import { chatSessions } from "../entities/chatSessions.ts";
 import type { AssistantSessionResource } from "../schemas/assistantSessionResourceSchema.ts";
 import type { ChatSource } from "../schemas/botResourceSchema.ts";
+import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatMessageWake } from "../schemas/chatMessageWakeSchema.ts";
 import { BotEngine } from "./BotEngine.ts";
@@ -72,6 +73,7 @@ export interface AssistantStatusResource {
   enabled: boolean;
   allowed: boolean;
   reason?: "role";
+  unavailable?: BotUnavailable;
   jobsEnabled?: boolean;
   jobsAllowed?: boolean;
 }
@@ -205,6 +207,8 @@ export class ChatPersonalRoomService {
    * - `enabled` / `allowed` report the interactive `Lore` assistant
    *   (requires `project:read`, a host engine, and `ai:chat`; not the `chat`
    *   capability, #Q5697).
+   * - `unavailable` says why no engine answers, to a member who may chat
+   *   (#Q6607): the Bots page lists `Lore` all the same.
    * - `jobsEnabled` / `jobsAllowed` report `Job` Agent Sessions (requires
    *   `prompts` capability and `machine:read`, independent of `chat`).
    */
@@ -218,18 +222,22 @@ export class ChatPersonalRoomService {
     let enabled = false;
     let allowed = false;
     let reason: "role" | undefined;
+    let unavailable: BotUnavailable | undefined;
     // Bots are not Chat's (#Q5697): `project:read` is enough to see them.
     if (await this.projectSecurity.holds(projectId, user.id, "project:read")) {
       const resolved = await this.engine.of(projectId);
+      const mayChat = this.security.checkUserPermission(
+        user,
+        LorePermissions.AI_CHAT,
+      ).isAuthorized;
       if (resolved.ok) {
         enabled = true;
-        allowed = this.security.checkUserPermission(
-          user,
-          LorePermissions.AI_CHAT,
-        ).isAuthorized;
+        allowed = mayChat;
         if (!allowed) {
           reason = "role";
         }
+      } else if (mayChat) {
+        unavailable = { code: resolved.code, reason: resolved.reason };
       }
     }
 
@@ -248,6 +256,7 @@ export class ChatPersonalRoomService {
       enabled,
       allowed,
       ...(reason ? { reason } : {}),
+      ...(unavailable ? { unavailable } : {}),
       ...(jobsEnabled
         ? { jobsEnabled, jobsAllowed: Boolean(jobsAllowed) }
         : {}),
@@ -970,6 +979,9 @@ export class ChatPersonalRoomService {
 
     return {
       agent: agentKey,
+      ...(resolved.ok
+        ? {}
+        : { unavailable: { code: resolved.code, reason: resolved.reason } }),
       ...(title ? { title } : {}),
       ...(host?.slug ? { machineSlug: host.slug } : {}),
       ...(agentCli ? { runner: agentCli } : {}),

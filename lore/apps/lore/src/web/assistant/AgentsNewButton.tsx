@@ -20,7 +20,6 @@ export interface AgentsNewButtonProps {
   agents: AssistantAgent[];
   jobAgents: AssistantAgent[];
   showLore: boolean;
-  projectTitle: string;
   /**
    * The bot a new session is with, `undefined` for Lore.
    */
@@ -104,7 +103,6 @@ const AgentsNewButton = (props: AgentsNewButtonProps) => {
               agents={props.agents}
               jobAgents={props.jobAgents}
               showLore={props.showLore}
-              projectTitle={props.projectTitle}
               testId="agents-bot-option"
             />
           </DropdownMenuRadioGroup>

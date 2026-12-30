@@ -1,4 +1,5 @@
 import type { ChatAssistantController } from "@lore/chat/api";
+import type { BotUnavailable } from "@lore/chat/schemas";
 import {
   canInProject,
   currentProjectAtom,
@@ -7,6 +8,12 @@ import {
 } from "@lore/core/web";
 import { useClient, useQuery, useStore } from "alepha/react";
 import { useAuth } from "alepha/react/auth";
+import { useState } from "react";
+
+/**
+ * How often a page that says why no engine answers asks again.
+ */
+export const ENGINE_POLL: [number, "seconds"] = [15, "seconds"];
 
 /**
  * Whether the assistant answers in the current project, for the signed-in
@@ -19,12 +26,21 @@ import { useAuth } from "alepha/react/auth";
  *
  * `allowed` says whether THIS reader may talk to it (#Q4783): `false` for a
  * reader without `ai:chat`, whose button stays, off, saying why.
+ *
+ * `unavailable` says why no engine answers, to a reader who may chat
+ * (#Q6607): the Bots page lists Lore all the same, and says it.
  */
-export const useAssistantStatus = (): {
+export const useAssistantStatus = (options?: {
+  /**
+   * Asks again while no engine answers: nothing says when one is back.
+   */
+  follow?: boolean;
+}): {
   enabled: boolean;
   allowed: boolean;
   jobsEnabled: boolean;
   jobsAllowed: boolean;
+  unavailable?: BotUnavailable;
 } => {
   const auth = useAuth();
   const [project] = useStore(currentProjectAtom);
@@ -37,6 +53,7 @@ export const useAssistantStatus = (): {
   const status = useAssistantStatusQuery(
     projectId,
     !!auth.user && (botsOn || promptsOn),
+    options?.follow === true,
   );
   const enabled = !!auth.user && botsOn && status.data?.enabled === true;
   const jobsEnabled =
@@ -46,19 +63,28 @@ export const useAssistantStatus = (): {
     allowed: enabled && status.data?.allowed === true,
     jobsEnabled,
     jobsAllowed: jobsEnabled && status.data?.jobsAllowed === true,
+    ...(!!auth.user && botsOn && status.data?.unavailable
+      ? { unavailable: status.data.unavailable }
+      : {}),
   };
 };
 
 /**
  * One `getAssistantStatus` read per project, shared by the button and panel.
  */
-const useAssistantStatusQuery = (projectId: number, enabled: boolean) => {
+const useAssistantStatusQuery = (
+  projectId: number,
+  enabled: boolean,
+  follow: boolean,
+) => {
   const auth = useAuth();
   const api = useClient<ChatAssistantController>();
-  return useQuery(
+  const [down, setDown] = useState(false);
+  const query = useQuery(
     {
       key: ["chat-assistant-status", projectId],
       staleTime: [2, "minutes"],
+      runEvery: follow && down ? ENGINE_POLL : undefined,
       // A side read (#Q5153): the header's button mounts beside the page,
       // and in the page's batch it held the dashboard for 240 ms.
       handler: () =>
@@ -68,4 +94,7 @@ const useAssistantStatusQuery = (projectId: number, enabled: boolean) => {
     },
     [api, auth.user?.id, projectId, enabled],
   );
+  const isDown = Boolean(query.data?.unavailable);
+  if (down !== isDown) setDown(isDown);
+  return query;
 };

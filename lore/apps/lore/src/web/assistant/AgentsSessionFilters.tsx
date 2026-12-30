@@ -18,7 +18,6 @@ export interface AgentsSessionFiltersProps {
   agents: AssistantAgent[];
   jobAgents: AssistantAgent[];
   showLore: boolean;
-  projectTitle: string;
   /**
    * The one bot listed (`"lore"`, or a bot's id), every bot when absent.
    */
@@ -91,7 +90,6 @@ const AgentsSessionFilters = (props: AgentsSessionFiltersProps) => {
               agents={props.agents}
               jobAgents={props.jobAgents}
               showLore={props.showLore}
-              projectTitle={props.projectTitle}
               testId="agents-filter-option"
             />
           </DropdownMenuRadioGroup>

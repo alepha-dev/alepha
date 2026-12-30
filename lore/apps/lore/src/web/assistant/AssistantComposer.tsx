@@ -1,6 +1,9 @@
 import { Button } from "@alepha/ui";
 import type { AiChatComposerProps, AiChatFile } from "@alepha/ui/ai";
-import type { AssistantSessionResource } from "@lore/chat/schemas";
+import type {
+  AssistantSessionResource,
+  BotUnavailable,
+} from "@lore/chat/schemas";
 import { agentPokeSemantics } from "@lore/core/schemas";
 import {
   ChatInput,
@@ -15,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 
 import AssistantKeptWork from "./AssistantKeptWork.tsx";
 import AssistantSessionPills from "./AssistantSessionPills.tsx";
+import AssistantUnavailableNotice from "./AssistantUnavailableNotice.tsx";
 import AssistantWakeBanner from "./AssistantWakeBanner.tsx";
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
@@ -52,6 +56,10 @@ export interface AssistantComposerProps extends AiChatComposerProps {
    * Bay session metadata and chat skills from #Q5417's session action (#Q5422).
    */
   session?: AssistantSessionResource;
+  /**
+   * Why the bot cannot answer now (#Q6607): said above the box, which is off.
+   */
+  unavailable?: BotUnavailable;
   /**
    * Pre-turn-1 local session overrides (#Q5422).
    */
@@ -135,7 +143,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     !waiting;
   const jobReadOnly =
     isJob && (!canSteerJob || jobQueued || (jobRunning && !hostJob?.pokeable));
-  const inputDisabled = waiting || jobReadOnly;
+  const unavailable = isJob ? undefined : props.unavailable;
+  const inputDisabled = waiting || jobReadOnly || Boolean(unavailable);
   const pokeSemantics = liveSteer
     ? agentPokeSemantics(props.session?.runner)
     : undefined;
@@ -171,6 +180,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
   // Track Stop clicks so a stopped turn never auto-sends a queued follow-up.
   const stoppedRef = useRef(false);
   const wasBusyRef = useRef(Boolean(props.busy));
+  const sendDueRef = useRef(false);
 
   const dispatchMessage = (message: string, files: AiChatFile[]) => {
     if (props.onSendWithFiles) {
@@ -190,12 +200,15 @@ const AssistantComposer = (props: AssistantComposerProps) => {
     const endedNaturally =
       wasBusyRef.current && !isBusy && !waiting && !stoppedRef.current;
     wasBusyRef.current = isBusy;
-    if (endedNaturally && queued) {
+    if (isBusy || !queued) sendDueRef.current = false;
+    else if (endedNaturally) sendDueRef.current = true;
+    // Kept while the bot cannot answer, and sent once it can.
+    if (sendDueRef.current && queued && !unavailable) {
       const next = queued;
       setQueued(undefined);
       dispatchRef.current(next.text, next.files);
     }
-  }, [props.busy, waiting, queued]);
+  }, [props.busy, waiting, queued, unavailable]);
 
   const [lastFillId, setLastFillId] = useState<number | undefined>();
   if (props.draftFill && props.draftFill.id !== lastFillId) {
@@ -341,7 +354,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           ? tr("assistant.job.resumePlaceholder")
           : (props.placeholder ?? tr("assistant.placeholder"));
 
-  const canUpload = Boolean(props.onUpload) && !jobReadOnly;
+  const canUpload = Boolean(props.onUpload) && !jobReadOnly && !unavailable;
 
   return (
     <div ref={root} data-testid="ai-chat-composer" className="space-y-1.5">
@@ -359,6 +372,13 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           <AlertTriangle className="text-warning size-3.5 shrink-0" />
           <span>{tr("assistant.job.steer.interrupts")}</span>
         </div>
+      )}
+
+      {unavailable && (
+        <AssistantUnavailableNotice
+          unavailable={unavailable}
+          bot={props.session?.agent ?? props.agentId ?? "lore"}
+        />
       )}
 
       {readonlyNotice && (

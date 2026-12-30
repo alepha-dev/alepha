@@ -26,23 +26,12 @@ import { NotFoundError } from "alepha/server";
 
 import { type Bot, bots } from "../entities/bots.ts";
 import type { BotSource } from "../schemas/botResourceSchema.ts";
+import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
 
 /**
  * Why a project or bot cannot run a host-backed chat session (#Q4891).
  */
-export type BotEngineRefusalCode =
-  | "no_host"
-  | "host_not_found"
-  | "host_offline"
-  | "bay_needs_upgrade"
-  | "no_account"
-  | "account_not_found"
-  | "account_revoked"
-  | "unsupported_agent"
-  | "agent_missing_on_host"
-  | "agent_signed_out"
-  | "invalid_model"
-  | "source_needs_repository";
+export type BotEngineRefusalCode = BotUnavailable["code"];
 
 /**
  * Resolved execution engine for `@lore` or a project bot (#Q4891, #Q5418).
@@ -261,7 +250,7 @@ export class BotEngine {
           ok: false,
           code: "no_host",
           reason:
-            "This project has no default Agent host: configure an Agent host in Settings > Hosts.",
+            "This project has no default Agent host: add or choose one in Settings > Machines.",
         };
       }
     }
@@ -269,7 +258,7 @@ export class BotEngine {
       return {
         ok: false,
         code: "host_offline",
-        reason: `Agent host "${host.slug}" is offline right now.`,
+        reason: `Agent host "${host.slug}" is offline right now: start it again, or choose another machine.`,
       };
     }
     if (host.maxChatJobs == null) {

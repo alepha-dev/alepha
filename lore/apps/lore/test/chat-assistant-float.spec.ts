@@ -88,7 +88,17 @@ describe("assistant float personal rooms (#Q4898)", () => {
       { params: { projectId: w.projectId } },
       { user: w.owner },
     );
-    expect(beforeEngine).toMatchObject({ enabled: false, allowed: false });
+    expect(beforeEngine).toMatchObject({
+      enabled: false,
+      allowed: false,
+      unavailable: { code: expect.any(String), reason: expect.any(String) },
+    });
+    // The session says the same, so an open one is held too (#Q6607).
+    const heldSession = await assistant.getAssistantSession.run(
+      { params: { projectId: w.projectId }, query: {} },
+      { user: w.owner },
+    );
+    expect(heldSession.unavailable).toEqual(beforeEngine.unavailable);
 
     // Enable host engine -> enabled: true, allowed: true for member with ai:chat.
     await enableEngine();
@@ -97,6 +107,7 @@ describe("assistant float personal rooms (#Q4898)", () => {
       { user: w.owner },
     );
     expect(withEngine).toMatchObject({ enabled: true, allowed: true });
+    expect(withEngine.unavailable).toBeUndefined();
 
     // User without ai:chat -> enabled: true, allowed: false, reason: "role", and send is 403.
     const guestUser = await w.entities.users.create({

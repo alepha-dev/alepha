@@ -2,10 +2,8 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
@@ -21,8 +19,8 @@ import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 export interface AssistantAgentPickerProps {
   agents: AssistantAgent[];
   /**
-   * The job-mode built-ins (#E240), `Job` first: listed after the
-   * interactive bots when `showJob` is set.
+   * The job-mode built-ins (#E240), `Runner` first: listed after Lore when
+   * `showJob` is set.
    */
   jobAgents?: AssistantAgent[];
   /**
@@ -43,10 +41,10 @@ export interface AssistantAgentPickerProps {
 }
 
 /**
- * Who the assistant's panel talks to (#Q4827, #Q5610), in its header: the
- * interactive bots first (Lore, then the project's bots), then the
- * job-backed ones (#E240), each with its picture. Picking one starts a new
- * conversation with it.
+ * Who the assistant's panel talks to (#Q4827, #Q5610), in its header, in the
+ * order of the Bots page's menus (#Q6607): Lore, the built-in job bots
+ * (#E240), then the project's own, each with its picture. Picking one starts a
+ * new conversation with it.
  */
 const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
   const { tr } = useI18n();
@@ -97,6 +95,25 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
               {tr("assistant.title")}
             </DropdownMenuRadioItem>
           )}
+          {jobAgents.map((agent) => (
+            <DropdownMenuRadioItem
+              key={agent.id}
+              value={agent.id}
+              data-testid={
+                agent.id === RUNNER_AGENT_ID
+                  ? "assistant-agent-job"
+                  : "assistant-agent-job-bot"
+              }
+              className="gap-2"
+            >
+              <BotAvatar
+                name={agent.name}
+                builtin={agent.builtin ?? agent.id}
+                className="size-4 rounded-[4px]"
+              />
+              {agent.name}
+            </DropdownMenuRadioItem>
+          ))}
           {showLore &&
             props.agents.map((agent) => (
               <DropdownMenuRadioItem
@@ -113,33 +130,6 @@ const AssistantAgentPicker = (props: AssistantAgentPickerProps) => {
                 {agent.name}
               </DropdownMenuRadioItem>
             ))}
-          {jobAgents.length > 0 && (
-            <>
-              {showLore && <DropdownMenuSeparator />}
-              <DropdownMenuLabel>
-                {tr("assistant.agent.jobGroup")}
-              </DropdownMenuLabel>
-              {jobAgents.map((agent) => (
-                <DropdownMenuRadioItem
-                  key={agent.id}
-                  value={agent.id}
-                  data-testid={
-                    agent.id === RUNNER_AGENT_ID
-                      ? "assistant-agent-job"
-                      : "assistant-agent-job-bot"
-                  }
-                  className="gap-2"
-                >
-                  <BotAvatar
-                    name={agent.name}
-                    builtin={agent.builtin ?? agent.id}
-                    className="size-4 rounded-[4px]"
-                  />
-                  {agent.name}
-                </DropdownMenuRadioItem>
-              ))}
-            </>
-          )}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

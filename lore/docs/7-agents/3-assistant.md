@@ -48,14 +48,19 @@ Bots mode gives longer sessions a dedicated page with its own URL, built on
 two panes beside the project sidebar:
 
 - **New session**: the button at the top of the sidebar starts a session with
-  the bot shown on its right. The arrow beside the bot opens the list of bots:
-  **`Lore`** first, then **Built-in**, the
+  the bot shown on its right, **`Lore`** until you pick another. The arrow
+  beside the bot opens the list of bots: **`Lore`** first, then the
   [job bots](/lore/docs/project-bots#built-in-bots) the project can use, such
-  as **`Runner`**, then the project's own bots under its name. Picking one opens
-  its new-session page. With a job bot, the button reads **Run prompt** and
-  opens that bot's prompts. **New bot**, at the end of the list for members who
-  may manage bots, creates one and opens its settings. If you can talk to one
-  bot only and cannot create any, there is just the button.
+  as **`Runner`**, then the project's own bots. Picking one opens its
+  new-session page. With a job bot, the button reads **Run prompt** and opens
+  that bot's prompts. **New bot**, at the end of the list for members who may
+  manage bots, creates one and opens its settings. If you can talk to one bot
+  only and cannot create any, there is just the button.
+- **When a bot cannot answer**: with **Prompts** on, `Lore` stays in the list
+  while the project has no machine or account able to run it, or while its
+  machine is offline. Its new-session page then says why above the message box,
+  with a link to the settings that solve it, and the box is off until it can
+  answer again.
 - **Sessions**: one list holds the sessions of every bot, grouped into
   collapsible sections: **Pinned**, **Today**, **Yesterday**, the five previous
   local days, and **Older** (which loads earlier sessions when expanded). Each

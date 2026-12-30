@@ -680,7 +680,6 @@ const AgentsPage = (props: AgentsPageProps) => {
                 agents={runtime.agents}
                 jobAgents={jobAgents}
                 showLore={runtime.chatAllowed}
-                projectTitle={runtime.project.title}
                 onSelect={handleSelectBot}
               />
             ),
@@ -692,7 +691,9 @@ const AgentsPage = (props: AgentsPageProps) => {
       inspectorWide={Boolean(code && files.shown && !referencePanel.active)}
       isBelowLg={isBelowLg}
       onToggleInspector={runtime.toggleInspector}
-      onFloat={!isJobSession && runtime.chatAllowed ? handleFloat : undefined}
+      onFloat={
+        !isJobSession && runtime.floatAvailable ? handleFloat : undefined
+      }
       floatLabel={tr("assistant.float")}
       openInspectorLabel={tr("assistant.inspector.open")}
       headerState={

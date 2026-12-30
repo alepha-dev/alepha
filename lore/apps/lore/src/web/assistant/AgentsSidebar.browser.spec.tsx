@@ -475,6 +475,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         project: { id: 1, slug: "acme", title: "Acme" },
         available: true,
         chatAllowed: true,
+        floatAvailable: true,
         jobsAllowed: true,
         agents: [{ id: "agent-1", name: "Triager" }],
         jobAgents: [
@@ -548,7 +549,10 @@ describe("AgentsSidebar (#Q5590)", () => {
       "Lander",
       "Triager",
     ]);
-    expect(texts("agents-bot-option-group")).toEqual(["Built-in", "Acme"]);
+    // One flat list, no heading (#Q6607).
+    expect(screen.getByRole("menu").textContent).toBe(
+      "LoreRunnerLanderTriager",
+    );
     expect(
       screen
         .getAllByTestId("agents-bot-option")
@@ -569,14 +573,11 @@ describe("AgentsSidebar (#Q5590)", () => {
     );
   });
 
-  it("shows no heading over an empty group, and a plain New with one bot and no bot:manage (#Q5958)", async ({
+  it("shows a plain New with one bot and no bot:manage (#Q5958)", async ({
     expect,
   }) => {
     const ui = await mount({ runtime: { agents: [] } });
-    fireEvent.click(screen.getByTestId("agents-bot-menu"));
-    await screen.findAllByTestId("agents-bot-option");
-    expect(texts("agents-bot-option-group")).toEqual(["Built-in"]);
-
+    expect(screen.getByTestId("agents-bot-menu")).toBeTruthy();
     act(() => ui.publish({ jobsAllowed: false, jobAgents: [] }));
     expect(screen.queryByTestId("agents-bot-menu")).toBeNull();
     expect(screen.queryByTestId("agents-filters")).toBeNull();
@@ -894,6 +895,7 @@ describe("AgentsSidebar (#Q5590)", () => {
         project: { id: 1, slug: "acme", title: "Acme" },
         available: true,
         chatAllowed: true,
+        floatAvailable: true,
         jobsAllowed: true,
         agents: [],
         jobAgents: [{ id: RUNNER_AGENT_ID, name: "Worker" }],
@@ -1010,6 +1012,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       project: { id: 1, slug: "acme", title: "Acme" },
       available: true,
       chatAllowed: true,
+      floatAvailable: true,
       jobsAllowed: false,
       agents: [],
       selectedAgent: undefined,
@@ -1132,6 +1135,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       project: { id: 1, slug: "acme", title: "Acme" },
       available: true,
       chatAllowed: true,
+      floatAvailable: true,
       jobsAllowed: false,
       agents: [],
       selectedAgent: undefined,
@@ -1901,6 +1905,7 @@ describe("AgentsSidebar (#Q5590)", () => {
       project: { id: 1, slug: "acme", title: "Acme" },
       available: true,
       chatAllowed: false,
+      floatAvailable: false,
       jobsAllowed: true,
       agents: [],
       newAgent: { id: "runner", name: "Runner", builtin: "runner" },

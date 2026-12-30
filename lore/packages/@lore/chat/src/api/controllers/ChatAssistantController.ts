@@ -5,6 +5,7 @@ import { $action, okSchema } from "alepha/server";
 
 import { assistantAgentIdSchema } from "../schemas/assistantAgentIdSchema.ts";
 import { assistantSessionResourceSchema } from "../schemas/assistantSessionResourceSchema.ts";
+import { botUnavailableSchema } from "../schemas/botUnavailableSchema.ts";
 import { chatMessageBodySchema } from "../schemas/chatMessageBodySchema.ts";
 import { chatMessageResourceSchema } from "../schemas/chatMessageResourceSchema.ts";
 import { chatSessionWakeResourceSchema } from "../schemas/chatSessionWakeResourceSchema.ts";
@@ -37,13 +38,14 @@ export class ChatAssistantController {
     path: "/projects/:projectId/chat/assistant/status",
     use: [this.ownsMember()],
     description:
-      "Whether this project has a host engine for the assistant float (`Lore`), whether the caller may chat (`ai:chat`), and whether `Job` sessions (`prompts` + `machine:read`) are available.",
+      "Whether this project has a host engine for the assistant float (`Lore`), whether the caller may chat (`ai:chat`), why no engine answers when they may, and whether `Job` sessions (`prompts` + `machine:read`) are available.",
     schema: {
       params: z.object({ projectId: z.integer() }),
       response: z.object({
         enabled: z.boolean(),
         allowed: z.boolean(),
         reason: z.enum(["role"]).optional(),
+        unavailable: botUnavailableSchema.optional(),
         jobsEnabled: z.boolean().optional(),
         jobsAllowed: z.boolean().optional(),
       }),

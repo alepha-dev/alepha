@@ -19,8 +19,11 @@ export default {
   "assistant.welcome": "Demandez à $1 tout ce qui concerne ce projet.",
   "assistant.placeholderAgent": "Demandez à $1",
   "assistant.agent.pick": "Choisir qui répond",
-  "assistant.agent.jobGroup": "Bots de tâches",
-  "assistant.agent.builtinGroup": "Intégrés",
+  "assistant.unavailable.accounts": "Paramètres des comptes",
+  "assistant.unavailable.machines": "Paramètres des machines",
+  "assistant.unavailable.bot": "Paramètres du bot",
+  "assistant.unavailable.ask":
+    "Demandez à un administrateur du projet de corriger cela.",
   "assistant.agent.newBot": "Nouveau bot",
   "assistant.filter.bot": "Filtrer par bot",
   "assistant.filter.allBots": "Tous les bots",

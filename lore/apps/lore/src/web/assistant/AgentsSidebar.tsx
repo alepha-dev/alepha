@@ -1064,7 +1064,6 @@ const AgentsSidebar = () => {
           agents={chatAllowed ? agents : []}
           jobAgents={jobAgents}
           showLore={chatAllowed}
-          projectTitle={project?.title ?? ""}
           selected={newAgent}
           active={newSessionActive}
           hasMenu={hasMenu}
@@ -1078,7 +1077,6 @@ const AgentsSidebar = () => {
             agents={chatAllowed ? agents : []}
             jobAgents={jobAgents}
             showLore={chatAllowed}
-            projectTitle={project?.title ?? ""}
             bot={filterBot}
             // One bot's list is every run of it, or the Lander's would be
             // nearly empty.

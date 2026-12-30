@@ -117,7 +117,7 @@ describe("AssistantAgentPicker", () => {
     expect(picked).toEqual([JARVIS.id]);
   });
 
-  it("groups the interactive bots first, then the job-backed ones (#E240)", async ({
+  it("lists Lore, the job-backed bots, then the project's own, with no heading (#E240, #Q6607)", async ({
     expect,
   }) => {
     const picked = await mount(undefined, [
@@ -138,11 +138,12 @@ describe("AssistantAgentPicker", () => {
       .filter((it) => it !== "assistant-agent-picker");
     expect(items).toEqual([
       "assistant-agent-lore",
-      "assistant-agent-option",
-      "assistant-agent-option",
       "assistant-agent-job",
       "assistant-agent-job-bot",
+      "assistant-agent-option",
+      "assistant-agent-option",
     ]);
+    expect(screen.getByRole("menu").textContent).not.toContain("Job bots");
     const reviewer = screen.getByTestId("assistant-agent-job-bot");
     expect(reviewer.textContent).toContain("Reviewer");
     expect(

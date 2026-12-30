@@ -17,7 +17,15 @@ export interface AssistantRuntimeSnapshot {
     title: string;
   };
   available: boolean;
+  /**
+   * Whether Lore and the project's own bots are listed, an engine answering
+   * or not (#Q6607).
+   */
   chatAllowed: boolean;
+  /**
+   * Whether the floating card can open: it takes an engine.
+   */
+  floatAvailable: boolean;
   jobsAllowed: boolean;
   agents: AssistantAgent[];
   /**

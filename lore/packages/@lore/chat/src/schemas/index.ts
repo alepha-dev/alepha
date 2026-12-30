@@ -28,6 +28,10 @@ export {
   botBodySchema,
   botResourceSchema,
 } from "../api/schemas/botResourceSchema.ts";
+export {
+  type BotUnavailable,
+  botUnavailableSchema,
+} from "../api/schemas/botUnavailableSchema.ts";
 export { chatCapabilityOptionsSchema } from "../api/schemas/chatCapabilityOptionsSchema.ts";
 export {
   type ChatClientFrame,

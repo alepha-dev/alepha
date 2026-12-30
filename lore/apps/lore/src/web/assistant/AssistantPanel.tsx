@@ -76,7 +76,7 @@ import {
 } from "./useAssistantAgents.ts";
 import { useAssistantChat } from "./useAssistantChat.ts";
 import { useAssistantInvalidates } from "./useAssistantInvalidates.ts";
-import { useAssistantStatus } from "./useAssistantStatus.ts";
+import { ENGINE_POLL, useAssistantStatus } from "./useAssistantStatus.ts";
 import { useAssistantToolLabel } from "./useAssistantToolLabel.ts";
 import { useJobChildCards } from "./useJobChildCards.tsx";
 
@@ -93,9 +93,15 @@ import { useJobChildCards } from "./useJobChildCards.tsx";
  */
 const AssistantPanel = () => {
   const { tr } = useI18n();
-  const status = useAssistantStatus();
-  const chatAllowed = status.allowed;
+  const routerState = useRouterState();
+  const onAgentsRoute = isAgentsRoute(routerState.name);
+  const status = useAssistantStatus({ follow: onAgentsRoute });
   const jobsAllowed = status.jobsAllowed;
+  // With no engine, a member who may chat still sees Lore on the Bots page,
+  // which says why it cannot answer (#Q6607). With Prompts off too, that page
+  // does not exist (`AssistantRouter.gate`).
+  const chatAllowed =
+    status.allowed || (jobsAllowed && status.unavailable !== undefined);
   const enabled = chatAllowed || jobsAllowed;
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [, setActivity] = useStore(assistantActivityAtom);
@@ -105,7 +111,6 @@ const AssistantPanel = () => {
   const toolSummary = useChatToolSummary();
   const refresh = useAssistantInvalidates();
   const registry = useInject(AssistantSuggestionRegistry);
-  const routerState = useRouterState();
   // Cross-module route names (`projectAgentNew`, `projectAgentConversation`).
   const router = useRouter<any>();
   const [side] = useStore(sidePanelAtom);
@@ -125,8 +130,7 @@ const AssistantPanel = () => {
   const [ask] = useStore(assistantAskAtom);
   const projectId = project?.id;
   const available = enabled && projectId !== undefined;
-  const floatAvailable = chatAllowed && projectId !== undefined;
-  const onAgentsRoute = isAgentsRoute(routerState.name);
+  const floatAvailable = status.allowed && projectId !== undefined;
 
   // Publish assistant availability for `ProjectShellRegistry` (no hooks in
   // the registry, #Q5579, #E236).
@@ -269,6 +273,7 @@ const AssistantPanel = () => {
       : undefined;
   const waitingForUrlConversation =
     Boolean(urlConversationId) && chat.conversationId !== urlConversationId;
+  const [held, setHeld] = useState(false);
   const sessionQuery = useQuery(
     {
       key: chat.conversationId
@@ -280,6 +285,7 @@ const AssistantPanel = () => {
         (projectId ?? 0) > 0 &&
         !waitingForUrlConversation,
       staleTime: [2, "seconds"],
+      runEvery: held ? ENGINE_POLL : undefined,
       handler: () =>
         assistantApi.getAssistantSession({
           params: { projectId: projectId! },
@@ -319,6 +325,14 @@ const AssistantPanel = () => {
     readSession.current.conversationId === chat.conversationId
       ? readSession.current.data
       : undefined);
+  // The session says it for its own bot. Until it is read, Lore's is known.
+  const unavailable = session
+    ? session.unavailable
+    : effectiveAgentId
+      ? undefined
+      : status.unavailable;
+  const isHeld = Boolean(session?.unavailable);
+  if (held !== isHeld) setHeld(isHeld);
   // A turn that starts or ends moves the session, a turn sent from another
   // tab included. Through `refresh`, as the chat and `job.changed` ask for
   // the same read at that moment (#Q5924).
@@ -751,6 +765,7 @@ const AssistantPanel = () => {
             agentId={effectiveAgentId}
             jobAgent={isJobAgent}
             session={session}
+            unavailable={unavailable}
             draftOverrides={draftOverrides}
             draftFill={draftFill}
             draftSeq={draftSeq}
@@ -886,7 +901,7 @@ const AssistantPanel = () => {
       {...(agent ? { sprite: agent.sprite } : { builtin: "lore" })}
     />
   );
-  const expandedEmptyFooter = (
+  const expandedEmptyFooter = unavailable ? undefined : (
     <AssistantStarters
       routeStarters={suggestions.map((s) => s.label)}
       readsCode={effectiveSource !== "none"}
@@ -924,6 +939,7 @@ const AssistantPanel = () => {
       project: { id: project.id, slug: project.slug, title: project.title },
       available,
       chatAllowed,
+      floatAvailable,
       jobsAllowed,
       agents,
       jobAgents,

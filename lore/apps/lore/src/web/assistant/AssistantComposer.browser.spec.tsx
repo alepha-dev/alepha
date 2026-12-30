@@ -395,6 +395,43 @@ describe("AssistantComposer (#Q5422)", () => {
     expect(screen.getByTestId("assistant-queued-strip")).toBeTruthy();
   });
 
+  it("keeps a queued message while the bot cannot answer, and sends it once it can", ({
+    expect,
+  }) => {
+    const alepha = Alepha.create();
+    const sent: string[] = [];
+    const tree = (busy: boolean, reason?: string) => (
+      <AlephaContext.Provider value={alepha}>
+        <TooltipProvider>
+          <AssistantComposer
+            busy={busy}
+            waiting={false}
+            onSend={(message) => sent.push(message)}
+            onStop={() => {}}
+            onClear={() => {}}
+            session={SESSION_READ}
+            conversationId="room-1"
+            {...(reason
+              ? { unavailable: { code: "host_offline", reason } }
+              : {})}
+          />
+        </TooltipProvider>
+      </AlephaContext.Provider>
+    );
+    const view = render(tree(true));
+    const input = screen.getByTestId("assistant-composer-input");
+    fireEvent.change(input, { target: { value: "And then?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    view.rerender(tree(false, "The machine is offline."));
+    expect(sent).toEqual([]);
+    expect(screen.getByTestId("assistant-queued-strip")).toBeTruthy();
+
+    view.rerender(tree(false));
+    expect(sent).toEqual(["And then?"]);
+    expect(screen.queryByTestId("assistant-queued-strip")).toBeNull();
+  });
+
   it("drops a message queued in a chat with no id yet when another new session starts", ({
     expect,
   }) => {

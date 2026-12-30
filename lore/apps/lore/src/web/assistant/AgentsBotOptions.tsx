@@ -1,8 +1,4 @@
-import {
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioItem,
-} from "@alepha/ui";
+import { DropdownMenuRadioItem } from "@alepha/ui";
 import { BotAvatar } from "@lore/core/web";
 import { useI18n } from "alepha/react/i18n";
 
@@ -10,15 +6,14 @@ import type { AssistantAgent } from "./useAssistantAgents.ts";
 
 export interface AgentsBotOptionsProps {
   /**
-   * The project's own bots, under its name.
+   * The project's own bots, last.
    */
   agents: AssistantAgent[];
   /**
-   * The built-in job bots, under "Built-in".
+   * The built-in job bots, after Lore.
    */
   jobAgents: AssistantAgent[];
   showLore: boolean;
-  projectTitle: string;
   /**
    * Tells the two menus' options apart in a test.
    */
@@ -26,61 +21,38 @@ export interface AgentsBotOptionsProps {
 }
 
 /**
- * The bots of the sidebar's two menus (#Q5958), as options of the radio
- * group they are drawn in: Lore (`"lore"`), the built-in job bots, then the
- * project's own. A group with no bot shows no heading.
+ * The bots of the Bots page's menus (#Q5958), as options of the radio group
+ * they are drawn in: one list with no heading (#Q6607), Lore (`"lore"`)
+ * first, then the built-in job bots, then the project's own.
  */
 const AgentsBotOptions = (props: AgentsBotOptionsProps) => {
   const { tr } = useI18n();
-  const groups = [
-    {
-      key: "builtin",
-      label: tr("assistant.agent.builtinGroup"),
-      bots: props.jobAgents,
-    },
-    { key: "project", label: props.projectTitle, bots: props.agents },
-  ].filter((group) => group.bots.length > 0);
+  const bots: AssistantAgent[] = [
+    ...(props.showLore
+      ? [{ id: "lore", name: tr("assistant.title"), builtin: "lore" }]
+      : []),
+    ...props.jobAgents,
+    ...props.agents,
+  ];
 
   return (
     <>
-      {props.showLore && (
+      {bots.map((bot) => (
         <DropdownMenuRadioItem
-          value="lore"
+          key={bot.id}
+          value={bot.id}
           closeOnClick
           data-testid={props.testId}
           className="gap-2"
         >
           <BotAvatar
-            name={tr("assistant.title")}
-            builtin="lore"
+            name={bot.name}
+            sprite={bot.sprite}
+            builtin={bot.builtin}
             className="size-4 rounded-[4px]"
           />
-          {tr("assistant.title")}
+          <span className="truncate">{bot.name}</span>
         </DropdownMenuRadioItem>
-      )}
-      {groups.map((group) => (
-        <DropdownMenuGroup key={group.key}>
-          <DropdownMenuLabel data-testid={`${props.testId}-group`}>
-            {group.label}
-          </DropdownMenuLabel>
-          {group.bots.map((bot) => (
-            <DropdownMenuRadioItem
-              key={bot.id}
-              value={bot.id}
-              closeOnClick
-              data-testid={props.testId}
-              className="gap-2"
-            >
-              <BotAvatar
-                name={bot.name}
-                sprite={bot.sprite}
-                builtin={bot.builtin}
-                className="size-4 rounded-[4px]"
-              />
-              <span className="truncate">{bot.name}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuGroup>
       ))}
     </>
   );
