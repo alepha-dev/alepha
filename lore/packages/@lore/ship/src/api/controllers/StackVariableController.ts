@@ -95,6 +95,40 @@ export class StackVariableController {
     },
   });
 
+  importStackVariables = $action({
+    use: [this.writeGate()],
+    method: "POST",
+    path: "/projects/:projectId/stacks/:stackId/environments/:environmentId/variables/import",
+    description:
+      "Set several variables at once, as a parsed .env. All or nothing: one refused name refuses the whole import. Names keep their case.",
+    schema: {
+      params: this.params,
+      body: z.object({
+        entries: z
+          .array(
+            z.object({
+              key: z.string().min(1).max(100),
+              value: z
+                .string()
+                .min(1)
+                .max(StackVariableService.MAX_VALUE_LENGTH),
+            }),
+          )
+          .min(1)
+          .max(StackVariableService.MAX_KEYS),
+      }),
+      response: z.object({ items: z.array(stackVariableResourceSchema) }),
+    },
+    handler: async ({ params, body, user }) => {
+      const rows = await this.variables.setMany({
+        environment: await this.environment(params),
+        entries: body.entries,
+        updatedBy: user?.id,
+      });
+      return { items: rows.map((row) => this.resource(row)) };
+    },
+  });
+
   removeStackVariable = $action({
     use: [this.writeGate()],
     method: "DELETE",

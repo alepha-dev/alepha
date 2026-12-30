@@ -22,6 +22,12 @@ const StackEnvironmentTab = () => {
     return null;
   }
 
+  const params = {
+    projectSlug: project.slug,
+    stack: stack.name,
+    env: environment.env,
+  };
+
   switch (routerState.name) {
     case "stackDeploys":
       return (
@@ -34,9 +40,13 @@ const StackEnvironmentTab = () => {
       );
     case "stackVariables":
       return (
-        <div className="p-4">
-          <StackVariablesTab target={target} />
-        </div>
+        <StackVariablesTab
+          target={target}
+          latestRevision={stack.latestRevision}
+          serviceHref={(service) =>
+            router.path("stackServices", { params, query: { service } })
+          }
+        />
       );
     case "stackSettings":
       return (
@@ -57,11 +67,7 @@ const StackEnvironmentTab = () => {
           environment={environment}
           variableHref={(variable) =>
             router.path("stackVariables", {
-              params: {
-                projectSlug: project.slug,
-                stack: stack.name,
-                env: environment.env,
-              },
+              params,
               query: { variable },
             })
           }

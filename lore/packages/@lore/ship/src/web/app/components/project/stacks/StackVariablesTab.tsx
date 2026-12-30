@@ -1,231 +1,257 @@
+import { Badge, Button, TimeAgo } from "@alepha/ui";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  useDialog,
-  useToast,
-} from "@alepha/ui";
-import { Control } from "@alepha/ui/form";
+  DataTable,
+  type DataTableFilterFields,
+  type RowActionEntry,
+} from "@alepha/ui/table";
 import { useRank } from "@lore/core/web";
-import { z } from "alepha";
-import { useAction, useClient, useQuery, useQueryClient } from "alepha/react";
-import { useForm, useFormState } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
+import { useQueryParams } from "alepha/react/router";
+import { FileUp, KeyRound, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import type { StackController } from "../../../../../api/controllers/StackController.ts";
-import type { StackVariableController } from "../../../../../api/controllers/StackVariableController.ts";
-import type { StackModel } from "../../../../../api/schemas/stackModelSchema.ts";
+import type { StackVariableResource } from "../../../../../api/schemas/stackVariableResourceSchema.ts";
 import type { StackTarget } from "./stackTarget.ts";
+import StackVariablePanel from "./StackVariablePanel.tsx";
+import StackVariablesImport from "./StackVariablesImport.tsx";
+import { stackVariablesQuerySchema } from "./stackVariablesQuerySchema.ts";
+import { useStackVariableRemove } from "./useStackVariableRemove.ts";
+import { useStackVariables } from "./useStackVariables.ts";
 
 export interface StackVariablesTabProps {
   target: StackTarget;
+  /** The newest revision, which is what asks for a variable. */
+  latestRevision?: number;
+  serviceHref: (service: string) => string;
+}
+
+interface StackVariableRow {
+  key: string;
+  services: string[];
+  updatedAt?: string;
+  variable?: StackVariableResource;
 }
 
 /**
- * The environment's variables, write-only like an app's Environment tab: a
- * name, a short prefix of a long value, whether Lore generated it. The ones
- * the newest revision needs and this environment lacks are named first,
- * since a deploy is refused until they are set.
+ * The environment's variables, write-only like an app's Environment tab
+ * (#Q6642): a name, a short prefix of a long value, the services that read it.
+ * What the newest revision requires and nobody set comes first, since a
+ * deploy is refused until it is.
  */
 const StackVariablesTab = (props: StackVariablesTabProps) => {
   const { tr } = useI18n();
   const { can } = useRank();
-  const dialog = useDialog();
-  const toaster = useToast();
-  const api = useClient<StackVariableController>();
-  const stackApi = useClient<StackController>();
-  const queries = useQueryClient();
-  const key = [
-    "stack-variables",
-    props.target.projectId,
-    props.target.environmentId,
-  ];
-
-  const { data } = useQuery(
-    {
-      key,
-      keepPreviousData: true,
-      handler: async () =>
-        await api.listStackVariables({ params: props.target }),
-    },
-    [props.target.environmentId],
-  );
-  const revisions = useQuery(
-    {
-      key: ["stack-revisions", props.target.projectId, props.target.stackId],
-      handler: async () =>
-        await stackApi.listStackRevisions({
-          params: {
-            projectId: props.target.projectId,
-            stackId: props.target.stackId,
-          },
-        }),
-    },
-    [props.target.stackId],
-  );
-  const items = data?.items ?? [];
-  const newest = revisions.data?.items[0];
-  const set = new Set(items.map((i) => i.key));
-  const missing = newest
-    ? (JSON.parse(newest.model) as StackModel).variables
-        .filter((v) => v.required && !set.has(v.name))
-        .map((v) => v.name)
-    : [];
-
-  const form = useForm({
-    id: `stack-variable-add-${props.target.environmentId}`,
-    schema: z.object({
-      key: z.string().min(1).max(100),
-      value: z.string().max(5_000).optional(),
-      generate: z.boolean().optional(),
-    }),
-    initialValues: { key: "", value: "", generate: false },
-    handler: async (input) => {
-      await api.setStackVariable({
-        params: props.target,
-        body: input.generate
-          ? { key: input.key.trim(), generate: 64 }
-          : { key: input.key.trim(), value: input.value ?? "" },
-      });
-      queries.invalidate(key);
-      form.reset();
-      toaster.success(tr("stacks.variables.saved"));
-    },
+  const { items, used, missing } = useStackVariables(props.target);
+  const remove = useStackVariableRemove(props.target);
+  const [query, setQuery] = useQueryParams(stackVariablesQuerySchema, {
+    format: "querystring",
   });
-  const { loading } = useFormState(form, ["loading"]);
-
-  // The variable whose removal runs: its button spins, the others wait.
-  const [removing, setRemoving] = useState<string>();
-  const remove = useAction<[name: string], boolean>(
-    {
-      handler: async (_ctx, name) => {
-        const confirmed = await dialog.confirm({
-          title: tr("stacks.variables.remove.confirm", { args: [name] }),
-          confirmLabel: tr("stacks.variables.remove"),
-          destructive: true,
-        });
-        if (!confirmed) {
-          return false;
-        }
-        await api.removeStackVariable({
-          params: props.target,
-          query: { key: name },
-        });
-        toaster.success(tr("stacks.variables.removed"));
-        return true;
-      },
-      invalidates: [key],
-    },
-    [api, dialog, toaster, tr, props.target],
-  );
+  const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const canWrite = can("deploy:manage");
+  const servicesOf = (name: string) =>
+    used.find((it) => it.name === name)?.services ?? [];
+  const rows: StackVariableRow[] = [
+    ...missing.map((it) => ({ key: it.name, services: it.services })),
+    ...(items ?? []).map((variable) => ({
+      key: variable.key,
+      services: servicesOf(variable.key),
+      updatedAt: variable.updatedAt,
+      variable,
+    })),
+  ];
+
+  // A service's panel leads here for any variable it reads, set or not.
+  const open = adding
+    ? undefined
+    : (rows.find((row) => row.key === query.variable)?.key ??
+      used.find((it) => it.name === query.variable)?.name);
+  const close = () => {
+    setAdding(false);
+    setQuery({});
+  };
+  const show = (name: string) => {
+    setAdding(false);
+    setQuery({ variable: name });
+  };
+  const removeOne = async (name: string) => {
+    const removed = await remove.run(name);
+    if (removed.ok && removed.value && name === open) {
+      close();
+    }
+  };
+
+  const filterFields = {
+    search: { preset: "search" },
+  } satisfies DataTableFilterFields;
+
+  const rowActions = (
+    row: StackVariableRow,
+  ): RowActionEntry<StackVariableRow>[] => [
+    {
+      icon: Pencil,
+      label: tr("stacks.variables.edit"),
+      onClick: () => show(row.key),
+    },
+    ...(row.variable
+      ? [
+          {
+            icon: Trash2,
+            label: tr("stacks.variables.remove"),
+            destructive: true,
+            disabled: () => remove.loading,
+            onClick: () => void removeOne(row.key),
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card data-testid="stack-variables">
-        <CardHeader>
-          <CardTitle className="text-base">
-            {tr("stacks.variables.title")}
-          </CardTitle>
-          <CardDescription>
-            {tr("stacks.variables.description")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col divide-y text-sm">
-          {missing.length > 0 ? (
-            <p
-              className="text-danger-text py-2"
-              data-testid="stack-variables-missing"
-            >
-              {tr("stacks.variables.missing", { args: [missing.join(", ")] })}
-            </p>
-          ) : null}
-          {items.length === 0 ? (
-            <p className="text-muted-foreground py-2">
-              {tr("stacks.variables.empty")}
-            </p>
-          ) : null}
-          {items.map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center gap-3 py-2"
-              data-testid="stack-variable-row"
-            >
-              <span className="font-mono font-medium">{item.key}</span>
-              {item.valuePrefix ? (
-                <span className="text-muted-foreground font-mono">{`${item.valuePrefix}…`}</span>
-              ) : null}
-              {item.generated ? (
-                <Badge variant="outline">
-                  {tr("stacks.variables.generated")}
-                </Badge>
-              ) : null}
-              {canWrite ? (
-                <Button
-                  size="sm"
-                  variant="minimal"
-                  className="ml-auto"
-                  disabled={remove.loading}
-                  loading={remove.loading && removing === item.key}
-                  onClick={() => {
-                    setRemoving(item.key);
-                    void remove
-                      .run(item.key)
-                      .finally(() => setRemoving(undefined));
-                  }}
-                >
-                  {tr("stacks.variables.remove")}
-                </Button>
-              ) : null}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+    <div className="flex min-h-0 flex-1" data-testid="stack-variables">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2">
+        {items ? (
+          <DataTable<StackVariableRow, typeof filterFields>
+            className="min-h-0 flex-1"
+            data={rows}
+            rowKey={(row) => row.key}
+            persistenceKey="lor.stack-variables"
+            persist={{ filters: false }}
+            // An environment holds at most 200: one list, no pager.
+            pagination={false}
+            hideColumnPicker
+            hideActionsMenu
+            emptyState={{
+              icon: KeyRound,
+              title: tr("stacks.variables.empty"),
+            }}
+            noMatchState={{ title: tr("stacks.variables.noMatch") }}
+            filters={{ fields: filterFields }}
+            filter={(row, values) => {
+              const search = (values.search ?? "").toLowerCase();
+              return [row.key, ...row.services].some((it) =>
+                it.toLowerCase().includes(search),
+              );
+            }}
+            toolbar={
+              canWrite ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    onClick={() => setImporting(true)}
+                    data-testid="stack-variables-import"
+                  >
+                    <FileUp className="size-4" aria-hidden />
+                    {tr("app.environment.import")}
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    onClick={() => setAdding(true)}
+                    data-testid="stack-variable-add"
+                  >
+                    <Plus className="size-4" aria-hidden />
+                    {tr("stacks.variables.add")}
+                  </Button>
+                </div>
+              ) : undefined
+            }
+            isRowActive={(row) => row.key === open}
+            onRowClick={(row) => (row.key === open ? close() : show(row.key))}
+            rowActions={canWrite ? rowActions : undefined}
+            rowActionsDisplay="inline"
+            columns={{
+              key: {
+                label: tr("stacks.variables.key"),
+                sortable: true,
+                mobile: "title",
+                cell: (row) => (
+                  <span
+                    className="font-mono text-xs font-medium break-all"
+                    data-testid={
+                      row.variable
+                        ? "stack-variable-row"
+                        : "stack-variable-missing"
+                    }
+                  >
+                    {row.key}
+                  </span>
+                ),
+              },
+              value: {
+                label: tr("stacks.variables.value"),
+                mobile: "badge",
+                cell: (row) =>
+                  row.variable ? (
+                    <span className="text-muted-foreground flex items-center gap-2 text-xs">
+                      <Lock
+                        className="size-3.5"
+                        aria-label={tr("app.environment.encrypted")}
+                      />
+                      {row.variable.generated ? (
+                        tr("stacks.variables.generated")
+                      ) : (
+                        <span className="font-mono" aria-hidden>
+                          {`${row.variable.valuePrefix ?? ""}••••••••`}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <Badge variant="tint" tone="warning">
+                      {tr("stacks.variables.requiredBy", {
+                        args: [String(props.latestRevision ?? "")],
+                      })}
+                    </Badge>
+                  ),
+              },
+              services: {
+                label: tr("stacks.variables.usedBy"),
+                mobile: "body",
+                priority: 3,
+                cell: (row) => (
+                  <span className="text-muted-foreground block truncate text-xs">
+                    {row.services.join(", ")}
+                  </span>
+                ),
+              },
+              updatedAt: {
+                label: tr("stacks.variables.set"),
+                sortable: true,
+                mobile: "meta",
+                cell: (row) =>
+                  row.updatedAt ? (
+                    <span className="text-muted-foreground text-xs whitespace-nowrap">
+                      <TimeAgo value={row.updatedAt} />
+                    </span>
+                  ) : null,
+              },
+            }}
+          />
+        ) : null}
+      </div>
+      {open !== undefined || (adding && canWrite) ? (
+        <StackVariablePanel
+          key={open ?? ""}
+          target={props.target}
+          name={open}
+          variable={items?.find((it) => it.key === open)}
+          services={open ? servicesOf(open) : []}
+          serviceHref={props.serviceHref}
+          missing={missing.some((it) => it.name === open)}
+          removing={remove.loading}
+          onSaved={show}
+          onRemove={() => open && void removeOne(open)}
+          onClose={close}
+        />
+      ) : null}
       {canWrite ? (
-        <Card>
-          <CardContent className="pt-4">
-            <form
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void form.submit();
-              }}
-            >
-              <div className="flex-1" data-testid="stack-variable-key">
-                <Control
-                  input={form.input.key}
-                  label={tr("stacks.variables.key")}
-                />
-              </div>
-              <div className="flex-1" data-testid="stack-variable-value">
-                <Control
-                  input={form.input.value}
-                  label={tr("stacks.variables.value")}
-                />
-              </div>
-              <div data-testid="stack-variable-generate">
-                <Control
-                  input={form.input.generate}
-                  switch
-                  label={tr("stacks.variables.generate")}
-                />
-              </div>
-              <Button
-                type="submit"
-                loading={loading}
-                data-testid="stack-variable-save"
-              >
-                {tr("stacks.variables.save")}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <StackVariablesImport
+          open={importing}
+          onOpenChange={setImporting}
+          target={props.target}
+          taken={(items ?? []).map((it) => it.key)}
+        />
       ) : null}
     </div>
   );

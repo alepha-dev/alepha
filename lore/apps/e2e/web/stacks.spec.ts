@@ -136,31 +136,44 @@ test.describe("the stack console", () => {
         .getByTestId("stack-tabs")
         .getByRole("link", { name: "Variables", exact: true })
         .click();
-      await expect(page.getByTestId("stack-variables-missing")).toContainText(
-        "DB_PASSWORD",
-      );
+      const missing = page.getByTestId("stack-variable-missing");
+      await expect(missing).toHaveText("DB_PASSWORD");
       // A tab is a URL: a reload stays on it.
       await expect(page).toHaveURL(/\/stacks\/shop\/production\/variables$/);
       await page.reload();
-      await expect(page.getByTestId("stack-variables-missing")).toContainText(
-        "DB_PASSWORD",
-      );
-      await page
-        .getByTestId("stack-variable-key")
-        .locator("input")
-        .fill("DB_PASSWORD");
-      await page
+      await missing.click();
+      await expect(page).toHaveURL(/\/variables\?variable=DB_PASSWORD$/);
+      const panel = page.getByTestId("stack-variable-panel");
+      await expect(panel).toContainText("Required");
+      await panel
         .getByTestId("stack-variable-value")
         .locator("textarea")
         .fill("a-database-password-nobody-sees");
-      await page.getByTestId("stack-variable-save").click();
-      await expect(page.getByTestId("stack-variable-row")).toContainText(
+      await panel.getByTestId("stack-variable-save").click();
+      await expect(page.getByTestId("stack-variable-row")).toHaveText(
         "DB_PASSWORD",
       );
-      await expect(page.getByTestId("stack-variables-missing")).toHaveCount(0);
+      await expect(missing).toHaveCount(0);
       await expect(
         page.getByText("a-database-password-nobody-sees"),
       ).toHaveCount(0);
+    });
+
+    await test.step("a .env import keeps the case of its names, and says what it replaces", async () => {
+      await page.getByTestId("stack-variables-import").click();
+      const dialog = page.getByRole("dialog", { name: "Import a .env" });
+      await dialog
+        .locator('[data-testid="stack-variables-import-text"]')
+        .fill("DB_PASSWORD=another\nsmtp_url=smtp://mail.example.test\n");
+      const preview = dialog.getByTestId("stack-variables-import-preview");
+      await expect(preview).toContainText("ReplacedDB_PASSWORD");
+      await expect(preview).toContainText("Newsmtp_url");
+      await dialog.getByTestId("stack-variables-import-submit").click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId("stack-variable-row")).toHaveText([
+        "DB_PASSWORD",
+        "smtp_url",
+      ]);
     });
 
     await test.step("a service's panel: a domain added, then removed, and its variable leads to its tab", async () => {

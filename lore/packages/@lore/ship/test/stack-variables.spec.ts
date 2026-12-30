@@ -101,6 +101,81 @@ describe("stack variables", () => {
     await expect(set(w, params, { key: "X", generate: 8 })).rejects.toThrow();
   });
 
+  describe("importing several at once", () => {
+    const load = (
+      w: StackWorld,
+      params: object,
+      entries: Array<{ key: string; value: string }>,
+      user = w.user,
+    ) =>
+      alepha
+        .inject(StackVariableController)
+        .importStackVariables.fetch({ params, body: { entries } } as never, {
+          user,
+        });
+
+    it("sets and replaces them, keeps the case of a name, and answers no value", async ({
+      expect,
+    }) => {
+      const { w, env, params } = await arrange();
+      await set(w, params, { key: "DB_PASSWORD", value: "before" });
+      const answer = await load(w, params, [
+        { key: "db_password", value: "lower-case-value" },
+        { key: "DB_PASSWORD", value: "first" },
+        { key: "DB_PASSWORD", value: "last-one-wins" },
+      ]);
+      expect(JSON.stringify(answer.data)).not.toContain("last-one-wins");
+      expect(await alepha.inject(StackVariableService).open(env.id)).toEqual({
+        DB_PASSWORD: "last-one-wins",
+        db_password: "lower-case-value",
+      });
+    });
+
+    it("writes nothing when one name is refused", async ({ expect }) => {
+      const { w, params } = await arrange();
+      await expect(
+        load(w, params, [
+          { key: "GOOD", value: "x" },
+          { key: "1BAD", value: "x" },
+        ]),
+      ).rejects.toThrow("not a variable name");
+      expect((await list(w, params)).items).toEqual([]);
+    });
+
+    it("judges the limit on the whole, and lets a full environment replace", async ({
+      expect,
+    }) => {
+      const { w, params } = await arrange();
+      const many = Array.from(
+        { length: StackVariableService.MAX_KEYS },
+        (_, i) => ({ key: `K${i}`, value: "x" }),
+      );
+      await load(w, params, many.slice(0, -1));
+      await expect(
+        load(w, params, [
+          { key: "ONE", value: "x" },
+          { key: "TWO", value: "x" },
+        ]),
+      ).rejects.toThrow("201 variables");
+      expect((await list(w, params)).items).toHaveLength(199);
+      await load(w, params, many);
+      await load(w, params, [{ key: "K0", value: "again" }]);
+      expect((await list(w, params)).items).toHaveLength(200);
+    });
+
+    it("refuses a stranger", async ({ expect }) => {
+      const { w, params } = await arrange();
+      await expect(
+        load(
+          w,
+          params,
+          [{ key: "A", value: "x" }],
+          (await newUser(alepha)) as never,
+        ),
+      ).rejects.toThrow();
+    });
+  });
+
   it("keeps production's values apart from staging's", async ({ expect }) => {
     const { w, stack, params } = await arrange();
     const staging = await createEnvironment(alepha, w, stack.id, {

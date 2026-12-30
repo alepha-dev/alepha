@@ -17,6 +17,6 @@ export interface StackTab {
 export const STACK_TABS: StackTab[] = [
   { route: "stackServices", labelKey: "stacks.tab.services", fill: true },
   { route: "stackDeploys", labelKey: "stacks.tab.deploys", fill: true },
-  { route: "stackVariables", labelKey: "stacks.tab.variables" },
+  { route: "stackVariables", labelKey: "stacks.tab.variables", fill: true },
   { route: "stackSettings", labelKey: "stacks.tab.settings" },
 ];

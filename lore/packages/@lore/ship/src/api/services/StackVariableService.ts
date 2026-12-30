@@ -1,6 +1,6 @@
 import { CredentialSealService } from "@lore/core/api";
 import { $inject } from "alepha";
-import { $repository } from "alepha/orm";
+import { $repository, DatabaseProvider } from "alepha/orm";
 import { BadRequestError, NotFoundError } from "alepha/server";
 
 import type { StackEnvironment } from "../entities/stackEnvironments.ts";
@@ -18,6 +18,7 @@ import type { StackModel } from "../schemas/stackModelSchema.ts";
 export class StackVariableService {
   protected readonly rows = $repository(stackVariables);
   protected readonly seal = $inject(CredentialSealService);
+  protected readonly database = $inject(DatabaseProvider);
 
   public static readonly MAX_VALUE_LENGTH = 5_000;
   public static readonly MAX_KEYS = 200;
@@ -96,6 +97,58 @@ export class StackVariableService {
         set: { ...patch, updatedBy: input.updatedBy ?? null },
       },
     );
+  }
+
+  /**
+   * Sets several variables at once, as a parsed `.env`: every name and value
+   * is checked before the first write, and the writes share one transaction,
+   * so one refusal leaves the environment as it was. A repeated name keeps its
+   * last value, as dotenv reads it, and a name keeps its case.
+   */
+  async setMany(input: {
+    environment: StackEnvironment;
+    entries: Array<{ key: string; value: string }>;
+    updatedBy?: string;
+  }): Promise<StackVariable[]> {
+    const entries = new Map<string, string>();
+    for (const entry of input.entries) {
+      const key = this.assertKey(entry.key);
+      if (
+        !entry.value ||
+        entry.value.length > StackVariableService.MAX_VALUE_LENGTH
+      ) {
+        throw new BadRequestError(
+          `${key} needs a value of at most ${StackVariableService.MAX_VALUE_LENGTH} characters`,
+        );
+      }
+      entries.set(key, entry.value);
+    }
+
+    const existing = new Set(
+      (await this.list(input.environment.id)).map((row) => row.key),
+    );
+    const added = [...entries.keys()].filter((key) => !existing.has(key));
+    const total = existing.size + added.length;
+    if (added.length > 0 && total > StackVariableService.MAX_KEYS) {
+      throw new BadRequestError(
+        `This import would bring the environment to ${total} variables, and it holds at most ${StackVariableService.MAX_KEYS}`,
+      );
+    }
+
+    return await this.database.transactional(async () => {
+      const rows: StackVariable[] = [];
+      for (const [key, value] of entries) {
+        rows.push(
+          await this.set({
+            environment: input.environment,
+            key,
+            value,
+            updatedBy: input.updatedBy,
+          }),
+        );
+      }
+      return rows;
+    });
   }
 
   async remove(environment: StackEnvironment, key: string): Promise<void> {

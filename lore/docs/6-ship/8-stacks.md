@@ -262,15 +262,23 @@ replica restarted. Its logs mix every replica's lines, each prefixed `[#1]`,
 ## Variables
 
 Variables fill the `${VAR}` of the Compose file. They are per environment and
-write-only: on the **Variables** tab, give a **Name** and a **Value**, or tick
-**Generate a random value**, then **Save**.
+write-only: on the **Variables** tab, click **Add variable**, give a **Name**
+and a **Value**, or tick **Generate a random value**, then **Save**. Click a
+variable to replace or remove it, and to see which services read it. A new
+value takes effect at the next deploy.
+
+**Import .env** sets many at once: paste the file or drop it on the field. The
+preview says which names are new and which are replaced. Either every line is
+saved or none is, and a name keeps its case, since `${db_password}` and
+`${DB_PASSWORD}` are two variables.
 
 A value is never shown again, to anybody. Lore keeps it sealed, opens it only
 for a deploy, and shows the name and at most a four-character prefix of a long
 value. A generated value shows no prefix.
 
-When the newest revision needs a variable the environment lacks, the tab names
-it, and a deploy is refused until it is set.
+When the newest revision needs a variable the environment lacks, it comes first
+in the list, marked **Required by revision N**, and a deploy is refused until it
+is set.
 
 An environment holds up to 200 variables, each up to 5,000 characters. Bay
 refuses a deploy with a variable named `COMPOSE_*`, which would configure
