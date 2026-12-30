@@ -81,10 +81,10 @@ availability**, **A monitor's latency** and **An API's latency**:
 Each is read on an app copy (production by default), against a threshold,
 over a window (7 days by default). Lore evaluates every measure once an hour
 and when you save it, and the pane shows the value, since when it holds, and
-the last 14 days. A vital and an API latency need Ship's **Track** option, a
-monitor needs **Uptime**; without them, or without a point in the window, the requirement
-shows **No data**. These measures need an app built with Alepha, whose sigil
-and monitors report them.
+the last 14 days. A vital and an API latency need Ship's **Track apps**
+option, a monitor needs **Monitor apps**; without them, or without a point in
+the window, the requirement shows **No data**. These measures need an app built
+with Alepha, whose sigil and monitors report them.
 
 ## From the command line
 
