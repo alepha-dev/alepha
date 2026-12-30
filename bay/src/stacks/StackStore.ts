@@ -362,13 +362,18 @@ export class StackStore {
     }>;
     const login = list.find((c) => c.host === host);
     if (!login) return undefined;
+    // Docker wants the padding Node's own "base64url" leaves out, and pulls
+    // with no login at all when it is missing (#Q6628).
     return Buffer.from(
       JSON.stringify({
         username: login.username,
         password: login.password,
         serveraddress: host,
       }),
-    ).toString("base64url");
+    )
+      .toString("base64")
+      .replaceAll("+", "-")
+      .replaceAll("/", "_");
   }
 
   // ---------------------------------------------------------------- routes

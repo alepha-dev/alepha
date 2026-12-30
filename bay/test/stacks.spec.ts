@@ -765,6 +765,42 @@ describe("stack variables", () => {
   });
 });
 
+describe("registry logins", () => {
+  // Docker reads the header as padded base64url and drops, without an error,
+  // a login it cannot decode (#Q6628).
+  it.each([0, 1, 2])(
+    "are padded base64url when the JSON is %i bytes past a multiple of 3",
+    async (remainder) => {
+      const alepha = Alepha.create();
+      await alepha.inject(StateStore).load(join(dir, "state.json"));
+      const stacks = alepha.inject(Stacks);
+      stacks.use(join(dir, "data"));
+      stacks.setVars("shop", "production", { A: "1" });
+
+      const host = "registry.example.app";
+      // "???>>>~~~" encodes to both characters base64url replaces.
+      const login = { username: "bay", password: "???>>>~~~" };
+      const size = () =>
+        Buffer.byteLength(JSON.stringify({ ...login, serveraddress: host }));
+      while (size() % 3 !== remainder) login.password += "x";
+      stacks.setRegistries("shop", "production", [{ host, ...login }]);
+
+      const header = stacks.registryAuth(
+        "shop",
+        "production",
+        `${host}/shop:1.0.0`,
+      )!;
+      expect(header.length % 4).toBe(0);
+      expect(header).toMatch(/^[A-Za-z0-9_-]+={0,2}$/);
+      expect(header).toMatch(/[_-]/);
+      expect(JSON.parse(Buffer.from(header, "base64url").toString())).toEqual({
+        ...login,
+        serveraddress: host,
+      });
+    },
+  );
+});
+
 describe("TCP forwarding", () => {
   const echo = async () => {
     const server = createServer((s) => s.pipe(s));
