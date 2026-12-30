@@ -22,7 +22,7 @@ const rows = (n: number): Row[] =>
 
 /**
  * The three props that make a DataTable light enough for a dialog:
- * `hideToolbar`, `pagination="compact"` and `density="compact"`.
+ * `hideToolbar`, `pagination="compact"`, `density="compact"` and `thin`.
  */
 describe("DataTable lightweight props", () => {
   let alepha: Alepha | undefined;
@@ -157,6 +157,44 @@ describe("DataTable lightweight props", () => {
       expect(screen.getByText("Row 1").closest("td")!.className).toContain(
         "p-3",
       );
+    });
+  });
+
+  describe("thin", () => {
+    it("draws rows of 24px, their menu's button included", async () => {
+      await mount(
+        <DataTable<Row>
+          data={rows(30)}
+          columns={columns}
+          thin
+          pagination={false}
+          rowActions={() => [{ label: "Open", onClick: () => {} }]}
+        />,
+      );
+      await waitFor(() => expect(screen.getByText("Row 30")).toBeTruthy());
+      const cell = screen.getByText("Row 1").closest("td")!;
+      expect(cell.className).toContain("py-0");
+      expect(cell.closest("tr")!.style.height).toBe("24px");
+      const table = cell.closest("table")!;
+      expect(table.className).toContain("text-xs");
+      expect(table.className).toContain("[&_tbody_td_button]:h-6");
+      expect(table.querySelector("th")!.className).toContain("h-7");
+    });
+
+    it("lets cellPadding and rowMinHeight win", async () => {
+      await mount(
+        <DataTable<Row>
+          data={rows(2)}
+          columns={columns}
+          thin
+          cellPadding="small"
+          rowMinHeight={30}
+        />,
+      );
+      await waitFor(() => expect(screen.getByText("Row 1")).toBeTruthy());
+      const cell = screen.getByText("Row 1").closest("td")!;
+      expect(cell.className).toContain("py-1");
+      expect(cell.closest("tr")!.style.height).toBe("30px");
     });
   });
 });

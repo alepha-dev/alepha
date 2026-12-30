@@ -65,6 +65,7 @@ const PACKAGES = [
   dependency("react", {
     installed: "18.0.0",
     latest: "19.1.0",
+    inRange: "18.3.1",
     update: "major",
     behindSince: "2026-01-01T00:00:00.000Z",
     usedIn: [
@@ -108,6 +109,7 @@ describe("code browser: dependencies (#Q6634)", () => {
       checking: false,
       manager: "bun",
       lockfile: "bun.lock",
+      commitSha: "2925987d8a4b",
       checkedAt: "2026-01-01T00:00:00.000Z",
       packages: PACKAGES,
       ...more,
@@ -169,39 +171,45 @@ describe("code browser: dependencies (#Q6634)", () => {
       dialog: () => null,
     });
 
-  const names = () =>
-    screen
-      .queryAllByTestId("code-dependency-row")
-      .map((it) => it.querySelector(".font-medium")!.textContent);
+  /**
+   * The rows on screen, each by its cells' text, checkbox and menu aside.
+   */
+  const rows = () =>
+    [...document.querySelectorAll("tbody tr")]
+      .map((row) =>
+        [...row.querySelectorAll("td")]
+          .map((cell) => cell.textContent ?? "")
+          .slice(1, -1),
+      )
+      .filter((cells) => cells.length > 1);
+  const names = () => rows().map((cells) => cells[0]);
+  const listed = () => screen.findByText("react");
+  const preset = (name: string) =>
+    fireEvent.click(document.querySelector(`[data-preset="${name}"]`)!);
+  const checkButton = () => screen.getByRole("button", { name: "Check now" });
+  const spinning = () =>
+    checkButton().querySelector("svg")!.classList.contains("animate-spin");
   const search = (value: string) =>
-    fireEvent.change(screen.getByLabelText("Find a dependency"), {
+    fireEvent.change(screen.getByPlaceholderText("Find a dependency"), {
       target: { value },
     });
 
-  it("groups by distance, folds a family, and opens both", async ({
+  it("lists every package once, in range and latest apart (#Q6657)", async ({
     expect,
   }) => {
     await mount();
-    await screen.findByTestId("code-dependencies-major");
-    expect(
-      screen.getByTestId("code-dependencies-summary").textContent,
-    ).toContain("4 of 6 behind");
-    // The family is one line, what is up to date is folded.
-    expect(names()).toEqual(["react", "@corp/ui"]);
-    expect(
-      screen.getByTestId("code-dependencies-unknown").textContent,
-    ).toContain("Other registry");
-
-    fireEvent.click(screen.getByTestId("code-dependency-family"));
-    expect(names()).toEqual([
-      "react",
-      "@acme/a",
-      "@acme/b",
-      "@acme/c",
-      "@corp/ui",
+    await listed();
+    expect(rows().map((cells) => cells.slice(0, 4))).toEqual([
+      ["@acme/a", "^1.0.0", "^1.2.0", ""],
+      ["@acme/b", "^1.0.0", "^1.2.0", ""],
+      ["@acme/c", "^1.0.0", "^1.2.0", ""],
+      ["@corp/ui", "^1.0.0", "", "Other registry"],
+      // Its first range is exact, so its versions carry no caret.
+      ["react", "18.0.0", "18.3.1", "19.1.0"],
+      ["zod", "^1.0.0", "", ""],
     ]);
-    fireEvent.click(screen.getByRole("button", { name: /^Up to date/ }));
-    expect(names()).toContain("zod");
+    expect(rows()[0]!.slice(5)).toEqual(["dev", "apps/web/package.json"]);
+    expect(rows()[4]!.slice(5)).toEqual(["", "package.json +1"]);
     // The tab's count follows what the page read.
     expect(alepha!.store.get(currentCodeRepoAtom)?.dependencies).toEqual({
       state: "ok",
@@ -209,25 +217,58 @@ describe("code browser: dependencies (#Q6634)", () => {
     });
   });
 
-  it("searches in every group and keeps one workspace", async ({ expect }) => {
+  it("narrows the list by its presets and its search", async ({ expect }) => {
     await mount();
-    await screen.findByTestId("code-dependencies-major");
+    await listed();
+    const kinds = {
+      behind: ["@acme/a", "@acme/b", "@acme/c", "react"],
+      range: ["@acme/a", "@acme/b", "@acme/c", "react"],
+      latest: ["react"],
+      same: ["zod"],
+      unknown: ["@corp/ui"],
+    };
+    for (const [kind, expected] of Object.entries(kinds)) {
+      preset(kind);
+      await waitFor(() => expect(names(), kind).toEqual(expected));
+    }
+    preset("behind");
     search("ACME");
-    expect(names()).toEqual(["@acme/a", "@acme/b", "@acme/c"]);
-    search("zod");
-    expect(names()).toEqual(["zod"]);
+    await waitFor(() =>
+      expect(names()).toEqual(["@acme/a", "@acme/b", "@acme/c"]),
+    );
     search("nothing");
-    expect(screen.getByText("No dependency matches")).toBeTruthy();
-    search("");
+    expect(await screen.findByText("No dependency matches")).toBeTruthy();
+  });
 
-    fireEvent.click(screen.getByRole("radio", { name: /^Root/ }));
-    expect(names()).toEqual(["react", "@corp/ui"]);
-    expect(screen.queryByTestId("code-dependency-family")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /^apps\/web/ }));
-    expect(names()).toEqual(["react"]);
-    expect(screen.getByTestId("code-dependency-family")).toBeTruthy();
-    search("zod");
-    expect(names()).toEqual([]);
+  it("offers no preset for packages not checked when all were", async ({
+    expect,
+  }) => {
+    await mount({ packages: [dependency("react")] });
+    await listed();
+    expect(document.querySelector('[data-preset="same"]')).toBeTruthy();
+    expect(document.querySelector('[data-preset="unknown"]')).toBeNull();
+  });
+
+  it("copies one command for the packages picked", async ({ expect }) => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    });
+    await mount({ manager: "yarn" });
+    await listed();
+    const box = (name: string) =>
+      within(screen.getByText(name).closest("tr")!).getByRole("checkbox");
+    // What is up to date has nothing to update.
+    expect(box("zod").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(box("@acme/a"));
+    fireEvent.click(box("react"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Copy command/ }),
+    );
+    await waitFor(() =>
+      expect(copied).toEqual(["yarn up '@acme/a@^1.2.0' react@19.1.0"]),
+    );
   });
 
   it("tells one package: its manifests, its pins and what it missed", async ({
@@ -242,9 +283,9 @@ describe("code browser: dependencies (#Q6634)", () => {
       };
     };
     await mount();
-    await screen.findByTestId("code-dependencies-major");
+    await listed();
     expect(screen.queryByTestId("code-dependency-panel")).toBeNull();
-    fireEvent.click(screen.getAllByTestId("code-dependency-row")[0]!);
+    fireEvent.click(screen.getByText("react"));
     const panel = within(screen.getByTestId("code-dependency-panel"));
     expect(
       panel.getByRole("link", { name: "react" }).getAttribute("href"),
@@ -255,6 +296,7 @@ describe("code browser: dependencies (#Q6634)", () => {
         .getAttribute("href"),
     ).toBe("/acme/code/blob/main/apps/web/package.json");
     expect(panel.getByText("Exact version")).toBeTruthy();
+    expect(panel.getByText("In range").nextSibling?.textContent).toBe("18.3.1");
     expect(
       (await panel.findByTestId("code-dependency-releases")).textContent,
     ).toContain("19.1.0");
@@ -270,8 +312,8 @@ describe("code browser: dependencies (#Q6634)", () => {
     for (const offered of [false, true]) {
       await mount();
       offerQuests(offered);
-      await screen.findByTestId("code-dependencies-major");
-      fireEvent.click(screen.getAllByTestId("code-dependency-row")[0]!);
+      await listed();
+      fireEvent.click(screen.getByText("react"));
       const button = screen.queryByTestId("code-dependency-quest");
       expect(Boolean(button)).toBe(offered);
       if (button) {
@@ -313,7 +355,7 @@ describe("code browser: dependencies (#Q6634)", () => {
         }),
       );
       draw();
-      await screen.findByTestId("code-dependencies-major");
+      await listed();
       expect(screen.queryByTestId("pinned")?.textContent).toBe(
         on ? "dependencies" : undefined,
       );
@@ -326,8 +368,8 @@ describe("code browser: dependencies (#Q6634)", () => {
     expect,
   }) => {
     await mount();
-    await screen.findByTestId("code-dependencies-unknown");
-    fireEvent.click(screen.getAllByTestId("code-dependency-row")[1]!);
+    await listed();
+    fireEvent.click(screen.getByText("@corp/ui"));
     const panel = within(screen.getByTestId("code-dependency-panel"));
     expect(panel.getAllByRole("link")).toHaveLength(1);
     expect(panel.queryByTestId("code-dependency-releases")).toBeNull();
@@ -345,17 +387,11 @@ describe("code browser: dependencies (#Q6634)", () => {
       delete answers.getCodeDependencies;
       await mount({ state: state as keyof typeof titles, packages: [] });
       expect(await screen.findByText(title)).toBeTruthy();
-      expect(screen.queryByTestId("code-dependencies-summary")).toBeNull();
+      expect(document.querySelector("table")).toBeNull();
+      expect(checkButton()).toBeTruthy();
       cleanup();
       await alepha!.stop();
     }
-  });
-
-  it("says nothing is behind", async ({ expect }) => {
-    await mount({ packages: [dependency("zod")] });
-    expect(
-      (await screen.findByTestId("code-dependencies-summary")).textContent,
-    ).toContain("Nothing behind");
   });
 
   it("asks for a check and reads what it answers", async ({ expect }) => {
@@ -372,13 +408,9 @@ describe("code browser: dependencies (#Q6634)", () => {
       return { requested: true };
     };
     await mount();
-    await screen.findByTestId("code-dependencies-major");
-    fireEvent.click(screen.getByTestId("code-dependencies-check"));
-    await waitFor(() =>
-      expect(
-        screen.getByTestId("code-dependencies-summary").textContent,
-      ).toContain("Checking"),
-    );
+    await listed();
+    fireEvent.click(checkButton());
+    await waitFor(() => expect(spinning()).toBe(true));
     expect(checks).toBe(1);
   });
 
@@ -393,38 +425,29 @@ describe("code browser: dependencies (#Q6634)", () => {
       return { requested: true };
     };
     await mount();
-    await screen.findByTestId("code-dependencies-major");
-    fireEvent.click(screen.getByTestId("code-dependencies-check"));
+    await listed();
+    fireEvent.click(checkButton());
     await waitFor(() => expect(checks).toBe(1));
-    fireEvent.click(screen.getByTestId("code-dependencies-check"));
+    fireEvent.click(checkButton());
     answer();
     await waitFor(() => expect(checks).toBe(1));
   });
 
-  it("follows a check until it ends, and forgets a workspace that went with it", async ({
-    expect,
-  }) => {
+  it("follows a check until it ends", async ({ expect }) => {
     let reads = 0;
     answers.getCodeDependencies = async () => {
       reads += 1;
       return {
         state: "ok",
+        manager: "bun",
         checking: reads < 3,
         packages:
-          reads < 3
-            ? PACKAGES
-            : PACKAGES.filter((it) => it.name === "react").map((it) => ({
-                ...it,
-                usedIn: [
-                  it.usedIn[0],
-                  { ...it.usedIn[1]!, manifest: "apps/site/package.json" },
-                ],
-              })),
+          reads < 3 ? PACKAGES : PACKAGES.filter((it) => it.name === "react"),
       };
     };
     await mount();
-    await screen.findByTestId("code-dependencies-major");
-    fireEvent.click(screen.getByRole("radio", { name: /^apps\/web/ }));
+    await listed();
+    expect(spinning()).toBe(true);
     const clock = alepha!.inject(DateTimeProvider);
     for (let i = 0; i < 2; i++) {
       const before = reads;
@@ -433,13 +456,8 @@ describe("code browser: dependencies (#Q6634)", () => {
         expect(reads).toBeGreaterThan(before);
       });
     }
-    await waitFor(() =>
-      expect(screen.queryByRole("radio", { name: /^apps\/web/ })).toBeNull(),
-    );
-    expect(names()).toEqual(["react"]);
-    expect(
-      screen.getByTestId("code-dependencies-summary").textContent,
-    ).not.toContain("Checking");
+    await waitFor(() => expect(names()).toEqual(["react"]));
+    expect(spinning()).toBe(false);
     await clock.travel([30, "seconds"]);
     expect(reads).toBe(3);
   });

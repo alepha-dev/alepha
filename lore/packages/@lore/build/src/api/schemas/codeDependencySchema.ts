@@ -16,6 +16,12 @@ export const codeDependencySchema = z.object({
   unknown: z.enum(["registry", "missing", "unanswered"]).optional(),
   latest: z.string().optional(),
   /**
+   * With a `major` update only: the newest release a caret on `installed`
+   * accepts, whatever the manifests ask for. Any other update is in range
+   * itself.
+   */
+  inRange: z.string().optional(),
+  /**
    * When the first release newer than `installed` came out.
    */
   behindSince: z.datetime().optional(),

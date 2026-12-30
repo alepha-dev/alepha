@@ -191,19 +191,28 @@ A `.git` URL opened in a browser lands on its repository's page.
 The tab is there when the default branch has a `package.json` at its root. The
 number beside it counts the packages that are behind npm.
 
-Packages are grouped by how far behind they are: **Major**, **Minor**,
-**Patch**, then **Not checked** and **Up to date**. Under `0.x`, a new minor
-counts as a major, since it may break. **Behind for** is how long ago the first
-newer version came out. Three packages or more of one group published from the
-same repository read as one line, which opens on them.
+Every package is on one list, whichever `package.json` asks for it:
 
-- **Find a dependency** searches every group. In a repository with workspaces,
-  the filter beside it keeps the packages of one of them.
+| Column         | What it holds                                                     |
+| -------------- | ----------------------------------------------------------------- |
+| **Current**    | the installed version, with its `^` or `~`                        |
+| **Range**      | the newest version a `^` on it accepts, when there is a newer one |
+| **Latest**     | the newest version, when that range leaves it out: a new major    |
+| **Behind for** | how long ago the first newer version came out                     |
+| **Used in**    | the first `package.json` that asks for it, and how many others do |
+
+Under `0.x`, a new minor counts as a major, since it may break.
+
+- **The buttons on the left** keep what is behind, in range, out of range, up to
+  date, or not checked. The toolbar filters by name, `package.json` and type.
 - **Select a package** to see which `package.json` files ask for it, with what
   range, what pins it, and the releases it missed.
-- **Create quest**, in that panel, starts a quest filled in with the package,
-  both versions and where it is used.
-- **Prompts**, at the end of the toolbar, runs a prompt pinned to this page.
+- **Copy command**, in a package's menu or for the ones you tick, copies the
+  command that moves them to their latest version with the repository's package
+  manager.
+- **Create quest**, in the same places, starts a quest filled in with the
+  packages, their versions and where each is used.
+- **Prompts**, in the toolbar, runs a prompt pinned to this page.
   **Dependency update** is there from the start.
 
 The installed versions come from the lockfile: `yarn.lock`, `bun.lock`,

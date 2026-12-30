@@ -1,15 +1,12 @@
-import type { CodeDependencyGroupKey } from "./codeDependencyGroups.ts";
+import type { CodeDependencyUpdate } from "../../../../../../api/schemas/codeDependencyUpdateSchema.ts";
 
 /**
- * The colour of each distance, as text and as a part of the bar.
+ * The colour of each distance, those of `yarn upgrade-interactive`.
  */
-export const CODE_DEPENDENCY_TONES: Record<
-  CodeDependencyGroupKey,
-  { text: string; fill: string }
-> = {
-  major: { text: "text-danger-text", fill: "bg-danger-text" },
-  minor: { text: "text-warning-text", fill: "bg-warning-text" },
-  patch: { text: "text-primary-text", fill: "bg-primary" },
-  unknown: { text: "text-muted-foreground", fill: "bg-muted-foreground" },
-  same: { text: "text-muted-foreground", fill: "bg-border" },
+export const CODE_DEPENDENCY_TONES: Record<CodeDependencyUpdate, string> = {
+  major: "text-danger-text",
+  minor: "text-warning-text",
+  patch: "text-success-text",
+  unknown: "text-muted-foreground",
+  same: "text-muted-foreground",
 };

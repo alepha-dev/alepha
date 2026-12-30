@@ -86,6 +86,7 @@ describe("code dependencies (#Q6633)", () => {
     });
     npm = ctx.alepha.inject(NpmRegistry) as FakeNpmRegistry;
     npm.publish("react", ["18.0.0", "19.0.0", "19.1.0"]);
+    npm.publish("hono", ["4.0.0", "4.2.0", "5.0.0"]);
     npm.publish("vite", ["7.0.0", "7.0.1"]);
     npm.publish("zod", ["4.0.0"]);
     const started: number[] = [];
@@ -177,6 +178,28 @@ describe("code dependencies (#Q6633)", () => {
       unknown: "missing",
     });
     expect((await detail()).dependencies).toEqual({ state: "ok", behind: 2 });
+  });
+
+  it("tells the newest version in range when the latest is outside it", async ({
+    expect,
+  }) => {
+    await boot();
+    const tip = ctx.history.commit(
+      "deps",
+      files({ hono: "4.0.0", react: "18.0.0", vite: "7.0.0" }),
+    );
+    ctx.history.push();
+    await service().check(ctx.repository);
+    const answer = await read();
+    expect(answer.commitSha).toBe(tip);
+    expect(
+      answer.packages.map((it) => [it.name, it.latest, it.inRange]),
+    ).toEqual([
+      ["hono", "5.0.0", "4.2.0"],
+      // Nothing newer in 18, and a patch is in range already.
+      ["react", "19.1.0", undefined],
+      ["vite", "7.0.1", undefined],
+    ]);
   });
 
   it("answers what a package missed, and only for one the repository has", async ({

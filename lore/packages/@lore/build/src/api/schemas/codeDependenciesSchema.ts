@@ -19,6 +19,10 @@ export const codeDependenciesSchema = z.object({
   manager: z.enum(["bun", "yarn", "pnpm", "npm"]).optional(),
   lockfile: z.string().optional(),
   /**
+   * The commit that was read.
+   */
+  commitSha: z.string().optional(),
+  /**
    * When npm was last asked.
    */
   checkedAt: z.datetime().optional(),

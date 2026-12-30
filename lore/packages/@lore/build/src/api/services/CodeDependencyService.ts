@@ -171,10 +171,16 @@ export class CodeDependencyService {
       row.latest,
       row.releases,
     );
+    const update = NpmVersions.updateOf(rest.installed, row.latest);
+    const inRange =
+      update === "major"
+        ? NpmVersions.inRange(rest.installed, row.latest, row.releases)
+        : undefined;
     return {
       ...rest,
-      update: NpmVersions.updateOf(rest.installed, row.latest),
+      update,
       latest: row.latest,
+      ...(inRange ? { inRange } : {}),
       ...(behindSince ? { behindSince } : {}),
       ...(row.repository ? { repository: row.repository } : {}),
     };
@@ -272,6 +278,7 @@ export class CodeDependencyService {
         checking: owed,
         manager: row?.manager,
         lockfile: row?.lockfile,
+        commitSha: row?.commitSha,
         checkedAt: row?.checkedAt,
         packages: row?.packages ?? [],
       },

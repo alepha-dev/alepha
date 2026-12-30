@@ -249,11 +249,11 @@ test.describe("Code browser", () => {
       await expect(page).toHaveURL(
         new RegExp(`/${project.slug}/code/dependencies$`),
       );
-      await expect(page.getByTestId("code-dependencies-unknown")).toContainText(
-        "acme-kit",
-        { timeout: 20_000 },
-      );
-      await page.getByTestId("code-dependency-row").click();
+      const row = page
+        .getByTestId("code-dependencies")
+        .getByRole("row", { name: /acme-kit/ });
+      await expect(row).toContainText("Other registry", { timeout: 20_000 });
+      await row.getByText("acme-kit").click();
       await expect(
         page
           .getByTestId("code-dependency-panel")

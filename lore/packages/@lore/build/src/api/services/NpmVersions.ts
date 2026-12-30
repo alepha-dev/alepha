@@ -36,8 +36,9 @@ export class NpmVersions {
   }
 
   /**
-   * How far `latest` is from `installed`. Under `0.x` a minor may break, so
-   * it counts as a major. A prerelease is never an update.
+   * How far `latest` is from `installed`. What a caret on `installed` leaves
+   * out is a major: under `0.x` a minor may break, and under `0.0.x` a patch.
+   * A prerelease is never an update.
    */
   public static updateOf(installed: string, latest: string): NpmUpdate {
     if (
@@ -50,7 +51,23 @@ export class NpmVersions {
     const to = NpmVersions.parse(latest).numbers;
     if (from[0] !== to[0]) return "major";
     if (from[1] !== to[1]) return from[0] === 0 ? "major" : "minor";
-    return "patch";
+    return from[0] === 0 && from[1] === 0 && from[2] !== to[2]
+      ? "major"
+      : "patch";
+  }
+
+  /**
+   * The newest release a caret on `installed` accepts, up to `latest`, or
+   * undefined when none is newer than `installed`.
+   */
+  public static inRange(
+    installed: string,
+    latest: string,
+    releases: NpmRelease[],
+  ): string | undefined {
+    return NpmVersions.missed(installed, latest, releases).find(
+      ({ version }) => NpmVersions.updateOf(installed, version) !== "major",
+    )?.version;
   }
 
   /**

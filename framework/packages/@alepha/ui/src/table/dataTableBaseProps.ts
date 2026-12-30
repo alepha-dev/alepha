@@ -185,6 +185,19 @@ export interface DataTableBaseProps<
    */
   density?: "normal" | "compact";
   /**
+   * Rows of 24 pixels under a header of 28, in the smaller type of
+   * `density="compact"`: for a long list read whole, such as a repository's
+   * dependencies, usually with `pagination={false}`. A button inside a cell,
+   * the row menu's included, is made to fit; anything taller still grows its
+   * row.
+   *
+   * It wins over {@link density}. An explicit {@link cellPadding} or
+   * {@link rowMinHeight} still wins over it.
+   *
+   * @default false
+   */
+  thin?: boolean;
+  /**
    * Shade every other row, for a wide table whose rows are hard to follow
    * across.
    *
@@ -498,7 +511,8 @@ export interface DataTableBaseProps<
    * with and without action buttons keep a consistent height while taller
    * content still grows naturally. Pass a pixel number (e.g. `48`), any CSS
    * length (e.g. `"3rem"`), or `0` to disable the floor. `density="compact"`
-   * disables the default floor unless `rowMinHeight` is explicitly set.
+   * disables the default floor unless `rowMinHeight` is explicitly set, and
+   * {@link thin} lowers it to 24.
    *
    * @default 42
    */

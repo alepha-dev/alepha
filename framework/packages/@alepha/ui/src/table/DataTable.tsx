@@ -607,10 +607,12 @@ export const DataTable = <
       hasSummaryContent);
   // `density="compact"` defaults the padding to `small` and the type to
   // `text-xs`; an explicit `cellPadding` keeps the padding half its own.
-  const compact = props.density === "compact";
+  // `thin` goes further and wins over it.
+  const thin = props.thin === true;
+  const compact = thin || props.density === "compact";
   const cellPadding =
     DATA_TABLE_CELL_PADDING[
-      props.cellPadding ?? (compact ? "small" : "normal")
+      props.cellPadding ?? (thin ? "thin" : compact ? "small" : "normal")
     ];
   const squareRight = props.squareRight
     ? DATA_TABLE_SQUARE_RIGHT[`${props.squareRight}`]
@@ -949,6 +951,8 @@ export const DataTable = <
             className={cn(
               isEmptyState && "h-full",
               compact && "text-xs [&_th]:text-xs",
+              // The row menu's button is taller than the row it sits in.
+              thin && "[&_tbody_td_button]:h-6 [&_tbody_td_button]:min-h-0",
               // `denseHeader`: a 40 px band of uppercase labels, and a line
               // under every row. A sortable column's label is a button, which
               // the base styles reset to no text transform: it takes the
@@ -1008,7 +1012,9 @@ export const DataTable = <
             </TableHeader>
             <DataTableBody<T>
               cellClassName={cellPadding.cell}
-              rowMinHeight={props.rowMinHeight ?? (compact ? 0 : undefined)}
+              rowMinHeight={
+                props.rowMinHeight ?? (thin ? 24 : compact ? 0 : undefined)
+              }
               data={data}
               cellContext={cellContext}
               rowKeys={rowKeys}

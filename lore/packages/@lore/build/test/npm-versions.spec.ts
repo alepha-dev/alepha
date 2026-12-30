@@ -33,6 +33,9 @@ describe("NpmVersions (#Q6632)", () => {
       ["0.2.3", "0.3.0", "major"],
       ["0.2.3", "0.2.4", "patch"],
       ["0.9.0", "1.0.0", "major"],
+      // And under 0.0.x a patch.
+      ["0.0.3", "0.0.4", "major"],
+      ["0.0.0-rc.1", "0.0.0", "patch"],
       // Ahead of the `latest` tag.
       ["3.0.0", "2.9.0", "same"],
       ["3.0.0-rc.1", "2.9.0", "same"],
@@ -45,6 +48,34 @@ describe("NpmVersions (#Q6632)", () => {
         NpmVersions.updateOf(installed, latest),
         `${installed} to ${latest}`,
       ).toBe(update);
+    }
+  });
+
+  it("finds the newest release a caret accepts", ({ expect }) => {
+    const releases = [
+      "2.1.0",
+      "2.0.0",
+      "1.10.0",
+      "1.9.0",
+      "1.11.0-rc.1",
+      "0.2.9",
+      "0.2.4",
+      "0.0.4",
+      "3.0.0",
+    ].map((version) => ({ version, at: "2026-01-01T00:00:00.000Z" }));
+    for (const [installed, latest, inRange] of [
+      ["1.2.3", "2.1.0", "1.10.0"],
+      ["1.10.0", "2.1.0", undefined],
+      ["2.0.0", "2.1.0", "2.1.0"],
+      ["0.2.3", "2.1.0", "0.2.9"],
+      ["0.0.3", "2.1.0", undefined],
+      // Ahead of the `latest` tag: never a downgrade.
+      ["2.2.0", "2.1.0", undefined],
+    ] as const) {
+      expect(
+        NpmVersions.inRange(installed, latest, releases),
+        `${installed} up to ${latest}`,
+      ).toBe(inRange);
     }
   });
 

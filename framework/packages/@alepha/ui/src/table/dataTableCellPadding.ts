@@ -1,7 +1,7 @@
 /**
  * How much room a table's cells give their content.
  */
-export type DataTableCellPadding = "small" | "normal" | "large";
+export type DataTableCellPadding = "thin" | "small" | "normal" | "large";
 
 /**
  * The classes each size puts on the cells: `cell` on every body cell and
@@ -16,6 +16,7 @@ export const DATA_TABLE_CELL_PADDING: Record<
   DataTableCellPadding,
   { cell: string; head: string }
 > = {
+  thin: { cell: "px-2 py-0", head: "h-7 px-2" },
   small: { cell: "px-2 py-1", head: "h-8 px-2" },
   normal: { cell: "p-2", head: "h-10 px-2" },
   large: { cell: "p-3", head: "h-11 px-3" },

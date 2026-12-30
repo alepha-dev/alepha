@@ -1,19 +1,6 @@
 import { Button, TimeAgo } from "@alepha/ui";
-import {
-  currentProjectAtom,
-  type I18n,
-  InspectorSection,
-  OutboundLink,
-  projectCreateOpenAtom,
-  ProjectShellRegistry,
-} from "@lore/core/web";
-import {
-  useAlepha,
-  useClient,
-  useInject,
-  useQuery,
-  useStore,
-} from "alepha/react";
+import { type I18n, InspectorSection, OutboundLink } from "@lore/core/web";
+import { useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { X } from "lucide-react";
@@ -22,9 +9,13 @@ import type { CodeDependencyController } from "../../../../../../api/controllers
 import type { CodeDependencyResource } from "../../../../../../api/schemas/codeDependencySchema.ts";
 import { codeHref } from "../codeHref.ts";
 import CodeIconButton from "../parts/CodeIconButton.tsx";
-import { codeDependencyDraft } from "./codeDependencyDraft.ts";
-import { isDependencyBehind } from "./codeDependencyGroups.ts";
+import {
+  codeDependencyInRange,
+  codeDependencyNpmUrl,
+  isDependencyBehind,
+} from "./codeDependencyList.ts";
 import CodeDependencyVersion from "./CodeDependencyVersion.tsx";
+import { useCodeDependencyQuest } from "./useCodeDependencyQuest.ts";
 
 export interface CodeDependencyPanelProps {
   projectId: number;
@@ -43,16 +34,9 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
   const { dependency } = props;
   const { name, installed, latest } = dependency;
   const api = useClient<CodeDependencyController>();
-  const alepha = useAlepha();
-  const shell = useInject(ProjectShellRegistry);
-  const [project] = useStore(currentProjectAtom);
+  const createQuest = useCodeDependencyQuest();
   const behind = isDependencyBehind(dependency);
-  const quest =
-    behind &&
-    project &&
-    shell
-      .offeredCreates(project, { get: (atom) => alepha.store.get(atom) })
-      .some((it) => it.key === "quest");
+  const inRange = codeDependencyInRange(dependency);
   const { data } = useQuery(
     {
       enabled: behind,
@@ -71,7 +55,7 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
     },
     [props.projectId, name, installed, latest],
   );
-  const onNpm = !dependency.unknown || dependency.unknown === "unanswered";
+  const npm = codeDependencyNpmUrl(dependency);
   const releases = behind ? (data?.releases ?? []) : [];
   const older = (data?.total ?? 0) - releases.length;
 
@@ -79,8 +63,8 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
     <>
       <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-[19px] pe-2">
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium">
-          {onNpm ? (
-            <OutboundLink href={`${NPM}/${name}`} className="hover:underline">
+          {npm ? (
+            <OutboundLink href={npm} className="hover:underline">
               {name}
             </OutboundLink>
           ) : (
@@ -105,6 +89,16 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
             {tr("code.dependencies.installed")}
           </dt>
           <dd className="truncate font-mono text-xs">{installed}</dd>
+          {inRange && (
+            <>
+              <dt className="text-muted-foreground">
+                {tr("code.dependencies.kind.range")}
+              </dt>
+              <dd className="truncate">
+                <CodeDependencyVersion installed={installed} target={inRange} />
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">
             {tr("code.dependencies.latest")}
           </dt>
@@ -112,8 +106,7 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
             {latest ? (
               <CodeDependencyVersion
                 installed={installed}
-                latest={latest}
-                update={dependency.update}
+                target={{ version: latest, update: dependency.update }}
               />
             ) : (
               dependency.unknown &&
@@ -121,19 +114,14 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
             )}
           </dd>
         </dl>
-        {quest && (
+        {behind && createQuest && (
           <div className="px-[19px]">
             <Button
               size="sm"
               variant="outlined"
               className="w-full"
               data-testid="code-dependency-quest"
-              onClick={() =>
-                alepha.store.set(projectCreateOpenAtom, {
-                  key: "quest",
-                  draft: codeDependencyDraft(dependency),
-                })
-              }
+              onClick={() => createQuest([dependency])}
             >
               {tr("code.dependencies.createQuest")}
             </Button>
@@ -178,7 +166,7 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
                   className="flex h-[30px] items-center justify-between gap-2"
                 >
                   <OutboundLink
-                    href={`${NPM}/${name}/v/${it.version}`}
+                    href={`${npm}/v/${it.version}`}
                     className="font-mono text-xs hover:underline"
                   >
                     {it.version}
@@ -203,5 +191,3 @@ const CodeDependencyPanel = (props: CodeDependencyPanelProps) => {
 };
 
 export default CodeDependencyPanel;
-
-const NPM = "https://www.npmjs.com/package";
