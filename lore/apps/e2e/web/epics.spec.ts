@@ -193,6 +193,9 @@ test.describe("Epics — a draft epic's quests are drafts", () => {
       // At 1280px the 6-tab epic toolbar collapses to icon-only mode (#Q5592),
       // hiding the inline count behind the tooltip; widen for this contrast
       // check so full labels and counts are visible.
+      //
+      // Inside `main`: the sidebar's Project / Bots switch counts too, in a
+      // project with Prompts on, and it comes first on the page.
       const prevViewport = page.viewportSize();
       await page.setViewportSize({ width: 1600, height: 900 });
       try {
@@ -200,7 +203,7 @@ test.describe("Epics — a draft epic's quests are drafts", () => {
         // The count is `quests?.length`, so it does not exist until that fetch
         // lands. Measuring first reads an absent element, not an invisible one.
         await expect(
-          page.locator('[data-slot="segmented-count"]').first(),
+          page.locator('main [data-slot="segmented-count"]').first(),
         ).toBeVisible({ timeout: 15_000 });
 
         const measure = () =>
@@ -238,7 +241,7 @@ test.describe("Epics — a draft epic's quests are drafts", () => {
             };
 
             const count = document.querySelector<HTMLElement>(
-              '[data-slot="segmented-count"]',
+              'main [data-slot="segmented-count"]',
             );
             if (!count) return null;
 
@@ -251,7 +254,7 @@ test.describe("Epics — a draft epic's quests are drafts", () => {
             let background = "rgb(255, 255, 255)";
             if (active) {
               const thumb = document.querySelector<HTMLElement>(
-                '[data-slot="segmented-thumb"]',
+                'main [data-slot="segmented-thumb"]',
               );
               if (thumb) background = getComputedStyle(thumb).backgroundColor;
             } else {
@@ -284,7 +287,7 @@ test.describe("Epics — a draft epic's quests are drafts", () => {
         // report calls readable.
         await page.getByRole("radio", { name: /overview|aperçu/i }).click();
         await expect(
-          page.locator('[data-slot="segmented-count"]').first(),
+          page.locator('main [data-slot="segmented-count"]').first(),
         ).toBeVisible();
         const resting = await measure();
         expect(resting?.active).toBe(false);

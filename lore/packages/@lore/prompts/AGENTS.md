@@ -12,7 +12,7 @@ Plan, Ship and Requirements contribute prompts, and a feature package never impo
 
 ## Off means off
 
-The capability `prompts` (declared in core's `CapabilityRegistry`, off by default) gates saved prompts, their triggers, pins and prompt runs on the server, not only in the UI (#Q4314). Since #E202 (#Q4891), Agent host reads and chat-lane jobs are decoupled from `prompts` so host-backed chat works even with Prompts off. A change keeps every one of these:
+The capability `prompts` (declared in core's `CapabilityRegistry`, on in a new project since #Q6651, whatever an older project had) gates saved prompts, their triggers, pins and prompt runs on the server, not only in the UI (#Q4314). Since #E202 (#Q4891), Agent host reads and chat-lane jobs are decoupled from `prompts` so host-backed chat works even with Prompts off. A change keeps every one of these:
 
 - **Every action** of `PromptController` and `AgentRunController` carries `capability: "prompts"` on its `$ownsProject`, so the `prompt_*` tools, `agent_run` and `lore prompt` refuse with the usual 400 naming the capability. `AgentHostController.listProjectAgentHosts` (`agent_hosts`) lives in `@lore/core` and stays gated by `host:read` alone, not `prompts`.
 - **No prompt job starts**: core's `AgentJobs` refuses `start` and `resolve` (except `lane: "chat"` / `{ forChat: true }`), and `choices` answers `[]`, for a project with Prompts off; a chat-lane job still starts.

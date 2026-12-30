@@ -129,15 +129,17 @@ Coverage and test totals CI pushes (`lore quality push`, `QualityController`), t
 
 Since epic #36 (2026-09-06) a project is not a quest tracker with extras. It is
 a container that composes **capabilities**, Lore's four pillars (Plan, Remember,
-Build and Ship; Build, the code, is off by default) and the general ones,
-picked in the creation wizard and switched in Settings ▸ General ▸ Capabilities:
+Build and Ship; Build, the code, is off by default) and the general ones, all
+switched in Settings ▸ General ▸ Capabilities. The creation wizard asks for the
+pillars only (#Q6651): a new project has Activity, Reports and Prompts on
+without being asked, and Chat and Plan's Requirements off:
 
-| capability                    | what it brings                                                                                                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan`                        | quests, areas, epics, releases, the board, feedback - options `epics` / `releases` / `estimate` / `chrono` / `reminder` / `cost` / `feedback`                                                   |
-| `remember`                    | folios, their directories and attachments - no option since #Q3704                                                                                                                              |
-| `ship`                        | deployed copies, sigils, errors, artifacts, deploys - options `track` / `uptime` / `deploy` / `stacks` (#Q4006)                                                                                 |
-| `chat`, `activity`, `reports` | the General group (#Q4007): Chat's rooms; the Activity page and Reports, each a switch on by default that hides its page (404) and sidebar entry; Reports' option `quality` (#Q4217) is Quality |
+| capability                               | what it brings                                                                                                                                                                                                                               |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan`                                   | quests, areas, epics, releases, the board, feedback - options `epics` / `releases` / `estimate` / `chrono` / `reminder` / `cost` / `feedback`                                                                                                |
+| `remember`                               | folios, their directories and attachments - no option since #Q3704                                                                                                                                                                           |
+| `ship`                                   | deployed copies, sigils, errors, artifacts, deploys - options `track` / `uptime` / `deploy` / `stacks` (#Q4006)                                                                                                                              |
+| `chat`, `prompts`, `activity`, `reports` | the General group (#Q4007): Chat's rooms; Prompts, what runs agents (`@lore/prompts`); the Activity page and Reports, each a switch on by default that hides its page (404) and sidebar entry; Reports' option `quality` (#Q4217) is Quality |
 
 A pillar is not a thing: an app is still an app and a deploy is still a deploy.
 The keys were `work`, `knowledge`, `apps` and `support` until #E143, which
@@ -171,14 +173,14 @@ baseline and Agents is Prompts'.
 
 **Settings has no floor.** Every capability may be turned off, the last one
 included: a project with none is a legal state and the modularity test
-(`apps/e2e/web/capabilities.spec.ts`). The wizard keeps an at-least-one rule, because a
+(`apps/e2e/web/capabilities.spec.ts`). The wizard keeps an at-least-one-pillar rule, because a
 wizard is asking a question and "none" is not an answer to it.
 
 ## Prompts (#E174)
 
 A **prompt** is what Lore hands a coding agent: copied into a session, or run on the project's Agent host as an agent job. One table, `prompts`, holds a project's rows.
 
-Since #E175 the engine (the `prompts` entity, `PromptService`, `PromptRunService`, `PromptTriggers`, the pages) lives in `@lore/prompts`, behind the capability `prompts`, off by default; the table below says what each piece is, and "Prompts: the contract" what stays here.
+Since #E175 the engine (the `prompts` entity, `PromptService`, `PromptRunService`, `PromptTriggers`, the pages) lives in `@lore/prompts`, behind the capability `prompts`, on in a new project (#Q6651); the table below says what each piece is, and "Prompts: the contract" what stays here.
 
 | piece       | where                                                                                                                                                                   |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

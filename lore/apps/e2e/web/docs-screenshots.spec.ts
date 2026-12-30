@@ -1576,6 +1576,8 @@ test.describe("docs screenshots", () => {
       await page.goto("/new-project");
       await page.locator('input[type="text"]').first().fill("Acme Mobile");
       await page.getByRole("button", { name: /^next$/i }).click();
+      // Next sat where a row now is: no row is drawn hovered.
+      await page.mouse.move(0, 0);
       await shoot(page, "new-project");
     }
   });

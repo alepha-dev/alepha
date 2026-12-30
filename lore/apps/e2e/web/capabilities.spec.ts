@@ -102,14 +102,15 @@ test.describe("Project capabilities", () => {
     );
     const slug = new URL(page.url()).pathname.split("/").find(Boolean)!;
 
-    // The dashboard is Core, Activity and Reports are switches on by default
-    // (#Q4007); Folios is Knowledge's.
-    // Nothing else.
+    // The dashboard is Core; Activity, Reports (#Q4007) and Prompts, whose
+    // entry is the sidebar's Bots mode (#Q6651), are switches on by default;
+    // Folios is Remember's. Nothing else.
     // ⚠️ No `/inbox`: the page is Core too, but its rail entry was removed in
     // favour of the header bell (feedback #P2127).
     expect(await navHrefs(page, slug)).toEqual([
       "/",
       "/activity",
+      "/agents",
       "/folios",
       "/reports",
     ]);
@@ -164,6 +165,7 @@ test.describe("Project capabilities", () => {
     expect(await navHrefs(page, slug)).toEqual([
       "/",
       "/activity",
+      "/agents",
       "/apps",
       "/reports",
     ]);
@@ -364,8 +366,8 @@ test.describe("Project capabilities", () => {
     await page.goto(`/${slug}/`);
     await page.waitForLoadState("networkidle");
 
-    // The dashboard, Activity and Reports (their switches were left on,
-    // #Q4007), and that is the whole rail. A legal
+    // The dashboard, Activity, Reports and Prompts' Bots mode (their switches
+    // were left on, #Q4007, #Q6651), and that is the whole rail. A legal
     // state by the epic's decision 8, and the test that the modularity is
     // real.
     //
@@ -375,7 +377,12 @@ test.describe("Project capabilities", () => {
     // entry was removed in favour of the header bell (feedback #P2127). The
     // page still exists and the bell still reaches it with every capability
     // off; `inbox.spec.ts` is where that is asserted.
-    expect(await navHrefs(page, slug)).toEqual(["/", "/activity", "/reports"]);
+    expect(await navHrefs(page, slug)).toEqual([
+      "/",
+      "/activity",
+      "/agents",
+      "/reports",
+    ]);
 
     // The feed still renders what happened while the capabilities were on:
     // the rows are filtered by kind, never purged.

@@ -9,9 +9,11 @@ session in **Bots** mode (`/<project>/agents/<sessionId>`).
 
 ## Turning Prompts on
 
-Prompts is a capability, **off** in a new project. Turn it on in **Settings ▸
-General ▸ Capabilities**, under **General**, or tick it when you create the
-project.
+Prompts is a capability, **on** in a project the wizard creates. No agent runs
+by itself for that: a prompt runs when you start it, or once you set a trigger
+on it. An older project, or one made with `lore project create` (Ship only), may
+have it off. Switch it in **Settings ▸ General ▸ Capabilities**, under
+**General**.
 
 Prompts is what runs every agent in a project. While it is off, no agent runs
 there: no prompt, no trigger, no pin on a page, and none of the agent work the

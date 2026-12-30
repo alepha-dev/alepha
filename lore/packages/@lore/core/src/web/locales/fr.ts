@@ -732,8 +732,6 @@ export default {
   "project.capability.reports.label": "Rapports",
   "project.capability.reports.description":
     "Chiffres de flux, de livraison et d'équipe sur une période.",
-  "project.create.group.general": "Général",
-  "project.create.group.pillars": "Piliers",
   "project.capability.ship.label": "Livrer",
   "project.capability.ship.description":
     "Des applications et leurs déploiements, analytique, erreurs, Web Vitals.",

@@ -110,7 +110,7 @@ export class ChatRoomService {
   protected readonly alepha = $inject(Alepha);
 
   constructor() {
-    // `general`, once, when chat is turned on: in the wizard or in Settings.
+    // `general`, once, when chat is turned on: at creation or in Settings.
     // Turning chat off and on again finds it and creates nothing.
     $inject(ProjectCapabilityHooks).register({
       key: "chat",

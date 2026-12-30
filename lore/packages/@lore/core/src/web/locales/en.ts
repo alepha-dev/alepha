@@ -721,8 +721,6 @@ export default {
   "project.capability.reports.label": "Reports",
   "project.capability.reports.description":
     "Flow, delivery and team figures over a period.",
-  "project.create.group.general": "General",
-  "project.create.group.pillars": "Pillars",
   "project.capability.ship.label": "Ship",
   "project.capability.ship.description":
     "Apps and their deploys, analytics, errors, vitals.",

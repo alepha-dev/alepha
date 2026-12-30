@@ -233,14 +233,20 @@ test.describe("Project settings — capabilities", () => {
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();
     await page.keyboard.press("Control+b");
 
-    // Disable Chat: no mode switch -> one-row block (icon, name, cog), Back to project exits.
+    // Disable Chat and Prompts (on in a new project, #Q6651): no mode switch
+    // -> one-row block (icon, name, cog), Back to project exits.
     await page.goto(`/${slug}/settings/capabilities`);
     await page.waitForLoadState("networkidle");
-    const chatSaved = page.waitForResponse((res) =>
-      res.url().includes("/capabilities/chat"),
-    );
-    await page.getByRole("switch", { name: "Chat" }).click();
-    expect((await chatSaved).ok()).toBe(true);
+    for (const [key, name] of [
+      ["chat", "Chat"],
+      ["prompts", "Prompts"],
+    ] as const) {
+      const saved = page.waitForResponse((res) =>
+        res.url().includes(`/capabilities/${key}`),
+      );
+      await page.getByRole("switch", { name, exact: true }).click();
+      expect((await saved).ok(), key).toBe(true);
+    }
     await expect(sidebar.getByTestId("project-mode-switch")).toHaveCount(0);
     await expect(cog).toHaveAttribute("aria-current", "page");
     await expect(sidebar.getByTestId("settings-back-to-project")).toBeVisible();

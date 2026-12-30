@@ -198,7 +198,7 @@ alepha.with(LoreShipApi);
 alepha.with(LorePlanRequirementsApi);
 // Chat (#E161): core only, so its place after the pillars is a reading order.
 alepha.with(LoreChatApi);
-// Prompts (#E175): core only, a capability off by default.
+// Prompts (#E175): core only, a capability on in a new project (#Q6651).
 alepha.with(LorePromptsApi);
 // The mobile app's live updates (#Q6174), when OTA_DOWNLOAD_SECRET is set.
 alepha.with(LoreOtaApi);

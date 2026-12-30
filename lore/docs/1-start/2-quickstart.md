@@ -32,17 +32,17 @@ Choose **New Project** on the home page. The wizard asks three things:
 
 1. **A name.** Lore derives the project's address from it:
    `https://lore.alepha.app/<slug>`.
-2. **What the project does.** Each switch is a capability. **General** comes
-   first: **Activity** and **Reports** (on by default), **Chat** and
-   **Prompts**. **Pillars** follow: **Plan** (quests, epics, releases,
-   feedback), **Remember** (folios), **Build** (git repositories hosted in
-   Lore) and **Ship** (apps and their deploys). Pick at least one besides
-   Activity and Reports. **Plan** and **Remember** are on by default, and they
-   are all this page needs.
+2. **What the project does.** Pick at least one of the four pillars: **Plan**
+   (quests, epics, releases, feedback), **Remember** (folios), **Build** (git
+   repositories hosted in Lore) and **Ship** (apps and their deploys). **Plan**
+   and **Remember** are on by default, and they are all this page needs.
 3. **How to set it up.** The options of what you picked, such as epics,
    releases and feedback.
 
 ![The project wizard asking what the project does](/screenshots/lore/new-project-light.png)
+
+The wizard does not ask about the rest: **Activity**, **Prompts** and
+**Reports** are on in a new project, and **Chat** is off.
 
 Nothing here is final. Every switch can be changed later in
 **Settings ▸ General ▸ Capabilities**, and turning one off hides it without

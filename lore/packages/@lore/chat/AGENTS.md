@@ -1,6 +1,6 @@
 # AGENTS.md: @lore/chat
 
-**Chat** (#E161, design folio #F1528): project rooms, where members talk to each other and to bots. The fifth capability, `chat`, chosen in the project creation wizard and switched in Settings. It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`). Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`.
+**Chat** (#E161, design folio #F1528): project rooms, where members talk to each other and to bots. The fifth capability, `chat`, off in a new project and switched in Settings (the creation wizard does not ask for it, #Q6651). It imports `@lore/core` only (`check:conventions`, `scripts/conventions/lore-package-graph.ts`). Read the repository's `AGENTS.md` first, then `packages/@lore/core/AGENTS.md`.
 
 ## Bot, not agent
 

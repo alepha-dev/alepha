@@ -100,9 +100,11 @@ test.describe("Project wizard", () => {
     const apps = page.getByRole("button", { name: /^ship\b/i }).first();
     await expect(workRow).toHaveAttribute("aria-pressed", "true");
     await expect(apps).toHaveAttribute("aria-pressed", "false");
-    // Chat (#E161) is offered, and left for the creator to choose.
-    const chat = page.getByRole("button", { name: /^chat\b/i }).first();
-    await expect(chat).toHaveAttribute("aria-pressed", "false");
+    // The four pillars and nothing else (#Q6651): the general capabilities
+    // are not asked for.
+    const asked = page.locator("button[aria-pressed]");
+    await expect(asked).toHaveCount(4);
+    await expect(asked).toHaveText([/^Plan/, /^Remember/, /^Build/, /^Ship/]);
 
     await page.getByRole("button", { name: /^next$/i }).click();
 
@@ -110,6 +112,10 @@ test.describe("Project wizard", () => {
     // quest list and its board, and adopts the rest later. Turning one on is
     // the draft the submit must carry.
     const epics = page.getByRole("button", { name: /^epics/i }).first();
+    // Requirements is turned on in Settings, not here (#Q6651).
+    await expect(
+      page.getByRole("button", { name: /^requirements/i }),
+    ).toHaveCount(0);
     await expect(epics).toHaveAttribute("aria-pressed", "false");
     await epics.click();
     await expect(epics).toHaveAttribute("aria-pressed", "true");
@@ -131,10 +137,12 @@ test.describe("Project wizard", () => {
     // end by the capability e2e specs.
     const created = await capabilitiesOf(page, projectSlug!);
 
-    // Activity and Reports are on by default (#Q4007).
+    // Activity, Reports (#Q4007) and Prompts (#Q6651) are on by default,
+    // without being asked for; Chat is off.
     expect(created.map((it) => it.key).sort()).toEqual([
       "activity",
       "plan",
+      "prompts",
       "remember",
       "reports",
     ]);
@@ -143,6 +151,7 @@ test.describe("Project wizard", () => {
     expect(work?.options.epics).toBe(true);
     // Left off, and off is what a new project gets.
     expect(work?.options.releases).toBe(false);
+    expect(work?.options.requirements).toBe(false);
   });
 
   test("skips the setup step when nothing has anything to set up", async ({
@@ -188,9 +197,10 @@ test.describe("Project wizard", () => {
 
     // Knowledge alone. If the button hazard had fired, the submit would have
     // gone off a step early with the initial draft, and Work would be here.
-    // Activity and Reports are on by default (#Q4007).
+    // Activity, Reports and Prompts are on by default (#Q6651).
     expect(created.map((it) => it.key).sort()).toEqual([
       "activity",
+      "prompts",
       "remember",
       "reports",
     ]);
@@ -212,8 +222,8 @@ test.describe("Project wizard", () => {
     await page.getByRole("button", { name: /^remember\b/i }).click();
 
     // At least one is required HERE and nowhere else: a wizard is asking a
-    // question and "none" is not an answer to it. Activity and Reports, on
-    // by default, do not count (#Q4007): they show what the others hold. Settings has no floor -
+    // question and "none" is not an answer to it. The general capabilities
+    // the draft carries unseen do not count (#Q6651). Settings has no floor -
     // turning everything off there is a legal state, and the test that the
     // modularity is real.
     await expect(

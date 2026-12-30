@@ -28,6 +28,8 @@ test.describe("Project status bar", () => {
         options: { plan: ["releases"] },
       },
     );
+    // A new project has Prompts on, whose jobs segment always shows.
+    await setCapability(page, projectId, "prompts", { enabled: false });
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/${slug}`);

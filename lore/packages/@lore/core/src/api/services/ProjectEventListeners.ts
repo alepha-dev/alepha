@@ -30,13 +30,15 @@ export class ProjectEventListeners {
   }
 
   /**
-   * Whether any listener hears this event in this project.
+   * Whether any listener hears this event in this project. They are asked
+   * together, so a project whose listeners each read a table still waits for
+   * one trip (#Q6651).
    */
   public async listening(projectId: number, name: string): Promise<boolean> {
-    for (const listener of this.listeners.values()) {
-      if (await listener.listens(projectId, name)) return true;
-    }
-    return false;
+    const answers = await Promise.all(
+      this.all().map((listener) => listener.listens(projectId, name)),
+    );
+    return answers.includes(true);
   }
 }
 

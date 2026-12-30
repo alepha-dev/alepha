@@ -1,10 +1,8 @@
 # Chat
 
 Chat is where a project's members talk: to each other, and to Lore's
-assistant. It is a capability, like Plan or Ship: a project has it once
-someone turns it on, in the creation wizard or later in
-**Settings ▸ General ▸ Capabilities**. A project that existed before Chat
-starts without it.
+assistant. It is a capability, like Plan or Ship, and it is off in a new
+project: turn it on in **Settings ▸ General ▸ Capabilities**.
 
 ## Rooms
 

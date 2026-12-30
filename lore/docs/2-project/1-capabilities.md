@@ -14,9 +14,12 @@ Otherwise it lives on GitHub or GitLab: the project names its repository in
 | Capability   | Where it lives                                   | What it is for                                                                   |
 | ------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |
 | **Activity** | Project sidebar (Activity)                       | Every change made in the project, newest first. On by default.                   |
-| **Chat**     | Sidebar switch (**Chat**)                        | Project rooms and direct messages.                                               |
-| **Prompts**  | Sidebar switch (**Bots**), Settings & footer bar | Prompts and autonomous job sessions running on your machines. Off by default.    |
+| **Chat**     | Sidebar switch (**Chat**)                        | Project rooms and direct messages. Off by default.                               |
+| **Prompts**  | Sidebar switch (**Bots**), Settings & footer bar | Prompts and autonomous job sessions running on your machines. On by default.     |
 | **Reports**  | Project sidebar (Reports)                        | Figures over a period. See [Reports](/lore/docs/project-reports). On by default. |
+
+"By default" is what the **New Project** wizard gives. A project made with
+`lore project create` starts with Ship only.
 
 ## The four pillars
 

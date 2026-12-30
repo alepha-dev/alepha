@@ -45,6 +45,12 @@ import ProjectCreateStepSetup from "./ProjectCreateStepSetup.tsx";
 const MIN_BUILD_DURATION_MS = 1500;
 
 /**
+ * What the pick step asks for (#Q6651). The general capabilities are not
+ * asked: the draft sends the ones that are on by default.
+ */
+const PILLARS = registry.all().filter((it) => it.group === "pillar");
+
+/**
  * The icon for each capability's row in the pick step.
  *
  * Web-side because an icon is a React element and the registry has to stay
@@ -258,12 +264,10 @@ const ProjectCreate = () => {
       ? nameCheck.data
       : undefined;
   const canAdvanceFromName = nameResult?.available === true;
-  // "At least one" counts the pillars and Chat (#Q4007): Activity and Reports
-  // are on by default and show what the others hold, so a project of those
-  // two alone has nothing to show, and "none" is still not an answer.
-  const hasSubject = draft.enabled.some(
-    (key) => key !== "activity" && key !== "reports",
-  );
+  // "At least one" counts the pillars, the only ones asked: the general
+  // capabilities the draft carries unseen would otherwise make "none" an
+  // answer (#Q6651).
+  const hasSubject = PILLARS.some((it) => draft.enabled.includes(it.key));
 
   /*
    * One error for the field, whichever rule refused it: the title's own
@@ -427,9 +431,7 @@ const ProjectCreate = () => {
                   <ProjectCreateStepCapabilities
                     title={tr("project.create.step.capabilities")}
                     helper={tr("project.create.step.capabilities.helper")}
-                    capabilities={registry.all()}
-                    generalLabel={tr("project.create.group.general")}
-                    pillarsLabel={tr("project.create.group.pillars")}
+                    capabilities={PILLARS}
                     enabled={draft.enabled}
                     onToggle={toggleCapability}
                     tr={tr}

@@ -94,7 +94,7 @@ describe("the Capabilities settings page", () => {
     expect(
       view.getByRole("switch", { name: "Chat" }).getAttribute("aria-checked"),
     ).toBe("false");
-    // Prompts is off by default, like Chat (#E175).
+    // This project has neither Chat nor Prompts.
     expect(
       view
         .getByRole("switch", { name: "Prompts" })

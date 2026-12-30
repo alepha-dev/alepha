@@ -131,6 +131,7 @@ describe("Project capabilities", () => {
     expect(created.data.capabilities.map((it) => it.key).sort()).toEqual([
       "activity",
       "plan",
+      "prompts",
       "remember",
       "reports",
     ]);

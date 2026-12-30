@@ -33,7 +33,7 @@ import {
 } from "./fixtures/automationWorld.ts";
 
 /**
- * Prompts is a capability, `prompts`, off by default (#E175, #Q4313).
+ * Prompts is a capability, `prompts` (#E175, #Q4313).
  * Turning it off keeps every row: the prompts, their triggers and pins, and
  * the jobs; turning it back on finds them as they were. Off means off on the
  * server (#Q4314): no trigger fires, no job starts, the actions, the tools

@@ -72,9 +72,8 @@ const createTestUser = async (
 };
 
 /**
- * Chat as a fourth capability (#E161, #Q3924): chosen in the wizard, never
- * preselected, off for a project that existed before it, turned on in
- * Settings, and the "capability turned on" hook its `general` room hangs off.
+ * Chat as a fourth capability (#E161, #Q3924): off in a new project, which
+ * the wizard does not ask about (#Q6651), turned on in Settings, and the "capability turned on" hook its `general` room hangs off.
  */
 describe("the chat capability", () => {
   let ctx: TestContext;
@@ -96,11 +95,14 @@ describe("the chat capability", () => {
     await ctx.alepha.stop();
   });
 
-  it("is a choice in the wizard, never preselected", ({ expect }) => {
+  it("is off in a new project, and the wizard does not ask for it (#Q6651)", ({
+    expect,
+  }) => {
     const registry = ctx.alepha.inject(CapabilityRegistry);
 
     expect(registry.keys()).toContain("chat");
     expect(registry.get("chat").preselectedCapability).toBe(false);
+    expect(registry.get("chat").group).toBe("general");
     expect(registry.defaultSet().map((it) => it.key)).not.toContain("chat");
     expect(registry.ownerOfPermissionGroup("chat")).toBe("chat");
   });
@@ -144,7 +146,7 @@ describe("the chat capability", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("runs the hook when the wizard creates the project with chat", async ({
+  it("runs the hook when a project is created with chat", async ({
     expect,
   }) => {
     const user = await createTestUser(ctx);

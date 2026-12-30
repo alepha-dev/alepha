@@ -35,9 +35,10 @@ export interface CapabilityOptionDescriptor {
    * Two filters decide this, and both must pass: the option has to change what
    * the project looks like on day one, and it has to be something we cannot
    * pick for the reader. **The wizard asks what surfaces exist; Settings asks
-   * how you work.** So Board, Epics, Releases, Track and Deploy are here, and
+   * how you work.** So Epics, Releases, Feedback, Track and Deploy are here, and
    * `estimate` / `chrono` / `reminder` are not - those three are a methodology
-   * adopted later, which their own doc already says.
+   * adopted later, which their own doc already says. `requirements` left the
+   * wizard for the same reason (#Q6651).
    */
   wizard: boolean;
   /**
@@ -79,18 +80,17 @@ export interface CapabilityDescriptor {
   labelKey: string;
   descriptionKey: string;
   /**
-   * Ticked by default in the creation wizard's capability step, and part of
-   * {@link CapabilityRegistry.defaultSet}.
+   * On in a new project, and part of {@link CapabilityRegistry.defaultSet}.
    *
-   * Work and Knowledge only. Apps and Support are off, which is exactly what
-   * they were before this epic: `features.sigils` was absent from the defaults
-   * and the wizard sent `feedback: false`.
+   * Among the pillars, Plan and Remember, which the creation wizard shows
+   * ticked. Among the general ones, Activity, Reports and Prompts, which it
+   * turns on without showing them (#Q6651).
    */
   preselectedCapability: boolean;
   /**
-   * Where the wizard and Settings draw it: `general` above the pillars
-   * (Activity, Chat, Reports, #Q4007), `pillar` for Plan, Remember and
-   * Ship.
+   * Where Settings draws it: `general` above the pillars (Activity, Chat,
+   * Prompts, Reports, #Q4007), `pillar` for Plan, Remember, Build and Ship.
+   * The creation wizard asks for the pillars only (#Q6651).
    */
   group: "general" | "pillar";
   options: CapabilityOptionDescriptor[];
@@ -260,13 +260,13 @@ export class CapabilityRegistry {
         {
           // Personas, use cases and requirements (#E153): a part of Plan, not
           // a capability of its own, whose code lives in
-          // `@lore/plan-requirements`. Offered in the wizard and never
-          // preselected, like Epics.
+          // `@lore/plan-requirements`. Off in a new project and turned on in
+          // Settings: the wizard does not ask for it (#Q6651).
           key: "requirements",
           labelKey: "project.capability.plan.option.requirements.label",
           descriptionKey:
             "project.capability.plan.option.requirements.description",
-          wizard: true,
+          wizard: false,
           preselected: false,
         },
         {
@@ -669,8 +669,8 @@ export class CapabilityRegistry {
     },
     {
       // Chat (#E161): project rooms, members talking to each other and to
-      // the agent. Neither on nor off by default: the creator chooses it in
-      // the wizard, and a project that existed before it starts without it.
+      // the agent. Off in a new project and turned on in Settings: the
+      // wizard does not ask for it (#Q6651).
       key: "chat",
       name: "Chat",
       labelKey: "project.capability.chat.label",
@@ -694,16 +694,17 @@ export class CapabilityRegistry {
     {
       // Prompts (#E175): the project's prompts, their triggers and pins, and
       // every agent job, built-ins included (quest work, plan review, feedback
-      // triage, Requirements' verify runs). Off by default and never
-      // preselected; a project that already used Prompts was given it by a
-      // migration. The engine is `@lore/prompts`'; the `job_*` tools stay
+      // triage, Requirements' verify runs). On in a new project since #Q6651,
+      // though the wizard does not show it: no agent starts by itself, since
+      // every trigger is a row a member saves. A project made before keeps
+      // what it had. The engine is `@lore/prompts`'; the `job_*` tools stay
       // Core, since a job is a machine job and its history outlives the switch.
       key: "prompts",
       name: "Prompts",
       labelKey: "project.capability.prompts.label",
       descriptionKey: "project.capability.prompts.description",
       group: "general",
-      preselectedCapability: false,
+      preselectedCapability: true,
       options: [],
       mcpTools: [
         "prompt_list",
@@ -829,7 +830,8 @@ export class CapabilityRegistry {
     ) as unknown as Record<CapabilityKey, ZType>;
 
   /**
-   * Every capability, in the order the wizard and Settings present them.
+   * Every capability, in the order they are declared: the pillars' order in
+   * the wizard and in Settings.
    */
   all(): CapabilityDescriptor[] {
     return this.capabilities;
@@ -1068,8 +1070,8 @@ export class CapabilityRegistry {
   /**
    * What a project gets when the caller says nothing about capabilities.
    *
-   * The wizard's own preselection - Work and Knowledge on, each with its
-   * preselected options - so `createProject` with no `capabilities` field
+   * The wizard's own preselection - Plan, Remember, Activity, Reports and
+   * Prompts on, each with its preselected options - so `createProject` with no `capabilities` field
    * produces the project the wizard would have made.
    *
    * ⚠️ Derived from the declarations rather than written out, so a fifth
