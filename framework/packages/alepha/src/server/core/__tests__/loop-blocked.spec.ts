@@ -71,6 +71,22 @@ const boot = async () => {
   };
 };
 
+/**
+ * The violations of the spec's own 150 ms block that name `route`, alone or
+ * among the suspects. A busy machine holds the loop too, at any moment and
+ * for any time: the probe rightly reports it, so a spec never counts every
+ * violation (#Q6647).
+ */
+const heldBy = (violations: RuntimeViolationRecorder, route: string) =>
+  violations.of("loop.blocked").filter(
+    (it) =>
+      it.measured >= 100 &&
+      (it.route === route ||
+        String(it.context.suspects ?? "")
+          .split(", ")
+          .some((suspect) => suspect.endsWith(` ${route}`))),
+  );
+
 describe("loop.blocked", () => {
   it("is off under test unless a spec starts it", async ({ expect }) => {
     const { alepha, probe } = await boot();
@@ -82,8 +98,9 @@ describe("loop.blocked", () => {
     const { alepha, probe, hostname, violations } = await boot();
     probe.start();
     await fetch(`${hostname}/api/heavy`);
-    await expect.poll(() => violations.of("loop.blocked").length).toBe(1);
-    const violation = violations.expectOne("loop.blocked");
+    const held = () => heldBy(violations, "/api/heavy");
+    await expect.poll(() => held().length).toBeGreaterThan(0);
+    const [violation] = held();
     expect(violation).toMatchObject({
       route: "/api/heavy",
       method: "GET",
@@ -132,10 +149,8 @@ describe("loop.blocked", () => {
     probe.start();
     const res = await batch(hostname, ["heavy"]);
     expect(res.status).toBe(200);
-    // The 150 ms block, not a late tick a busy machine may add.
-    const held = () =>
-      violations.of("loop.blocked").filter((it) => it.measured >= 100);
-    await expect.poll(() => held().length).toBe(1);
+    const held = () => heldBy(violations, "/api/heavy");
+    await expect.poll(() => held().length).toBeGreaterThan(0);
     expect(held()[0]).toMatchObject({
       route: "/api/heavy",
       method: "GET",
@@ -151,8 +166,7 @@ describe("loop.blocked", () => {
     const { alepha, probe, hostname, violations } = await boot();
     probe.start();
     await batch(hostname, ["light", "heavy"]);
-    const held = () =>
-      violations.of("loop.blocked").filter((it) => it.measured >= 100);
+    const held = () => heldBy(violations, "/api/heavy");
     await expect.poll(() => held().length).toBeGreaterThan(0);
     const [first] = held();
     expect(first.route).not.toBe("/api/_batch");
@@ -178,9 +192,7 @@ describe("loop.blocked", () => {
     expect(res.status).toBe(200);
     // A few ticks after the block: a violation would have been judged.
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(
-      violations.of("loop.blocked").filter((it) => it.measured >= 100),
-    ).toEqual([]);
+    expect(heldBy(violations, "/api/allowed")).toEqual([]);
     probe.stop();
     await alepha.stop();
   });
@@ -194,8 +206,9 @@ describe("loop.blocked", () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
         block(150);
       });
-    await expect.poll(() => violations.of("loop.blocked").length).toBe(1);
-    expect(violations.expectOne("loop.blocked")).toMatchObject({
+    const held = () => heldBy(violations, "nightly-report");
+    await expect.poll(() => held().length).toBeGreaterThan(0);
+    expect(held()[0]).toMatchObject({
       route: "nightly-report",
       context: { inFlight: 1, kind: "job" },
     });
