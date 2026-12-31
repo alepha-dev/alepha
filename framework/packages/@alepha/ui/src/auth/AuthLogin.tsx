@@ -276,6 +276,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // something; a token the server checked is spent, so it is reset after.
   const captchaSiteKey = props.realmConfig.captchaSiteKey;
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+  // Turnstile waits for the visitor's click: the button that waits for its
+  // token is disabled then, not at work.
+  const [challenged, setChallenged] = useState(false);
   // The widget's token, or the next one once Turnstile is done: the button
   // shows its loading state meanwhile.
   const captchaToken = async () =>
@@ -487,6 +490,9 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // The switch of the second step to another method.
   const [switching, setSwitching] = useState<SignInMethod>();
   const [switchError, setSwitchError] = useState<string>();
+  // Counts the ways out of the step: a switch still waiting for its captcha
+  // when the person goes back to step 1 is dropped.
+  const leftRef = useRef(0);
   const pick = async (method: SignInMethod) => {
     if (step.kind === "identify") return;
     setSwitchError(undefined);
@@ -504,9 +510,12 @@ export const AuthLogin = (props: AuthLoginProps) => {
       return;
     }
     setSwitching("code");
+    const left = leftRef.current;
     try {
+      const token = await captchaToken();
+      if (left !== leftRef.current) return;
       const sent = await auth.sendSignInCode(step.identifier, {
-        captchaToken: await captchaToken(),
+        captchaToken: token,
         realm,
       });
       setStep({
@@ -535,6 +544,7 @@ export const AuthLogin = (props: AuthLoginProps) => {
   };
 
   const backToStart = () => {
+    leftRef.current += 1;
     setStep({ kind: "identify" });
     setSwitchError(undefined);
     setPasskeyError(undefined);
@@ -606,7 +616,19 @@ export const AuthLogin = (props: AuthLoginProps) => {
     <AuthLoginOtherMethods
       methods={step.available.filter((it) => it !== step.kind)}
       busy={switching ?? (passkeyBusy ? "passkey" : undefined)}
+      waiting={challenged && switching === "code"}
       onPick={(method) => void pick(method)}
+    />
+  );
+
+  // Directly above the button that waits for its token: Continue on step 1,
+  // the switch to a code on the password step.
+  const captcha = captchaSiteKey && (
+    <TurnstileWidget
+      ref={captchaRef}
+      siteKey={captchaSiteKey}
+      onInteractive={setChallenged}
+      className="flex justify-center"
     />
   );
 
@@ -652,7 +674,12 @@ export const AuthLogin = (props: AuthLoginProps) => {
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- a caller-requested autofocus, see `autoFocus` in form/Control.tsx
                   autoFocus={autoFocusIdentifier}
                 />
-                <Button type="submit" loading={startState.loading}>
+                {captcha}
+                <Button
+                  type="submit"
+                  loading={startState.loading && !challenged}
+                  disabled={startState.loading}
+                >
                   {tr("auth.login.continue", { default: "Continue" })}
                 </Button>
                 {passkeyButton}
@@ -669,23 +696,10 @@ export const AuthLogin = (props: AuthLoginProps) => {
                   signInWithPassword(step.identifier, password)
                 }
               >
+                {step.available.includes("code") && captcha}
                 {otherMethods}
               </AuthLoginPasswordStep>
             )}
-
-            {/* Step 1 and the password step send mail (Continue, the switch
-              to a code): one widget, mounted across both so the token is
-              ready when asked. */}
-            {captchaSiteKey &&
-              emailFirst &&
-              !challenge &&
-              step.kind !== "code" && (
-                <TurnstileWidget
-                  ref={captchaRef}
-                  siteKey={captchaSiteKey}
-                  className="flex justify-center"
-                />
-              )}
 
             {/* Email-first, step 2: the code, already sent. */}
             {!challenge && step.kind === "code" && (

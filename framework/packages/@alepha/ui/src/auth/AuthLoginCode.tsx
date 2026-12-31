@@ -111,6 +111,9 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
   // more before creating one: the profile step.
   const [profile, setProfile] = useState<ProfileRequired>();
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+  // Turnstile waits for the visitor's click: the button that waits for its
+  // token is disabled then, not at work.
+  const [challenged, setChallenged] = useState(false);
 
   const onCodeSent = props.onCodeSent;
   useEffect(() => {
@@ -274,10 +277,15 @@ export const AuthLoginCode = (props: AuthLoginCodeProps) => {
           <TurnstileWidget
             ref={captchaRef}
             siteKey={props.captchaSiteKey}
+            onInteractive={setChallenged}
             className="flex justify-center"
           />
         )}
-        <Button type="submit" loading={emailState.loading}>
+        <Button
+          type="submit"
+          loading={emailState.loading && !challenged}
+          disabled={emailState.loading}
+        >
           {props.sendLabel ??
             tr("auth.login.codeSend", { default: "Send me a code" })}
         </Button>

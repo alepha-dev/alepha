@@ -362,14 +362,14 @@ describe("AuthLogin - email first", () => {
       await waitFor(() => expect(passwordField()).toBeTruthy());
       expect(CodeReactAuth.tokens).toEqual(["token-1"]);
 
-      // The same widget, kept across the two steps, was reset: the switch
-      // waits for its next token.
+      // A token is single-use: the password step has a widget of its own,
+      // above the switch, which waits for its token.
+      await waitFor(() => expect(widgets).toHaveLength(2));
       fireEvent.click(await screen.findByText("Email me a code instead"));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(CodeReactAuth.sent).toEqual([]);
-      await act(async () => widgets[0].callback("token-2"));
+      await act(async () => widgets[1].callback("token-2"));
       await waitFor(() => expect(codeField()).toBeTruthy());
-      expect(widgets).toHaveLength(1);
       expect(CodeReactAuth.tokens).toEqual(["token-1", "token-2"]);
     });
   });

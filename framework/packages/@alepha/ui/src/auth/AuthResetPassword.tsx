@@ -104,6 +104,9 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
    */
   const captchaSiteKey = props.realmConfig.captchaSiteKey;
   const captchaRef = useRef<TurnstileWidgetHandle | null>(null);
+  // Turnstile waits for the visitor's click: the button that waits for its
+  // token is disabled then, not at work.
+  const [challenged, setChallenged] = useState(false);
 
   /**
    * The token for a send: the widget's current one, or the next once
@@ -336,10 +339,15 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                     <TurnstileWidget
                       ref={captchaRef}
                       siteKey={captchaSiteKey}
+                      onInteractive={setChallenged}
                       className="flex justify-center"
                     />
                   )}
-                  <Button type="submit" loading={emailSubmitting}>
+                  <Button
+                    type="submit"
+                    loading={emailSubmitting && !challenged}
+                    disabled={emailSubmitting}
+                  >
                     {tr("auth.reset.sendCode", {
                       default: "Send verification code",
                     })}
@@ -396,13 +404,15 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                     <TurnstileWidget
                       ref={captchaRef}
                       siteKey={captchaSiteKey}
+                      onInteractive={setChallenged}
                       className="flex justify-center"
                     />
                   )}
                   <Button
                     variant="minimal"
                     onClick={() => void resend.run()}
-                    loading={resend.loading}
+                    loading={resend.loading && !challenged}
+                    disabled={resend.loading}
                   >
                     {tr("auth.reset.resend", { default: "Resend code" })}
                   </Button>

@@ -111,6 +111,13 @@ export interface TurnstileWidgetProps {
    */
   onToken?: (token: string | undefined) => void;
   /**
+   * Called with `true` when Cloudflare asks the visitor to click the widget,
+   * and with `false` once they did, or once the widget is gone. A submit
+   * waiting for `token()` is then waiting for the person: disable its button
+   * rather than show it at work.
+   */
+  onInteractive?: (interactive: boolean) => void;
+  /**
    * When the widget is on screen. Defaults to `interaction-only`: nothing
    * shows, and no room is taken, unless Cloudflare challenges the visitor.
    */
@@ -139,6 +146,14 @@ export const TurnstileWidget = (props: TurnstileWidgetProps) => {
   // Shown from the first frame only when asked to be; otherwise only while
   // Cloudflare asks the visitor something.
   const [interactive, setInteractive] = useState(false);
+  const onInteractiveRef = useRef(props.onInteractive);
+  useEffect(() => {
+    onInteractiveRef.current = props.onInteractive;
+  }, [props.onInteractive]);
+  const interact = (value: boolean) => {
+    setInteractive(value);
+    onInteractiveRef.current?.(value);
+  };
   // The render effect must not re-run when the parent passes a fresh
   // `onToken` arrow each render: route the latest callback through a ref.
   const onTokenRef = useRef(props.onToken);
@@ -205,8 +220,8 @@ export const TurnstileWidget = (props: TurnstileWidgetProps) => {
           callback: (token) => settle(token, true),
           "expired-callback": () => settle(undefined, false),
           "error-callback": fail,
-          "before-interactive-callback": () => setInteractive(true),
-          "after-interactive-callback": () => setInteractive(false),
+          "before-interactive-callback": () => interact(true),
+          "after-interactive-callback": () => interact(false),
         });
       })
       .catch(fail);
@@ -219,6 +234,7 @@ export const TurnstileWidget = (props: TurnstileWidgetProps) => {
         } catch {}
       }
       widgetIdRef.current = undefined;
+      interact(false);
       // A submit still waiting gets no token: the server says why.
       settle(undefined, true);
     };

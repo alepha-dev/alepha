@@ -444,8 +444,10 @@ single-use). Its sign-in, registration and password reset screens render it on
 their own whenever the realm config carries a site key. The widget is
 invisible by default (`appearance="interaction-only"`): it takes no room and
 shows only while Cloudflare asks the visitor to click it, and a submit awaits
-`token()` instead of a disabled button. Pass `appearance="always"` to keep it
-on screen.
+`token()` instead of a disabled button. In a form of your own, put it directly
+above the button that waits for it and pass `onInteractive`: it says when the
+widget waits for the visitor's click, so the button can be disabled then rather
+than look at work. Pass `appearance="always"` to keep the widget on screen.
 
 **Testing.** Under test, `alepha/captcha` binds `MemoryCaptchaProvider`, which
 accepts every token and records each attempt:

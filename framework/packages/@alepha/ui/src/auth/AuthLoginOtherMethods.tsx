@@ -20,6 +20,11 @@ export interface AuthLoginOtherMethodsProps {
    */
   busy?: "password" | "code" | "passkey";
   /**
+   * The running switch waits for the person (a captcha to tick): its button
+   * is disabled, not at work.
+   */
+  waiting?: boolean;
+  /**
    * Switch to this method.
    */
   onPick: (method: "password" | "code" | "passkey") => void;
@@ -60,7 +65,8 @@ export const AuthLoginOtherMethods = (props: AuthLoginOtherMethodsProps) => {
         variant="minimal"
         size="sm"
         className="self-center"
-        loading={props.busy === "code"}
+        loading={props.busy === "code" && !props.waiting}
+        disabled={props.busy === "code"}
         onClick={() => props.onPick("code")}
       >
         {tr("auth.login.codeInstead", { default: "Email me a code instead" })}
@@ -90,8 +96,8 @@ export const AuthLoginOtherMethods = (props: AuthLoginOtherMethodsProps) => {
           key={method}
           type="button"
           variant="outlined"
-          loading={props.busy === method}
-          disabled={!!props.busy && props.busy !== method}
+          loading={props.busy === method && !props.waiting}
+          disabled={!!props.busy}
           onClick={() => props.onPick(method)}
         >
           {icon(method)}

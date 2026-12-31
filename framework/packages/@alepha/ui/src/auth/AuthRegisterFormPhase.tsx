@@ -46,6 +46,9 @@ export interface AuthRegisterFormPhaseProps {
 export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
   const { tr } = useI18n();
   const [passwordFieldFocused, setPasswordFieldFocused] = useState(false);
+  // Turnstile waits for the visitor's click: the button that waits for its
+  // token is disabled then, not at work.
+  const [challenged, setChallenged] = useState(false);
   const {
     allowed,
     form,
@@ -194,10 +197,15 @@ export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
                 <TurnstileWidget
                   ref={props.captchaRef}
                   siteKey={props.captchaSiteKey}
+                  onInteractive={setChallenged}
                   className="flex justify-center"
                 />
               )}
-              <Button type="submit" loading={props.loading}>
+              <Button
+                type="submit"
+                loading={props.loading && !challenged}
+                disabled={props.loading}
+              >
                 {tr("auth.register.submit", { default: "Create account" })}
               </Button>
             </form>
