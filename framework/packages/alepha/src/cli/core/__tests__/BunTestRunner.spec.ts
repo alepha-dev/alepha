@@ -103,14 +103,14 @@ describe('alepha test on toolchain "bun"', () => {
     const [server, browser, ...rest] = commands();
     expect(rest).toEqual([]);
     expect(server).toMatch(
-      /^"\/tools\/bun" test --no-env-file --globals=vitest --parallel --files-from=/,
+      /^"\/tools\/bun" test --config="[^"]+" --no-env-file --parallel --files-from=/,
     );
     expect(await files(server)).toEqual([
       "src/api/a.test.mts",
       "src/user.spec.ts",
     ]);
     expect(browser).toMatch(
-      /^"\/tools\/bun" test --no-env-file --globals=vitest --parallel --conditions=browser --environment=jsdom --preload="[^"]+testing\/vitest\/setup\.ts" --files-from=/,
+      /^"\/tools\/bun" test --config="[^"]+bunfig-browser\.toml" --no-env-file --parallel --conditions=browser --conditions=module .*--files-from=/,
     );
     expect(await files(browser)).toEqual(["src/Login.browser.spec.tsx"]);
   });
@@ -136,7 +136,7 @@ describe('alepha test on toolchain "bun"', () => {
     const one = create();
     await one.test("Login.browser");
     expect(one.commands()).toHaveLength(1);
-    expect(one.commands()[0]).toContain("--environment=jsdom");
+    expect(one.commands()[0]).toContain("bunfig-browser.toml");
 
     for (const filter of [
       "./src/auth",

@@ -277,7 +277,7 @@ export class SharedTools {
   /**
    * Whether a package sits in a shared folder, this version's or another's.
    */
-  protected isShared(dir: string): boolean {
+  public isShared(dir: string): boolean {
     const parts = realpathSync(dir).split(`${sep}node_modules${sep}`);
     return parts.some(
       (_, index) =>

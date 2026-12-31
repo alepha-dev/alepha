@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -361,6 +362,51 @@ export default async (env) => {
   }
 
   /**
+   * Lets the shared Vitest load the app's `jsdom` or `happy-dom`.
+   *
+   * Vitest imports the one a spec asks for from its own folder. That is the
+   * machine's tools folder (#Q6498), where a dependency of the app is not. A
+   * variable and not a flag: the import happens in the workers, and `execArgv`
+   * belongs to the project's config.
+   */
+  protected async vitestEnv(
+    vitest: string,
+    root: string,
+  ): Promise<Record<string, string> | undefined> {
+    if (!existsSync(vitest) || !this.tools.isShared(vitest)) {
+      return undefined;
+    }
+    const hook = await this.utils.writeConfigFile(
+      "vitest.environments.mjs",
+      `// Written by \`alepha test\` on every run.
+import { registerHooks } from "node:module";
+
+const app = ${JSON.stringify(pathToFileURL(this.fs.join(this.fs.resolve(root), "package.json")).href)};
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier !== "jsdom" && specifier !== "happy-dom") throw error;
+      return nextResolve(specifier, { ...context, parentURL: app });
+    }
+  },
+});
+`,
+      root,
+    );
+    return {
+      NODE_OPTIONS: [
+        process.env.NODE_OPTIONS,
+        `--import "${pathToFileURL(this.fs.resolve(hook)).href}"`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  }
+
+  /**
    * The flags that name something only Vitest has.
    */
   protected refuseVitestFlags(flags: {
@@ -438,6 +484,13 @@ export default async (env) => {
         .describe("Additional arguments to pass to Vitest. E.g., --coverage")
         .default("")
         .optional(),
+      BUN_TEST_ARGS: z
+        .string()
+        .describe(
+          'Additional arguments to pass to `bun test`, on toolchain "bun". E.g., --bail',
+        )
+        .default("")
+        .optional(),
     }),
     handler: async ({ run, root, flags, env, args }) => {
       await this.scaffolder.ensureConfig(root, {
@@ -457,12 +510,18 @@ export default async (env) => {
 
       if ((await this.toolchain.resolve(root)) === "bun") {
         this.refuseVitestFlags(flags);
+        if (env.VITEST_ARGS) {
+          throw new CommandError(
+            'VITEST_ARGS does not work on toolchain "bun": use BUN_TEST_ARGS.',
+          );
+        }
         await this.bunTests.run({
           root,
           run,
           filters: args,
           shard: flags.shard,
           ignore: await this.e2eDirs(root),
+          args: env.BUN_TEST_ARGS,
         });
         return;
       }
@@ -501,7 +560,7 @@ export default async (env) => {
         `node "${vitest}" run ${config} ${projects} ${shard} ${exclude} ${filter} ${reports} ${env.VITEST_ARGS}`
           .replace(/\s+/g, " ")
           .trim(),
-        { root },
+        { root, env: await this.vitestEnv(vitest, root) },
       );
     },
   });

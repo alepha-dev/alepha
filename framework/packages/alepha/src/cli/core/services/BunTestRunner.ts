@@ -1,11 +1,16 @@
 import { createRequire } from "node:module";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { $inject, $store } from "alepha";
 import { CommandError, type RunnerMethod } from "alepha/command";
 import { $logger } from "alepha/logger";
+import { FileSystemProvider } from "alepha/system";
+import { jsdomProject } from "alepha/testing/vitest";
+import type { TestProjectInlineConfiguration } from "vitest/config";
 
 import { buildOptions } from "../atoms/buildOptions.ts";
+import { testOptions } from "../atoms/testOptions.ts";
+import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { SharedTools } from "./SharedTools.ts";
 
@@ -27,20 +32,44 @@ export interface BunTestRunOptions {
    * Folders left out: the browser tests of `alepha e2e`.
    */
   ignore?: string[];
+
+  /**
+   * Arguments added last to each `bun test`.
+   */
+  args?: string;
 }
 
 /**
- * One `bun test` process: the specs that share an environment.
+ * The options of `test` in `alepha.config.ts` that one pass applies.
+ */
+export interface BunTestPassOptions {
+  globals?: boolean;
+  environment?: string;
+  setupFiles?: string | string[];
+  env?: Record<string, string | undefined>;
+  include?: string[];
+  exclude?: string[];
+  testTimeout?: number;
+  clearMocks?: boolean;
+  mockReset?: boolean;
+  restoreMocks?: boolean;
+  unstubEnvs?: boolean;
+  unstubGlobals?: boolean;
+}
+
+/**
+ * One `bun test` process: the specs that share an environment and options.
  */
 export interface BunTestPass {
   name: string;
-  environment: "node" | "jsdom";
+  options: BunTestPassOptions;
+  conditions?: string[];
+  mainFields?: string[];
 
   /**
-   * The spec files, as globs relative to the root.
+   * Keeps some of the files `include` finds.
    */
-  include: string[];
-  exclude: string[];
+  only?: (file: string) => boolean;
 }
 
 /**
@@ -50,25 +79,64 @@ export interface BunTestPass {
  * Two passes, one after the other: the specs of the server, then those of the
  * browser (`*.browser.spec.*`), in jsdom and with the `browser` entries of the
  * packages. Both always run, and one failure fails the command.
+ *
+ * `test` in `alepha.config.ts` is read as Vitest reads it, `projects` included:
+ * one pass for each entry. What Bun has no equivalent for is refused by name
+ * before any spec runs (#Q6724).
  */
 export class BunTestRunner {
   /**
    * What Vitest takes for a spec file when nothing says otherwise.
    */
   protected static readonly SPECS = "**/*.{test,spec}.?(c|m)[jt]s?(x)";
-  protected static readonly BROWSER_SPECS =
-    "**/*.browser.{test,spec}.?(c|m)[jt]s?(x)";
+  protected static readonly BROWSER_SPEC =
+    /\.browser\.(test|spec)\.[cm]?[jt]sx?$/;
   protected static readonly EXCLUDED = ["**/node_modules/**", "**/.git/**"];
 
+  /**
+   * What an entry of `test.projects` may set. The rest of `test` holds for the
+   * whole run, in Vitest too or in this command.
+   */
+  protected static readonly PROJECT_KEYS = [
+    "environment",
+    "setupFiles",
+    "env",
+    "include",
+    "exclude",
+    "testTimeout",
+  ];
+  /**
+   * Options with the same name and the same meaning in `bunfig.toml`.
+   */
+  protected static readonly MOCK_KEYS = [
+    "clearMocks",
+    "mockReset",
+    "restoreMocks",
+    "unstubEnvs",
+    "unstubGlobals",
+  ] as const;
+  protected static readonly KEYS = [
+    "globals",
+    ...BunTestRunner.PROJECT_KEYS,
+    ...BunTestRunner.MOCK_KEYS,
+    "projects",
+  ];
+
   protected readonly log = $logger();
+  protected readonly fs = $inject(FileSystemProvider);
   protected readonly utils = $inject(AlephaCliUtils);
   protected readonly tools = $inject(SharedTools);
   protected readonly build = $store(buildOptions);
+  protected readonly options = $store(testOptions);
+  protected readonly vite = $store(viteOptions);
 
   public async run(options: BunTestRunOptions): Promise<void> {
     const { root, run } = options;
+    const declared = this.passes();
+    await this.warnUnread(root);
+
     const passes: Array<{ pass: BunTestPass; files: string[] }> = [];
-    for (const pass of this.passes()) {
+    for (const pass of declared) {
       const files = this.filter(
         await this.find(root, pass, options.ignore ?? []),
         root,
@@ -92,6 +160,7 @@ export class BunTestRunner {
       try {
         await run(await this.command(bun, pass, files, options), {
           root,
+          env: pass.options.env,
           alias: `bun test (${pass.name})`,
         });
       } catch (error) {
@@ -105,22 +174,231 @@ export class BunTestRunner {
     }
   }
 
+  // ===========================================
+  // Options
+  // ===========================================
+
+  /**
+   * The passes `test` asks for, in the order they run.
+   *
+   * @throws CommandError naming what Bun cannot run.
+   */
   protected passes(): BunTestPass[] {
+    const { projects, ...options } = this.options as BunTestPassOptions & {
+      projects?: unknown;
+    };
+    this.refuse("test", this.options, BunTestRunner.KEYS);
+    this.checkEnvironment("test", options.environment);
+
+    if (projects !== undefined) {
+      if (!Array.isArray(projects)) {
+        throw this.unsupported("test.projects", "it has to be a list");
+      }
+      const passes = projects.map((it, index) =>
+        this.projectPass(`test.projects[${index}]`, it, options),
+      );
+      this.checkNames(passes);
+      return passes;
+    }
+
+    // An environment of its own is for every spec, as with Vitest.
+    if (options.environment) {
+      const name = options.environment === "jsdom" ? "browser" : "server";
+      return [this.withEnvironment({ name, options })];
+    }
+
+    const isBrowser = (file: string) => BunTestRunner.BROWSER_SPEC.test(file);
     return [
-      {
-        name: "server",
-        environment: "node",
-        include: [BunTestRunner.SPECS],
-        exclude: [BunTestRunner.BROWSER_SPECS],
-      },
-      {
+      { name: "server", options, only: (file) => !isBrowser(file) },
+      this.withEnvironment({
         name: "browser",
-        environment: "jsdom",
-        include: [BunTestRunner.BROWSER_SPECS],
-        exclude: [],
-      },
+        options: { ...options, environment: "jsdom" },
+        only: isBrowser,
+      }),
     ];
   }
+
+  /**
+   * One entry of `test.projects`: what the React testing guide and
+   * `jsdomProject` write, and nothing else.
+   */
+  protected projectPass(
+    path: string,
+    entry: unknown,
+    shared: BunTestPassOptions,
+  ): BunTestPass {
+    if (typeof entry === "string") {
+      throw this.unsupported(
+        `${path} ("${entry}")`,
+        "a path or a glob names a Vitest config. Write the entry inline",
+      );
+    }
+    if (typeof entry !== "object" || entry === null) {
+      throw this.unsupported(path, "an entry has to be an object");
+    }
+    this.refuse(path, entry, ["extends", "plugins", "resolve", "test"]);
+    const project = entry as TestProjectInlineConfiguration;
+
+    if (typeof project.extends === "string") {
+      throw this.unsupported(
+        `${path}.extends`,
+        "a path names a Vitest config. `true` takes the options of `test`",
+      );
+    }
+    for (const plugin of [project.plugins ?? []].flat()) {
+      // The one `jsdomProject` adds.
+      const { name = "unnamed" } = plugin as { name?: string };
+      if (name !== "alepha-progress") {
+        throw this.unsupported(
+          `${path}.plugins ("${name}")`,
+          "Bun does not run Vite plugins",
+        );
+      }
+    }
+    this.refuse(`${path}.resolve`, project.resolve ?? {}, [
+      "conditions",
+      "mainFields",
+    ]);
+
+    const { name, execArgv, ...test } = project.test ?? {};
+    this.refuse(`${path}.test`, test, BunTestRunner.PROJECT_KEYS);
+    // Node.js has its own `localStorage`, which `jsdomProject` turns off. Bun
+    // has none.
+    const flag = execArgv?.find((it) => it !== "--no-experimental-webstorage");
+    if (flag) {
+      throw this.unsupported(
+        `${path}.test.execArgv ("${flag}")`,
+        "it is a flag of Node.js",
+      );
+    }
+    this.checkEnvironment(`${path}.test`, test.environment);
+
+    const label = typeof name === "string" ? name : name?.label;
+    return this.withEnvironment({
+      name: label ?? (test.environment === "jsdom" ? "browser" : "server"),
+      options: project.extends ? this.extend(shared, test) : test,
+      conditions: project.resolve?.conditions,
+      mainFields: project.resolve?.mainFields,
+    });
+  }
+
+  /**
+   * `extends: true`: lists add up, the rest is replaced, as Vite merges two
+   * configs.
+   */
+  protected extend(
+    shared: BunTestPassOptions,
+    own: BunTestPassOptions,
+  ): BunTestPassOptions {
+    const lists = (key: "include" | "exclude" | "setupFiles") => {
+      const values = [shared[key], own[key]].flat().filter((it) => it != null);
+      return values.length > 0 ? { [key]: values } : {};
+    };
+    return {
+      ...shared,
+      ...own,
+      env: { ...shared.env, ...own.env },
+      ...lists("include"),
+      ...lists("exclude"),
+      ...lists("setupFiles"),
+    };
+  }
+
+  /**
+   * A jsdom pass has what `jsdomProject` sets, whoever wrote the entry: the
+   * polyfills, and the browser's side of each package.
+   */
+  protected withEnvironment(pass: BunTestPass): BunTestPass {
+    if (pass.options.environment !== "jsdom") {
+      return pass;
+    }
+    const { test, resolve } = jsdomProject();
+    const own = [pass.options.setupFiles ?? []].flat();
+    // The app's copy of `alepha` may not be this CLI's.
+    const hasPolyfills = own.some((it) =>
+      /[\\/]testing[\\/]vitest[\\/]setup\.ts$/.test(it),
+    );
+    return {
+      ...pass,
+      options: {
+        ...pass.options,
+        setupFiles: hasPolyfills
+          ? own
+          : [...[test?.setupFiles ?? []].flat(), ...own],
+      },
+      conditions: pass.conditions ?? resolve?.conditions,
+      mainFields:
+        pass.mainFields ?? (resolve?.mainFields as string[] | undefined),
+    };
+  }
+
+  protected checkEnvironment(path: string, environment?: string): void {
+    if (environment && environment !== "node" && environment !== "jsdom") {
+      throw this.unsupported(
+        `${path}.environment ("${environment}")`,
+        "it is `node` or `jsdom`",
+      );
+    }
+  }
+
+  protected checkNames(passes: BunTestPass[]): void {
+    const seen = new Set<string>();
+    for (const { name } of passes) {
+      if (seen.has(name)) {
+        throw new CommandError(
+          `Two entries of test.projects are named "${name}". Give each its own \`test.name\`.`,
+        );
+      }
+      seen.add(name);
+    }
+  }
+
+  protected refuse(path: string, value: object, accepted: string[]): void {
+    const unknown = Object.entries(value)
+      .filter(([key, it]) => it !== undefined && !accepted.includes(key))
+      .map(([key]) => `${path}.${key}`);
+    if (unknown.length > 0) {
+      throw this.unsupported(
+        unknown.join(", "),
+        `${path} accepts ${accepted.join(", ")}`,
+      );
+    }
+  }
+
+  protected unsupported(what: string, reason: string): CommandError {
+    return new CommandError(
+      `${what} in alepha.config.ts does not work on toolchain "bun": ${reason}.`,
+    );
+  }
+
+  /**
+   * Names what holds test options for another runner, or for a `bun test`
+   * started by hand: this command reads `alepha.config.ts` alone.
+   */
+  protected async warnUnread(root: string): Promise<void> {
+    const names = await this.fs.ls(root).catch(() => [] as string[]);
+    const unread = names
+      .filter((it) => /^(vitest|vite)\.config\.[cm]?[jt]s$/.test(it))
+      .sort();
+    if (this.vite.plugins?.length) {
+      unread.push("`vite.plugins` of alepha.config.ts");
+    }
+    if (names.includes("bunfig.toml")) {
+      const bunfig = await this.fs.readTextFile(join(root, "bunfig.toml"));
+      if (/^\s*\[\s*test\s*[.\]]/m.test(bunfig)) {
+        unread.push("[test] of bunfig.toml");
+      }
+    }
+    if (unread.length > 0) {
+      this.log.warn(
+        `Not read by \`alepha test\` on toolchain "bun": ${unread.join(", ")}. Its options are \`test\` in alepha.config.ts.`,
+      );
+    }
+  }
+
+  // ===========================================
+  // Command
+  // ===========================================
 
   /**
    * The command of one pass. Each flag undoes a default that differs from
@@ -128,8 +406,6 @@ export class BunTestRunner {
    *
    * - `--no-env-file`: `bun test` loads `.env`, and a spec that reads it passes
    *   on one machine only.
-   * - `--globals=vitest`: `Alepha.create()` stops its container, and prints its
-   *   logs when a test fails, through hooks it reads from `globalThis`.
    * - `--parallel`: a process per core, and a fresh global object for each file.
    *
    * The files are listed by the CLI: left to find them, Bun fails a pass that
@@ -139,36 +415,74 @@ export class BunTestRunner {
     bun: string,
     pass: BunTestPass,
     files: string[],
-    { root, shard }: BunTestRunOptions,
+    { root, shard, args }: BunTestRunOptions,
   ): Promise<string> {
+    const slug = pass.name.replace(/[^\w.-]+/g, "-");
     const list = await this.utils.writeConfigFile(
-      `bun-test-${pass.name}.txt`,
+      `bun-test-${slug}.txt`,
       `${files.join("\n")}\n`,
       root,
     );
+    const config = await this.utils.writeConfigFile(
+      `bunfig-${slug}.toml`,
+      this.bunfig(pass, root),
+      root,
+    );
+    const { testTimeout } = pass.options;
     return [
-      `"${bun}" test --no-env-file --globals=vitest --parallel`,
-      ...(pass.environment === "jsdom"
-        ? [
-            "--conditions=browser",
-            "--environment=jsdom",
-            `--preload="${this.jsdomSetup()}"`,
-          ]
-        : []),
+      `"${bun}" test --config="${config}" --no-env-file --parallel`,
+      ...this.conditions(pass).map((it) => `--conditions=${it}`),
+      ...(pass.mainFields ?? []).map((it) => `--main-fields=${it}`),
+      // Not a key of `bunfig.toml`.
+      ...(testTimeout === undefined ? [] : [`--timeout=${testTimeout}`]),
       // A slice of a short list may be empty.
       ...(shard ? [`--shard=${shard}`, "--pass-with-no-tests"] : []),
       `--files-from="${list}"`,
+      ...(args ? [args] : []),
     ].join(" ");
   }
 
   /**
-   * What `jsdomProject` loads before each browser spec, as this CLI's own copy.
+   * The conditions to ask for: these are chosen by how a module is loaded, and
+   * forcing one would load the wrong half of a package.
    */
-  protected jsdomSetup(): string {
-    return join(
-      dirname(createRequire(import.meta.url).resolve("alepha/testing/vitest")),
-      "setup.ts",
+  protected conditions({ conditions = [] }: BunTestPass): string[] {
+    return conditions.filter(
+      (it) => !["import", "require", "default", "node"].includes(it),
     );
+  }
+
+  /**
+   * Bun reads this file in place of the app's own `bunfig.toml`.
+   *
+   * `globals = "vitest"`: `Alepha.create()` stops its container, and prints its
+   * logs when a test fails, through hooks it reads from `globalThis`.
+   */
+  protected bunfig({ options }: BunTestPass, root: string): string {
+    const preload = [options.setupFiles ?? []]
+      .flat()
+      .map((it) => this.setupFile(it, root));
+    const lines = [
+      `globals = "${options.globals === false ? "bun" : "vitest"}"`,
+      `environment = "${options.environment ?? "node"}"`,
+      // A JSON string is a TOML string.
+      `preload = ${JSON.stringify(preload)}`,
+      ...BunTestRunner.MOCK_KEYS.filter((it) => options[it] !== undefined).map(
+        (it) => `${it} = ${options[it]}`,
+      ),
+    ];
+    return `# Written by \`alepha test\` on every run.\n[test]\n${lines.join("\n")}\n`;
+  }
+
+  /**
+   * A setup file is a module of a package, or a path from the root.
+   */
+  protected setupFile(file: string, root: string): string {
+    try {
+      return createRequire(join(root, "package.json")).resolve(file);
+    } catch {
+      return resolve(root, file);
+    }
   }
 
   // ===========================================
@@ -184,12 +498,13 @@ export class BunTestRunner {
     pass: BunTestPass,
     ignore: string[],
   ): Promise<string[]> {
-    const files = await this.glob(root, pass.include, [
+    const { include = [BunTestRunner.SPECS], exclude = [] } = pass.options;
+    const files = await this.glob(root, include, [
       ...BunTestRunner.EXCLUDED,
-      ...pass.exclude,
+      ...exclude,
       ...ignore.map((it) => `${it}/**`),
     ]);
-    return files.sort();
+    return files.filter((it) => pass.only?.(it) ?? true).sort();
   }
 
   /**

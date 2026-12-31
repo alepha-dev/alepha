@@ -30,6 +30,11 @@ export interface RunOptions {
    * Root directory to execute the command in.
    */
   root?: string;
+
+  /**
+   * Environment variables of a shell command, over the process's own.
+   */
+  env?: Record<string, string | undefined>;
 }
 
 export interface RunnerMethod {
@@ -91,6 +96,7 @@ export class Runner {
     ) => {
       const root =
         typeof options === "object" && options.root ? options.root : undefined;
+      const env = typeof options === "object" ? options.env : undefined;
 
       let tasks: Task | Task[];
 
@@ -99,7 +105,7 @@ export class Runner {
           typeof it === "string"
             ? {
                 name: it,
-                handler: (step) => this.exec(it, { root, step }),
+                handler: (step) => this.exec(it, { root, env, step }),
               }
             : it,
         );
@@ -110,7 +116,7 @@ export class Runner {
           typeof options === "function"
             ? options
             : typeof cmd === "string"
-              ? (step?: number) => this.exec(cmd, { root, step })
+              ? (step?: number) => this.exec(cmd, { root, env, step })
               : cmd.handler;
 
         tasks = { name, handler };
@@ -198,7 +204,7 @@ export class Runner {
 
   protected async exec(
     cmd: string,
-    opts: { root?: string; step?: number } = {},
+    opts: { root?: string; env?: RunOptions["env"]; step?: number } = {},
   ): Promise<string> {
     // Stream child output straight to the terminal only when DEBUG (or more
     // verbose) is enabled, i.e. under `--verbose` or `LOG_LEVEL=debug`; an
@@ -206,14 +212,14 @@ export class Runner {
     // so a quiet run (e.g. `alepha verify`) is not buried under sub-process
     // output; captured output is surfaced on failure by {@link executeTask}.
     const stream = this.log.isLevelEnabled("DEBUG");
-    const { root, step } = opts;
+    const { root, env, step } = opts;
     return this.shell.run(cmd, {
       root,
       capture: !stream,
       ...(step === undefined
-        ? {}
+        ? env && { env }
         : {
-            env: this.progress.childEnv(step),
+            env: { ...env, ...this.progress.childEnv(step) },
             onOutput: (chunk) => this.progress.output(step, chunk),
           }),
     });
