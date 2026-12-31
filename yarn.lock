@@ -52,8 +52,8 @@ __metadata:
     "@capacitor/haptics": "npm:^9.0.0"
     "@capacitor/share": "npm:9.0.3"
     "@capacitor/splash-screen": "npm:^9.0.3"
-    "@capgo/capacitor-updater": "npm:^9.1.7"
-    "@capgo/cli": "npm:^8.132.6"
+    "@capgo/capacitor-updater": "npm:^9.1.9"
+    "@capgo/cli": "npm:^8.132.7"
     "@testing-library/react": "npm:^16.3.3"
     "@types/bun": "npm:^1.5.0"
     "@types/node": "npm:^26.6.12"
@@ -720,12 +720,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/capacitor-updater@npm:9.1.7, @capgo/capacitor-updater@npm:^9.1.7":
-  version: 9.1.7
-  resolution: "@capgo/capacitor-updater@npm:9.1.7"
+"@capgo/capacitor-updater@npm:9.1.9, @capgo/capacitor-updater@npm:^9.1.9":
+  version: 9.1.9
+  resolution: "@capgo/capacitor-updater@npm:9.1.9"
   peerDependencies:
     "@capacitor/core": ^9.0.0
-  checksum: 10c0/dd1a780fe7536c6dcb1c436318d4dd965f432435d5242028609654160efb0ee323acd26e10b76f426379eb98454238d982deb2f0bc2e98ae71f7a0bf490694d4
+  checksum: 10c0/f28e96887435d7c816ebe76726c39ef828f5d78b70a98837601ab9fd7d8d43480582da2b104502dd37dca6f6bc158e7f5e9767f721ade8368bdb3c82219555e6
   languageName: node
   linkType: hard
 
@@ -743,9 +743,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@capgo/cli@npm:^8.132.6":
-  version: 8.132.6
-  resolution: "@capgo/cli@npm:8.132.6"
+"@capgo/cli@npm:^8.132.7":
+  version: 8.132.7
+  resolution: "@capgo/cli@npm:8.132.7"
   dependencies:
     "@capgo/cli-helper-darwin-arm64": "npm:^1.1.1"
     "@capgo/cli-helper-darwin-x64": "npm:^1.1.1"
@@ -778,7 +778,7 @@ __metadata:
       optional: true
   bin:
     capgo: dist/index.js
-  checksum: 10c0/5a8b087fe5f5eddfa96624aaf115ee5770b7676b0844a6d272b3881e215a88b502ea04a94ef503a04f661208f194a53ff6c2514431f523a47f693b8bcdc07f53
+  checksum: 10c0/08ddb96698bf7afc5f3c6a8f639be5f33eadb5eebaef0522cc3a182f4903397439c43d52a2d807bcb9c602f03638f26ed19a9624424567287e5f36ef249c8cd7
   languageName: node
   linkType: hard
 
@@ -7761,7 +7761,7 @@ __metadata:
     "@capacitor/share": "npm:9.0.3"
     "@capacitor/splash-screen": "npm:9.0.3"
     "@capawesome/capacitor-badge": "npm:9.0.0"
-    "@capgo/capacitor-updater": "npm:9.1.7"
+    "@capgo/capacitor-updater": "npm:9.1.9"
     "@lore/build": "workspace:*"
     "@lore/chat": "workspace:*"
     "@lore/core": "workspace:*"
@@ -8589,7 +8589,7 @@ __metadata:
     "@capacitor/ios": "npm:9.2.1"
     "@capacitor/share": "npm:9.0.3"
     "@capacitor/splash-screen": "npm:^9.0.3"
-    "@capgo/capacitor-updater": "npm:^9.1.7"
+    "@capgo/capacitor-updater": "npm:^9.1.9"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"

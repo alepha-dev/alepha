@@ -110,9 +110,13 @@ describe("alepha capacitor init --ota", () => {
     const { read, run, fs, shell } = await setup();
     await run();
 
-    expect(shell.wasCalledMatching(/@capgo\/capacitor-updater@9\.1\.7/)).toBe(
-      true,
-    );
+    expect(
+      shell.wasCalledMatching(
+        new RegExp(
+          `@capgo/capacitor-updater@${CapacitorOtaSetup.UPDATER_VERSION}`,
+        ),
+      ),
+    ).toBe(true);
     expect(await read("alepha.config.ts")).toContain(
       'ota: { publicKey: "ota-public.pem" },',
     );

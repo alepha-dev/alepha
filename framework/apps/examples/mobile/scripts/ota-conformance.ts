@@ -1,6 +1,6 @@
 /**
  * The OTA conformance harness of #Q2524: the pinned updater
- * (`@capgo/capacitor-updater` 8.52.1) on a simulator or an emulator, against
+ * (`@capgo/capacitor-updater`) on a simulator or an emulator, against
  * a local fixture service, with no Capgo account, no `ota-api` and no app
  * code in between.
  *
@@ -20,6 +20,9 @@
  * - the harness page itself, `GET /harness.html?version=builtin`, to copy
  *   into the native projects as the built-in web layer.
  *
+ * The page calls the plugin through its own JavaScript, as an app does: from
+ * 9.1.9 on, iOS does part of a reload's bookkeeping there and not in Swift.
+ *
  * The harness page polls `GET /harness/command` and runs each queued command
  * against the plugin over the Capacitor bridge, posting the outcome to
  * `/harness/result`. Drive it with:
@@ -37,6 +40,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { OtaArchiveWriter } from "../../../../packages/@alepha/capacitor/src/cli/services/OtaArchiveWriter.ts";
@@ -60,14 +64,24 @@ try {
   writeFileSync(keysFile, JSON.stringify(keys, null, 2), { mode: 0o600 });
 }
 
+const inline = (specifier: string) =>
+  `<script>${readFileSync(
+    createRequire(import.meta.url).resolve(specifier),
+    "utf-8",
+  ).replaceAll("</script", "<\\/script")}</script>`;
+const PLUGIN =
+  inline("@capacitor/core/dist/capacitor.js") +
+  inline("@capgo/capacitor-updater/dist/plugin.js");
+
 const harness = (version: string, acknowledge: boolean) => `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="font-family:system-ui;padding:48px 16px">
 <h1 id="version">${version}</h1><p>OTA conformance harness</p>
+${PLUGIN}
 <script>
 const SERVER = ${JSON.stringify(ORIGIN)};
 const VERSION = ${JSON.stringify(version)};
-const call = (method, options) => window.Capacitor.nativePromise("CapacitorUpdater", method, options || {});
+const call = (method, options) => capacitorCapacitorUpdater.CapacitorUpdater[method](options || {});
 const post = (path, body) => fetch(SERVER + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
 const started = performance.now();
 (async () => {

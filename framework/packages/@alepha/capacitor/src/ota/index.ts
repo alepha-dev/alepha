@@ -24,7 +24,7 @@ export * from "./services/OtaLocalState.ts";
 /**
  * Live updates of a native shell's web layer, from the app's own server
  * (`@alepha/capacitor/ota-api`), through the pinned
- * `@capgo/capacitor-updater` 8.52.1 in manual mode.
+ * `@capgo/capacitor-updater` in manual mode.
  *
  * Import it in the browser entry, after `AlephaCapacitor`:
  *

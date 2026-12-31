@@ -203,7 +203,7 @@ export const createOtaTestApp = async (
       version_code: "1",
       version_build: "1.0",
       version_name: "1.0",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       ...overrides,
     }),
 

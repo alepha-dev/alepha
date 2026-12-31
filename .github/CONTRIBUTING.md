@@ -86,10 +86,14 @@ record in the commit that touches it why it stays.
 
 Exact pins are the exception, and each has its reason written down:
 
-- `@capgo/capacitor-updater` in `@alepha/capacitor` is pinned to the version
-  whose over-the-air wire contract was proven on the iOS simulator and the
-  Android emulator. Bumping it means re-running
-  `apps/examples/mobile/scripts/ota-conformance.ts` against the new version.
+- `@capgo/capacitor-updater` is pinned exactly in the Lore app, and in
+  `CapacitorOtaSetup.UPDATER_VERSION`, which `alepha capacitor init --ota`
+  installs. The peer range of `@alepha/capacitor` stays a caret. Take a new
+  version as soon as it is out, so that a regression shows here before it
+  reaches an app in production: bump every manifest and the constant together,
+  then run `apps/examples/mobile/scripts/ota-conformance.ts` on the iOS
+  simulator and the Android emulator. Its README lists what must pass. Green
+  unit tests do not replace that run.
 - `sharp` in `@alepha/capacitor` is pinned, and `src/packaging.spec.ts`
   asserts it: it ships a native libvips binary per platform, so the version
   that generates an app's icons is chosen, not resolved.

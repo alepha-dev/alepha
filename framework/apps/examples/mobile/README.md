@@ -107,7 +107,7 @@ the iOS platform its SDK names (Xcode > Settings > Components).
 ## The OTA conformance harness
 
 `scripts/ota-conformance.ts` checks the pinned live updater
-(`@capgo/capacitor-updater` 8.52.1) on a simulator or emulator against a local
+(`@capgo/capacitor-updater`) on a simulator or emulator against a local
 fixture service, with no Capgo account and no `ota-api` in between. It serves the
 updater's endpoints over HTTPS, logs every request it receives, and seals test
 bundles with the publisher's own code and a test-only key pair kept in
@@ -126,7 +126,29 @@ updater's settings (`autoUpdate: false`, the three URLs on
 `allowManualBundleError: true`) into the generated native
 `capacitor.config.json`, replace the native `public/` directory with
 `/harness.html?version=builtin` as `index.html`, and build with Xcode or
-Gradle. The harness page runs whatever `POST /control/command` queues
-(`{"op":"download","args":{...}}`, `next`, `setBundleError`, `current`, ...)
-against the plugin and posts the outcome to `/control/log`. An Android
-emulator reaches the service through `adb reverse tcp:8444 tcp:8444`.
+Gradle, without another sync. The harness page runs whatever
+`POST /control/command` queues (`{"op":"download","args":{...}}`, `next`,
+`setBundleError`, `current`, ...) through the plugin's own JavaScript and posts
+the outcome to `/control/log`. An Android emulator reaches the service through
+`adb reverse tcp:8444 tcp:8444`.
+
+The sync is what compiles the decryption on iOS: the updater leaves it out when
+the app's config has no `publicKey`, and then refuses every encrypted bundle.
+`ota: { publicKey }` in `alepha.config.ts` is enough, whatever key replaces it
+afterwards.
+
+What a new version of the updater has to pass, on both platforms:
+
+- **Refused:** `wrongkey-5`, `tampered-6`, `checksum-7`, and `healthy-2`
+  without its `checksum`, then without its `sessionKey`.
+- **Installed:** `healthy-2` stays pending while the app is in front, runs after
+  a trip to the background, and is still there with the status `success` 35
+  seconds later and after a cold start.
+- **Rolled back:** `broken-3` never acknowledges, so the app is back on
+  `healthy-2` in less than a minute, and `getFailedUpdate` names `conf-3`.
+- **Replaced:** once `healthy-4` runs, `healthy-2` is deleted from the device.
+  Going back to it means downloading it again.
+- **Cancelled:** `setBundleError` on a pending bundle keeps the current one
+  after a trip to the background, and `delete` then removes it.
+- **Reset:** `next` with the id `builtin` returns to the built-in layer.
+- **Channels:** `setChannel`, `getChannel` and `listChannels`.

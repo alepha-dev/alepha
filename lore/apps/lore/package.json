@@ -41,7 +41,7 @@
     "@capacitor/share": "9.0.3",
     "@capacitor/splash-screen": "9.0.3",
     "@capawesome/capacitor-badge": "9.0.0",
-    "@capgo/capacitor-updater": "9.1.7",
+    "@capgo/capacitor-updater": "9.1.9",
     "@lore/build": "workspace:*",
     "@lore/chat": "workspace:*",
     "@lore/core": "workspace:*",

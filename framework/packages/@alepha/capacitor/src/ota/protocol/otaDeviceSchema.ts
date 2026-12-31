@@ -1,7 +1,7 @@
 import { type Infer, z } from "alepha";
 
 /**
- * What the pinned updater (`@capgo/capacitor-updater` 8.52.1) says about the
+ * What the pinned updater (`@capgo/capacitor-updater`) says about the
  * device in every request it sends: the update check, the stats batch and the
  * channel calls carry these fields, snake_case as the plugin writes them.
  *

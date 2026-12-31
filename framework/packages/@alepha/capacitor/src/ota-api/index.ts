@@ -64,7 +64,7 @@ export * from "./services/OtaUpdateService.ts";
  *
  * - `POST /ota/updates`, `/ota/stats`, `/ota/channel` and the signed
  *   `GET /ota/bundles/:id/download?token=`: the endpoints the pinned updater
- *   (`@capgo/capacitor-updater` 8.52.1) calls, unauthenticated, bounded and
+ *   (`@capgo/capacitor-updater`) calls, unauthenticated, bounded and
  *   throttled; see {@link OtaUpdateService} for how a bundle is chosen;
  * - `POST /ota/bundles`: where `alepha capacitor release` publishes, with an
  *   API key holding `ota:release` and listed on the app;

@@ -1,13 +1,14 @@
 /**
- * The wire contract between the pinned updater (`@capgo/capacitor-updater`
- * 8.52.1) and `ota-api`, as fixtures both sides' specs consume: the device
+ * The wire contract between the pinned updater (`@capgo/capacitor-updater`)
+ * and `ota-api`, as fixtures both sides' specs consume: the device
  * client's (#Q1312) against the answers, the server's (#Q1303) against the
  * requests and the answers it must produce.
  *
  * Requests mirror what the plugin writes (`InfoObject`, `StatsEvent` in
  * `ios/Sources/CapacitorUpdaterPlugin/InternalUtils.swift`, the same fields
  * from `CapgoUpdater.java`), captured from the iOS 26.5 simulator and the
- * Android 16 emulator on 2026-10-10 (#Q2524's evidence folio). Answers are this
+ * Android 16 emulator on 2026-10-10 (#Q2524's evidence folio) with 8.52.1. A
+ * capture of 9.1.9 on 2026-12-31 has the same fields (#Q6701). Answers are this
  * server's, shaped to what the plugin decodes (`AppVersionDec`,
  * `SetChannelDec`, `GetChannelDec`, `ListChannelsDec`).
  *
@@ -30,7 +31,7 @@ export const otaWireFixtures = {
       version_os: "26.5",
       version_code: "1",
       is_prod: false,
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       is_emulator: true,
       version_build: "1.0",
       defaultChannel: "",
@@ -50,7 +51,7 @@ export const otaWireFixtures = {
       version_code: "1",
       version_os: "16",
       version_name: "conf-2",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       is_emulator: true,
       is_prod: false,
       install_source: "",
@@ -117,7 +118,7 @@ export const otaWireFixtures = {
         version_os: "26.5",
         version_name: "conf-2",
         old_version_name: "1.0",
-        plugin_version: "8.52.1",
+        plugin_version: "9.1.9",
         is_emulator: true,
         is_prod: false,
         install_source: "app_store",
@@ -140,7 +141,7 @@ export const otaWireFixtures = {
       version_code: "1",
       version_name: "1.0",
       old_version_name: "",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       action: "rate_limit_reached",
     },
   },
@@ -159,7 +160,7 @@ export const otaWireFixtures = {
       app_id: "dev.alepha.mobile",
       version_code: "1",
       version_name: "1.0",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       channel: "beta",
     },
   },
@@ -196,7 +197,7 @@ export const otaWireFixtures = {
       app_id: "dev.alepha.mobile",
       version_code: "1",
       version_name: "1.0",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       defaultChannel: "",
     },
   },
@@ -213,7 +214,7 @@ export const otaWireFixtures = {
     // string, booleans included. Captured on the iOS 26.5 simulator.
     query: {
       version_name: "conf-2",
-      plugin_version: "8.52.1",
+      plugin_version: "9.1.9",
       version_code: "1",
       key_id: "MIIBCgKCAQEAwDf0VEsl",
       version_build: "1.0",

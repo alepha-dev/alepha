@@ -10,7 +10,7 @@ npm install @alepha/capacitor
 
 Live updates of a native shell's web layer, from the app's own server
 (`@alepha/capacitor/ota-api`), through the pinned
-`@capgo/capacitor-updater` 8.52.1 in manual mode.
+`@capgo/capacitor-updater` in manual mode.
 
 Import it in the browser entry, after `AlephaCapacitor`:
 
@@ -38,7 +38,7 @@ too.
 
 ### Providers
 
-- [`CapgoUpdaterAdapter`](/docs/reference-providers-capgoupdateradapter) - The pinned `@capgo/capacitor-updater` 8.52.1, on a native shell whose
+- [`CapgoUpdaterAdapter`](/docs/reference-providers-capgoupdateradapter) - `@capgo/capacitor-updater`, on a native shell whose
 - [`MemoryUpdaterAdapter`](/docs/reference-providers-memoryupdateradapter) - The pinned updater's behaviour, in memory, for specs of the real
 - [`OtaContentInspector`](/docs/reference-providers-otacontentinspector) - Completes core's content inspector with the updater: a bundled shell
 - [`OtaProvider`](/docs/reference-providers-otaprovider) - The device side of live updates: a manual, self-hosted policy over the

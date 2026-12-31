@@ -8,7 +8,7 @@ import { CapgoUpdaterAdapter } from "@alepha/capacitor/ota";
 
 ## Overview
 
-The pinned `@capgo/capacitor-updater` 8.52.1, on a native shell whose
+`@capgo/capacitor-updater`, on a native shell whose
 config sets `autoUpdate: false`, the three `/ota` URLs, `publicKey` and
 `allowManualBundleError: true`.
 
