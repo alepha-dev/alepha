@@ -101,10 +101,30 @@ describe("exclusive across processes", () => {
     key: string,
     holdMs: number,
     env: Record<string, string> = {},
+  ): Promise<Mark[]> => marksOf(spawnChild(dir, key, holdMs, env));
+
+  /**
+   * Resolves once `proc` has said it holds the slot. How long a process takes
+   * to start is the machine's load, never a delay to count on (#Q6712).
+   */
+  const entered = (
+    proc: ChildProcessByStdio<null, Readable, Readable>,
+  ): Promise<void> =>
+    new Promise((resolve) => {
+      proc.stdout.on("data", (chunk) => {
+        if (String(chunk).includes("enter")) {
+          resolve();
+        }
+      });
+    });
+
+  /**
+   * What `proc` reported, once it has exited; rejects if it failed.
+   */
+  const marksOf = (
+    proc: ChildProcessByStdio<null, Readable, Readable>,
   ): Promise<Mark[]> =>
     new Promise((resolve, reject) => {
-      const proc = spawnChild(dir, key, holdMs, env);
-
       let out = "";
       let err = "";
       proc.stdout.on("data", (chunk) => {
@@ -173,19 +193,18 @@ describe("exclusive across processes", () => {
     // fire from inside it. Sweeping on heartbeat age let a waiter evict it
     // here, and the holder then recreated its own ticket still holding: two
     // processes inside at once. Sweeping on the pid cannot.
-    const [holder, waiter] = await Promise.all([
-      run(dir, "shared", 0, { CHILD_STALL_MS: "2500" }),
-      // Started a beat later so the order is not itself in question.
-      new Promise<Mark[]>((resolve, reject) => {
-        setTimeout(() => run(dir, "shared", 50).then(resolve, reject), 300);
-      }),
-    ]);
+    const holding = spawnChild(dir, "shared", 0, { CHILD_STALL_MS: "2500" });
+    const held = marksOf(holding);
+    // The waiter starts once the slot is taken, so the order is not itself in
+    // question. `held` settles first only when the holder failed.
+    await Promise.race([entered(holding), held]);
+    const [holder, waiter] = await Promise.all([held, run(dir, "shared", 50)]);
 
     const left = holder.find((m) => m.event === "leave");
-    const entered = waiter.find((m) => m.event === "enter");
+    const waited = waiter.find((m) => m.event === "enter");
     expect(left).toBeDefined();
-    expect(entered).toBeDefined();
-    expect(entered!.at).toBeGreaterThanOrEqual(left!.at);
+    expect(waited).toBeDefined();
+    expect(waited!.at).toBeGreaterThanOrEqual(left!.at);
   }, 60_000);
 
   it("frees the slot when the holder is killed outright", async ({
@@ -197,13 +216,7 @@ describe("exclusive across processes", () => {
       CHILD_WAIT_FOR_SIGNAL: "1",
     });
 
-    await new Promise<void>((resolve) => {
-      holder.stdout.on("data", (chunk) => {
-        if (String(chunk).includes("enter")) {
-          resolve();
-        }
-      });
-    });
+    await entered(holder);
 
     // SIGKILL cannot be handled, so nothing unlinks the ticket. Only the sweep
     // can free this queue, which is what the assertion is really about.
@@ -226,13 +239,7 @@ describe("exclusive across processes", () => {
       CHILD_WAIT_FOR_SIGNAL: "1",
     });
 
-    await new Promise<void>((resolve) => {
-      holder.stdout.on("data", (chunk) => {
-        if (String(chunk).includes("enter")) {
-          resolve();
-        }
-      });
-    });
+    await entered(holder);
 
     holder.kill("SIGTERM");
     await new Promise<void>((resolve) => holder.on("close", () => resolve()));
