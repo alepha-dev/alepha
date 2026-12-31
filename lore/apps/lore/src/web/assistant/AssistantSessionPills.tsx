@@ -11,7 +11,7 @@ import {
 } from "@alepha/ui";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
 import { useI18n } from "alepha/react/i18n";
-import { Check, ChevronDown, Cpu, FolderGit2 } from "lucide-react";
+import { Check, ChevronDown, Cpu, FolderGit2, Server } from "lucide-react";
 
 import { RUNNER_AGENT_ID } from "./useAssistantAgents.ts";
 
@@ -20,11 +20,13 @@ export interface AssistantSessionPillsProps {
   draftOverrides?: {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
+    hostOverride?: string;
   };
   hasConversation: boolean;
   locked: boolean;
   onSelectModel: (modelOverride: string | null) => void;
   onSelectSource: (sourceOverride: "none" | "write" | null) => void;
+  onSelectMachine: (hostId: string) => void;
   /**
    * The member may open a session that writes (#Q6477).
    */
@@ -37,8 +39,10 @@ export interface AssistantSessionPillsProps {
  * - **Model pill**: a menu of `Default` and `session.availableModels`.
  * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
  *   for an agent whose base source is `read`; locked when it is `none`.
+ * - **Machine pill** (#Q6746): a menu of the project's machines, when it has
+ *   two that chat or more; the others are listed with their reason.
  *
- * Both are picked before the first message, and are plain labels after it
+ * They are picked before the first message, and are plain labels after it
  * (#Q6597). They are disabled while that first message is being sent.
  */
 const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
@@ -110,6 +114,21 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
     },
   ] as const;
 
+  const machines = session.machines ?? [];
+  const machineId =
+    (props.hasConversation ? undefined : props.draftOverrides?.hostOverride) ??
+    session.machineId;
+  const machineLabel = machines.length > 0 && (
+    <>
+      <Server className="size-3 shrink-0" />
+      <span className="truncate">
+        {machines.find((it) => it.id === machineId)?.slug ??
+          session.machineSlug ??
+          tr("assistant.machine.none")}
+      </span>
+    </>
+  );
+
   if (props.hasConversation) {
     const label =
       "text-muted-foreground flex h-6 items-center gap-1 rounded-full px-2 text-xs";
@@ -141,6 +160,21 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
               : tr("assistant.source.fixed")}
           </TooltipContent>
         </Tooltip>
+        {machineLabel && (
+          <Tooltip>
+            <TooltipTrigger
+              render={<span className={cn(label, "max-w-36 min-w-0")} />}
+              data-testid="assistant-pill-machine"
+            >
+              {machineLabel}
+            </TooltipTrigger>
+            <TooltipContent>
+              {session.machinePicked
+                ? tr("assistant.machine.fixed")
+                : tr("assistant.machine.default")}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     );
   }
@@ -270,6 +304,55 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
           </TooltipTrigger>
           <TooltipContent>{sourceTooltip}</TooltipContent>
         </Tooltip>
+      )}
+
+      {machineLabel && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            disabled={props.locked}
+            render={
+              <Button
+                type="button"
+                variant="minimal"
+                size="xs"
+                aria-label={tr("assistant.machine.pick")}
+                data-testid="assistant-pill-machine"
+                className="text-muted-foreground hover:text-foreground h-6 max-w-36 gap-1 rounded-full px-2 text-xs font-normal"
+              />
+            }
+          >
+            {machineLabel}
+            {!props.locked && (
+              <ChevronDown className="size-3 shrink-0 opacity-60" />
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="min-w-52">
+            {machines.map((machine) => (
+              <DropdownMenuItem
+                key={machine.id}
+                disabled={machine.blocked !== undefined}
+                data-testid={`assistant-pill-machine-${machine.slug}`}
+                onClick={() => props.onSelectMachine(machine.id)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{machine.slug}</span>
+                  {machine.blocked && (
+                    <span className="text-muted-foreground text-xs">
+                      {tr(
+                        machine.blocked === "offline"
+                          ? "assistant.machine.offline"
+                          : "assistant.machine.upgrade",
+                      )}
+                    </span>
+                  )}
+                </span>
+                {machine.id === machineId && (
+                  <Check className="text-primary size-3.5" />
+                )}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </div>
   );

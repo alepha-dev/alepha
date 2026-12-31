@@ -27,6 +27,7 @@ import { afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 
 import { AppI18n } from "../AppI18n.ts";
 import type { AssistantComposerProps } from "./AssistantComposer.tsx";
+import { assistantOpenAtom } from "./assistantOpenAtom.ts";
 import AssistantPanel from "./AssistantPanel.tsx";
 import {
   type AssistantRuntimeSnapshot,
@@ -47,6 +48,8 @@ describe("AssistantPanel, what is picked for a new session", () => {
   let alepha: Alepha;
   let runtime: AssistantRuntimeSnapshot | undefined;
   let sent: unknown[] = [];
+  let hosts: unknown[] = [];
+  let reads: unknown[] = [];
 
   class FakeLinkProvider extends LinkProvider {
     override client(): any {
@@ -59,7 +62,8 @@ describe("AssistantPanel, what is picked for a new session", () => {
         }),
         listChatAgents: async () => [],
         listAssistantConversations: async () => ({ items: [], hasMore: false }),
-        getAssistantSession: async () => ({
+        getAssistantSession: async (input: any) => ({
+          ...(reads.push(input.query.hostId) && {}),
           agent: "lore",
           availableModels: [],
           source: "read",
@@ -69,6 +73,7 @@ describe("AssistantPanel, what is picked for a new session", () => {
         }),
         sendAssistantMessage: async (input: any) => {
           sent.push(input.body.sourceOverride);
+          hosts.push(input.body.hostOverride);
           throw new Error("Lore is away");
         },
       });
@@ -82,6 +87,8 @@ describe("AssistantPanel, what is picked for a new session", () => {
 
   beforeEach(async () => {
     sent = [];
+    hosts = [];
+    reads = [];
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -162,5 +169,36 @@ describe("AssistantPanel, what is picked for a new session", () => {
     await waitFor(() => expect(runtime?.effectiveSource).toBe("write"));
     await send();
     await waitFor(() => expect(sent).toEqual(["write", "write"]));
+  });
+
+  it("reads the session of the machine picked, drops the model picked before it, and sends both (#Q6746)", async ({
+    expect,
+  }) => {
+    await waitFor(() => expect(runtime?.available).toBe(true));
+    const composer = () =>
+      (
+        runtime!.panelProps.renderComposer!(
+          {} as never,
+        ) as ReactElement<AssistantComposerProps>
+      ).props;
+    // Its session is read once the assistant is open.
+    act(() => void alepha.store.set(assistantOpenAtom, true));
+    await waitFor(() => expect(composer().session).toBeTruthy());
+    act(() => composer().onSelectModel!("claude-haiku-5-5"));
+    act(() => composer().onSelectMachine!("m2"));
+    await waitFor(() => expect(reads.at(-1)).toBe("m2"));
+    // The pills stay while the picked machine's session is read.
+    expect(composer().session).toBeTruthy();
+    expect(composer().draftOverrides).toEqual({
+      hostOverride: "m2",
+      modelOverride: undefined,
+    });
+
+    await act(async () => {
+      composer().onSendWithFiles!("Fix it", []);
+    });
+    await waitFor(() => expect(hosts).toEqual(["m2"]));
+    await waitFor(() => expect(runtime?.chat.error).toBeTruthy());
+    expect(composer().draftOverrides?.hostOverride).toBe("m2");
   });
 });

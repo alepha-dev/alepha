@@ -938,7 +938,7 @@ export class ChatSessionWakes {
       room.agent && room.agent !== "lore"
         ? await this.agents.findOne({ where: { id: { eq: room.agent } } })
         : undefined;
-    const resolved = await this.engine.of(room.projectId, agentRow);
+    const resolved = await this.engine.ofSession(room, userId, agentRow);
     if (!resolved.ok) return { reason: resolved.reason };
     if (resolved.account) {
       const refusal = await this.credit.refusal(resolved.account);

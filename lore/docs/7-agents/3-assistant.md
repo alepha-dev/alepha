@@ -181,6 +181,14 @@ browser offers speech recognition, types what you say.
   once the session starts: the pills then only say what it uses, and another
   choice means a new session. A bot that does not read the code has nothing to
   pick under **`./src`**.
+- **Machine pill**: shown when the project has two Agent hosts or more that can
+  chat, to members with `machine:read`. It opens on the machine the bot would
+  use; pick another one before the first message, and the session stays on it,
+  with that machine's models. A machine that is offline, or whose Bay is too old
+  for chat, is listed with the reason and cannot be picked. If the machine you
+  picked goes offline later, the session says so and waits for it rather than
+  moving. Without a pick, the session follows the bot's machine, or the
+  project's default.
 - **Read-write sessions**: the bot works in a git worktree of its own, pushes
   the branch of the quest it accepted, and Lore lands it. It takes
   `machine:read` and `quest:update`, checked at every message. Work it did not

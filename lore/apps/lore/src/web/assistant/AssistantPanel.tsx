@@ -193,7 +193,13 @@ const AssistantPanel = () => {
   const [draftOverrides, setDraftOverrides] = useState<{
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
+    hostOverride?: string;
   }>({});
+  // The machine picked for a session not started yet: what it can run is read
+  // on that one (#Q6746).
+  const draftHostId = chat.conversationId
+    ? undefined
+    : draftOverrides.hostOverride;
   const [draftFill, setDraftFill] = useState<
     { id: number; text: string } | undefined
   >();
@@ -254,7 +260,13 @@ const AssistantPanel = () => {
     {
       key: chat.conversationId
         ? ["assistant-session", projectId, chat.conversationId]
-        : ["assistant-session", projectId, undefined, effectiveAgentId],
+        : [
+            "assistant-session",
+            projectId,
+            undefined,
+            effectiveAgentId,
+            draftHostId,
+          ],
       enabled:
         available &&
         (open || onAgentsRoute) &&
@@ -270,6 +282,7 @@ const AssistantPanel = () => {
             ...(!chat.conversationId && effectiveAgentId
               ? { agentId: effectiveAgentId }
               : {}),
+            ...(draftHostId ? { hostId: draftHostId } : {}),
           },
         }),
     },
@@ -281,24 +294,29 @@ const AssistantPanel = () => {
       projectId,
       chat.conversationId,
       effectiveAgentId,
+      draftHostId,
     ],
   );
   // What is asked again is dropped first: the conversation keeps the session
-  // it last read until the new one is there.
+  // it last read until the new one is there, and a new one with a machine
+  // picked keeps what the bot's own answered.
   const readSession = useRef<{
     conversationId?: string;
+    agentId?: string;
     data?: typeof sessionQuery.data;
   }>({});
   if (sessionQuery.data) {
     readSession.current = {
       conversationId: chat.conversationId,
+      agentId: effectiveAgentId,
       data: sessionQuery.data,
     };
   }
   const session =
     sessionQuery.data ??
-    (chat.conversationId &&
-    readSession.current.conversationId === chat.conversationId
+    ((chat.conversationId || draftHostId) &&
+    readSession.current.conversationId === chat.conversationId &&
+    (chat.conversationId || readSession.current.agentId === effectiveAgentId)
       ? readSession.current.data
       : undefined);
   // The session says it for its own bot. Until it is read, Lore's is known.
@@ -630,6 +648,13 @@ const AssistantPanel = () => {
     setDraftOverrides((current) => ({ ...current, modelOverride }));
   const handleSelectSource = (sourceOverride: "none" | "write" | null) =>
     setDraftOverrides((current) => ({ ...current, sourceOverride }));
+  // The model goes: another machine may not have it.
+  const handleSelectMachine = (hostOverride: string) =>
+    setDraftOverrides((current) => ({
+      ...current,
+      hostOverride,
+      modelOverride: undefined,
+    }));
 
   const openInAgents = () => {
     if (!project) return;
@@ -739,6 +764,7 @@ const AssistantPanel = () => {
             onClearQuote={() => setQuote(undefined)}
             onSelectModel={handleSelectModel}
             onSelectSource={handleSelectSource}
+            onSelectMachine={handleSelectMachine}
             canWrite={
               canInProject(project, "machine:read") &&
               canInProject(project, "quest:update")
@@ -768,19 +794,20 @@ const AssistantPanel = () => {
               const initialOverrides =
                 !chat.conversationId &&
                 (draftOverrides.modelOverride !== undefined ||
-                  draftOverrides.sourceOverride !== undefined)
-                  ? { ...draftOverrides }
+                  draftOverrides.sourceOverride !== undefined ||
+                  draftOverrides.hostOverride !== undefined)
+                  ? draftOverrides
                   : undefined;
-              if (initialOverrides) setDraftOverrides({});
               void chat
                 .sendWithFiles(message, files, initialOverrides)
                 .then((sent) => {
-                  // Not sent, so there is still no session: what was picked
-                  // for it holds, Read-write above all, which cannot be
-                  // picked later.
-                  if (!sent.ok && initialOverrides) {
+                  // Not sent, there is still no session: what was picked for
+                  // it holds, Read-write above all, which cannot be picked
+                  // later. Sent, it goes, unless another new session was
+                  // started and picked for meanwhile.
+                  if (sent.ok && initialOverrides) {
                     setDraftOverrides((current) =>
-                      Object.keys(current).length ? current : initialOverrides,
+                      current === initialOverrides ? {} : current,
                     );
                   }
                   // The person would not have it sent: their words are back.

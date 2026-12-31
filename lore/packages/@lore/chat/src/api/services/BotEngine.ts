@@ -25,6 +25,8 @@ import { $repository } from "alepha/orm";
 import { NotFoundError } from "alepha/server";
 
 import { type Bot, bots } from "../entities/bots.ts";
+import { chatSessions } from "../entities/chatSessions.ts";
+import type { AssistantMachine } from "../schemas/assistantSessionResourceSchema.ts";
 import type { BotSource } from "../schemas/botResourceSchema.ts";
 import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
 
@@ -70,6 +72,11 @@ export interface BotEngineRefusal {
   ok: false;
   code: BotEngineRefusalCode;
   reason: string;
+  /**
+   * The machine it would run on, when what refuses comes after it: offline,
+   * its agent signed out (#Q6746).
+   */
+  host?: AgentHostRef;
 }
 
 export type BotEngineResult = BotEngineResolved | BotEngineRefusal;
@@ -83,6 +90,7 @@ export type BotEngineResult = BotEngineResolved | BotEngineRefusal;
 export class BotEngine {
   protected readonly projects = $repository(projects);
   protected readonly bots = $repository(bots);
+  protected readonly sessions = $repository(chatSessions);
   protected readonly builtinBots = $inject(BuiltinBotRegistry);
   protected readonly projectBots = $inject(ProjectBotDirectory);
   protected readonly hostJobs = $inject(HostJobs);
@@ -187,7 +195,8 @@ export class BotEngine {
    * Resolves the host engine for a project's `@lore` (`agent` omitted) or for
    * a specific `bots` row. `@lore` takes its project override (#E240) where
    * a project bot takes its row: host, account, model, source, playbook and
-   * tools.
+   * tools. `hostId` is the machine a member picked for one session, over
+   * the bot's own (#Q6746).
    */
   public async of(
     projectId: number,
@@ -195,11 +204,12 @@ export class BotEngine {
       Bot,
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
+    hostId?: string,
   ): Promise<BotEngineResult> {
-    if (bot) return this.resolve(projectId, bot);
+    if (bot) return this.resolve(projectId, bot, hostId);
     const handle = BuiltinBotRegistry.LORE;
     const override = await this.builtinOverride(projectId, handle);
-    const result = await this.resolve(projectId, override);
+    const result = await this.resolve(projectId, override, hostId);
     if (!result.ok) return result;
     const defaults = this.builtinBots.get(handle);
     const playbook =
@@ -214,12 +224,51 @@ export class BotEngine {
     };
   }
 
+  /**
+   * The engine of a member's session with a bot in `room`: on the machine
+   * they picked for it, if they did (#Q6746).
+   */
+  public async ofSession(
+    room: { id: string; projectId: number },
+    userId: string,
+    bot?: Bot | null,
+  ): Promise<BotEngineResult> {
+    const session = await this.sessions.findOne({
+      where: {
+        roomId: { eq: room.id },
+        userId: { eq: userId },
+        agentKey: { eq: bot?.id ?? BuiltinBotRegistry.LORE },
+      },
+    });
+    return this.of(room.projectId, bot, session?.hostOverride);
+  }
+
+  /**
+   * The project's machines a session may be started on (#Q6746), each with
+   * what keeps it from taking one now. Empty with fewer than two that chat:
+   * there is nothing to pick.
+   */
+  public async machines(projectId: number): Promise<AssistantMachine[]> {
+    const hosts = await this.hostJobs.agentHosts(projectId);
+    if (hosts.filter((it) => it.maxChatJobs != null).length < 2) return [];
+    return hosts.map((host) => ({
+      id: host.id,
+      slug: host.slug,
+      ...(host.maxChatJobs == null
+        ? { blocked: "upgrade" as const }
+        : host.offline
+          ? { blocked: "offline" as const }
+          : {}),
+    }));
+  }
+
   protected async resolve(
     projectId: number,
     agent?: Pick<
       Bot,
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
+    pickedHostId?: string,
   ): Promise<BotEngineResult> {
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
@@ -229,7 +278,17 @@ export class BotEngine {
 
     // 1. Resolve Agent host.
     let host: AgentHostRef | undefined;
-    if (agent?.hostId) {
+    if (pickedHostId) {
+      host = hosts.find((it) => it.id === pickedHostId);
+      if (!host) {
+        return {
+          ok: false,
+          code: "host_not_found",
+          reason:
+            "The machine picked for this session is not one this project may use: start a new session on another machine.",
+        };
+      }
+    } else if (agent?.hostId) {
       host = hosts.find((it) => it.id === agent.hostId);
       if (!host) {
         return {
@@ -254,6 +313,20 @@ export class BotEngine {
         };
       }
     }
+    const result = await this.resolveOn(host, projectId, project, agent);
+    return result.ok ? result : { ...result, host };
+  }
+
+  /**
+   * The rest of the engine once its machine is known: the account or the
+   * host's own sign-in, the CLI, the model and the source.
+   */
+  protected async resolveOn(
+    host: AgentHostRef,
+    projectId: number,
+    project: Project | undefined,
+    agent?: Pick<Bot, "agentAccountId" | "agent" | "model" | "source"> | null,
+  ): Promise<BotEngineResult> {
     if (host.offline) {
       return {
         ok: false,

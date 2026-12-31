@@ -45,6 +45,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
   const stopped: number[] = [];
   const models: Array<string | null> = [];
   const sources: Array<"none" | "write" | null> = [];
+  const machines: string[] = [];
   const baseProps: AssistantComposerProps = {
     busy: false,
     waiting: false,
@@ -53,6 +54,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
     onClear: () => cleared.push(1),
     onSelectModel: (m) => models.push(m),
     onSelectSource: (s) => sources.push(s),
+    onSelectMachine: (id) => machines.push(id),
     session: SESSION_READ,
     conversationId: "room-1",
     ...props,
@@ -72,6 +74,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
     stopped,
     models,
     sources,
+    machines,
     baseProps,
   };
 };
@@ -224,6 +227,66 @@ describe("AssistantComposer (#Q5422)", () => {
       (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("offers the machines before the first message, a blocked one with its reason, then names the session's (#Q6746)", async () => {
+    // One machine, nothing to pick.
+    renderComposer({ conversationId: undefined }).unmount();
+    expect(screen.queryByTestId("assistant-pill-machine")).toBeNull();
+
+    const session: AssistantSessionResource = {
+      ...SESSION_READ,
+      machineId: "m1",
+      machines: [
+        { id: "m1", slug: "agent-1" },
+        { id: "m2", slug: "agent-2" },
+        { id: "m3", slug: "agent-3", blocked: "offline" },
+        { id: "m4", slug: "agent-4", blocked: "upgrade" },
+      ],
+    };
+    const picking = renderComposer({ conversationId: undefined, session });
+    const pill = screen.getByTestId("assistant-pill-machine");
+    expect(pill.textContent).toBe("agent-1");
+    fireEvent.click(pill);
+    for (const [slug, why] of [
+      ["agent-3", "assistant.machine.offline"],
+      ["agent-4", "assistant.machine.upgrade"],
+    ]) {
+      const item = await screen.findByTestId(`assistant-pill-machine-${slug}`);
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+      expect(item.textContent).toContain(why);
+      fireEvent.click(item);
+    }
+    fireEvent.click(screen.getByTestId("assistant-pill-machine-agent-2"));
+    expect(picking.machines).toEqual(["m2"]);
+    picking.unmount();
+
+    const picked = renderComposer({
+      conversationId: undefined,
+      session,
+      draftOverrides: { hostOverride: "m2" },
+      busy: true,
+    });
+    const locked = screen.getByTestId("assistant-pill-machine");
+    expect(locked.textContent).toBe("agent-2");
+    expect((locked as HTMLButtonElement).disabled).toBe(true);
+    picked.unmount();
+
+    // Only a picked machine is said to be fixed: the other follows its bot.
+    for (const [machinePicked, why] of [
+      [true, "assistant.machine.fixed"],
+      [undefined, "assistant.machine.default"],
+    ] as const) {
+      const started = renderComposer({
+        session: { ...session, machineId: "m2", machinePicked },
+      });
+      const label = screen.getByTestId("assistant-pill-machine");
+      expect(label.tagName).toBe("SPAN");
+      expect(label.textContent).toBe("agent-2");
+      fireEvent.focus(label);
+      expect(await screen.findByText(why)).toBeTruthy();
+      started.unmount();
+    }
   });
 
   it("says what a session that writes has not pushed, and nothing while a turn runs (#Q6492)", () => {

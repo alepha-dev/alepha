@@ -41,6 +41,7 @@ export interface UseAssistantChat extends UseAiChat {
     overrides?: {
       modelOverride?: string | null;
       sourceOverride?: "none" | "write" | null;
+      hostOverride?: string;
     },
   ) => Promise<RunResult<void>>;
 }
@@ -312,6 +313,7 @@ export const useAssistantChat = (
         overrides?: {
           modelOverride?: string | null;
           sourceOverride?: "none" | "write" | null;
+          hostOverride?: string;
         };
       },
     ],
@@ -364,6 +366,9 @@ export const useAssistantChat = (
                 : {}),
               ...(input.overrides?.sourceOverride !== undefined
                 ? { sourceOverride: input.overrides.sourceOverride }
+                : {}),
+              ...(input.overrides?.hostOverride
+                ? { hostOverride: input.overrides.hostOverride }
                 : {}),
             },
           });
@@ -428,6 +433,7 @@ export const useAssistantChat = (
       overrides?: {
         modelOverride?: string | null;
         sourceOverride?: "none" | "write" | null;
+        hostOverride?: string;
       },
     ): Promise<RunResult<void>> =>
       consent.ask().then((agreed) =>
@@ -458,6 +464,7 @@ export const useAssistantChat = (
       overrides?: {
         modelOverride?: string | null;
         sourceOverride?: "none" | "write" | null;
+        hostOverride?: string;
       },
     ) =>
       sendToRoom(

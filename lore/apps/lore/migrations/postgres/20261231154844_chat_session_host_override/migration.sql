@@ -1,0 +1,1 @@
+ALTER TABLE "chat_sessions" ADD COLUMN "host_override" uuid;

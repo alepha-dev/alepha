@@ -99,6 +99,12 @@ export const chatSessions = $entity({
      */
     modelOverride: z.text({ maxLength: 128 }).optional(),
     /**
+     * The machine the member picked for this session, over the bot's own and
+     * the project's default (#Q6746): every turn resolves to it. Absent when
+     * none was picked, and `hostId` alone cannot say so.
+     */
+    hostOverride: z.uuid().optional(),
+    /**
      * Per-conversation source, over a bot that reads the code: `"none"`
      * leaves it out, `"write"` gives the session a worktree of its own
      * (#E262), for good since it was picked before the first message.

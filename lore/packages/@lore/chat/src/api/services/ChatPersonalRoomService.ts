@@ -170,6 +170,12 @@ export class ChatPersonalRoomService {
    */
   public static readonly TURN_BUSY = "A turn is running in this session";
 
+  /**
+   * Who may pick a session's machine (#Q6746): who may see the machines.
+   */
+  public static readonly PICK_NEEDS_MACHINE_READ =
+    "Picking the machine of a session requires the machine:read permission";
+
   public static readonly MAX_HISTORY = 50;
   public static readonly TITLE_LENGTH = 80;
   public static readonly UUID =
@@ -914,7 +920,7 @@ export class ChatPersonalRoomService {
   public async getSession(
     projectId: number,
     user: UserAccountToken,
-    query: { roomId?: string; agentId?: string },
+    query: { roomId?: string; agentId?: string; hostId?: string },
   ): Promise<AssistantSessionResource> {
     if (query.roomId) {
       const raw = await this.roomService.roomById(query.roomId);
@@ -951,18 +957,29 @@ export class ChatPersonalRoomService {
         ? undefined
         : await this.liveAgent(projectId, agentKey);
 
-    const [resolved, session] = await Promise.all([
-      this.engine.of(projectId, agentRow),
-      room
-        ? this.sessions.findOne({
-            where: {
-              roomId: { eq: room.id },
-              userId: { eq: user.id },
-              agentKey: { eq: agentKey },
-            },
-          })
-        : Promise.resolve(undefined),
+    const canReadMachine = await this.canReadMachines(projectId, user);
+    if (query.hostId && !canReadMachine) {
+      throw new ForbiddenError(ChatPersonalRoomService.PICK_NEEDS_MACHINE_READ);
+    }
+    const session = room
+      ? await this.sessions.findOne({
+          where: {
+            roomId: { eq: room.id },
+            userId: { eq: user.id },
+            agentKey: { eq: agentKey },
+          },
+        })
+      : undefined;
+    const [resolved, machines] = await Promise.all([
+      this.engine.of(
+        projectId,
+        agentRow,
+        room ? session?.hostOverride : query.hostId,
+      ),
+      canReadMachine ? this.engine.machines(projectId) : [],
     ]);
+    const machineId =
+      resolved.host?.id ?? session?.hostOverride ?? session?.hostId;
 
     const agentCli =
       session?.agentCli ?? (resolved.ok ? resolved.agent : undefined);
@@ -1006,13 +1023,6 @@ export class ChatPersonalRoomService {
         : Promise.resolve(undefined),
     ]);
 
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
-    const canReadMachine = project?.organizationId
-      ? await this.ranks.can(project.organizationId, "machine:read", user)
-      : false;
-
     let jobId: string | undefined;
     if (canReadMachine) {
       jobId = session?.jobId ?? undefined;
@@ -1041,6 +1051,9 @@ export class ChatPersonalRoomService {
         : { unavailable: { code: resolved.code, reason: resolved.reason } }),
       ...(title ? { title } : {}),
       ...(host?.slug ? { machineSlug: host.slug } : {}),
+      ...(machineId ? { machineId } : {}),
+      ...(session?.hostOverride ? { machinePicked: true } : {}),
+      ...(machines.length ? { machines } : {}),
       ...(agentCli ? { runner: agentCli } : {}),
       ...(resolved.ok && resolved.account?.name
         ? { accountName: resolved.account.name }
@@ -1077,6 +1090,18 @@ export class ChatPersonalRoomService {
       ...(jobId ? { jobId } : {}),
       activeStatus,
     };
+  }
+
+  protected async canReadMachines(
+    projectId: number,
+    user: UserAccountToken,
+  ): Promise<boolean> {
+    const project = await this.projects.findOne({
+      where: { id: { eq: projectId } },
+    });
+    return project?.organizationId
+      ? this.ranks.can(project.organizationId, "machine:read", user)
+      : false;
   }
 
   /**
@@ -1123,6 +1148,10 @@ export class ChatPersonalRoomService {
       modelOverride?: string | null;
       sourceOverride?: ChatSource | null;
       /**
+       * The machine a new session starts on, for good (#Q6746).
+       */
+      hostOverride?: string;
+      /**
        * Lore's own message waking the session (#Q5803), never a member's:
        * `ChatSessionWakes` passes it, no endpoint takes it.
        */
@@ -1162,6 +1191,18 @@ export class ChatPersonalRoomService {
       throw new BadRequestError(
         "Source override can only narrow read to none; it cannot widen source mode.",
       );
+    }
+    if (input.hostOverride) {
+      if (input.roomId) {
+        throw new BadRequestError(
+          "A session stays on the machine it started on: start a new session to use another one.",
+        );
+      }
+      if (!(await this.canReadMachines(projectId, user))) {
+        throw new ForbiddenError(
+          ChatPersonalRoomService.PICK_NEEDS_MACHINE_READ,
+        );
+      }
     }
     const uploadedFiles = await this.messageService.assertOwnUploads(
       attachments,
@@ -1206,7 +1247,9 @@ export class ChatPersonalRoomService {
       await this.writeRights.assert(projectId, user.id);
     }
 
-    const resolved = await this.engine.of(projectId, agentRow);
+    const resolved = room
+      ? await this.engine.ofSession(room, user.id, agentRow)
+      : await this.engine.of(projectId, agentRow, input.hostOverride);
     if (!resolved.ok) {
       throw new BadRequestError(resolved.reason);
     }
@@ -1289,6 +1332,7 @@ export class ChatPersonalRoomService {
         ...(input.sourceOverride !== undefined
           ? { sourceOverride: input.sourceOverride }
           : {}),
+        ...(input.hostOverride ? { hostOverride: input.hostOverride } : {}),
         ...(input.wake ? { whenBusy: "refuse" as const } : {}),
       },
     );

@@ -448,6 +448,11 @@ export class ChatHostSessions {
       modelOverride?: string | null;
       /** `write` opens a session that writes: ignored once there is one. */
       sourceOverride?: ChatSource | null;
+      /**
+       * The machine a new session is started on, which `resolved` answers
+       * for. Ignored once there is a session: it stays where it is (#Q6746).
+       */
+      hostOverride?: string;
       resolved?: BotEngineResolved;
       /**
        * The project's members, when the caller read them already: the
@@ -479,9 +484,21 @@ export class ChatHostSessions {
     const agentKey = ChatHostSessions.agentKeyOf(target);
     const lockKey = ChatHostSessions.lockKeyOf(room.id, user.id, agentKey);
     return this.serialize(lockKey, async () => {
+      const existing = await this.sessions.findOne({
+        where: {
+          roomId: { eq: room.id },
+          userId: { eq: user.id },
+          agentKey: { eq: agentKey },
+        },
+      });
+
       const resolved =
         options?.resolved ??
-        (await this.engine.of(room.projectId, target.agent));
+        (await this.engine.of(
+          room.projectId,
+          target.agent,
+          existing ? existing.hostOverride : options?.hostOverride,
+        ));
       if (!resolved.ok) {
         return { handled: false, refusal: resolved };
       }
@@ -502,14 +519,6 @@ export class ChatHostSessions {
         });
       const recipients =
         room.personalOf === user.id ? [user.id] : await this.audience.of(room);
-
-      const existing = await this.sessions.findOne({
-        where: {
-          roomId: { eq: room.id },
-          userId: { eq: user.id },
-          agentKey: { eq: agentKey },
-        },
-      });
 
       const busy = async (sessionId?: string): Promise<ChatHostStartResult> => {
         if (options?.whenBusy === "refuse") {
@@ -621,6 +630,9 @@ export class ChatHostSessions {
             : {}),
           ...(initialSourceOverride
             ? { sourceOverride: initialSourceOverride }
+            : {}),
+          ...(options?.hostOverride
+            ? { hostOverride: options.hostOverride }
             : {}),
         });
       } else if (needsReset) {
@@ -1056,7 +1068,11 @@ export class ChatHostSessions {
 
     // Case 2: live job ended -> resume the same sessionId with `--resume` so
     // the one-shot grant keyed on `(sessionId, userId, tool, argumentsHash)` still matches.
-    const resolved = await this.engine.of(session.projectId, agentRow);
+    const resolved = await this.engine.of(
+      session.projectId,
+      agentRow,
+      session.hostOverride,
+    );
     if (!resolved.ok) {
       await this.failAnswer(
         room,
@@ -2046,7 +2062,11 @@ export class ChatHostSessions {
 
     const agentRow = await this.agentRowOf(session);
     const agentName = agentRow?.name ?? "Lore";
-    const resolved = await this.engine.of(session.projectId, agentRow);
+    const resolved = await this.engine.of(
+      session.projectId,
+      agentRow,
+      session.hostOverride,
+    );
     if (!resolved.ok) {
       await this.failAnswer(
         room,

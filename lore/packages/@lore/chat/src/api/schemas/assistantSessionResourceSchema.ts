@@ -34,6 +34,18 @@ export const assistantKeptWorkSchema = z.object({
 export type AssistantKeptWork = Infer<typeof assistantKeptWorkSchema>;
 
 /**
+ * A machine a new session may be started on (#Q6746). `blocked` says why it
+ * cannot take one now: offline, or its Bay is too old to chat.
+ */
+export const assistantMachineSchema = z.object({
+  id: z.uuid(),
+  slug: z.text(),
+  blocked: z.enum(["offline", "upgrade"]).optional(),
+});
+
+export type AssistantMachine = Infer<typeof assistantMachineSchema>;
+
+/**
  * Caller-scoped session metadata, overrides, available models, and chat skills
  * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417) and `Job` Agent
  * Sessions (#E236, #Q5597).
@@ -57,6 +69,21 @@ export const assistantSessionResourceSchema = z.object({
    */
   title: z.text().optional(),
   machineSlug: z.text().optional(),
+  /**
+   * The machine the session runs on, or would start on, even while it cannot
+   * answer (#Q6746).
+   */
+  machineId: z.uuid().optional(),
+  /**
+   * The member picked that machine for this session, which stays on it.
+   * Absent, the session follows its bot's machine, or the project's default.
+   */
+  machinePicked: z.boolean().optional(),
+  /**
+   * The project's machines, for a member who may read them, when there is a
+   * choice: two that chat or more (#Q6746).
+   */
+  machines: z.array(assistantMachineSchema).optional(),
   runner: z.text().optional(),
   /**
    * Absent for host-signed-in runners (e.g. Antigravity), where the UI shows

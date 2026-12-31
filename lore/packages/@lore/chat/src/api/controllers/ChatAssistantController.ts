@@ -216,6 +216,8 @@ export class ChatAssistantController {
           .optional(),
         modelOverride: z.text({ maxLength: 128 }).nullable().optional(),
         sourceOverride: z.enum(["read", "none", "write"]).nullable().optional(),
+        // The machine a new session starts on, for good (#Q6746).
+        hostOverride: z.uuid().optional(),
       }),
       response: z.object({
         roomId: z.uuid(),
@@ -298,6 +300,8 @@ export class ChatAssistantController {
       query: z.object({
         roomId: z.uuid().optional(),
         agentId: assistantAgentIdSchema.optional(),
+        // A new session's picked machine: its models and its refusal.
+        hostId: z.uuid().optional(),
       }),
       response: assistantSessionResourceSchema,
     },

@@ -66,9 +66,11 @@ export interface AssistantComposerProps extends AiChatComposerProps {
   draftOverrides?: {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
+    hostOverride?: string;
   };
   onSelectModel?: (modelOverride: string | null) => void;
   onSelectSource?: (sourceOverride: "none" | "write" | null) => void;
+  onSelectMachine?: (hostId: string) => void;
   /**
    * The member holds what a session that writes asks (#Q6477): without it,
    * Read-write is shown, disabled, with the reason.
@@ -102,7 +104,7 @@ export interface AssistantComposerProps extends AiChatComposerProps {
  * The assistant's message box (#Q5088, #Q5422): Lore's one chat input, in place
  * of `AiChatComposer`, through `AiChatPanel`'s `renderComposer`. Supports `/`
  * commands & project chat skills, `#` reference picker (quests, folios, epics),
- * Model and `./src` session override pills, file uploads, voice
+ * Model, `./src` and machine session override pills, file uploads, voice
  * dictation, and one client-side queued follow-up while a turn is running.
  *
  * What is typed lives here, so a re-render of the panel never drops it.
@@ -492,7 +494,8 @@ const AssistantComposer = (props: AssistantComposerProps) => {
           props.session &&
           !isJob &&
           props.onSelectModel &&
-          props.onSelectSource ? (
+          props.onSelectSource &&
+          props.onSelectMachine ? (
             <AssistantSessionPills
               session={props.session}
               draftOverrides={props.draftOverrides}
@@ -501,6 +504,7 @@ const AssistantComposer = (props: AssistantComposerProps) => {
               canWrite={props.canWrite ?? false}
               onSelectModel={props.onSelectModel}
               onSelectSource={props.onSelectSource}
+              onSelectMachine={props.onSelectMachine}
             />
           ) : undefined
         }

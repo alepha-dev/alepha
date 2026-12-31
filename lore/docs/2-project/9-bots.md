@@ -224,9 +224,10 @@ conversations with every bot are in the list below. In **Bots** mode
 (`/<project>/sessions`), the session strip and right inspector show the bot's
 active runner, host, account (or _signed in on the host_), model, `./src`
 source mode, checked-out branch and commit, turn count, and context usage, and
-let you restart its warm session without losing history. The model and the
-`./src` source are picked beside the message box before the first message, and
-fixed once the session starts: start a new session to change them.
+let you restart its warm session without losing history. The model, the
+`./src` source and, when the project has several Agent hosts, the machine are
+picked beside the message box before the first message, and fixed once the
+session starts: start a new session to change them.
 
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits bots and shows why they cannot answer yet.
