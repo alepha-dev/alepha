@@ -109,6 +109,7 @@ describe("ConfigStore", () => {
     expect(config.apps.ingress.mode).toBe("none");
     expect(config.runners.concurrency).toEqual({ write: 1, read: 8, chat: 4 });
     expect(config.runners.copilotHost).toBeNull();
+    expect(config.runners.docker).toBe(false);
     expect(config).not.toHaveProperty("version");
   });
 

@@ -2167,6 +2167,9 @@ export default {
   "machine.config.runners.memoryMax": "Mémoire par tâche",
   "machine.config.runners.memoryMax.description":
     "Une part de la mémoire de l'hôte (50%), une taille (16G, 512M) ou off.",
+  "machine.config.runners.docker": "Accès à Docker",
+  "machine.config.runners.docker.description":
+    "Toutes les tâches de cette machine peuvent utiliser Docker, celles des IA comprises. Une tâche qui utilise Docker peut devenir root sur la machine.",
   "machine.config.runners.copilotHost": "Hôte Copilot",
   "machine.config.runners.copilotHost.description":
     "Un hôte GitHub Enterprise pour Copilot ; vide pour github.com.",

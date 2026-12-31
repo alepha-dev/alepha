@@ -215,6 +215,11 @@ export const runnersConfigSchema = z
     workDir: z.string().optional(),
     /** The PATH jobs see, captured by `bay runners setup`. */
     path: z.string().optional(),
+    /**
+     * Whether every job of this machine, AI and CI, may use its Docker
+     * (#Q6702). Whoever may can become root there, so it is off by default.
+     */
+    docker: z.boolean().default(false),
     /** A GitHub Enterprise host for Copilot (data residency). */
     copilotHost: z.string().nullable().default(null),
     fetchTtlSeconds: z.number().int().min(0).default(300),

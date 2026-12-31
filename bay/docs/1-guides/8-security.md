@@ -203,6 +203,9 @@ credentials on the machine.
   (`runners:user`, made by `sudo bay runners setup --user <name>`), never root
   and never Bay's own user. Bay running as a user runs a job as that user.
   Either way it is a guard against accidents, not a security boundary.
+- **Docker.** A job cannot use it unless `runners:docker` is on, and then every
+  job can, which makes each of them root on the machine: see
+  [Docker in jobs](/bay/docs/guides-lore-connector#docker-in-jobs).
 - **The agent account.** Bay puts the account's value in the agent's
   environment only, never on a command line or in a file, and replaces it
   with `[redacted]` in the log, the reply and every message it sends Lore

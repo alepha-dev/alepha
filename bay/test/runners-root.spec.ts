@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { Alepha } from "alepha";
 
+import { DockerClient } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import type { JobSpec } from "../src/helpers/jobSpec.ts";
 import { AlephaBay } from "../src/index.ts";
@@ -151,6 +152,46 @@ describe.skipIf(!asRoot)("runners as root", () => {
       expect(existsSync(temp.dir)).toBe(false);
     } finally {
       await rm(left, { force: true });
+      await rm(ctx.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("opens the Docker socket to a job with runners:docker, and closes it without, whatever the user's groups say (#Q6702)", async () => {
+    const ctx = await setup();
+    const group = "bay-docker-test";
+    const socket = join(ctx.dir, "docker.sock");
+    const server = Bun.listen({ unix: socket, socket: { data() {} } });
+    try {
+      execFileSync("groupadd", ["--force", group]);
+      execFileSync("chgrp", [group, socket]);
+      await chmod(socket, 0o660);
+      class TestDocker extends DockerClient {
+        constructor() {
+          super(socket);
+        }
+      }
+      const alepha = Alepha.create()
+        .with({ provide: DockerClient, use: TestDocker })
+        .with(AlephaBay);
+      const file = join(ctx.dir, "config.json");
+      const config = alepha.inject(ConfigStore);
+      await config.load(file);
+      const runner = alepha.inject(ProcessRunner);
+      const reaches = async () => runner.reachesDocker(await runner.jobsUser());
+
+      expect(await reaches()).toBe(false);
+      await config.set(file, "runners:docker", true);
+      await config.load(file);
+      expect(await reaches()).toBe(true);
+
+      execFileSync("usermod", ["--append", "--groups", group, USER]);
+      expect(await reaches()).toBe(true);
+      await config.set(file, "runners:docker", false);
+      await config.load(file);
+      expect(await reaches()).toBe(false);
+    } finally {
+      server.stop(true);
+      execFileSync("groupdel", [group]);
       await rm(ctx.dir, { recursive: true, force: true });
     }
   });

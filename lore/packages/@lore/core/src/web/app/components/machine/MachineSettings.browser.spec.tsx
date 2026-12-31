@@ -235,6 +235,26 @@ describe("MachineSettings", () => {
     );
   });
 
+  it("gives the machine's jobs Docker, off until asked, and says what it allows (#Q6702)", async ({
+    expect,
+  }) => {
+    await show();
+    const docker = screen.getByTestId("machine-config-runners_docker");
+    expect(docker.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(/can become root on the machine/)).toBeDefined();
+    fireEvent.click(docker);
+    const save = screen.getByTestId("machine-config-runners-save");
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(world.patches).toMatchObject([
+        { body: { set: { "runners:docker": true }, expectedRevision: 4 } },
+      ]),
+    );
+  });
+
   it("turns automatic upgrades off and moves the channel, one patch (#Q6581)", async ({
     expect,
   }) => {

@@ -364,6 +364,9 @@ see [the app's name](/docs/guides-core-alepha-instance) before you upgrade it.
   steps begin, exposed to steps via `SERVICES_<NAME>_HOST` and
   `SERVICES_<NAME>_PORT_<PORT>`, waited on until healthy or accepting TCP
   connections, and torn down unconditionally when the job finishes.
+- **Docker in the steps**: a step that runs `docker` itself, to build or start an
+  image, needs **Docker access** turned on in the machine's Settings. It applies
+  to every job of the machine, AI jobs included, and lets them become root there.
 
 ## From the command line
 

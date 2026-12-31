@@ -2116,6 +2116,9 @@ export default {
   "machine.config.runners.memoryMax": "Memory per job",
   "machine.config.runners.memoryMax.description":
     "A share of the host's memory (50%), a size (16G, 512M) or off.",
+  "machine.config.runners.docker": "Docker access",
+  "machine.config.runners.docker.description":
+    "Every job on this machine can use Docker, AI jobs included. A job that uses Docker can become root on the machine.",
   "machine.config.runners.copilotHost": "Copilot host",
   "machine.config.runners.copilotHost.description":
     "A GitHub Enterprise host for Copilot; empty for github.com.",

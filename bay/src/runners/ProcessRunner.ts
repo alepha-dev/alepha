@@ -1,10 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join, sep } from "node:path";
 
 import { AlephaError, $inject } from "alepha";
 
+import { DockerClient } from "../apps/DockerClient.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDocs } from "../core/BayDocs.ts";
 import { AGENT_ADAPTERS, adapterNames } from "../helpers/adapters.ts";
@@ -17,6 +18,11 @@ export interface JobsUser {
   home: string;
   /** Bay's own user: Bay is not root, so it runs jobs as itself. */
   asSelf: boolean;
+  /**
+   * The groups its jobs get, as `runners:docker` has them; the user's own,
+   * as the system lists them, when absent.
+   */
+  groups?: number[];
 }
 
 /** A job's own temp folder (#Q6209), as `JobTemps` made it. */
@@ -80,6 +86,7 @@ export class ProcessRunner {
   protected static readonly TMP_TOOLS = ["unshare", "mount", "stat"] as const;
 
   protected readonly config = $inject(ConfigStore);
+  protected readonly docker = $inject(DockerClient);
 
   /** Seams for the tests; what the process is in production. */
   public selfUid: number = process.getuid?.() ?? 1000;
@@ -118,7 +125,65 @@ export class ProcessRunner {
     }
     const user = await this.lookupUser(configured);
     ProcessRunner.checkJobsUser(user, this.selfUid);
-    return user;
+    return { ...user, groups: await this.jobGroups(user) };
+  }
+
+  /**
+   * The groups a root Bay gives a job (#Q6702): the user's own, with the
+   * groups that open Docker added when `runners:docker` is on and left out
+   * when it is off, whatever the host's `/etc/group` says of the user.
+   */
+  protected async jobGroups(user: JobsUser): Promise<number[]> {
+    const out = await this.capture("id", ["-G", "--", user.name]);
+    if (out.code !== 0) {
+      throw new AlephaError(
+        `the groups of the jobs user "${user.name}" could not be read: ${ProcessRunner.cut(out.stderr.trim(), 300)}`,
+      );
+    }
+    const docker = await this.dockerGroups();
+    const own = out.stdout
+      .trim()
+      .split(/\s+/)
+      .map(Number)
+      .filter((gid) => !docker.includes(gid));
+    return this.config.current.runners.docker ? [...own, ...docker] : own;
+  }
+
+  /**
+   * The groups that open Docker on this host: the socket's, and the one
+   * named `docker`, which owns the socket once the daemon starts. Never
+   * root's: a socket only root may open stays closed to jobs.
+   */
+  protected async dockerGroups(): Promise<number[]> {
+    const gids = new Set<number>();
+    try {
+      gids.add(statSync(this.docker.socket).gid);
+    } catch {
+      // no socket: Docker is not running, or not here
+    }
+    const group = await this.capture("getent", ["group", "docker"]).catch(
+      () => undefined,
+    );
+    const gid = Number(group?.stdout.split(":")[2]);
+    if (group?.code === 0 && gid) gids.add(gid);
+    gids.delete(0);
+    return [...gids];
+  }
+
+  /**
+   * Whether a job of `user` can use Docker right now, tried as that user;
+   * undefined when this host has no Docker socket.
+   */
+  public async reachesDocker(user: JobsUser): Promise<boolean | undefined> {
+    const { socket } = this.docker;
+    if (!existsSync(socket)) return undefined;
+    const out = await this.run(
+      user,
+      "/bin/sh",
+      ["-c", 'test -r "$1" && test -w "$1"', "sh", socket],
+      { cwd: "/", env: this.env(user), timeoutMs: 15_000 },
+    );
+    return out.code === 0;
   }
 
   public async lookupUser(name: string): Promise<JobsUser> {
@@ -212,8 +277,18 @@ export class ProcessRunner {
       LANG: "C.UTF-8",
       GIT_TERMINAL_PROMPT: "0",
       CI: "1",
+      ...this.dockerEnv(),
       ...extra,
     };
+  }
+
+  /** Where a job finds Docker, when Bay was told of another socket. */
+  protected dockerEnv(): Record<string, string> {
+    const { socket } = this.docker;
+    return this.config.current.runners.docker &&
+      socket !== DockerClient.DEFAULT_DOCKER_SOCKET
+      ? { DOCKER_HOST: `unix://${socket}` }
+      : {};
   }
 
   /**
@@ -242,7 +317,7 @@ export class ProcessRunner {
             [
               `--reuid=${user.uid}`,
               `--regid=${user.gid}`,
-              "--init-groups",
+              ProcessRunner.groupsFlag(user),
               "--",
               bin,
               ...args,
@@ -354,7 +429,7 @@ export class ProcessRunner {
 
   /**
    * How a root Bay drops to the jobs user: `setpriv` (util-linux), which
-   * sets the uid, the gid and the user's own groups, then execs the job, so
+   * sets the uid, the gid and the job's groups, then execs the job, so
    * its pid and process group stay the ones Bay started. Bun's
    * `child_process` takes `uid` and `gid` and ignores them, which would run
    * the job as root.
@@ -484,6 +559,13 @@ export class ProcessRunner {
       env: this.env(user, env),
       timeoutMs: 15_000,
     });
+  }
+
+  protected static groupsFlag(user: JobsUser): string {
+    if (!user.groups) return "--init-groups";
+    return user.groups.length > 0
+      ? `--groups=${user.groups.join(",")}`
+      : "--clear-groups";
   }
 
   /**

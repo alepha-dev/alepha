@@ -390,6 +390,30 @@ job running as root), not a security boundary.
 ⚠️ **There is no sandbox.** A job has the jobs user's shell on the machine, its
 network and its credentials. Give that user only what the jobs need.
 
+### Docker in jobs
+
+A job cannot use Docker by default. `sudo bay set runners:docker true`, or
+**Docker access** in the machine's Settings in Lore, lets every job of the
+machine use it: CI jobs that build or start images, and agent jobs too. There is
+no setting per job, per project or per pipeline.
+
+⚠️ **A job that can use Docker can become root on the machine**, and read
+everything on it, the other projects' files and sign-ins included. Turn it on for
+a machine you can rebuild, such as a virtual machine that only runs jobs.
+
+- **Bay running as root** gives each job the group that opens the Docker socket,
+  or takes it away: the jobs user's own groups on the machine do not matter.
+  Do not add that user to the `docker` group.
+- **Bay running as a user** cannot change groups: its jobs can use Docker when
+  that user can, whatever the setting says. `bay doctor` warns when the two
+  differ (`runners.docker`).
+
+It takes effect from the next job. The containers, images and volumes a job
+leaves behind stay on the machine: remove them in the job.
+
+A pipeline that only needs a database beside its steps does not need this
+setting: Bay starts its `services` itself.
+
 ### The jobs PATH
 
 A job's PATH is `runners:path`, then the directories where the agents'

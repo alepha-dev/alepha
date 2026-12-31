@@ -126,6 +126,11 @@ export const MACHINE_CONFIG_SECTIONS: MachineConfigSectionSpec[] = [
         fields: [field("runners:memoryMax", "text")],
       },
       {
+        label: "machine.config.runners.docker",
+        description: "machine.config.runners.docker.description",
+        fields: [field("runners:docker", "switch")],
+      },
+      {
         label: "machine.config.runners.copilotHost",
         description: "machine.config.runners.copilotHost.description",
         fields: [field("runners:copilotHost", "text")],

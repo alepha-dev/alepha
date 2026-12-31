@@ -79,6 +79,45 @@ export class RunnersDoctorChecks {
     };
   }
 
+  /**
+   * `runners.docker`'s verdict (#Q6702): whether what a job reaches is what
+   * `runners:docker` says. `reaches` is undefined on a host with no Docker.
+   */
+  public static dockerVerdict(
+    on: boolean,
+    jobs: { name: string; asSelf: boolean },
+    reaches: boolean | undefined,
+  ): DoctorResult {
+    if (!on) {
+      if (!reaches) return { status: "ok", detail: "jobs cannot use Docker" };
+      return {
+        status: "warn",
+        detail: jobs.asSelf
+          ? `runners:docker is off, but jobs run as ${jobs.name}, Bay's own user, which can use Docker: Bay cannot take that away. Turn the setting on to accept it, or take ${jobs.name} out of the group that opens Docker`
+          : `runners:docker is off, but ${jobs.name} can still use Docker: its primary group or the socket's own mode lets it in`,
+      };
+    }
+    if (reaches === undefined) {
+      return {
+        status: "warn",
+        detail: "runners:docker is on, but this machine has no Docker socket",
+      };
+    }
+    if (reaches) {
+      return {
+        status: "ok",
+        detail:
+          "every job can use Docker, and through it become root on this machine",
+      };
+    }
+    return {
+      status: "warn",
+      detail: jobs.asSelf
+        ? `runners:docker is on, but jobs run as ${jobs.name}, Bay's own user, which cannot use Docker: add it to the docker group, then restart Bay`
+        : "runners:docker is on, but the Docker socket belongs to no group Bay can give a job",
+    };
+  }
+
   protected readonly onConfigure = $hook({
     on: "configure",
     handler: () => {
@@ -102,6 +141,29 @@ export class RunnersDoctorChecks {
           } catch (error) {
             return { status: "fail", detail: (error as Error).message };
           }
+        },
+      });
+
+      this.doctor.register({
+        name: "runners.docker",
+        docs: "lore-connector#docker-in-jobs",
+        run: async (context) => {
+          const config = await this.config.ensure(
+            this.paths.forDoctor(context).config,
+          );
+          if (!config.runners.enabled)
+            return { status: "skip", detail: "runners is off" };
+          let jobs: Awaited<ReturnType<ProcessRunner["jobsUser"]>>;
+          try {
+            jobs = await this.runner.jobsUser();
+          } catch {
+            return { status: "skip", detail: "no jobs user" };
+          }
+          return RunnersDoctorChecks.dockerVerdict(
+            config.runners.docker,
+            jobs,
+            await this.runner.reachesDocker(jobs),
+          );
         },
       });
 
