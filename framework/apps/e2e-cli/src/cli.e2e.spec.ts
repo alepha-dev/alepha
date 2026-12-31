@@ -75,14 +75,19 @@ const ROOT = resolve(dirname(thisFile), "../../.."); // apps/e2e-cli/src -> mono
 // it finds the repository's own Vite, Vitest and oxlint by walking up, and the
 // CLI would never install the shared ones an app runs on (#Q6498). One
 // directory per checkout, so two worktrees do not wipe each other's.
+//
+// A GitHub Windows runner has its temp folder on `C:`, where installing the
+// packed tarballs passed 300 s, and the checkout on `D:`. `RUNNER_TEMP` is on
+// `D:` too, beside the checkout and not in it (#Q6699).
+const isWindows = process.platform === "win32";
+const TEMP_DIR = (isWindows && process.env.RUNNER_TEMP) || tmpdir();
 const WORK_DIR = join(
-  realpathSync(tmpdir()),
+  realpathSync(TEMP_DIR),
   `alepha-e2e-cli-${createHash("sha256").update(ROOT).digest("hex").slice(0, 8)}`,
 );
 const TOOLS_DIR = join(WORK_DIR, "tools");
 const TARBALL_DIR = join(WORK_DIR, "tarballs");
 const PROJECT_DIR = join(WORK_DIR, "proj");
-const isWindows = process.platform === "win32";
 
 /**
  * The CLI as a consumer invokes it: the binary the tarball installed.
