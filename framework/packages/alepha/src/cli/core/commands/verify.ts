@@ -11,6 +11,7 @@ import {
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
 import { PackageManagerUtils } from "../services/PackageManagerUtils.ts";
+import { ToolchainResolver } from "../services/ToolchainResolver.ts";
 import { type WorkspaceApp, WorkspaceApps } from "../services/WorkspaceApps.ts";
 
 /**
@@ -30,6 +31,7 @@ export class VerifyCommand {
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly workspace = $inject(WorkspaceApps);
+  protected readonly toolchain = $inject(ToolchainResolver);
 
   /**
    * Whether the project has any tests to run.
@@ -150,6 +152,11 @@ export class VerifyCommand {
     cfg: VerifyOptions,
     apps: WorkspaceApp[],
   ): Promise<VerifyStep[]> {
+    // Before the first step, not at the first app that disagrees with the root.
+    for (const app of apps) {
+      await this.toolchain.resolve(app.root);
+    }
+
     const inApps = (
       key: "clean" | "typecheck" | "migrations" | "build" | "e2e",
       command: string,

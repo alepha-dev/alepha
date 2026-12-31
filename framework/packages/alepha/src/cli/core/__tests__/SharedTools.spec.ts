@@ -22,6 +22,9 @@ import { SharedTools } from "../services/SharedTools.ts";
 
 const assets = join(import.meta.dirname, "../../../../assets");
 const manifest = JSON.parse(readFileSync(join(assets, "tools.json"), "utf8"));
+const bunManifest = JSON.parse(
+  readFileSync(join(assets, "tools-bun.json"), "utf8"),
+);
 
 const writePackage = (dir: string, name: string, version: string) => {
   mkdirSync(join(dir, "node_modules", name), { recursive: true });
@@ -36,9 +39,11 @@ const writePackage = (dir: string, name: string, version: string) => {
  */
 class InstallerShell extends MemoryShellProvider {
   public installs: string[] = [];
+  public starts: string[] = [];
   public npmrc: Array<string | undefined> = [];
   public missing: string[] = [];
   public failure?: string;
+  public bunVersion: string = bunManifest.dependencies.bun;
 
   public override async isInstalled(command: string): Promise<boolean> {
     return !this.missing.includes(command);
@@ -63,11 +68,47 @@ class InstallerShell extends MemoryShellProvider {
       readFileSync(join(root, "package.json"), "utf8"),
     );
     for (const [name, version] of Object.entries(dependencies)) {
-      writePackage(root, name, version as string);
+      if (name === "bun") {
+        writeBun(root, version as string);
+      } else {
+        writePackage(root, name, version as string);
+      }
     }
     return "";
   }
+
+  public override async capture(command: string | string[]) {
+    this.starts.push([command].flat().join(" "));
+    return this.bunVersion
+      ? { exitCode: 0, stdout: `${this.bunVersion}\n`, stderr: "" }
+      : { exitCode: 132, stdout: "", stderr: "Illegal instruction" };
+  }
 }
+
+/**
+ * The `bun` package as npm installs it with scripts off, and the package of the
+ * platform that holds its executable.
+ */
+const writeBun = (dir: string, version: string) => {
+  writePackage(dir, "bun", version);
+  const os = process.platform === "win32" ? "windows" : process.platform;
+  const cpu = process.arch === "arm64" ? "aarch64" : process.arch;
+  for (const libc of ["", "-musl"]) {
+    const name = `@oven/bun-${os}-${cpu}${libc}`;
+    writePackage(dir, name, version);
+    mkdirSync(join(dir, "node_modules", name, "bin"));
+    writeFileSync(
+      join(
+        dir,
+        "node_modules",
+        name,
+        "bin",
+        os === "windows" ? "bun.exe" : "bun",
+      ),
+      "",
+    );
+  }
+};
 
 /**
  * An `alepha` with none of the tools beside it, as an app installs it.
@@ -88,6 +129,7 @@ describe("SharedTools", () => {
     app = join(dir, "app");
     mkdirSync(app);
     vi.stubEnv("ALEPHA_TOOLS_DIR", join(dir, "tools"));
+    vi.stubEnv("ALEPHA_TOOLCHAIN", undefined);
   });
 
   afterEach(() => {
@@ -239,6 +281,97 @@ describe("SharedTools", () => {
       /ALEPHA_TOOLS_DIR.*ENOTFOUND/,
     );
     expect(readdirSync(join(dir, "tools"))).toEqual([]);
+  });
+
+  describe('on toolchain "bun"', () => {
+    beforeEach(() => {
+      vi.stubEnv("ALEPHA_TOOLCHAIN", "bun");
+    });
+
+    it("installs Bun and none of the tools it replaces, in a folder of its own", async () => {
+      const { tools, shell } = create();
+      await tools.locate("vite", app);
+
+      expect(readdirSync(join(dir, "tools"))).toHaveLength(1);
+      expect(tools.folder("bun")).not.toBe(tools.folder("node"));
+      expect(
+        Object.keys(bunManifest.dependencies).filter((it) =>
+          existsSync(join(tools.folder("bun"), "node_modules", it)),
+        ),
+      ).toEqual([
+        "@playwright/test",
+        "@tailwindcss/vite",
+        "@vitejs/plugin-react",
+        "bun",
+        "vite",
+      ]);
+      expect(readdirSync(join(app, "node_modules")).sort()).toEqual([
+        "@playwright",
+        "vite",
+      ]);
+
+      await expect(tools.locate("vitest", app)).rejects.toThrow(
+        'vitest is not one of the tools of toolchain "bun"',
+      );
+      expect(shell.installs).toHaveLength(1);
+    });
+
+    it("runs the executable of this platform, checked once", async () => {
+      const { tools, shell } = create();
+      const executable = await tools.bun(app);
+      await tools.bun(app);
+
+      expect(executable).toMatch(/@oven\/bun-[^/]+\/bin\/bun(\.exe)?$/);
+      expect(executable.startsWith(tools.folder("bun"))).toBe(true);
+      expect(shell.starts).toEqual([`${executable} --version`]);
+    });
+
+    it("uses the app's own Bun at the very version pinned, and no other", async () => {
+      const wanted = bunManifest.dependencies.bun;
+      writeBun(app, wanted);
+      const { tools, shell } = create();
+      expect(await tools.bun(app)).toContain(join(app, "node_modules"));
+      expect(shell.installs).toHaveLength(0);
+
+      const other = join(dir, "other");
+      mkdirSync(other);
+      writeBun(other, wanted.replace(/\d+$/, "999"));
+      expect(await tools.bun(other)).toContain(tools.folder("bun"));
+    });
+
+    it("finds the executable an install script moved into the bun package", async () => {
+      writePackage(app, "bun", bunManifest.dependencies.bun);
+      const { tools } = create();
+      expect(await tools.bun(app)).toBe(join(linked("bun"), "bin/bun.exe"));
+    });
+
+    it("names the executable and what it needs when it does not start", async () => {
+      const { tools, shell } = create();
+      shell.bunVersion = "";
+      await expect(tools.bun(app)).rejects.toThrow(
+        /@oven\/bun-.*SSE4\.2.*Illegal instruction/,
+      );
+    });
+  });
+
+  it("never installs Bun on the default toolchain", async () => {
+    const { tools } = create();
+    await tools.locate("vite", app);
+
+    expect(existsSync(join(tools.folder(), "node_modules/bun"))).toBe(false);
+    await expect(tools.bun(app)).rejects.toThrow(
+      'bun is not one of the tools of toolchain "node"',
+    );
+  });
+
+  it("pins the same versions on both toolchains, and an exact Bun", () => {
+    const lock = JSON.parse(
+      readFileSync(join(assets, "tools-bun-lock.json"), "utf8"),
+    );
+    const { bun, ...shared } = bunManifest.dependencies;
+    expect(lock.packages[""].dependencies).toEqual(bunManifest.dependencies);
+    expect(manifest.dependencies).toMatchObject(shared);
+    expect(bun).toMatch(/^1\.([5-9]|\d{2,})\.\d+$/);
   });
 
   it("runs the versions the framework is tested with (`node scripts/lock-tools.ts`)", () => {

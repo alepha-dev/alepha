@@ -1,0 +1,11 @@
+{
+  "name": "alepha-tools",
+  "private": true,
+  "dependencies": {
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@vitejs/plugin-react": "6.4.0",
+    "bun": "1.5.0",
+    "vite": "8.4.6"
+  }
+}

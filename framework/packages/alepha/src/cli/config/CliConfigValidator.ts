@@ -12,6 +12,7 @@ import {
   lintOptions,
   metaOptions,
   testOptions,
+  toolchainSchema,
   verifyOptions,
   viteOptions,
 } from "alepha/cli";
@@ -27,6 +28,7 @@ export class CliConfigValidator {
   protected static readonly schema = z
     .object({
       entry: StrictConfigSchema.from(appEntryOptions.schema).optional(),
+      toolchain: toolchainSchema.optional(),
       build: StrictConfigSchema.from(
         buildOptions.schema.omit({ runtimes: true }),
       ).optional(),

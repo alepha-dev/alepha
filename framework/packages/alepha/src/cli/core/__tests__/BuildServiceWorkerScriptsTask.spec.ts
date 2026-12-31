@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Script } from "node:vm";
 
 import { Alepha, AlephaError } from "alepha";
+import { BuildPipeline } from "alepha/cli";
 import { $serviceWorker, AlephaReactOffline } from "alepha/react/offline";
 import { $page } from "alepha/react/router";
 import { FileSystemProvider, NodeFileSystemProvider } from "alepha/system";
@@ -115,6 +116,14 @@ describe("BuildServiceWorkerScriptsTask", () => {
     ).toEqual({
       "src/sw/sync.ts": file,
     });
+  });
+
+  // A task the module does not list reached the module through what it injects,
+  // while it was itself being created.
+  it("can be the first of the CLI's services created", ({ expect }) => {
+    const alepha = Alepha.create();
+    alepha.inject(BuildServiceWorkerScriptsTask);
+    expect(alepha.has(BuildPipeline)).toBe(true);
   });
 
   it("fails the build on a missing entry", async ({ expect }) => {

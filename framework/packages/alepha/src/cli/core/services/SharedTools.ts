@@ -22,6 +22,9 @@ import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 import { ShellProvider } from "alepha/system";
 
+import type { Toolchain } from "../schemas/toolchainSchema.ts";
+import { ToolchainResolver } from "./ToolchainResolver.ts";
+
 /**
  * Where a build tool was found.
  */
@@ -37,9 +40,23 @@ export interface ToolLocation {
 }
 
 /**
- * The build tools `alepha` runs (Vite, Vitest, Playwright, oxlint, oxfmt, tsrs
- * and the plugins they need), installed once per machine instead of in every app
- * (#Q6498).
+ * One toolchain's tools, as `alepha` ships them.
+ */
+interface ToolSet {
+  /**
+   * The `package.json` naming each tool at its exact version.
+   */
+  manifest: string;
+  /**
+   * The npm lockfile the install follows.
+   */
+  lock: string;
+}
+
+/**
+ * The build tools `alepha` runs, installed once per machine instead of in every
+ * app (#Q6498): Vite, Playwright and the plugins they need, with Vitest, oxlint,
+ * oxfmt and tsrs on the `node` toolchain, or Bun on the `bun` one (#Q6714).
  *
  * A tool is looked up in the app, then beside `alepha`, and only then in the
  * shared folder, which is installed the first time a command needs it:
@@ -49,8 +66,9 @@ export interface ToolLocation {
  * ```
  *
  * The hash covers the exact versions and the npm lockfile `alepha` ships
- * (`assets/tools.json`, `assets/tools-lock.json`), so two apps on the same
- * tools share a folder whatever their versions of `alepha`.
+ * (`assets/tools.json`, `assets/tools-lock.json`, and `tools-bun*.json`), so two
+ * apps on the same tools share a folder whatever their versions of `alepha`,
+ * and each toolchain has its own.
  *
  * What an app imports itself (`vitest` in a spec, `vite` in a config) has to
  * resolve from the app, so those packages are linked into its `node_modules`.
@@ -78,32 +96,56 @@ export class SharedTools {
     "oxfmt",
   ];
 
+  /**
+   * The files under `assets/` of each toolchain.
+   */
+  protected static readonly ASSETS: Record<Toolchain, ToolSet> = {
+    node: { manifest: "tools.json", lock: "tools-lock.json" },
+    bun: { manifest: "tools-bun.json", lock: "tools-bun-lock.json" },
+  };
+
+  /**
+   * What each set is called in a message.
+   */
+  protected static readonly LABELS: Record<Toolchain, string> = {
+    node: "Vite, Vitest, Playwright and oxc",
+    bun: "Vite, Playwright and Bun",
+  };
+
   protected readonly log = $logger();
   protected readonly shell = $inject(ShellProvider);
+  protected readonly toolchain = $inject(ToolchainResolver);
 
   /**
    * Where the lookup beside `alepha` starts.
    */
   protected readonly origin: string = fileURLToPath(import.meta.url);
 
-  protected assets?: { manifest: string; lock: string };
-  protected installing?: Promise<string>;
+  protected readonly assets = new Map<Toolchain, ToolSet>();
+  protected readonly installing = new Map<string, Promise<string>>();
+  protected readonly started = new Map<string, Promise<void>>();
 
   /**
-   * Find a tool, installing the shared folder when neither the app nor
-   * `alepha`'s own install has it.
+   * Find a tool, installing the shared folder of the app's toolchain when
+   * neither the app nor `alepha`'s own install has it.
    */
   public async locate(
     name: string,
     root = process.cwd(),
   ): Promise<ToolLocation> {
+    const toolchain = await this.toolchain.resolve(root);
     const own = this.findInstalled(name, root);
     if (own) {
       return own;
     }
+    if (!this.versions(toolchain)[name]) {
+      throw new AlephaError(
+        `${name} is not one of the tools of toolchain "${toolchain}".`,
+      );
+    }
 
-    const folder = await this.install(root);
-    this.link(root, folder);
+    const folder = await this.install(root, toolchain);
+    this.link(root, folder, toolchain);
     return {
       dir: join(folder, "node_modules", name),
       from: join(folder, "package.json"),
@@ -119,10 +161,29 @@ export class SharedTools {
   }
 
   /**
+   * The Bun executable of the `bun` toolchain, once it is known to start.
+   *
+   * The app's own `bun` package when it is the very version `alepha` pins, else
+   * the shared folder's. Never the machine's: another version lints and formats
+   * the same commit differently.
+   */
+  public async bun(root = process.cwd()): Promise<string> {
+    const location = await this.locate("bun", root);
+    const executable = this.bunExecutable(location);
+    let started = this.started.get(executable);
+    if (!started) {
+      started = this.startBun(executable);
+      this.started.set(executable, started);
+    }
+    await started;
+    return executable;
+  }
+
+  /**
    * The folder of this machine and this version's tools, installed or not.
    */
-  public folder(): string {
-    const { manifest, lock } = this.readAssets();
+  public folder(toolchain: Toolchain = "node"): string {
+    const { manifest, lock } = this.readAssets(toolchain);
     const hash = createHash("sha256")
       .update(manifest)
       .update(lock)
@@ -153,7 +214,7 @@ export class SharedTools {
    * The app's own copy, or the one beside `alepha`.
    *
    * A copy of another major is left to the app: it installed it for something
-   * else, and the CLI is not written for it.
+   * else, and the CLI is not written for it. So is a Bun of any other version.
    */
   protected findInstalled(
     name: string,
@@ -179,12 +240,15 @@ export class SharedTools {
   }
 
   protected isSupported(name: string, dir: string): boolean {
-    const wanted = JSON.parse(this.readAssets().manifest).dependencies[name];
+    const wanted = this.versions("node")[name] ?? this.versions("bun")[name];
     const { version } = JSON.parse(
       readFileSync(join(dir, "package.json"), "utf8"),
     );
     const supported =
-      !wanted || String(version).split(".")[0] === wanted.split(".")[0];
+      !wanted ||
+      (name === "bun"
+        ? version === wanted
+        : String(version).split(".")[0] === wanted.split(".")[0]);
     if (!supported) {
       this.log.debug(`Ignoring ${name} ${version} in ${dir}: not ${wanted}`);
     }
@@ -212,22 +276,25 @@ export class SharedTools {
   // Install
   // ===========================================
 
-  protected async install(root: string): Promise<string> {
-    const folder = this.folder();
-    if (this.isComplete(folder)) {
+  protected async install(root: string, toolchain: Toolchain): Promise<string> {
+    const folder = this.folder(toolchain);
+    if (this.isComplete(folder, toolchain)) {
       return folder;
     }
-    this.installing ??= this.installFolder(root, folder).finally(() => {
-      this.installing = undefined;
-    });
-    return await this.installing;
+    let installing = this.installing.get(folder);
+    if (!installing) {
+      installing = this.installFolder(root, folder, toolchain).finally(() => {
+        this.installing.delete(folder);
+      });
+      this.installing.set(folder, installing);
+    }
+    return await installing;
   }
 
-  protected isComplete(folder: string): boolean {
-    const { dependencies } = JSON.parse(this.readAssets().manifest);
+  protected isComplete(folder: string, toolchain: Toolchain): boolean {
     return (
       existsSync(join(folder, SharedTools.MARKER)) &&
-      Object.keys(dependencies).every((name) =>
+      Object.keys(this.versions(toolchain)).every((name) =>
         existsSync(join(folder, "node_modules", name, "package.json")),
       )
     );
@@ -238,11 +305,16 @@ export class SharedTools {
    * under its final name is always whole, and two commands that start on an
    * empty cache both end up with one.
    */
-  protected async installFolder(root: string, folder: string): Promise<string> {
-    const { manifest, lock } = this.readAssets();
+  protected async installFolder(
+    root: string,
+    folder: string,
+    toolchain: Toolchain,
+  ): Promise<string> {
+    const { manifest, lock } = this.readAssets(toolchain);
+    const label = SharedTools.LABELS[toolchain];
     const staging = `${folder}.${randomUUID().slice(0, 8)}.tmp`;
     this.log.info(
-      `Installing Vite, Vitest, Playwright and oxc in ${folder}, once for every app on this machine`,
+      `Installing ${label} in ${folder}, once for every app on this machine`,
     );
 
     try {
@@ -263,10 +335,10 @@ export class SharedTools {
       rmSync(stagedNpmrc, { force: true });
 
       writeFileSync(join(staging, SharedTools.MARKER), manifest);
-      this.publish(staging, folder);
+      this.publish(staging, folder, toolchain);
     } catch (error) {
       throw new AlephaError(
-        `Could not install Vite, Vitest, Playwright and oxc in ${folder}. They are downloaded once per machine, from the npm registry. ALEPHA_TOOLS_DIR names another directory. ${error instanceof Error ? error.message : String(error)}`,
+        `Could not install ${label} in ${folder}. They are downloaded once per machine, from the npm registry. ALEPHA_TOOLS_DIR names another directory. ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
       );
     } finally {
@@ -292,18 +364,69 @@ export class SharedTools {
     throw new AlephaError("Neither npm nor bun is installed.");
   }
 
-  protected publish(staging: string, folder: string): void {
+  protected publish(
+    staging: string,
+    folder: string,
+    toolchain: Toolchain,
+  ): void {
     // One a person emptied in part: whole folders are never replaced.
-    if (existsSync(folder) && !this.isComplete(folder)) {
+    if (existsSync(folder) && !this.isComplete(folder, toolchain)) {
       rmSync(folder, { recursive: true, force: true });
     }
     try {
       renameSync(staging, folder);
     } catch (error) {
-      if (!this.isComplete(folder)) {
+      if (!this.isComplete(folder, toolchain)) {
         throw error;
       }
     }
+  }
+
+  // ===========================================
+  // Bun
+  // ===========================================
+
+  /**
+   * Bun's executable is a package per platform. The `bun` package holds a
+   * placeholder, which its install script replaces: the shared folder is
+   * installed with scripts off, and an app's own copy usually with them on.
+   */
+  protected bunExecutable({ dir, from }: ToolLocation): string {
+    const name = this.bunPlatform();
+    const file = process.platform === "win32" ? "bun.exe" : "bun";
+    const native = this.lookup(name, from)
+      .map((it) => join(it, "bin", file))
+      .find((it) => existsSync(it));
+    return native ?? join(dir, "bin", "bun.exe");
+  }
+
+  /**
+   * The package holding this machine's Bun, in Bun's names rather than Node's.
+   */
+  protected bunPlatform(): string {
+    const os = process.platform === "win32" ? "windows" : process.platform;
+    const cpu = process.arch === "arm64" ? "aarch64" : process.arch;
+    return `@oven/bun-${os}-${cpu}${this.isMusl() ? "-musl" : ""}`;
+  }
+
+  protected async startBun(executable: string): Promise<void> {
+    const wanted = this.versions("bun").bun;
+    let problem: string;
+    try {
+      const { exitCode, stdout, stderr } = await this.shell.capture([
+        executable,
+        "--version",
+      ]);
+      if (exitCode === 0 && stdout.trim() === wanted) {
+        return;
+      }
+      problem = stderr.trim() || stdout.trim() || `exit code ${exitCode}`;
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error);
+    }
+    throw new AlephaError(
+      `Bun ${wanted} does not start: ${executable}. On x64 it needs a processor with SSE4.2. toolchain: "node" does not use it. ${problem}`,
+    );
   }
 
   // ===========================================
@@ -316,8 +439,9 @@ export class SharedTools {
    * A failure is not one of the command: it runs the tools from their folder,
    * and only an app that imports one of them needs the link.
    */
-  protected link(root: string, folder: string): void {
-    for (const name of SharedTools.LINKED) {
+  protected link(root: string, folder: string, toolchain: Toolchain): void {
+    const versions = this.versions(toolchain);
+    for (const name of SharedTools.LINKED.filter((it) => versions[it])) {
       const target = join(folder, "node_modules", name);
       const path = join(root, "node_modules", name);
       try {
@@ -352,18 +476,28 @@ export class SharedTools {
   // Helpers
   // ===========================================
 
-  protected readAssets(): { manifest: string; lock: string } {
-    if (!this.assets) {
+  /**
+   * The exact version of each tool of a toolchain, by package name.
+   */
+  protected versions(toolchain: Toolchain): Record<string, string> {
+    return JSON.parse(this.readAssets(toolchain).manifest).dependencies;
+  }
+
+  protected readAssets(toolchain: Toolchain): ToolSet {
+    let assets = this.assets.get(toolchain);
+    if (!assets) {
       const dir = join(
         dirname(createRequire(this.origin).resolve("alepha/package.json")),
         "assets",
       );
-      this.assets = {
-        manifest: readFileSync(join(dir, "tools.json"), "utf8"),
-        lock: readFileSync(join(dir, "tools-lock.json"), "utf8"),
+      const { manifest, lock } = SharedTools.ASSETS[toolchain];
+      assets = {
+        manifest: readFileSync(join(dir, manifest), "utf8"),
+        lock: readFileSync(join(dir, lock), "utf8"),
       };
+      this.assets.set(toolchain, assets);
     }
-    return this.assets;
+    return assets;
   }
 
   /**

@@ -75,6 +75,7 @@ import { PackageManagerUtils } from "./services/PackageManagerUtils.ts";
 import { ProjectScaffolder } from "./services/ProjectScaffolder.ts";
 import { SharedTools } from "./services/SharedTools.ts";
 import { StackTraceResolver } from "./services/StackTraceResolver.ts";
+import { ToolchainResolver } from "./services/ToolchainResolver.ts";
 import { ViteUtils } from "./services/ViteUtils.ts";
 import { WorkspaceApps } from "./services/WorkspaceApps.ts";
 import { WorkspaceCompiler } from "./services/WorkspaceCompiler.ts";
@@ -84,8 +85,11 @@ import { BuildCloudflareTask } from "./tasks/BuildCloudflareTask.ts";
 import { BuildCompressTask } from "./tasks/BuildCompressTask.ts";
 import { BuildHeadersTask } from "./tasks/BuildHeadersTask.ts";
 import { BuildManifestTask } from "./tasks/BuildManifestTask.ts";
+import { BuildMcpViewsTask } from "./tasks/BuildMcpViewsTask.ts";
 import { BuildPrerenderTask } from "./tasks/BuildPrerenderTask.ts";
+import { BuildSbomTask } from "./tasks/BuildSbomTask.ts";
 import { BuildServerTask } from "./tasks/BuildServerTask.ts";
+import { BuildServiceWorkerScriptsTask } from "./tasks/BuildServiceWorkerScriptsTask.ts";
 import { BuildStaticTask } from "./tasks/BuildStaticTask.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -140,6 +144,7 @@ export * from "./providers/ViteDevServerProvider.ts";
 export * from "./schemas/buildManifest.ts";
 export * from "./services/BuildManifestReader.ts";
 export * from "./schemas/presetSchema.ts";
+export * from "./schemas/toolchainSchema.ts";
 export * from "./schemas/infraProviderSchema.ts";
 export * from "./services/AlephaCliUtils.ts";
 export * from "./services/AppMapRenderer.ts";
@@ -163,6 +168,7 @@ export * from "./services/DesktopAdapterResolver.ts";
 export * from "./services/DocsLibrary.ts";
 export * from "./services/OxcConfigService.ts";
 export * from "./services/SharedTools.ts";
+export * from "./services/ToolchainResolver.ts";
 export * from "./services/WorkspaceCompiler.ts";
 export * from "./services/WorkspacePacker.ts";
 export * from "./tasks/BuildClientTask.ts";
@@ -225,6 +231,7 @@ export const AlephaCliServices = $module({
     PackageManagerUtils,
     ViteUtils,
     SharedTools,
+    ToolchainResolver,
     ProjectScaffolder,
     AppEntryProvider,
     ViteDevServerProvider,
@@ -268,8 +275,11 @@ export const AlephaCliServices = $module({
     BuildCompressTask,
     BuildHeadersTask,
     BuildManifestTask,
+    BuildMcpViewsTask,
     BuildPrerenderTask,
+    BuildSbomTask,
     BuildServerTask,
+    BuildServiceWorkerScriptsTask,
     BuildStaticTask,
   ],
 });

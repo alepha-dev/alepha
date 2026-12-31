@@ -233,7 +233,9 @@ describe("VerifyCommand", () => {
     ) => {
       // The files are in memory, so a config cannot be imported.
       class TestWorkspaceApps extends WorkspaceApps {
-        protected async readConfig(app: string): Promise<WorkspaceAppConfig> {
+        public override async readConfig(
+          app: string,
+        ): Promise<WorkspaceAppConfig> {
           return options.apps?.[app] ?? {};
         }
       }

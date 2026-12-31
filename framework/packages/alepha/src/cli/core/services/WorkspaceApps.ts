@@ -5,6 +5,7 @@ import { CommandError } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
 
 import type { VerifyOptions } from "../atoms/verifyOptions.ts";
+import type { Toolchain } from "../schemas/toolchainSchema.ts";
 import { PackageManagerUtils } from "./PackageManagerUtils.ts";
 
 /**
@@ -13,6 +14,7 @@ import { PackageManagerUtils } from "./PackageManagerUtils.ts";
 export interface WorkspaceAppConfig {
   e2e?: { dir?: string };
   verify?: VerifyOptions;
+  toolchain?: Toolchain;
 }
 
 export interface WorkspaceApp {
@@ -76,7 +78,7 @@ export class WorkspaceApps {
    * The values `defineConfig` was given, without applying them to this
    * process: `env` and the plugins of an app are not the root's.
    */
-  protected async readConfig(app: string): Promise<WorkspaceAppConfig> {
+  public async readConfig(app: string): Promise<WorkspaceAppConfig> {
     const path = this.fs.resolve(app, WorkspaceApps.CONFIG);
     const { default: config } = await import(pathToFileURL(path).href);
     return config?.[Symbol.for("alepha.cli.config")] ?? {};

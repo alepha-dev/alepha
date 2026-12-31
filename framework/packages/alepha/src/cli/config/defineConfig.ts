@@ -24,6 +24,7 @@ import {
   metaOptions,
   type TestOptions,
   testOptions,
+  type Toolchain,
   type VerifyOptions,
   verifyOptions,
   type ViteOptions,
@@ -39,6 +40,21 @@ export interface AlephaCliConfig {
    * Override entry paths.
    */
   entry?: AppEntryOptions;
+
+  /**
+   * The tools that lint, format, type check and test the app: `"node"` (the
+   * default) runs oxlint, oxfmt, `tsrs` and Vitest, `"bun"` runs Bun's own.
+   * Either way `alepha` installs them, Bun included, and Vite and Playwright
+   * stay the same.
+   *
+   * It does not change what the app runs on: that is `build.runtime`.
+   *
+   * In a workspace, set it at the root only: every app follows it.
+   * `ALEPHA_TOOLCHAIN` overrides it for one command.
+   *
+   * @example toolchain: "bun"
+   */
+  toolchain?: Toolchain;
 
   /**
    * Register more services to the Alepha CLI (enhancements, commands, etc.).
