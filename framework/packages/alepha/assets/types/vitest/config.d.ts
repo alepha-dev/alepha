@@ -1,0 +1,72 @@
+import type { Plugin } from "vite";
+
+export type { Plugin };
+
+/**
+ * The options `alepha test` applies on both toolchains.
+ */
+interface SharedTestOptions {
+  /**
+   * The spec files to run, as globs.
+   */
+  include?: string[];
+  /**
+   * The files to leave out, as globs.
+   */
+  exclude?: string[];
+  /**
+   * `node`, the default, or `jsdom`.
+   */
+  environment?: "node" | "jsdom";
+  /**
+   * Files run before each spec file.
+   */
+  setupFiles?: string | string[];
+  /**
+   * Environment variables of the specs.
+   */
+  env?: Partial<Record<string, string>>;
+  /**
+   * How long a test may take, in milliseconds.
+   */
+  testTimeout?: number;
+}
+
+/**
+ * `test` in `alepha.config.ts`, for `toolchain: "bun"`: the options of Vitest
+ * that `alepha test` applies to `bun test`, and no other.
+ */
+export interface TestUserConfig extends SharedTestOptions {
+  /**
+   * Whether `describe`, `it`, `expect` and the hooks are globals. On by default.
+   */
+  globals?: boolean;
+  clearMocks?: boolean;
+  mockReset?: boolean;
+  restoreMocks?: boolean;
+  unstubEnvs?: boolean;
+  unstubGlobals?: boolean;
+  /**
+   * Groups of specs, each with its environment.
+   */
+  projects?: TestProjectInlineConfiguration[];
+}
+
+/**
+ * An entry of `test.projects`.
+ */
+export interface TestProjectInlineConfiguration {
+  extends?: true;
+  /**
+   * The plugins of `jsdomProject`, and no other.
+   */
+  plugins?: Plugin[];
+  resolve?: {
+    conditions?: string[];
+    mainFields?: string[];
+  };
+  test?: SharedTestOptions & {
+    name?: string | { label: string; color?: string };
+    execArgv?: string[];
+  };
+}

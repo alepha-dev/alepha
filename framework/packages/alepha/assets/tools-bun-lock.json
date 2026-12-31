@@ -10,6 +10,7 @@
         "@tailwindcss/vite": "4.3.5",
         "@vitejs/plugin-react": "6.4.0",
         "bun": "1.5.0",
+        "bun-types": "1.5.0",
         "vite": "8.4.6"
       }
     },
@@ -677,6 +678,21 @@
         "vite": "^5.2.0 || ^6 || ^7 || ^8"
       }
     },
+    "node_modules/@types/node": {
+      "version": "26.6.12",
+      "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz",
+      "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
+      "license": "MIT",
+      "dependencies": {
+        "undici-types": "~8.9.0"
+      }
+    },
+    "node_modules/@types/node/node_modules/undici-types": {
+      "version": "8.9.0",
+      "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
+      "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
+      "license": "MIT"
+    },
     "node_modules/@vitejs/plugin-react": {
       "version": "6.4.0",
       "resolved": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.4.0.tgz",
@@ -731,6 +747,16 @@
         "@oven/bun-linux-x64-musl": "1.5.0",
         "@oven/bun-windows-aarch64": "1.5.0",
         "@oven/bun-windows-x64": "1.5.0"
+      }
+    },
+    "node_modules/bun-types": {
+      "version": "1.5.0",
+      "resolved": "https://registry.npmjs.org/bun-types/-/bun-types-1.5.0.tgz",
+      "integrity": "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w==",
+      "license": "MIT",
+      "dependencies": {
+        "@types/node": "*",
+        "undici-types": "*"
       }
     },
     "node_modules/detect-libc": {
@@ -1197,6 +1223,12 @@
       "funding": {
         "url": "https://github.com/sponsors/SuperchupuDev"
       }
+    },
+    "node_modules/undici-types": {
+      "version": "8.14.1",
+      "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-8.14.1.tgz",
+      "integrity": "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ==",
+      "license": "MIT"
     },
     "node_modules/vite": {
       "version": "8.4.6",

@@ -294,19 +294,12 @@ describe("SharedTools", () => {
 
       expect(readdirSync(join(dir, "tools"))).toHaveLength(1);
       expect(tools.folder("bun")).not.toBe(tools.folder("node"));
-      expect(
-        Object.keys(bunManifest.dependencies).filter((it) =>
-          existsSync(join(tools.folder("bun"), "node_modules", it)),
-        ),
-      ).toEqual([
+      expect(Object.keys(bunManifest.dependencies)).toEqual([
         "@playwright/test",
         "@tailwindcss/vite",
         "@vitejs/plugin-react",
         "bun",
-        "vite",
-      ]);
-      expect(readdirSync(join(app, "node_modules")).sort()).toEqual([
-        "@playwright",
+        "bun-types",
         "vite",
       ]);
 
@@ -314,6 +307,78 @@ describe("SharedTools", () => {
         'vitest is not one of the tools of toolchain "bun"',
       );
       expect(shell.installs).toHaveLength(1);
+    });
+
+    it("links the types of what Bun replaces, with no code", async () => {
+      const { tools } = create();
+      await tools.locate("vite", app);
+
+      expect(readdirSync(join(app, "node_modules")).sort()).toEqual([
+        "@playwright",
+        "oxfmt",
+        "oxlint",
+        "vite",
+        "vitest",
+      ]);
+      expect(readdirSync(linked("vitest")).sort()).toEqual([
+        "config.d.ts",
+        "index.d.ts",
+        "package.json",
+      ]);
+      expect(
+        JSON.parse(readFileSync(join(linked("vitest"), "package.json"), "utf8"))
+          .exports,
+      ).toEqual({
+        ".": { types: "./index.d.ts" },
+        "./config": { types: "./config.d.ts" },
+      });
+    });
+
+    it("links them for an app that has the pinned Bun itself", async () => {
+      writeBun(app, bunManifest.dependencies.bun);
+      const { tools } = create();
+      expect(await tools.bun(app)).toContain(join(app, "node_modules"));
+
+      expect(realpathSync(linked("vitest"))).toBe(
+        join(tools.folder("bun"), "node_modules/vitest"),
+      );
+    });
+
+    it("replaces the links when the toolchain changes, either way", async () => {
+      const on = async (toolchain: "node" | "bun") => {
+        vi.stubEnv("ALEPHA_TOOLCHAIN", toolchain);
+        const { tools } = create();
+        await tools.locate("vite", app);
+        for (const name of ["vite", "vitest", "oxlint", "oxfmt"]) {
+          expect(realpathSync(linked(name))).toBe(
+            join(tools.folder(toolchain), "node_modules", name),
+          );
+        }
+      };
+      await on("node");
+      await on("bun");
+      await on("node");
+    });
+
+    it("leaves a vitest the app installed alone", async () => {
+      writePackage(app, "vitest", "4.0.0");
+      const { tools } = create();
+      await tools.locate("vite", app);
+
+      expect(lstatSync(linked("vitest")).isSymbolicLink()).toBe(false);
+      expect(lstatSync(linked("oxlint")).isSymbolicLink()).toBe(true);
+    });
+
+    it("names another folder when one of the type packages changes", () => {
+      class EditedTypes extends AppSharedTools {
+        protected override readTypes(dir: string, name: string) {
+          return { ...super.readTypes(dir, name), "index.d.ts": "export {};" };
+        }
+      }
+      const edited = Alepha.create().inject(EditedTypes);
+      const { tools } = create();
+      expect(edited.folder("bun")).not.toBe(tools.folder("bun"));
+      expect(edited.folder("node")).toBe(tools.folder("node"));
     });
 
     it("runs the executable of this platform, checked once", async () => {
@@ -331,7 +396,7 @@ describe("SharedTools", () => {
       writeBun(app, wanted);
       const { tools, shell } = create();
       expect(await tools.bun(app)).toContain(join(app, "node_modules"));
-      expect(shell.installs).toHaveLength(0);
+      expect(shell.starts).toHaveLength(1);
 
       const other = join(dir, "other");
       mkdirSync(other);
@@ -368,10 +433,27 @@ describe("SharedTools", () => {
     const lock = JSON.parse(
       readFileSync(join(assets, "tools-bun-lock.json"), "utf8"),
     );
-    const { bun, ...shared } = bunManifest.dependencies;
+    const { bun, "bun-types": bunTypes, ...shared } = bunManifest.dependencies;
+    expect(bunTypes).toBe(bun);
     expect(lock.packages[""].dependencies).toEqual(bunManifest.dependencies);
     expect(manifest.dependencies).toMatchObject(shared);
     expect(bun).toMatch(/^1\.([5-9]|\d{2,})\.\d+$/);
+  });
+
+  it("ships the types of the versions it is tested with, as published", () => {
+    for (const name of ["oxlint", "oxfmt"]) {
+      const dir = join(createRequire(import.meta.url).resolve(name), "../..");
+      for (const [copy, original] of [
+        ["index.d.ts", "dist/index.d.ts"],
+        ["LICENSE", "LICENSE"],
+      ]) {
+        expect(
+          readFileSync(join(assets, "types", name, copy), "utf8") ===
+            readFileSync(join(dir, original), "utf8"),
+          `${name}/${copy}`,
+        ).toBe(true);
+      }
+    }
   });
 
   it("runs the versions the framework is tested with (`node scripts/lock-tools.ts`)", () => {

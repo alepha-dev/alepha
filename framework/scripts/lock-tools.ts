@@ -4,7 +4,8 @@
  * `packages/alepha/assets/tools.json` and `tools-lock.json` for `node`,
  * `tools-bun.json` and `tools-bun-lock.json` for `bun`. The first of each pair
  * holds the exact versions, the second is the npm lockfile that install follows
- * (#Q6498, #Q6714).
+ * (#Q6498, #Q6714). `bun` also gets the declarations of oxlint and oxfmt, in
+ * `packages/alepha/assets/types`.
  *
  * The versions are the ones installed in this repository, so what an app gets
  * is what the framework was tested with, except Bun's: see `BUN`. Run it after
@@ -17,7 +18,14 @@
  * adopt the first as a workspace.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,7 +44,21 @@ const SHARED = [
   "vite",
 ];
 
-const SETS: Record<string, { file: string; tools: string[] }> = {
+/**
+ * One set of tools.
+ */
+interface ToolSet {
+  file: string;
+  tools: string[];
+  /**
+   * Packages whose types an app needs and whose code it does not: their
+   * declarations are copied into `assets/types`, at the version of this
+   * repository (#Q6716).
+   */
+  types?: string[];
+}
+
+const SETS: Record<string, ToolSet> = {
   node: {
     file: "tools",
     tools: [
@@ -48,21 +70,26 @@ const SETS: Record<string, { file: string; tools: string[] }> = {
       "vitest",
     ],
   },
-  bun: { file: "tools-bun", tools: [...SHARED, "bun"] },
+  bun: {
+    file: "tools-bun",
+    // `bun-types` declares what `"vitest"` exports under `bun test`.
+    tools: [...SHARED, "bun", "bun-types"],
+    types: ["oxfmt", "oxlint"],
+  },
 };
 
 const framework = join(import.meta.dirname, "..");
 const assets = join(framework, "packages/alepha/assets");
 const require = createRequire(join(framework, "package.json"));
 
-const versionOf = (name: string): string => {
-  if (name === "bun") {
-    return BUN;
-  }
-  for (const dir of require.resolve.paths(name) ?? []) {
+const packageOf = (name: string): { dir: string; version: string } => {
+  for (const it of require.resolve.paths(name) ?? []) {
+    const dir = join(it, name);
     try {
-      return JSON.parse(readFileSync(join(dir, name, "package.json"), "utf8"))
-        .version;
+      const { version } = JSON.parse(
+        readFileSync(join(dir, "package.json"), "utf8"),
+      );
+      return { dir, version };
     } catch {
       // not in this node_modules
     }
@@ -70,7 +97,26 @@ const versionOf = (name: string): string => {
   throw new Error(`${name} is not installed`);
 };
 
-const lock = ({ file, tools }: { file: string; tools: string[] }): void => {
+const versionOf = (name: string): string =>
+  name === "bun" || name === "bun-types" ? BUN : packageOf(name).version;
+
+/**
+ * Copied byte for byte, licence included: `alepha.config.ts` names the types of
+ * their main entry, which imports nothing.
+ */
+const copyTypes = (name: string): void => {
+  const { dir } = packageOf(name);
+  const to = join(assets, "types", name);
+  mkdirSync(to, { recursive: true });
+  copyFileSync(join(dir, "dist/index.d.ts"), join(to, "index.d.ts"));
+  copyFileSync(join(dir, "LICENSE"), join(to, "LICENSE"));
+};
+
+const lock = ({ file, tools, types = [] }: ToolSet): void => {
+  for (const name of types) {
+    copyTypes(name);
+  }
+
   const manifest = {
     name: "alepha-tools",
     private: true,

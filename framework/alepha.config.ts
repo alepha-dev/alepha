@@ -9,6 +9,7 @@ export default defineConfig({
   fmt: {
     ...repoFmt,
     ignorePatterns: [
+      ...(repoFmt.ignorePatterns ?? []),
       "apps/examples/mobile/ios",
       "apps/examples/mobile/android",
     ],

@@ -51,6 +51,11 @@ interface ToolSet {
    * The npm lockfile the install follows.
    */
   lock: string;
+  /**
+   * The packages of declarations only, by name: each file's content, by its
+   * path in the package.
+   */
+  types: Record<string, Record<string, string>>;
 }
 
 /**
@@ -72,7 +77,10 @@ interface ToolSet {
  *
  * What an app imports itself (`vitest` in a spec, `vite` in a config) has to
  * resolve from the app, so those packages are linked into its `node_modules`.
- * `npm install` removes the links, so every lookup puts them back.
+ * `npm install` removes the links, so every lookup puts them back. On `bun`,
+ * `vitest`, `oxlint` and `oxfmt` are links too, to packages that hold their
+ * types and no code (`assets/types`, #Q6716): Bun runs the specs, lints and
+ * formats, and TypeScript still reads a spec and `alepha.config.ts`.
  *
  * ⚠️ Reads and writes the real disk through `node:fs`, never through
  * `FileSystemProvider`: it finds packages the runtime then loads, and that
@@ -97,11 +105,19 @@ export class SharedTools {
   ];
 
   /**
-   * The files under `assets/` of each toolchain.
+   * The files under `assets/` of each toolchain, and the packages under
+   * `assets/types/` it needs.
    */
-  protected static readonly ASSETS: Record<Toolchain, ToolSet> = {
-    node: { manifest: "tools.json", lock: "tools-lock.json" },
-    bun: { manifest: "tools-bun.json", lock: "tools-bun-lock.json" },
+  protected static readonly ASSETS: Record<
+    Toolchain,
+    { manifest: string; lock: string; types: string[] }
+  > = {
+    node: { manifest: "tools.json", lock: "tools-lock.json", types: [] },
+    bun: {
+      manifest: "tools-bun.json",
+      lock: "tools-bun-lock.json",
+      types: ["oxfmt", "oxlint", "vitest"],
+    },
   };
 
   /**
@@ -169,6 +185,10 @@ export class SharedTools {
    */
   public async bun(root = process.cwd()): Promise<string> {
     const location = await this.locate("bun", root);
+    if (!this.isShared(location.dir)) {
+      // The app has this very Bun, so nothing was linked for it yet.
+      this.link(root, await this.install(root, "bun"), "bun");
+    }
     const executable = this.bunExecutable(location);
     let started = this.started.get(executable);
     if (!started) {
@@ -183,15 +203,14 @@ export class SharedTools {
    * The folder of this machine and this version's tools, installed or not.
    */
   public folder(toolchain: Toolchain = "node"): string {
-    const { manifest, lock } = this.readAssets(toolchain);
-    const hash = createHash("sha256")
-      .update(manifest)
-      .update(lock)
-      .digest("hex")
-      .slice(0, 12);
+    const { manifest, lock, types } = this.readAssets(toolchain);
+    const hash = createHash("sha256").update(manifest).update(lock);
+    if (Object.keys(types).length > 0) {
+      hash.update(JSON.stringify(types));
+    }
     return join(
       this.directory(),
-      `${hash}-${process.platform}-${process.arch}${this.isMusl() ? "-musl" : ""}`,
+      `${hash.digest("hex").slice(0, 12)}-${process.platform}-${process.arch}${this.isMusl() ? "-musl" : ""}`,
     );
   }
 
@@ -294,7 +313,7 @@ export class SharedTools {
   protected isComplete(folder: string, toolchain: Toolchain): boolean {
     return (
       existsSync(join(folder, SharedTools.MARKER)) &&
-      Object.keys(this.versions(toolchain)).every((name) =>
+      this.packages(toolchain).every((name) =>
         existsSync(join(folder, "node_modules", name, "package.json")),
       )
     );
@@ -310,7 +329,7 @@ export class SharedTools {
     folder: string,
     toolchain: Toolchain,
   ): Promise<string> {
-    const { manifest, lock } = this.readAssets(toolchain);
+    const { manifest, lock, types } = this.readAssets(toolchain);
     const label = SharedTools.LABELS[toolchain];
     const staging = `${folder}.${randomUUID().slice(0, 8)}.tmp`;
     this.log.info(
@@ -333,6 +352,14 @@ export class SharedTools {
         capture: true,
       });
       rmSync(stagedNpmrc, { force: true });
+
+      for (const [name, files] of Object.entries(types)) {
+        const dir = join(staging, "node_modules", name);
+        mkdirSync(dir, { recursive: true });
+        for (const [file, content] of Object.entries(files)) {
+          writeFileSync(join(dir, file), content);
+        }
+      }
 
       writeFileSync(join(staging, SharedTools.MARKER), manifest);
       this.publish(staging, folder, toolchain);
@@ -440,8 +467,10 @@ export class SharedTools {
    * and only an app that imports one of them needs the link.
    */
   protected link(root: string, folder: string, toolchain: Toolchain): void {
-    const versions = this.versions(toolchain);
-    for (const name of SharedTools.LINKED.filter((it) => versions[it])) {
+    const packages = this.packages(toolchain);
+    for (const name of SharedTools.LINKED.filter((it) =>
+      packages.includes(it),
+    )) {
       const target = join(folder, "node_modules", name);
       const path = join(root, "node_modules", name);
       try {
@@ -483,6 +512,17 @@ export class SharedTools {
     return JSON.parse(this.readAssets(toolchain).manifest).dependencies;
   }
 
+  /**
+   * Every package a toolchain's folder has to hold: its tools, and the types it
+   * adds.
+   */
+  protected packages(toolchain: Toolchain): string[] {
+    return [
+      ...Object.keys(this.versions(toolchain)),
+      ...Object.keys(this.readAssets(toolchain).types),
+    ];
+  }
+
   protected readAssets(toolchain: Toolchain): ToolSet {
     let assets = this.assets.get(toolchain);
     if (!assets) {
@@ -490,14 +530,43 @@ export class SharedTools {
         dirname(createRequire(this.origin).resolve("alepha/package.json")),
         "assets",
       );
-      const { manifest, lock } = SharedTools.ASSETS[toolchain];
+      const { manifest, lock, types } = SharedTools.ASSETS[toolchain];
       assets = {
         manifest: readFileSync(join(dir, manifest), "utf8"),
         lock: readFileSync(join(dir, lock), "utf8"),
+        types: Object.fromEntries(
+          types.map((name) => [name, this.readTypes(dir, name)]),
+        ),
       };
       this.assets.set(toolchain, assets);
     }
     return assets;
+  }
+
+  /**
+   * A package of declarations, its `package.json` included: that one is built
+   * here, as a file of that name under `packages/` is a workspace to Yarn.
+   */
+  protected readTypes(assets: string, name: string): Record<string, string> {
+    const dir = join(assets, "types", name);
+    const files = readdirSync(dir).sort();
+    const exports: Record<string, { types: string }> = {};
+    for (const file of files.filter((it) => it.endsWith(".d.ts"))) {
+      const entry = file.slice(0, -".d.ts".length);
+      exports[entry === "index" ? "." : `./${entry}`] = { types: `./${file}` };
+    }
+    return {
+      "package.json": JSON.stringify({
+        name,
+        version: "0.0.0",
+        description: `The types of ${name}, for toolchain "bun" of Alepha`,
+        types: "./index.d.ts",
+        exports,
+      }),
+      ...Object.fromEntries(
+        files.map((file) => [file, readFileSync(join(dir, file), "utf8")]),
+      ),
+    };
   }
 
   /**

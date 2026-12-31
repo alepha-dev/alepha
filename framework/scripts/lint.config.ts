@@ -6,6 +6,8 @@ import type { FmtOptions, LintOptions } from "alepha/cli";
  * and `docs/`.
  */
 export const repoLint: LintOptions = {
+  // Copied as published by `scripts/lock-tools.ts`, and so not ours to fix.
+  ignorePatterns: ["**/assets/types/ox*/**"],
   // Add `perf` alongside the base `correctness`, both errors, so `yarn lint`
   // and the CI `checks` job fail on a new finding.
   //
@@ -246,6 +248,7 @@ export const repoLint: LintOptions = {
  * and `docs/`.
  */
 export const repoFmt: FmtOptions = {
+  ignorePatterns: ["**/assets/types/ox*/**"],
   sortTailwindcss: {
     functions: ["cn", "clsx", "cva", "tw"],
   },
