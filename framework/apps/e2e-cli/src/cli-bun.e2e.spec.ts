@@ -111,7 +111,13 @@ describe('toolchain "bun" E2E', () => {
   });
 
   beforeEach(async () => {
-    for (const path of ["src", "test", "alepha.config.ts", "bunfig.toml"]) {
+    for (const path of [
+      "src",
+      "test",
+      "coverage",
+      "alepha.config.ts",
+      "bunfig.toml",
+    ]) {
       await rm(join(PROJECT_DIR, path), { recursive: true, force: true });
     }
   });
@@ -268,6 +274,101 @@ it("has a DOM", () => {
         ALEPHA_TOOLCHAIN: toolchain,
       });
       expect(failing.exitCode).not.toBe(0);
+    }
+  });
+
+  it("writes the reports of --coverage on both toolchains", async () => {
+    await write(
+      "alepha.config.ts",
+      'import { defineConfig } from "alepha/cli/config";\nexport default defineConfig({ test: { setupFiles: "./test/setup.ts" } });\n',
+    );
+    await write("test/setup.ts", "export const setup = () => 1;\n");
+    await write(
+      "src/calc.ts",
+      `export const add = (a: number, b: number) => {
+  return a + b;
+};
+export const sub = (a: number, b: number) => {
+  return a - b;
+};
+export const never = () => {
+  return 0;
+};
+`,
+    );
+    await write(
+      "src/calc.spec.ts",
+      `import { describe, expect, it } from "vitest";
+import { add } from "./calc.ts";
+describe("calc", () => {
+  it("adds", () => { expect(add(1, 2)).toBe(3); });
+  it.skip("skips", () => {});
+  it.todo("todo");
+});
+describe.skip("skipped", () => { it("skips too", () => {}); });
+`,
+    );
+    // Without a DOM, which the bare Vitest config of the app does not set.
+    await write(
+      "src/calc.browser.spec.ts",
+      `import { expect, it } from "vitest";
+import { sub } from "./calc.ts";
+it("subtracts", () => { expect(sub(3, 2)).toBe(1); });
+`,
+    );
+    const reports = async () => {
+      const read = async (name: string) =>
+        JSON.parse(await readFile(join(PROJECT_DIR, "coverage", name), "utf8"));
+      return {
+        summary: await read("coverage-summary.json"),
+        results: await read("test-results.json"),
+      };
+    };
+    const calc = join(PROJECT_DIR, "src/calc.ts");
+    const counts = {
+      numTotalTests: 5,
+      numPassedTests: 2,
+      numFailedTests: 0,
+      numPendingTests: 2,
+      numTodoTests: 1,
+    };
+
+    for (const toolchain of ["node", "bun"]) {
+      const env = { ALEPHA_TOOLCHAIN: toolchain };
+      const { exitCode, output } = await test("--coverage", env);
+      expect(exitCode, output).toBe(0);
+
+      const { summary, results } = await reports();
+      expect(results).toMatchObject(counts);
+      const ends = results.testResults.map((it: any) => it.endTime);
+      expect(Math.max(...ends)).toBeGreaterThan(results.startTime);
+      expect(Object.keys(summary)).toEqual(["total", calc]);
+      if (toolchain === "bun") {
+        // A line for each pass is one file covered by both.
+        expect(summary.total.lines).toMatchObject({ covered: 5, total: 6 });
+        expect(Object.keys(summary.total)).toEqual(["lines", "functions"]);
+      }
+    }
+
+    await write(
+      "src/fails.spec.ts",
+      'import { expect, it } from "vitest";\nit("fails", () => { expect(1).toBe(2); });\n',
+    );
+    for (const toolchain of ["node", "bun"]) {
+      await write("coverage/coverage-summary.json", "{}");
+      const failing = await test("--coverage", { ALEPHA_TOOLCHAIN: toolchain });
+      expect(failing.exitCode).not.toBe(0);
+      expect(
+        existsSync(join(PROJECT_DIR, "coverage/coverage-summary.json")),
+      ).toBe(false);
+      expect(
+        JSON.parse(
+          await readFile(
+            join(PROJECT_DIR, "coverage/test-results.json"),
+            "utf8",
+          ),
+        ),
+      ).toMatchObject({ ...counts, numTotalTests: 6, numFailedTests: 1 });
     }
   });
 

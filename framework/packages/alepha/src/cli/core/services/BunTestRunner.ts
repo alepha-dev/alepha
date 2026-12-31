@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { $inject, $store } from "alepha";
 import { CommandError, type RunnerMethod } from "alepha/command";
@@ -13,6 +13,11 @@ import type { TestProjectInlineConfiguration } from "vitest/config";
 import { buildOptions } from "../atoms/buildOptions.ts";
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
+import {
+  BunTestCoverage,
+  COVERAGE_SUMMARY_FILE,
+  TEST_RESULTS_FILE,
+} from "../helpers/BunTestCoverage.ts";
 import { BunTestProgress } from "../helpers/BunTestProgress.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { SharedTools } from "./SharedTools.ts";
@@ -42,6 +47,11 @@ export interface BunTestRunOptions {
   args?: string;
 
   /**
+   * Write the reports of `--coverage`.
+   */
+  coverage?: boolean;
+
+  /**
    * The file that follows the run, and the step of another command it belongs
    * to.
    */
@@ -49,12 +59,20 @@ export interface BunTestRunOptions {
 }
 
 /**
- * The files one reported pass exchanges with the CLI.
+ * What one pass writes for the CLI, which deletes it once read.
  */
 interface BunTestReport {
-  preload: string;
-  events: string;
   junit: string;
+
+  /**
+   * The module that sends each result as it comes, and the file it sends to.
+   */
+  live?: { preload: string; events: string };
+
+  /**
+   * The folder of the coverage.
+   */
+  coverage?: string;
 }
 
 /**
@@ -185,10 +203,17 @@ export class BunTestRunner {
         shard: options.shard,
       });
     progress?.begin(sizes.reduce((sum, it) => sum + it, 0));
+    const coverage = options.coverage
+      ? new BunTestCoverage(this.fs.resolve(root))
+      : undefined;
 
     let failure: unknown;
     for (const [index, { pass, files }] of passes.entries()) {
-      const start = async (report?: BunTestReport) => {
+      const report =
+        progress || coverage
+          ? await this.createReport(root, Boolean(progress), Boolean(coverage))
+          : undefined;
+      const start = async () => {
         const command = await this.command(bun, pass, files, options, report);
         await run(command, {
           root,
@@ -203,19 +228,110 @@ export class BunTestRunner {
           alias: `bun test (${pass.name})`,
         });
       };
+      const startTime = this.dateTime.nowMillis();
       try {
-        await (progress
-          ? this.follow(progress, pass, sizes[index], root, start)
+        await (progress && report
+          ? this.follow(progress, pass, sizes[index], report, start)
           : start());
       } catch (error) {
         failure ??= error;
       }
+      if (report) {
+        coverage?.add(
+          {
+            startTime,
+            endTime: this.dateTime.nowMillis(),
+            junit: await this.read(report.junit),
+            lcov: await this.read(join(report.coverage ?? "", "lcov.info")),
+          },
+          this.setupFiles(pass, root),
+        );
+        await this.removeReport(report);
+      }
     }
     progress?.end(failure ? "failed" : "passed");
+    if (coverage) {
+      await this.writeCoverage(coverage, root, !failure);
+    }
 
     this.noteRuntime();
     if (failure) {
       throw failure;
+    }
+  }
+
+  // ===========================================
+  // Reports
+  // ===========================================
+
+  protected async createReport(
+    root: string,
+    live: boolean,
+    coverage: boolean,
+  ): Promise<BunTestReport> {
+    const junit = await this.utils.writeConfigFile(
+      `bun-test-${randomUUID()}.xml`,
+      "",
+      this.fs.resolve(root),
+    );
+    const report: BunTestReport = { junit };
+    if (coverage) {
+      report.coverage = junit.replace(/\.xml$/, "-coverage");
+    }
+    if (live) {
+      const events = junit.replace(/xml$/, "ndjson");
+      const preload = junit.replace(/xml$/, "mjs");
+      await this.fs.writeFile(events, "");
+      await this.fs.writeFile(preload, BunTestProgress.preload(events));
+      report.live = { events, preload };
+    }
+    return report;
+  }
+
+  protected async removeReport(report: BunTestReport): Promise<void> {
+    const paths = [
+      report.junit,
+      report.coverage,
+      report.live?.events,
+      report.live?.preload,
+    ];
+    for (const path of paths) {
+      if (path) {
+        await this.fs
+          .rm(path, { force: true, recursive: true })
+          .catch(() => null);
+      }
+    }
+  }
+
+  protected async read(path: string): Promise<string | undefined> {
+    return await this.fs.readTextFile(path).catch(() => undefined);
+  }
+
+  /**
+   * As Vitest does, a failed run gives its results and no coverage.
+   */
+  protected async writeCoverage(
+    coverage: BunTestCoverage,
+    root: string,
+    success: boolean,
+  ): Promise<void> {
+    const write = async (file: string, content: object) => {
+      const path = join(root, file);
+      await this.fs.mkdir(dirname(path), { recursive: true });
+      await this.fs.writeFile(path, `${JSON.stringify(content, null, 2)}\n`);
+    };
+    await write(TEST_RESULTS_FILE, coverage.results(success));
+    if (!success) {
+      return;
+    }
+    const summary = coverage.summary();
+    await write(COVERAGE_SUMMARY_FILE, summary);
+    const { lines, functions } = summary.total;
+    if (lines.total > 0) {
+      this.log.info(
+        `Coverage: ${lines.pct}% of lines, ${functions.pct}% of functions (${COVERAGE_SUMMARY_FILE}).`,
+      );
     }
   }
 
@@ -230,24 +346,12 @@ export class BunTestRunner {
     progress: BunTestProgress,
     pass: BunTestPass,
     files: number,
-    root: string,
-    start: (report: BunTestReport) => Promise<void>,
+    { junit, live }: BunTestReport,
+    start: () => Promise<void>,
   ): Promise<void> {
-    const events = await this.utils.writeConfigFile(
-      `bun-test-${randomUUID()}.ndjson`,
-      "",
-      this.fs.resolve(root),
-    );
-    const report = {
-      events,
-      preload: events.replace(/ndjson$/, "mjs"),
-      junit: events.replace(/ndjson$/, "xml"),
-    };
-    await this.fs.writeFile(report.preload, BunTestProgress.preload(events));
-
     let read = 0;
     const receive = async () => {
-      const text = await this.fs.readTextFile(events).catch(() => "");
+      const text = (live && (await this.read(live.events))) ?? "";
       // The last line may be half written.
       const end = text.lastIndexOf("\n") + 1;
       if (end > read) {
@@ -260,17 +364,11 @@ export class BunTestRunner {
     progress.beginPass(pass.name);
     const interval = this.dateTime.createInterval(receive, 500, true);
     try {
-      await start(report);
+      await start();
     } finally {
       this.dateTime.clearInterval(interval);
       await receive();
-      progress.endPass(
-        files,
-        await this.fs.readTextFile(report.junit).catch(() => undefined),
-      );
-      for (const path of Object.values(report)) {
-        await this.fs.rm(path, { force: true }).catch(() => null);
-      }
+      progress.endPass(files, await this.read(junit));
     }
   }
 
@@ -538,7 +636,7 @@ export class BunTestRunner {
     );
     const config = await this.utils.writeConfigFile(
       `bunfig-${slug}.toml`,
-      this.bunfig(pass, root, report?.preload),
+      this.bunfig(pass, root, report?.live?.preload),
       root,
     );
     const { testTimeout } = pass.options;
@@ -554,6 +652,11 @@ export class BunTestRunner {
       ...(report
         ? [
             `--reporter=junit --reporter-outfile="${report.junit}" --reporter-junit-suites=flat`,
+          ]
+        : []),
+      ...(report?.coverage
+        ? [
+            `--coverage --coverage-reporter=lcov --coverage-dir="${report.coverage}"`,
           ]
         : []),
       `--files-from="${list}"`,
@@ -577,17 +680,9 @@ export class BunTestRunner {
    * `globals = "vitest"`: `Alepha.create()` stops its container, and prints its
    * logs when a test fails, through hooks it reads from `globalThis`.
    */
-  protected bunfig(
-    { options }: BunTestPass,
-    root: string,
-    first?: string,
-  ): string {
-    const preload = [
-      ...(first ? [first] : []),
-      ...[options.setupFiles ?? []]
-        .flat()
-        .map((it) => this.setupFile(it, root)),
-    ];
+  protected bunfig(pass: BunTestPass, root: string, first?: string): string {
+    const { options } = pass;
+    const preload = [...(first ? [first] : []), ...this.setupFiles(pass, root)];
     const lines = [
       `globals = "${options.globals === false ? "bun" : "vitest"}"`,
       `environment = "${options.environment ?? "node"}"`,
@@ -598,6 +693,12 @@ export class BunTestRunner {
       ),
     ];
     return `# Written by \`alepha test\` on every run.\n[test]\n${lines.join("\n")}\n`;
+  }
+
+  protected setupFiles({ options }: BunTestPass, root: string): string[] {
+    return [options.setupFiles ?? []]
+      .flat()
+      .map((it) => this.setupFile(it, root));
   }
 
   /**

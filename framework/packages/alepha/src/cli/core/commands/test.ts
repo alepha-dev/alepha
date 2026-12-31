@@ -8,6 +8,10 @@ import { FileSystemProvider } from "alepha/system";
 
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
+import {
+  COVERAGE_SUMMARY_FILE,
+  TEST_RESULTS_FILE,
+} from "../helpers/BunTestCoverage.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
 import { BunTestRunner } from "../services/BunTestRunner.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
@@ -361,7 +365,7 @@ export default async (env) => {
       "--coverage.reporter=json-summary",
       "--reporter=default",
       "--reporter=json",
-      "--outputFile.json=coverage/test-results.json",
+      `--outputFile.json=${TEST_RESULTS_FILE}`,
     ].join(" ");
   }
 
@@ -416,14 +420,12 @@ registerHooks({
   protected refuseVitestFlags(flags: {
     config?: string;
     project?: string;
-    coverage?: boolean;
   }): void {
     const reasons = {
       config:
         "it names a Vitest config. `test` in alepha.config.ts is read on both toolchains",
       project:
         "it names Vitest projects. Pass a filter instead, e.g. `alepha test LoginForm.browser`",
-      coverage: "it is measured by Vitest",
     };
     for (const [flag, reason] of Object.entries(reasons)) {
       if (flags[flag as keyof typeof reasons]) {
@@ -455,7 +457,7 @@ registerHooks({
       coverage: z
         .boolean()
         .describe(
-          "Measure coverage and write coverage/coverage-summary.json and coverage/test-results.json",
+          'Measure coverage and write coverage/coverage-summary.json and coverage/test-results.json. Vitest writes an HTML report too. Toolchain "bun" has none, and measures lines and functions only',
         )
         .optional(),
       shard: z
@@ -512,6 +514,14 @@ registerHooks({
         process.env.DATABASE_TEST_DIALECT = flags.dialect;
       }
 
+      // A run that fails, or does not start, must not leave the figures of an
+      // earlier one for `lore quality push` to send.
+      if (flags.coverage) {
+        for (const file of [COVERAGE_SUMMARY_FILE, TEST_RESULTS_FILE]) {
+          await this.fs.rm(this.fs.join(root, file), { force: true });
+        }
+      }
+
       if ((await this.toolchain.resolve(root)) === "bun") {
         this.refuseVitestFlags(flags);
         if (env.VITEST_ARGS) {
@@ -527,6 +537,7 @@ registerHooks({
           shard: flags.shard,
           ignore: await this.e2eDirs(root),
           args: env.BUN_TEST_ARGS,
+          coverage: flags.coverage,
           progress: progressFile
             ? { file: progressFile, parent: this.progressEnv("PARENT") }
             : undefined,
