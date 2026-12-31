@@ -1,5 +1,10 @@
 import { ProjectMergeController, ProjectMergeService } from "@lore/core/api";
-import { comments, qualityRuns } from "@lore/core/schemas";
+import {
+  comments,
+  machineProjects,
+  machines,
+  qualityRuns,
+} from "@lore/core/schemas";
 import { appInstances, sigils } from "@lore/ship/schemas";
 import { Alepha } from "alepha";
 import { organizationMembers } from "alepha/api/organizations";
@@ -34,6 +39,8 @@ class Probe {
   public readonly quality = $repository(qualityRuns);
   public readonly members = $repository(organizationMembers);
   public readonly comments = $repository(comments);
+  public readonly machines = $repository(machines);
+  public readonly loans = $repository(machineProjects);
 }
 
 /**
@@ -280,6 +287,41 @@ describe("ProjectMergeService across every module", () => {
     expect(changed).toContainEqual(
       expect.objectContaining({ kind: "capability", from: "plan" }),
     );
+  });
+
+  it("keeps each machine's New runs value, the target's for a machine both projects had (#Q6749)", async ({
+    expect,
+  }) => {
+    const target = await createTestProject(ctx.alepha);
+    const source = await createTestProject(ctx.alepha);
+    const machine = (projectId: number, slug: string) =>
+      ctx.probe.machines.create({ projectId, slug, label: slug });
+    const theirs = await machine(source.id, "theirs");
+    const shared = await machine(target.id, "shared");
+    await ctx.probe.loans.create({
+      machineId: theirs.id,
+      projectId: source.id,
+      newRuns: "named",
+    });
+    await ctx.probe.loans.create({
+      machineId: shared.id,
+      projectId: target.id,
+      newRuns: "auto",
+    });
+    await ctx.probe.loans.create({
+      machineId: shared.id,
+      projectId: source.id,
+      newRuns: "spare",
+    });
+
+    await ctx.merge.merge(source.id, target.id);
+
+    const rows = await ctx.probe.loans.findMany({
+      where: { projectId: { eq: target.id } },
+    });
+    expect(
+      Object.fromEntries(rows.map((row) => [row.machineId, row.newRuns])),
+    ).toEqual({ [theirs.id]: "named", [shared.id]: "auto" });
   });
 
   it("adds the source's members to the target, never as owner", async ({

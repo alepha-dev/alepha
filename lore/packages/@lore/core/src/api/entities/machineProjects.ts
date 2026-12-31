@@ -2,6 +2,7 @@ import { type Infer, z } from "alepha";
 import { users } from "alepha/api/users";
 import { $entity, db } from "alepha/orm";
 
+import { MACHINE_NEW_RUNS } from "../schemas/machineNewRunsSchema.ts";
 import { machines } from "./machines.ts";
 import { projects } from "./projects.ts";
 
@@ -23,6 +24,13 @@ export const machineProjects = $entity({
     createdBy: db.ref(z.uuid().optional(), () => users.cols.id, {
       onDelete: "set null",
     }),
+    /**
+     * How much of this project's unnamed work the machine takes here
+     * (#E274): `auto`, `spare` or `named` (`MACHINE_NEW_RUNS`). One value
+     * per project, so a lent machine can be `auto` in one and `spare` in
+     * another. A machine attached or lent later starts on `auto`.
+     */
+    newRuns: db.default(z.enum(MACHINE_NEW_RUNS), "auto"),
   }),
   indexes: [
     { columns: ["machineId", "projectId"], unique: true },

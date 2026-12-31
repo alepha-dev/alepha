@@ -35,6 +35,7 @@ import { BayUpgrade } from "../schemas/BayUpgrade.ts";
 import type { BorrowableMachine } from "../schemas/borrowableMachineSchema.ts";
 import { HOST_SLUG_PATTERN } from "../schemas/hostSlugSchema.ts";
 import type { MachineCommandListQuery } from "../schemas/machineCommandListQuerySchema.ts";
+import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
 import type {
   MachineCommandResource,
   MachineDetail,
@@ -1553,8 +1554,60 @@ export class MachineConsoleService {
         `Machine "${machine.slug}" runs no jobs: its Bay reports no working runners module (turn it on with bay set runners:enabled true, or run bay doctor on the machine for its error), so it cannot be the project's default`,
       );
     }
-    await this.projects.updateById(projectId, { defaultMachineId: machine.id });
+    await this.database.transactional(async () => {
+      // What a default means since #E274: this machine Auto, the project's
+      // other Auto ones Spare. `defaultMachineId` is still written for the
+      // readers that have not moved to New runs yet.
+      await this.ensureLoan(machine, projectId);
+      await this.loans.updateMany(
+        {
+          projectId: { eq: projectId },
+          machineId: { ne: machine.id },
+          newRuns: { eq: "auto" },
+        },
+        { newRuns: "spare" },
+      );
+      await this.loans.updateMany(
+        { projectId: { eq: projectId }, machineId: { eq: machine.id } },
+        { newRuns: "auto" },
+      );
+      await this.projects.updateById(projectId, {
+        defaultMachineId: machine.id,
+      });
+    });
     return machine;
+  }
+
+  /**
+   * Sets how much of the project's unnamed work a machine it holds or
+   * borrows takes there (#E274): `auto`, `spare` or `named`. Unlike
+   * `setDefault`, a machine that runs no jobs yet is accepted: the value
+   * waits for it.
+   */
+  async setNewRuns(
+    projectId: number,
+    ref: string,
+    value: MachineNewRuns,
+  ): Promise<Machine> {
+    const machine = await this.find(projectId, ref);
+    await this.ensureLoan(machine, projectId);
+    await this.loans.updateMany(
+      { projectId: { eq: projectId }, machineId: { eq: machine.id } },
+      { newRuns: value },
+    );
+    return machine;
+  }
+
+  /**
+   * The machine's row in the project, created for a home machine that has
+   * none: every machine has a New runs value in each of its projects.
+   */
+  protected async ensureLoan(machine: Machine, projectId: number) {
+    if (machine.projectId !== projectId) return;
+    const known = await this.loans.findOne({
+      where: { machineId: { eq: machine.id }, projectId: { eq: projectId } },
+    });
+    if (!known) await this.loans.create({ machineId: machine.id, projectId });
   }
 
   /**
@@ -1769,6 +1822,14 @@ export class MachineConsoleService {
         lend: await this.ranks.can(org, "machine:lend", user),
       });
     }
+    // Its New runs value in the project listed (#E274); a home machine
+    // with no row of its own reads the column's default.
+    const newRunsOf = (machine: Machine): MachineNewRuns | undefined =>
+      projectId === undefined
+        ? undefined
+        : (loans.find(
+            (it) => it.machineId === machine.id && it.projectId === projectId,
+          )?.newRuns ?? (machine.projectId === projectId ? "auto" : undefined));
     return rows.map((machine) => {
       const target = targets.get(machine.upgradeChannel);
       const home = projectId === undefined || machine.projectId === projectId;
@@ -1808,6 +1869,7 @@ export class MachineConsoleService {
         ...(machine.platform ? { platform: machine.platform } : {}),
         ...(machine.arch ? { arch: machine.arch } : {}),
         modules: machine.modules ?? [],
+        ...(newRunsOf(machine) ? { newRuns: newRunsOf(machine) } : {}),
         ...(defaultId === machine.id ? { default: true } : {}),
         ...(project?.defaultCiMachineId === machine.id
           ? { defaultCi: true }

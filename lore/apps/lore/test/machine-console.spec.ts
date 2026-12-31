@@ -1453,6 +1453,115 @@ describe("ProjectMachineController", () => {
     ).rejects.toThrow(ForbiddenError);
   });
 
+  it("sets a machine's New runs value per project, with machine:update in that project, and a default makes the others Spare (#Q6749)", async ({
+    expect,
+  }) => {
+    const ada = await user(ctx, "ada");
+    const grace = await user(ctx, "grace");
+    const home = await createTestProject(ctx.alepha, { createdBy: ada.id });
+    const theirs = await createTestProject(ctx.alepha, {
+      createdBy: grace.id,
+    });
+    await createTestMemberByProjectId(ctx.alepha, theirs.id, ada.id, {
+      rank: "admin",
+    });
+    const mint = (slug: string) =>
+      ctx.api.createMachine(
+        { params: { projectId: home.id }, body: { slug } },
+        { user: ada },
+      );
+    await mint("box");
+    const rig = await mint("rig");
+    const zed = await mint("zed");
+    await setTestRunners(ctx.alepha, rig.machine.id, {});
+    await setTestRunners(ctx.alepha, zed.machine.id, {});
+    const values = async (projectId: number, as = ada) =>
+      Object.fromEntries(
+        (
+          await ctx.api.listMachines({ params: { projectId } }, { user: as })
+        ).items.map((it) => [it.slug, it.newRuns]),
+      );
+
+    // A machine created starts on Auto.
+    expect(await values(home.id)).toEqual({
+      box: "auto",
+      rig: "auto",
+      zed: "auto",
+    });
+
+    // Set by slug or id; one that runs no jobs keeps the value for later.
+    const set = await ctx.api.setMachineNewRuns(
+      {
+        params: { projectId: home.id, machine: "box" },
+        body: { newRuns: "named" },
+      },
+      { user: ada },
+    );
+    expect(set).toMatchObject({ slug: "box", newRuns: "named" });
+    await ctx.api.setMachineNewRuns(
+      {
+        params: { projectId: home.id, machine: rig.machine.id },
+        body: { newRuns: "spare" },
+      },
+      { user: ada },
+    );
+    expect(await values(home.id)).toEqual({
+      box: "named",
+      rig: "spare",
+      zed: "auto",
+    });
+
+    // The default makes that machine Auto and the other Auto ones Spare; a
+    // By name machine stays By name.
+    await ctx.api.setDefaultMachine(
+      { params: { projectId: home.id, machine: "rig" } },
+      { user: ada },
+    );
+    expect(await values(home.id)).toEqual({
+      box: "named",
+      rig: "auto",
+      zed: "spare",
+    });
+    // The readers that have not moved yet still read the default.
+    expect((await ctx.repos.projects.findById(home.id))?.defaultMachineId).toBe(
+      rig.machine.id,
+    );
+
+    // Lent, a machine starts on Auto there, and its value there is the
+    // borrower's to set, with machine:update in the borrower.
+    await ctx.api.lendMachine(
+      {
+        params: { projectId: home.id, machine: "zed" },
+        body: { projectId: theirs.id },
+      },
+      { user: ada },
+    );
+    expect(await values(theirs.id, grace)).toEqual({ zed: "auto" });
+    await ctx.api.setMachineNewRuns(
+      {
+        params: { projectId: theirs.id, machine: "zed" },
+        body: { newRuns: "named" },
+      },
+      { user: grace },
+    );
+    expect(await values(theirs.id, grace)).toEqual({ zed: "named" });
+    expect((await values(home.id)).zed).toBe("spare");
+
+    // A plain member reads the value and cannot set it.
+    const linus = await user(ctx, "linus");
+    await createTestMemberByProjectId(ctx.alepha, home.id, linus.id);
+    expect((await values(home.id, linus)).rig).toBe("auto");
+    await expect(
+      ctx.api.setMachineNewRuns(
+        {
+          params: { projectId: home.id, machine: "zed" },
+          body: { newRuns: "auto" },
+        },
+        { user: linus },
+      ),
+    ).rejects.toThrow(ForbiddenError);
+  });
+
   it("sets the default CI machine by slug or id, and marks it apart from the default (#Q6644)", async ({
     expect,
   }) => {

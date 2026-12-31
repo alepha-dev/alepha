@@ -10,6 +10,7 @@ import type {
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import type { HostJobKind, HostJobStatus } from "../schemas/hostJobValues.ts";
+import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
 import type { PromptJobArg } from "../schemas/promptJobArgSchema.ts";
 import type { PromptJobCause } from "../schemas/promptJobCauseSchema.ts";
 
@@ -428,6 +429,12 @@ export interface AgentHostRef {
    * reported no tools yet.
    */
   messageAgents?: string[];
+  /**
+   * The host's New runs value in the project asked about (#E274): `auto`
+   * takes any run that names no machine, `spare` the same when no fitting
+   * `auto` host has a free slot, `named` only the runs that name it.
+   */
+  newRuns?: MachineNewRuns;
 }
 
 /**

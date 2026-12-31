@@ -16,7 +16,8 @@ import { MachineCommand } from "../commands/MachineCommand.ts";
 
 /**
  * `lore machine default`: the machine jobs take, or with `--ci` the one
- * pipelines try first (#Q6644).
+ * pipelines try first (#Q6644); and `lore machine runs`, its New runs value
+ * (#Q6749).
  */
 describe("lore machine default", () => {
   const machine = (slug: string, more: Record<string, unknown> = {}) => ({
@@ -49,7 +50,16 @@ describe("lore machine default", () => {
       api: {
         setDefaultMachine: async (request: unknown) => {
           sent.push({ setDefaultMachine: request });
-          return machine("web-1", { default: true });
+          return machine("web-1", { default: true, newRuns: "auto" });
+        },
+        setMachineNewRuns: async (request: {
+          params: { machine: string };
+          body: { newRuns: string };
+        }) => {
+          sent.push({ setMachineNewRuns: request });
+          return machine(request.params.machine, {
+            newRuns: request.body.newRuns,
+          });
         },
         setDefaultCiMachine: async (request: {
           body: { machineId: string | null };
@@ -59,13 +69,13 @@ describe("lore machine default", () => {
         },
         listMachines: async () => ({
           items: [
-            machine("web-1", { default: true }),
-            machine("web-2", { defaultCi: true }),
+            machine("web-1", { default: true, newRuns: "auto" }),
+            machine("web-2", { defaultCi: true, newRuns: "spare" }),
           ],
         }),
       },
     });
-    const run = (argv: string, name: "default" | "list" = "default") =>
+    const run = (argv: string, name: "default" | "list" | "runs" = "default") =>
       alepha.inject(CliProvider).run(command[name] as any, { argv });
     const lines = alepha.inject(MemoryOutputProvider).lines;
     return { run, sent, lines };
@@ -117,11 +127,35 @@ describe("lore machine default", () => {
     expect(sent).toEqual([]);
   });
 
-  it("marks both defaults in the list", async ({ expect }) => {
+  it("lists each machine's New runs value and the default CI machine", async ({
+    expect,
+  }) => {
     const { run, lines } = create();
     await run("", "list");
     const text = lines.join("\n");
-    expect(text).toMatch(/web-1.*\(default\)/);
-    expect(text).toMatch(/web-2.*\(default CI\)/);
+    expect(text).toMatch(/web-1.*\(auto\)/);
+    expect(text).toMatch(/web-2.*\(spare\).*\(default CI\)/);
+  });
+
+  it("sets a machine's New runs value, and refuses any other word", async ({
+    expect,
+  }) => {
+    const { run, sent, lines } = create();
+    await run("web-2 named", "runs");
+    expect(sent).toEqual([
+      {
+        setMachineNewRuns: {
+          params: { projectId: 7, machine: "web-2" },
+          body: { newRuns: "named" },
+        },
+      },
+    ]);
+    expect(lines.join("\n")).toContain(
+      "web-2 takes only the runs that name it in this project",
+    );
+    await expect(run("web-2 default", "runs")).rejects.toThrow(
+      /one of auto, spare, named/,
+    );
+    expect(sent).toHaveLength(1);
   });
 });

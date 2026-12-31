@@ -3,6 +3,7 @@ import { $tool } from "alepha/mcp";
 import { BadRequestError, okSchema } from "alepha/server";
 
 import { ProjectMachineController } from "../../api/controllers/ProjectMachineController.ts";
+import { machineNewRunsSchema } from "../../api/schemas/machineNewRunsSchema.ts";
 import {
   machineCommandResourceSchema,
   machineDetailSchema,
@@ -55,7 +56,7 @@ export class MachineTools {
   machine_list = $tool({
     title: "List machines",
     description:
-      "The machines running Bay that a project holds or borrows: online or not, whether it is the project's default (`default`) and its default CI machine (`defaultCi`), Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
+      "The machines running Bay that a project holds or borrows: online or not, which runs that name no machine each takes there (`newRuns`: auto, spare or named), the project's default CI machine (`defaultCi`), Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
     annotations: { readOnlyHint: true },
     schema: {
       params: projectParamsSchema,
@@ -325,7 +326,7 @@ export class MachineTools {
   machine_default = $tool({
     title: "Set the default machine",
     description:
-      "Make a machine the project holds or borrows its default: the one an agent job, a bot or a run takes when it names no machine. With `ci: true`, the default CI machine instead: the one the project's pipelines try first; `clear: true` with it, and no machine, goes back to none (pipelines then try the default machine). Refused for a machine that runs no jobs (no runners module). `machine_list` shows both, as `default` and `defaultCi`. Needs machine:update.",
+      "Make a machine the project holds or borrows its default: its `newRuns` becomes auto and the project's other auto machines spare, as `machine_runs` sets them one by one. With `ci: true`, the default CI machine instead: the one the project's pipelines try first; `clear: true` with it, and no machine, goes back to none (pipelines then try the default machine). Refused for a machine that runs no jobs (no runners module). `machine_list` shows them, as `newRuns` and `defaultCi`. Needs machine:update.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: {
       params: machineParams.extend({
@@ -378,6 +379,27 @@ export class MachineTools {
       });
       return items.find((it) => it.id === defaultCiMachineId) ?? {};
     },
+  });
+
+  machine_runs = $tool({
+    title: "Set a machine's New runs",
+    description:
+      "Set which runs that name no machine a machine the project holds or borrows takes there: `auto` any of them, `spare` the same only when no auto machine that can run it has a free slot, `named` only the runs that name it. One value per project: a lent machine may be auto in one project and spare in another. A machine that runs no jobs yet keeps the value for later. `machine_list` shows it as `newRuns`. Needs machine:update in this project.",
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    schema: {
+      params: machineParams.extend({
+        newRuns: machineNewRunsSchema.describe("auto, spare or named."),
+      }),
+      result: machineResourceSchema,
+    },
+    handler: async ({ params }) =>
+      this.machines.setMachineNewRuns({
+        params: {
+          projectId: await this.project(params),
+          machine: params.machine,
+        },
+        body: { newRuns: params.newRuns },
+      }),
   });
 
   machine_lend = $tool({

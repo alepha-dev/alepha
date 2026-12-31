@@ -11,6 +11,7 @@ import {
 import { machines } from "../entities/machines.ts";
 import { borrowableMachineSchema } from "../schemas/borrowableMachineSchema.ts";
 import { machineCommandListQuerySchema } from "../schemas/machineCommandListQuerySchema.ts";
+import { machineNewRunsSchema } from "../schemas/machineNewRunsSchema.ts";
 import {
   machineCommandResourceSchema,
   machineConfigPatchSchema,
@@ -548,7 +549,7 @@ export class ProjectMachineController {
     method: "POST",
     path: "/projects/:projectId/machines/:machine/default",
     description:
-      "Make a machine the project's default: what a run that names no machine takes",
+      "Make a machine the project's default: sets its New runs to auto and the project's other auto machines to spare (see new-runs)",
     schema: {
       params: ProjectMachineController.ONE,
       response: machineResourceSchema,
@@ -565,6 +566,41 @@ export class ProjectMachineController {
         resourceId: machine.id,
         description: machine.slug,
         metadata: { default: true },
+      });
+      return this.console.resource(machine, params.projectId, user!);
+    },
+  });
+
+  /**
+   * Sets how much of the project's unnamed work a machine it holds or
+   * borrows takes there (#E274): `auto`, `spare` or `named`. Needs
+   * `machine:update` in the project whose value changes, which may not be
+   * the machine's home. A machine that runs no jobs yet is accepted.
+   */
+  setMachineNewRuns = $action({
+    use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
+    method: "PUT",
+    path: "/projects/:projectId/machines/:machine/new-runs",
+    description:
+      "Set which runs that name no machine a machine takes in the project: auto (any), spare (when no auto machine has room) or named (only the runs that name it)",
+    schema: {
+      params: ProjectMachineController.ONE,
+      body: z.object({ newRuns: machineNewRunsSchema }),
+      response: machineResourceSchema,
+    },
+    handler: async ({ params, body, user }) => {
+      const machine = await this.console.setNewRuns(
+        params.projectId,
+        params.machine,
+        body.newRuns,
+      );
+      await this.audits.machine.logSuccess("update", {
+        ...this.audits.actor(user!),
+        ...this.audits.scope(params.projectId),
+        resourceType: "machine",
+        resourceId: machine.id,
+        description: machine.slug,
+        metadata: { newRuns: body.newRuns },
       });
       return this.console.resource(machine, params.projectId, user!);
     },

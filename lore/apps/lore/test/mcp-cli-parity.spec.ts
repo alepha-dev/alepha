@@ -144,6 +144,8 @@ const NOT_A_FLAG: Record<string, string[]> = {
   artifact_delete: ["app", "tag"],
   // Positional: `lore chat attachment get <file>` (#Q5160).
   chat_attachment_get: ["file"],
+  // Positional: `lore machine runs <machine> <value>` (#Q6749).
+  machine_runs: ["newRuns"],
   // Positional: `lore machine config set <machine> <config>` (#Q4951).
   machine_config_set: ["config"],
   // Positional: `lore quest assign <ref> <member>` (#Q4819).

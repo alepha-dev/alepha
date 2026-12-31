@@ -1,6 +1,7 @@
 import { type Infer, z } from "alepha";
 
 import { upgradeChannelSchema } from "../../machine/schemas/machineConfigSchema.ts";
+import { machineNewRunsSchema } from "./machineNewRunsSchema.ts";
 
 /**
  * How a machine takes public traffic (#Q4952): Cloudflare Tunnel through an
@@ -136,6 +137,11 @@ export const machineResourceSchema = z.object({
   platform: z.string().optional(),
   arch: z.string().optional(),
   modules: z.array(z.string()),
+  /**
+   * How much of the listed project's unnamed work the machine takes there
+   * (#E274): `auto`, `spare` or `named`. Read by a project's list only.
+   */
+  newRuns: machineNewRunsSchema.optional(),
   /**
    * The project's default machine, the one a run naming none takes: set by
    * hand, else the oldest that runs jobs. Absent when it is not.

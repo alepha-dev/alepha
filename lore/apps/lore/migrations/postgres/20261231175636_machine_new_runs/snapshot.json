@@ -1,0 +1,61 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "aa4990cc-fac4-4a38-8ee6-2956c9b75c58",
+  "prevIds": ["32a5a06e-a9c8-4f01-84c6-a3e669bb7b8c"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "machine_projects_new_runs_enum"],
+      "writes": [
+        "s|enum|public.machine_projects_new_runs_enum",
+        "n|enum|public.machine_projects_new_runs_enum",
+        "e|enum|public.machine_projects_new_runs_enum",
+        "n|type|public.machine_projects_new_runs_enum"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "machine_projects", "new_runs"],
+      "writes": [
+        "s|col|public.machine_projects.new_runs",
+        "n|col|public.machine_projects.new_runs",
+        "e|col|public.machine_projects.new_runs"
+      ],
+      "reads": [
+        "n|tbl|public.machine_projects",
+        "n|sch|public",
+        "n|enum|public.machine_projects_new_runs_enum"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "machine_projects_new_runs_enum",
+        "values": ["auto", "spare", "named"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "machine_projects",
+        "name": "new_runs",
+        "type": "machine_projects_new_runs_enum",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'auto'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

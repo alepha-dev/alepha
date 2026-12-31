@@ -12,6 +12,7 @@ import type {
   HostJobToolModel,
   HostJobToolQuota,
 } from "../schemas/hostInventoryJobsSchema.ts";
+import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
 import { HostJobs } from "./HostJobs.ts";
 import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 
@@ -59,7 +60,7 @@ export class AgentHostService {
               })
             : [];
         const stoppingIds = new Set(openStopping.map((c) => c.machineId));
-        return rows.map(({ machine, runners, addedAt }) => {
+        return rows.map(({ machine, runners, addedAt, newRuns }) => {
           const tools = runners.tools;
           const { status } = agentHostStatusOf({
             agentHost: true,
@@ -128,6 +129,7 @@ export class AgentHostService {
             ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
             ...(Object.keys(hostAgentModels).length ? { hostAgentModels } : {}),
             agentAccounts: true,
+            newRuns,
             maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
           };
         });
@@ -144,13 +146,16 @@ export class AgentHostService {
   }
 
   /**
-   * The same, each with its runners part and when it came to the project:
-   * created there, or lent.
+   * The same, each with its runners part, when it came to the project
+   * (created there, or lent) and its New runs value there (#E274).
    */
-  public async listWithLoans(
-    projectId: number,
-  ): Promise<
-    Array<{ machine: Machine; runners: MachineRunners; addedAt: string }>
+  public async listWithLoans(projectId: number): Promise<
+    Array<{
+      machine: Machine;
+      runners: MachineRunners;
+      addedAt: string;
+      newRuns: MachineNewRuns;
+    }>
   > {
     const loans = await this.loans.findMany({
       where: { projectId: { eq: projectId } },
@@ -174,20 +179,23 @@ export class AgentHostService {
       machine: Machine;
       runners: MachineRunners;
       addedAt: string;
+      newRuns: MachineNewRuns;
     }> = [];
     for (const machine of candidates) {
       const runners = inventories.find((row) => row.machineId === machine.id)
         ?.data?.runners as MachineRunners | undefined;
       if (!runners || typeof runners !== "object" || runners.error) continue;
+      const loan = loans.find((it) => it.machineId === machine.id);
       out.push({
         machine,
         runners,
         addedAt:
           machine.projectId === projectId
             ? String(machine.createdAt)
-            : String(
-                loans.find((loan) => loan.machineId === machine.id)!.createdAt,
-              ),
+            : String(loan!.createdAt),
+        // A home machine with no row of its own (before #Q6749's
+        // migration) takes the column's default.
+        newRuns: loan?.newRuns ?? "auto",
       });
     }
     return out.sort((a, b) => a.machine.slug.localeCompare(b.machine.slug));

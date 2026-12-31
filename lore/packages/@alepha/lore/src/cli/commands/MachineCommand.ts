@@ -4,7 +4,7 @@ import type {
   HostJobController,
   ProjectMachineController,
 } from "@lore/core/api";
-import type { MachineResource } from "@lore/core/schemas";
+import type { MachineNewRuns, MachineResource } from "@lore/core/schemas";
 import { $inject, z } from "alepha";
 import { $command, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
@@ -27,7 +27,8 @@ import { JobCommand } from "./JobCommand.ts";
  * lore machine list -p acme
  * lore machine jobs ovh-2 -p acme --status running
  * lore machine upgrade ovh-2 -p acme
- * lore machine default ovh-2 -p acme   # what a run naming no machine takes
+ * lore machine runs ovh-2 spare -p acme   # takes unnamed runs when auto ones are full
+ * lore machine default ovh-2 -p acme   # auto, and the project's other auto ones spare
  * lore machine default ovh-2 --ci -p acme   # what its pipelines try first
  * lore machine ingress set ovh-2 --mode caddy --acme-email ops@acme.app
  * ```
@@ -51,6 +52,22 @@ export class MachineCommand {
   );
 
   protected readonly jobsApi = $client<HostJobController>(this.client.scope());
+
+  /**
+   * A machine's New runs values (#E274), as `MACHINE_NEW_RUNS` lists them:
+   * this package imports no runtime value of Lore's.
+   */
+  protected static readonly NEW_RUNS: readonly MachineNewRuns[] = [
+    "auto",
+    "spare",
+    "named",
+  ];
+
+  protected static readonly NEW_RUNS_SAYS: Record<MachineNewRuns, string> = {
+    auto: "any run that names no machine",
+    spare: "runs that name no machine when no auto machine has room",
+    named: "only the runs that name it",
+  };
 
   protected static readonly MACHINE_ARG = z.text({
     title: "machine",
@@ -87,7 +104,7 @@ export class MachineCommand {
       : undefined;
     return {
       handle: machine.slug,
-      title: `${this.state(machine)}${machine.default ? " (default)" : ""}${machine.defaultCi ? " (default CI)" : ""}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
+      title: `${this.state(machine)}${machine.newRuns ? ` (${machine.newRuns})` : ""}${machine.defaultCi ? " (default CI)" : ""}${machine.home ? "" : ` (lent by ${machine.homeProjectSlug ?? machine.homeProjectId})`}`,
       fields: [
         version,
         [machine.modules.join(","), machine.ingress].filter(Boolean).join(" "),
@@ -134,15 +151,8 @@ export class MachineCommand {
           ["machine", machine.slug],
           ["id", machine.id],
           ["state", this.state(machine)],
-          [
-            "default",
-            [
-              machine.default ? "jobs that name no machine" : undefined,
-              machine.defaultCi ? "CI pipelines" : undefined,
-            ]
-              .filter(Boolean)
-              .join(", ") || undefined,
-          ],
+          ["new runs", machine.newRuns],
+          ["default", machine.defaultCi ? "CI pipelines" : undefined],
           ["version", machine.version],
           ["target", machine.targetVersion],
           [
@@ -644,7 +654,7 @@ export class MachineCommand {
   public readonly default = $command({
     name: "default",
     description:
-      "Make a machine the project holds or borrows its default: the one a run that names no machine takes, or with --ci the one its pipelines try first; it must run jobs",
+      "Make a machine the project holds or borrows its default: its New runs becomes auto and the project's other auto machines spare (see lore machine runs), or with --ci the one its pipelines try first; it must run jobs",
     args: MachineCommand.MACHINE_ARG.optional(),
     use: [$projectFlag()],
     flags: z.object({
@@ -699,7 +709,41 @@ export class MachineCommand {
         print,
         flags.output,
         machine,
-        `${machine.slug} is the project's default machine`,
+        `${machine.slug} is the project's default machine: auto, and the project's other auto machines are spare now`,
+      );
+    },
+  });
+
+  public readonly runs = $command({
+    name: "runs",
+    description:
+      "Set which runs that name no machine a machine takes in the project: auto (any), spare (only when no auto machine has a free slot) or named (only the runs that name it)",
+    args: z.tuple([
+      MachineCommand.MACHINE_ARG,
+      z.text({
+        title: "value",
+        description: "auto, spare or named.",
+      }),
+    ]),
+    use: [$projectFlag()],
+    flags: z.object({ ...LoreOutput.FLAGS }),
+    handler: async ({ args, flags, print }) => {
+      const [ref, value] = args;
+      if (!MachineCommand.NEW_RUNS.includes(value as never)) {
+        throw new UsageError(
+          `New runs is one of ${MachineCommand.NEW_RUNS.join(", ")}, not "${value}".`,
+        );
+      }
+      const { projectId } = await this.projects.named(flags.project);
+      const machine = await this.api.setMachineNewRuns({
+        params: { projectId, machine: ref },
+        body: { newRuns: value as MachineNewRuns },
+      });
+      this.render.written(
+        print,
+        flags.output,
+        machine,
+        `${machine.slug} takes ${MachineCommand.NEW_RUNS_SAYS[value as MachineNewRuns]} in this project`,
       );
     },
   });
@@ -1050,6 +1094,7 @@ export class MachineCommand {
       this.lend,
       this.unlend,
       this.default,
+      this.runs,
       this.config,
       this.ingress,
       this.provision,

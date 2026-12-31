@@ -677,6 +677,11 @@ export type {
   MachineUpgradeAll,
   MintedMachine,
 } from "../api/schemas/machineResourceSchema.ts";
+export {
+  MACHINE_NEW_RUNS,
+  machineNewRunsSchema,
+} from "../api/schemas/machineNewRunsSchema.ts";
+export type { MachineNewRuns } from "../api/schemas/machineNewRunsSchema.ts";
 export { createHostBodySchema } from "../api/schemas/createHostBodySchema.ts";
 export type { CreateHostBody } from "../api/schemas/createHostBodySchema.ts";
 export {
