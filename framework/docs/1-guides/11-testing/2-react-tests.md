@@ -1,10 +1,10 @@
 # React Tests
 
-Alepha provides testing utilities for React components through `alepha/testing/react`. Browser tests run in jsdom via Vitest and use `@testing-library/react` under the hood.
+Alepha provides testing utilities for React components through `alepha/testing/react`. Browser tests run in jsdom and use `@testing-library/react` under the hood.
 
 ## Setup
 
-Vitest ships with `alepha`, but jsdom and Testing Library do not. Install them in the project:
+The test runner comes with `alepha`, but jsdom and Testing Library do not. Install them in the project, on either [toolchain](/docs/cli-commands-toolchain#two-toolchains):
 
 ```bash
 npm install -D jsdom @testing-library/react @testing-library/dom axe-core
@@ -38,6 +38,8 @@ export default defineConfig({
 ```
 
 `jsdomProject` carries every setting a jsdom project needs to agree on: the environment, the browser resolve conditions (so a package's `browser` entry is picked), a Node flag that lets jsdom install its own `localStorage`, and a setup file polyfilling `matchMedia`. A config contributes only its `include`.
+
+On toolchain `bun`, the same config works as it is: `alepha test` makes one `bun test` pass for each entry. It is also optional there, since `*.browser.spec.*` goes to jsdom, with the same settings, when `test.projects` is not set. An entry may set `environment`, `setupFiles`, `env`, `include`, `exclude` and `testTimeout`; an entry that is a path, or that has plugins of its own, is refused. See [On toolchain `bun`](/docs/guides-testing-unit-tests#on-toolchain-bun).
 
 ```txt
 src/

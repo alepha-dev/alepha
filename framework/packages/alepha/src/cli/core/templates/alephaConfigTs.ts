@@ -1,4 +1,5 @@
 import type { InfraProvider } from "../schemas/infraProviderSchema.ts";
+import type { Toolchain } from "../schemas/toolchainSchema.ts";
 
 /**
  * Template for alepha.config.ts with documented options.
@@ -6,7 +7,9 @@ import type { InfraProvider } from "../schemas/infraProviderSchema.ts";
  * Without an infra choice, the `plugins` array stays commented.
  * Uncommenting the `infra` entry opts in.
  */
-export const alephaConfigTs = (opts: { infra?: InfraProvider } = {}) => {
+export const alephaConfigTs = (
+  opts: { infra?: InfraProvider; toolchain?: Toolchain } = {},
+) => {
   const lore = opts.infra === "lore";
   const imports = lore
     ? `import { lore } from "@alepha/lore/cli";
@@ -22,6 +25,12 @@ export default defineConfig({
   //   browser: "src/main.browser.ts",
   //   style: "src/main.css",
   // },
+  //
+  // What lints, formats, type checks and tests the app: "node" (oxlint, oxfmt
+  // and Vitest, the default) or "bun" (Bun's own tools). \`alepha\` installs
+  // them either way. It does not change what the app runs on: see \`build\`.
+  //
+  ${opts.toolchain ? "" : "// "}toolchain: "${opts.toolchain ?? "bun"}",
   //
   // \`alepha build\` produces dist/ with a manifest and runtime slices.
   // Node is the default. Declare more than one to ship the same app to

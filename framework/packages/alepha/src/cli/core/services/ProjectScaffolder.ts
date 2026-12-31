@@ -7,6 +7,7 @@ import { FileSystemProvider, ShellProvider } from "alepha/system";
 
 import type { InfraProvider } from "../schemas/infraProviderSchema.ts";
 import type { Preset } from "../schemas/presetSchema.ts";
+import type { Toolchain } from "../schemas/toolchainSchema.ts";
 import { agentMd } from "../templates/agentMd.ts";
 import { alephaConfigTs } from "../templates/alephaConfigTs.ts";
 import { apiHelloControllerTs } from "../templates/apiHelloControllerTs.ts";
@@ -394,13 +395,14 @@ export class ProjectScaffolder {
     opts: {
       force?: boolean;
       infra?: InfraProvider;
+      toolchain?: Toolchain;
     } = {},
   ): Promise<void> {
     await this.refuseInfraOverExistingConfig(root, opts);
     await this.ensureFile(
       root,
       "alepha.config.ts",
-      alephaConfigTs({ infra: opts.infra }),
+      alephaConfigTs({ infra: opts.infra, toolchain: opts.toolchain }),
       opts.force,
     );
   }
@@ -469,6 +471,35 @@ export class ProjectScaffolder {
       url,
       ...(standard ? {} : { address: `${url}/${encodeURIComponent(project)}` }),
     };
+  }
+
+  /**
+   * `--toolchain` is written in a new `alepha.config.ts` only, for the reason
+   * of `--infra` below, and never in a workspace's package: the root's setting
+   * holds for all of them.
+   */
+  protected async refuseToolchain(
+    root: string,
+    flags: { force?: boolean; toolchain?: Toolchain },
+    isPackage: boolean,
+  ): Promise<void> {
+    if (!flags.toolchain) {
+      return;
+    }
+    const line = `toolchain: "${flags.toolchain}"`;
+    if (isPackage) {
+      throw new CommandError(
+        `A workspace has one toolchain, so --toolchain does not apply to one of its packages. Set ${line} in the alepha.config.ts of the workspace root.`,
+      );
+    }
+    if (
+      !flags.force &&
+      (await this.fs.exists(this.fs.join(root, "alepha.config.ts")))
+    ) {
+      throw new CommandError(
+        `alepha.config.ts already exists, so --toolchain will not touch it. Add ${line} to it.`,
+      );
+    }
   }
 
   /**
@@ -698,7 +729,7 @@ export class ProjectScaffolder {
    * Ensure the test directory exists with a dummy spec.
    *
    * No `vitest.config.ts` or `vite.config.ts` needed: `alepha test` builds the
-   * Vitest config from Alepha's defaults (`root`, `globals: true`) and any
+   * test runner's config from Alepha's defaults (`root`, `globals: true`) and any
    * `test` / `vite.plugins` overrides declared in `alepha.config.ts`.
    */
   public async ensureTestDir(root: string): Promise<void> {
@@ -812,6 +843,7 @@ export class ProjectScaffolder {
       loreProject?: string;
       loreUrl?: string;
       pm?: "yarn" | "npm" | "pnpm" | "bun";
+      toolchain?: Toolchain;
       force?: boolean;
     };
     args?: string;
@@ -905,6 +937,7 @@ export class ProjectScaffolder {
         : undefined;
     // Refused before any scaffold file or install, so a refusal changes nothing.
     await this.refuseInfraOverExistingConfig(root, { ...flags, lore });
+    await this.refuseToolchain(root, flags, workspace.isPackage);
 
     // Always emit AGENTS.md at project roots (skip for
     // monorepo sub-packages, where it lives at the workspace root).
@@ -958,6 +991,7 @@ export class ProjectScaffolder {
         await this.ensureAlephaConfig(root, {
           force,
           infra: flags.infra,
+          toolchain: flags.toolchain,
         });
 
         // Only the saas preset has an identity surface to hand an admin to.
@@ -1015,7 +1049,7 @@ export class ProjectScaffolder {
       root: installRoot,
     });
 
-    // Always scaffold the test setup: Vitest ships embedded in `alepha`, so
+    // Always scaffold the test setup: the test runner comes with `alepha`, so
     // `alepha test` works in every project. The dummy spec doubles as a
     // worked example for both humans and AI agents.
     await this.ensureTestDir(root);

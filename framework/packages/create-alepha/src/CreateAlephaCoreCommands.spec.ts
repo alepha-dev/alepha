@@ -233,6 +233,19 @@ describe("create-alepha", () => {
     expect(await readDependencies(fs)).toHaveProperty("@alepha/ui");
   });
 
+  it("passes --toolchain on to the scaffolder", async () => {
+    const { fs, cli, cmd } = createTestEnv();
+
+    await cli.run(cmd.root, {
+      argv: "my-app --yes --toolchain bun",
+      root: "/project",
+    });
+
+    expect(await fs.readTextFile("/project/my-app/alepha.config.ts")).toContain(
+      '\n  toolchain: "bun",\n',
+    );
+  });
+
   /**
    * The reason `--yes` exists (#Q1647): a script asking for the DEFAULT
    * shape, which is what a human gets by pressing Enter and what the docs

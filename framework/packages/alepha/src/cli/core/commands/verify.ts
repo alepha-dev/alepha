@@ -36,7 +36,7 @@ export class VerifyCommand {
   /**
    * Whether the project has any tests to run.
    *
-   * Vitest ships embedded in `alepha`, so it is not a project dependency and
+   * The test runner comes with `alepha`, so it is not a project dependency and
    * cannot be detected that way. Gating on a `test/` directory alone missed
    * the framework's own co-located convention (`src/**\/*.spec.ts`), such a
    * project got a green `alepha verify` having executed zero tests, which is
@@ -60,7 +60,7 @@ export class VerifyCommand {
    * The steps this project's verification runs, in order:
    *
    * - Clean the project
-   * - Format and lint the code (oxlint then oxfmt, one pass)
+   * - Format and lint the code (one pass)
    * - Check the conventions (`alepha check`), unless the config says
    *   `check: false`
    * - Type check the code

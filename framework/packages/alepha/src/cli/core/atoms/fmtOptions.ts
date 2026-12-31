@@ -2,9 +2,9 @@ import { $atom, z } from "alepha";
 import type { OxfmtConfig } from "oxfmt";
 
 /**
- * Overrides merged over Alepha's base oxfmt configuration.
+ * Overrides merged over Alepha's base formatter configuration.
  *
- * Typed by oxfmt's own config shape.
+ * Typed by oxfmt's own config shape, which both toolchains read.
  */
 export type FmtOptions = OxfmtConfig;
 
@@ -12,11 +12,11 @@ export type FmtOptions = OxfmtConfig;
  * Options for the formatter half of `alepha lint`.
  *
  * Set from the `fmt` key of `alepha.config.ts` and merged over Alepha's base
- * oxfmt config when `alepha lint` runs.
+ * config when `alepha lint` runs.
  */
 export const fmtOptions = $atom({
   name: "alepha.cli.fmt.options",
-  description: "Oxfmt overrides merged over Alepha's base configuration",
+  description: "Formatter overrides merged over Alepha's base configuration",
   schema: z.custom<FmtOptions>(
     (value) =>
       typeof value === "object" && value !== null && !Array.isArray(value),

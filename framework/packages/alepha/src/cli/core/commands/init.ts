@@ -3,6 +3,7 @@ import { $command } from "alepha/command";
 
 import { infraProviderSchema } from "../schemas/infraProviderSchema.ts";
 import { presetSchema } from "../schemas/presetSchema.ts";
+import { toolchainSchema } from "../schemas/toolchainSchema.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 
 export class InitCommand {
@@ -52,6 +53,11 @@ export class InitCommand {
       pm: z
         .enum(["yarn", "npm", "pnpm", "bun"])
         .describe("Package manager to use")
+        .optional(),
+      toolchain: toolchainSchema
+        .describe(
+          "What lints, type checks and tests the project: 'node' (oxlint, oxfmt and Vitest, the default) or 'bun' (Bun's own tools, installed by alepha)",
+        )
         .optional(),
       force: z
         .boolean()

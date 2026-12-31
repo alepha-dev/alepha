@@ -138,9 +138,9 @@ another CSS framework. The scaffolded home page renders \`GettingStarted\` from
 the framework and carries no classes of its own, so there is no house style to
 match: the first component you write sets it.
 
-\`alepha test\` supplies the Vitest defaults (\`root\`, \`globals: true\`, path
+\`alepha test\` supplies the test defaults (\`root\`, \`globals: true\`, path
 aliases, Tailwind). Put any extra Vite plugins under \`vite.plugins\` and any
-Vitest overrides under \`test\` in \`alepha.config.ts\` rather than adding a
+test options under \`test\` in \`alepha.config.ts\` rather than adding a
 \`vite.config.ts\` or \`vitest.config.ts\`.
 
 ## Environment
@@ -176,7 +176,7 @@ ${saas}
 ## Testing
 
 - Specs live in \`test/\`, named \`*.spec.ts\`.
-- Run with \`alepha test\` (Vitest, which comes with alepha: nothing to install).
+- Run with \`alepha test\` (the test runner comes with alepha: nothing to install).
 - \`test/dummy.spec.ts\` is the starting example; \`Alepha.create()\` is the
   entry point and \`.inject(...)\` resolves providers.
 

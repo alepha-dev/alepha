@@ -3,6 +3,7 @@ import {
   ProjectScaffolder,
   presetSchema,
   infraProviderSchema,
+  toolchainSchema,
 } from "alepha/cli";
 import { $command, NoInputError } from "alepha/command";
 import { FileSystemProvider } from "alepha/system";
@@ -95,6 +96,11 @@ export class CreateAlephaCoreCommands {
         .enum(["yarn", "npm", "pnpm", "bun"])
         .describe("Package manager to use")
         .optional(),
+      toolchain: toolchainSchema
+        .describe(
+          "What lints, type checks and tests the project: 'node' (oxlint, oxfmt and Vitest, the default) or 'bun' (Bun's own tools, installed by alepha)",
+        )
+        .optional(),
       yes: z
         .boolean()
         .meta({ aliases: ["y"] })
@@ -183,6 +189,7 @@ export class CreateAlephaCoreCommands {
         root,
         flags: {
           pm: flags.pm,
+          toolchain: flags.toolchain,
           infra: flags.infra,
           loreProject: flags["lore-project"],
           loreUrl: flags["lore-url"],

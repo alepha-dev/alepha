@@ -43,14 +43,15 @@ This is the one axis worth branching on because it is the one you cannot easily 
 
 ## Options
 
-| Flag                    | Description                                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| `--infra <provider>`    | Optional production infra: `cloudflare` (or `cf`), or `lore` to deploy through Lore     |
-| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the `name` in `package.json`    |
-| `--lore-url <url>`      | With `--infra lore`: the Lore instance. Else `LORE_URL`, else `https://lore.alepha.app` |
-| `--preset <name>`       | Project shape: `default` (the default) or `saas`                                        |
-| `--pm <manager>`        | Package manager to use: `yarn`, `npm`, `pnpm`, or `bun`                                 |
-| `--force`, `-f`         | Override existing files                                                                 |
+| Flag                    | Description                                                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--infra <provider>`    | Optional production infra: `cloudflare` (or `cf`), or `lore` to deploy through Lore                                                       |
+| `--lore-project <slug>` | With `--infra lore`: the Lore project slug. Defaults to the `name` in `package.json`                                                      |
+| `--lore-url <url>`      | With `--infra lore`: the Lore instance. Else `LORE_URL`, else `https://lore.alepha.app`                                                   |
+| `--preset <name>`       | Project shape: `default` (the default) or `saas`                                                                                          |
+| `--pm <manager>`        | Package manager to use: `yarn`, `npm`, `pnpm`, or `bun`                                                                                   |
+| `--toolchain <name>`    | The [toolchain](/docs/cli-commands-toolchain#two-toolchains) that lints, type checks and tests the project: `node` (the default) or `bun` |
+| `--force`, `-f`         | Override existing files                                                                                                                   |
 
 The first positional argument is the target path:
 
@@ -71,6 +72,14 @@ With no argument, `init` picks its target from what the current directory holds:
 | Non-empty, no `package.json` | Creates `./my-app/`, so a stray `init` can't scatter files over unrelated work           |
 
 Dotfiles don't count towards "empty", so running `git init` first is fine.
+
+`--toolchain` and `--pm` are separate choices: `--pm bun` installs packages with Bun and changes nothing else.
+
+```bash
+alepha init my-app --toolchain bun
+```
+
+A package of an existing workspace follows the toolchain of the root, so `--toolchain` is refused there.
 
 ## Generated Structure
 
@@ -101,7 +110,7 @@ The router is wired to the API out of the box - `AppRouter.ts` calls `HelloContr
 
 **Dependencies:** `alepha`, `react`, `react-dom` and, as dev dependencies, `@types/react` and `tailwindcss`.
 
-The toolchain - TypeScript, Vite, Vitest, oxlint, oxfmt, drizzle-kit - comes with `alepha` and never appears in your `package.json`. Upgrading `alepha` moves the whole toolchain at once. The build tools are installed [once per machine](/docs/cli-commands-toolchain#where-the-tools-live), not in every project.
+The toolchain - TypeScript, Vite, a linter, a formatter, a test runner, drizzle-kit - comes with `alepha` and never appears in your `package.json`. Upgrading `alepha` moves the whole toolchain at once. The build tools are installed [once per machine](/docs/cli-commands-toolchain#where-the-tools-live), not in every project.
 
 ## The `saas` Preset
 
@@ -202,7 +211,7 @@ alepha init my-app --infra lore --lore-project acme --lore-url https://lore.exam
 
 When you name a target path, the directory must be empty (a lone `package.json` is allowed, since that's normal for a workspace package). Use `--force` to scaffold over existing files.
 
-A bare `alepha init` fills missing files without replacing them. With `--infra`, an existing `alepha.config.ts` is refused as described above.
+A bare `alepha init` fills missing files without replacing them. With `--infra` or `--toolchain`, an existing `alepha.config.ts` is refused: the message says what to add to it.
 
 ## Package Manager Detection
 
@@ -218,9 +227,9 @@ Step 3 reads `npm_config_user_agent`, which every package manager sets when it s
 
 ## Testing
 
-Vitest comes with `alepha`, so `alepha test` works with nothing to install or configure:
+The test runner comes with `alepha`, so `alepha test` works with nothing to install or configure:
 
-- `alepha test` supplies the Vitest defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`
+- `alepha test` supplies the defaults (`root`, `globals: true`, tsconfig path aliases, Tailwind) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`
 - `test/dummy.spec.ts`: A starter test, also a worked example
 - a `"test": "alepha test"` script
 
@@ -236,7 +245,7 @@ A TypeScript configuration tuned for modern development:
 
 ### Vite and Tailwind
 
-`alepha init` writes no `vite.config.ts`. Tailwind (`@tailwindcss/vite`) and the Vitest `test` defaults are wired in by Alepha automatically for `alepha dev`, `alepha build` and `alepha test`. Add extra Vite plugins or Vitest options in `alepha.config.ts` when needed:
+`alepha init` writes no `vite.config.ts`. Tailwind (`@tailwindcss/vite`) and the `test` defaults are wired in by Alepha automatically for `alepha dev`, `alepha build` and `alepha test`. Add extra Vite plugins or test options in `alepha.config.ts` when needed:
 
 ```typescript check
 import { defineConfig } from "alepha/cli/config";
@@ -257,7 +266,7 @@ A project that keeps its own `vite.config.ts` still works: Vite loads and merges
 
 ### Linting and formatting
 
-`alepha init` writes no `.oxlintrc.json` or `.oxfmtrc.json`. Alepha carries the base oxlint and oxfmt configurations inside the framework, so upgrading `alepha` brings new rules and rule fixes to every project automatically. When a project needs to override a rule or formatter option, declare `lint` or `fmt` in `alepha.config.ts` - see [`alepha lint`](/docs/cli-commands-toolchain#lint).
+`alepha init` writes no `.oxlintrc.json` or `.oxfmtrc.json`. Alepha carries the base configurations of the linter and the formatter inside the framework, so upgrading `alepha` brings new rules and rule fixes to every project automatically. When a project needs to override a rule or formatter option, declare `lint` or `fmt` in `alepha.config.ts` - see [`alepha lint`](/docs/cli-commands-toolchain#lint).
 
 ### package.json Scripts
 
@@ -276,7 +285,7 @@ Your package.json gets these scripts:
 }
 ```
 
-Every script delegates to the `alepha` CLI - there are no raw `tsc` / `vite` / `vitest` / `oxlint` invocations, because the toolchain comes with `alepha`.
+Every script delegates to the `alepha` CLI - there are no raw `tsc` / `vite` / `vitest` / `oxlint` invocations, and they stay the same on both toolchains, because the toolchain comes with `alepha`.
 
 ## Workspace Awareness
 

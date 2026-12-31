@@ -93,7 +93,9 @@ export class ToolchainResolver {
     } catch (error) {
       // An app never needed its root's config to load. It does only once that
       // config has something to say about the toolchain.
-      if ((await this.fs.readTextFile(path)).includes("toolchain")) {
+      // A comment does not count: the scaffolded file shows the option in one.
+      const source = await this.fs.readTextFile(path);
+      if (/^(?!\s*(?:\/\/|\*)).*\btoolchain\b/m.test(source)) {
         throw new CommandError(
           `${path} does not load, so its toolchain is unknown: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error },

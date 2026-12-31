@@ -2,9 +2,10 @@ import { $atom, z } from "alepha";
 import type { TestUserConfig } from "vitest/config";
 
 /**
- * Vitest `test` options declared in `alepha.config.ts`.
+ * The `test` options of `alepha.config.ts`, as Vitest names them.
  *
- * Merged over Alepha's defaults (`root`, `globals: true`) by `alepha test`.
+ * Merged over Alepha's defaults (`root`, `globals: true`) by `alepha test`. On toolchain
+ * `bun`, one Bun has no equivalent for is refused by name.
  */
 export type TestOptions = TestUserConfig;
 
@@ -15,12 +16,12 @@ export type TestOptions = TestUserConfig;
  */
 export const testOptions = $atom({
   name: "alepha.cli.test.options",
-  description: "Vitest test options merged over Alepha's defaults",
+  description: "Test options merged over Alepha's defaults",
   schema: z.custom<TestOptions>(
     (value) =>
       typeof value === "object" && value !== null && !Array.isArray(value),
     {
-      message: "Expected a Vitest test configuration object",
+      message: "Expected a test configuration object",
     },
   ),
   default: {},

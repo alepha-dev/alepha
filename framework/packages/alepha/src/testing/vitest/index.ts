@@ -7,7 +7,8 @@ import { progressPlugin } from "./progress.ts";
 export * from "./progress.ts";
 
 /**
- * The browser-test project, ready to drop into a vitest config.
+ * The browser-test project, ready to drop into the `test.projects` of
+ * `alepha.config.ts`, on both toolchains, or of a vitest config.
  *
  * Written because a browser project is a pile of settings that must agree
  * across every config that declares one, and nothing makes them agree. In this
@@ -30,9 +31,9 @@ export * from "./progress.ts";
  *
  * @example
  * ```ts
- * // vitest.config.ts
+ * // alepha.config.ts
+ * import { defineConfig } from "alepha/cli/config";
  * import { jsdomProject } from "alepha/testing/vitest";
- * import { defineConfig } from "vitest/config";
  *
  * export default defineConfig({
  *   test: {

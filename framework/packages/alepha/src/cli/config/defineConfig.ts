@@ -93,8 +93,8 @@ export interface AlephaCliConfig {
   dev?: DevOptions;
 
   /**
-   * Overrides merged over Alepha's base oxlint configuration for `alepha lint`
-   * and `alepha verify`.
+   * Overrides merged over Alepha's base linter configuration for `alepha lint`
+   * and `alepha verify`, in oxlint's format, which both toolchains read.
    *
    * `rules` and `categories` merge by key (set a base rule to `"off"` to turn
    * it off), `plugins` union, and `ignorePatterns` and `overrides` append.
@@ -104,8 +104,8 @@ export interface AlephaCliConfig {
   lint?: LintOptions;
 
   /**
-   * Overrides merged over Alepha's base oxfmt configuration for `alepha lint`
-   * and `alepha verify`.
+   * Overrides merged over Alepha's base formatter configuration for `alepha
+   * lint` and `alepha verify`, in oxfmt's format, which both toolchains read.
    *
    * Scalar options replace the base, and `ignorePatterns` and `overrides`
    * append.
@@ -127,8 +127,9 @@ export interface AlephaCliConfig {
   vite?: ViteOptions;
 
   /**
-   * Vitest `test` options merged over Alepha's defaults (`root`, `globals: true`)
-   * when running `alepha test`.
+   * Test options, as Vitest names them, merged over Alepha's defaults (`root`,
+   * `globals: true`) when running `alepha test`. On toolchain `"bun"`, an
+   * option Bun has no equivalent for is refused by name.
    *
    * @example test: { env: { DATABASE_URL: "sqlite://:memory:" } }
    */

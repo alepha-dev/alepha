@@ -136,6 +136,12 @@ describe("ToolchainResolver", () => {
     const { toolchain } = await create({ "/repo": new Error("boom") });
     expect(await toolchain.resolve("/repo/apps/web")).toBe("node");
 
+    const commented = await create({ "/repo": new Error("boom") });
+    await commented.alepha
+      .inject(MemoryFileSystemProvider)
+      .writeFile("/repo/alepha.config.ts", '{\n  // toolchain: "bun",\n}');
+    expect(await commented.toolchain.resolve("/repo/apps/web")).toBe("node");
+
     const other = await create({ "/repo": new Error("boom") });
     await other.alepha
       .inject(MemoryFileSystemProvider)

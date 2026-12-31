@@ -1,6 +1,6 @@
 # Unit Tests
 
-Alepha uses Vitest as the test runner. Every new project works out of the box with a starter test file - Vitest comes with `alepha`, and `alepha test` provides its defaults without a separate Vite or Vitest config file.
+Specs are written for Vitest, and `alepha test` runs them with Vitest or, on [toolchain `bun`](#on-toolchain-bun), with `bun test`. Every new project works out of the box with a starter test file - Vitest comes with `alepha`, and `alepha test` provides its defaults without a separate Vite or Vitest config file.
 
 Alepha's test defaults turn on Vitest's `globals: true`, and Alepha relies on it at runtime: that is how `Alepha.create()` finds `beforeAll` and `afterAll` (see [Lifecycle Management](#lifecycle-management)). The scaffolded `tsconfig.json` does not declare the global types, though, so specs import what they use, as the starter spec does:
 
@@ -20,7 +20,7 @@ npm create alepha my-app
 
 `alepha test` supplies the Vitest `test` defaults (`root` pinned to the project directory, `globals: true`) and merges any `test` or `vite.plugins` declared in `alepha.config.ts`; the scaffold writes a starter `test/dummy.spec.ts` and no separate Vitest or Vite config file. Specs live in `test/`, named `*.spec.ts`.
 
-Run tests with `alepha test`. An optional positional argument is forwarded to Vitest as a filename filter:
+Run tests with `alepha test`. An optional positional argument filters the spec files by name:
 
 ```bash
 alepha test                    # All tests
@@ -28,12 +28,12 @@ alepha test auth user          # Only specs whose path matches either name
 alepha test test/user.spec.ts  # A single file
 ```
 
-| Flag              | Effect                                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--config`, `-c`  | Use an explicit Vitest config file instead of Alepha's defaults.                                                                                        |
-| `--project`, `-p` | Run only these Vitest projects, comma-separated. Globs work: `-p web*` also picks up `web:jsdom` (see [React Tests](/docs/guides-testing-react-tests)). |
-| `--shard <i>/<n>` | Run one slice of the spec files, e.g. `--shard 2/6` as one leg of a CI matrix. Files are split by count, not by duration.                               |
-| `--coverage`      | Measure coverage and write the reports below.                                                                                                           |
+| Flag              | Effect                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--config`, `-c`  | Use an explicit Vitest config file instead of Alepha's defaults. Toolchain `node` only.                                                                                        |
+| `--project`, `-p` | Run only these Vitest projects, comma-separated. Globs work: `-p web*` also picks up `web:jsdom` (see [React Tests](/docs/guides-testing-react-tests)). Toolchain `node` only. |
+| `--shard <i>/<n>` | Run one slice of the spec files, e.g. `--shard 2/6` as one leg of a CI matrix. Files are split by count, not by duration.                                                      |
+| `--coverage`      | Measure coverage and write the reports below.                                                                                                                                  |
 
 See [`alepha test`](/docs/cli-commands-toolchain#test) in the CLI reference.
 
@@ -59,14 +59,57 @@ itself would trade every readable failure for a file nobody reads on a green run
 
 The paths are fixed rather than configurable, because they are a convention that
 other tools read. `lore quality push` finds both files without being told
-where they are.
+where they are. A run that fails writes `test-results.json` only.
 
-`VITEST_ARGS` is appended after everything above, so an explicit caller flag
+On toolchain `bun`, `--coverage` writes the same two files, and measures less:
+`lines` and `functions`, with no `statements`, no `branches` and no HTML report.
+When a server spec and a browser spec load the same file, its lines are added up
+and its `functions` are a minimum: Bun gives a number for each pass, not which
+functions ran.
+
+`VITEST_ARGS` (`BUN_TEST_ARGS` on `bun`) is appended after everything above, so an explicit caller flag
 still lands last on the command line.
+
+## On toolchain `bun`
+
+With [`toolchain: "bun"`](/docs/cli-commands-toolchain#two-toolchains) in `alepha.config.ts`, `alepha test` runs the same specs with `bun test`. They still import `vitest`, and nothing in them changes for most apps.
+
+```bash
+ALEPHA_TOOLCHAIN=bun alepha test    # try it without changing the config
+```
+
+The specs run in two passes, one after the other. Both always run, and a failure in either fails the command:
+
+| Pass    | Files              | Environment                                                                                                   |
+| ------- | ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| server  | everything else    | Bun                                                                                                           |
+| browser | `*.browser.spec.*` | jsdom, the `browser` entries of packages, and polyfills (see [React Tests](/docs/guides-testing-react-tests)) |
+
+### The runtime under test
+
+**The specs run on Bun, with Alepha's Bun providers, whatever the app ships on.** An app built for Node.js or Workers tests its real runtime with [`alepha e2e`](/docs/guides-testing-e2e-tests), which runs the built app. `alepha test` ends with a reminder when the two differ.
+
+### Options
+
+`test` in `alepha.config.ts` is read on both toolchains. On `bun` it takes `globals`, `environment` (`node` or `jsdom`), `setupFiles`, `env`, `include`, `exclude`, `testTimeout`, `clearMocks`, `mockReset`, `restoreMocks`, `unstubEnvs`, `unstubGlobals`, and `projects`, with one pass for each entry. Any other option stops the command before a spec runs, and the message names it.
+
+Not read on `bun`: `vitest.config.*`, `vite.config.*`, `vite.plugins`, and the `[test]` section of a `bunfig.toml`. `alepha test` warns when it finds one.
+
+### Differences
+
+| In a spec                                                                   | On `bun`                                                                                                                               |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `expect.fail()`                                                             | Does not exist. Throw an error, or assert with `expect(...)`                                                                           |
+| `NodeHttpServerProvider`                                                    | The server is `BunHttpServerProvider`. Name `ServerProvider`, which is right on both                                                   |
+| `NodeSqliteProvider`                                                        | The database is `BunSqliteProvider`. Name `DatabaseProvider`, which is right on both, or `SqliteProvider` for the class of the runtime |
+| A browser spec that imports a name missing from a package's `browser` entry | The file fails to load. With Vitest, the name is `undefined`                                                                           |
+| A `$proxy` route that forwards a WebSocket                                  | Answers 501: on Bun, `$proxy` forwards HTTP only. The same holds for an app that ships on Bun                                          |
+| Miniflare                                                                   | Its `fetch` calls need a small subclass: Bun's `fetch` ignores the dispatcher Miniflare gives it                                       |
+| The `limits` of a SQLite database                                           | `bun:sqlite` has none                                                                                                                  |
 
 ## Lifecycle Management
 
-`Alepha.create()` wires itself to Vitest's hooks in test environments (this needs `globals: true`). You do not need `beforeAll`/`afterAll` for lifecycle:
+`Alepha.create()` wires itself to the test runner's hooks in test environments (this needs `globals: true`). You do not need `beforeAll`/`afterAll` for lifecycle:
 
 - Created at module or `describe` scope, the container is started in `beforeAll` and stopped in `afterAll`.
 - Created inside an `it`, it is stopped when that test finishes, but `beforeAll` has already run: call `await alepha.start()` yourself, as below.
