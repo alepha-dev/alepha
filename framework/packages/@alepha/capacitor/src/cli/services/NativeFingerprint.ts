@@ -351,7 +351,12 @@ export class NativeFingerprint {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
-    const names = Object.keys({ ...pkg.dependencies });
+    // Both, as Capacitor's CLI lists them: `cap sync` links a plugin wherever
+    // the app declares it.
+    const names = Object.keys({
+      ...pkg.dependencies,
+      ...pkg.devDependencies,
+    });
     const versions: Record<string, string> = {};
 
     for (const name of names) {

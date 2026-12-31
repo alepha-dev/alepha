@@ -313,4 +313,29 @@ describe("NativeFingerprint", () => {
       await posix.fingerprint.hashArtifact(app),
     );
   });
+
+  it("counts a plugin of devDependencies as one of dependencies", async ({
+    expect,
+  }) => {
+    const { fs, compute } = await setup();
+    const declared = await compute();
+    const path = `${ROOT}/package.json`;
+    const pkg = JSON.parse(await fs.readTextFile(path));
+    pkg.devDependencies["@capacitor/haptics"] =
+      pkg.dependencies["@capacitor/haptics"];
+    delete pkg.dependencies["@capacitor/haptics"];
+    await fs.writeFile(path, JSON.stringify(pkg));
+
+    const moved = await compute();
+    expect(moved.inputs["package:@capacitor/haptics"]).toBe("8.0.2");
+    expect(moved.fingerprint).toBe(declared.fingerprint);
+    // A development tool that is no plugin stays out.
+    expect(moved.inputs).not.toHaveProperty("package:@capacitor/cli");
+
+    await fs.writeFile(
+      "/node_modules/@capacitor/haptics/package.json",
+      JSON.stringify({ version: "8.1.0", capacitor: { ios: {} } }),
+    );
+    expect((await compute()).fingerprint).not.toBe(declared.fingerprint);
+  });
 });

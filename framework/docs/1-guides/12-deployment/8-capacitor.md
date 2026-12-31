@@ -618,6 +618,12 @@ An app that talks to devices on the local network ships `NSAllowsLocalNetworking
 `Info.plist` that reads the same as what a dev run leaves. Add the key yourself and set
 `capacitor({ iosLocalNetworking: true })`: a build then lets that key through, and no other.
 
+A Capacitor plugin counts in the fingerprint whether the app lists it in `dependencies` or in
+`devDependencies`: `cap sync` links both into the binary. `@alepha/capacitor` 1.8.0 and earlier left
+out those in `devDependencies`, and their records do not say which version of the plugin a binary
+holds. An app with such a plugin is asked for one new build: bump the build number, build and
+distribute it, and `release` works again.
+
 ## Variants
 
 One codebase can ship several installable apps, a generic one and branded builds:

@@ -342,6 +342,44 @@ describe("alepha capacitor release", () => {
     );
   });
 
+  it("asks for a new build when the record left out a plugin of devDependencies", async ({
+    expect,
+  }) => {
+    const { alepha, fs, build, release, manifest } = await setup();
+    const pkg = JSON.parse(await fs.readTextFile(`${ROOT}/package.json`));
+    pkg.devDependencies["@capacitor/haptics"] =
+      pkg.dependencies["@capacitor/haptics"];
+    delete pkg.dependencies["@capacitor/haptics"];
+    await fs.writeFile(`${ROOT}/package.json`, JSON.stringify(pkg));
+    await build("android");
+
+    // Recorded as before: nothing says which version the binary holds.
+    const path = `${ROOT}/capacitor.builds.json`;
+    const file = JSON.parse(await fs.readTextFile(path));
+    const [record] = file.records;
+    delete record.inputs["package:@capacitor/haptics"];
+    record.fingerprint = alepha
+      .inject(NativeFingerprint)
+      .hashInputs(record.inputs);
+    await fs.writeFile(path, JSON.stringify(file));
+
+    await expect(
+      release("android --channel production --dry-run"),
+    ).rejects.toThrow(/changed since its recorded builds/);
+    await expect(build("android")).rejects.toThrow(
+      /Bump the native build number.*package:@capacitor\/haptics/,
+    );
+
+    const gradle = `${ROOT}/android/app/build.gradle`;
+    await fs.writeFile(
+      gradle,
+      (await fs.readTextFile(gradle)).replace("versionCode 1", "versionCode 2"),
+    );
+    await build("android");
+    await release("android --channel production --dry-run");
+    expect((await manifest()).builds).toEqual(["2"]);
+  });
+
   it("refuses when server.url would ship", async ({ expect }) => {
     const { fs, build, release } = await setup();
     await build("android");
