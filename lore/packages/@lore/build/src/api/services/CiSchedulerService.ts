@@ -25,6 +25,7 @@ import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
+import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSecretService } from "./CiSecretService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 
@@ -86,6 +87,7 @@ export class CiSchedulerService {
   protected readonly hostJobState = $inject(HostJobStateService);
   protected readonly secrets = $inject(CiSecretService);
   protected readonly gitTokens = $inject(LoreGitTokenService);
+  protected readonly pools = $inject(CiRunnerPoolService);
   protected readonly runKeys = $inject(RunKeyService);
   protected readonly git = $inject(GitBackend);
   protected readonly dt = $inject(DateTimeProvider);
@@ -609,7 +611,7 @@ export class CiSchedulerService {
     // this scheduling pass so parallel DAG jobs fan out without double-booking
     // a shared machine across borrower projects.
     const freeWriteByMachine = new Map<string, number>();
-    const projectPools = new Map<number, string[]>();
+    const projectPools = new Map<number, CiRunner[]>();
 
     let dispatched = 0;
 
@@ -619,7 +621,7 @@ export class CiSchedulerService {
       if (run.status === "cancelled" || run.status === "failed") continue;
 
       const siblings = jobsByRun.get(run.id) ?? [];
-      if (!this.dependenciesSatisfied(ciJob, siblings)) continue;
+      if (!CiSchedulerService.dependenciesSatisfied(ciJob, siblings)) continue;
 
       let targetMachineId: string | undefined;
       let parentJobId: string | undefined;
@@ -641,14 +643,24 @@ export class CiSchedulerService {
       } else {
         let pool = projectPools.get(run.projectId);
         if (!pool) {
-          pool = await this.buildProjectPool(run.projectId, freeWriteByMachine);
+          pool = await this.pools.runnersOf(run.projectId);
+          for (const runner of pool) {
+            if (!freeWriteByMachine.has(runner.id)) {
+              freeWriteByMachine.set(
+                runner.id,
+                CiRunnerPoolService.free(runner),
+              );
+            }
+          }
           projectPools.set(run.projectId, pool);
         }
+        const jobDef = run.snapshot[ciJob.jobKey];
         const chosen = pool.find(
-          (machineId) =>
-            machineId !== options?.excludeMachineId &&
-            (freeWriteByMachine.get(machineId) ?? 0) > 0,
-        );
+          (runner) =>
+            runner.id !== options?.excludeMachineId &&
+            (freeWriteByMachine.get(runner.id) ?? 0) > 0 &&
+            !CiRunnerPoolService.misfit(jobDef, runner),
+        )?.id;
         if (!chosen) continue;
         targetMachineId = chosen;
         freeWriteByMachine.set(
@@ -677,7 +689,10 @@ export class CiSchedulerService {
     return dispatched;
   }
 
-  protected dependenciesSatisfied(
+  /**
+   * Whether every job this one needs has succeeded.
+   */
+  public static dependenciesSatisfied(
     job: CodeCiJobRow,
     siblings: CodeCiJobRow[],
   ): boolean {
@@ -685,171 +700,6 @@ export class CiSchedulerService {
     if (needs.length === 0) return true;
     const byKey = new Map(siblings.map((s) => [s.jobKey, s.status]));
     return needs.every((dep) => byKey.get(dep) === "succeeded");
-  }
-
-  /**
-   * Explains why a standalone queued CI run in `projectId` is currently
-   * waiting rather than running, or `null` when CI-capable write capacity is
-   * available (#Q5679).
-   */
-  public async diagnoseQueueWait(projectId: number): Promise<string | null> {
-    if (!this.hostJobsPort.available) {
-      return "No CI runner service is configured.";
-    }
-    const { waitReason } = await this.inspectProjectPool(projectId);
-    return waitReason;
-  }
-
-  protected async buildProjectPool(
-    projectId: number,
-    freeWriteByMachine: Map<string, number>,
-  ): Promise<string[]> {
-    const { pool } = await this.inspectProjectPool(
-      projectId,
-      freeWriteByMachine,
-    );
-    return pool;
-  }
-
-  protected async inspectProjectPool(
-    projectId: number,
-    freeWriteByMachine: Map<string, number> = new Map(),
-  ): Promise<{
-    pool: string[];
-    waitReason: string | null;
-  }> {
-    const [project, hosts] = await Promise.all([
-      this.projects.findById(projectId),
-      this.hostJobsPort.agentHosts(projectId),
-    ]);
-    if (hosts.length === 0) {
-      return {
-        pool: [],
-        waitReason: "No runner machine attached to this project.",
-      };
-    }
-    const online = hosts.filter((h) => !h.offline);
-    if (online.length === 0) {
-      return {
-        pool: [],
-        waitReason: `No online runner (${hosts.length} attached runner${hosts.length === 1 ? " is" : "s are"} offline).`,
-      };
-    }
-
-    const ciCapable = online.filter((h) =>
-      CiSchedulerService.supportsCi(h.bayVersion),
-    );
-    if (ciCapable.length === 0) {
-      const outdated = online
-        .map((h) => `${h.slug} (${h.bayVersion ?? "unknown"})`)
-        .join(", ");
-      return {
-        pool: [],
-        waitReason: `Runner Bay version too old for CI (requires >= ${CiSchedulerService.MIN_BAY_CI_VERSION}): ${outdated}.`,
-      };
-    }
-
-    const available = ciCapable.filter(
-      (h) => !h.pendingUpgradeVersion && !h.stopping,
-    );
-    if (available.length === 0) {
-      const draining = ciCapable
-        .map((h) =>
-          h.pendingUpgradeVersion
-            ? `${h.slug} (→ ${h.pendingUpgradeVersion})`
-            : `${h.slug} (upgrading)`,
-        )
-        .join(", ");
-      return {
-        pool: [],
-        waitReason: `CI runner draining for Bay upgrade: ${draining}.`,
-      };
-    }
-
-    const ordered = [...available].sort((a, b) => {
-      const score = (id: string) => {
-        if (project?.defaultCiMachineId && id === project.defaultCiMachineId) {
-          return 0;
-        }
-        if (project?.defaultMachineId && id === project.defaultMachineId) {
-          return 1;
-        }
-        return 2;
-      };
-      const diff = score(a.id) - score(b.id);
-      if (diff !== 0) return diff;
-      return Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? "");
-    });
-
-    let totalWrite = 0;
-    let totalBusyWrite = 0;
-
-    const uncachedIds = ordered
-      .map((host) => host.id)
-      .filter((id) => !freeWriteByMachine.has(id));
-    if (uncachedIds.length > 0) {
-      const [runnersByMachine, runningJobs] = await Promise.all([
-        this.hostJobState.runnersOfMany(uncachedIds),
-        this.hostJobRepo.findMany({
-          where: {
-            machineId: { inArray: uncachedIds },
-            status: { eq: "running" },
-          },
-        }),
-      ]);
-
-      const busyWriteByMachine = new Map<string, number>();
-      for (const job of runningJobs) {
-        if (
-          job.machineId &&
-          HostJobStateService.laneOf(job) === "write" &&
-          !job.parentJobId
-        ) {
-          busyWriteByMachine.set(
-            job.machineId,
-            (busyWriteByMachine.get(job.machineId) ?? 0) + 1,
-          );
-        }
-      }
-
-      for (const id of uncachedIds) {
-        const runners = runnersByMachine.get(id);
-        if (!runners || runners.error) {
-          freeWriteByMachine.set(id, 0);
-          continue;
-        }
-        const writeLimit = Math.max(0, runners.lanes?.write ?? 1);
-        if (writeLimit <= 0) {
-          freeWriteByMachine.set(id, 0);
-          continue;
-        }
-        const busyWrite = busyWriteByMachine.get(id) ?? 0;
-        totalWrite += writeLimit;
-        totalBusyWrite += Math.min(busyWrite, writeLimit);
-        freeWriteByMachine.set(id, Math.max(0, writeLimit - busyWrite));
-      }
-    }
-
-    const pool: string[] = [];
-    for (const host of ordered) {
-      if ((freeWriteByMachine.get(host.id) ?? 0) > 0) {
-        pool.push(host.id);
-      }
-    }
-
-    if (pool.length > 0) {
-      return { pool, waitReason: null };
-    }
-    if (totalWrite === 0) {
-      return {
-        pool: [],
-        waitReason: "Online CI runners have no write-lane slots available.",
-      };
-    }
-    return {
-      pool: [],
-      waitReason: `All CI runners busy (${totalBusyWrite}/${totalWrite} write).`,
-    };
   }
 
   protected async dispatchOne(

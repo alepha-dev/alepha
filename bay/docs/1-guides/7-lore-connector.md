@@ -411,6 +411,10 @@ a machine you can rebuild, such as a virtual machine that only runs jobs.
 It takes effect from the next job. The containers, images and volumes a job
 leaves behind stay on the machine: remove them in the job.
 
+Bay tells Lore whether jobs can use Docker, so a pipeline job that needs it goes
+only to a machine where they can: see
+[The machine a job needs](/lore/docs/build-ci#the-machine-a-job-needs).
+
 A pipeline that only needs a database beside its steps does not need this
 setting: Bay starts its `services` itself.
 

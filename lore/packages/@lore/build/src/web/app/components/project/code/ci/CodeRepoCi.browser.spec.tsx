@@ -981,4 +981,46 @@ describe("Lore CI web UI (#Q5508)", () => {
       await alepha.stop();
     }
   });
+
+  it("says on a waiting job of a run already going what it waits for (#Q6725)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    const [first] = sampleRun.jobs;
+    activeRunOverride = {
+      ...sampleRun,
+      status: "running",
+      jobs: [
+        first!,
+        {
+          ...first!,
+          id: "0193f000-0000-7000-8000-0000000000aa",
+          jobKey: "image",
+          name: "Image",
+          needs: [],
+          status: "queued",
+          machineId: null,
+          machineSlug: null,
+          queueReason: "Waits for its machine: builder (offline).",
+        },
+      ],
+    };
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <CodeRepoCiRunPage runId={RUN_ID} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      const reason = await screen.findByTestId("ci-job-queue-reason");
+      expect(reason.textContent).toBe(
+        "Waits for its machine: builder (offline).",
+      );
+      expect(reason.closest("button")!.textContent).toContain("Image");
+      expect(screen.queryByTestId("ci-run-queue-reason")).toBeNull();
+    } finally {
+      await alepha.stop();
+    }
+  });
 });

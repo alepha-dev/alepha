@@ -215,7 +215,8 @@ defines:
 - **Jobs (DAG)**: one or more named jobs with optional `needs` dependencies,
   `timeoutMinutes`, workspace `cache` paths, Docker `services`, `env` variables,
   referenced `secrets`, and ordered shell `steps` (`name`, `run`, optional
-  `workingDirectory`, `timeoutMinutes` and `env`). Variables are written one
+  `workingDirectory`, `timeoutMinutes` and `env`). A job can also say
+  [which machine it needs](#the-machine-a-job-needs). Variables are written one
   `NAME=value` per line; a value with a line break is written between double
   quotes, with `\n` for the break.
 
@@ -238,6 +239,50 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
   dispatches (or promotes an existing queued run) onto the parent job's machine
   inside its `write` slot with zero deadlock, and cancels any active child CI
   jobs automatically if the parent exits.
+
+### The machine a job needs
+
+By default a job goes to any attached machine with a free slot. Two settings of a
+job, in the pipeline's page or in its JSON, narrow that:
+
+- **Machine** (`machine`): the slug of one machine. The job runs there and nowhere
+  else, and waits while that machine is busy, offline or upgrading.
+- **Uses Docker** (`docker: true`): the job goes only to a machine whose jobs can
+  use Docker, which is **Docker access** in the machine's Settings. Turn it on for
+  a job whose steps run `docker`.
+
+```json
+{
+  "jobs": {
+    "image": {
+      "docker": true,
+      "steps": [{ "name": "Build", "run": "docker build -t acme ." }]
+    },
+    "deploy": {
+      "needs": ["image"],
+      "machine": "builder",
+      "steps": [{ "name": "Deploy", "run": "./deploy.sh" }]
+    }
+  }
+}
+```
+
+A job with `services` needs neither: Bay starts them itself, so any machine that
+has Docker can run it, whatever its **Docker access**. Lore keeps it off a machine
+that reports no Docker.
+
+A machine reports what it has, and one whose Bay is too old to say gets no job with
+`docker: true` until it is upgraded. It still gets jobs with `services`, as before.
+
+The run's page says what a waiting job waits for, at the top until a job starts
+and on the job after that: `Waits for its machine: builder (busy, 1/1 write).` So
+does `lore ci run <id>`. A job naming a
+machine the project does not have waits until it is attached, or until the run is
+cancelled. When a borrowed machine has the slug of one of the project's own, the slug
+means the project's own.
+
+A child run stays on the machine of the job that started it. `ci_run` is refused
+when a job of the pipeline cannot run there.
 
 ## Branch checks
 
@@ -367,6 +412,8 @@ see [the app's name](/docs/guides-core-alepha-instance) before you upgrade it.
 - **Docker in the steps**: a step that runs `docker` itself, to build or start an
   image, needs **Docker access** turned on in the machine's Settings. It applies
   to every job of the machine, AI jobs included, and lets them become root there.
+  With **Uses Docker** on, the job goes only to such a machine: see
+  [The machine a job needs](#the-machine-a-job-needs).
 
 ## From the command line
 

@@ -111,6 +111,7 @@ export class AgentHostService {
             id: machine.id,
             slug: machine.slug,
             addedAt,
+            ...(machine.projectId === projectId ? {} : { lent: true }),
             ...(status ? { status } : {}),
             ...(machine.offlineSince || !machine.connectedAt
               ? { offline: true }

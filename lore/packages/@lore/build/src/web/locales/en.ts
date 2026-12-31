@@ -161,6 +161,13 @@ export default {
   "code.ci.editor.secrets": "Secrets",
   "code.ci.editor.cache": "Cache",
   "code.ci.editor.cache.desc": "Folders kept between runs.",
+  "code.ci.editor.machine": "Machine",
+  "code.ci.editor.machine.desc":
+    "Runs on this one only, and waits for it when it is busy or offline.",
+  "code.ci.editor.machine.any": "Any machine",
+  "code.ci.editor.docker": "Uses Docker",
+  "code.ci.editor.docker.desc":
+    "Goes only to a machine whose jobs can use Docker. Services do not need it.",
   "code.ci.editor.environment": "Environment",
   "code.ci.editor.services": "Services",
   "code.ci.editor.image": "Image",

@@ -34,6 +34,15 @@ export const ciPipelineJobSchema = z.object({
     )
     .optional(),
   timeoutMinutes: z.integer().min(1).max(720).optional(),
+  /**
+   * The slug of the only machine it may run on: it waits for that one
+   * (#Q6725).
+   */
+  machine: z.string().min(1).max(64).optional(),
+  /**
+   * Its steps use Docker: it only goes to a machine whose jobs can (#Q6725).
+   */
+  docker: z.boolean().optional(),
 });
 
 export type CiPipelineJob = Infer<typeof ciPipelineJobSchema>;

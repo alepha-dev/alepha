@@ -47,6 +47,8 @@ export interface MachineRunners {
   tools?: HostJobTool[];
   /** When the host deletes a kept worktree, `7d`; `0d` never (#Q6478). */
   workspaceTtl?: string;
+  /** Whether it has Docker, and whether its jobs can use it (#Q6725). */
+  docker?: { installed?: boolean; jobs?: boolean };
   error?: string;
 }
 

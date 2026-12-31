@@ -408,6 +408,11 @@ export interface AgentHostRef {
    */
   addedAt?: string;
   /**
+   * Lent by the project it belongs to. Its slug may be one of the borrower's
+   * own machines too, and a slug names the own one first (#Q6725).
+   */
+  lent?: boolean;
+  /**
    * The host's Bay signs a job's agent in with the account its spec carries
    * (#Q4639): a job with no agent account is refused there.
    */

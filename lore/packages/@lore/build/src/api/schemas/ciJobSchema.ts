@@ -16,6 +16,10 @@ export const ciJobSchema = z.object({
   machineId: z.uuid().nullable().optional(),
   machineSlug: z.string().nullable().optional(),
   hostJobId: z.uuid().nullable().optional(),
+  /**
+   * What a job that is ready to start waits for (#Q6725).
+   */
+  queueReason: z.string().nullable().optional(),
   startedAt: z.string().nullable().optional(),
   endedAt: z.string().nullable().optional(),
   exitCode: z.integer().nullable().optional(),

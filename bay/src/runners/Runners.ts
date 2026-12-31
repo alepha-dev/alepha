@@ -159,10 +159,15 @@ export class Runners {
   protected lost: string[] = [];
   protected tools?: { at: number; path?: string; list: unknown[] };
   protected gcTimer?: ReturnType<typeof setInterval>;
+  protected dockerTimer?: ReturnType<typeof setInterval>;
+  /** Whether the last inventory said that this machine has Docker. */
+  protected dockerSeen?: boolean;
   protected gcInFlight?: Promise<void>;
   protected tempSweep?: Promise<void>;
   /** How often Bay reaps stale job workspaces and read trees (#Q5425). */
   public gcIntervalMs = 60 * 60_000;
+  /** How often Bay looks whether Docker came or went (#Q6725). */
+  public dockerCheckMs = 60_000;
 
   protected readonly onConfigure = $hook({
     on: "configure",
@@ -187,6 +192,10 @@ export class Runners {
           this.gcTimer = setInterval(
             () => void this.runGc(),
             this.gcIntervalMs,
+          );
+          this.dockerTimer = setInterval(
+            () => void this.reportDockerChange(),
+            this.dockerCheckMs,
           );
         },
         stop: () => this.stopAll(),
@@ -832,6 +841,10 @@ export class Runners {
    * job: Lore read it running for hours.
    */
   protected async stopAll(): Promise<void> {
+    if (this.dockerTimer) {
+      clearInterval(this.dockerTimer);
+      this.dockerTimer = undefined;
+    }
     if (this.gcTimer) {
       clearInterval(this.gcTimer);
       this.gcTimer = undefined;
@@ -898,6 +911,43 @@ export class Runners {
     return pass;
   }
 
+  /**
+   * Sends the inventory again when Docker was installed, started or removed
+   * since the last one: Lore holds back the CI jobs with `services` of a
+   * machine without it, and the next inventory may be hours away.
+   */
+  protected async reportDockerChange(): Promise<void> {
+    if (this.dockerSeen === undefined || !this.link.connected) return;
+    if (existsSync(this.docker.socket) === this.dockerSeen) return;
+    await this.inventory
+      .send()
+      .catch((error) =>
+        this.log.warn("Could not send the inventory", { error }),
+      );
+  }
+
+  /**
+   * What Docker is to this machine's jobs (#Q6725): `installed` is enough for
+   * a CI job with `services`, which Bay starts itself, and `jobs` says that a
+   * job can use Docker too. Nothing when it could not be tried.
+   */
+  protected async dockerPart(
+    user: JobsUser,
+  ): Promise<{ docker?: { installed: boolean; jobs: boolean } }> {
+    try {
+      const reaches = await this.runner.reachesDocker(user);
+      this.dockerSeen = reaches !== undefined;
+      return {
+        docker: { installed: reaches !== undefined, jobs: reaches === true },
+      };
+    } catch (error) {
+      this.log.warn("Could not tell whether jobs reach Docker", {
+        error: (error as Error).message,
+      });
+      return {};
+    }
+  }
+
   /** The runners' part of the inventory: who jobs run as, the lanes, the tools. */
   protected async inventoryPart(): Promise<
     Record<string, unknown> | undefined
@@ -939,6 +989,7 @@ export class Runners {
       lanes: config.concurrency,
       // When Bay deletes a kept worktree: Lore names the day (#Q6478).
       workspaceTtl: config.workspaceTtl,
+      ...(await this.dockerPart(user)),
       memory: this.cgroups.status(),
       tools: this.tools.list,
     };

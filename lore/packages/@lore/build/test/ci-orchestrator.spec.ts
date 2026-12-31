@@ -37,6 +37,7 @@ import {
   GitRepositoryService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
+import type { CiPipelineJob } from "../src/api/schemas/ciPipelineJobSchema.ts";
 import { ciDispatched } from "../src/testing/index.ts";
 import {
   bootCodeRepo,
@@ -63,6 +64,8 @@ class OrchestratorProbe {
   public readonly projects = $repository(projects);
   public readonly statuses = $repository(codeCommitStatuses);
 }
+
+type MachineRunnersPart = Parameters<typeof setTestRunners>[2];
 
 async function bootCiWorld(): Promise<
   CodeRepoContext & { probe: OrchestratorProbe }
@@ -998,6 +1001,235 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     );
     expect(run2.status).toBe("queued");
     expect(run2.queueReason).toContain("1/1 write");
+  });
+
+  /**
+   * Two free machines, `runner-a` the one tried first, and a pipeline.
+   */
+  const twoRunners = async (
+    jobs: Record<string, CiPipelineJob>,
+    docker: {
+      a?: MachineRunnersPart["docker"];
+      b?: MachineRunnersPart["docker"];
+    } = {},
+  ) => {
+    const world = await bootCiWorld();
+    ctx = world;
+    await connectRepo(world);
+    world.history.commit("init", { "README.md": "v1\n" });
+    world.history.push();
+    const report = async (id: string, part: MachineRunnersPart) => {
+      await setTestRunners(world.alepha, id, {
+        lanes: { write: 1, read: 1, chat: 1 },
+        ...part,
+      });
+    };
+    const make = async (slug: string, it: MachineRunnersPart["docker"]) => {
+      const machine = await createTestMachine(world.alepha, {
+        projectId: world.projectId,
+        slug,
+        version: "1.3.0",
+      });
+      await report(machine.id, { docker: it });
+      return machine;
+    };
+    const a = await make("runner-a", docker.a);
+    const b = await make("runner-b", docker.b);
+    const pipeline = await world.alepha.inject(CiPipelineService).create(
+      world.projectId,
+      {
+        slug: "images",
+        name: "Images",
+        triggers: { dispatch: {}, pull_request: {} },
+        jobs,
+      },
+      world.owner,
+    );
+    const orchestrator = world.alepha.inject(CiOrchestratorService);
+    const start = () =>
+      orchestrator.dispatch(
+        world.projectId,
+        pipeline.slug,
+        { ref: "main" },
+        world.owner,
+      );
+    return { world, a, b, report, orchestrator, start };
+  };
+
+  it("holds a job for the machine it names, says so, and lets the others go (#Q6725)", async ({
+    expect,
+  }) => {
+    const { world, a, b, orchestrator, start } = await twoRunners({
+      image: {
+        machine: "runner-b",
+        steps: [{ name: "Build", run: "docker build ." }],
+      },
+    });
+    const first = await start();
+    expect(first.jobs[0]).toMatchObject({
+      status: "running",
+      machineId: b.id,
+    });
+
+    // `runner-a` is free all along.
+    const second = await start();
+    expect(second.jobs[0]!.status).toBe("queued");
+    const reason = "Waits for its machine: runner-b (busy, 1/1 write).";
+    expect(second.queueReason).toBe(reason);
+    expect(second.jobs[0]!.queueReason).toBe(reason);
+    const [listed] = await orchestrator.listRuns(world.projectId, {});
+    expect(listed!.queueReason).toBe(reason);
+    await world.alepha.inject(CiSchedulerService).schedule();
+    expect(
+      (await orchestrator.getRun(world.projectId, second.id)).jobs[0]!.status,
+    ).toBe("queued");
+
+    await finishHostJob(world, first.jobs[0]!.hostJobId!, "done");
+    const after = await orchestrator.getRun(world.projectId, second.id);
+    expect(after.jobs[0]).toMatchObject({ status: "running", machineId: b.id });
+    expect(after.jobs[0]!.queueReason).toBeUndefined();
+    expect(after.jobs[0]!.machineId).not.toBe(a.id);
+  });
+
+  it("names the machine a job waits for when the project has none of that name, on a run already going (#Q6725)", async ({
+    expect,
+  }) => {
+    const { start } = await twoRunners({
+      check: { steps: [{ name: "Check", run: "true" }] },
+      image: {
+        machine: "gone",
+        steps: [{ name: "Build", run: "docker build ." }],
+      },
+      publish: { needs: ["image"], steps: [{ name: "Push", run: "true" }] },
+    });
+    const run = await start();
+    const by = new Map(run.jobs.map((it) => [it.jobKey, it]));
+    expect(run.status).toBe("running");
+    expect(run.queueReason).toBeUndefined();
+    expect(by.get("check")!.status).toBe("running");
+    expect(by.get("image")!.queueReason).toBe(
+      'Waits for machine "gone", which is not attached to this project or runs no jobs.',
+    );
+    // It waits for a job, which its `needs` says.
+    expect(by.get("publish")!.queueReason).toBeUndefined();
+  });
+
+  it("gives a job that uses Docker only to a machine whose jobs reach it (#Q6725)", async ({
+    expect,
+  }) => {
+    const { world, a, b, report, orchestrator, start } = await twoRunners(
+      {
+        image: {
+          docker: true,
+          steps: [{ name: "Build", run: "docker build ." }],
+        },
+      },
+      { a: { installed: true, jobs: false } },
+    );
+    const run = await start();
+    expect(run.jobs[0]!.status).toBe("queued");
+    expect(run.queueReason).toBe(
+      "Waits for a machine whose jobs can use Docker: runner-a (Docker access is off for its jobs), runner-b (its Bay is too old to say if jobs reach Docker).",
+    );
+
+    await report(b.id, { docker: { installed: true, jobs: true } });
+    await world.alepha.events.emit("machine:inventory", { machineId: b.id });
+    const after = await orchestrator.getRun(world.projectId, run.id);
+    expect(after.jobs[0]).toMatchObject({ status: "running", machineId: b.id });
+    expect(after.jobs[0]!.machineId).not.toBe(a.id);
+  });
+
+  it("keeps a job with services off a machine without Docker, and asks no more of the others (#Q6725)", async ({
+    expect,
+  }) => {
+    const services = { db: { image: "postgres:17", ports: [5432] } };
+    const { a, b, start } = await twoRunners(
+      { test: { services, steps: [{ name: "Test", run: "true" }] } },
+      {
+        a: { installed: false, jobs: false },
+        // Bay starts the services: its jobs need no access of their own.
+        b: { installed: true, jobs: false },
+      },
+    );
+    const run = await start();
+    expect(run.jobs[0]).toMatchObject({ status: "running", machineId: b.id });
+    expect(run.jobs[0]!.machineId).not.toBe(a.id);
+    expect((await start()).queueReason).toBe(
+      "Waits for a machine with Docker, for its services: runner-b (busy, 1/1 write).",
+    );
+  });
+
+  it("means the project's own machine by a slug a borrowed one has too (#Q6725)", async ({
+    expect,
+  }) => {
+    const { world, b, start } = await twoRunners({
+      image: {
+        machine: "runner-b",
+        steps: [{ name: "Build", run: "docker build ." }],
+      },
+    });
+    const other = await world.alepha
+      .inject(ProjectController)
+      .createProject.fetch(
+        { body: { title: `Lender ${crypto.randomUUID().slice(0, 8)}` } },
+        { user: world.owner },
+      );
+    const borrowed = await createTestMachine(world.alepha, {
+      projectId: other.data.id,
+      slug: "runner-b",
+      version: "1.3.0",
+      lendTo: [world.projectId],
+    });
+    await setTestRunners(world.alepha, borrowed.id, {
+      lanes: { write: 1, read: 1, chat: 1 },
+    });
+    const first = await start();
+    expect(first.jobs[0]!.machineId).toBe(b.id);
+    // The borrowed one is free, and is not the one meant.
+    expect((await start()).queueReason).toBe(
+      "Waits for its machine: runner-b (busy, 1/1 write).",
+    );
+  });
+
+  it("refuses to run a job of another machine inside the job that asks (#Q6725)", async ({
+    expect,
+  }) => {
+    const { world, a, orchestrator } = await twoRunners({
+      image: {
+        machine: "runner-b",
+        steps: [{ name: "Build", run: "docker build ." }],
+      },
+    });
+    const sha = world.history.commit("work", { "a.txt": "a\n" });
+    world.history.push();
+    const parent = await world.alepha.inject(HostJobService).start({
+      projectId: world.projectId,
+      machineId: a.id,
+      kind: "agent",
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        workspace: "child-test",
+        source: { mode: "write", branch: "q/1" },
+        prompt: "work",
+        timeoutSeconds: 600,
+      },
+    });
+    const { commandId } = await world.probe.hostJobs.getById(parent.id);
+    await ackMachineCommand(world.alepha, a.id, {
+      id: commandId!,
+      status: "running",
+    });
+    await expect(
+      orchestrator.runChild({
+        projectId: world.projectId,
+        pipelineSlug: "images",
+        ref: "q/1",
+        sha,
+        parentJobId: parent.id,
+        user: world.owner,
+      }),
+    ).rejects.toThrow('runs on machine "runner-b" only');
   });
 
   it("reschedules onto a second runner on STEP_BUSY instead of self-cancelling the run (#Q5728)", async ({

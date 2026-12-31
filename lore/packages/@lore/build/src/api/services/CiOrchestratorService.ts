@@ -52,6 +52,7 @@ import {
 import { BuildAudits } from "./BuildAudits.ts";
 import { CiGlobMatcher } from "./CiGlobMatcher.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
+import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSchedule } from "./CiSchedule.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
 import { CodeCommitStatusService } from "./CodeCommitStatusService.ts";
@@ -184,6 +185,7 @@ export class CiOrchestratorService {
   protected readonly matcher = $inject(CiGlobMatcher);
   protected readonly schedule = $inject(CiSchedule);
   protected readonly scheduler = $inject(CiSchedulerService);
+  protected readonly pools = $inject(CiRunnerPoolService);
   protected readonly commitStatuses = $inject(CodeCommitStatusService);
   protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly projectRepos = $inject(ProjectRepositoryService);
@@ -324,21 +326,59 @@ export class CiOrchestratorService {
     projectId: number,
     rows: CodeCiRunRow[],
   ): Promise<CiRunSummary[]> {
-    const hasStandaloneQueued = rows.some(
+    const waiting = rows.filter(
       (row) => row.status === "queued" && !row.parentJobId,
     );
-    const standaloneWaitReason = hasStandaloneQueued
-      ? await this.scheduler.diagnoseQueueWait(projectId)
-      : null;
+    const [runners, waitingJobs] =
+      waiting.length > 0
+        ? await Promise.all([
+            this.pools.runnersOf(projectId),
+            this.ciJobs.findMany({
+              where: { runId: { inArray: waiting.map((row) => row.id) } },
+              orderBy: [{ column: "createdAt", direction: "asc" }],
+            }),
+          ])
+        : [[], []];
     return rows.map((row) =>
       this.toSummary(
         row,
         row.status === "queued"
           ? row.parentJobId
             ? "Waiting on parent job slot."
-            : standaloneWaitReason
+            : this.runWaitReason(
+                row,
+                waitingJobs.filter((job) => job.runId === row.id),
+                runners,
+              )
           : null,
       ),
+    );
+  }
+
+  /**
+   * What a standalone run none of whose jobs started waits for: nothing when
+   * one of its ready jobs can start now, else what the first of them waits
+   * for (#Q6725).
+   */
+  protected runWaitReason(
+    row: CodeCiRunRow,
+    jobs: CodeCiJobRow[],
+    runners: CiRunner[],
+  ): string | null {
+    const reasons = this.readyJobs(jobs).map((it) =>
+      CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey]),
+    );
+    return reasons.includes(null) ? null : (reasons[0] ?? null);
+  }
+
+  /**
+   * The jobs of a run that wait for a machine and for no other job.
+   */
+  protected readyJobs(jobs: CodeCiJobRow[]): CodeCiJobRow[] {
+    return jobs.filter(
+      (it) =>
+        it.status === "queued" &&
+        CiSchedulerService.dependenciesSatisfied(it, jobs),
     );
   }
 
@@ -723,6 +763,25 @@ export class CiOrchestratorService {
     ).find((row) => this.samePipeline(row, pipeline));
     if (existingActive) {
       return this.toDetail(await this.startedBy(existingActive, parent.id));
+    }
+
+    // It stays on its parent's machine, whatever its jobs ask for (#Q6725).
+    const asks = Object.values(pipeline.jobs).some(
+      (it) => it.machine || it.docker || it.services,
+    );
+    const host = asks
+      ? (await this.pools.runnersOf(input.projectId)).find(
+          (it) => it.id === parent.machineId,
+        )
+      : undefined;
+    for (const [key, job] of host ? Object.entries(pipeline.jobs) : []) {
+      const misfit = CiRunnerPoolService.misfit(job, host!);
+      if (!misfit) continue;
+      throw new BadRequestError(
+        job.machine && job.machine !== host!.slug
+          ? `Job "${key}" of pipeline "${pipeline.slug}" runs on machine "${job.machine}" only, and a run started by a job stays on that job's machine, "${host!.slug}"`
+          : `Job "${key}" of pipeline "${pipeline.slug}" cannot run on machine "${host!.slug}", where a run started by this job stays: ${misfit}`,
+      );
     }
 
     // 2. Promote/adopt an identical queued standalone run to avoid duplicates & deadlock.
@@ -1767,7 +1826,11 @@ export class CiOrchestratorService {
     };
   }
 
-  protected toJob(row: CodeCiJobRow, machineSlug: string | null): CiJob {
+  protected toJob(
+    row: CodeCiJobRow,
+    machineSlug: string | null,
+    queueReason?: string | null,
+  ): CiJob {
     return {
       id: row.id,
       runId: row.runId,
@@ -1778,6 +1841,7 @@ export class CiOrchestratorService {
       machineId: row.machineId ?? null,
       machineSlug,
       hostJobId: row.hostJobId ?? null,
+      ...(queueReason ? { queueReason } : {}),
       startedAt: row.startedAt ?? null,
       endedAt: row.endedAt ?? null,
       exitCode: row.exitCode ?? null,
@@ -1802,17 +1866,30 @@ export class CiOrchestratorService {
         })
       : [];
     const slugById = new Map(machineRows.map((m) => [m.id, m.slug]));
+    const ready = row.parentJobId ? [] : this.readyJobs(jobs);
+    const runners =
+      ready.length > 0 ? await this.pools.runnersOf(row.projectId) : [];
+    const waits = new Map(
+      ready.map((it) => [
+        it.id,
+        CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey]),
+      ]),
+    );
     const queueReason =
       row.status === "queued"
         ? row.parentJobId
           ? "Waiting on parent job slot."
-          : await this.scheduler.diagnoseQueueWait(row.projectId)
+          : this.runWaitReason(row, jobs, runners)
         : null;
     return {
       ...this.toSummary(row, queueReason),
       inputs: row.inputs ?? null,
       jobs: jobs.map((j) =>
-        this.toJob(j, j.machineId ? (slugById.get(j.machineId) ?? null) : null),
+        this.toJob(
+          j,
+          j.machineId ? (slugById.get(j.machineId) ?? null) : null,
+          waits.get(j.id),
+        ),
       ),
     };
   }

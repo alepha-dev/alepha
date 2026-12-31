@@ -167,6 +167,13 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.editor.secrets": "Secrets",
   "code.ci.editor.cache": "Cache",
   "code.ci.editor.cache.desc": "Dossiers gardés entre les exécutions.",
+  "code.ci.editor.machine": "Machine",
+  "code.ci.editor.machine.desc":
+    "Ne tourne que sur celle-ci, et l'attend quand elle est occupée ou hors ligne.",
+  "code.ci.editor.machine.any": "N'importe quelle machine",
+  "code.ci.editor.docker": "Utilise Docker",
+  "code.ci.editor.docker.desc":
+    "Ne va que sur une machine dont les jobs peuvent utiliser Docker. Les services n'en ont pas besoin.",
   "code.ci.editor.environment": "Environnement",
   "code.ci.editor.services": "Services",
   "code.ci.editor.image": "Image",

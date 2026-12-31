@@ -43,6 +43,8 @@ const full: Required<CiPipelineDefinition> = {
       cache: ["node_modules"],
       secrets: ["NPM_TOKEN"],
       timeoutMinutes: 20,
+      machine: "builder",
+      docker: true,
       env: { NODE_ENV: "test", KEY: "line one\nline two" },
       steps: [
         {

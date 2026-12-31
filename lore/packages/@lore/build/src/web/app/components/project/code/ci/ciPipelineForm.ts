@@ -121,6 +121,8 @@ export const toCiPipelineForm = (
     timeoutMinutes: job.timeoutMinutes,
     secrets: job.secrets,
     cache: job.cache,
+    machine: job.machine,
+    docker: job.docker,
     env: formatEnvLines(job.env),
     steps: job.steps.map((step) => ({
       ...step,
@@ -260,6 +262,8 @@ export const fromCiPipelineForm = (
       ...some("timeoutMinutes", job.timeoutMinutes),
       ...some("secrets", job.secrets),
       ...some("cache", job.cache),
+      ...some("machine", job.machine),
+      ...(job.docker ? { docker: true } : {}),
       ...some("env", parseEnvLines(job.env, `${path}/env`, messages.envLine)),
       ...(Object.keys(services).length > 0 ? { services } : {}),
       steps: job.steps.map((step, at) => ({

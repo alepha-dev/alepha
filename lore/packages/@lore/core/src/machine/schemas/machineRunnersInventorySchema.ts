@@ -61,6 +61,17 @@ export const machineRunnersInventorySchema = z
      * before #Q6478 does not say.
      */
     workspaceTtl: z.string().optional(),
+    /**
+     * Whether the machine has Docker, which a CI job's `services` need, and
+     * whether its jobs can use it. A Bay before #Q6725 does not say.
+     */
+    docker: z
+      .object({
+        installed: z.boolean().optional(),
+        jobs: z.boolean().optional(),
+      })
+      .loose()
+      .optional(),
     memory: z
       .object({ memoryMax: z.number().optional(), off: z.string().optional() })
       .loose()

@@ -310,6 +310,17 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
                   )}
                   <span>{formatCiDuration(durationMs)}</span>
                 </div>
+                {job.queueReason && job.queueReason !== run.queueReason && (
+                  <div
+                    data-testid="ci-job-queue-reason"
+                    className="text-warning-text flex items-start gap-1 text-xs"
+                  >
+                    <Clock className="mt-0.5 size-3 shrink-0" />
+                    <span className="min-w-0 break-words">
+                      {job.queueReason}
+                    </span>
+                  </div>
+                )}
                 {job.needs && job.needs.length > 0 && (
                   <div className="text-muted-foreground text-xs">
                     {tr("code.ci.run.needs", { args: [job.needs.join(", ")] })}

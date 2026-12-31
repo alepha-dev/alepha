@@ -26,6 +26,7 @@ import { CiLogFollower } from "./services/CiLogFollower.ts";
 import { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 import { CiPipelineService } from "./services/CiPipelineService.ts";
 import { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
+import { CiRunnerPoolService } from "./services/CiRunnerPoolService.ts";
 import { CiSchedule } from "./services/CiSchedule.ts";
 import { CiSchedulerService } from "./services/CiSchedulerService.ts";
 import { CiSecretService } from "./services/CiSecretService.ts";
@@ -108,6 +109,7 @@ export const LoreBuildApi = $module({
     CiPipelineService,
     CiSecretService,
     CiSchedule,
+    CiRunnerPoolService,
     CiSchedulerService,
     CiOrchestratorService,
     CiLogFollower,
@@ -344,6 +346,7 @@ export { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 export { CiPipelineService } from "./services/CiPipelineService.ts";
 export { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
 export { CiSchedule } from "./services/CiSchedule.ts";
+export { CiRunnerPoolService } from "./services/CiRunnerPoolService.ts";
 export { CiSchedulerService } from "./services/CiSchedulerService.ts";
 export { CiSecretService } from "./services/CiSecretService.ts";
 export { CodeAuthors } from "./services/CodeAuthors.ts";

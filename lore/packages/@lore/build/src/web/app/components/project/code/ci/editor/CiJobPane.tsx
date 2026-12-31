@@ -20,6 +20,11 @@ export interface CiJobPaneProps {
   job: number;
   jobs: CiJobForm[];
   secretNames: string[];
+  /**
+   * The slugs of the project's machines, empty for a reader who may not list
+   * them.
+   */
+  machines: string[];
   onChange: (jobs: CiJobForm[]) => void;
   onOutline: () => void;
   onMove: (to: number) => void;
@@ -118,6 +123,28 @@ export const CiJobPane = (props: CiJobPaneProps) => {
               description={tr("code.ci.editor.cache.desc")}
               triggerClassName="w-full sm:w-64"
               createNewEntry
+            />
+            <CiEditorField
+              {...field}
+              name="machine"
+              label={tr("code.ci.editor.machine")}
+              description={tr("code.ci.editor.machine.desc")}
+              placeholder={tr("code.ci.editor.machine.any")}
+              triggerClassName="w-full sm:w-64"
+              clearable
+              items={[
+                ...new Set([
+                  ...props.machines,
+                  ...(job.machine ? [job.machine] : []),
+                ]),
+              ]}
+            />
+            <CiEditorField
+              {...field}
+              name="docker"
+              switch
+              label={tr("code.ci.editor.docker")}
+              description={tr("code.ci.editor.docker.desc")}
             />
             <CiEditorField
               {...field}

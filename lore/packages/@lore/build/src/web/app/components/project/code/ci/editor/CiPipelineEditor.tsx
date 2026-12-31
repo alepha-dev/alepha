@@ -7,6 +7,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import type { ProjectMachineController } from "@lore/core/api";
 import { canInProject, currentProjectAtom } from "@lore/core/web";
 import {
   useClient,
@@ -77,6 +78,7 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
   const pipelineApi = useClient<CiPipelineController>();
   const secretApi = useClient<CiSecretController>();
   const codeApi = useClient<CodeBrowserController>();
+  const machineApi = useClient<ProjectMachineController>();
   const [project] = useStore(currentProjectAtom);
   const projectId = props.projectId;
   const projectSlug = project?.slug ?? "";
@@ -217,6 +219,16 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
     [projectId],
   );
 
+  const machinesQuery = useQuery(
+    {
+      key: ["project-machines-ci-picker", projectId],
+      enabled: project ? canInProject(project, "machine:read") : false,
+      handler: () => machineApi.listMachines({ params: { projectId } }),
+      onError: () => {},
+    },
+    [projectId],
+  );
+
   const canRun = project ? canInProject(project, "ci:run") : false;
   const repoQuery = useQuery(
     {
@@ -293,6 +305,7 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
           job={at}
           jobs={jobs}
           secretNames={(secretsQuery.data?.secrets ?? []).map((it) => it.name)}
+          machines={(machinesQuery.data?.items ?? []).map((it) => it.slug)}
           onChange={(next) => root.set(next)}
           onOutline={onOutline}
           onMove={(to) =>

@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MACHINE_WS_PATH } from "@lore/core/machine";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaServerLinksClient } from "alepha/server/links";
 
 import { ConfigStore } from "../src/config/ConfigStore.ts";
@@ -2410,6 +2410,58 @@ exit 3
         }
       ).inventoryPart();
       expect(part.workspaceTtl).toBe("3d");
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it("says in its inventory whether it has Docker, and whether its jobs reach it (#Q6725)", async () => {
+    const ctx = await setup({});
+    try {
+      const runner = ctx.alepha.inject(ProcessRunner);
+      const docker = async (reaches: () => Promise<boolean | undefined>) => {
+        runner.reachesDocker = reaches;
+        const part = await (
+          ctx.runners as unknown as {
+            inventoryPart: () => Promise<Record<string, unknown>>;
+          }
+        ).inventoryPart();
+        return part.docker;
+      };
+      expect(await docker(async () => undefined)).toEqual({
+        installed: false,
+        jobs: false,
+      });
+      expect(await docker(async () => false)).toEqual({
+        installed: true,
+        jobs: false,
+      });
+      expect(await docker(async () => true)).toEqual({
+        installed: true,
+        jobs: true,
+      });
+      // Docker gone since the last inventory: Lore hears of it at once.
+      const sent: unknown[] = [];
+      const runners = ctx.runners as unknown as {
+        reportDockerChange: () => Promise<void>;
+        link: { connected: boolean };
+        docker: { socket: string };
+        inventory: { send: () => Promise<void> };
+      };
+      Object.defineProperty(runners.link, "connected", { value: true });
+      runners.inventory.send = async () => {
+        sent.push(await docker(async () => undefined));
+      };
+      runners.docker.socket = join(ctx.dir, "no-docker.sock");
+      await runners.reportDockerChange();
+      await runners.reportDockerChange();
+      expect(sent).toEqual([{ installed: false, jobs: false }]);
+      // One that cannot tell says nothing, and still reports its lanes.
+      expect(
+        await docker(async () => {
+          throw new AlephaError("no shell");
+        }),
+      ).toBeUndefined();
     } finally {
       await ctx.cleanup();
     }
