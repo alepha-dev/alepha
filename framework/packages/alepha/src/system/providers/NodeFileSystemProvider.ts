@@ -19,6 +19,7 @@ import type { ReadableStream as NodeWebStream } from "node:stream/web";
 import {
   $inject,
   AlephaError,
+  BunFileStreams,
   clampSliceBounds,
   type FileLike,
   isFileLike,
@@ -595,6 +596,13 @@ export class NodeFileSystemProvider implements FileSystemProvider {
       stream: () => {
         if (ranged && size === 0) {
           return Readable.toWeb(Readable.from([])) as unknown as StreamLike;
+        }
+        // Bun sends a declared content-length only with a stream of its own
+        // (#Q6733). Bounded by the announced size, as below. Not one of
+        // unknown size: there is no length to send, and Bun's stream of a
+        // missing file throws as it is opened, where Node's fails on read.
+        if (BunFileStreams.supported && size > 0) {
+          return BunFileStreams.open(filepath, first, first + size);
         }
         return Readable.toWeb(
           ranged

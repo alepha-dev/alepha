@@ -16,6 +16,7 @@ export * from "./errors/MissingContextError.ts";
 export * from "./errors/SchemaValidationError.ts";
 export * from "./errors/TimeoutError.ts";
 export * from "./errors/TooLateSubstitutionError.ts";
+export * from "./helpers/BunFileStreams.ts";
 export * from "./helpers/coerceStrings.ts";
 export * from "./helpers/createPagination.ts";
 export * from "./helpers/FileLike.ts";

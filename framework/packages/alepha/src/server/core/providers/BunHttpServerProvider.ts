@@ -1,4 +1,4 @@
-import { $env, $hook, $inject, Alepha } from "alepha";
+import { $env, $hook, $inject, Alepha, BunFileStreams } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -56,6 +56,11 @@ export interface BunWebSocketHandler {
 }
 
 export class BunHttpServerProvider extends ServerProvider {
+  /**
+   * The longest idle timeout Bun takes, in seconds.
+   */
+  protected static readonly MAX_IDLE_TIMEOUT = 255;
+
   protected readonly alepha = $inject(Alepha);
   protected readonly dateTimeProvider = $inject(DateTimeProvider);
   protected readonly log = $logger();
@@ -66,7 +71,9 @@ export class BunHttpServerProvider extends ServerProvider {
    * Seconds a connection may stay silent between two requests before it is
    * closed (0 to 255, 0 for never). A request being worked on has no limit:
    * Bun would otherwise cut a slow answer, a silent stream or a paused
-   * upload. A client that stalls halfway through its body is held too, where
+   * upload. One exception: a file from disk sent with its length, which gets
+   * {@link MAX_IDLE_TIMEOUT}, so a download paused longer than that is cut.
+   * A client that stalls halfway through its body is held too, where
    * Node ends it after five minutes: bound that in the proxy in front.
    */
   protected readonly idleTimeout: number = 120;
@@ -149,6 +156,22 @@ export class BunHttpServerProvider extends ServerProvider {
     const restore = () => server.timeout(request, this.idleTimeout);
     if (!event.streamed || !response.body) {
       restore();
+      return response;
+    }
+
+    // A file from disk with its length: wrapped, it would lose the
+    // `content-length` (#Q6733). Its end cannot be seen then, so the
+    // connection gets the longest timeout there is: enough for a download
+    // paused for four minutes, and an idle connection still ends. Set on the
+    // next turn: Bun puts the server's own timeout back as it starts to send
+    // a file's stream, over whatever was set before.
+    if (
+      BunFileStreams.has(response.body) &&
+      response.headers.has("content-length")
+    ) {
+      const longest =
+        this.idleTimeout === 0 ? 0 : BunHttpServerProvider.MAX_IDLE_TIMEOUT;
+      setTimeout(() => server.timeout(request, longest), 0);
       return response;
     }
 
