@@ -1127,7 +1127,7 @@
     "jsdom": "^31.3.0",
     "miniflare": "^5.20261217.1",
     "openid-client": "^6.9.1",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.85.0",
     "oxlint": "^1.100.0",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",

@@ -410,14 +410,12 @@ export class DeployRunner {
    * A container of its own for this deploy.
    */
   protected container(): Alepha {
-    return (
-      Alepha.create({ env: { LOG_LEVEL: "error" } })
-        .with({ provide: FileSystemProvider, use: DeployFileSystemProvider })
-        // ⚠️ Before the plugin, which registers `NamingService` itself: a
-        // substitution recorded after it would lose to the original.
-        .with({ provide: NamingService, use: StoredNamingService })
-        .with(AlephaInfraLibPlugin)
-    );
+    return Alepha.create({ env: { LOG_LEVEL: "error" } })
+      .with({ provide: FileSystemProvider, use: DeployFileSystemProvider })
+      // ⚠️ Before the plugin, which registers `NamingService` itself: a
+      // substitution recorded after it would lose to the original.
+      .with({ provide: NamingService, use: StoredNamingService })
+      .with(AlephaInfraLibPlugin);
   }
 
   /**

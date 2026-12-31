@@ -227,8 +227,10 @@ export class RelationalRepository<
         options,
       ),
       options.count
-        ? (this.assertCountable(args.where),
-          this.base.count(args.where, options))
+        ? (
+            this.assertCountable(args.where),
+            this.base.count(args.where, options)
+          )
         : undefined,
     ]);
 
