@@ -141,6 +141,37 @@ export class QuestStatusEvents {
   }
 
   /**
+   * {@link changed} for several quests of one project that made the same
+   * change, each with its own actor: one `emitMany` (#Q6696).
+   */
+  public async changedMany(
+    projectId: number,
+    changes: ReadonlyArray<{
+      quest: Pick<Quest, "id" | "projectId" | "shortId" | "title" | "area">;
+      actorId?: string;
+    }>,
+    from: QuestStatus,
+    to: QuestStatus,
+  ): Promise<void> {
+    if (from === to || changes.length === 0) return;
+    try {
+      const project = await this.projects.getById(projectId);
+      await this.events.emitMany(
+        changes.map(({ quest, actorId }) =>
+          this.input(quest, from, to, actorId, project),
+        ),
+      );
+    } catch (error) {
+      this.log.warn("quest.status_changed could not be recorded", {
+        quests: changes.map(({ quest }) => quest.id),
+        from,
+        to,
+        error,
+      });
+    }
+  }
+
+  /**
    * The event of one change: its subject is the quest's number.
    */
   protected input(

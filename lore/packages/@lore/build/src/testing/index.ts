@@ -4,3 +4,4 @@
  * @module
  */
 export * from "./entities.ts";
+export * from "./ciDispatched.ts";

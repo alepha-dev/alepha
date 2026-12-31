@@ -39,6 +39,38 @@ const setup = async () => {
 };
 
 describe("alepha/api/audits - AuditService", () => {
+  describe("createMany", () => {
+    it("writes each entry as create would, with the request's context, in order", async ({
+      expect,
+    }) => {
+      const { alepha, auditService } = await setup();
+      const user = { id: crypto.randomUUID(), email: "ada@example.com" };
+      const entries = await alepha.context.run(async () => {
+        alepha.store.set("alepha.http.request", {
+          ip: "203.0.113.7",
+          headers: { "user-agent": "spec" },
+          requestId: "r-1",
+          user,
+        } as never);
+        return await auditService.createMany([
+          { type: "test", action: "one", ipAddress: undefined },
+          { type: "test", action: "two", userEmail: "eve@example.com" },
+        ]);
+      });
+      expect(entries.map((it) => it.action)).toEqual(["one", "two"]);
+      expect(entries[0]).toMatchObject({
+        ipAddress: "203.0.113.7",
+        userAgent: "spec",
+        requestId: "r-1",
+        userId: user.id,
+        userEmail: user.email,
+      });
+      // One that names somebody is not completed with the caller's identity.
+      expect(entries[1]?.userId ?? null).toBeNull();
+      expect(entries[1]?.userEmail).toBe("eve@example.com");
+    });
+  });
+
   describe("create", () => {
     it("should create a basic audit entry", async ({ expect }) => {
       const { auditService } = await setup();

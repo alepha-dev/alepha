@@ -71,6 +71,51 @@ describe("alepha/api/audits - coalescing", () => {
     expect(page.content[0].updatedAt).toBeTruthy();
   });
 
+  it("logs several resources at once, folding only the action that coalesces", async ({
+    expect,
+  }) => {
+    const { audits, folio } = await setup();
+    const on = (resourceId: string, description = "A folio") => ({
+      scopeType: "project",
+      scopeId: "1",
+      resourceType: "folio",
+      resourceId,
+      description,
+    });
+
+    await folio.audit.logMany("create", [
+      on("1"),
+      on("2", "x".repeat(300)),
+      { ...on("3"), success: false, errorMessage: "refused" },
+    ]);
+    await folio.audit.logMany("update", [on("1"), on("1"), on("2")]);
+    await folio.audit.logMany("create", []);
+    await expect(folio.audit.logMany("nope", [on("1")])).rejects.toThrow(
+      /Unknown audit action/,
+    );
+
+    const created = (await audits.find({ action: "create" })).content;
+    expect(
+      created
+        .map((it) => it.resourceId)
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual(["1", "2", "3"]);
+    const by = new Map(created.map((it) => [it.resourceId, it]));
+    expect(by.get("1")).toMatchObject({ severity: "info", success: true });
+    expect(by.get("2")?.description).toHaveLength(255);
+    expect(by.get("3")).toMatchObject({ severity: "warning", success: false });
+
+    const updated = (await audits.find({ action: "update" })).content;
+    expect(
+      updated
+        .map((it) => [it.resourceId, it.eventCount ?? 1])
+        .sort((a, b) => String(a).localeCompare(String(b))),
+    ).toEqual([
+      ["1", 2],
+      ["2", 1],
+    ]);
+  });
+
   it("counts every event of a concurrent burst", async ({ expect }) => {
     const { audits, folio } = await setup();
     await write(folio);

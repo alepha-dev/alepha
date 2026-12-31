@@ -454,37 +454,44 @@ export class CodeCommitIndex {
     const seen = new Set<string>(indexedAlready);
     const collected: GitCommitDetail[] = [];
 
+    // Two at first: a push of one commit reads its parent anyway, to compare
+    // their trees.
+    let step = 2;
     while (queue.length > 0 && collected.length < budget) {
-      const room = budget - collected.length;
-      const wave: string[] = [];
-      while (queue.length > 0 && wave.length < room) {
-        const sha = queue.shift()!;
+      // Ahead in git alone, as if nothing were indexed, then the index is
+      // asked once about every parent met (#Q6696). Asked generation by
+      // generation, a linear push cost one read of the index per commit.
+      const ahead = new Map<string, GitCommitDetail | undefined>();
+      const pending = [...queue];
+      let left = Math.min(step, budget - collected.length);
+      while (pending.length > 0 && left > 0) {
+        const sha = pending.shift()!;
+        if (seen.has(sha) || ahead.has(sha)) continue;
+        const detail = await read(sha);
+        ahead.set(sha, detail);
+        if (!detail) continue;
+        left -= 1;
+        pending.push(...detail.parents);
+      }
+      const parents = [...ahead.values()]
+        .flatMap((detail) => detail?.parents ?? [])
+        .filter((sha) => !seen.has(sha));
+      for (const sha of await this.known(repository.id, parents)) seen.add(sha);
+
+      // Then the walk itself, over what was read: it never goes past an
+      // indexed commit, and one not read yet waits for the next round.
+      while (queue.length > 0 && collected.length < budget) {
+        const sha = queue[0]!;
+        if (!seen.has(sha) && !ahead.has(sha)) break;
+        queue.shift();
         if (seen.has(sha)) continue;
         seen.add(sha);
-        wave.push(sha);
-      }
-      if (wave.length === 0) break;
-
-      const nextParents = new Set<string>();
-      for (const sha of wave) {
-        const detail = await read(sha);
+        const detail = ahead.get(sha);
         if (!detail) continue;
         collected.push(detail);
-        for (const parent of detail.parents) {
-          if (!seen.has(parent)) nextParents.add(parent);
-        }
+        queue.push(...detail.parents.filter((parent) => !seen.has(parent)));
       }
-      if (nextParents.size > 0) {
-        const parentList = [...nextParents];
-        const knownParents = await this.known(repository.id, parentList);
-        for (const parent of parentList) {
-          if (knownParents.has(parent)) {
-            seen.add(parent);
-          } else if (!seen.has(parent)) {
-            queue.push(parent);
-          }
-        }
-      }
+      step *= 2;
     }
 
     const indexed =

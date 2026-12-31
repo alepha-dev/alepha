@@ -7,6 +7,7 @@ import { $repository } from "alepha/orm";
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanCommitReferences } from "./PlanCommitReferences.ts";
 import { QuestCommitTrail } from "./QuestCommitTrail.ts";
+import { QuestCommitTrailWriter } from "./QuestCommitTrailWriter.ts";
 import { QuestLandingService } from "./QuestLandingService.ts";
 
 /**
@@ -29,6 +30,7 @@ export class PlanGitHubTrail {
   protected readonly quests = $repository(quests);
   protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly commitTrail = $inject(QuestCommitTrail);
+  protected readonly trails = $inject(QuestCommitTrailWriter);
   protected readonly landing = $inject(QuestLandingService);
 
   protected readonly onStart = $hook({
@@ -61,6 +63,7 @@ export class PlanGitHubTrail {
     });
     const at = this.dateTime.nowISOString();
     const repo = change.connection.fullPath;
+    const trails = new Map<number, NonNullable<Quest["commits"]>>();
     for (const quest of rows) {
       const commits = this.appendCommits(
         quest,
@@ -69,9 +72,9 @@ export class PlanGitHubTrail {
         at,
         change.connection.codeProvider,
       );
-      if (!commits) continue;
-      await this.quests.updateById(quest.id, { commits });
+      if (commits) trails.set(quest.id, commits);
     }
+    await this.trails.save(trails);
     // Quest Flow on GitHub/GitLab (#E244, #Q5750): commits naming `#Q<n>`
     // reaching the default branch clear `landingAt` and complete their epics,
     // unless they only mention the quest (#Q6468).

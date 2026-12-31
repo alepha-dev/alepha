@@ -21,6 +21,7 @@ import {
   CodeCommitStatusService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
+import { ciDispatched } from "../src/testing/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 const execFileAsync = promisify(execFile);
@@ -165,6 +166,7 @@ describe("Lore CI query budget on git-receive-pack (#Q5677)", () => {
     violations.clear();
     await runGit(repoDir, ["push", "origin", "feat/budget"]);
     violations.expectNone("db.too-many-queries");
+    await ciDispatched(ctx.alepha);
 
     const runsAfterPush = await orchestrator.listRuns(ctx.projectId, {});
     expect(runsAfterPush).toHaveLength(1);

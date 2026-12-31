@@ -14,6 +14,7 @@ import {
   DefaultBranchVerifyGuard,
   LoreJsonService,
 } from "../src/api/index.ts";
+import { ciDispatched } from "../src/testing/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 class SilentTransport extends MachineCommandTransport {
@@ -154,6 +155,7 @@ describe("lore.json verify jobs (#Q6588)", () => {
         const [run] = await orchestrator.onPush(world.repository, [
           { ref: "refs/heads/lore/land", oldId: ZERO, newId: sha },
         ]);
+        await ciDispatched(world.alepha);
         return { sha, runId: run!.id };
       };
       const jobs = async (runId: string) =>

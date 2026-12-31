@@ -33,7 +33,10 @@ import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import { QUEST_NEEDS_ANSWER_TAG } from "../schemas/questPresets.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
-import { QuestHistoryEntries } from "./QuestHistoryEntries.ts";
+import {
+  QuestHistoryEntries,
+  type QuestHistoryEntry,
+} from "./QuestHistoryEntries.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 
 /**
@@ -396,8 +399,7 @@ export class QuestLandingService {
           options.by === "running" ? undefined : options.by.jobId,
         )
       : undefined;
-    const cleared: number[] = [];
-    const epicIds = new Set<number>();
+    const landed: Array<{ quest: Quest; run?: LandingRun }> = [];
     for (const quest of landing) {
       if (!carried.has(quest.shortId)) {
         const epicNumber = quest.epicId
@@ -407,15 +409,14 @@ export class QuestLandingService {
       }
       const known =
         run && (options.by !== "running" || quest.landingAt! <= run.startedAt);
-      if (await this.land(quest, known ? { run } : {})) {
-        cleared.push(quest.id);
-        if (quest.epicId) epicIds.add(quest.epicId);
-      }
+      landed.push({ quest, ...(known ? { run } : {}) });
     }
+    const cleared = await this.land(projectId, landed);
+    const epicIds = new Set(cleared.flatMap((quest) => quest.epicId ?? []));
     for (const epicId of epicIds) {
       await this.workflow.landIfCleared(epicId);
     }
-    return cleared;
+    return cleared.map((quest) => quest.id);
   }
 
   protected async epicNumbersOf(
@@ -773,46 +774,67 @@ export class QuestLandingService {
   }
 
   /**
-   * One quest leaves `landing` for `completed`, once: the write is
-   * conditioned on `landingAt` still being set. The entry of a landing the
-   * Lander's `run` made is signed, and its account is the one that run works
-   * for; the status event's actor stays who completed the quest.
+   * Quests leave `landing` for `completed`, each once: the write is
+   * conditioned on `landingAt` still being set, and only the quests it moved
+   * are answered and record an event. The entry of a landing the Lander's
+   * `run` made is signed, and its account is the one that run works for; the
+   * status event's actor stays who completed the quest.
+   *
+   * One write per distinct history entry, so one for the quests a run landed
+   * and one per account for the others, then one batch of events: a push may
+   * land dozens of quests (#Q6696).
    */
   protected async land(
-    quest: Quest,
-    options: { by?: string; run?: LandingRun } = {},
-  ): Promise<boolean> {
+    projectId: number,
+    landings: ReadonlyArray<{ quest: Quest; by?: string; run?: LandingRun }>,
+  ): Promise<Quest[]> {
     const at = this.dateTime.nowISOString();
-    const { run } = options;
-    const actor = options.by ?? quest.completedBy ?? quest.acceptedBy;
-    let history: SqlLike = sql`history`;
-    if (run) {
-      history = this.sqlx.jsonArrayAppend(
-        history,
-        this.entries.signedAs(
-          { at, by: run.userId, action: "landed" },
-          run.bot,
-        ),
-      );
-    } else if (actor) {
-      history = this.sqlx.jsonArrayAppend(
-        history,
-        this.entries.own({ at, by: actor, action: "landed" }),
+    const actors = new Map<number, string | undefined>();
+    const groups = new Map<
+      string,
+      { entry?: QuestHistoryEntry; ids: number[] }
+    >();
+    for (const { quest, by, run } of landings) {
+      const actor = by ?? quest.completedBy ?? quest.acceptedBy ?? undefined;
+      actors.set(quest.id, actor);
+      const entry = run
+        ? this.entries.signedAs(
+            { at, by: run.userId, action: "landed" },
+            run.bot,
+          )
+        : actor
+          ? this.entries.own({ at, by: actor, action: "landed" })
+          : undefined;
+      const key = JSON.stringify(entry ?? null);
+      const group = groups.get(key) ?? { entry, ids: [] };
+      group.ids.push(quest.id);
+      groups.set(key, group);
+    }
+    const moved = new Set<number | string>();
+    const landed = () =>
+      landings.map(({ quest }) => quest).filter((quest) => moved.has(quest.id));
+    try {
+      for (const { entry, ids } of groups.values()) {
+        const history: SqlLike = entry
+          ? this.sqlx.jsonArrayAppend(sql`history`, entry)
+          : sql`history`;
+        const updated = await this.quests.updateMany(
+          { id: { inArray: ids }, landingAt: { isNotNull: true } },
+          { landingAt: null, history } as never,
+        );
+        for (const id of updated) moved.add(id);
+      }
+    } finally {
+      // Landed: `landing` to `completed` (#Q5804). Also when a later write
+      // failed: a quest already moved is not found again by the next try.
+      await this.statusEvents.changedMany(
+        projectId,
+        landed().map((quest) => ({ quest, actorId: actors.get(quest.id) })),
+        "landing",
+        "completed",
       );
     }
-    const ids = await this.quests.updateMany(
-      { id: { eq: quest.id }, landingAt: { isNotNull: true } },
-      { landingAt: null, history } as never,
-    );
-    if (ids.length === 0) return false;
-    // Landed: `landing` to `completed` (#Q5804).
-    await this.statusEvents.changed(
-      quest,
-      "landing",
-      "completed",
-      actor ?? undefined,
-    );
-    return true;
+    return landed();
   }
 
   // ---- Mark landed ------------------------------------------------------
@@ -836,7 +858,7 @@ export class QuestLandingService {
           `Quest ${formatReference("quest", quest.shortId)} is not landing: only a completed quest whose branch has not landed yet is marked landed.`,
         );
       }
-      await this.land(quest, { by: user.id });
+      await this.land(quest.projectId, [{ quest, by: user.id }]);
       const epicCompleted = quest.epicId
         ? await this.workflow.landIfCleared(quest.epicId, user)
         : false;
@@ -852,10 +874,11 @@ export class QuestLandingService {
       where: { epicId: { eq: epic.id }, landingAt: { isNotNull: true } },
       limit: 1000,
     });
-    const done: number[] = [];
-    for (const quest of landing) {
-      if (await this.land(quest, { by: user.id })) done.push(quest.shortId);
-    }
+    const landed = await this.land(
+      epic.projectId,
+      landing.map((quest) => ({ quest, by: user.id })),
+    );
+    const done = landed.map((quest) => quest.shortId);
     const epicCompleted = await this.workflow.landIfCleared(epic.id, user);
     return { quests: done, epicCompleted };
   }

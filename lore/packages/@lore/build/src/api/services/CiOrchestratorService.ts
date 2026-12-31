@@ -426,7 +426,7 @@ export class CiOrchestratorService {
       repo.id,
     );
     if (enabled.length === 0) {
-      if (created.length > 0) await this.scheduler.schedule(repo.projectId);
+      if (created.length > 0) await this.scheduler.scheduleSoon(repo.projectId);
       return created;
     }
 
@@ -473,7 +473,7 @@ export class CiOrchestratorService {
     }
 
     if (created.length > 0) {
-      await this.scheduler.schedule(repo.projectId);
+      await this.scheduler.scheduleSoon(repo.projectId);
     }
     return created;
   }

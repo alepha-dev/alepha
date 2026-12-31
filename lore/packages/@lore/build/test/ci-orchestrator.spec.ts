@@ -37,6 +37,7 @@ import {
   GitRepositoryService,
   LoreCodeForgeProvider,
 } from "../src/api/index.ts";
+import { ciDispatched } from "../src/testing/index.ts";
 import {
   bootCodeRepo,
   type CodeRepoContext,
@@ -436,6 +437,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       [{ ref: "refs/heads/docs/readme", oldId: mainSha, newId: docsSha }],
       ctx.owner,
     );
+    await ciDispatched(ctx.alepha);
     expect(await orchestrator.listRuns(ctx.projectId, {})).toHaveLength(0);
     expect(
       await ctx.probe.statuses.findMany({
@@ -458,6 +460,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       [{ ref: "refs/heads/feat/code", oldId: mainSha, newId: sha1 }],
       ctx.owner,
     );
+    await ciDispatched(ctx.alepha);
     const runs = await orchestrator.listRuns(ctx.projectId, {});
     expect(runs).toHaveLength(1);
     expect(runs[0].sha).toBe(sha1);
@@ -579,6 +582,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
       [{ ref: "refs/heads/main", oldId: "0".repeat(40), newId: mainSha }],
       ctx.owner,
     );
+    await ciDispatched(ctx.alepha);
     const mainRuns = await orchestrator.listRuns(ctx.projectId, {
       pipelineSlug: pipeline.slug,
       event: "push",
@@ -1657,6 +1661,7 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         ],
         ctx.owner,
       );
+      await ciDispatched(ctx.alepha);
       const runs = await orchestrator.listRuns(ctx.projectId, {});
       expect(runs).toHaveLength(1);
       const detail = await orchestrator.getRun(ctx.projectId, runs[0]!.id);

@@ -12,7 +12,7 @@ import {
   hostJobs,
   projects,
 } from "@lore/core/schemas";
-import { $hook, $inject, Alepha } from "alepha";
+import { $hook, $inject, Alepha, z } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
@@ -262,6 +262,28 @@ export class CiSchedulerService {
       await this.schedule();
     },
   });
+
+  protected readonly dispatchJob = $job({
+    name: "ci.dispatch",
+    description:
+      "Starts a project's queued Lore CI jobs on its free machines, after a push enqueued them.",
+    schema: z.object({ projectId: z.integer() }),
+    handler: async ({ payload }) => {
+      await this.schedule(payload.projectId);
+    },
+  });
+
+  /**
+   * {@link schedule} outside the caller's request: starting one CI job takes
+   * some fifteen queries, which a push has no reason to wait for (#Q6696).
+   *
+   * Without a key: a push whose key is already in flight would be dropped,
+   * and its jobs would wait for the sweep. Two passes at once claim each job
+   * once.
+   */
+  public async scheduleSoon(projectId: number): Promise<void> {
+    await this.dispatchJob.push({ projectId });
+  }
 
   /**
    * Builds Bay's `CiJobSpec` at `machineJob` pull time (#Q5507).

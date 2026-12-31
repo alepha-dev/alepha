@@ -202,6 +202,67 @@ export class AuditService {
    * Automatically populates ipAddress, userAgent, and requestId from the current request context.
    */
   public async create(data: CreateAudit): Promise<AuditEntity> {
+    return await this.write(data);
+  }
+
+  /**
+   * Create several audit log entries, in one insert, and answer them in the
+   * order given. Each is what {@link create} would have written: an action
+   * whose type coalesces it goes through the same fold, one at a time.
+   */
+  public async createMany(data: CreateAudit[]): Promise<AuditEntity[]> {
+    const entries: AuditEntity[] = [];
+    const rows: Array<{ index: number; row: CreateAudit }> = [];
+    for (const [index, it] of data.entries()) {
+      if (this.coalesceWindow(it, it.success ?? true)) {
+        entries[index] = await this.write(it);
+      } else {
+        rows.push({ index, row: this.toRow(this.withContext(it)) });
+      }
+    }
+    const created = await this.repo.createMany(rows.map((it) => it.row));
+    for (const [i, { index }] of rows.entries()) {
+      entries[index] = created[i];
+    }
+    return entries;
+  }
+
+  /**
+   * The write behind {@link create}, which a subclass may wrap.
+   */
+  protected async write(input: CreateAudit): Promise<AuditEntity> {
+    const data = this.withContext(input);
+
+    this.log.trace("Creating audit entry", {
+      type: data.type,
+      action: data.action,
+      userId: data.userId,
+    });
+
+    // A burst of identical events folds into the row it started, if the type
+    // asked for it. Everything below this line is unchanged for a type that
+    // did not: `coalesceInto` returns undefined without touching the database.
+    const merged = await this.coalesceInto(data, data.success ?? true);
+    if (merged) {
+      return merged;
+    }
+
+    const entry = await this.repo.create(this.toRow(data));
+
+    this.log.debug("Audit entry created", {
+      id: entry.id,
+      type: data.type,
+      action: data.action,
+    });
+
+    return entry;
+  }
+
+  /**
+   * The event with what the current request says of it, where the caller said
+   * nothing.
+   */
+  protected withContext(data: CreateAudit): CreateAudit {
     const request = this.getRequestContext();
 
     // Auto-populate from request context if not provided
@@ -244,27 +305,21 @@ export class AuditService {
       }
     }
 
-    this.log.trace("Creating audit entry", {
-      type: data.type,
-      action: data.action,
-      userId: data.userId ?? contextData.userId,
-    });
-
-    const success = data.success ?? true;
-
-    // A burst of identical events folds into the row it started, if the type
-    // asked for it. Everything below this line is unchanged for a type that
-    // did not: `coalesceInto` returns undefined without touching the database.
-    const merged = await this.coalesceInto(
-      { ...contextData, ...data },
-      success,
-    );
-    if (merged) {
-      return merged;
-    }
-
-    const entry = await this.repo.create({
+    return {
       ...contextData,
+      ...data,
+      ipAddress: data.ipAddress ?? contextData.ipAddress,
+      userAgent: data.userAgent ?? contextData.userAgent,
+      requestId: data.requestId ?? contextData.requestId,
+    };
+  }
+
+  /**
+   * The row an event is stored as.
+   */
+  protected toRow(data: CreateAudit): CreateAudit {
+    const success = data.success ?? true;
+    return {
       ...data,
       // Clamped, because an audit row must never be the thing that fails the
       // action it is recording.
@@ -284,24 +339,32 @@ export class AuditService {
       // and `x-request-id` is whatever the caller sent.
       description: this.clamp(data.description),
       errorMessage: this.clamp(data.errorMessage),
-      ipAddress: this.clamp(data.ipAddress ?? contextData.ipAddress),
-      userAgent: this.clamp(data.userAgent ?? contextData.userAgent),
-      requestId: this.clamp(data.requestId ?? contextData.requestId),
+      ipAddress: this.clamp(data.ipAddress),
+      userAgent: this.clamp(data.userAgent),
+      requestId: this.clamp(data.requestId),
       // Outcome drives severity: a failed audit (success:false) defaults to
       // `warning`, otherwise `info`. Explicit `severity` always wins. This is
       // the single place the OK/Failed → severity rule lives, so holders and
       // `$audit` primitives don't repeat it.
       severity: data.severity ?? (success ? "info" : "warning"),
       success,
-    });
+    };
+  }
 
-    this.log.debug("Audit entry created", {
-      id: entry.id,
-      type: data.type,
-      action: data.action,
-    });
-
-    return entry;
+  /**
+   * The window an event coalesces in, in milliseconds, or undefined when it
+   * always gets a row of its own.
+   */
+  protected coalesceWindow(
+    data: Pick<CreateAudit, "type" | "action">,
+    success: boolean,
+  ): number | undefined {
+    const definition = this.auditTypes.get(data.type);
+    // Failures stay one row each: two failures are rarely the same failure,
+    // and `errorMessage` would have to be merged or dropped.
+    return success && definition?.coalesce?.actions.includes(data.action)
+      ? definition.coalesceWindowMs
+      : undefined;
   }
 
   /**
@@ -337,15 +400,8 @@ export class AuditService {
     data: CreateAudit,
     success: boolean,
   ): Promise<AuditEntity | undefined> {
-    const definition = this.auditTypes.get(data.type);
-    const windowMs = definition?.coalesceWindowMs;
-    if (
-      !windowMs ||
-      !definition?.coalesce?.actions.includes(data.action) ||
-      // Failures stay one row each: two failures are rarely the same failure,
-      // and `errorMessage` would have to be merged or dropped.
-      !success
-    ) {
+    const windowMs = this.coalesceWindow(data, success);
+    if (!windowMs) {
       return undefined;
     }
 
@@ -463,6 +519,19 @@ export class AuditService {
     options: Omit<CreateAudit, "type" | "action"> = {},
   ): Promise<AuditEntity | undefined> {
     return this.create({ type, action, ...options });
+  }
+
+  /**
+   * {@link record} for several events of one type and action, in one insert.
+   */
+  public async recordMany(
+    type: string,
+    action: string,
+    entries: Array<Omit<CreateAudit, "type" | "action">>,
+  ): Promise<void> {
+    await this.createMany(
+      entries.map((options) => ({ type, action, ...options })),
+    );
   }
 
   /**

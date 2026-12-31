@@ -10,6 +10,7 @@ import {
   CodeCommitStatusService,
   GitRepositoryService,
 } from "@lore/build/api";
+import { ciDispatched } from "@lore/build/testing";
 import {
   HostJobService,
   HostJobSpecService,
@@ -281,6 +282,7 @@ describe("a project on Lore, end to end (#Q5856)", () => {
         (run) => run.pipelineSlug === "verify" && run.sha === landed,
       ),
     );
+    await ciDispatched(alepha);
     const verifyJob = (await orchestrator.getRun(project.id, verifyRun.id))
       .jobs[0]!;
     expect(verifyJob.hostJobId).toBeTruthy();
@@ -336,6 +338,7 @@ describe("a project on Lore, end to end (#Q5856)", () => {
         (run) => run.pipelineSlug === "assemble" && run.sha === landed,
       ),
     );
+    await ciDispatched(alepha);
     const assembleJob = (await orchestrator.getRun(project.id, assemble.id))
       .jobs[0]!;
     const assembleRow = await hostJobService.getRow(assembleJob.hostJobId!);

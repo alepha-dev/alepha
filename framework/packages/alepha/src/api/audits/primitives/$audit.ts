@@ -200,12 +200,32 @@ export class AuditPrimitive extends Primitive<AuditPrimitiveOptions> {
     action: string,
     options: AuditLogOptions = {},
   ): Promise<void> {
+    this.assertAction(action);
+    await this.auditService.record(this.options.type, action, options);
+  }
+
+  /**
+   * Log the same action on several resources, written in one insert: a bulk
+   * change records one row each without one query each. An entry succeeded
+   * unless it says `success: false`.
+   */
+  public async logMany(
+    action: string,
+    entries: AuditLogOptions[],
+  ): Promise<void> {
+    this.assertAction(action);
+    if (entries.length === 0) {
+      return;
+    }
+    await this.auditService.recordMany(this.options.type, action, entries);
+  }
+
+  protected assertAction(action: string): void {
     if (!this.options.actions.includes(action)) {
       throw new AlephaError(
         `Unknown audit action '${action}' for type '${this.options.type}'. Declared actions: ${this.options.actions.join(", ")}.`,
       );
     }
-    await this.auditService.record(this.options.type, action, options);
   }
 
   /**

@@ -23,6 +23,7 @@ import {
   GitAccessService,
   LoreGitTokenService,
 } from "../src/api/index.ts";
+import { ciDispatched } from "../src/testing/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
 class RecordingTransport extends MachineCommandTransport {
@@ -95,6 +96,7 @@ describe("CI run keys and tags-only git tokens", () => {
       [{ ref, oldId: "0".repeat(40), newId: sha }],
       world.owner,
     );
+    await ciDispatched(world.alepha);
     const run = (await orchestrator.listRuns(world.projectId, {})).find(
       (it) => it.ref === ref.replace(/^refs\/heads\//, ""),
     );

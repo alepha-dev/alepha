@@ -1,6 +1,6 @@
-import { CommitReferenceRegistry } from "@lore/core/api";
+import { CommitReferenceRegistry, projectEvents } from "@lore/core/api";
 import { hostJobs } from "@lore/core/schemas";
-import { Alepha } from "alepha";
+import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
@@ -18,6 +18,7 @@ import { createTestProject, WorkTestEntities } from "../src/testing/index.ts";
 
 class JobRows {
   public readonly jobs = $repository(hostJobs);
+  public readonly events = $repository(projectEvents);
 }
 
 const LANDING_AT = "2026-12-20T09:00:00.000Z";
@@ -206,5 +207,48 @@ describe("a quest landed by the landing job (#Q5921)", () => {
     const entry = await w.last(quest.id);
     expect(entry).toMatchObject({ action: "landed", by: w.owner.id });
     expect(entry?.bot).toBeUndefined();
+  });
+
+  it("still records the change of the quests that landed when a later write fails", async ({
+    expect,
+  }) => {
+    const w = await setup();
+    const service = alepha.inject(QuestLandingService);
+    const first = await w.landing();
+    const second = await w.landing();
+    // Two accounts, so two writes: the second one fails.
+    await w.rows.quests.updateById(second.id, { completedBy: w.owner.id });
+    const quests = (service as any).quests;
+    const updateMany = quests.updateMany.bind(quests);
+    let writes = 0;
+    quests.updateMany = async (...args: any[]) => {
+      writes += 1;
+      if (writes === 2) throw new AlephaError("The database went away");
+      return updateMany(...args);
+    };
+    await expect(
+      service.onCommitsLanded(w.project.id, [first.shortId, second.shortId]),
+    ).rejects.toThrow("The database went away");
+    quests.updateMany = updateMany;
+
+    const changed = async () =>
+      (
+        await alepha.inject(JobRows).events.findMany({
+          where: { name: { eq: "quest.status_changed" } },
+        })
+      )
+        .filter((it) => it.fields.from === "landing")
+        .map((it) => it.subjectId)
+        .sort((a, b) => String(a).localeCompare(String(b)));
+    expect(await changed()).toEqual([String(first.shortId)]);
+
+    await service.onCommitsLanded(w.project.id, [
+      first.shortId,
+      second.shortId,
+    ]);
+    expect(await changed()).toEqual([
+      String(first.shortId),
+      String(second.shortId),
+    ]);
   });
 });

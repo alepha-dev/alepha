@@ -72,9 +72,37 @@ export class LoreAuditService extends AuditService {
     action: string,
     options: Omit<CreateAudit, "type" | "action"> = {},
   ): Promise<AuditEntity | undefined> {
-    const write = async (): Promise<AuditEntity | undefined> => {
+    return await this.bestEffort(type, action, () =>
+      super.record(type, action, options),
+    );
+  }
+
+  /**
+   * {@link record} for several events, in one insert: best effort in the same
+   * way, all of them or none.
+   */
+  public override async recordMany(
+    type: string,
+    action: string,
+    entries: Array<Omit<CreateAudit, "type" | "action">>,
+  ): Promise<void> {
+    await this.bestEffort(type, action, () =>
+      super.recordMany(type, action, entries),
+    );
+  }
+
+  /**
+   * What {@link record} promises: after the open transaction if there is
+   * one, and a failure logged, never thrown.
+   */
+  protected async bestEffort<T>(
+    type: string,
+    action: string,
+    run: () => Promise<T>,
+  ): Promise<T | undefined> {
+    const write = async (): Promise<T | undefined> => {
       try {
-        return await super.record(type, action, options);
+        return await run();
       } catch (error) {
         this.logger.error(
           `Audit '${type}:${action}' not recorded`,
@@ -106,8 +134,22 @@ export class LoreAuditService extends AuditService {
    */
   public override async create(data: CreateAudit): Promise<AuditEntity> {
     const entry = await super.create(await this.signed(data));
-    await this.recordActivity(entry);
+    await this.recordActivity([entry]);
     return entry;
+  }
+
+  /**
+   * {@link create} for several events: each signed, one insert, and one write
+   * of their rate points.
+   */
+  public override async createMany(
+    data: CreateAudit[],
+  ): Promise<AuditEntity[]> {
+    const signed: CreateAudit[] = [];
+    for (const it of data) signed.push(await this.signed(it));
+    const entries = await super.createMany(signed);
+    await this.recordActivity(entries);
+    return entries;
   }
 
   /**
@@ -149,29 +191,35 @@ export class LoreAuditService extends AuditService {
    * scope of another kind would otherwise be read as one.
    */
   protected async recordActivity(
-    entry: Pick<
-      AuditEntity,
-      "scopeType" | "scopeId" | "type" | "action" | "userId"
+    entries: Array<
+      Pick<AuditEntity, "scopeType" | "scopeId" | "type" | "action" | "userId">
     >,
     channel: ActivityChannelValue = this.channels.current(),
   ): Promise<void> {
-    if (entry.scopeType !== "project" || !entry.scopeId) {
+    const points = entries.flatMap((entry) =>
+      entry.scopeType === "project" && entry.scopeId
+        ? [
+            {
+              project: entry.scopeId,
+              type: entry.type,
+              action: entry.action,
+              actor: entry.userId ?? "system",
+              channel,
+              count: 1,
+            },
+          ]
+        : [],
+    );
+    if (points.length === 0) {
       return;
     }
 
     try {
-      await this.datasets.activity.record({
-        project: entry.scopeId,
-        type: entry.type,
-        action: entry.action,
-        actor: entry.userId ?? "system",
-        channel,
-        count: 1,
-      });
+      await this.datasets.activity.recordMany(points);
     } catch (error) {
       this.logger.warn("Activity rate point not recorded", {
-        type: entry.type,
-        action: entry.action,
+        type: points[0]?.type,
+        action: points[0]?.action,
         error: error instanceof Error ? error.message : String(error),
       });
     }

@@ -11,6 +11,7 @@ import { $repository, type SQL, sql } from "alepha/orm";
 
 import { type Quest, quests } from "../entities/quests.ts";
 import { PlanAudits } from "./PlanAudits.ts";
+import { QuestCommitTrailWriter } from "./QuestCommitTrailWriter.ts";
 import { QuestResourceMapper } from "./QuestResourceMapper.ts";
 
 /**
@@ -51,6 +52,7 @@ export class PlanCommitReferences {
   protected readonly dt = $inject(DateTimeProvider);
   protected readonly quests = $repository(quests);
   protected readonly mapper = $inject(QuestResourceMapper);
+  protected readonly trails = $inject(QuestCommitTrailWriter);
 
   constructor() {
     this.registry.register((input) => this.record(input));
@@ -183,6 +185,8 @@ export class PlanCommitReferences {
 
     const at = this.dt.nowISOString();
     const recorded: number[] = [];
+    const trails = new Map<number, NonNullable<Quest["commits"]>>();
+    const audits: Array<ReturnType<typeof auditResource>> = [];
     let added = 0;
     for (const quest of rows) {
       const trail = [...(quest.commits ?? [])];
@@ -204,9 +208,8 @@ export class PlanCommitReferences {
         });
       }
       if (fresh.length === 0) continue;
-      await this.quests.updateById(quest.id, { commits: [...trail, ...fresh] });
-      await this.audits.quest.logSuccess(
-        "commit",
+      trails.set(quest.id, [...trail, ...fresh]);
+      audits.push(
         auditResource("quest", quest, { id: input.userId } as never, {
           shas: fresh.map((commit) => commit.sha),
           pushed: true,
@@ -215,6 +218,9 @@ export class PlanCommitReferences {
       recorded.push(quest.shortId);
       added += fresh.length;
     }
+    // One statement each, however many quests the push names (#Q6696).
+    await this.trails.save(trails);
+    await this.audits.quest.logMany("commit", audits);
     return { quests: recorded.sort((a, b) => a - b), commits: added };
   }
 
