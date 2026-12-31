@@ -56,7 +56,9 @@ export const DataTablePresetRail = (props: DataTablePresetRailProps) => {
         // Joined to the table: its end edge is the table's start border, so
         // the two read as one panel. The table's chrome, as the toolbar and
         // the footer are: `bg-muted` under the `--bevel` highlight.
-        "chrome flex w-16 shrink-0 flex-col items-center gap-0.5 overflow-y-auto rounded-md rounded-e-none border border-e-0 py-2",
+        // The side padding is the gap around a lit or hovered button, and the
+        // width leaves "Scheduled" whole beside it.
+        "chrome flex w-18 shrink-0 flex-col items-center gap-0.5 overflow-y-auto rounded-md rounded-e-none border border-e-0 px-1 py-2",
         props.className,
       )}
     >

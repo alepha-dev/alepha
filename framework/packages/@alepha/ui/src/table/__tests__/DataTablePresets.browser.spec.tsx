@@ -150,6 +150,12 @@ describe("DataTable (presets)", () => {
     // Nothing is filtered yet, so All is the lit one.
     expect(preset("all").getAttribute("aria-pressed")).toBe("true");
     expect(preset("mine").getAttribute("aria-pressed")).toBe("false");
+    // The rail's side padding is the gap around a lit button, and the marker
+    // steps out of the button by as much, onto the rail's edge.
+    expect(rail()!.classList).toContain("px-1");
+    expect(
+      preset("all").querySelector("[aria-hidden].bg-foreground")!.classList,
+    ).toContain("-start-1");
   });
 
   it("sets exactly the preset's values and shows only its filters", async () => {

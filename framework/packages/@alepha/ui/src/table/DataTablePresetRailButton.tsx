@@ -33,11 +33,12 @@ export const DataTablePresetRailButton = (
         props.active && "bg-hover text-foreground",
       )}
     >
-      {/* A marker on the rail's edge, as a selected sidebar entry has. */}
+      {/* A marker on the rail's edge, as a selected sidebar entry has: out
+          of the button by the rail's side padding. */}
       {props.active && (
         <span
           aria-hidden
-          className="bg-foreground absolute start-0 top-2.5 bottom-2.5 w-0.5 rounded-e-full"
+          className="bg-foreground absolute -start-1 top-2.5 bottom-2.5 w-0.5 rounded-e-full"
         />
       )}
       {Icon && <Icon className="size-[18px]" aria-hidden />}
