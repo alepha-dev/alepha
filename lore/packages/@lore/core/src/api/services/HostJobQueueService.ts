@@ -149,6 +149,12 @@ export class HostJobQueueService {
    */
   public static readonly OFFLINE_RETURN_MS = 60_000;
 
+  /**
+   * How long a freeze waits for a job whose command has just ended to move,
+   * before it tries to cancel it again.
+   */
+  public static readonly REQUEUE_WAIT_MS = 100;
+
   protected endHandler?: (
     jobId: string,
     outcome: HostJobEndOutcome,
@@ -1274,13 +1280,16 @@ export class HostJobQueueService {
 
   /**
    * Cancels a job only while its machine has not picked it up: one that
-   * started meanwhile keeps running. One sent to its machine between the
-   * read and the cancel is read again. Whether it was cancelled.
+   * started meanwhile keeps running. One that moved between the read and the
+   * cancel is read again: sent to its machine, or back in the shared queue
+   * because that machine answered busy or went offline (#Q6777). A busy
+   * answer ends the command, then moves the job: read between the two, the
+   * job is given {@link REQUEUE_WAIT_MS} to move. Whether it was cancelled.
    */
   protected async cancelUnclaimed(
     jobId: string,
     by?: string,
-    attempts = 3,
+    attempts = 5,
   ): Promise<boolean> {
     try {
       const job = await this.cancel(jobId, by, { unlessStarted: true });
@@ -1289,10 +1298,25 @@ export class HostJobQueueService {
       if (!(error instanceof ConflictError)) throw error;
       if (attempts <= 1) return false;
       const now = await this.state.getRow(jobId);
-      return HostJobStateService.awaitsMachine(now)
-        ? this.cancelUnclaimed(jobId, by, attempts - 1)
-        : false;
+      if (now.status !== "queued") {
+        if (!HostJobStateService.awaitsMachine(now)) return false;
+        if (await this.commandEnded(now)) {
+          await this.dateTime.wait(HostJobQueueService.REQUEUE_WAIT_MS);
+        }
+      }
+      return this.cancelUnclaimed(jobId, by, attempts - 1);
     }
+  }
+
+  /**
+   * Whether the command a job rides on is over, the job not moved yet.
+   */
+  protected async commandEnded(job: HostJob): Promise<boolean> {
+    if (!job.commandId) return false;
+    const command = await this.commandRows.findOne({
+      where: { id: { eq: job.commandId } },
+    });
+    return command?.status === "done" || command?.status === "failed";
   }
 
   /**

@@ -1,5 +1,6 @@
 import {
   HostJobService,
+  MachineCommandService,
   MachineCommandTransport,
   ProjectMachineController,
 } from "@lore/core/api";
@@ -462,6 +463,75 @@ describe("the shared queue", () => {
     expect(frozen.cancelled).toBeGreaterThanOrEqual(1);
     expect((await row(w, frozenOne.id)).status).toBe("cancelled");
   });
+
+  for (const [title, late] of [
+    ["goes back to the shared queue while a freeze cancels it", false],
+    ["is about to, its machine's busy answer half handled", true],
+  ] as const) {
+    it(`cancels a job that ${title}, and keeps the one its machine picked up (#Q6777)`, async ({
+      expect,
+    }) => {
+      await w.setRuns("s", "named");
+      const picked = await startShared(w, write("q0"));
+      const job = await startShared(w, write("q1"));
+      expect(await placed(w, picked.id)).toMatchObject({ on: "b" });
+      expect(await placed(w, job.id)).toMatchObject({ on: "a" });
+      // `b` started its job and is full: nothing takes the one `a` gives back.
+      await ackMachineCommand(w.alepha, w.ids.b, {
+        id: (await row(w, picked.id)).commandId!,
+        status: "running",
+      });
+      const command = (await row(w, job.id)).commandId!;
+      const commands = w.alepha.inject(MachineCommandService);
+      const withdraw = commands.withdraw.bind(commands);
+      let requeue = () => {};
+      if (late) {
+        const held = new Promise<void>((resolve) => {
+          requeue = resolve;
+        });
+        // The command has ended; the job moves only once this returns.
+        w.alepha.events.on("machine:command:progressed", {
+          priority: "first",
+          callback: () => held,
+        });
+      }
+      let tries = 0;
+      let seen: string | undefined;
+      let busy: Promise<unknown> | undefined;
+      commands.withdraw = async (id, reason) => {
+        if (id !== command) return withdraw(id, reason);
+        tries++;
+        // `a` answers busy after the cancel read the job, before it takes
+        // the command back.
+        busy ??= ackMachineCommand(w.alepha, w.ids.a, {
+          id: command,
+          status: "failed",
+          step: "busy",
+        });
+        if (!late) await busy;
+        while ((await w.repos.commands.getById(command)).status !== "failed") {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+        seen ??= (await row(w, job.id)).status;
+        // The retry that follows this one finds it back in the queue.
+        if (tries === 3) setTimeout(requeue, 10);
+        return withdraw(id, reason);
+      };
+      const { cancelled } = await w.service.freeze(
+        w.projectId,
+        true,
+        w.owner.id,
+      );
+      requeue();
+      await busy;
+      commands.withdraw = withdraw;
+
+      expect(seen).toBe(late ? "running" : "queued");
+      expect((await row(w, job.id)).status).toBe("cancelled");
+      expect((await row(w, picked.id)).status).toBe("running");
+      expect(cancelled).toBe(1);
+    });
+  }
 
   it("keeps the machine of a named, continued, child and chat job, and refuses one with work kept on a machine that names none", async ({
     expect,
