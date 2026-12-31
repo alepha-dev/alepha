@@ -11,7 +11,7 @@ import type { ProjectStatusBar } from "../schemas/projectStatusBarSchema.ts";
 import { AccountService } from "./AccountService.ts";
 import { AgentAccountService } from "./AgentAccountService.ts";
 import { AgentJobs } from "./AgentJobs.ts";
-import { HostJobs } from "./HostJobs.ts";
+import { type AgentHostRef, HostJobs } from "./HostJobs.ts";
 import { JobSessions } from "./JobSessions.ts";
 import { Lander } from "./Lander.ts";
 import { MachineConsoleService } from "./MachineConsoleService.ts";
@@ -43,6 +43,37 @@ export class ProjectStatusBarService {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly ranks = $inject(RankService);
   protected readonly dateTime = $inject(DateTimeProvider);
+
+  /**
+   * The machine whose sign-in quota the bar shows (#E274): the oldest Auto
+   * machine that reports one for the agent, then the oldest Spare one, so
+   * the figure does not jump between machines. With no agent asked, the
+   * first agent such a machine reports a quota for.
+   */
+  public static quotaHostOf(
+    hosts: AgentHostRef[],
+    preferredAgent: string | undefined,
+  ): { host: AgentHostRef; agentName: string } | undefined {
+    const agentOf = (host: AgentHostRef) => {
+      const quotas = host.hostAgentQuotas ?? {};
+      return preferredAgent
+        ? quotas[preferredAgent]?.length
+          ? preferredAgent
+          : undefined
+        : Object.keys(quotas).find((key) => (quotas[key]?.length ?? 0) > 0);
+    };
+    const oldest = [...hosts].sort(
+      (a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
+    );
+    for (const tier of ["auto", "spare"] as const) {
+      for (const host of oldest) {
+        if ((host.newRuns ?? "auto") !== tier) continue;
+        const agentName = agentOf(host);
+        if (agentName) return { host, agentName };
+      }
+    }
+    return undefined;
+  }
 
   /**
    * Reads every core status-bar slice the viewer is allowed to see for
@@ -77,11 +108,7 @@ export class ProjectStatusBarService {
     const [landingSlice, quotaSlice, machineSlice, coverageSlice] =
       await Promise.all([
         this.landingOf(projectId, canMachineRead, hasPrompts),
-        this.agentQuotaOf(
-          projectId,
-          project.defaultMachineId ?? undefined,
-          canAccountRead,
-        ),
+        this.agentQuotaOf(projectId, canAccountRead),
         this.machinesOf(projectId, user, canMachineRead),
         this.coverageOf(projectId, canQualityRead, hasQualityOption),
       ]);
@@ -144,14 +171,13 @@ export class ProjectStatusBarService {
 
   protected async agentQuotaOf(
     projectId: number,
-    defaultMachineId: string | undefined,
     canAccountRead: boolean,
   ): Promise<ProjectStatusBar["agentQuota"]> {
     if (!canAccountRead) return undefined;
 
     const hostDefault = await this.agentAccounts.defaultAgentOf(projectId);
     if (hostDefault) {
-      return this.hostQuotaOf(projectId, defaultMachineId, hostDefault);
+      return this.hostQuotaOf(projectId, hostDefault);
     }
 
     const accounts = await this.accountService.list(projectId, {
@@ -170,7 +196,7 @@ export class ProjectStatusBarService {
     }
 
     if (accounts.length === 0) {
-      return this.hostQuotaOf(projectId, defaultMachineId, undefined);
+      return this.hostQuotaOf(projectId, undefined);
     }
 
     return undefined;
@@ -241,22 +267,15 @@ export class ProjectStatusBarService {
 
   protected async hostQuotaOf(
     projectId: number,
-    defaultMachineId: string | undefined,
     preferredAgent: string | undefined,
   ): Promise<ProjectStatusBar["agentQuota"]> {
-    const host = await this.hostJobs.defaultAgentHost(
-      projectId,
-      defaultMachineId,
+    const found = ProjectStatusBarService.quotaHostOf(
+      await this.hostJobs.agentHosts(projectId),
+      preferredAgent,
     );
-    const quotas = host?.hostAgentQuotas;
-    if (!quotas) return undefined;
-
-    const agentName = preferredAgent
-      ? quotas[preferredAgent]?.length
-        ? preferredAgent
-        : undefined
-      : Object.keys(quotas).find((key) => (quotas[key]?.length ?? 0) > 0);
-    if (!agentName) return undefined;
+    if (!found) return undefined;
+    const { host, agentName } = found;
+    const quotas = host.hostAgentQuotas!;
 
     const buckets: HostJobToolQuota[] = quotas[agentName] ?? [];
     if (buckets.length === 0) return undefined;

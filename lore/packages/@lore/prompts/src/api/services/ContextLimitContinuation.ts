@@ -607,13 +607,13 @@ export class ContextLimitContinuation {
           : {}),
         ...(previousHostAgent ? { agent: previousHostAgent } : {}),
       });
-      if (host.offline) {
+      if (host?.offline) {
         return {
           skipped: `Host "${host.slug}" is offline`,
           releaseQueue: true,
         };
       }
-      if (host.status && host.status !== "available") {
+      if (host?.status && host.status !== "available") {
         return {
           skipped: `Host "${host.slug}" is ${host.status}`,
           releaseQueue: true,

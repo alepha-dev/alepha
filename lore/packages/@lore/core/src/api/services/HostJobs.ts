@@ -270,6 +270,12 @@ export interface HostJobSummary {
    * that took it answers busy or goes offline before picking it up.
    */
   shared?: boolean;
+  /**
+   * Answered by a start only (#E274): the slug of the machine that has the
+   * job, or why it still waits for one.
+   */
+  machine?: string;
+  waits?: string;
   kind: HostJobKind;
   status: HostJobStatus;
   startedBy?: string;

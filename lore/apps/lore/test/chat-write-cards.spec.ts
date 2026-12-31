@@ -835,9 +835,10 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
   }) => {
     const { session, token } = await startLiveChatJob("@lore cancel it");
     const jobs = w.alepha.inject(HostJobService);
-    const startJob = (subjectId: string) =>
+    const startJob = (subjectId: string, host?: string) =>
       w.alepha.inject(AgentJobs).start({
         projectId: w.projectId,
+        ...(host ? { host } : {}),
         prompt: `Job ${subjectId}`,
         source: { mode: "none" },
         startedBy: w.owner.id,
@@ -900,7 +901,9 @@ describe("chat write confirmation cards on MCP (#Q4896)", () => {
         },
       ],
     });
-    const queued = await startJob("move");
+    // Named to the full machine, it waits there: with none named, the
+    // free agent-2 would take it (#E274).
+    const queued = await startJob("move", w.hostId);
     expect((await w.repos.jobs.getById(queued.id)).status).toBe("queued");
     const moved = await w.mcp(token, "job_move", {
       id: queued.id,

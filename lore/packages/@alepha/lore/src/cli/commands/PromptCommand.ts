@@ -642,7 +642,8 @@ export class PromptCommand {
       ...PromptCommand.ARG_FLAGS,
       host: z
         .text({
-          description: "The Agent host, by slug; absent, the project's default",
+          description:
+            "The Agent host, by slug; absent, the prompt's own, else Auto: the first free machine that fits the run",
         })
         .optional(),
       "agent-account": z
@@ -718,16 +719,22 @@ export class PromptCommand {
       const url = started.roomId
         ? `${this.client.hostname()}/${project}/sessions/${started.roomId}`
         : `${this.client.hostname()}/${project}/jobs/${started.jobId}`;
+      // On the machine that took it, or waiting for one (#E274).
+      const where = started.machine
+        ? ` on ${started.machine}`
+        : started.waits
+          ? `, waiting for a machine (${started.waits})`
+          : "";
       if (!flags.wait) {
         this.render.written(
           print,
           flags.output,
           { ...started, url },
-          `Started job ${started.jobId}${skipped}: ${url}. Follow it with lore job logs ${started.jobId} --follow`,
+          `Started job ${started.jobId}${where}${skipped}: ${url}. Follow it with lore job logs ${started.jobId} --follow`,
         );
         return;
       }
-      print(`Started job ${started.jobId}${skipped}`);
+      print(`Started job ${started.jobId}${where}${skipped}`);
       await this.follow(started.jobId, print);
     },
   });

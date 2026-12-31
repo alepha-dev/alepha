@@ -6,6 +6,7 @@ import { type HostJob, hostJobs } from "../entities/hostJobs.ts";
 import { machines } from "../entities/machines.ts";
 import { projects } from "../entities/projects.ts";
 import {
+  AGENT_IDS,
   agentSpecOf,
   DEFAULT_AGENT,
   modelBelongsTo,
@@ -254,6 +255,14 @@ export class HostJobSpecService {
     const agent = job.input.agent ?? HostJobSpecService.DEFAULT_AGENT;
     const spec = agentSpecOf(agent);
     const isHostLogin = Boolean(spec?.hostOnly || job.input.hostLogin);
+    // A model of another agent CLI fails on every machine: the job's own
+    // refusal, never a reason to wait for one.
+    if (
+      job.input.model &&
+      HostJobSpecService.otherAgentsModel(agent, job.input.model)
+    ) {
+      return HostJobSpecService.notItsModel(agent, job.input.model, ref);
+    }
     if (ref) {
       if (spec?.hostOnly) {
         return `${spec.name} signs in on the host and takes no agent account`;
@@ -325,9 +334,10 @@ export class HostJobSpecService {
     )?.models;
     if (
       job.input.model &&
+      !HostJobSpecService.otherAgentsModel(agent, job.input.model) &&
       !modelBelongsTo(agent, job.input.model, hostModels)
     ) {
-      return `The model ${job.input.model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
+      return HostJobSpecService.notItsModel(agent, job.input.model, ref);
     }
     const sourceMode = job.input.source?.mode;
     if (
@@ -358,6 +368,28 @@ export class HostJobSpecService {
       );
     }
     return undefined;
+  }
+
+  /**
+   * Whether `model` is another agent CLI's and not `agent`'s, by the models
+   * Lore knows: a refusal of the job, whatever machine takes it (#E274).
+   */
+  public static otherAgentsModel(agent: string, model: string): boolean {
+    return (
+      !modelBelongsTo(agent, model) &&
+      AGENT_IDS.some((other) => other !== agent && modelBelongsTo(other, model))
+    );
+  }
+
+  /**
+   * What a job says when its model is not its agent's.
+   */
+  public static notItsModel(
+    agent: string,
+    model: string,
+    ref?: { name: string },
+  ): string {
+    return `The model ${model} is not a ${agent} model, and ${ref ? `the account ${ref.name}` : "this job"} runs ${agent}: pick one of its models, or none for its default`;
   }
 
   /**

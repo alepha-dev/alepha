@@ -269,7 +269,7 @@ export class PromptTools {
   });
 
   prompt_run = $tool({
-    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. An option that needs a confirmation is refused without confirm. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one; a chat bot can, as its member. ${PromptTools.WHAT}`,
+    description: `Run a prompt on the project's Agent host, its args filled: answers the job's id, which job_get follows, and the machine that has it, or why it waits for one when it names none. While a run of the same args is going, a prompt whose concurrency is queue answers queuedBehind (the running job, whose end starts this run) and no jobId; one whose concurrency is unique refuses. An option that needs a confirmation is refused without confirm. The source is the prompt's own (prompt_update sets it), never given to a run. Needs host:read and the prompt's permission. An agent job cannot run one; a chat bot can, as its member. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptRunParamsSchema, result: promptRunResultSchema },
     handler: async ({ params }) => {

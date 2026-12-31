@@ -83,6 +83,8 @@ describe("lore agent run", () => {
               slug: "mac-mini",
               status: "available",
               default: true,
+              newRuns: "auto",
+              slots: { free: 1, total: 2 },
               agents: ["antigravity", "claude"],
               tools: [
                 {
@@ -107,6 +109,7 @@ describe("lore agent run", () => {
               ],
             },
           ],
+          auto: { machine: "mac-mini" },
         }),
       },
       prompts: {
@@ -126,7 +129,17 @@ describe("lore agent run", () => {
         .inject(CliProvider)
         .run(command.defaultAgent as never, { argv });
     };
-    return { run, hosts, defaultAgent, printed, calls, input, fs, followed };
+    return {
+      run,
+      hosts,
+      defaultAgent,
+      printed,
+      calls,
+      input,
+      fs,
+      followed,
+      command,
+    };
   };
 
   it("sends the argument with its flags, and prints the job's host, agent, model, workspace and page", async ({
@@ -212,6 +225,35 @@ describe("lore agent run", () => {
       "antigravity 1.5.27 signed in quota: 5h 45%, weekly 12%",
     );
     expect(out).toContain("claude 2.1.332 signed in as dev@example.com");
+    // New runs in place of the default, the lane's free slots, and the
+    // machine a run that names none would take (#E274).
+    expect(out).toContain("available, auto, 1/2 read slots free");
+    expect(out).not.toContain("default");
+    expect(out).toContain("A run that names no machine goes to mac-mini");
+  });
+
+  it("says that a run that names no machine waits, and why, never an empty host (#E274)", async ({
+    expect,
+  }) => {
+    const { run, printed, command } = create();
+    const waits = 'Waits for a free machine: Machine "mac-mini" is offline';
+    Object.assign(command as unknown as Record<string, unknown>, {
+      runsApi: {
+        runAgent: async () => ({
+          jobId: JOB,
+          url: `/hello/jobs/${JOB}`,
+          waits,
+        }),
+      },
+      jobsApi: {
+        getJob: async () => ({
+          id: JOB,
+          input: { agent: "claude", workspace: "job-0b5a8c3e" },
+        }),
+      },
+    });
+    await run("Check status --project hello");
+    expect(printed.join("\n")).toContain(`host       none yet: ${waits}`);
   });
 
   it("makes a host-signed-in agent the project's default with lore agent default (#Q4914)", async ({

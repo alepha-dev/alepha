@@ -32,6 +32,7 @@ import {
   agentSupportsSessions,
   DEFAULT_AGENT,
   type HostJobSource,
+  type HostJobToolModel,
   isGitHubRepository,
   jobRepositoryOf,
   projects,
@@ -269,7 +270,8 @@ export class AgentJobService {
     return this.port.start({
       id,
       projectId: request.projectId,
-      machineId: host.id,
+      // None when the run names none (#E274): the shared queue places it.
+      ...(host ? { machineId: host.id } : {}),
       kind: "agent",
       startedBy: request.startedBy,
       startedByJobId: parent,
@@ -501,12 +503,14 @@ export class AgentJobService {
 
   /**
    * The host, agent account and agent a run uses (#Q4636): the host it
-   * names, else the project's default Agent host; the account it names,
-   * else the project's default one. The account decides the agent CLI. A
-   * named host or account that is not the project's is refused before
-   * anything is queued; a project with no account at all resolves to none,
-   * which only a host that does not announce agent accounts runs (the job
-   * fails at dispatch otherwise, `HostJobService.refusalOf`).
+   * names, else none (#E274), the run then waiting in the project's shared
+   * queue for a machine that fits it; the account it names, else the
+   * project's default one. The account decides the agent CLI. A named host
+   * or account that is not the project's is refused before anything is
+   * queued, and so is an agent no machine taking new runs could run. A
+   * project with no account at all runs the first signed-in agent of its
+   * machines, Auto ones first, written on the job so every machine that
+   * takes it runs the same one.
    */
   public async resolve(
     projectId: number,
@@ -525,31 +529,60 @@ export class AgentJobService {
         "This project has no Agent host: make one of its hosts an Agent host first",
       );
     }
-    let host: AgentHostRef | undefined;
     if (run.host) {
-      host = hosts.find((it) => it.slug === run.host || it.id === run.host);
+      const host = hosts.find(
+        (it) => it.slug === run.host || it.id === run.host,
+      );
       if (!host) {
         throw new BadRequestError(
           `No Agent host "${run.host}" in this project: it has ${hosts.map((it) => it.slug).join(", ")}`,
         );
       }
-    } else {
-      const project = await this.projectOf(projectId);
-      host = await this.port.defaultAgentHost(
-        projectId,
-        project?.defaultMachineId,
-        hosts,
+      return this.resolveOn(projectId, run, [host], host);
+    }
+    const pool = AgentJobService.poolOf(hosts);
+    if (!pool.length) {
+      throw new BadRequestError(
+        `No machine of this project takes new runs: set one to Auto or Spare, or name one of ${hosts.map((it) => it.slug).join(", ")}`,
       );
     }
-    if (!host) throw new BadRequestError("No Agent host");
+    return this.resolveOn(projectId, run, pool);
+  }
+
+  /**
+   * The machines a run that names none may go to (#E274): the Auto ones,
+   * then the Spare ones, each online first, then oldest first.
+   */
+  public static poolOf(hosts: AgentHostRef[]): AgentHostRef[] {
+    const rank = (host: AgentHostRef) =>
+      (host.newRuns === "spare" ? 2 : 0) + (host.offline ? 1 : 0);
+    return hosts
+      .filter((host) => host.newRuns !== "named")
+      .sort(
+        (a, b) =>
+          rank(a) - rank(b) ||
+          Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
+      );
+  }
+
+  /**
+   * The account and agent of a run on these machines: one when it names
+   * its host (`host`), else those that could take it.
+   */
+  protected async resolveOn(
+    projectId: number,
+    run: AgentRunPick,
+    pool: AgentHostRef[],
+    host?: AgentHostRef,
+  ): Promise<AgentRunResolved> {
     // Explicit host-login run (#Q4879): any registered agent on the host's own
     // sign-in, with no project agent account.
-    if (run.agent) return this.hostLogin(host, run.agent);
+    if (run.agent) return this.hostLogin(pool, run.agent, host);
     // The project's default is a host agent (#Q4914): a run that names
     // neither an account nor an agent takes it, checked like a named one.
     if (!run.agentAccount) {
       const defaultAgent = await this.accounts.defaultAgentOf(projectId);
-      if (defaultAgent) return this.hostLogin(host, defaultAgent);
+      if (defaultAgent) return this.hostLogin(pool, defaultAgent, host);
     }
     let account: AgentAccount | undefined;
     if (run.agentAccount) {
@@ -565,51 +598,88 @@ export class AgentJobService {
     // Zero-account project fallback (#Q4879): when neither an account nor a
     // host agent was named and the project genuinely has no agent accounts
     // (never silently bypassing a revoked or deleted default account), use the
-    // host's first signed-in host agent if any.
-    if (
-      !account &&
-      !run.agentAccount &&
-      host.hostAgents?.length &&
-      (await this.hasZeroAccounts(projectId))
-    ) {
-      return { host, agent: host.hostAgents[0]!, hostLogin: true };
+    // first signed-in host agent of its machines, in the pool's order.
+    if (!account && !run.agentAccount) {
+      const first = pool.find((it) => it.hostAgents?.length);
+      if (first && (await this.hasZeroAccounts(projectId))) {
+        const agent = first.hostAgents![0]!;
+        return {
+          ...(host ? { host } : {}),
+          agent,
+          hostLogin: true,
+          ...AgentJobService.modelsOf(pool, agent),
+        };
+      }
     }
     const agent = account?.agent ?? AgentJobService.DEFAULT_AGENT;
-    if (host.agents && !host.agents.includes(agent)) {
+    const fits = pool.filter((it) => !it.agents || it.agents.includes(agent));
+    if (!fits.length) {
       throw new BadRequestError(
-        `Host "${host.slug}" reports no ${agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
+        pool.length === 1
+          ? `Host "${pool[0]!.slug}" reports no ${agent} agent: it has ${pool[0]!.agents?.length ? pool[0]!.agents.join(", ") : "none"}`
+          : `No machine that takes new runs reports a ${agent} agent: ${pool.map((it) => `${it.slug} has ${it.agents?.length ? it.agents.join(", ") : "none"}`).join("; ")}`,
       );
     }
     return {
-      host,
+      ...(host ? { host } : {}),
       agent,
       ...(account ? { account: { id: account.id, name: account.name } } : {}),
+      ...AgentJobService.modelsOf(fits, agent),
     };
   }
 
   /**
-   * A run on the host's own sign-in of `agent`, `<Agent> (host)`: refused
-   * for an agent Lore does not know, one the host does not report, or one
-   * signed out there.
+   * A run on a machine's own sign-in of `agent`, `<Agent> (host)`: refused
+   * for an agent Lore does not know, or one no machine of the pool reports
+   * signed in.
    */
-  protected hostLogin(host: AgentHostRef, agent: string): AgentRunResolved {
+  protected hostLogin(
+    pool: AgentHostRef[],
+    agent: string,
+    host?: AgentHostRef,
+  ): AgentRunResolved {
     const spec = agentSpecOf(agent);
     if (!spec) {
       throw new BadRequestError(
         `Unknown agent "${agent}": expected one of ${AGENT_IDS.join(", ")}`,
       );
     }
-    if (host.agents && !host.agents.includes(agent)) {
+    const why = (it: AgentHostRef) =>
+      it.agents && !it.agents.includes(agent)
+        ? `Host "${it.slug}" reports no ${agent} agent: it has ${it.agents.length ? it.agents.join(", ") : "none"}`
+        : it.signedOutAgents?.includes(agent)
+          ? `${spec.name} is signed out on "${it.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`
+          : undefined;
+    const fits = pool.filter((it) => !why(it));
+    if (!fits.length) {
       throw new BadRequestError(
-        `Host "${host.slug}" reports no ${agent} agent: it has ${host.agents.length ? host.agents.join(", ") : "none"}`,
+        pool.length === 1
+          ? why(pool[0]!)!
+          : `No machine that takes new runs can run ${spec.name}: ${pool.map((it) => why(it)).join("; ")}`,
       );
     }
-    if (host.signedOutAgents?.includes(agent)) {
-      throw new BadRequestError(
-        `${spec.name} is signed out on "${host.slug}"${spec.signInCommand ? `: run ${spec.signInCommand}` : ""}`,
-      );
+    return {
+      ...(host ? { host } : {}),
+      agent,
+      hostLogin: true,
+      ...AgentJobService.modelsOf(fits, agent),
+    };
+  }
+
+  /**
+   * The models of `agent` the machines report, together, each once.
+   */
+  public static modelsOf(
+    hosts: AgentHostRef[],
+    agent: string,
+  ): { models?: HostJobToolModel[] } {
+    const seen = new Map<string, HostJobToolModel>();
+    for (const host of hosts) {
+      for (const model of host.hostAgentModels?.[agent] ?? []) {
+        if (!seen.has(model.id)) seen.set(model.id, model);
+      }
     }
-    return { host, agent, hostLogin: true };
+    return seen.size ? { models: [...seen.values()] } : {};
   }
 
   /**

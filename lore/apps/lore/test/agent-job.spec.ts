@@ -368,25 +368,29 @@ describe("the agent job", () => {
     const jobRow = (id: string) =>
       w.repos.jobs.getOne({ where: { id: { eq: id } } });
 
-    it("takes the oldest Agent host when a run names none, the default once one is set, and refuses a host not the project's", async ({
+    it("puts a run that names no host on a free machine, the oldest first, keeps a named one on its host, and refuses a host not the project's (#E274)", async ({
       expect,
     }) => {
       // Neither has reported its tools yet: none is offered below.
       await makeAgentHost(w, { tools: undefined });
       const second = await addSecondHost();
 
-      expect((await triage(w)).machineId).toBe(w.machine.id);
+      const first = await triage(w);
+      expect(first.machineId).toBe(w.machine.id);
+      expect(first.machine).toBe("agent-1");
       expect((await triage(w, { host: "agent-0" })).machineId).toBe(second.id);
       await expect(triage(w, { host: "nope" })).rejects.toThrow(
         'No Agent host "nope" in this project: it has agent-0, agent-1',
       );
 
-      // No surface writes the default machine yet: the row, directly.
+      // The default machine no longer places a run that names none: the
+      // oldest free machine takes it (#E274). Both jobs above failed at
+      // dispatch, for want of an account, so both are free.
       await w.repos.projects.updateById(w.machine.projectId, {
         defaultMachineId: second.id,
       });
-      expect((await triage(w)).machineId).toBe(second.id);
-      // A name still wins over the default.
+      expect((await triage(w, { workspace: "other" })).machine).toBe("agent-1");
+      // A name still places it.
       expect((await triage(w, { host: "agent-1" })).machineId).toBe(
         w.machine.id,
       );
@@ -587,7 +591,12 @@ describe("the agent job", () => {
           id: "0b6f8c1e-1d2a-4f3b-9c4d-5e6f7a8b9c0d",
           resume: true,
         };
-        const job = await triage(w, { output: "json", session });
+        // A resumed session names its machine (#E274).
+        const job = await triage(w, {
+          output: "json",
+          session,
+          host: w.machine.slug,
+        });
         const spec = await w.hostRows.spec(
           await jobRow(job.id),
           "https://lore.test",
@@ -928,8 +937,10 @@ describe("the agent job", () => {
       );
       expect(batch.input.prompt).toContain("one commit per quest, naming it");
       expect(batch.input.prompt).not.toContain("git push -u origin q/<id>");
+      // A run that continues kept work names its machine (#E274).
       const kept = await triage(w, {
         feedbackNumber: undefined,
+        host: w.machine.slug,
         source: { mode: "write", branch: "b/28ae8ade", resume: true },
         workspace: undefined,
         batchBranch: true,

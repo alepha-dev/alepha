@@ -1,12 +1,15 @@
 import {
   $ownsProject,
+  AgentHostPlacementPreview,
   AgentJobs,
   ChatRoomPosts,
+  HostJobs,
   PromptRegistry,
 } from "@lore/core/api";
 import {
   PROMPT_ARG_TYPES,
   PROMPT_NAME_PATTERN,
+  agentHostPlacementSchema,
   agentRunSchema,
   promptResourceSchema,
 } from "@lore/core/schemas";
@@ -15,6 +18,7 @@ import { $action, okSchema } from "alepha/server";
 
 import { promptCreateSchema } from "../schemas/promptCreateSchema.ts";
 import { promptHostAgentSchema } from "../schemas/promptHostAgentSchema.ts";
+import { promptHostSchema } from "../schemas/promptHostSchema.ts";
 import { promptTitleSchema } from "../schemas/promptTitleSchema.ts";
 import { promptWriteSchema } from "../schemas/promptWriteSchema.ts";
 import { PromptRunService } from "../services/PromptRunService.ts";
@@ -30,6 +34,8 @@ export class PromptController {
   protected readonly service = $inject(PromptService);
   protected readonly runs = $inject(PromptRunService);
   protected readonly agents = $inject(AgentJobs);
+  protected readonly hostJobs = $inject(HostJobs);
+  protected readonly placement = $inject(AgentHostPlacementPreview);
   protected readonly chatRoomPosts = $inject(ChatRoomPosts);
   protected readonly registry = $inject(PromptRegistry);
 
@@ -259,6 +265,12 @@ export class PromptController {
   /**
    * The Agent hosts a run may pick (#Q4280): each one available. Empty, no
    * Run is offered.
+   *
+   * `items` lists every Agent host, the unavailable ones with their status,
+   * against a run of `agent` (or `agentAccount`, else the project's
+   * default) in `lane`: its New runs value, free slots and reason when it
+   * does not fit; `auto` is the machine a run that names none would take
+   * now, or why it would wait (#E274).
    */
   listPromptHosts = $action({
     use: [
@@ -272,8 +284,15 @@ export class PromptController {
     path: "/projects/:projectId/prompt-hosts",
     schema: {
       params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        lane: z.enum(["read", "write", "chat"]).optional(),
+        agent: z.string().max(32).optional(),
+        agentAccount: z.string().max(200).optional(),
+      }),
       response: z.object({
         hosts: z.array(z.string()),
+        items: z.array(promptHostSchema),
+        auto: agentHostPlacementSchema,
         /**
          * Each host with the agent CLI the project's default account runs
          * there (#Q4636): the run dialog's Model select reads them.
@@ -281,10 +300,24 @@ export class PromptController {
         agents: z.array(promptHostAgentSchema),
       }),
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, query }) => {
       const choices = await this.agents.choices(params.projectId);
+      const all = await this.hostJobs.agentHosts(params.projectId);
+      const preview = all.length
+        ? await this.placement.preview(params.projectId, query)
+        : undefined;
       return {
         hosts: [...new Set(choices.map((it) => it.host))],
+        items: all.map((host) => ({
+          host: host.slug,
+          newRuns: host.newRuns ?? "auto",
+          available: host.status === "available",
+          ...(host.status ? { status: host.status } : {}),
+          ...(preview ? AgentHostPlacementPreview.fitOf(preview, host.id) : {}),
+        })),
+        auto: preview
+          ? AgentHostPlacementPreview.autoOf(preview)
+          : { waits: "This project has no Agent host" },
         agents: choices.flatMap((it) =>
           it.agent ? [{ host: it.host, agent: it.agent }] : [],
         ),
@@ -438,6 +471,12 @@ export class PromptController {
          * end starts it: a prompt whose concurrency is `queue`.
          */
         queuedBehind: z.uuid().optional(),
+        /**
+         * The machine that has the job, by slug, or why it still waits for
+         * one (#E274).
+         */
+        machine: z.string().optional(),
+        waits: z.string().optional(),
         /** Feedback items a triage left out for want of a member's trust. */
         skipped: z.array(z.integer()),
       }),

@@ -83,6 +83,16 @@ export interface HostJobPumpOptions {
    * A job of the machine ended: offers again the ones it had acked busy.
    */
   offerBusy?: boolean;
+  /**
+   * The placement its caller read, reused (#E274): its project's snapshot,
+   * whether the machine is stopping, and the job it chose this machine for,
+   * not chosen again.
+   */
+  placed?: {
+    snapshot: PlacementSnapshot;
+    stopping: boolean;
+    jobId: string;
+  };
 }
 
 /**
@@ -214,7 +224,10 @@ export class HostJobQueueService {
     });
     this.state.announce(created, created.status, machine.projectId);
     await this.pump(machine.id, { machine, runners });
-    return this.state.summary(await this.state.getRow(created.id));
+    return {
+      ...this.state.summary(await this.state.getRow(created.id)),
+      machine: machine.slug,
+    };
   }
 
   /**
@@ -244,18 +257,19 @@ export class HostJobQueueService {
     await this.assertNotFrozen(request);
     const job = { projectId: request.projectId, kind: request.kind, input };
     const snapshot = await this.placement.snapshot(request.projectId);
-    if (request.kind === "agent" && !input.source?.disposable) {
-      const last = await this.placement.lastJobOf(
-        request.projectId,
-        input.workspace,
-      );
-      if (
-        last?.warning &&
-        last.machineId &&
-        snapshot.hosts.some((host) => host.machine.id === last.machineId)
-      ) {
-        return this.start({ ...request, machineId: last.machineId });
-      }
+    // The workspace's last job, read once: for unpushed work, and for the
+    // machine the chooser prefers.
+    const last =
+      request.kind === "agent"
+        ? await this.placement.lastJobOf(request.projectId, input.workspace)
+        : undefined;
+    if (
+      !input.source?.disposable &&
+      last?.warning &&
+      last.machineId &&
+      snapshot.hosts.some((host) => host.machine.id === last.machineId)
+    ) {
+      return this.start({ ...request, machineId: last.machineId });
     }
     const fits = await this.placement.survey(job, snapshot);
     const never = HostJobPlacement.never(fits);
@@ -265,9 +279,28 @@ export class HostJobQueueService {
       shared: true,
     });
     this.state.announce(created, created.status);
-    const { machineId } = await this.placement.choose(job, snapshot);
-    if (machineId) await this.pump(machineId);
-    return this.state.summary(await this.state.getRow(created.id));
+    const { machineId } = await this.placement.choose(job, snapshot, {
+      fits,
+      last: last?.machineId ?? null,
+    });
+    const chosen = snapshot.hosts.find((host) => host.machine.id === machineId);
+    if (chosen) {
+      await this.pump(chosen.machine.id, {
+        machine: chosen.machine,
+        runners: chosen.runners,
+        placed: { snapshot, stopping: chosen.stopping, jobId: created.id },
+      });
+    }
+    const summary = this.state.summary(await this.state.getRow(created.id));
+    const taken = snapshot.hosts.find(
+      (host) => host.machine.id === summary.machineId,
+    );
+    return {
+      ...summary,
+      ...(taken
+        ? { machine: taken.machine.slug }
+        : { waits: HostJobPlacement.waitReason(fits) }),
+    };
   }
 
   /**
@@ -321,7 +354,7 @@ export class HostJobQueueService {
     if (!machine) {
       return;
     }
-    if (await this.stopping(machineId)) {
+    if (loaded?.placed?.stopping ?? (await this.stopping(machineId))) {
       return;
     }
     const pendingUpgrade = Boolean(machine.pendingUpgradeVersion);
@@ -414,6 +447,13 @@ export class HostJobQueueService {
         .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
     );
     const snapshots = new Map<number, Promise<PlacementSnapshot>>();
+    const placed = loaded?.placed;
+    if (placed) {
+      snapshots.set(
+        placed.snapshot.projectId,
+        Promise.resolve(placed.snapshot),
+      );
+    }
     const snapshotOf = (projectId: number) => {
       let snap = snapshots.get(projectId);
       if (!snap) {
@@ -442,7 +482,7 @@ export class HostJobQueueService {
       const guarded = !isChild && next.kind === "agent";
       const locks = guarded && lane === "write";
       if (guarded && held.has(workspace)) continue;
-      if (isShared) {
+      if (isShared && next.id !== placed?.jobId) {
         const snap = await snapshotOf(next.projectId);
         const { machineId: chosen } = await this.placement.choose(next, snap);
         if (!chosen) continue;

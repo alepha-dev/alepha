@@ -93,7 +93,8 @@ export class AgentCommand {
       file: z.text({ description: "Read the text from this file" }).optional(),
       host: z
         .text({
-          description: "The Agent host, by slug; absent, the project's default",
+          description:
+            "The Agent host, by slug; absent, Auto: the first free machine that fits the run",
         })
         .optional(),
       "agent-account": z
@@ -171,7 +172,8 @@ export class AgentCommand {
         : `${this.client.hostname()}${started.url}`;
       const facts = {
         jobId: job.id,
-        host: job.machineSlug ?? job.machineId ?? "",
+        host: job.machineSlug ?? started.machine ?? job.machineId,
+        ...(started.waits ? { waits: started.waits } : {}),
         agent: job.input.agent,
         ...(job.input.model ? { model: job.input.model } : {}),
         workspace: job.input.workspace,
@@ -221,7 +223,8 @@ export class AgentCommand {
     print: (line: string) => void,
     facts: {
       jobId: string;
-      host: string;
+      host?: string;
+      waits?: string;
       agent?: string;
       model?: string;
       workspace?: string;
@@ -229,7 +232,11 @@ export class AgentCommand {
     },
   ): void {
     print(`Started job ${facts.jobId}`);
-    print(`  host       ${facts.host}`);
+    // A job that names no machine may wait for one (#E274): never an
+    // empty name.
+    print(
+      `  host       ${facts.host ?? `none yet: ${facts.waits ?? "it waits for a free machine"}`}`,
+    );
     print(`  agent      ${facts.agent ?? "?"}`);
     print(`  model      ${facts.model ?? "the agent's default"}`);
     print(`  workspace  ${facts.workspace ?? "?"}`);
@@ -239,18 +246,44 @@ export class AgentCommand {
   public readonly hosts = $command({
     name: "hosts",
     description:
-      "The project's Agent hosts, each with its status, whether it is the default, its agent CLIs and the tools its jobs user has",
+      "The project's Agent hosts, each with its status, its New runs value, its free slots, its agent CLIs and the tools its jobs user has, and the one a run that names none would take",
     use: [$projectFlag()],
     flags: z.object({
+      lane: z
+        .enum(["read", "write", "chat"])
+        .describe(
+          "The lane of the run to place, for the free slots and the machine Auto would take; absent, read",
+        )
+        .optional(),
+      agent: z
+        .text({
+          description:
+            "The host-login agent of the run to place; absent, the project's default. Mutually exclusive with --agent-account.",
+        })
+        .optional(),
+      "agent-account": z
+        .text({
+          description:
+            "The agent account of the run to place, by name; absent, the project's default. Mutually exclusive with --agent.",
+        })
+        .optional(),
       ...LoreOutput.FLAGS,
     }),
     handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
-      const { items } = await this.hostsApi.listProjectAgentHosts({
+      const lane = flags.lane ?? "read";
+      const { items, auto } = await this.hostsApi.listProjectAgentHosts({
         params: { projectId },
+        query: {
+          lane,
+          ...(flags.agent ? { agent: flags.agent } : {}),
+          ...(flags["agent-account"]
+            ? { agentAccount: flags["agent-account"] }
+            : {}),
+        },
       });
       if (flags.output === "json") {
-        this.render.json(print, { hosts: items });
+        this.render.json(print, { hosts: items, auto });
         return;
       }
       this.render.list(
@@ -288,7 +321,20 @@ export class AgentCommand {
             .join("; ");
           return {
             handle: host.slug,
-            title: `${host.status ?? "unknown"}${host.default ? ", default" : ""}`,
+            title: [
+              host.status ?? "unknown",
+              host.newRuns,
+              host.slots
+                ? `${host.slots.free}/${host.slots.total} ${lane} slots free`
+                : undefined,
+              host.refusal
+                ? `does not fit: ${host.refusal}`
+                : host.waits
+                  ? `not now: ${host.waits}`
+                  : undefined,
+            ]
+              .filter(Boolean)
+              .join(", "),
             fields: [
               host.agents.length
                 ? `agents: ${host.agents.join(", ")}`
@@ -300,6 +346,13 @@ export class AgentCommand {
         undefined,
         "This project has no Agent host.",
       );
+      if (items.length) {
+        print(
+          auto.machine
+            ? `A run that names no machine goes to ${auto.machine}`
+            : `A run that names no machine waits: ${auto.waits ?? "no machine takes it now"}`,
+        );
+      }
     },
   });
 

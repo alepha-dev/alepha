@@ -202,8 +202,11 @@ describe("the prompts capability", () => {
     expect(await agentJobs()).toHaveLength(0);
 
     // Chat-lane jobs still start with Prompts off (#Q4891).
+    // A chat names its machine (#E274): the chat lane never waits in the
+    // shared queue.
     const chatJob = await agents.start({
       projectId: w.projectId,
+      host: listedHosts.items[0]!.slug,
       prompt: "hello",
       lane: "chat",
       session: { id: "11111111-1111-4111-8111-111111111111" },

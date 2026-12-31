@@ -136,9 +136,9 @@ export class AgentRunService {
       runAgent = botSettings.agent;
     }
     const {
-      host: resolvedHost,
       agent,
       account,
+      models: runModels,
     } = await this.agents.resolve(projectId, {
       ...(host ? { host } : {}),
       ...(agentAccount ? { agentAccount } : {}),
@@ -149,18 +149,13 @@ export class AgentRunService {
     const empty = account ? await this.credit.refusal(account) : undefined;
     if (empty) throw new BadRequestError(empty);
     const botModel =
-      botSettings?.model &&
-      modelBelongsTo(
-        agent,
-        botSettings.model,
-        resolvedHost.hostAgentModels?.[agent],
-      )
+      botSettings?.model && modelBelongsTo(agent, botSettings.model, runModels)
         ? botSettings.model
         : undefined;
     const model = PromptRunService.modelOf(
       agent,
       body.model ?? previous?.input.model ?? botModel,
-      resolvedHost.hostAgentModels?.[agent],
+      runModels,
     );
     // The code the job it continues read, unless the run names a ref.
     const kept = previous?.input.source;
@@ -231,6 +226,8 @@ export class AgentRunService {
     return {
       jobId: job.id,
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
+      ...(job.machine ? { machine: job.machine } : {}),
+      ...(job.waits ? { waits: job.waits } : {}),
       url: sessionRef?.roomId
         ? `${projectUrl}/sessions/${sessionRef.roomId}`
         : `${projectUrl}/jobs/${job.id}`,

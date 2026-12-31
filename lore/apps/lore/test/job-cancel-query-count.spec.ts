@@ -22,6 +22,11 @@ import { StatementCounter } from "./fixtures/StatementCounter.ts";
  */
 describe("job_cancel on a job that never started", () => {
   const LIMIT = 45;
+  /**
+   * What starting the next job adds when it waits in the shared queue
+   * (#Q6751, #E274): the project's machines are read to choose one.
+   */
+  const PLACEMENT = 7;
   let w: AutomationWorld;
   let token: string;
 
@@ -152,7 +157,9 @@ describe("job_cancel on a job that never started", () => {
     const done = await cancel(sent.jobId);
 
     expect(done.job.status).toBe("cancelled");
-    expect(done.count, JSON.stringify(done.shapes)).toBeLessThanOrEqual(LIMIT);
+    expect(done.count, JSON.stringify(done.shapes)).toBeLessThanOrEqual(
+      LIMIT + PLACEMENT,
+    );
     expect(done.shapes.filter((it) => /host_job_logs|files/.test(it))).toEqual(
       [],
     );

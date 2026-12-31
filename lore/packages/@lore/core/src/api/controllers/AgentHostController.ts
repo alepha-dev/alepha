@@ -4,14 +4,18 @@ import { $action } from "alepha/server";
 
 import { projects } from "../entities/projects.ts";
 import { agentAccountResourceSchema } from "../schemas/agentAccountResourceSchema.ts";
+import { agentHostPlacementSchema } from "../schemas/agentHostPlacementSchema.ts";
+import { agentHostSlotsSchema } from "../schemas/agentHostSlotsSchema.ts";
 import { agentHostStatusOf } from "../schemas/agentHostStatus.ts";
 import {
   agentHostToolSignIn,
   agentHostToolSignInSchema,
 } from "../schemas/agentHostToolSignIn.ts";
 import { hostJobToolSchema } from "../schemas/hostInventoryJobsSchema.ts";
+import { machineNewRunsSchema } from "../schemas/machineNewRunsSchema.ts";
 import { $ownsProject } from "../security/$ownsProject.ts";
 import { AgentAccountService } from "../services/AgentAccountService.ts";
+import { AgentHostPlacementPreview } from "../services/AgentHostPlacementPreview.ts";
 import { AgentHostService } from "../services/AgentHostService.ts";
 import { HostJobs } from "../services/HostJobs.ts";
 
@@ -26,11 +30,18 @@ export class AgentHostController {
   protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly accounts = $inject(AgentAccountService);
+  protected readonly placement = $inject(AgentHostPlacementPreview);
 
   /**
    * The project's machines that run jobs (#Q4225): its own and those lent
    * to it, each with what its jobs user has, the agent CLIs first.
    * What `lore agent hosts`, `agent_hosts` and the bot dialog read.
+   *
+   * For a run of `agent` (or `agentAccount`, else the project's default) in
+   * `lane` (`read` by default), each machine also says its New runs value,
+   * its free slots in that lane and why it does not fit, and `auto` says
+   * which machine a run that names none would take now, or why it would
+   * wait (#E274).
    */
   listProjectAgentHosts = $action({
     use: [
@@ -43,6 +54,11 @@ export class AgentHostController {
     path: "/projects/:projectId/agent-hosts",
     schema: {
       params: z.object({ projectId: z.integer() }),
+      query: z.object({
+        lane: z.enum(["read", "write", "chat"]).optional(),
+        agent: z.string().max(32).optional(),
+        agentAccount: z.string().max(200).optional(),
+      }),
       response: z.object({
         items: z.array(
           z.object({
@@ -50,8 +66,18 @@ export class AgentHostController {
             slug: z.string(),
             status: z.string().optional(),
             error: z.string().optional(),
-            /** The project's default Agent host (#Q4636). */
+            /**
+             * The project's default Agent host (#Q4636), read by the pages
+             * that still show it: New runs replaces it.
+             */
             default: z.boolean(),
+            /** Whether a run that names no machine may go there. */
+            newRuns: machineNewRunsSchema,
+            slots: agentHostSlotsSchema.optional(),
+            /** Why it cannot run the run asked about. */
+            refusal: z.string().optional(),
+            /** Why it can, and not now. */
+            waits: z.string().optional(),
             agents: z.array(z.string()),
             tools: z.array(
               hostJobToolSchema.extend({
@@ -68,9 +94,10 @@ export class AgentHostController {
             maxChatJobs: z.integer().optional(),
           }),
         ),
+        auto: agentHostPlacementSchema,
       }),
     },
-    handler: async ({ params }) => {
+    handler: async ({ params, query }) => {
       const machines = await this.agents.listWithLoans(params.projectId);
       const project = await this.projects.findOne({
         where: { id: { eq: params.projectId } },
@@ -81,12 +108,15 @@ export class AgentHostController {
       );
       const accounts = await this.accounts.list(params.projectId);
       const hostDefault = await this.accounts.defaultAgentOf(params.projectId);
+      const preview = await this.placement.preview(params.projectId, query);
       return {
-        items: machines.map(({ machine, runners }) => ({
+        items: machines.map(({ machine, runners, newRuns }) => ({
           id: machine.id,
           slug: machine.slug,
           ...agentHostStatusOf({ agentHost: true, jobsTools: runners.tools }),
           default: fallback?.id === machine.id,
+          newRuns,
+          ...AgentHostPlacementPreview.fitOf(preview, machine.id),
           agents: AgentHostService.agentsOf(runners.tools),
           tools: (runners.tools ?? []).map((tool) => ({
             ...tool,
@@ -94,6 +124,7 @@ export class AgentHostController {
           })),
           maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
         })),
+        auto: AgentHostPlacementPreview.autoOf(preview),
       };
     },
   });

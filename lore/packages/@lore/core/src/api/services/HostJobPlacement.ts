@@ -247,16 +247,19 @@ export class HostJobPlacement {
   public async choose(
     job: PlacementJob,
     snapshot?: PlacementSnapshot,
+    known?: { fits?: HostJobFit[]; last?: string | null },
   ): Promise<{ machineId?: string; fits: HostJobFit[] }> {
-    const fits = await this.survey(job, snapshot);
+    const fits = known?.fits ?? (await this.survey(job, snapshot));
     const ready = (newRuns: MachineNewRuns) =>
       fits.filter((it) => it.newRuns === newRuns && !it.refusal && !it.waits);
     const tier = ready("auto").length ? ready("auto") : ready("spare");
     if (!tier.length) return { fits };
     const last =
-      job.kind === "agent"
-        ? await this.lastMachineOf(job.projectId, job.input.workspace)
-        : undefined;
+      known && "last" in known
+        ? known.last
+        : job.kind === "agent"
+          ? await this.lastMachineOf(job.projectId, job.input.workspace)
+          : undefined;
     const chosen = tier.find((it) => it.machineId === last) ?? tier[0]!;
     return { machineId: chosen.machineId, fits };
   }

@@ -183,7 +183,7 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
   host: z
     .text({ maxLength: 64 })
     .describe(
-      "The Agent host, by slug; agent_hosts lists them. Absent, the project's default.",
+      "The Agent host, by slug; agent_hosts lists them. Absent, the prompt's own, else Auto: the run waits for the first free machine that fits it.",
     )
     .optional(),
   agentAccount: z
@@ -225,5 +225,13 @@ export const promptRenderResultSchema = z.object({ text: z.string() });
 export const promptRunResultSchema = z.object({
   jobId: z.uuid().optional(),
   queuedBehind: z.uuid().optional(),
+  machine: z
+    .string()
+    .optional()
+    .describe("The machine that has the job, by slug."),
+  waits: z
+    .string()
+    .optional()
+    .describe("Why the job still waits for a machine, when none has it yet."),
   skipped: z.array(z.integer()),
 });

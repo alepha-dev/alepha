@@ -855,8 +855,8 @@ export class PromptTriggers {
         ...(row.agentAccount ? { agentAccount: row.agentAccount } : {}),
         ...(row.agent ? { agent: row.agent } : {}),
       });
-      if (host.offline) return { skipped: `Host "${host.slug}" is offline` };
-      if (host.status && host.status !== "available") {
+      if (host?.offline) return { skipped: `Host "${host.slug}" is offline` };
+      if (host?.status && host.status !== "available") {
         return { skipped: `Host "${host.slug}" is ${host.status}` };
       }
     } catch (error) {

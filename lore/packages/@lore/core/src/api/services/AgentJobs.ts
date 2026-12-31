@@ -2,6 +2,7 @@ import { $inject, AlephaError } from "alepha";
 import type { UserAccountToken } from "alepha/security";
 
 import { AgentJobsUnavailableError } from "../errors/AgentJobsUnavailableError.ts";
+import type { HostJobToolModel } from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobSource } from "../schemas/hostJobInputSchema.ts";
 import type { PromptJobArg } from "../schemas/promptJobArgSchema.ts";
 import type { PromptJobCause } from "../schemas/promptJobCauseSchema.ts";
@@ -256,12 +257,21 @@ export interface AgentRunPick {
  * What a run resolves to (#Q4636, #E201): its host, its agent account (absent
  * on a host-login run or on an older Bay that does not announce accounts), the
  * agent CLI it runs, and whether it explicitly runs on the host's own login.
+ *
+ * A run that names no host has none (#E274): it waits in the project's
+ * shared queue for a machine that fits it, and `models` are those of every
+ * Auto and Spare machine that reports its agent.
  */
 export interface AgentRunResolved {
-  host: AgentHostRef;
+  host?: AgentHostRef;
   account?: { id: string; name: string };
   agent: string;
   hostLogin?: boolean;
+  /**
+   * The models the run may name: its host's for its agent, else those of
+   * every machine that could take it, together.
+   */
+  models?: HostJobToolModel[];
 }
 
 /**

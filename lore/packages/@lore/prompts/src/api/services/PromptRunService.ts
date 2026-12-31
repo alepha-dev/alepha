@@ -259,7 +259,7 @@ export class PromptRunService {
         return { heldFor: empty, skipped: [] };
       }
     }
-    const { host: resolvedHost, agent } = resolved;
+    const { agent, models: runModels } = resolved;
     // A run that starts is the one that waited for these args, if any:
     // taken off only now, so a run refused above leaves it waiting.
     await this.queue.deleteMany({
@@ -302,12 +302,7 @@ export class PromptRunService {
     // The bot override's model only when it is the resolved agent's: an
     // override saved for another agent CLI leaves the CLI's default.
     const botModel =
-      botSettings?.model &&
-      modelBelongsTo(
-        agent,
-        botSettings.model,
-        resolvedHost.hostAgentModels?.[agent],
-      )
+      botSettings?.model && modelBelongsTo(agent, botSettings.model, runModels)
         ? botSettings.model
         : undefined;
     const model = PromptRunService.modelOf(
@@ -316,7 +311,7 @@ export class PromptRunService {
         (sameAgent ? previous.input.model : undefined) ??
         prompt.model ??
         botModel,
-      resolvedHost.hostAgentModels?.[agent],
+      runModels,
     );
     const resumed = previous
       ? await this.resumeOf(previous, changes.source ?? source, {
@@ -409,6 +404,8 @@ export class PromptRunService {
     return {
       jobId: job.id,
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
+      ...(job.machine ? { machine: job.machine } : {}),
+      ...(job.waits ? { waits: job.waits } : {}),
       skipped: skipped ?? [],
     };
   }
@@ -812,6 +809,12 @@ export interface PromptRunOutcome {
    */
   roomId?: string;
   queuedBehind?: string;
+  /**
+   * The machine that has the job, by slug, or why it still waits for one
+   * (#E274).
+   */
+  machine?: string;
+  waits?: string;
   /**
    * Why the run waits (#Q5162): its account is out of credit and the
    * project has no other one. It starts once the account works again.

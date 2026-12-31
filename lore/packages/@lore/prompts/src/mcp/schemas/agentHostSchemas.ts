@@ -4,8 +4,11 @@ import {
   projectParamsSchema,
 } from "@lore/core/schemas";
 import {
+  agentHostPlacementSchema,
+  agentHostSlotsSchema,
   agentHostToolSignInSchema,
   hostJobToolSchema,
+  machineNewRunsSchema,
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
@@ -13,7 +16,20 @@ import { z } from "alepha";
 // agent_hosts (#Q4225)
 // -----------------------------------------------------------------------------
 
-export const agentHostsParamsSchema = projectParamsSchema;
+export const agentHostsParamsSchema = projectParamsSchema.extend({
+  lane: z
+    .enum(["read", "write", "chat"])
+    .optional()
+    .describe(
+      "The lane of the run to place, for each host's free slots and the machine Auto would take; absent, read.",
+    ),
+  agent: agentRunSchema.shape.agent.describe(
+    "The host-login agent of the run to place; absent, the project's default. Mutually exclusive with agentAccount.",
+  ),
+  agentAccount: agentRunSchema.shape.agentAccount.describe(
+    "The agent account of the run to place, by name; absent, the project's default. Mutually exclusive with agent.",
+  ),
+});
 
 export const agentHostsResultSchema = z.object({
   hosts: z.array(
@@ -22,7 +38,20 @@ export const agentHostsResultSchema = z.object({
       slug: z.string(),
       status: z.string().optional(),
       error: z.string().optional(),
-      default: z.boolean(),
+      default: z
+        .boolean()
+        .describe("Replaced by newRuns: read newRuns instead."),
+      newRuns: machineNewRunsSchema.describe(
+        "Whether a run that names no machine may go there: auto takes any, spare only when no auto machine that fits has a free slot, named only runs that name it.",
+      ),
+      slots: agentHostSlotsSchema
+        .optional()
+        .describe("Its free and total slots in the lane asked about."),
+      refusal: z
+        .string()
+        .optional()
+        .describe("Why it cannot run the run asked about."),
+      waits: z.string().optional().describe("Why it can run it, and not now."),
       agents: z.array(z.string()),
       tools: z.array(
         hostJobToolSchema.extend({
@@ -35,6 +64,9 @@ export const agentHostsResultSchema = z.object({
         }),
       ),
     }),
+  ),
+  auto: agentHostPlacementSchema.describe(
+    "Where a run that names no machine would go now: machine, the one Auto would take, or waits, why it would wait.",
   ),
 });
 
@@ -50,7 +82,7 @@ export const agentRunParamsSchema = projectParamsSchema.extend({
     .max(131_072)
     .describe("The words the agent runs, as they are: its whole brief."),
   host: agentRunSchema.shape.host.describe(
-    "The Agent host, by slug; absent, the project's default (agent_hosts).",
+    "The Agent host, by slug; absent, Auto: the run waits for the first free machine that fits it (agent_hosts says which one it would take).",
   ),
   agentAccount: agentRunSchema.shape.agentAccount.describe(
     "The agent account, by name; absent, the project's default (account_list). The account decides the agent. Mutually exclusive with agent.",
@@ -88,4 +120,12 @@ export const agentRunParamsSchema = projectParamsSchema.extend({
 export const agentRunResultSchema = z.object({
   jobId: z.uuid(),
   url: z.string(),
+  machine: z
+    .string()
+    .optional()
+    .describe("The machine that has the job, by slug."),
+  waits: z
+    .string()
+    .optional()
+    .describe("Why the job still waits for a machine, when none has it yet."),
 });

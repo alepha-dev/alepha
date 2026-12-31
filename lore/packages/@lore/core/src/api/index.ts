@@ -1411,6 +1411,11 @@ export { BayReleaseTarget } from "./services/BayReleaseTarget.ts";
 export { CoreBuckets } from "./services/CoreBuckets.ts";
 export { AgentHostController } from "./controllers/AgentHostController.ts";
 export { AgentHostService } from "./services/AgentHostService.ts";
+export {
+  type AgentHostPreview,
+  type AgentHostPreviewAsk,
+  AgentHostPlacementPreview,
+} from "./services/AgentHostPlacementPreview.ts";
 
 // ---- Quality (#Q3070), core's since #Q4217 ----
 export { QualityController } from "./controllers/QualityController.ts";

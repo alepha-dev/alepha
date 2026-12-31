@@ -682,6 +682,8 @@ export {
   machineNewRunsSchema,
 } from "../api/schemas/machineNewRunsSchema.ts";
 export type { MachineNewRuns } from "../api/schemas/machineNewRunsSchema.ts";
+export { agentHostSlotsSchema } from "../api/schemas/agentHostSlotsSchema.ts";
+export { agentHostPlacementSchema } from "../api/schemas/agentHostPlacementSchema.ts";
 export { createHostBodySchema } from "../api/schemas/createHostBodySchema.ts";
 export type { CreateHostBody } from "../api/schemas/createHostBodySchema.ts";
 export {

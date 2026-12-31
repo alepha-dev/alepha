@@ -34,6 +34,12 @@ export class AgentRunController {
          * The job's page: absolute when `PUBLIC_URL` is set.
          */
         url: z.string(),
+        /**
+         * The machine that has the job, by slug, or why it still waits for
+         * one (#E274).
+         */
+        machine: z.string().optional(),
+        waits: z.string().optional(),
       }),
     },
     handler: ({ params, body, user }) =>
