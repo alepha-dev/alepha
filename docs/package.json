@@ -18,8 +18,8 @@
   "dependencies": {
     "@alepha/lore": "workspace:*",
     "@alepha/ui": "workspace:*",
-    "@fontsource/jetbrains-mono": "^5.3.1",
-    "@fontsource/marcellus": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/marcellus": "^6.0.0",
     "@tabler/icons-react": "^3.64.0",
     "alepha": "^0.37.0",
     "react": "^19.3.1"

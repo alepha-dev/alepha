@@ -16,7 +16,7 @@
     "@alepha/commerce": "workspace:*",
     "@alepha/payments-stripe": "workspace:*",
     "@alepha/ui": "workspace:*",
-    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/archivo": "^6.0.1",
     "alepha": "workspace:^",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

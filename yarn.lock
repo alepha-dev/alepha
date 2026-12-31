@@ -317,8 +317,8 @@ __metadata:
     "@codemirror/view": "npm:^6.44.5"
     "@dnd-kit/core": "npm:^6.3.1"
     "@dnd-kit/utilities": "npm:^3.2.2"
-    "@fontsource-variable/inter": "npm:^5.3.2"
-    "@fontsource-variable/jetbrains-mono": "npm:^5.3.1"
+    "@fontsource-variable/inter": "npm:^6.0.1"
+    "@fontsource-variable/jetbrains-mono": "npm:^6.0.1"
     "@lezer/highlight": "npm:^1.2.5"
     "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
@@ -1596,59 +1596,59 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/archivo@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/archivo@npm:5.3.1"
-  checksum: 10c0/1e1a996bf90f06bdf207bf5c40fb4aae839445403481787c1324f2be5abec407845ebcf62cdb767edfe08ba9d5abfe3e8778f581746c20f5375858cb5a139142
+"@fontsource-variable/archivo@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource-variable/archivo@npm:6.0.1"
+  checksum: 10c0/b04ec2652bd1f4df489fe1225693ec94d6284f3ccb2738f18b7f4cb28feafe0d739fe0fc1eb69ca0591ce252d3265f67ee26c61e25ce5315d44a707b43ba008f
   languageName: node
   linkType: hard
 
-"@fontsource-variable/inter@npm:^5.3.2":
-  version: 5.3.2
-  resolution: "@fontsource-variable/inter@npm:5.3.2"
-  checksum: 10c0/611eb8eb357bd8379c4ae65fa791876c22c1044c9516916a043bc1b99da1858b3b9082221c4bcbd8c186d6b88687f1cf93a0ed58c1216e5d145112995cf2e771
+"@fontsource-variable/inter@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource-variable/inter@npm:6.0.1"
+  checksum: 10c0/665781305f25155885b01501fea3dd1f2efb64ad21da1f96dcc65984234204562447c1c063c59c2c70fd91ba3c935074d4762650e9db1d950069032f3a7a3820
   languageName: node
   linkType: hard
 
-"@fontsource-variable/jetbrains-mono@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource-variable/jetbrains-mono@npm:5.3.1"
-  checksum: 10c0/e313eeae23b6d27a61305ed928c425e2d359517f73c2d2a8e391accc6d26b9a8ea29bdec69bebe1157ba7eba52e94bb71aac8f7dce620cde3eba059177a85bec
+"@fontsource-variable/jetbrains-mono@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource-variable/jetbrains-mono@npm:6.0.1"
+  checksum: 10c0/598102a5ae13b1f397549a6ae10f91ad78a4bb598580f49144eb95f21ee57dd3712800255354dd25332f2a0075400bb58cbad5068564299172243b616f38731c
   languageName: node
   linkType: hard
 
-"@fontsource/ibm-plex-mono@npm:^5.3.2":
-  version: 5.3.2
-  resolution: "@fontsource/ibm-plex-mono@npm:5.3.2"
-  checksum: 10c0/4989f7b2275237a5312e8e6b694cc8d850eec541d2996bb32d75a922acf1024fd901260159c97050d50bfdc266ad84d503f935aae1e113b0118959b45edbf27a
+"@fontsource/ibm-plex-mono@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource/ibm-plex-mono@npm:6.0.1"
+  checksum: 10c0/7a9e3de706fdf91d59b72720463cf2bb7924a38f6205e4c12067e5287d7fa7e336d6667b4365e7a8422bc8b34785daa121adf959c994cabeed958c9d904095cd
   languageName: node
   linkType: hard
 
-"@fontsource/jetbrains-mono@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource/jetbrains-mono@npm:5.3.1"
-  checksum: 10c0/ba9178e35ab37bcae19d3b1ca97a062dadb5799ff249d6f3021eaa98c9b0bb35ca3f8733218cfca5902ca2f506a566c93f0f3fa9e2ee440319d465bc29626e21
+"@fontsource/jetbrains-mono@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource/jetbrains-mono@npm:6.0.1"
+  checksum: 10c0/bca7a787032229c410d45b303bc63e234e133fc853fbf361cc739fcf4e0e213159c6e0fe1d9245c906323fe71fcbbb36798449fd09f16e0af774a2e8a46ee66a
   languageName: node
   linkType: hard
 
-"@fontsource/marcellus@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource/marcellus@npm:5.3.1"
-  checksum: 10c0/e595111449b0c9af37eff53601a5ad518396dca62418cde76ae28bb824a9d146acb425e4114f0c4330c1e0bca3bb566865901df8a8a223a4157699170e2f7492
+"@fontsource/marcellus@npm:^6.0.0":
+  version: 6.0.0
+  resolution: "@fontsource/marcellus@npm:6.0.0"
+  checksum: 10c0/814ef8357990f5dc7194af915f42b1f14a055c2231d6697d2f9471df3117466d91e53f05d0633e7ec33c4b81afdca685bb61acc6a77a14e6c153093679c39b4c
   languageName: node
   linkType: hard
 
-"@fontsource/space-grotesk@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource/space-grotesk@npm:5.3.1"
-  checksum: 10c0/515599d7f730e1a0360041b9e843867ad0f6976aaa6de4477019398d152bf5bd26d3ea894dfea28f7d96e83365b860f24fbe696ce295ae537964052dfb3f31cd
+"@fontsource/space-grotesk@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource/space-grotesk@npm:6.0.1"
+  checksum: 10c0/46eced5c13be1344d68e202e3a647a148cabd4f02ab8c95f1fa73e10b803b1c1d734b0058d53a309f864e5297584e7f1528faca48a14868b4ef8289670165b6c
   languageName: node
   linkType: hard
 
-"@fontsource/spectral@npm:^5.3.1":
-  version: 5.3.1
-  resolution: "@fontsource/spectral@npm:5.3.1"
-  checksum: 10c0/5a598cee88edfe72cb4e8d75748627c2c06b7a60637b0e28b7b937b63a4100aed1b74a51f075b26a5f65c2983ba8af3028731487769614ea6950d797d6adb799
+"@fontsource/spectral@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@fontsource/spectral@npm:6.0.1"
+  checksum: 10c0/0f00789ddc8728970f2a7fa63c0853de63642fa2899261acaf90cc8f97627f11137a347cf1b80398c659b43060795023f4bd16cc9cd467caa5c6eda72f36f714
   languageName: node
   linkType: hard
 
@@ -5867,8 +5867,8 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@fontsource/jetbrains-mono": "npm:^5.3.1"
-    "@fontsource/marcellus": "npm:^5.3.1"
+    "@fontsource/jetbrains-mono": "npm:^6.0.1"
+    "@fontsource/marcellus": "npm:^6.0.0"
     "@playwright/test": "npm:^1.66.1"
     "@tabler/icons-react": "npm:^3.64.0"
     "@tailwindcss/vite": "npm:^4.3.5"
@@ -10361,7 +10361,7 @@ __metadata:
     "@alepha/lore": "workspace:*"
     "@alepha/payments-stripe": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@fontsource-variable/archivo": "npm:^5.3.1"
+    "@fontsource-variable/archivo": "npm:^6.0.1"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
@@ -11216,9 +11216,9 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:^"
-    "@fontsource/ibm-plex-mono": "npm:^5.3.2"
-    "@fontsource/space-grotesk": "npm:^5.3.1"
-    "@fontsource/spectral": "npm:^5.3.1"
+    "@fontsource/ibm-plex-mono": "npm:^6.0.1"
+    "@fontsource/space-grotesk": "npm:^6.0.1"
+    "@fontsource/spectral": "npm:^6.0.1"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
