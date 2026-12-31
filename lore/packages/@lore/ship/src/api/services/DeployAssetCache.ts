@@ -197,8 +197,12 @@ export class DeployAssetCache {
       if (file.size <= DeployAssetCache.MAX_CACHE_BYTES) {
         await this.storage.upload(bucket, file, key);
       }
-    } catch {
+    } catch (error) {
       // A failed optimization must never turn a valid deploy into a failure.
+      this.log.warn("A deploy's asset list could not be cached", {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 

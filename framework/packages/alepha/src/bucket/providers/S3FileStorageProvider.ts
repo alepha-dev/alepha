@@ -42,6 +42,32 @@ import type { FileStorageProvider } from "./FileStorageProvider.ts";
  * provider only writes keys into it.
  */
 export class S3FileStorageProvider implements FileStorageProvider {
+  /**
+   * The waits, in milliseconds, before each new try of a request the storage
+   * failed to answer. One upload has these waits and no more, however many
+   * requests it takes.
+   */
+  protected static readonly UPLOAD_RETRY_WAITS = [100, 300, 900];
+
+  /**
+   * The connection failures worth another try. A timeout is not one: it
+   * already took as long as the caller can wait.
+   */
+  protected static readonly NETWORK_CODES = new Set([
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ECONNABORTED",
+    "EPIPE",
+    "EAI_AGAIN",
+    "ENOTFOUND",
+    "ENETUNREACH",
+    "EHOSTUNREACH",
+    "UND_ERR_SOCKET",
+    "ConnectionClosed",
+    "ConnectionRefused",
+    "FailedToOpenSocket",
+  ]);
+
   protected readonly chunker = new MultipartChunker();
 
   protected readonly log = $logger();
@@ -130,6 +156,12 @@ export class S3FileStorageProvider implements FileStorageProvider {
    * in RAM — which is exactly what a streamed upload exists to avoid. Known
    * sizes keep the single `PutObject`: it is one request instead of three, and
    * a small file has nothing to gain from multipart.
+   *
+   * A request the storage answers with a 5xx, or a connection that fails, is
+   * tried again, at most three times per upload and with about a second of
+   * waiting in all. A 4xx is not. The failure is
+   * thrown once the tries are spent, and not logged here: whoever catches it
+   * reports it.
    */
   public async upload(
     bucketName: string,
@@ -144,26 +176,28 @@ export class S3FileStorageProvider implements FileStorageProvider {
 
     const client = this.getClient();
     const key = this.key(bucketName, fileId);
+    const waits = [...S3FileStorageProvider.UPLOAD_RETRY_WAITS];
 
     try {
       if (file.size > 0) {
         const buffer = new Uint8Array(await file.arrayBuffer());
-        await client.putObject(
-          key,
-          buffer,
-          file.type || "application/octet-stream",
-          undefined,
-          { "x-amz-meta-name": encodeURIComponent(file.name) },
-          file.size,
+        await this.retrying(waits, () =>
+          client.putObject(
+            key,
+            buffer,
+            file.type || "application/octet-stream",
+            undefined,
+            { "x-amz-meta-name": encodeURIComponent(file.name) },
+            file.size,
+          ),
         );
       } else {
-        await this.uploadStreamed(client, key, file);
+        await this.uploadStreamed(client, key, file, waits);
       }
 
       this.log.trace(`File uploaded successfully: ${fileId}`);
       return fileId;
     } catch (error) {
-      this.log.error("Failed to upload file:", error);
       // An `AlephaError` came from this framework and already says what it
       // means — `InvalidFileError` carries a status, and re-dressing it as a
       // generic "Upload failed" dropped that status on the floor, so a refusal
@@ -196,6 +230,7 @@ export class S3FileStorageProvider implements FileStorageProvider {
     client: S3Client,
     key: string,
     file: FileLike,
+    waits: number[],
   ): Promise<void> {
     // Decided by reading, not by asking: `size` is 0 for a stream and 0 for an
     // empty file alike, so the first part is taken and multipart begins only if
@@ -207,48 +242,99 @@ export class S3FileStorageProvider implements FileStorageProvider {
     const second = await parts.next();
 
     if (second.done) {
-      await client.putObject(
-        key,
-        head,
-        file.type || "application/octet-stream",
-        undefined,
-        { "x-amz-meta-name": encodeURIComponent(file.name) },
-        head.length,
+      await this.retrying(waits, () =>
+        client.putObject(
+          key,
+          head,
+          file.type || "application/octet-stream",
+          undefined,
+          { "x-amz-meta-name": encodeURIComponent(file.name) },
+          head.length,
+        ),
       );
       return;
     }
 
-    const uploadId = await client.getMultipartUploadId(
-      key,
-      file.type || "application/octet-stream",
+    const uploadId = await this.retrying(waits, () =>
+      client.getMultipartUploadId(key, file.type || "application/octet-stream"),
     );
 
     const uploaded: S3UploadedPart[] = [];
+    // Each part is held until it is stored, so it is the part that is sent
+    // again: the stream itself can be read only once.
+    const send = async (data: Uint8Array) => {
+      const partNumber = uploaded.length + 1;
+      uploaded.push(
+        await this.retrying(waits, () =>
+          client.uploadPart(key, uploadId, data, partNumber),
+        ),
+      );
+    };
 
     try {
-      uploaded.push(await client.uploadPart(key, uploadId, head, 1));
-      uploaded.push(await client.uploadPart(key, uploadId, second.value, 2));
-      let partNumber = 3;
-      while (true) {
-        const next = await parts.next();
-        if (next.done) {
-          break;
-        }
-        uploaded.push(
-          await client.uploadPart(key, uploadId, next.value, partNumber),
-        );
-        partNumber++;
+      await send(head);
+      await send(second.value);
+      for (let it = await parts.next(); !it.done; it = await parts.next()) {
+        await send(it.value);
       }
-      await client.completeMultipartUpload(key, uploadId, uploaded);
+      await this.retrying(waits, () =>
+        client.completeMultipartUpload(key, uploadId, uploaded),
+      );
     } catch (error) {
       await client.abortMultipartUpload(key, uploadId).catch((abortError) => {
-        this.log.error(
+        this.log.warn(
           `Failed to abort multipart upload ${uploadId}`,
           abortError,
         );
       });
       throw error;
     }
+  }
+
+  /**
+   * Sends one request of an upload, again when the storage failed to answer it
+   * and the upload has a wait left: each one is taken from `waits`. The
+   * request must hold its bytes, as a stream is spent by the first try.
+   */
+  protected async retrying<T>(
+    waits: number[],
+    request: () => Promise<T>,
+  ): Promise<T> {
+    while (true) {
+      try {
+        return await request();
+      } catch (error) {
+        const wait = this.isTransient(error) ? waits.shift() : undefined;
+        if (wait === undefined) {
+          throw error;
+        }
+        this.log.debug(`Upload request failed, trying again in ${wait} ms`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        await this.dateTime.wait([wait, "milliseconds"]);
+      }
+    }
+  }
+
+  /**
+   * Whether the same request may succeed in a moment: the storage answered a
+   * 5xx, or the connection failed before it answered.
+   */
+  protected isTransient(error: unknown): boolean {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+    const { status, code, cause } = error as Error & {
+      status?: number;
+      code?: string;
+      cause?: { code?: string };
+    };
+    if (status) {
+      return status >= 500;
+    }
+    // Node names the failure on the cause of its `fetch failed`, Bun on the
+    // error itself.
+    return S3FileStorageProvider.NETWORK_CODES.has(code ?? cause?.code ?? "");
   }
 
   public async download(bucketName: string, fileId: string): Promise<FileLike> {
