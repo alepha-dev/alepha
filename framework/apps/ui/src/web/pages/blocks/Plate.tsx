@@ -47,6 +47,7 @@ const KNOBS = z.object({
     .default("folder")
     .meta({ title: "tabsVariant" }),
   plate: z.boolean().default(true).meta({ title: "Plate" }),
+  actions: z.boolean().default(false).meta({ title: "tabsActions" }),
   icons: z.boolean().default(true).meta({ title: "Tab icons" }),
   counts: z.boolean().default(true).meta({ title: "Tab counts" }),
   scroll: z.boolean().default(true).meta({ title: "scroll" }),
@@ -139,6 +140,7 @@ const Plate = () => {
         tabs: "links",
         tabsVariant: "folder",
         plate: true,
+        actions: false,
         icons: true,
         counts: true,
         scroll: true,
@@ -170,6 +172,21 @@ const Plate = () => {
                 count: v.counts ? tab.count : undefined,
                 href: linked ? hrefFor(tab.key) : undefined,
               }))}
+              tabsActions={
+                v.actions ? (
+                  <>
+                    <Badge variant="tint" tone="success">
+                      published
+                    </Badge>
+                    <span className="text-muted-foreground text-xs">
+                      Shipped 4 September 2026
+                    </span>
+                    <Button variant="minimal" size="sm">
+                      <Pencil /> Edit
+                    </Button>
+                  </>
+                ) : undefined
+              }
               plate={
                 v.plate ? (
                   <div className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">

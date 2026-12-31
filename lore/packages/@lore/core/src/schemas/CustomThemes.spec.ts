@@ -128,6 +128,14 @@ describe("CustomThemes", () => {
     expect(tokens.light["--background"]).toBe("#fff8f0");
   });
 
+  it("keeps the tabs of the theme it starts from (#Q6758)", () => {
+    const tabsOf = (base: CustomTheme["base"]) =>
+      CustomThemes.toUiTheme(custom({ base })).tabs;
+
+    expect(tabsOf("default")).toBe("pill");
+    expect(tabsOf("mona")).not.toBe("pill");
+  });
+
   it("gives back the settings it saved", () => {
     const settings = CustomThemes.settings(custom(FULL));
 

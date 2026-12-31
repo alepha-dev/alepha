@@ -76,6 +76,16 @@ describe("AppShell header slots (#Q6660)", () => {
     await expectAccessible();
   });
 
+  it("takes the fill of the folder tabs under it, in a dense header only (#Q6758)", async () => {
+    const fill = "[data-tabs=folder]]:bg-background";
+    const dense = await mount({ fill: true, topbarDense: true });
+    expect(dense.className).toContain(fill);
+    cleanup();
+    await alepha?.stop();
+    const tall = await mount({ fill: true });
+    expect(tall.className).not.toContain(fill);
+  });
+
   it("keeps the 56px header with no tile and no centre by default", async () => {
     const header = await mount({ breadcrumbs: [{ label: "Acme" }] });
 

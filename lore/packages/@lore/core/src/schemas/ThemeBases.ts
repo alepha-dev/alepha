@@ -43,6 +43,10 @@ export interface ThemeBase {
   texture: boolean;
   glow: boolean;
   sheen: boolean;
+  /**
+   * How it draws a page's tabs, which a custom theme keeps.
+   */
+  tabs: "folder" | "pill";
   uppercaseHeadings: boolean;
 }
 
@@ -88,6 +92,7 @@ export class ThemeBases {
       texture: true,
       glow: true,
       sheen: true,
+      tabs: "pill",
       uppercaseHeadings: false,
     },
     {
@@ -122,6 +127,7 @@ export class ThemeBases {
       texture: true,
       glow: true,
       sheen: true,
+      tabs: "folder",
       uppercaseHeadings: false,
     },
     {
@@ -156,6 +162,7 @@ export class ThemeBases {
       texture: true,
       glow: true,
       sheen: true,
+      tabs: "folder",
       uppercaseHeadings: true,
     },
     {
@@ -194,6 +201,7 @@ export class ThemeBases {
       texture: true,
       glow: true,
       sheen: true,
+      tabs: "folder",
       uppercaseHeadings: false,
     },
     {
@@ -228,6 +236,7 @@ export class ThemeBases {
       texture: false,
       glow: false,
       sheen: false,
+      tabs: "folder",
       uppercaseHeadings: false,
     },
     {
@@ -262,6 +271,7 @@ export class ThemeBases {
       texture: true,
       glow: true,
       sheen: true,
+      tabs: "folder",
       uppercaseHeadings: false,
     },
   ];

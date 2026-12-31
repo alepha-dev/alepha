@@ -193,7 +193,6 @@ const RequirementsPage = () => {
   return (
     <RequirementsHover className="flex min-h-0 min-w-0 flex-1">
       <PlateLayout
-        tabsVariant="pill"
         tabs={tabs}
         active={view}
         onSelect={(key) => setView(key as "list" | "matrix")}

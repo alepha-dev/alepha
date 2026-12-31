@@ -314,7 +314,6 @@ const ProjectRelease = () => {
 
   return (
     <PlateLayout
-      tabsVariant="pill"
       tabsTestId="release-tabs"
       tabs={tabs}
       active={tab}

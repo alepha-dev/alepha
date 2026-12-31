@@ -1,8 +1,9 @@
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext } from "alepha/react";
 import { $page, AlephaReactRouter } from "alepha/react/router";
+import { uiAtom, type UiTheme, uiThemeListAtom } from "alepha/react/ui";
 import { expectAccessible } from "alepha/testing/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -24,10 +25,15 @@ class Routes {
 }
 
 describe("PlateLayout", () => {
-  const mount = async (ui: ReactNode) => {
+  let select: (theme: string) => void;
+
+  const mount = async (ui: ReactNode, themes?: UiTheme[]) => {
     const alepha = Alepha.create().with(AlephaLogger).with(AlephaReactRouter);
     alepha.inject(Routes);
     await alepha.start();
+    if (themes) alepha.store.set(uiThemeListAtom, themes);
+    select = (theme) =>
+      alepha.store.set(uiAtom, { ...alepha.store.get(uiAtom), theme });
     return render(
       <AlephaContext.Provider value={alepha}>{ui}</AlephaContext.Provider>,
     );
@@ -197,6 +203,60 @@ describe("PlateLayout", () => {
     fireEvent.click(view.getByRole("tab", { name: /Contents/ }));
     expect(picked).toEqual(["contents"]);
     await expectAccessible();
+  });
+
+  it("draws the tabs its theme asks for, unless the page says otherwise", async () => {
+    const themes: UiTheme[] = [
+      { id: "default", label: "Neutral", tabs: "pill" },
+      { id: "forest", label: "Forest" },
+      { id: "custom-1", label: "Mine", base: "default", tabs: "pill" },
+    ];
+    const view = await mount(
+      <>
+        <PlateLayout tabs={stateTabs} active="overview">
+          <p>body</p>
+        </PlateLayout>
+        <PlateLayout tabs={stateTabs} active="overview" tabsVariant="underline">
+          <p>other</p>
+        </PlateLayout>
+      </>,
+      themes,
+    );
+    const looks = () =>
+      [...view.container.querySelectorAll('[data-slot="plate-band"]')].map(
+        (it) => it.getAttribute("data-tabs"),
+      );
+
+    expect(looks()).toEqual(["pill", "underline"]);
+    act(() => select("forest"));
+    expect(looks()).toEqual(["folder", "underline"]);
+    act(() => select("custom-1"));
+    expect(looks()).toEqual(["pill", "underline"]);
+  });
+
+  /**
+   * jsdom has no layout, so this pins what the wrap is made of: the actions
+   * go ABOVE the tiles, which have to stay on the strip they open into.
+   */
+  it("wraps the facts beside folder tabs onto a line above them", async () => {
+    const view = await mount(
+      <PlateLayout
+        tabs={stateTabs}
+        active="overview"
+        tabsVariant="folder"
+        tabsActions={<button type="button">Publish</button>}
+      >
+        <p>body</p>
+      </PlateLayout>,
+    );
+    const actions = view.container.querySelector(
+      '[data-slot="plate-tabs-actions"]',
+    )!;
+    expect(actions.className).not.toContain("shrink-0");
+    expect(actions.parentElement!.className).toContain("flex-wrap-reverse");
+    expect(
+      view.container.querySelector('[data-slot="plate-band"]')!.className,
+    ).toContain("@container/plate");
   });
 
   /**

@@ -20,6 +20,8 @@ export class ThemesProvider {
       label: "Neutral",
       swatch: ["#0a0a0a", "#f4f4f5", "#f8f8f8", "#71717a"],
       fontHref: "/fonts/default.css",
+      // The one theme with the slim tab bar: every other draws folder tabs.
+      tabs: "pill",
     },
     {
       id: "forest",

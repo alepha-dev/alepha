@@ -81,7 +81,6 @@ const ReportsLayout = (props: ReportsLayoutProps) => {
 
   return (
     <PlateLayout
-      tabsVariant="pill"
       tabsTestId="reports-tabs"
       tabs={tabs}
       active={route}

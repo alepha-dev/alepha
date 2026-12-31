@@ -188,6 +188,7 @@ describe("theme bases", () => {
         expect(base.texture).toBe(theme.texture !== false);
         expect(base.glow).toBe(theme.glow !== false);
         expect(base.sheen).toBe(theme.sheen !== false);
+        expect(base.tabs).toBe(theme.tabs ?? "folder");
       });
     },
   );

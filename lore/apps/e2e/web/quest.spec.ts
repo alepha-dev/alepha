@@ -1269,8 +1269,8 @@ test.describe("Quest", () => {
 
     // List brings the table back, on the same URL.
     await page
-      .getByTestId("quests-view-switch")
-      .getByRole("radio", { name: "List" })
+      .getByTestId("quests-view-tabs")
+      .getByRole("tab", { name: "List" })
       .click();
     await expect(page.getByTestId("quests-table")).toBeVisible({
       timeout: 10_000,
@@ -1621,10 +1621,10 @@ test.describe("Quest", () => {
     });
 
     const viewTab = (name: "List" | "Board") =>
-      page.getByTestId("quests-view-switch").getByRole("radio", { name });
+      page.getByTestId("quests-view-tabs").getByRole("tab", { name });
 
-    await test.step("the Board switch is the way in, and no sidebar entry", async () => {
-      await expect(page.getByTestId("quests-view-switcher")).toHaveCount(0);
+    await test.step("the Board tab is the way in, and no sidebar entry", async () => {
+      await expect(page.getByTestId("quests-view-tabs")).toBeVisible();
       await viewTab("Board").click();
       await expect(page.getByTestId("kanban-board")).toBeVisible({
         timeout: 10_000,
@@ -1714,7 +1714,7 @@ test.describe("Quest", () => {
       await expect(
         page.locator('[data-slot="data-table-presets"]'),
       ).toHaveCount(0);
-      await expect(page.getByTestId("quests-view-switcher")).toHaveCount(0);
+      await expect(page.getByTestId("quests-view-tabs")).toHaveCount(0);
     });
   });
 

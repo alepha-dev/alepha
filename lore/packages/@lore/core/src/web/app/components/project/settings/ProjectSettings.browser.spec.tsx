@@ -89,9 +89,7 @@ describe("ProjectSettings", () => {
     const view = within(container);
 
     expect(view.getByTestId("settings-tabs")).toBeTruthy();
-    expect(
-      container.querySelector('[data-slot="plate-band"][data-tabs="pill"]'),
-    ).toBeTruthy();
+    expect(container.querySelector('[data-slot="plate-band"]')).toBeTruthy();
     expect(view.getByTestId("settings-body")).toBeTruthy();
   });
 
@@ -106,9 +104,7 @@ describe("ProjectSettings", () => {
       const view = within(container);
 
       expect(view.queryByTestId("settings-tabs")).toBeNull();
-      expect(
-        container.querySelector('[data-slot="plate-band"][data-tabs="pill"]'),
-      ).toBeNull();
+      expect(container.querySelector('[data-slot="plate-band"]')).toBeNull();
       expect(view.getByTestId("settings-body").dataset.fullWidth).toBe("true");
       cleanup();
       await alepha?.stop();

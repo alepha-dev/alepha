@@ -1,3 +1,4 @@
+import { useActiveTheme } from "alepha/react/ui";
 import type { ReactNode } from "react";
 
 import { cn } from "../core/utils.ts";
@@ -42,18 +43,27 @@ export interface PlateLayoutProps {
    */
   tabsActions?: ReactNode;
   /**
-   * How the tabs are drawn. `folder`, the default, is a band of tiles, the
-   * active one opening into the body below it, like a browser's tabs;
-   * `underline` is a plain bottom row with an underline under the active
-   * tab; `pill` is one 40px bar of rounded buttons on the surface of
-   * `AppShell`'s slim header (`topbarDense`), for a page that wants the room
-   * for its content. In a `pill` bar
-   * {@link tabsActions} may also carry the page's facts, and drops to a line
-   * of its own where the two do not fit side by side.
+   * How the tabs are drawn. Left out, the active theme decides (its `tabs`,
+   * `folder` when it says nothing), so an app's pages change together with
+   * its theme.
    *
-   * @default "folder"
+   * `folder` is a band of tiles, the active one opening into the body below
+   * it, like a browser's tabs; `pill` is one 40px bar of rounded buttons on
+   * the surface of `AppShell`'s slim header (`topbarDense`); `underline` is a
+   * plain bottom row with an underline under the active tab, and is never a
+   * theme's choice.
+   *
+   * With `folder` and `pill`, {@link tabsActions} may also carry the page's
+   * facts, and takes a line of its own where the two do not fit side by side:
+   * above the tiles, which stay on the page they open into, and under the
+   * pills.
    */
   tabsVariant?: "underline" | "folder" | "pill";
+  /**
+   * Leaves the whole band out below `md`, for a page with one view on a
+   * phone. In CSS, since the server cannot tell a phone.
+   */
+  hideBandOnPhone?: boolean;
   /**
    * Whether the layout wraps the body in its own scroll region. Default
    * `true`, which keeps the plate and tab strip fixed while the body scrolls
@@ -91,77 +101,84 @@ export interface PlateLayoutProps {
  * Deliberately NOT a router: a tab may be a route (`href` on the tab) or a
  * panel swap (`onSelect`), and the layout does not care which.
  */
-export const PlateLayout = (props: PlateLayoutProps) => (
-  <div
-    className={cn(
-      "flex min-h-0 w-full flex-1 flex-col overflow-hidden",
-      props.className,
-    )}
-  >
+export const PlateLayout = (props: PlateLayoutProps) => {
+  const theme = useActiveTheme();
+  const variant = props.tabsVariant ?? theme?.tabs ?? "folder";
+  return (
     <div
-      data-slot="plate-band"
-      data-tabs={props.tabsVariant ?? "folder"}
       className={cn(
-        "border-border shrink-0",
-        // Under folder tabs the band takes the shell header's fill, so the
-        // active tile is the only lit shape in it (#Q6629), and it ends on
-        // its own ruled strip (below). The underline variant has no tile: it
-        // keeps a solid `bg-card`, and takes the band's bottom border. Pill
-        // tabs take the slim header's `bg-card` (#Q6660).
-        props.tabsVariant === "underline" || props.tabsVariant === "pill"
-          ? "bg-card border-b"
-          : "bg-background",
-        // A container, so the facts in the bar can give way by its width.
-        props.tabsVariant === "pill" && "@container/plate relative",
+        "flex min-h-0 w-full flex-1 flex-col overflow-hidden",
+        props.className,
       )}
     >
-      {props.title ? <h1 className="sr-only">{props.title}</h1> : null}
-      {props.plate}
-      {props.tabsVariant === "pill" ? (
-        // Wraps by width: the tabs' own width is their basis, so the actions
-        // leave the line exactly when both no longer fit, and the tabs alone
-        // on theirs scroll sideways. On a phone the tabs always scroll, so
-        // they give way first, and a lone icon stays beside them.
-        <div className="flex flex-wrap items-center">
-          <PlateFolderTabs
-            variant="pill"
-            testId={props.tabsTestId}
-            // 40px with the band's own bottom line.
-            className="h-[calc(2.5rem-1px)] min-w-0 flex-auto max-md:min-w-60 max-md:basis-0"
-            tabs={folderTabs(props)}
-          />
-          {props.tabsActions ? (
-            <div
-              data-slot="plate-tabs-actions"
-              className="flex min-h-[calc(2.5rem-1px)] max-w-full min-w-0 flex-wrap items-center gap-1.5 px-3 empty:hidden max-md:py-1"
-            >
-              {props.tabsActions}
-            </div>
-          ) : null}
-        </div>
-      ) : props.tabsVariant !== "underline" ? (
-        // The actions sit beside the strip, never in it: the strip is a
-        // `tablist`, which holds tabs only. They carry the band's bottom
-        // line on, so the band reads as one.
-        <>
-          <div className="flex items-stretch">
+      <div
+        data-slot="plate-band"
+        data-tabs={variant}
+        data-phone={props.hideBandOnPhone ? "hidden" : undefined}
+        className={cn(
+          "border-border shrink-0",
+          // Under folder tabs the band takes the shell header's fill, so the
+          // active tile is the only lit shape in it (#Q6629), and it ends on
+          // its own ruled strip (below). The underline variant has no tile: it
+          // keeps a solid `bg-card`, and takes the band's bottom border. Pill
+          // tabs take the slim header's `bg-card` (#Q6660).
+          variant === "underline" || variant === "pill"
+            ? "bg-card border-b"
+            : "bg-background",
+          // A container, so the facts in the bar can give way by its width.
+          variant !== "underline" && "@container/plate relative",
+          props.hideBandOnPhone && "max-md:hidden",
+        )}
+      >
+        {props.title ? <h1 className="sr-only">{props.title}</h1> : null}
+        {props.plate}
+        {variant === "pill" ? (
+          // Wraps by width: the tabs' own width is their basis, so the actions
+          // leave the line exactly when both no longer fit, and the tabs alone
+          // on theirs scroll sideways. On a phone the tabs always scroll, so
+          // they give way first, and a lone icon stays beside them.
+          <div className="flex flex-wrap items-center">
             <PlateFolderTabs
+              variant="pill"
               testId={props.tabsTestId}
-              className="min-w-0 flex-1 rounded-none border-x-0 border-t-0 bg-transparent px-4"
+              // 40px with the band's own bottom line.
+              className="h-[calc(2.5rem-1px)] min-w-0 flex-auto max-md:min-w-60 max-md:basis-0"
               tabs={folderTabs(props)}
             />
             {props.tabsActions ? (
-              // Centred in the whole band: the strip's own top padding is
-              // the tabs', which stand on the band's bottom line.
               <div
                 data-slot="plate-tabs-actions"
-                className="flex shrink-0 items-center gap-1.5 px-3 shadow-[inset_0_-1px_0_0_var(--border)]"
+                className="flex min-h-[calc(2.5rem-1px)] max-w-full min-w-0 flex-wrap items-center gap-1.5 px-3 empty:hidden max-md:py-1"
               >
                 {props.tabsActions}
               </div>
             ) : null}
           </div>
-          {/*
+        ) : variant !== "underline" ? (
+          // The actions sit beside the strip, never in it: the strip is a
+          // `tablist`, which holds tabs only. The row carries the band's bottom
+          // line, so the band reads as one. It wraps as the pill bar does, but
+          // upwards: the tiles open into what is under them, so it is the
+          // actions that take the line above.
+          <>
+            <div className="flex flex-wrap-reverse items-stretch shadow-[inset_0_-1px_0_0_var(--border)]">
+              <PlateFolderTabs
+                testId={props.tabsTestId}
+                className="min-w-0 flex-auto rounded-none border-x-0 border-t-0 bg-transparent px-4 max-md:min-w-60 max-md:basis-0"
+                tabs={folderTabs(props)}
+              />
+              {props.tabsActions ? (
+                // Centred in the row: the strip's own top padding is the
+                // tabs', which stand on the band's bottom line.
+                <div
+                  data-slot="plate-tabs-actions"
+                  className="flex min-h-10 max-w-full min-w-0 flex-wrap items-center gap-1.5 px-3 empty:hidden max-md:py-1"
+                >
+                  {props.tabsActions}
+                </div>
+              ) : null}
+            </div>
+            {/*
             A thin strip in the active tile's fill, ruled at its foot: the
             tile opens into it with no seam. The body below takes the shell
             header's fill, `bg-background`, so header, band and body read as
@@ -169,68 +186,69 @@ export const PlateLayout = (props: PlateLayoutProps) => (
             body filled grey to match the tile, which made every tab a grey
             page, and then a `bg-card` body, lighter than the header in dark.
           */}
-          <div
-            aria-hidden
-            data-slot="plate-tabs-strip"
-            className="bg-muted h-2 border-b"
-          />
-        </>
-      ) : (
-        <div className="flex items-center">
-          <div className="min-w-0 flex-1">
-            <PlateTabBar
-              tabs={props.tabs}
-              active={props.active}
-              onSelect={props.onSelect}
-              testId={props.tabsTestId}
-              divided={props.plate !== undefined}
-            />
-          </div>
-          {props.tabsActions ? (
             <div
-              data-slot="plate-tabs-actions"
-              className="flex shrink-0 items-center gap-1.5 px-3"
-            >
-              {props.tabsActions}
+              aria-hidden
+              data-slot="plate-tabs-strip"
+              className="bg-muted h-2 border-b"
+            />
+          </>
+        ) : (
+          <div className="flex items-center">
+            <div className="min-w-0 flex-1">
+              <PlateTabBar
+                tabs={props.tabs}
+                active={props.active}
+                onSelect={props.onSelect}
+                testId={props.tabsTestId}
+                divided={props.plate !== undefined}
+              />
             </div>
-          ) : null}
+            {props.tabsActions ? (
+              <div
+                data-slot="plate-tabs-actions"
+                className="flex shrink-0 items-center gap-1.5 px-3"
+              >
+                {props.tabsActions}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {props.scroll === false ? (
+        // A body that owns its scroll is a page of content under a toolbar of
+        // its own. Opaque, never transparent: without a fill the shell behind
+        // it shows through. Under folder tabs it takes the header's fill, like
+        // the scrolling body below.
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col",
+            variant === "underline" ? "bg-card" : "bg-background",
+          )}
+        >
+          {props.children}
+        </div>
+      ) : (
+        // Focusable, so a keyboard can scroll it when nothing inside it takes
+        // focus (axe `scrollable-region-focusable`, WCAG 2.1.1).
+        <div
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
+          tabIndex={0}
+          // Folder tabs end on their grey strip, and the body under it takes
+          // the shell header's fill, `bg-background`, so the page reads as one
+          // surface with its cards on top. Underline tabs have no tile and keep
+          // the flat fill.
+          className={cn(
+            "focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
+            variant === "underline" ? "bg-muted" : "bg-background",
+          )}
+        >
+          {props.children}
         </div>
       )}
     </div>
-
-    {props.scroll === false ? (
-      // A body that owns its scroll is a page of content under a toolbar of
-      // its own. Opaque, never transparent: without a fill the shell behind
-      // it shows through. Under folder tabs it takes the header's fill, like
-      // the scrolling body below.
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 flex-col",
-          props.tabsVariant === "underline" ? "bg-card" : "bg-background",
-        )}
-      >
-        {props.children}
-      </div>
-    ) : (
-      // Focusable, so a keyboard can scroll it when nothing inside it takes
-      // focus (axe `scrollable-region-focusable`, WCAG 2.1.1).
-      <div
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1); the lint rule does not know scroll containers
-        tabIndex={0}
-        // Folder tabs end on their grey strip, and the body under it takes
-        // the shell header's fill, `bg-background`, so the page reads as one
-        // surface with its cards on top. Underline tabs have no tile and keep
-        // the flat fill.
-        className={cn(
-          "focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
-          props.tabsVariant === "underline" ? "bg-muted" : "bg-background",
-        )}
-      >
-        {props.children}
-      </div>
-    )}
-  </div>
-);
+  );
+};
 
 const folderTabs = (props: PlateLayoutProps): PlateFolderTab[] =>
   props.tabs.map((tab) => ({

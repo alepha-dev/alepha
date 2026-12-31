@@ -49,7 +49,6 @@ import { useDashboardQuestTags } from "../components/project/quest/useDashboardQ
 import { useQuestElementImageUpload } from "../components/project/quest/useQuestElementImageUpload.ts";
 import { useQuestReferences } from "../components/project/quest/useQuestReferences.ts";
 import { useQuestRows } from "../components/project/quest/useQuestRows.ts";
-import QuestsViewSwitch from "../components/project/QuestsViewSwitch.tsx";
 import { latestReleasedVersion } from "../components/project/releases/latestReleasedVersion.ts";
 import StatusBarRelease from "../components/project/releases/StatusBarRelease.tsx";
 import { useDashboardReleaseOptions } from "../components/project/releases/useDashboardReleaseOptions.ts";
@@ -382,12 +381,6 @@ export class WorkShell {
       // frame reserves the pane's width at once; only the list inside it is
       // lazy (`ProjectQuestLogAside`).
       component: ProjectQuestLogAside,
-    });
-
-    this.shell.registerHeaderControl({
-      key: "quests-view",
-      routes: ["projectQuests"],
-      component: QuestsViewSwitch,
     });
 
     // Picker order: after folios, and epics after quests because a project

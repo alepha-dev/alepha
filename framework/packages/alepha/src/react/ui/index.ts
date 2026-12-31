@@ -11,6 +11,7 @@ import { UiThemeStorage } from "./services/UiThemeStorage.ts";
 export * from "./atoms/uiAtom.ts";
 export * from "./atoms/uiThemeListAtom.ts";
 export * from "./components/ColorScheme.tsx";
+export * from "./hooks/useActiveTheme.ts";
 export * from "./hooks/useColorMode.ts";
 export * from "./hooks/useSidebarState.ts";
 export * from "./hooks/useTheme.ts";

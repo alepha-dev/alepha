@@ -86,7 +86,6 @@ const ProjectView = () => {
   const leaving = !!useLeavingProject(routerState.params.projectSlug);
   const name = leaving ? "" : (routerState.name ?? "");
   const aside = shell.asideFor(name);
-  const headerControl = shell.headerControlFor(name);
   // Full width while leaving: a project opens on its dashboard, which is.
   const fullWidth = leaving || ROUTES_FULL_WIDTH.has(name);
   const activeSettings = shell.findSettingsTab(name);
@@ -453,9 +452,6 @@ const ProjectView = () => {
               topbarDense
               topbarIcon={topbarIcon}
               breadcrumbs={breadcrumbs}
-              topbarStart={
-                headerControl ? <headerControl.component /> : undefined
-              }
               topbarCenter={<HeaderSearchBar />}
               topbarActions={
                 <>

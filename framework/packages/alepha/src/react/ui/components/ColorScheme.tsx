@@ -1,12 +1,10 @@
-import { useAlepha, useStore } from "alepha/react";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
-import { uiThemeListAtom } from "../atoms/uiThemeListAtom.ts";
 import { UiThemePainter } from "../helpers/UiThemePainter.ts";
+import { useActiveTheme } from "../hooks/useActiveTheme.ts";
 import { useColorMode } from "../hooks/useColorMode.ts";
 import { useTheme } from "../hooks/useTheme.ts";
 import { useVisionMode } from "../hooks/useVisionMode.ts";
-import { UiThemeStorage } from "../services/UiThemeStorage.ts";
 
 const never = () => () => {};
 
@@ -42,8 +40,7 @@ export const ColorScheme = () => {
   const { mode, resolved } = useColorMode();
   const { theme } = useTheme();
   const { vision } = useVisionMode();
-  const [list] = useStore(uiThemeListAtom);
-  const alepha = useAlepha();
+  const active = useActiveTheme();
 
   // False on the hydration pass, where the hooks above answer the defaults
   // and not this visitor's preferences: painting those would undo the boot
@@ -53,18 +50,6 @@ export const ColorScheme = () => {
     () => true,
     () => false,
   );
-
-  const active = useMemo(() => {
-    if (!settled) return undefined;
-    const themes = list ?? [];
-    const listed = themes.find((it) => it.id === theme);
-    if (listed) return listed;
-    // Registered with the boot script: without it, there is no copy to keep.
-    const stored = alepha.has(UiThemeStorage)
-      ? alepha.inject(UiThemeStorage).read()?.theme
-      : undefined;
-    return stored?.id === theme ? stored : themes[0];
-  }, [settled, list, theme, alepha]);
 
   useEffect(() => {
     if (!settled) return;

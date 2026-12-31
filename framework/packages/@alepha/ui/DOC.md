@@ -228,9 +228,16 @@ wants that room for its content asks for the slim version of both:
   the header is at least 48rem wide; give the icon that replaces it below that
   the `@3xl/topbar:hidden` class.
 - **`PlateLayout`**: `tabsVariant="pill"` is one 40px bar on that same surface,
-  with the page's background under it. The page's facts and actions go at its
-  end, in `tabsActions`, and drop to a second line where they do not fit. With
-  no `plate`, `title` names the page for a screen reader.
+  with the page's background under it. With no `plate`, `title` names the page
+  for a screen reader.
+
+In both looks the page's facts and actions go at the end of the tabs, in
+`tabsActions`, and take a line of their own where they do not fit.
+
+Leave `tabsVariant` out and the active theme decides: `tabs: "pill"` or
+`tabs: "folder"` on its entry in `uiThemeListAtom` (`alepha/react/ui`), folder
+tabs when it says nothing. The server renders the default theme's look, so on a
+server-rendered page a visitor with another theme sees it change at hydration.
 
 ## Markdown, and diagrams in it
 

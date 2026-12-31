@@ -50,6 +50,13 @@ export const uiThemeSchema = z.object({
    */
   sheen: z.boolean().optional(),
   /**
+   * How a page's tabs are drawn under this theme, for a component that
+   * follows it (`PlateLayout` of `@alepha/ui`): `folder` is a band of tiles,
+   * the active one opening into the page, `pill` a slim bar of rounded
+   * buttons. Left out, the component's own default.
+   */
+  tabs: z.enum(["folder", "pill"]).optional(),
+  /**
    * The id of the theme this one starts from. With it, the theme is a
    * custom one, made by a user, with no class in any stylesheet: `<html>`
    * carries the base's class and `data-theme-custom`, and `tokens` go over

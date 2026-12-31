@@ -154,6 +154,7 @@ export class CustomThemes {
       texture: settings.texture,
       glow: settings.glow,
       sheen: settings.sheen,
+      tabs: base.tabs,
       tokens: { light: mode("light"), dark: mode("dark") },
     };
   }

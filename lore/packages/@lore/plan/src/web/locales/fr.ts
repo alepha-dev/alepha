@@ -29,7 +29,6 @@ export default {
   "board.filter.epic": "Épopée",
   "board.filter.allEpics": "Toutes les épopées",
   "board.filter.noEpic": "Aucune",
-  "quests.view.label": "Affichage des quêtes",
   "quests.view.list": "Liste",
   "quests.view.board": "Tableau",
   "quest.presets.mine": "Les miennes",

@@ -27,7 +27,6 @@ export default {
   "board.filter.epic": "Epic",
   "board.filter.allEpics": "All epics",
   "board.filter.noEpic": "None",
-  "quests.view.label": "Quests view",
   "quests.view.list": "List",
   "quests.view.board": "Board",
   "quest.presets.mine": "Mine",

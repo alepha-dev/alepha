@@ -158,7 +158,6 @@ const AppLayout = () => {
 
   return (
     <PlateLayout
-      tabsVariant="pill"
       // Marks the tab bar. "Settings" is also a project-level nav entry, so a
       // page-wide `getByRole("link", { name })` cannot say which one it found.
       tabsTestId="app-tabs"

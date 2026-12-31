@@ -73,9 +73,9 @@ export class WorkRouter {
    * call site; a bare `/:projectSlug` bookmark now lands on Activity.
    */
   /**
-   * The Quests page's gate, with no component of its own: its two views, List
-   * and Board, are one page, and their switch sits in the project header
-   * (`QuestsViewSwitch`).
+   * The Quests page's layout: the List and Board tabs (`QuestsPlate`) over a
+   * `NestedView`, so switching tabs swaps only the body and never blanks the
+   * page.
    *
    * It carries the capability and rank gate both views share. Its path
    * is `/quests`, beside `projectQuest` at `/quests/:shortId`, the shape the
@@ -96,6 +96,7 @@ export class WorkRouter {
     // about. What it does now is the capability check every capability's
     // landing route carries - see `projectFolios` for the rule.
     loader: async () => this.gateQuests(),
+    lazy: () => import("./components/project/QuestsPlate.tsx"),
   });
 
   projectQuests = $page({

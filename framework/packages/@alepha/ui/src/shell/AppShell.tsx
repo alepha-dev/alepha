@@ -404,11 +404,16 @@ export const AppShell = (props: AppShellProps) => {
         !headerOutside && "border-b",
         !headerOutside && (props.topbarDense ? "bg-card" : "bg-background"),
         // Over a page that opens on folder tabs, the header and the tab band
-        // are one surface (#Q6629): no line between them. Not on a phone,
-        // where a page may hide its band.
+        // are one surface (#Q6629): no line between them, and a dense header
+        // takes the fill of a folder band. Not on a phone, where a page may
+        // hide its band.
         !headerOutside &&
           props.fill &&
-          "has-[+main_[data-slot=plate-band][data-tabs=pill]]:border-b-transparent md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",
+          props.topbarDense &&
+          "md:has-[+main_[data-slot=plate-band][data-tabs=folder]]:bg-background",
+        !headerOutside &&
+          props.fill &&
+          "has-[+main_[data-slot=plate-band][data-tabs=pill]:not([data-phone])]:border-b-transparent md:has-[+main_[data-slot=plate-band][data-tabs=pill]]:border-b-transparent md:has-[+main_[data-slot=plate-tabs-strip]]:border-b-transparent",
       )}
     >
       {/* This bar is one non-wrapping flex line, and on a Lore project page it

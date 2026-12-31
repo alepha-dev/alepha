@@ -138,15 +138,15 @@ export const setCapability = async (
 };
 
 /**
- * Opens a project's board: `/quests`, then Board on its switch. The board is a
+ * Opens a project's board: `/quests`, then its Board tab. The board is a
  * view of the Quests page, not a route of its own, so there is no URL to
  * go to directly.
  */
 export const openBoard = async (page: Page, projectSlug: string) => {
   await page.goto(`/${projectSlug}/quests`);
   await page
-    .getByTestId("quests-view-switch")
-    .getByRole("radio", { name: "Board" })
+    .getByTestId("quests-view-tabs")
+    .getByRole("tab", { name: "Board" })
     .click();
   await expect(page.getByTestId("kanban-board")).toBeVisible({
     timeout: 15_000,
