@@ -11,6 +11,7 @@ export interface BayDocsPage {
   section: string;
   /** Its `# ` heading. */
   title: string;
+  /** Its path under `docs/`. */
   path: string;
 }
 
@@ -41,6 +42,12 @@ export interface BayDocsMatch {
  */
 export class BayDocs {
   /**
+   * The guides by their path under `docs/`, when they are inside the program
+   * rather than beside it: a compiled binary (`scripts/compile.ts` sets it).
+   */
+  public static embedded?: Record<string, string>;
+
+  /**
    * Where the pages are: `docs/` beside `dist/` in the package, or beside
    * `src/` in the repository.
    */
@@ -53,32 +60,48 @@ export class BayDocs {
 
   public pages(): BayDocsPage[] {
     const out: BayDocsPage[] = [];
-    if (!existsSync(this.root)) return out;
-    for (const folder of this.sorted(readdirSync(this.root))) {
-      const dir = join(this.root, folder);
-      if (!/^\d+-/.test(folder) || !existsSync(dir)) continue;
+    for (const path of this.paths()) {
+      const [folder, file] = path.split("/") as [string, string];
       const section = folder.replace(/^\d+-/, "");
-      let files: string[];
-      try {
-        files = readdirSync(dir).filter((file) => file.endsWith(".md"));
-      } catch {
-        continue;
-      }
-      for (const file of this.sorted(files)) {
-        const slug = basename(file, ".md").replace(/^\d+-/, "");
-        const path = join(dir, file);
-        const title =
-          /^# (.+)$/m.exec(readFileSync(path, "utf8"))?.[1]?.trim() ?? slug;
-        out.push({
-          slug,
-          siteSlug: `${section}-${slug}`,
-          section,
-          title,
-          path,
-        });
-      }
+      const slug = basename(file, ".md").replace(/^\d+-/, "");
+      const title = /^# (.+)$/m.exec(this.text(path))?.[1]?.trim() ?? slug;
+      out.push({ slug, siteSlug: `${section}-${slug}`, section, title, path });
     }
     return out;
+  }
+
+  /** `<section folder>/<file>.md` of every page, in the guides' order. */
+  protected paths(): string[] {
+    const embedded = BayDocs.embedded;
+    const folders = new Map<string, string[]>();
+    const add = (folder: string, file: string) => {
+      if (!/^\d+-/.test(folder) || !file.endsWith(".md")) return;
+      folders.set(folder, [...(folders.get(folder) ?? []), file]);
+    };
+    if (embedded) {
+      for (const path of Object.keys(embedded)) {
+        const [folder, file, ...deeper] = path.split("/");
+        if (folder && file && !deeper.length) add(folder, file);
+      }
+    } else if (existsSync(this.root)) {
+      for (const folder of readdirSync(this.root)) {
+        try {
+          for (const file of readdirSync(join(this.root, folder)))
+            add(folder, file);
+        } catch {
+          // A file beside the sections.
+        }
+      }
+    }
+    return this.sorted([...folders.keys()]).flatMap((folder) =>
+      this.sorted(folders.get(folder)!).map((file) => `${folder}/${file}`),
+    );
+  }
+
+  protected text(path: string): string {
+    return (
+      BayDocs.embedded?.[path] ?? readFileSync(join(this.root, path), "utf8")
+    );
   }
 
   /** A page by its slug, or by its alepha.dev slug. */
@@ -90,7 +113,7 @@ export class BayDocs {
   }
 
   public read(page: BayDocsPage): string {
-    return readFileSync(page.path, "utf8");
+    return this.text(page.path);
   }
 
   /** The headings of a page under its title, with their anchors. */

@@ -45,6 +45,27 @@ describe("BayDocs", () => {
     expect(docs.page("nope")).toBeUndefined();
   });
 
+  it("reads the guides handed to it when no folder holds them", () => {
+    BayDocs.embedded = {
+      "2-tutorials/1-start.md": "# Start\n",
+      "1-guides/10-last.md": "# Last\n",
+      "1-guides/2-first.md": "# First\n\n## Part\n\nText.\n",
+      "README.md": "# Not a guide\n",
+    };
+    try {
+      const held = new BayDocs();
+      held.root = "/nonexistent";
+      expect(held.pages().map((it) => it.siteSlug)).toEqual([
+        "guides-first",
+        "guides-last",
+        "tutorials-start",
+      ]);
+      expect(held.resolve("first#part")?.text).toContain("Text.");
+    } finally {
+      BayDocs.embedded = undefined;
+    }
+  });
+
   it("cuts one section, down to the next heading as deep", () => {
     const found = docs.resolve("lore-connector#agents");
     expect(found?.text.startsWith("### Agents\n")).toBe(true);

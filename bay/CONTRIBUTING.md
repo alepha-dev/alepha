@@ -32,5 +32,6 @@ src/
   ingress/      cloudflare, caddy or none
   runners/      agent jobs: lanes, workspaces, logs, outcomes
   upgrade/      npm install with provenance, handoff, rollback
-scripts/        build (bundle + metafile check), smoke, and install.sh's tests
+scripts/        build (bundle + metafile check), smoke, compile and
+                smoke-binary (the AOT binary, nightly), and install.sh's tests
 ```

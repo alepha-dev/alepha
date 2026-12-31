@@ -255,6 +255,37 @@ jobs:
         env:
           TEST_TIMEOUT: 60000
 
+  # Bay compiled to one executable with Bun's AOT, then tried as Verify tries
+  # the npm package (#Q6666). Nothing ships it: this only says when a change
+  # breaks Bay there. AOT is experimental in Bun, so a fault of Bun's must not
+  # hold a landing: here, and never in Verify's `gate (bay)`.
+  bay-aot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bay
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # After the setup, whose Bun is the one Bay ships on and has no AOT: the
+      # last one installed is first on the PATH. `compile.ts` refuses a Bun
+      # older than 1.5, which would ignore `--aot` without a word.
+      - name: Setup Bun With AOT
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - name: Compile
+        run: bun scripts/compile.ts --outfile "$RUNNER_TEMP/bay"
+
+      - name: Binary Smoke
+        run: bun scripts/smoke-binary.ts "$RUNNER_TEMP/bay"
+
   # The Alepha CLI on Windows (#Q3726): the packed tarball installed into a
   # scaffolded project, then init, dev, test, build and run, as a Windows user
   # gets them. Nothing else in CI runs on Windows since 203e74c7f5, and

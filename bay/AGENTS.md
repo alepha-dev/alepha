@@ -19,6 +19,9 @@ checks and the code layout in `CONTRIBUTING.md`.
   `src/api/` module, the ORM or a database driver got in: Bay imports Lore's
   controllers with `import type` only, and the wire schemas from the ORM-free
   `@lore/core/machine`.
+- `scripts/compile.ts` does compile one, with Bun's AOT (Bun 1.5 or later) and
+  the guides inside, and `scripts/smoke-binary.ts` tries it. Nightly's `bay-aot`
+  runs both, only to say when a change breaks Bay there: nothing ships it.
 - `install.sh` installs the pinned Bun, then `@alepha/bay` at an exact version
   with its provenance checked; `https://alepha.dev/bay/install.sh` redirects to
   it on `main`. `test/installer.spec.ts` runs it against a local registry.
