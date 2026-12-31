@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaContext } from "alepha/react";
 import { setupJsdomMocks } from "alepha/testing/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NavigationProgress } from "../NavigationProgress.tsx";
 
@@ -90,24 +90,37 @@ describe("NavigationProgress", () => {
   it("keeps one bar when a second navigation interrupts the first", async () => {
     const app = await mount(<NavigationProgress />);
 
-    // The case that used to leak an interval per interrupted navigation: the
-    // second `begin` overwrote the ref without clearing the first timer.
-    await begin(app);
-    await begin(app);
-    await end(app);
-
-    // Read the width while the bar is still fading out: a leaked interval
-    // keeps calling `setProgress`, so the width would move off 100%.
-    const bar = () =>
-      screen.getByTestId("navigation-progress")
-        .firstElementChild as HTMLElement | null;
-    await waitFor(() => expect(bar()?.style.width).toBe("100%"));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(bar()?.style.width).toBe("100%");
-
-    await waitFor(() => {
-      expect(screen.queryByTestId("navigation-progress")).toBeNull();
+    // The bar's own timers, moved by hand: a real sleep shorter than the
+    // fade outlasts it on a loaded machine (#Q6729).
+    // alepha-allow no-vi-mock: the bar's fade and trickle are window timers inside a React component, not DateTimeProvider ones
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
     });
+    try {
+      // The case that used to leak an interval per interrupted navigation:
+      // the second `begin` overwrote the ref without clearing the first timer.
+      await act(async () => {
+        await begin(app);
+        await begin(app);
+        await end(app);
+      });
+
+      // Read the width while the bar is still fading out: a leaked interval
+      // keeps calling `setProgress`, so the width would move off 100%.
+      const width = () =>
+        (
+          screen.getByTestId("navigation-progress")
+            .firstElementChild as HTMLElement
+        ).style.width;
+      expect(width()).toBe("100%");
+      act(() => void vi.advanceTimersByTime(150));
+      expect(width()).toBe("100%");
+
+      act(() => void vi.advanceTimersByTime(50));
+      expect(screen.queryByTestId("navigation-progress")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /**
