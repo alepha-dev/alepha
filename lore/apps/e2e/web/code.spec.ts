@@ -196,6 +196,20 @@ test.describe("Code browser", () => {
       ).toBeVisible();
     });
 
+    await test.step("the branch menu, on Files, Commits and Compare", async () => {
+      const pick = async (at: string, name: string, to: string) => {
+        await page.goto(`/${project.slug}/code/${at}`);
+        await page.getByTestId("code-revision-menu").first().click();
+        await page.getByRole("menuitem", { name }).click();
+        await expect(page).toHaveURL(
+          new RegExp(`/${project.slug}/code/${to}$`),
+        );
+      };
+      await pick("tree/main", "feat/x", "tree/feat/x");
+      await pick("commits/main", "feat/x", "commits/feat/x");
+      await pick("compare/main...main", "feat/x", "compare/feat/x...main");
+    });
+
     await test.step("a file, highlighted and numbered, and its history", async () => {
       await page.goto(`/${project.slug}/code/blob/main/src/hello.ts`);
       await expect(page.getByTestId("code-lines")).toContainText("world", {

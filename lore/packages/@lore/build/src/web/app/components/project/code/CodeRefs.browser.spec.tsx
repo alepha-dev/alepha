@@ -14,7 +14,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
-import { AlephaReactRouter } from "alepha/react/router";
+import { AlephaReactRouter, ReactRouter } from "alepha/react/router";
 import { LinkProvider } from "alepha/server/links";
 import { setupJsdomMocks } from "alepha/testing/react";
 import type { ReactNode } from "react";
@@ -32,6 +32,7 @@ import type { CodeLogEntry } from "../../../../../api/schemas/codeLogEntrySchema
 import { currentCodeRepoAtom } from "../../../atoms/currentCodeRepoAtom.ts";
 import { BuildShell } from "../../../shell/BuildShell.ts";
 import CodeBranchesPage from "./CodeBranchesPage.tsx";
+import CodeRevisionMenu from "./CodeRevisionMenu.tsx";
 import CodeTagsPage from "./CodeTagsPage.tsx";
 
 /**
@@ -277,5 +278,46 @@ describe("code browser: branches and tags", () => {
     ).toBe("/acme/releases/1.1.0");
     expect(within(first!).queryByTestId("code-tag-notes")).toBeNull();
     expect(compared.toSorted()).toEqual(["1.0.0...1.1.0", "1.1.0...main"]);
+  });
+
+  it("opens the branch and tag menu on a desktop, and goes to the one picked", async ({
+    expect,
+  }) => {
+    const visited: string[] = [];
+    await mount(
+      <CodeRevisionMenu
+        projectSlug="acme"
+        revision={{ name: "main", kind: "branch", sha: SHA }}
+      />,
+    );
+    const detail = alepha!.store.get(currentCodeRepoAtom)!;
+    alepha!.store.set(currentCodeRepoAtom, {
+      ...detail,
+      branches: [...detail.branches, { name: "e/3", sha: OLD }],
+      tags: [{ name: "1.0.0", sha: OLD }],
+    });
+    alepha!.inject(ReactRouter).push = async (path: string) => {
+      visited.push(path);
+    };
+    const pick = async (name: string) => {
+      fireEvent.click(screen.getByTestId("code-revision-menu"));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+
+    fireEvent.click(screen.getByTestId("code-revision-menu"));
+    expect(
+      within(await screen.findByRole("group", { name: "Branches" }))
+        .getAllByRole("menuitem")
+        .map((it) => it.textContent),
+    ).toEqual(["main", "e/3"]);
+    expect(
+      within(screen.getByRole("group", { name: "Tags" }))
+        .getAllByRole("menuitem")
+        .map((it) => it.textContent),
+    ).toEqual(["1.0.0"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "e/3" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await pick("1.0.0");
+    expect(visited).toEqual(["/acme/code/tree/e/3", "/acme/code/tree/1.0.0"]);
   });
 });

@@ -2,6 +2,7 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -72,26 +73,35 @@ const CodeRevisionMenu = (props: CodeRevisionMenuProps) => {
         align="start"
         className="max-h-80 min-w-56 overflow-y-auto"
       >
-        <DropdownMenuLabel>{tr("code.revision.branches")}</DropdownMenuLabel>
-        {detail.branches.map((branch) => (
-          <DropdownMenuItem
-            key={`b:${branch.name}`}
-            onClick={() => go(branch.name)}
-          >
-            <GitBranch className="size-3.5" />
-            <span className="truncate">{branch.name}</span>
-          </DropdownMenuItem>
-        ))}
-        {detail.tags.length > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{tr("code.revision.branches")}</DropdownMenuLabel>
+          {detail.branches.map((branch) => (
+            <DropdownMenuItem
+              key={`b:${branch.name}`}
+              onClick={() => go(branch.name)}
+            >
+              <GitBranch className="size-3.5" />
+              <span className="truncate">{branch.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         {detail.tags.length > 0 && (
-          <DropdownMenuLabel>{tr("code.revision.tags")}</DropdownMenuLabel>
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{tr("code.revision.tags")}</DropdownMenuLabel>
+              {detail.tags.map((tag) => (
+                <DropdownMenuItem
+                  key={`t:${tag.name}`}
+                  onClick={() => go(tag.name)}
+                >
+                  <Tag className="size-3.5" />
+                  <span className="truncate">{tag.name}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
         )}
-        {detail.tags.map((tag) => (
-          <DropdownMenuItem key={`t:${tag.name}`} onClick={() => go(tag.name)}>
-            <Tag className="size-3.5" />
-            <span className="truncate">{tag.name}</span>
-          </DropdownMenuItem>
-        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
