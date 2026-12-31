@@ -23,7 +23,7 @@ export class CapacitorPackages {
     "@capacitor/haptics": "9.0.0",
     "@capacitor/share": "9.0.3",
     "@capacitor/splash-screen": "9.0.3",
-    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@aparajita/capacitor-secure-storage": "9.0.0",
   };
 
   /**

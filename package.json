@@ -25,12 +25,5 @@
     "workerd": {
       "built": false
     }
-  },
-  "resolutions": {
-    "@aparajita/capacitor-secure-storage/@capacitor/android": "9.2.1",
-    "@aparajita/capacitor-secure-storage/@capacitor/app": "9.0.3",
-    "@aparajita/capacitor-secure-storage/@capacitor/core": "9.2.1",
-    "@aparajita/capacitor-secure-storage/@capacitor/ios": "9.2.1",
-    "@aparajita/capacitor-secure-storage/@capacitor/keyboard": "9.0.0"
   }
 }

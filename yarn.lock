@@ -43,7 +43,7 @@ __metadata:
   resolution: "@alepha/capacitor@workspace:framework/packages/@alepha/capacitor"
   dependencies:
     "@alepha/ui": "workspace:*"
-    "@aparajita/capacitor-secure-storage": "npm:8.0.1"
+    "@aparajita/capacitor-secure-storage": "npm:9.0.0"
     "@capacitor/app": "npm:9.0.3"
     "@capacitor/browser": "npm:9.0.3"
     "@capacitor/core": "npm:9.2.1"
@@ -70,7 +70,7 @@ __metadata:
     vitest: "npm:^5.1.2"
   peerDependencies:
     "@alepha/ui": ^0.37.0
-    "@aparajita/capacitor-secure-storage": ^8.0.0
+    "@aparajita/capacitor-secure-storage": ^9.0.0
     "@capacitor/app": ^9.0.0
     "@capacitor/browser": ^9.0.0
     "@capacitor/core": ^9.0.0
@@ -391,16 +391,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@aparajita/capacitor-secure-storage@npm:8.0.1":
-  version: 8.0.1
-  resolution: "@aparajita/capacitor-secure-storage@npm:8.0.1"
-  dependencies:
-    "@capacitor/android": "npm:^8.0.2"
-    "@capacitor/app": "npm:^8.0.0"
-    "@capacitor/core": "npm:^8.0.2"
-    "@capacitor/ios": "npm:^8.0.2"
-    "@capacitor/keyboard": "npm:^8.0.0"
-  checksum: 10c0/dcd3ed0232d28e075c8b76ab0eb49fc8636560c023564c297a32952f49e30aa0ac89cd0f5ba3ed7b938b837adaba668191a30bc725d69719d8ddb914f3986596
+"@aparajita/capacitor-secure-storage@npm:9.0.0":
+  version: 9.0.0
+  resolution: "@aparajita/capacitor-secure-storage@npm:9.0.0"
+  peerDependencies:
+    "@capacitor/core": ">=9.0.0"
+  checksum: 10c0/2babeddd4ea9c92e0a85e739ec41081c8b005e3f12cd8a93706b5847a2306fb01904254efbbcb4f3b362607a1fd51179318d87ce68d931f232ab3817f2237af4
   languageName: node
   linkType: hard
 
@@ -687,15 +683,6 @@ __metadata:
   peerDependencies:
     "@capacitor/core": ^9.2.0
   checksum: 10c0/7812fbec0b2edbe378d3f039dc9c9e9feb68d4f0182782b7d6b665255b392a17bdf7e9d19e4f334fdd82d37794af9748d54a14157aecd2e574b6f3bbbc02eaea
-  languageName: node
-  linkType: hard
-
-"@capacitor/keyboard@npm:9.0.0":
-  version: 9.0.0
-  resolution: "@capacitor/keyboard@npm:9.0.0"
-  peerDependencies:
-    "@capacitor/core": ">=9.0.0"
-  checksum: 10c0/f3f0d692f7e4142776b932f110adf9df8d3b9d795a2452c2d78d0985a1d88eefdb9f865915fcada9be11f485283da1c999c72c59a00e39e605ede044cafb2000
   languageName: node
   linkType: hard
 
@@ -5161,7 +5148,7 @@ __metadata:
   dependencies:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@aparajita/capacitor-secure-storage": "npm:8.0.1"
+    "@aparajita/capacitor-secure-storage": "npm:9.0.0"
     "@capacitor/android": "npm:9.2.1"
     "@capacitor/app": "npm:9.0.3"
     "@capacitor/cli": "npm:9.2.1"
@@ -7776,7 +7763,7 @@ __metadata:
     "@alepha/lore": "workspace:*"
     "@alepha/smtp": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@aparajita/capacitor-secure-storage": "npm:8.0.1"
+    "@aparajita/capacitor-secure-storage": "npm:9.0.0"
     "@capacitor-firebase/messaging": "npm:9.0.0"
     "@capacitor/android": "npm:9.2.1"
     "@capacitor/app": "npm:9.0.3"
@@ -8606,7 +8593,7 @@ __metadata:
   dependencies:
     "@alepha/capacitor": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@aparajita/capacitor-secure-storage": "npm:8.0.1"
+    "@aparajita/capacitor-secure-storage": "npm:9.0.0"
     "@capacitor/android": "npm:9.2.1"
     "@capacitor/app": "npm:9.0.3"
     "@capacitor/browser": "npm:9.0.3"
