@@ -149,7 +149,7 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
       .array(z.text({ maxLength: 32 }))
       .max(16)
       .describe(
-        "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement.",
+        "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, error; with Build on, dependencies; with Plan's Requirements option on, requirements, requirement, use-cases, use-case, persona.",
       )
       .optional(),
     chat_agent: z

@@ -496,7 +496,7 @@ export class PromptCommand {
       pin: z
         .array(z.text())
         .describe(
-          "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement; repeat it.",
+          "The pages it is pinned to, replacing the list: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, error; with Build on, dependencies; with Plan's Requirements option on, requirements, requirement, use-cases, use-case, persona; repeat it.",
         )
         .optional(),
       chatAgent: z
@@ -832,7 +832,7 @@ export class PromptCommand {
   public readonly pin = $command({
     name: "pin",
     description:
-      "Pin a prompt to pages: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, and with Requirements use-cases, use-case, persona, requirement",
+      "Pin a prompt to pages: quests, quest, epics, epic, feedback, feedback-item, releases, release, errors, error; with Build on, dependencies; with Plan's Requirements option on, requirements, requirement, use-cases, use-case, persona",
     args: PromptCommand.NAME,
     use: [$projectFlag()],
     flags: z.object({
