@@ -65,6 +65,7 @@ import { UserAgentParser } from "./services/UserAgentParser.ts";
 declare module "alepha" {
   interface State {
     "alepha.node.server"?: Server;
+    "alepha.bun.server"?: { port?: number };
     "alepha.bun.websocket"?: BunWebSocketHandler;
     "alepha.http.request"?: ServerRequest;
     "alepha.action.request"?: ServerRequest;

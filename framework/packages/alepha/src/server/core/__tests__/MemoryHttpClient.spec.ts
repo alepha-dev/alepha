@@ -4,6 +4,7 @@ import { describe, it } from "vitest";
 
 import {
   $action,
+  $route,
   AlephaServer,
   HttpClient,
   HttpError,
@@ -262,5 +263,23 @@ describe("MemoryHttpClient", () => {
 
     expect(http.calls()).toHaveLength(0);
     await expect(http.fetch(`${API}/a`)).rejects.toThrow("no route");
+  });
+
+  it("refuses the default port while the app does not listen yet", async ({
+    expect,
+  }) => {
+    class App {
+      http = $inject(HttpClient);
+      hello = $route({ path: "/hello", handler: () => "own" });
+    }
+    const alepha = Alepha.create({ env: { NODE_ENV: "test" } }).with({
+      provide: HttpClient,
+      use: MemoryHttpClient,
+    });
+    const { http } = alepha.inject(App);
+
+    await expect(http.fetch("http://localhost:3000/hello")).rejects.toThrow(
+      "no route for GET",
+    );
   });
 });

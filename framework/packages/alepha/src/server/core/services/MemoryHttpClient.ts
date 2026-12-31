@@ -352,15 +352,25 @@ export class MemoryHttpClient extends HttpClient {
   }
 
   /**
-   * The port the app's own server listens on, when there is one.
+   * The port the app's own server listens on, when there is one: a test's
+   * random one is known to the listener only, whatever the runtime.
    */
   protected ownPort(): number | undefined {
-    const server = this.alepha.store.get("alepha.node.server" as any) as
+    // Read from the store, never from `ServerProvider`: this file is in the
+    // browser's entry too, and importing the provider brings `node:stream`
+    // with it.
+    const node = this.alepha.store.get("alepha.node.server" as any) as
       | { address?: () => unknown }
       | undefined;
-    const address = server?.address?.();
+    const address = node?.address?.();
     if (address && typeof address === "object" && "port" in address) {
       return Number((address as { port: number }).port);
+    }
+    const bun = this.alepha.store.get("alepha.bun.server" as any) as
+      | { port?: number }
+      | undefined;
+    if (bun?.port) {
+      return bun.port;
     }
     const port = Number(this.alepha.env.SERVER_PORT);
     return Number.isFinite(port) && port > 0 ? port : undefined;

@@ -304,6 +304,8 @@ export class BunHttpServerProvider extends ServerProvider {
             },
           });
 
+      this.alepha.store.set("alepha.bun.server", this.bunServer);
+
       if (unixPath) {
         this.boundUnixPath = unixPath;
         await chmodUnixSocket(unixPath, unixMode!);
@@ -332,6 +334,7 @@ export class BunHttpServerProvider extends ServerProvider {
       await Promise.race([this.dateTimeProvider.wait(10000), stopPromise]);
 
       this.bunServer = undefined;
+      this.alepha.store.set("alepha.bun.server", undefined);
 
       const unixPath = this.boundUnixPath;
       this.boundUnixPath = undefined;
