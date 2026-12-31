@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:net";
 
+import { AlephaError } from "alepha";
 import { afterEach, describe, it } from "vitest";
 
 import { createE2ePortAllocator, DEFAULT_E2E_BAND } from "../index.ts";
@@ -134,34 +135,74 @@ describe("allocation", () => {
     });
   };
 
+  const bindable = (port: number, host?: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      const server = createServer();
+      server.once("error", (error: NodeJS.ErrnoException) =>
+        resolve(
+          error.code === "EADDRNOTAVAIL" || error.code === "EAFNOSUPPORT",
+        ),
+      );
+      server.once("listening", () => server.close(() => resolve(true)));
+      if (host) {
+        server.listen(port, host);
+      } else {
+        server.listen(port);
+      }
+    });
+
+  /**
+   * The first `count` candidates of a suite nothing listens on, best first.
+   *
+   * The candidates come from the checkout's path, so any of them may belong to
+   * another program of this machine, which the allocator rightly skips. A test
+   * that expected `candidates[1]` failed every time from such a checkout.
+   */
+  const freeCandidates = async (
+    app: keyof typeof SLOTS,
+    count: number,
+  ): Promise<number[]> => {
+    const free: number[] = [];
+    for (const port of allocator.candidates(allocator.root(), app)) {
+      if (
+        (await bindable(port)) &&
+        (await bindable(port, "127.0.0.1")) &&
+        (await bindable(port, "::1"))
+      ) {
+        free.push(port);
+        if (free.length === count) {
+          return free;
+        }
+      }
+    }
+    throw new AlephaError(`Fewer than ${count} free ports for "${app}"`);
+  };
+
   it("skips a port held on the loopback address only", async ({ expect }) => {
     // `wrangler dev` binds 127.0.0.1, and on macOS a wildcard bind succeeds
     // next to it, so a wildcard-only probe hands the suite the same port.
     delete process.env.E2E_PORT;
-    const candidates = allocator.candidates(allocator.root(), "alpha");
-    await hold(candidates[0], "127.0.0.1");
+    const free = await freeCandidates("alpha", 2);
+    await hold(free[0], "127.0.0.1");
 
-    expect(allocator("alpha")).toBe(candidates[1]);
+    expect(allocator("alpha")).toBe(free[1]);
   });
 
   it("skips a port something is already listening on", async ({ expect }) => {
     delete process.env.E2E_PORT;
-    const candidates = allocator.candidates(allocator.root(), "alpha");
-    await hold(candidates[0]);
+    const free = await freeCandidates("alpha", 2);
+    await hold(free[0]);
 
-    const port = allocator("alpha");
-
-    expect(port).not.toBe(candidates[0]);
-    expect(port).toBe(candidates[1]);
+    expect(allocator("alpha")).toBe(free[1]);
   });
 
   it("keeps stepping while ports stay busy", async ({ expect }) => {
     delete process.env.E2E_PORT;
-    const candidates = allocator.candidates(allocator.root(), "beta");
-    await hold(candidates[0]);
-    await hold(candidates[1]);
+    const free = await freeCandidates("beta", 3);
+    await hold(free[0]);
+    await hold(free[1]);
 
-    expect(allocator("beta")).toBe(candidates[2]);
+    expect(allocator("beta")).toBe(free[2]);
   });
 
   it("answers the same port twice, so global-setup agrees with the config", ({
