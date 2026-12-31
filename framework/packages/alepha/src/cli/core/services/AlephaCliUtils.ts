@@ -13,6 +13,7 @@ import {
   AppEntryProvider,
 } from "../providers/AppEntryProvider.ts";
 import { SharedTools } from "./SharedTools.ts";
+import { ToolchainResolver } from "./ToolchainResolver.ts";
 import { ViteUtils } from "./ViteUtils.ts";
 
 /**
@@ -32,6 +33,7 @@ export class AlephaCliUtils {
   protected readonly shell = $inject(ShellProvider);
   protected readonly viteUtils = $inject(ViteUtils);
   protected readonly tools = $inject(SharedTools);
+  protected readonly toolchain = $inject(ToolchainResolver);
   protected readonly platform: string = process.platform;
 
   // ===========================================
@@ -72,6 +74,35 @@ export class AlephaCliUtils {
   ): Promise<string> {
     const { dir } = await this.tools.locate(tool, root);
     return this.binOf(tool, dir, binName);
+  }
+
+  /**
+   * The start of a command that lints with the app's toolchain, up to its
+   * flags, which are the same for both: oxlint, or `bun lint`, which reads
+   * oxlint's config.
+   *
+   * `--no-script`: without it, Bun runs the app's own `lint` script instead,
+   * which every scaffolded app has and which calls `alepha lint`.
+   */
+  public async linter(root: string): Promise<string> {
+    if ((await this.toolchain.resolve(root)) === "bun") {
+      return `"${await this.tools.bun(root)}" lint --no-script`;
+    }
+    const oxlint = await this.resolveToolBin("oxlint", "oxlint", root);
+    // The type-aware rules, and `--type-check`.
+    await this.useEmbeddedTsrs(root);
+    return `node "${oxlint}"`;
+  }
+
+  /**
+   * The same for the formatter: oxfmt, or `bun fmt`, which reads oxfmt's
+   * config as long as its file name says `oxfmt`.
+   */
+  public async formatter(root: string): Promise<string> {
+    if ((await this.toolchain.resolve(root)) === "bun") {
+      return `"${await this.tools.bun(root)}" fmt --no-script`;
+    }
+    return `node "${await this.resolveToolBin("oxfmt", "oxfmt", root)}"`;
   }
 
   /**

@@ -5,6 +5,8 @@ import { FileSystemProvider } from "alepha/system";
 
 import { type FmtOptions, fmtOptions } from "../atoms/fmtOptions.ts";
 import { type LintOptions, lintOptions } from "../atoms/lintOptions.ts";
+import type { Toolchain } from "../schemas/toolchainSchema.ts";
+import { ToolchainResolver } from "./ToolchainResolver.ts";
 
 /**
  * Alepha's base oxlint and oxfmt configurations, merged with any `lint` / `fmt`
@@ -12,6 +14,9 @@ import { type LintOptions, lintOptions } from "../atoms/lintOptions.ts";
  *
  * Projects carry no `.oxlintrc.json` or `.oxfmtrc.json` of their own: bumping
  * `alepha` is how every project picks up new rules and fixes.
+ *
+ * Both toolchains read them: `bun lint` and `bun fmt` take oxlint's and oxfmt's
+ * configs, so an app's overrides mean the same on either.
  *
  * The merged config is written to a temporary dotfile at the project root for
  * the duration of the command and deleted in `finally`, rather than under
@@ -22,10 +27,15 @@ import { type LintOptions, lintOptions } from "../atoms/lintOptions.ts";
 export class OxcConfigService {
   protected readonly alepha = $inject(Alepha);
   protected readonly fs = $inject(FileSystemProvider);
+  protected readonly toolchain = $inject(ToolchainResolver);
 
   /**
    * Build a per-run filename at the project root so concurrent runs never
    * clobber each other's temporary config file.
+   *
+   * ⚠️ `oxfmt` stays in the name: `bun fmt` tells an oxfmt config from a
+   * Prettier one by it, and reads any other name as Prettier's, without
+   * `ignorePatterns` or `sortTailwindcss` (#Q6718).
    */
   protected tempConfigFileName(kind: "oxlint" | "oxfmt"): string {
     return `.alepha-${kind}.${process.pid}.${randomBytes(4).toString("hex")}.json`;
@@ -50,8 +60,11 @@ export class OxcConfigService {
    * `--ignore-pattern node_modules` because oxlint has no built-in exclusion
    * for it, unlike oxfmt, and falls back on whatever ignore files it happens to
    * find.
+   *
+   * The rules are the same on both toolchains, except in tests: see
+   * {@link getBunTestRules}.
    */
-  public getBaseLintConfig(): LintOptions {
+  public getBaseLintConfig(toolchain: Toolchain = "node"): LintOptions {
     return {
       categories: {
         correctness: "error",
@@ -108,9 +121,24 @@ export class OxcConfigService {
           files: ["**/*.spec.ts", "**/*.spec.tsx", "**/test/**"],
           rules: {
             "typescript/unbound-method": "off",
+            ...(toolchain === "bun" ? this.getBunTestRules() : {}),
           },
         },
       ],
+    };
+  }
+
+  /**
+   * The rules Bun's linter reports in tests and oxlint does not, off there: a
+   * test declares a component inside itself to capture what it rendered or the
+   * hook it called (`let form; const Probe = () => { form = useForm(...) }`),
+   * which these read as a component that changes what is outside it. That is
+   * the bug they hunt in an app, so they stay on for the source.
+   */
+  protected getBunTestRules(): LintOptions["rules"] {
+    return {
+      "react/globals": "off",
+      "react/immutability": "off",
     };
   }
 
@@ -164,8 +192,9 @@ export class OxcConfigService {
   public resolveLintConfig(
     overrides: LintOptions = this.alepha.get(lintOptions),
     extraIgnorePatterns: string[] = [],
+    toolchain: Toolchain = "node",
   ): LintOptions {
-    const base = this.getBaseLintConfig();
+    const base = this.getBaseLintConfig(toolchain);
     const pluginIgnores = this.getPluginIgnorePatterns();
 
     const merged: LintOptions = {
@@ -258,10 +287,11 @@ export class OxcConfigService {
     fn: (configPath: string) => Promise<T>,
   ): Promise<T> {
     const fileName = this.tempConfigFileName("oxlint");
-    const config = this.resolveLintConfig(this.alepha.get(lintOptions), [
-      ".alepha-ox*.json",
-      fileName,
-    ]);
+    const config = this.resolveLintConfig(
+      this.alepha.get(lintOptions),
+      [".alepha-ox*.json", fileName],
+      await this.toolchain.resolve(root),
+    );
     return await this.withTempConfig(root, fileName, config, fn);
   }
 

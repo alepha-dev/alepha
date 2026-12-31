@@ -46,17 +46,17 @@ describe("alepha lint", () => {
     };
   };
 
-  it("should run oxlint first, then oxfmt, both with -c relative to the root and --disable-nested-config", async () => {
+  it("should run oxlint first, then oxfmt, both with a config relative to the root and --disable-nested-config", async () => {
     const { fs, shell, cli, cmd } = createTestEnv();
 
     await cli.run(cmd.lint, { root: "/project" });
 
     const [lint, format] = shell.calls;
     const lintMatch = lint.command.match(
-      /oxlint.*-c "\.\/(\.alepha-oxlint\.[^"]+\.json)".*--disable-nested-config/,
+      /oxlint.*--config "\.\/(\.alepha-oxlint\.[^"]+\.json)".*--disable-nested-config/,
     );
     const fmtMatch = format.command.match(
-      /oxfmt.*-c "\.\/(\.alepha-oxfmt\.[^"]+\.json)".*--disable-nested-config/,
+      /oxfmt.*--config "\.\/(\.alepha-oxfmt\.[^"]+\.json)".*--disable-nested-config/,
     );
     expect(lintMatch).not.toBeNull();
     expect(fmtMatch).not.toBeNull();
@@ -108,7 +108,7 @@ describe("alepha lint", () => {
     const cmd = alepha.inject(LintCommand);
     const oxlint = await alepha.inject(AlephaCliUtils).resolveToolBin("oxlint");
     shell.errors.set(
-      `node "${oxlint}" -c "./.alepha-oxlint.test.json" --disable-nested-config --fix --ignore-pattern node_modules`,
+      `node "${oxlint}" --config "./.alepha-oxlint.test.json" --disable-nested-config --fix --ignore-pattern node_modules`,
       "one unfixable finding",
     );
 

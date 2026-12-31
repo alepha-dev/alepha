@@ -16,7 +16,8 @@ export class LintCommand {
 
   public readonly lint = $command({
     name: "lint",
-    description: "Lint and format the codebase using oxlint and oxfmt",
+    description:
+      "Lint and format the codebase with the tools of the app's toolchain: oxlint and oxfmt, or Bun",
     handler: async ({ run, root }) => {
       const legacy: string[] = [];
       if (await this.fs.exists(this.fs.join(root, ".oxlintrc.json"))) {
@@ -31,14 +32,12 @@ export class LintCommand {
         );
       }
 
-      // The project never declares oxlint and oxfmt: `SharedTools` finds them.
-      const oxlint = await this.utils.resolveToolBin("oxlint", "oxlint", root);
-      const oxfmt = await this.utils.resolveToolBin("oxfmt", "oxfmt", root);
+      // The project never declares its linter and formatter: `SharedTools`
+      // finds them.
+      const linter = await this.utils.linter(root);
+      const formatter = await this.utils.formatter(root);
 
-      // The type-aware rules, on when the merged lint config sets `typeAware`.
-      await this.utils.useEmbeddedTsrs(root);
-
-      // Lint first, format second, and the order matters: `oxlint --fix`
+      // Lint first, format second, and the order matters: the linter's `--fix`
       // rewrites code (dropping an unused import, unwrapping a useless spread)
       // with no regard for line width, so the formatter has to run afterwards
       // for the tree to end up in a state the next `lint` agrees with. The
@@ -67,7 +66,7 @@ export class LintCommand {
       try {
         await this.oxcConfig.withLintConfig(root, async (configPath) => {
           await run(
-            `node "${oxlint}" -c "./${basename(configPath)}" --disable-nested-config --fix --ignore-pattern node_modules`,
+            `${linter} --config "./${basename(configPath)}" --disable-nested-config --fix --ignore-pattern node_modules`,
             { root },
           );
         });
@@ -77,7 +76,7 @@ export class LintCommand {
 
       await this.oxcConfig.withFmtConfig(root, async (configPath) => {
         await run(
-          `node "${oxfmt}" -c "./${basename(configPath)}" --disable-nested-config`,
+          `${formatter} --config "./${basename(configPath)}" --disable-nested-config`,
           { root },
         );
       });

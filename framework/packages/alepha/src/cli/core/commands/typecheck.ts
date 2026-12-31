@@ -34,10 +34,13 @@ export class TypecheckCommand {
       // being checked. `tsc -p` also reports files of other workspaces it
       // reaches through imports, which their own `typecheck` reports anyway.
       //
+      // On `toolchain: "bun"` it is the same command through `bun lint`, not
+      // `bun check`: that one also reports the files of other workspaces, once
+      // per app that imports them, and has no way to ignore a folder (#Q6718).
+      //
       // An empty rule set, so that typecheck reports types and nothing else:
       // lint findings are `alepha lint`'s.
-      await this.utils.useEmbeddedTsrs(root);
-      const oxlint = await this.utils.resolveToolBin("oxlint", "oxlint", root);
+      const linter = await this.utils.linter(root);
       const config = await this.utils.writeConfigFile(
         "oxlint-typecheck.json",
         JSON.stringify({ plugins: [], categories: {}, rules: {} }),
@@ -60,7 +63,7 @@ export class TypecheckCommand {
         ignores.push(`${vendor.dir ?? ".vendor"}/**`);
       }
       await run(
-        `node "${oxlint}" -c "${config}" --type-aware --type-check ${ignores.map((it) => `--ignore-pattern "${it}"`).join(" ")}`,
+        `${linter} --config "${config}" --type-aware --type-check ${ignores.map((it) => `--ignore-pattern "${it}"`).join(" ")}`,
         { alias: "typecheck" },
       );
     },

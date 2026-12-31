@@ -752,7 +752,7 @@ export class DbMigrationService {
   }
 
   /**
-   * Run oxfmt over the migration entries this run created.
+   * Run the formatter over the migration entries this run created.
    */
   public async formatGeneratedMigrations(
     rootDir: string,
@@ -763,7 +763,7 @@ export class DbMigrationService {
       return;
     }
 
-    const oxfmt = await this.utils.resolveToolBin("oxfmt", "oxfmt", rootDir);
+    const formatter = await this.utils.formatter(rootDir);
     const paths = entries
       .map((entry) =>
         this.runner.quoteShellArg(this.fs.join(migrationsDir, entry)),
@@ -773,7 +773,7 @@ export class DbMigrationService {
     try {
       await this.oxcConfig.withFmtConfig(rootDir, async (configPath) => {
         await this.utils.exec(
-          `node "${oxfmt}" -c "${configPath}" --disable-nested-config ${paths}`,
+          `${formatter} --config "${configPath}" --disable-nested-config ${paths}`,
           {
             root: rootDir,
             global: true,
