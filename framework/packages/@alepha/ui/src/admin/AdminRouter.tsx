@@ -33,13 +33,10 @@ import {
 import { createElement } from "react";
 
 import { $pageNav } from "../shell/$pageNav.tsx";
-import { AdminConnectedTile } from "./AdminConnectedTile.tsx";
 import type { AdminDashboardProps } from "./AdminDashboard.tsx";
 import type { AdminDashboardCard } from "./AdminDashboardCard.tsx";
 import { adminDashboardCatalog } from "./adminDashboardCards.ts";
-import { AdminFailedAuditsTile } from "./AdminFailedAuditsTile.tsx";
 import { adminRouterOptionsAtom } from "./AdminRouterOptions.tsx";
-import { AdminUsersTile } from "./AdminUsersTile.tsx";
 
 /**
  * The whole `/admin` surface, sixteen pages and their shell, mounted and wired.
@@ -303,6 +300,9 @@ export class AdminRouter {
    * reads, never a permission, so it disappears with its module; and they
    * sit in the reserved 1000 band, so an application's own cards, which
    * declare no `order`, still lead.
+   *
+   * A tile is read off what `render` receives, never imported here: this file
+   * is in the application's entry chunk (see {@link AdminDashboardCard.render}).
    */
   protected dashboardCards(): AdminDashboardCard[] {
     const own = this.options.dashboardCards ?? [];
@@ -316,7 +316,7 @@ export class AdminRouter {
         titleKey: "admin.nav.users",
         order: 1000,
         can: () => this.userApi.getUserStats.can(),
-        render: () => createElement(AdminUsersTile, { id: "users" }),
+        render: (tiles) => createElement(tiles.AdminUsersTile, { id: "users" }),
       },
       {
         id: "connected",
@@ -324,7 +324,8 @@ export class AdminRouter {
         titleKey: "admin.dashboard.connected",
         order: 1010,
         can: () => this.userApi.getUserStats.can(),
-        render: () => createElement(AdminConnectedTile, { id: "connected" }),
+        render: (tiles) =>
+          createElement(tiles.AdminConnectedTile, { id: "connected" }),
       },
       {
         id: "failed-audits",
@@ -332,8 +333,8 @@ export class AdminRouter {
         titleKey: "admin.dashboard.failedAudits",
         order: 1020,
         can: () => this.auditApi.findAudits.can(),
-        render: () =>
-          createElement(AdminFailedAuditsTile, {
+        render: (tiles) =>
+          createElement(tiles.AdminFailedAuditsTile, {
             id: "failed-audits",
             alertThreshold: this.options.failedAuditsAlertThreshold,
           }),

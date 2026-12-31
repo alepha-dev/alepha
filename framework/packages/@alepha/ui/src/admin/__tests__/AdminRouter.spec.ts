@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+
 import { $inject, Alepha } from "alepha";
 import { OPTIONS } from "alepha/internal";
 import { $dictionary, AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -227,6 +230,45 @@ describe("AdminRouter", () => {
       },
     });
     expect(visible()).toEqual(["users", "connected", "failed-audits"]);
+  });
+
+  /**
+   * An application's entry chunk holds this module and all it imports
+   * statically, so every visitor downloads it (#Q6704): the route table, and
+   * no component. `import type` and `import()` cost nothing there.
+   */
+  it("imports no component statically, only the route table", () => {
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = readFileSync(file, "utf8");
+      const imports = source.matchAll(
+        /^(?:import|export) (?!type\b)[^;]*?from "([^"]+)";/gm,
+      );
+      for (const [, path] of imports) {
+        if (path.startsWith(".")) visit(resolve(dirname(file), path));
+        else packages.add(path);
+      }
+    };
+    visit(resolve(import.meta.dirname, "../AdminRouter.tsx"));
+
+    expect([...seen].map((file) => basename(file)).sort()).toEqual([
+      "$pageNav.tsx",
+      "AdminRouter.tsx",
+      "AdminRouterOptions.tsx",
+      "adminDashboardCards.ts",
+    ]);
+    expect([...packages].sort()).toEqual([
+      "alepha",
+      "alepha/react/i18n",
+      "alepha/react/router",
+      "alepha/security",
+      "alepha/server/links",
+      "lucide-react",
+      "react",
+    ]);
   });
 
   it("refuses options whose dashboard card reuses an id, when they are set", async () => {

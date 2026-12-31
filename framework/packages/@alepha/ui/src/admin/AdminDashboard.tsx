@@ -11,6 +11,7 @@ import {
 } from "../core/Empty.tsx";
 import type { AdminDashboardCard } from "./AdminDashboardCard.tsx";
 import { visibleAdminDashboardCards } from "./adminDashboardCards.ts";
+import { adminDashboardTiles } from "./AdminDashboardTiles.tsx";
 import { AdminPage } from "./AdminPage.tsx";
 
 export interface AdminDashboardProps {
@@ -92,7 +93,7 @@ const AdminDashboard = (props: AdminDashboardProps) => {
                   : card.title
               }
             >
-              {card.render()}
+              {card.render(adminDashboardTiles)}
             </section>
           ))}
         </div>

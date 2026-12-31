@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { AdminDashboardTiles } from "./AdminDashboardTiles.tsx";
+
 /**
  * One tile on the admin dashboard.
  *
@@ -59,6 +61,11 @@ export interface AdminDashboardCard {
   /**
    * The tile. Free to fetch its own data: it is mounted only after `can`
    * has already said its backend exists.
+   *
+   * It receives the built-in tiles, which live in the dashboard's own chunk:
+   * the built-in cards draw theirs from it, so the router that declares them
+   * never imports one. An application's card can ignore it, or take
+   * `AdminStatTile` from it to keep its own entry chunk as light.
    */
-  render: () => ReactNode;
+  render: (tiles: AdminDashboardTiles) => ReactNode;
 }

@@ -8,6 +8,7 @@ import { setupJsdomMocks } from "alepha/testing/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import AdminDashboard from "../AdminDashboard.tsx";
+import type { AdminDashboardCard } from "../AdminDashboardCard.tsx";
 
 /**
  * The admin dashboard after #Q3667: a muted greeting above tiles declared in
@@ -26,7 +27,10 @@ describe("AdminDashboard", () => {
     alepha = undefined;
   });
 
-  const mount = async (user?: Record<string, unknown>) => {
+  const mount = async (
+    user?: Record<string, unknown>,
+    first: AdminDashboardCard["render"] = () => <p>A</p>,
+  ) => {
     alepha = Alepha.create()
       .with(AlephaReact)
       .with(AlephaReactRouter)
@@ -40,7 +44,7 @@ describe("AdminDashboard", () => {
         <AdminDashboard
           cards={[
             { id: "b", title: "Second", order: 2, render: () => <p>B</p> },
-            { id: "a", title: "First", order: 1, render: () => <p>A</p> },
+            { id: "a", title: "First", order: 1, render: first },
             {
               id: "hidden",
               title: "Hidden",
@@ -79,5 +83,19 @@ describe("AdminDashboard", () => {
     ]);
     expect(regions[0]?.parentElement?.className).toContain("lg:grid-cols-4");
     expect(view.queryByRole("button", { name: /customize/i })).toBeNull();
+  });
+
+  it("hands every card's render the built-in tiles, which no router imports", async () => {
+    const received: string[][] = [];
+    await mount({ name: "Ada" }, (tiles) => {
+      received.push(Object.keys(tiles));
+      return null;
+    });
+    expect(received[0]).toEqual([
+      "AdminUsersTile",
+      "AdminConnectedTile",
+      "AdminFailedAuditsTile",
+      "AdminStatTile",
+    ]);
   });
 });

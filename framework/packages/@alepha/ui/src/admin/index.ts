@@ -29,6 +29,7 @@ export {
   type AdminDashboardProps,
 } from "./AdminDashboard.tsx";
 export type { AdminDashboardCard } from "./AdminDashboardCard.tsx";
+export type { AdminDashboardTiles } from "./AdminDashboardTiles.tsx";
 export {
   ADMIN_BUILTIN_DASHBOARD_CARD_IDS,
   adminDashboardCardIdProblem,

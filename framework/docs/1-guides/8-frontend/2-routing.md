@@ -560,16 +560,18 @@ built-in look: icon, label, an info tooltip saying what is counted, the
 number, a note, a delta chip and a warning tone, the whole card one link.
 
 ```tsx
-import { AdminStatTile, type AdminRouterOptions } from "@alepha/ui/admin";
+import type { AdminDashboardTiles, AdminRouterOptions } from "@alepha/ui/admin";
 import { useClient } from "alepha/react";
 import { Package } from "lucide-react";
 
 import type { OrderController } from "../api/OrderController.ts";
 
-const OrdersTile = () => {
+const OrdersTile = (props: {
+  StatTile: AdminDashboardTiles["AdminStatTile"];
+}) => {
   const orders = useClient<OrderController>();
   return (
-    <AdminStatTile
+    <props.StatTile
       id="orders"
       label="Open orders"
       icon={<Package className="size-4" />}
@@ -593,11 +595,16 @@ export const myAdminOptions: AdminRouterOptions = {
       id: "orders",
       title: "Open orders",
       titleKey: "admin.orders.tile",
-      render: () => <OrdersTile />,
+      render: ({ AdminStatTile }) => <OrdersTile StatTile={AdminStatTile} />,
     },
   ],
 };
 ```
+
+The options are read as the app starts, so this file is in the chunk every
+visitor downloads. `render` receives `AdminStatTile` from the dashboard's own
+chunk: importing it here instead would add the card, the tooltip and their
+popup code, about 130 kB, to that first download.
 
 A card's fields:
 
@@ -611,7 +618,8 @@ A card's fields:
 - `can`, gated on the **action** the tile reads
   (`() => this.api.countOrders.can()`), never on a permission name, so the
   tile disappears with its module;
-- `render`, which owns the whole tile.
+- `render`, which owns the whole tile. It receives `AdminStatTile` and the
+  built-in tiles.
 
 `AdminStatTile`'s `load` returns the number, `{ value, previous }` for a chip
 comparing the number with its previous value, or `{ value, delta: { current,
