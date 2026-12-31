@@ -1,4 +1,5 @@
 import type { HostJobController } from "@lore/core/api";
+import type { PromptRules } from "@lore/core/schemas";
 import type { PromptController } from "@lore/prompts/api";
 import { $inject, z } from "alepha";
 import { $command, CommandError, UsageError } from "alepha/command";
@@ -382,6 +383,9 @@ export class PromptCommand {
             ? [["Agent", `${it.agent} (host)`] as [string, string]]
             : []),
           ...(it.model ? [["Model", it.model] as [string, string]] : []),
+          ...(it.rules
+            ? [["Rules", this.rulesOf(it.rules)] as [string, string]]
+            : []),
           ["Trigger", it.on],
           ["Pinned", it.pins.join(", ")],
           ...(it.chatAgent
@@ -390,10 +394,26 @@ export class PromptCommand {
           ["Chat skill", it.chatSkill === false ? "no" : "yes"],
           ["Enabled", it.enabled ? "yes" : "no"],
         ],
-        body: it.text,
+        body: it.rules?.text
+          ? `${it.text}\n\n## Project rules\n\n${it.rules.text}`
+          : it.text,
       });
     },
   });
+
+  /**
+   * A prompt's rules folio on one line: its number and title, or why runs
+   * are refused until it is fixed.
+   */
+  protected rulesOf(rules: PromptRules): string {
+    if (rules.reason) return rules.reason;
+    return [
+      rules.number === undefined ? "" : `#F${rules.number}`,
+      rules.title ?? "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 
   public readonly create = $command({
     name: "create",
@@ -442,7 +462,7 @@ export class PromptCommand {
   public readonly update = $command({
     name: "update",
     description:
-      "Change a prompt: a custom one's words, title, description and args; any prompt's source, ref, host, agent account, model, trigger, pins and switch",
+      "Change a prompt: a custom one's words, title, description and args; any prompt's source, ref, host, agent account, model, rules folio, trigger, pins and switch",
     args: PromptCommand.NAME,
     use: [$projectFlag()],
     flags: z.object({
@@ -483,6 +503,12 @@ export class PromptCommand {
         .text({
           description:
             "The bot handle that posts this prompt's reply into a room arg; empty clears it back to lore.",
+        })
+        .optional(),
+      rules: z
+        .text({
+          description:
+            "The folio holding the project's own rules for it, by reference (#F12): its text joins every run and copy. Empty clears it.",
         })
         .optional(),
       ...LoreOutput.FLAGS,
@@ -529,6 +555,7 @@ export class PromptCommand {
           ...(flags.chatAgent === undefined
             ? {}
             : { chatAgent: flags.chatAgent || null }),
+          ...(flags.rules === undefined ? {} : { rules: flags.rules || null }),
           ...(flags.chatSkill === undefined
             ? {}
             : { chatSkill: flags.chatSkill }),

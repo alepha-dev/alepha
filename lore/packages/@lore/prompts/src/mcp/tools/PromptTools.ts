@@ -125,7 +125,7 @@ export class PromptTools {
   });
 
   prompt_get = $tool({
-    description: `One prompt, its words included. ${PromptTools.WHAT}`,
+    description: `One prompt, its words included, and its rules folio's text or why it cannot be read. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: true, idempotentHint: true },
     schema: { params: promptNameParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) =>
@@ -168,7 +168,7 @@ export class PromptTools {
   });
 
   prompt_update = $tool({
-    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent account, model), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds) and idle window (idle_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
+    description: `Change a prompt in one call: a custom one's words, title, description and args; on any prompt, built-in included, its source and ref, where it runs (host, agent account, model), the folio of the project's own rules (rules), its trigger (on, check, a stored value per arg with set, its two ceilings, its settle window), whether it is enabled, the pages it is pinned to, and a run's time (timeout_seconds) and idle window (idle_seconds). Only the fields given change. The events of a trigger are event_catalog's. Needs prompt:manage. ${PromptTools.WHAT}`,
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: promptUpdateParamsSchema, result: promptResourceSchema },
     handler: async ({ params }) => {
@@ -208,6 +208,7 @@ export class PromptTools {
         ...(params.chat_agent === undefined
           ? {}
           : { chatAgent: params.chat_agent || null }),
+        ...(params.rules === undefined ? {} : { rules: params.rules || null }),
         ...(params.chat_skill === undefined
           ? {}
           : { chatSkill: params.chat_skill }),

@@ -2,12 +2,14 @@ import {
   AgentJobs,
   ProjectCapabilityController,
   ProjectMergeService,
+  PromptRegistry,
 } from "@lore/core/api";
 import { createTestMember, createTestProject } from "@lore/core/testing";
 import { ackMachineCommand, endTestJob } from "@lore/core/testing/machines";
 import { createTestEpic, createTestQuest } from "@lore/plan/testing";
 import { PromptController } from "@lore/prompts/api";
 import { createTestFolio } from "@lore/remember/testing";
+import { ApiKeyController } from "alepha/api/keys";
 import { RankService } from "alepha/api/organizations";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
@@ -258,7 +260,7 @@ describe("prompt rules", () => {
   }) => {
     const f = await folio();
     const p = await project();
-    await w.file();
+    const trusted = await w.file();
     const draft = await createTestEpic(w.alepha, p, { status: "draft" });
     const ready = await createTestEpic(w.alepha, p, { status: "ready" });
     const quest = await createTestQuest(w.alepha, p, {});
@@ -281,7 +283,16 @@ describe("prompt rules", () => {
       "weekly-status": {},
       "security-check": {},
       "investigate-error": { error: String(error.id) },
+      "work-feedback": { feedback: String(trusted.shortId) },
+      land: {},
     };
+    // Every built-in with a `prepare` is a case: a new one joins the list.
+    const prepared = w.alepha
+      .inject(PromptRegistry)
+      .all()
+      .filter((it) => it.prepare)
+      .map((it) => it.name);
+    expect(Object.keys(cases).sort()).toEqual(prepared.sort());
     for (const [name, args] of Object.entries(cases)) {
       await link(name, f.shortId);
       const out = await run(name, { args });
@@ -290,6 +301,38 @@ describe("prompt rules", () => {
       expect(text, name).toContain(RULES);
       await w.repos.jobs.updateById(out.jobId!, { status: "succeeded" });
     }
+  });
+
+  it("is set, read and cleared over MCP, and prompt_render answers the rules (#Q6671)", async ({
+    expect,
+  }) => {
+    const f = await folio();
+    const { token } = await w.alepha
+      .inject(ApiKeyController)
+      .createApiKey.run({ body: { name: "mcp" } }, { user: w.owner });
+    const call = async (name: string, args: object) => {
+      const { result, error } = await w.mcp(token, name, {
+        project: w.projectId,
+        ...args,
+      });
+      expect(error?.message ?? result?.isError).toBeFalsy();
+      return JSON.parse(result?.content?.[0]?.text ?? "");
+    };
+    const name = "security-check";
+    const linked = await call("prompt_update", {
+      name,
+      rules: `#F${f.shortId}`,
+    });
+    expect(linked.rules).toMatchObject({ number: f.shortId, text: RULES });
+    expect((await call("prompt_get", { name })).rules).toMatchObject({
+      title: "Our rules",
+      text: RULES,
+    });
+    expect((await call("prompt_render", { name })).text).toContain(
+      `<project-rules>\n${RULES}\n</project-rules>`,
+    );
+    await call("prompt_update", { name, rules: "" });
+    expect((await call("prompt_get", { name })).rules).toBe(undefined);
   });
 
   it("refuses a run by hand and a copy when the folio cannot be read, and skips a triggered run with the reason", async ({

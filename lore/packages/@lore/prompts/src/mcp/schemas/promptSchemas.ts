@@ -158,6 +158,12 @@ export const promptUpdateParamsSchema = promptCreateParamsSchema
         "The chat agent handle that posts this prompt's reply into a room arg; empty clears it back to lore.",
       )
       .optional(),
+    rules: z
+      .text({ maxLength: 32 })
+      .describe(
+        "The folio holding the project's own rules for it, by reference (#F12): its text joins every run and copy, which are refused while it cannot be read. Needs folio:read; empty clears it.",
+      )
+      .optional(),
   });
 
 export const promptDuplicateParamsSchema = projectParamsSchema.extend({

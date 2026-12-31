@@ -325,6 +325,52 @@ describe("the rest of MCP, from the lore CLI, against Lore", () => {
     expect(await lore.run("job unfreeze")).toContain("Jobs unfrozen");
   });
 
+  it("links a prompt's rules folio with lore prompt update --rules, shows it and renders it (#Q6671)", async () => {
+    const { lore } = await ownProject();
+    const { shortId } = await lore.json("folio create", [
+      "--title",
+      "Update rules",
+      "--summary",
+      "What an update may touch.",
+      "--content=- Never update the database driver.",
+    ]);
+    const folio = `#F${shortId}`;
+
+    await lore.run("prompt update", ["security-check", "--rules", folio]);
+    expect((await lore.json("prompt get", ["security-check"])).rules).toEqual({
+      number: shortId,
+      title: "Update rules",
+      text: "- Never update the database driver.",
+    });
+    const shown = await lore.run("prompt get", ["security-check"]);
+    expect(shown).toMatch(new RegExp(`Rules:? +${folio} Update rules`));
+    expect(shown.indexOf("## Project rules")).toBeGreaterThan(-1);
+    expect(shown.indexOf("## Project rules")).toBeLessThan(
+      shown.indexOf("- Never update the database driver."),
+    );
+    expect(await lore.run("prompt render", ["security-check"])).toContain(
+      "<project-rules>\n- Never update the database driver.\n</project-rules>",
+    );
+
+    const refused = await lore.fail("prompt update", [
+      "security-check",
+      "--rules",
+      "F999",
+    ]);
+    expect(refused?.message).toContain("No folio #F999");
+
+    // Deleted under the link: get says why, and shows no rules.
+    await lore.run("folio delete", [folio, "--yes"]);
+    const broken = await lore.run("prompt get", ["security-check"]);
+    expect(broken).toContain("is deleted");
+    expect(broken).not.toContain("## Project rules");
+
+    await lore.run("prompt update", ["security-check", "--rules", ""]);
+    expect(
+      (await lore.json("prompt get", ["security-check"])).rules,
+    ).toBeUndefined();
+  });
+
   it("triages feedback: reads it, answers it, accepts one and rejects one", async () => {
     const { owner, project, lore } = await ownProject();
     const submit = (title: string) =>
