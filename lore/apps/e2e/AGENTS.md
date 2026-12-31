@@ -2,10 +2,10 @@
 
 The end-to-end suites (#Q2628). They drive built artefacts and import no `apps/lore/src`: a pure helper they need comes from a package's barrel or its own subpath (`@lore/plan/schemas`, `@lore/ship/testing/tarball`), never from a barrel that renders React, which Playwright's loader cannot import.
 
-| folder | suite                                                                  | run                                                                                                          |
-| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `web/` | Playwright, against `apps/lore/dist` started once per worker           | `yarn e2e` from the root (CI: `lore-e2e`, 7 shards, `yarn w e2e web --shard=n/7`), after `yarn w lore build` |
-| `cli/` | Vitest: the packed `lore` binary, and the real Bay against a real Lore | `yarn e2e-cli` from the root, after `yarn build`; the real Bay one is `yarn w e2e machine`                   |
+| folder | suite                                                                  | run                                                                                                                                                        |
+| ------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web/` | Playwright, against `apps/lore/dist` started once per worker           | `yarn e2e` from the root (CI: `lore-e2e`, 7 shards, `yarn w e2e web --shard=n/7`, balanced by time with `PWTEST_SHARD_WEIGHTS`), after `yarn w lore build` |
+| `cli/` | Vitest: the packed `lore` binary, and the real Bay against a real Lore | `yarn e2e-cli` from the root, after `yarn build`; the real Bay one is `yarn w e2e machine`                                                                 |
 
 `yarn w e2e web <spec>` runs one Playwright file, `yarn w e2e web:ui` the UI mode. The suites are out of the root `yarn test` on purpose (`check:conventions` exempts this workspace), and `apps/e2e` is exempt from the `describe` + `it` rule because Playwright has no `it`.
 

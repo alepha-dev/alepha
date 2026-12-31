@@ -715,8 +715,20 @@ jobs:
   # Seven shards since #Q6577, from six (#Q3870). Playwright splits by number
   # of tests and keeps a serial file whole: the 30 tests of
   # `folio-workspace.spec.ts` sat at a border, and shard 2 ran 85 tests while
-  # shard 3 ran 27. Seven gives 47 to 49 each, eight puts the file on a border
-  # again. `yarn w e2e web --list --shard=n/7` counts them.
+  # shard 3 ran 27. Split evenly, seven gives 47 to 49 each, and eight puts the
+  # file on a border again.
+  #
+  # The same number of tests is not the same work: shard 2 took 268 s of tests
+  # and shard 3 122 s (#Q6678), with no slow test to blame, the specs from
+  # `bots` to `epics` being the long ones. So `PWTEST_SHARD_WEIGHTS` gives each
+  # shard its share of the tests, seven numbers summing to the 339 there were,
+  # for 170 s each expected. `yarn w e2e web --list --shard=n/7` counts them,
+  # with the variable set as below. Specs keep being added, so balance them
+  # again when a shard ends well after the others: time every test
+  # (`PLAYWRIGHT_JSON_OUTPUT_NAME=<file> yarn w e2e web --reporter=json`), then
+  # cut that list, in its order, into seven runs of equal time. Playwright does
+  # not document the variable. Without it the shards are equal in number again,
+  # and a count of weights other than the shards' fails the step.
   lore-e2e:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
@@ -746,6 +758,8 @@ jobs:
       - name: Run E2E Tests
         timeout-minutes: 8
         run: yarn w e2e web --shard=${{ matrix.shard }}/7
+        env:
+          PWTEST_SHARD_WEIGHTS: "51:22:37:79:43:43:64"
 
   lore-e2e-cli:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
