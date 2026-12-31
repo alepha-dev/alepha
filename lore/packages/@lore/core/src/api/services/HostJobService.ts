@@ -509,6 +509,8 @@ export class HostJobService {
     for (const machineId of new Set(queued.map((row) => row.machineId))) {
       if (machineId) await this.pump(machineId);
     }
+    // The shared queue (#E274), to every machine that may take from it.
+    await this.offerQuietly();
     await this.bestEffort.run("end the jobs whose command ended", () =>
       this.reconcile(),
     );
@@ -661,12 +663,18 @@ export class HostJobService {
   ): Promise<void> {
     if (HOST_JOB_TERMINAL.includes(job.status)) return;
     if (command.status === "failed" && command.step === "busy") {
-      const moved = await this.state.transition(job, {
-        status: "queued",
-        commandId: null,
-        startedAt: null,
-        busyAt: this.state.now(),
-      });
+      // A job of the shared queue goes back to it, not offered again to
+      // this machine before one of its jobs ends (#E274).
+      const moved = job.shared
+        ? await this.queueService.unbind(job, {
+            busyOn: job.machineId ?? undefined,
+          })
+        : await this.state.transition(job, {
+            status: "queued",
+            commandId: null,
+            startedAt: null,
+            busyAt: this.state.now(),
+          });
       if (moved) {
         if (job.machineId && HostJobService.freesMachine(job)) {
           await this.alepha
@@ -687,6 +695,7 @@ export class HostJobService {
             job: this.state.summary({ ...job, status: "queued" }),
           })
           .catch(() => {});
+        if (job.shared) await this.offerQuietly([job.projectId]);
       }
       return;
     }
@@ -700,16 +709,20 @@ export class HostJobService {
         commandId: command.id,
         reason: command.reason,
       });
-      const moved = await this.state.transition(job, {
-        status: "queued",
-        commandId: null,
-        startedAt: null,
-        reason:
-          `${HostJobService.PULL_RETRY} ${command.reason ?? "the machine could not read the job"}`.slice(
-            0,
-            2000,
-          ),
-      });
+      const reason =
+        `${HostJobService.PULL_RETRY} ${command.reason ?? "the machine could not read the job"}`.slice(
+          0,
+          2000,
+        );
+      // A job of the shared queue goes back to it (#E274).
+      const moved = job.shared
+        ? await this.queueService.unbind(job, { reason })
+        : await this.state.transition(job, {
+            status: "queued",
+            commandId: null,
+            startedAt: null,
+            reason,
+          });
       if (moved && job.machineId && HostJobService.freesMachine(job)) {
         await this.alepha
           .inject(MachineConsoleService)
@@ -724,7 +737,9 @@ export class HostJobService {
             ),
           );
       }
-      if (job.machineId) {
+      if (job.shared) {
+        await this.offerQuietly([job.projectId]);
+      } else if (job.machineId) {
         await this.pump(job.machineId).catch((error) =>
           this.log.warn("A job queued again was not offered", {
             jobId: job.id,
@@ -1098,6 +1113,49 @@ export class HostJobService {
       ...(machine ? { machine } : {}),
       offerBusy: true,
     });
+    // Its workspace is free (#E274): a machine that did not fit the job it
+    // held back, or any other, may take a waiting one now.
+    await this.offerQuietly([job.projectId]);
     return ended;
   }
+
+  /**
+   * Offers the shared queue of these projects, or of all of them (#E274),
+   * logging rather than failing what called it.
+   */
+  public async offerQuietly(projectIds?: number[]): Promise<void> {
+    await this.queueService.offer(projectIds).catch((error) =>
+      this.log.warn("The shared queue was not offered", {
+        projectIds,
+        error,
+      }),
+    );
+  }
+
+  /**
+   * The jobs a machine took from the shared queue and never picked up while
+   * its link has been closed a minute go back to it, and every waiting job
+   * is offered (#E274). The minute job runs it.
+   */
+  public tendShared(): Promise<number> {
+    return this.queueService.tendShared();
+  }
+
+  /**
+   * Why a job of the shared queue still waits, read now (#E274).
+   */
+  public waitReasonOf(job: HostJob): Promise<string | undefined> {
+    return this.queueService.waitReasonOf(job);
+  }
+
+  /**
+   * A machine's inventory changed (an agent installed or signed in, a
+   * wider lane): the waiting jobs of the shared queue may fit it now.
+   */
+  protected readonly onMachineInventory = $hook({
+    on: "machine:inventory",
+    handler: async () => {
+      await this.offerQuietly();
+    },
+  });
 }

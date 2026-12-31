@@ -223,6 +223,7 @@ export class HostJobSpecService {
   /**
    * Why a queued agent job cannot start (#Q4636, #Q4878, #Q5721), checked as
    * it is dispatched so the refusal is a failed job its prompt's history shows.
+   * The job's own refusal first (its account), then the machine's.
    */
   public async refusalOf(
     runners: MachineRunners | undefined,
@@ -233,10 +234,22 @@ export class HostJobSpecService {
       label?: string | null;
     },
   ): Promise<string | undefined> {
-    if (job.kind !== "agent") {
-      return machine && this.port.machineRefusal(job.kind, machine);
-    }
-    const tools = runners?.tools;
+    return (
+      (await this.jobRefusalOf(job)) ??
+      (await this.machineRefusalOf(runners, job, machine))
+    );
+  }
+
+  /**
+   * Why a job cannot run whatever the machine (#E274): its account is
+   * revoked, not usable here, rate limited, out of credit or of another
+   * agent, it has no account, or its agent is unknown. Such a job fails
+   * when its turn comes: read as "no machine fits", it would wait forever.
+   */
+  public async jobRefusalOf(
+    job: Pick<HostJob, "kind" | "input" | "projectId">,
+  ): Promise<string | undefined> {
+    if (job.kind !== "agent") return undefined;
     const ref = job.input.agentAccount;
     const agent = job.input.agent ?? HostJobSpecService.DEFAULT_AGENT;
     const spec = agentSpecOf(agent);
@@ -256,31 +269,56 @@ export class HostJobSpecService {
       if (limited) return limited;
       const empty = await this.credit.refusal(ref, account);
       if (empty) return empty;
-      const mismatch = this.agentMismatch(
+      return this.agentMismatch(
         { name: account.name, agent: account.provider },
         agent,
       );
-      if (mismatch) return mismatch;
-    } else if (isHostLogin) {
-      if (!spec) {
-        return `Unknown agent "${agent}"`;
+    }
+    if (isHostLogin) {
+      return spec ? undefined : `Unknown agent "${agent}"`;
+    }
+    return HostJobSpecService.NO_AGENT_ACCOUNT;
+  }
+
+  /**
+   * Why this machine cannot run a job (#E274): its agent missing or signed
+   * out there, a model it does not have, its Bay too old, or
+   * `HostJobs.machineRefusal`. Another machine may.
+   *
+   * With `strict`, an agent CLI the machine does not report answers too,
+   * for a job signed in with an account: the queue's fit, where the job was
+   * never sent to that machine by name.
+   */
+  public async machineRefusalOf(
+    runners: MachineRunners | undefined,
+    job: Pick<HostJob, "kind" | "input" | "projectId">,
+    machine?: {
+      version?: string | null;
+      slug?: string;
+      label?: string | null;
+    },
+    options?: { strict?: boolean },
+  ): Promise<string | undefined> {
+    if (job.kind !== "agent") {
+      return machine && this.port.machineRefusal(job.kind, machine);
+    }
+    const tools = runners?.tools;
+    const ref = job.input.agentAccount;
+    const agent = job.input.agent ?? HostJobSpecService.DEFAULT_AGENT;
+    const spec = agentSpecOf(agent);
+    const isHostLogin = Boolean(spec?.hostOnly || job.input.hostLogin);
+    const name = spec?.name ?? agent;
+    if (tools && (isHostLogin || (ref && options?.strict))) {
+      const tool = tools.find((it) => it.kind === "agent" && it.name === agent);
+      if (!tool || !tool.found || tool.error) {
+        return tool?.error
+          ? `${name} is not available on this machine: ${tool.error}`
+          : `${name} is not installed on this machine`;
       }
-      if (tools) {
-        const tool = tools.find(
-          (it) => it.kind === "agent" && it.name === agent,
-        );
-        if (!tool || !tool.found || tool.error) {
-          return tool?.error
-            ? `${spec.name} is not available on this machine: ${tool.error}`
-            : `${spec.name} is not installed on this machine`;
-        }
-        if (tool.signedIn === false) {
-          const cmd = spec.signInCommand ?? agent;
-          return `${spec.name} is signed out on this machine: run ${cmd}`;
-        }
+      if (isHostLogin && tool.signedIn === false) {
+        const cmd = spec?.signInCommand ?? agent;
+        return `${name} is signed out on this machine: run ${cmd}`;
       }
-    } else {
-      return HostJobSpecService.NO_AGENT_ACCOUNT;
     }
     const hostModels = tools?.find(
       (it) => it.kind === "agent" && it.name === agent,

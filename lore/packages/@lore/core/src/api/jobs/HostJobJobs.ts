@@ -30,6 +30,26 @@ export class HostJobJobs {
   });
 
   /**
+   * The shared queue's minute (#E274): a job a machine took from it and has
+   * not picked up while its link has been closed a minute goes back to it,
+   * and every waiting job is offered, so an Auto machine gone offline
+   * leaves room to a Spare one.
+   */
+  public readonly tendSharedQueue = $job({
+    name: "hosts.shared-queue",
+    description:
+      "Sends back to the shared queue the jobs a machine took and never picked up while offline for a minute, then offers every waiting job to the machines that may take it.",
+    cron: "* * * * *",
+    timeout: [60, "seconds"],
+    handler: async () => {
+      const returned = await this.jobs.tendShared();
+      if (returned > 0) {
+        this.log.info("Jobs returned to the shared queue", { returned });
+      }
+    },
+  });
+
+  /**
    * Daily pass: clears the rendered prompt of jobs that ended more than
    * 90 days ago (#Q4930, #Q5329). Not in the quarter-hour sweep: `host_jobs`
    * has no `(status, endedAt)` index, and once a day is enough.

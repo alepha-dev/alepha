@@ -23,6 +23,19 @@ export const hostJobResourceSchema = z.object({
   /** The machine that ran it (#Q4968). */
   machineId: z.uuid().optional(),
   machineSlug: z.string().optional(),
+  /**
+   * Started with no machine (#E274): while `machineId` is absent it waits
+   * in its project's shared queue for the first fitting machine with a free
+   * slot, and it goes back there when that machine answers busy or goes
+   * offline before picking it up.
+   */
+  shared: z.boolean().optional(),
+  /**
+   * Why a job of the shared queue still waits, read when asked: every
+   * fitting machine full, offline or upgrading, or its workspace held.
+   * Only on `getJob`.
+   */
+  waitReason: z.string().optional(),
   kind: z.enum(HOST_JOB_KINDS),
   status: z.enum(HOST_JOB_STATUSES),
   input: hostJobInputSchema,

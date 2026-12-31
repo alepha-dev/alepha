@@ -1,5 +1,6 @@
-import { $inject, Alepha, AlephaError } from "alepha";
+import { $inject, $pipeline, Alepha, AlephaError } from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
+import { $lock } from "alepha/lock";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider, sql } from "alepha/orm";
 import {
@@ -18,6 +19,10 @@ import { projects } from "../entities/projects.ts";
 import type { HostJobTotals } from "../schemas/hostJobTotalsSchema.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import {
+  HostJobPlacement,
+  type PlacementSnapshot,
+} from "./HostJobPlacement.ts";
+import {
   HostJobs,
   type HostJobRequest,
   type HostJobSummary,
@@ -28,6 +33,7 @@ import {
   type MachineRunners,
 } from "./HostJobStateService.ts";
 import { MachineCommandService } from "./MachineCommandService.ts";
+import { MachineService } from "./MachineService.ts";
 
 /**
  * Outcome passed to the registered lifecycle `end` handler when the queue
@@ -99,7 +105,8 @@ export class HostJobQueueService {
   public static readonly RUN_MARGIN_SECONDS = 600;
 
   /**
-   * How many of a machine's queued jobs one pump looks at, the oldest first.
+   * How many queued jobs one read of a pump takes, the oldest first: a
+   * machine's own, and a page of the shared queue (#E274).
    */
   public static readonly PUMP_PAGE = 50;
 
@@ -122,6 +129,15 @@ export class HostJobQueueService {
   protected readonly state = $inject(HostJobStateService);
   protected readonly specService = $inject(HostJobSpecService);
   protected readonly port = $inject(HostJobs);
+  protected readonly placement = $inject(HostJobPlacement);
+  protected readonly machineService = $inject(MachineService);
+
+  /**
+   * How long a machine's link stays closed before the shared jobs it took
+   * and never picked up go back to the shared queue (#E274): a deploy of
+   * Lore closes every link for a few seconds.
+   */
+  public static readonly OFFLINE_RETURN_MS = 60_000;
 
   protected endHandler?: (
     jobId: string,
@@ -179,9 +195,11 @@ export class HostJobQueueService {
   }
 
   /**
-   * Queues a job and dispatches it when its machine is free.
+   * Queues a job and dispatches it when its machine is free. A job that
+   * names no machine waits in its project's shared queue (#E274).
    */
   public async start(request: HostJobRequest): Promise<HostJobSummary> {
+    if (!request.machineId) return this.startShared(request);
     const machine = await this.machines.findOne({
       where: { id: { eq: request.machineId } },
     });
@@ -191,9 +209,74 @@ export class HostJobQueueService {
     const runners = await this.assertRuns(machine, request.projectId);
     await this.assertNotFrozen(request);
     const created = await this.jobs.create({
+      ...this.rowOf(request),
+      machineId: machine.id,
+    });
+    this.state.announce(created, created.status, machine.projectId);
+    await this.pump(machine.id, { machine, runners });
+    return this.state.summary(await this.state.getRow(created.id));
+  }
+
+  /**
+   * Queues a job that names no machine (#E274): refused when no Auto or
+   * Spare machine could ever run it, with each one's reason; else it waits
+   * unbound, and the machine the chooser picks is offered it now.
+   *
+   * A fresh run of a workspace whose last job left unpushed work kept on a
+   * machine names that machine instead, whatever its New runs value, so its
+   * refusal shows the work to somebody. A landing run is not concerned: its
+   * worktree is rebuilt every time.
+   */
+  protected async startShared(
+    request: HostJobRequest,
+  ): Promise<HostJobSummary> {
+    const { input } = request;
+    if (
+      request.parentJobId ||
+      this.state.lane({ kind: request.kind, input }) === "chat" ||
+      input.session?.resume ||
+      (input.source?.resume && !input.source.disposable)
+    ) {
+      throw new BadRequestError(
+        "This job continues work kept on one machine: it must name that machine",
+      );
+    }
+    await this.assertNotFrozen(request);
+    const job = { projectId: request.projectId, kind: request.kind, input };
+    const snapshot = await this.placement.snapshot(request.projectId);
+    if (request.kind === "agent" && !input.source?.disposable) {
+      const last = await this.placement.lastJobOf(
+        request.projectId,
+        input.workspace,
+      );
+      if (
+        last?.warning &&
+        last.machineId &&
+        snapshot.hosts.some((host) => host.machine.id === last.machineId)
+      ) {
+        return this.start({ ...request, machineId: last.machineId });
+      }
+    }
+    const fits = await this.placement.survey(job, snapshot);
+    const never = HostJobPlacement.never(fits);
+    if (never) throw new BadRequestError(never);
+    const created = await this.jobs.create({
+      ...this.rowOf(request),
+      shared: true,
+    });
+    this.state.announce(created, created.status);
+    const { machineId } = await this.placement.choose(job, snapshot);
+    if (machineId) await this.pump(machineId);
+    return this.state.summary(await this.state.getRow(created.id));
+  }
+
+  /**
+   * The row a request queues, its machine aside.
+   */
+  protected rowOf(request: HostJobRequest) {
+    return {
       ...(request.id ? { id: request.id } : {}),
       projectId: request.projectId,
-      machineId: machine.id,
       kind: request.kind,
       input: request.input,
       startedBy: request.startedBy,
@@ -207,19 +290,28 @@ export class HostJobQueueService {
       ...(request.args ? { args: request.args } : {}),
       ...(request.cause ? { cause: request.cause } : {}),
       queuedAt: this.state.now(),
-    });
-    this.state.announce(created, created.status, machine.projectId);
-    await this.pump(machine.id, { machine, runners });
-    return this.state.summary(await this.state.getRow(created.id));
+    };
+  }
+
+  /**
+   * Why a job of the shared queue still waits, read now (#E274).
+   */
+  public async waitReasonOf(job: HostJob): Promise<string | undefined> {
+    if (job.status !== "queued" || job.machineId) return undefined;
+    return HostJobPlacement.waitReason(await this.placement.survey(job));
   }
 
   /**
    * Dispatches the machine's oldest queued jobs, up to its free slots, lane
-   * by lane (#Q4525, #Q4892).
+   * by lane (#Q4525, #Q4892): its own queue and the shared queue of every
+   * project it serves as Auto or Spare (#E274), oldest first together. A
+   * shared job goes to the machine the chooser picks: when that is another
+   * one, it is offered the job (`relay`), once.
    */
   public async pump(
     machineId: string,
     loaded?: HostJobPumpOptions,
+    options?: { relay?: boolean },
   ): Promise<void> {
     const machine =
       loaded?.machine ??
@@ -254,39 +346,86 @@ export class HostJobQueueService {
         .filter((job) => !job.parentJobId && Boolean(job.commandId))
         .map((job) => job.id),
     );
-    const queued = await this.jobs.findMany({
-      where: { machineId: { eq: machineId }, status: { eq: "queued" } },
+    // Its own queue and, when it has room, the shared queue of the
+    // projects it serves as Auto or Spare (#E274), in one read. A full page
+    // reads both on apart, so that no shared job hides one naming it.
+    const takesShared =
+      !pendingUpgrade &&
+      (free.write > 0 || free.read > 0) &&
+      Boolean(runners && !runners.error) &&
+      this.machineService.isOnline(machine);
+    const first = await this.jobs.findMany({
+      where: {
+        status: { eq: "queued" },
+        ...(takesShared
+          ? {
+              or: [
+                { machineId: { eq: machineId } },
+                { machineId: { isNull: true }, and: [this.serves(machineId)] },
+              ],
+            }
+          : { machineId: { eq: machineId } }),
+      },
       orderBy: [{ column: "queuedAt", direction: "asc" }],
       limit: HostJobQueueService.PUMP_PAGE,
     });
-    // Written only when one of them was acked busy, or may be past the page.
+    const full = takesShared && first.length === HostJobQueueService.PUMP_PAGE;
+    const bound = full
+      ? await this.jobs.findMany({
+          where: { machineId: { eq: machineId }, status: { eq: "queued" } },
+          orderBy: [{ column: "queuedAt", direction: "asc" }],
+          limit: HostJobQueueService.PUMP_PAGE,
+        })
+      : first.filter((job) => job.machineId);
+    // Written only when one of them was acked busy, or may be past the page
+    // or in a shared queue this pass did not read.
     if (
       loaded?.offerBusy &&
-      (queued.length === HostJobQueueService.PUMP_PAGE ||
-        queued.some((job) => job.busyAt))
+      (!takesShared ||
+        first.length === HostJobQueueService.PUMP_PAGE ||
+        first.some((job) => job.busyAt))
     ) {
-      await this.offerBusy(machineId);
-      for (const job of queued) job.busyAt = undefined;
+      await this.freeBusy(machineId);
+      for (const job of [...first, ...bound]) {
+        if (!job.machineId && job.busyOn !== machineId) continue;
+        job.busyAt = undefined;
+        job.busyOn = undefined;
+      }
     }
-    const hasQueuedChild = queued.some((job) => Boolean(job.parentJobId));
+    const hasQueuedChild = bound.some((job) => Boolean(job.parentJobId));
     if (
       (pendingUpgrade && !hasQueuedChild) ||
       (free.write <= 0 && free.read <= 0 && free.chat <= 0 && !hasQueuedChild)
     ) {
       return;
     }
+    const shared: HostJob[] = first.filter((job) => !job.machineId);
+    if (full) {
+      shared.push(...(await this.sharedFor(machineId, shared.length)));
+    }
+    const queued = [...bound, ...shared].sort((a, b) =>
+      a.queuedAt.localeCompare(b.queuedAt),
+    );
+    // The workspaces a write job holds on this machine, and those this pass
+    // gives; one held on another machine is refused by the claim's write.
     const held = new Set(
       running
-        .filter(
-          (job) =>
-            this.state.lane(job) === "write" &&
-            !job.parentJobId &&
-            job.kind === "agent",
-        )
+        .filter((job) => HostJobPlacement.locks(job))
         .map((job) => `${job.projectId}/${job.input.workspace ?? ""}`),
     );
+    const snapshots = new Map<number, Promise<PlacementSnapshot>>();
+    const snapshotOf = (projectId: number) => {
+      let snap = snapshots.get(projectId);
+      if (!snap) {
+        snap = this.placement.snapshot(projectId);
+        snapshots.set(projectId, snap);
+      }
+      return snap;
+    };
+    const relays = new Set<string>();
     for (const next of queued) {
-      if (next.busyAt) continue;
+      const isShared = !next.machineId;
+      if (next.busyAt && (!isShared || next.busyOn === machineId)) continue;
       const isChild = Boolean(next.parentJobId);
       const lane = laneOf(next);
       if (isChild) {
@@ -298,30 +437,58 @@ export class HostJobQueueService {
         if (free[lane] <= 0) continue;
       }
       const workspace = `${next.projectId}/${next.input.workspace ?? ""}`;
-      if (!isChild && next.kind === "agent" && held.has(workspace)) continue;
-      if (
-        !(await this.state.transition(next, { status: "running" }, ["queued"], {
-          machineId,
-        }))
-      ) {
+      // Any top-level agent job waits while a write job holds its
+      // workspace; a write job takes the hold.
+      const guarded = !isChild && next.kind === "agent";
+      const locks = guarded && lane === "write";
+      if (guarded && held.has(workspace)) continue;
+      if (isShared) {
+        const snap = await snapshotOf(next.projectId);
+        const { machineId: chosen } = await this.placement.choose(next, snap);
+        if (!chosen) continue;
+        if (chosen !== machineId) {
+          if (options?.relay !== false) relays.add(chosen);
+          continue;
+        }
+      }
+      if (!(await this.claim(next, machineId, guarded))) {
         continue;
       }
-      const refusal = await this.specService
-        .refusalOf(runners, next, machine)
+      // The next choice sees this slot taken.
+      const snap = snapshots.get(next.projectId);
+      if (snap) (await snap).running.push({ ...next, machineId });
+      const jobRefusal = await this.specService
+        .jobRefusalOf(next)
         .catch((error) =>
           error instanceof Error
             ? `Lore could not check the job before it started: ${error.message}`
             : "Lore could not check the job before it started",
         );
+      const refusal =
+        jobRefusal ??
+        (await this.specService
+          .machineRefusalOf(runners, next, machine)
+          .catch((error) =>
+            error instanceof Error
+              ? `Lore could not check the job before it started: ${error.message}`
+              : "Lore could not check the job before it started",
+          ));
       if (refusal) {
+        if (!jobRefusal && isShared) {
+          // The machine does not fit after all: back to the shared queue,
+          // never offered to it again before one of its jobs ends.
+          await this.unbind(
+            { ...next, machineId, status: "running" },
+            { busyOn: machineId },
+          );
+          continue;
+        }
         await this.endJob(next.id, { status: "failed", reason: refusal });
         continue;
       }
       if (!isChild) {
         free[lane] -= 1;
-        if (this.state.lane(next) === "write" && next.kind === "agent") {
-          held.add(workspace);
-        }
+        if (locks) held.add(workspace);
       }
       await this.refreshPrompt(next);
       try {
@@ -356,6 +523,261 @@ export class HostJobQueueService {
         });
       }
     }
+    for (const other of relays) {
+      await this.pump(other, undefined, { relay: false }).catch((error) =>
+        this.log.warn("A shared job was not offered to its machine", {
+          machineId: other,
+          error,
+        }),
+      );
+    }
+  }
+
+  /**
+   * Starts a queued job on a machine, in one conditional write: a job of
+   * the shared queue only while it is still unbound, so two machines freed
+   * at once never take the same one (#E274). A top-level agent job is
+   * claimed one at a time per project, across replicas, its workspace read
+   * again under the lock.
+   */
+  protected async claim(
+    job: HostJob,
+    machineId: string,
+    guarded: boolean,
+  ): Promise<boolean> {
+    const write = () =>
+      this.state.transition(
+        { ...job, machineId },
+        { status: "running", machineId, busyAt: null, busyOn: null },
+        ["queued"],
+        {
+          ...(job.machineId ? { machineId } : { unbound: true }),
+          ...(guarded ? { where: this.workspaceFree(job) } : {}),
+        },
+      );
+    if (!guarded) return write();
+    return this.claimLocked(job.projectId, write);
+  }
+
+  /**
+   * The claim's condition that no write job runs in the job's workspace, on
+   * any machine of its project (#E274): read in the same write.
+   */
+  protected workspaceFree(job: HostJob): ReturnType<typeof sql> {
+    const t = this.jobs.table;
+    const workspace = job.input.workspace ?? "";
+    return sql`NOT EXISTS (SELECT 1 FROM ${t} AS held WHERE held.project_id = ${job.projectId} AND held.status = 'running' AND held.kind = 'agent' AND held.parent_job_id IS NULL AND COALESCE(held.input ->> 'workspace', '') = ${workspace} AND (held.input ->> 'lane' = 'write' OR (held.input ->> 'lane' IS NULL AND held.input -> 'source' ->> 'mode' = 'write')))`;
+  }
+
+  /**
+   * One claim at a time per project, across replicas (#E274): two
+   * machines pumped at the same moment would both read a workspace free.
+   */
+  protected readonly claimLocked = $pipeline({
+    use: [
+      $lock({
+        name: (projectId: number) => `host-jobs-claim:${projectId}`,
+        wait: true,
+        maxDuration: [30, "seconds"],
+      }),
+    ],
+    handler: async (
+      _projectId: number,
+      run: () => Promise<boolean>,
+    ): Promise<boolean> => run(),
+  });
+
+  /**
+   * The condition that a job's project is one the machine serves as Auto
+   * or Spare (#E274), read in the query it is part of.
+   */
+  protected serves(machineId: string): ReturnType<typeof sql> {
+    const loans = this.loans.table;
+    return sql`${this.jobs.table.projectId} IN (SELECT ${loans.projectId} FROM ${loans} WHERE ${loans.machineId} = ${machineId} AND ${loans.newRuns} <> 'named')`;
+  }
+
+  /**
+   * More waiting jobs of the shared queue of every project the machine
+   * serves as Auto or Spare, oldest first, past the `skip` already read, a
+   * page at a time: jobs that do not fit never hide one that does.
+   */
+  protected async sharedFor(
+    machineId: string,
+    skip: number,
+  ): Promise<HostJob[]> {
+    const out: HostJob[] = [];
+    for (let page = 0; page < 20; page++) {
+      const rows = await this.jobs.findMany({
+        where: {
+          and: [this.serves(machineId)],
+          status: { eq: "queued" },
+          machineId: { isNull: true },
+        },
+        orderBy: [{ column: "queuedAt", direction: "asc" }],
+        limit: HostJobQueueService.PUMP_PAGE,
+        offset: skip + page * HostJobQueueService.PUMP_PAGE,
+      });
+      out.push(...rows);
+      if (rows.length < HostJobQueueService.PUMP_PAGE) break;
+    }
+    return out;
+  }
+
+  /**
+   * Offers the waiting jobs of these projects' shared queues (all of them
+   * when none is named) to every machine that may take them (#E274): after
+   * a workspace frees, a New runs value changes, a machine is attached or
+   * lent, its inventory changes, a machine goes offline, and on the sweep.
+   */
+  public async offer(projectIds?: number[]): Promise<void> {
+    const waiting = await this.jobs.findMany({
+      where: {
+        status: { eq: "queued" },
+        machineId: { isNull: true },
+        ...(projectIds ? { projectId: { inArray: projectIds } } : {}),
+      },
+      columns: ["projectId"],
+      distinct: ["projectId"],
+    });
+    const offered = new Set<string>();
+    for (const { projectId } of waiting) {
+      const snap = await this.placement.snapshot(projectId);
+      for (const host of snap.hosts) {
+        if (host.newRuns === "named" || offered.has(host.machine.id)) continue;
+        if (!this.machineService.isOnline(host.machine)) continue;
+        offered.add(host.machine.id);
+        await this.pump(host.machine.id, undefined, { relay: false }).catch(
+          (error) =>
+            this.log.warn("The shared queue was not offered to a machine", {
+              machineId: host.machine.id,
+              error,
+            }),
+        );
+      }
+    }
+  }
+
+  /**
+   * Sends a job a machine took from the shared queue back to it, unbound
+   * (#E274): its machine answered busy, its pull failed, or it did not
+   * fit after all. `busyOn` keeps that machine from being offered it again
+   * until one of its jobs ends or the sweep passes.
+   */
+  public async unbind(
+    job: HostJob,
+    options?: { busyOn?: string; reason?: string },
+  ): Promise<boolean> {
+    const moved = await this.state.transition(
+      job,
+      {
+        status: "queued",
+        machineId: null,
+        commandId: null,
+        startedAt: null,
+        ...(options?.busyOn
+          ? { busyAt: this.state.now(), busyOn: options.busyOn }
+          : { busyAt: null, busyOn: null }),
+        ...(options?.reason ? { reason: options.reason.slice(0, 2000) } : {}),
+      },
+      [job.status],
+      job.machineId ? { machineId: job.machineId } : undefined,
+    );
+    if (moved) {
+      this.log.info("Host job returned to the shared queue", {
+        jobId: job.id,
+        machineId: job.machineId,
+      });
+    }
+    return moved;
+  }
+
+  /**
+   * Sends back to the shared queue the jobs a machine took from it and has
+   * not picked up while its link has been closed a minute (#E274), then
+   * offers every waiting job: an Auto machine gone offline may leave room
+   * to a Spare one. The minute job runs it.
+   */
+  public async tendShared(): Promise<number> {
+    const unclaimed = await this.jobs.findMany({
+      where: {
+        status: { eq: "running" },
+        shared: { eq: true },
+        startedAt: { isNull: true },
+        commandId: { isNotNull: true },
+        machineId: { isNotNull: true },
+      },
+    });
+    let returned = 0;
+    if (unclaimed.length) {
+      const now = this.dateTime.nowMillis();
+      const rows = await this.machines.findMany({
+        where: {
+          id: {
+            inArray: [...new Set(unclaimed.map((job) => job.machineId!))],
+          },
+        },
+      });
+      for (const job of unclaimed) {
+        const machine = rows.find((it) => it.id === job.machineId);
+        if (machine && this.machineService.isOnline(machine, now)) continue;
+        const since = machine
+          ? Date.parse(this.machineService.offlineSince(machine))
+          : 0;
+        if (machine && now - since < HostJobQueueService.OFFLINE_RETURN_MS) {
+          continue;
+        }
+        if (await this.requeueShared(job)) returned++;
+      }
+    }
+    await this.offer();
+    return returned;
+  }
+
+  /**
+   * Withdraws the command no machine picked up and puts its job back in the
+   * shared queue, both or neither, as a move does (#Q6536).
+   */
+  protected async requeueShared(job: HostJob): Promise<boolean> {
+    const commandId = job.commandId;
+    if (!commandId) return false;
+    const written = await this.database.transactional(async () => {
+      if (
+        !(await this.commands.withdraw(
+          commandId,
+          "Withdrawn: its machine went offline before picking it up, and the job went back to the shared queue",
+        ))
+      ) {
+        return false;
+      }
+      const rows = await this.jobs.updateMany(
+        {
+          id: { eq: job.id },
+          status: { eq: "running" },
+          commandId: { eq: commandId },
+        },
+        {
+          status: "queued",
+          machineId: null,
+          commandId: null,
+          busyAt: null,
+          busyOn: null,
+        },
+      );
+      return rows.length > 0;
+    });
+    if (written) {
+      this.log.info("Host job transition", {
+        jobId: job.id,
+        machineId: job.machineId,
+        from: "running",
+        to: "queued",
+        commandId,
+        reason: "its machine went offline before picking it up",
+      });
+      this.state.announce(job, "queued");
+      this.state.announce({ ...job, machineId: undefined }, "queued");
+    }
+    return written;
   }
 
   /**
@@ -628,7 +1050,9 @@ export class HostJobQueueService {
         "This job resumes a conversation kept on its machine: it cannot move",
       );
     }
-    if (job.input.source?.resume) {
+    // A landing run carries `resume` and keeps nothing: its worktree is
+    // rebuilt every time (#E274).
+    if (job.input.source?.resume && !job.input.source.disposable) {
       throw new ConflictError(
         "This job continues the worktree its machine kept, uncommitted changes included: it cannot move",
       );
@@ -653,7 +1077,8 @@ export class HostJobQueueService {
               status: { eq: "queued" },
               commandId: { isNull: true },
             },
-            { machineId: target.id, busyAt: null },
+            // Moved, it names its machine: no longer the shared queue's.
+            { machineId: target.id, busyAt: null, busyOn: null, shared: null },
           )
         ).length > 0;
     if (!written) {
@@ -686,6 +1111,28 @@ export class HostJobQueueService {
   }
 
   /**
+   * Lets the jobs a machine answered busy for be offered again: its own,
+   * and those of the shared queue it turned away (#E274).
+   */
+  public async freeBusy(machineId: string): Promise<void> {
+    await this.jobs.updateMany(
+      {
+        machineId: { eq: machineId },
+        status: { eq: "queued" },
+        busyAt: { isNotNull: true },
+      },
+      { busyAt: null },
+    );
+    await this.jobs.updateMany(
+      {
+        busyOn: { eq: machineId },
+        status: { eq: "queued" },
+      },
+      { busyAt: null, busyOn: null },
+    );
+  }
+
+  /**
    * Withdraws the command no machine picked up and queues its job on
    * `target` (#Q6536), both or neither: the sweep never finds a running job
    * whose command was withdrawn. False when the machine picked it up first,
@@ -714,6 +1161,8 @@ export class HostJobQueueService {
           machineId: target.id,
           commandId: null,
           busyAt: null,
+          busyOn: null,
+          shared: null,
         },
       );
       return written.length > 0;
@@ -777,26 +1226,12 @@ export class HostJobQueueService {
    * now, and the queue it held back is offered.
    */
   public async resume(machineId: string): Promise<void> {
-    await this.offerBusy(machineId);
+    await this.freeBusy(machineId);
     await this.pump(machineId).catch((error) =>
       this.log.warn("The queue a Bay restart held back was not offered", {
         machineId,
         error,
       }),
-    );
-  }
-
-  /**
-   * Forgets that the machine had acked its queued jobs busy.
-   */
-  protected async offerBusy(machineId: string): Promise<void> {
-    await this.jobs.updateMany(
-      {
-        machineId: { eq: machineId },
-        status: { eq: "queued" },
-        busyAt: { isNotNull: true },
-      },
-      { busyAt: null },
     );
   }
 }

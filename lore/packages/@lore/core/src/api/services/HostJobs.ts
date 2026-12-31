@@ -106,8 +106,12 @@ export interface HostJobRequest {
    */
   id?: string;
   projectId: number;
-  /** The machine that runs it (#Q4968). */
-  machineId: string;
+  /**
+   * The machine that runs it (#Q4968). Absent, the job waits in its
+   * project's shared queue (#E274) for the first fitting Auto machine with
+   * a free slot, else a Spare one.
+   */
+  machineId?: string;
   kind: HostJobKind;
   input: HostJobInput;
   /** The member who started it; their rank bounds the job's key. */
@@ -260,6 +264,12 @@ export interface HostJobSummary {
   id: string;
   projectId: number;
   machineId?: string;
+  /**
+   * Started with no machine (#E274): it waits in its project's shared
+   * queue while `machineId` is absent, and returns there when the machine
+   * that took it answers busy or goes offline before picking it up.
+   */
+  shared?: boolean;
   kind: HostJobKind;
   status: HostJobStatus;
   startedBy?: string;

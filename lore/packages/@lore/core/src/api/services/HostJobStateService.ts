@@ -434,13 +434,25 @@ export class HostJobStateService {
     >,
     values: { [K in keyof HostJob]?: HostJob[K] | null },
     from?: HostJob["status"][],
-    on?: { machineId?: string; commandId?: string },
+    on?: {
+      machineId?: string;
+      commandId?: string;
+      unbound?: boolean;
+      /**
+       * One more condition of the write, in SQL.
+       */
+      where?: ReturnType<typeof sql>;
+    },
   ): Promise<boolean> {
     const written = await this.jobs.updateMany(
       {
+        ...(on?.where ? { and: [on.where] } : {}),
         id: { eq: job.id },
         ...(from ? { status: { inArray: from } } : {}),
         ...(on?.machineId ? { machineId: { eq: on.machineId } } : {}),
+        // A job of the shared queue is bound in the write that starts it
+        // (#E274): two machines freed at once cannot both take it.
+        ...(on?.unbound ? { machineId: { isNull: true as const } } : {}),
         ...(on?.commandId ? { commandId: { eq: on.commandId } } : {}),
       },
       values as Parameters<typeof this.jobs.updateMany>[1],
@@ -745,6 +757,7 @@ export class HostJobStateService {
       id: job.id,
       projectId: job.projectId,
       machineId: job.machineId,
+      ...(job.shared ? { shared: true } : {}),
       kind: job.kind,
       status: job.status,
       startedBy: job.startedBy,

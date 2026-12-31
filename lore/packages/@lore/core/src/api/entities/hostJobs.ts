@@ -78,6 +78,22 @@ export const hostJobs = $entity({
      * dispatched again only once a job of its host ends.
      */
     busyAt: z.string().optional(),
+    /**
+     * The job was started with no machine and waits in its project's shared
+     * queue (#E274): the first fitting machine with a free slot takes it.
+     * Kept once a machine took it, so that a busy answer or a machine gone
+     * offline before picking it up sends it back to that queue. A member
+     * who moves the job names its machine, which clears it. Nullable with
+     * no default: an `ADD COLUMN`, never a rebuild of a table with a
+     * cascading child.
+     */
+    shared: z.boolean().optional(),
+    /**
+     * The machine that answered busy for a shared job (#E274): it is not
+     * offered the job again until one of its jobs ends or the sweep clears
+     * `busyAt`, or the two would loop. Other machines still are.
+     */
+    busyOn: z.uuid().optional(),
     startedAt: z.string().optional(),
     endedAt: z.string().optional(),
     /**

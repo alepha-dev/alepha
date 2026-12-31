@@ -193,8 +193,11 @@ export class HostJobController {
       const runners = row.machineId
         ? await this.service.runnersOf(row.machineId)
         : undefined;
+      // A job of the shared queue says why it still waits (#E274).
+      const waitReason = await this.service.waitReasonOf(row);
       return {
         ...job,
+        ...(waitReason ? { waitReason } : {}),
         ...(model ? { model } : {}),
         ...(this.service.pokeable(row, runners?.tools)
           ? { pokeable: true }
@@ -720,6 +723,7 @@ export class HostJobController {
       projectId: row.projectId,
       machineId: row.machineId ?? undefined,
       machineSlug: machineList.find((it) => it.id === row.machineId)?.slug,
+      ...(row.shared ? { shared: true } : {}),
       kind: row.kind,
       status: row.status,
       input: row.input,

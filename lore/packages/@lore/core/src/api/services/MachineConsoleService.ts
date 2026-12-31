@@ -1575,6 +1575,7 @@ export class MachineConsoleService {
         defaultMachineId: machine.id,
       });
     });
+    await this.alepha.inject(HostJobService).offerQuietly([projectId]);
     return machine;
   }
 
@@ -1595,6 +1596,8 @@ export class MachineConsoleService {
       { projectId: { eq: projectId }, machineId: { eq: machine.id } },
       { newRuns: value },
     );
+    // It may take a waiting job now, or leave one to another (#E274).
+    await this.alepha.inject(HostJobService).offerQuietly([projectId]);
     return machine;
   }
 
@@ -1667,6 +1670,8 @@ export class MachineConsoleService {
       projectId,
       createdBy: user.id,
     });
+    // Lent, it starts on Auto there and may take a waiting job (#E274).
+    await this.alepha.inject(HostJobService).offerQuietly([projectId]);
   }
 
   /**

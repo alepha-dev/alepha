@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c0fb3129-52e9-40dc-afd3-441fe95d3bc2",
+  "prevIds": ["aa4990cc-fac4-4a38-8ee6-2956c9b75c58"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "host_jobs", "shared"],
+      "writes": [
+        "s|col|public.host_jobs.shared",
+        "n|col|public.host_jobs.shared",
+        "e|col|public.host_jobs.shared"
+      ],
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "host_jobs", "busy_on"],
+      "writes": [
+        "s|col|public.host_jobs.busy_on",
+        "n|col|public.host_jobs.busy_on",
+        "e|col|public.host_jobs.busy_on"
+      ],
+      "reads": ["n|tbl|public.host_jobs", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "shared",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "host_jobs",
+        "name": "busy_on",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
