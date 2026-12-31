@@ -60,6 +60,7 @@ import { AppMapRenderer } from "./services/AppMapRenderer.ts";
 import { ArchiveCompressor } from "./services/ArchiveCompressor.ts";
 import { BuildPipeline } from "./services/BuildPipeline.ts";
 import { BuildSlices } from "./services/BuildSlices.ts";
+import { BunTestRunner } from "./services/BunTestRunner.ts";
 import { ConventionRegistry } from "./services/ConventionRegistry.ts";
 import { ConventionRunner } from "./services/ConventionRunner.ts";
 import { DbMigrationService } from "./services/DbMigrationService.ts";
@@ -154,6 +155,7 @@ export * from "./services/ArchiveCompressor.ts";
 export * from "./services/AssetWalker.ts";
 export * from "./services/BuildPipeline.ts";
 export * from "./services/BuildSlices.ts";
+export * from "./services/BunTestRunner.ts";
 export * from "./services/ConventionRegistry.ts";
 export * from "./services/ConventionRunner.ts";
 export * from "./services/DbMigrationService.ts";
@@ -238,6 +240,7 @@ export const AlephaCliServices = $module({
     ViteBuildProvider,
     ArchiveCompressor,
     BuildSlices,
+    BunTestRunner,
     BuildPipeline,
     DockerImageBuilder,
     DesktopAdapterResolver,

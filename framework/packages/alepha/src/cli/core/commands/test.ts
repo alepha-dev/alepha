@@ -8,9 +8,11 @@ import { FileSystemProvider } from "alepha/system";
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
 import { AlephaCliUtils } from "../services/AlephaCliUtils.ts";
+import { BunTestRunner } from "../services/BunTestRunner.ts";
 import { E2eRunner } from "../services/E2eRunner.ts";
 import { ProjectScaffolder } from "../services/ProjectScaffolder.ts";
 import { SharedTools } from "../services/SharedTools.ts";
+import { ToolchainResolver } from "../services/ToolchainResolver.ts";
 import { ViteUtils } from "../services/ViteUtils.ts";
 import { WorkspaceApps } from "../services/WorkspaceApps.ts";
 
@@ -23,6 +25,8 @@ export class TestCommand {
   protected readonly tools = $inject(SharedTools);
   protected readonly viteUtils = $inject(ViteUtils);
   protected readonly workspace = $inject(WorkspaceApps);
+  protected readonly toolchain = $inject(ToolchainResolver);
+  protected readonly bunTests = $inject(BunTestRunner);
 
   protected readonly configFileNames = [
     "vitest.config.ts",
@@ -356,10 +360,34 @@ export default async (env) => {
     ].join(" ");
   }
 
+  /**
+   * The flags that name something only Vitest has.
+   */
+  protected refuseVitestFlags(flags: {
+    config?: string;
+    project?: string;
+    coverage?: boolean;
+  }): void {
+    const reasons = {
+      config:
+        "it names a Vitest config. `test` in alepha.config.ts is read on both toolchains",
+      project:
+        "it names Vitest projects. Pass a filter instead, e.g. `alepha test LoginForm.browser`",
+      coverage: "it is measured by Vitest",
+    };
+    for (const [flag, reason] of Object.entries(reasons)) {
+      if (flags[flag as keyof typeof reasons]) {
+        throw new CommandError(
+          `--${flag} does not work on toolchain "bun": ${reason}.`,
+        );
+      }
+    }
+  }
+
   public readonly test = $command({
     name: "test",
     description:
-      "Run tests using Vitest. Pass a filter to run only matching specs, e.g. `alepha test user auth` or `alepha test test/auth.spec.ts`",
+      "Run the specs with the test runner of the app's toolchain: Vitest, or Bun. Pass a filter to run only matching specs, e.g. `alepha test user auth` or `alepha test test/auth.spec.ts`",
     args: z
       .array(z.string())
       .meta({
@@ -416,10 +444,6 @@ export default async (env) => {
         tsconfigJson: true,
       });
 
-      // Quoted like the filter below: the command is one string, split on
-      // spaces on its way to the child.
-      const config = await this.resolveConfigArg(root, flags.config);
-
       // The run's children inherit the environment, and the ORM reads the
       // switch in each spec's container (#Q3473).
       if (flags.dialect) {
@@ -430,6 +454,22 @@ export default async (env) => {
         }
         process.env.DATABASE_TEST_DIALECT = flags.dialect;
       }
+
+      if ((await this.toolchain.resolve(root)) === "bun") {
+        this.refuseVitestFlags(flags);
+        await this.bunTests.run({
+          root,
+          run,
+          filters: args,
+          shard: flags.shard,
+          ignore: await this.e2eDirs(root),
+        });
+        return;
+      }
+
+      // Quoted like the filter below: the command is one string, split on
+      // spaces on its way to the child.
+      const config = await this.resolveConfigArg(root, flags.config);
 
       // The positional args are forwarded to Vitest as filename filters:
       // `alepha test user auth` runs only specs whose path matches one.
