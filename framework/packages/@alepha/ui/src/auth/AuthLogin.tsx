@@ -25,7 +25,6 @@ import {
 } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
-import { BrandIcon } from "../core/BrandIcon.tsx";
 import { Button } from "../core/Button.tsx";
 import { Card, CardContent } from "../core/Card.tsx";
 import { Separator } from "../core/Separator.tsx";
@@ -39,6 +38,7 @@ import { AuthLoginPasswordStep } from "./AuthLoginPasswordStep.tsx";
 import { AuthLoginSlots } from "./AuthLoginSlots.ts";
 import { AuthMfaStep } from "./AuthMfaStep.tsx";
 import { AuthPasskeyAutofill } from "./AuthPasskeyAutofill.tsx";
+import { AuthProviderButtons } from "./AuthProviderButtons.tsx";
 import { AuthRealmHeader } from "./AuthRealmHeader.tsx";
 import { safeRedirect } from "./safeRedirect.ts";
 import {
@@ -550,14 +550,12 @@ export const AuthLogin = (props: AuthLoginProps) => {
   // "Continue with ...".
   const autoFocusIdentifier = !externalMethods.length;
 
-  // Without a password there is nothing to reset, and no password sign-up.
-  // With an email code, the code is the sign-up: the separate register page
-  // is not linked whatever `registrationAllowed` says, and a password is
-  // added from the account page.
+  // With an email code, Continue already signs a new address up, but nothing
+  // on the page says so: the link does, and the register page runs the same
+  // code flow. A realm with neither has no sign-up of its own to link.
   const showRegister =
     settings.registrationAllowed &&
-    listed.includes("password") &&
-    !listed.includes("code");
+    (listed.includes("password") || listed.includes("code"));
 
   const formState = useFormState(form, ["error", "loading"]);
   const startState = useFormState(startForm, ["loading"]);
@@ -779,30 +777,16 @@ export const AuthLogin = (props: AuthLoginProps) => {
             )}
 
             {firstStep && externalMethods.length > 0 && (
-              <div className="flex flex-col gap-2">
-                {externalMethods.map((method) => {
-                  const provider =
-                    method.name.charAt(0).toUpperCase() + method.name.slice(1);
-                  return (
-                    <Button
-                      key={method.name}
-                      variant="outlined"
-                      onClick={() =>
-                        auth.login(method.name, {
-                          redirect,
-                          realm,
-                        })
-                      }
-                    >
-                      <BrandIcon provider={method.name} />
-                      {tr("auth.login.continueWith", {
-                        default: `Continue with ${provider}`,
-                        args: [provider],
-                      })}
-                    </Button>
-                  );
-                })}
-              </div>
+              <AuthProviderButtons
+                methods={externalMethods}
+                label={(provider) =>
+                  tr("auth.login.continueWith", {
+                    default: `Continue with ${provider}`,
+                    args: [provider],
+                  })
+                }
+                onPick={(name) => void auth.login(name, { redirect, realm })}
+              />
             )}
 
             {/* Another way to sign in a module brings (`AuthLoginSlots`):

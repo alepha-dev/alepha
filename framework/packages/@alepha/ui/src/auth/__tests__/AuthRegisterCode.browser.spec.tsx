@@ -211,7 +211,7 @@ describe("AuthRegister - a realm with the email code", () => {
       screen.getByRole("button", { name: /Continue with Google/ }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: /Continue with Github/ }),
+      screen.getByRole("button", { name: /Continue with GitHub/ }),
     ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/^Email/), {

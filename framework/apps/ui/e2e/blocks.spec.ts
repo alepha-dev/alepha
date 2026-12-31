@@ -1162,7 +1162,7 @@ test.describe("layout blocks", () => {
  * is a route AND a sidebar link, and both have been wrong before.
  */
 const PAGE_SCREENS = [
-  { path: "/pages/auth/login", content: "Continue with Github" },
+  { path: "/pages/auth/login", content: "Forgot password?" },
   { path: "/pages/auth/register", content: "Cancel" },
   { path: "/pages/auth/reset", content: "Email" },
   { path: "/pages/auth/verify", content: "Sign in" },

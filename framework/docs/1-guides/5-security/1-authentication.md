@@ -591,14 +591,21 @@ What `AuthLogin` shows for each combination:
 | `["code", "password", "passkey"]` | Both of the above: the password or the code after **Continue**, and the passkey button on the first step |
 | `["passkey"]`                     | Refused at boot, unless an OAuth provider can create the account: nothing else could make the first one  |
 
-The OAuth buttons sit on the first step, or on the one screen. On the password
-step, **Use another method** leads to the account's other ways in, and reads
-**Email me a code** when the code is the only one.
+The OAuth buttons sit on the first step, or on the one screen, on one line: one
+provider reads **Continue with Google**, two show their logo and name side by
+side, three or more their logo alone, with the sentence as a tooltip and
+accessible name. Three or more including a provider with no logo in the kit keep
+the sentences, one under the other. While registration is open, a **Sign up** link
+under them leads to the register page.
+
+On the password step, **Use another method** leads to the account's other ways
+in, and reads **Email me a code** when the code is the only one.
 
 Without `"password"`, no password is asked, set, changed or reset anywhere: the
-password login answers as for a wrong password, a reset sends nothing, and the
-password registration is closed, whatever `resetPasswordAllowed` and
-`registrationAllowed` say. Accounts are created by their first code instead.
+password login answers as for a wrong password, a reset sends nothing (and
+`AuthResetPassword` says so), and the password registration is closed, whatever
+`resetPasswordAllowed` and `registrationAllowed` say. Accounts are created by
+their first code instead.
 
 **What `"code"` needs.** The code is sent by mail, so the realm refuses to boot
 with `"code"` and `features.notifications` off, or with `email: "none"`. With
@@ -672,9 +679,8 @@ answers the same 400 `SIGN_IN_EMAIL_REFUSED` with `reason: "malformed"`: no code
 is created and no mail is sent. `AuthLogin` shows either reason under the field.
 The code step is the six-digit code, a resend counted down from `cooldown`,
 and a way back to another address; the profile step follows it when the realm
-asks for more. A realm that lists `"code"` does not link the separate
-registration page: the code is the sign-up. `AuthRegister` on such a realm is
-the same email-first flow under **Create your account**, asks no password, and
+asks for more. On a realm that lists `"code"`, the first code is the sign-up,
+from either page. `AuthRegister` on such a realm is the same email-first flow under **Create your account**, asks no password, and
 ends on an **Add a passkey / Not now** screen when the realm offers passkeys
 and the browser can make one. A page of your own calls the same routes
 through `useAuth()`:

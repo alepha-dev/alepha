@@ -10,12 +10,12 @@ import { AlertCircle, Info } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
-import { BrandIcon } from "../core/BrandIcon.tsx";
 import { Button } from "../core/Button.tsx";
 import { Separator } from "../core/Separator.tsx";
 import { Control } from "../form/Control.tsx";
 import { iconFor } from "../form/iconHint.tsx";
 import { AuthLink } from "./AuthLink.tsx";
+import { AuthProviderButtons } from "./AuthProviderButtons.tsx";
 import { AuthRegisterPasswordRules } from "./AuthRegisterPasswordRules.tsx";
 import {
   TurnstileWidget,
@@ -211,35 +211,21 @@ export const AuthRegisterFormPhase = (props: AuthRegisterFormPhaseProps) => {
               <Separator className="flex-1" />
             </div>
           )}
-          {/* The social buttons sit 8px apart in a group of their own, as on
-              AuthLogin: straight in the parent column they took its 16px
-              section gap. */}
-          {externalMethods.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {externalMethods.map((method) => {
-                const provider =
-                  method.name.charAt(0).toUpperCase() + method.name.slice(1);
-                return (
-                  <Button
-                    key={method.name}
-                    variant="outlined"
-                    onClick={() =>
-                      props.auth.login(method.name as never, {
-                        redirect,
-                        realm: props.realmName,
-                      })
-                    }
-                  >
-                    <BrandIcon provider={method.name} />
-                    {tr("auth.register.continueWith", {
-                      default: `Continue with ${provider}`,
-                      args: [provider],
-                    })}
-                  </Button>
-                );
-              })}
-            </div>
-          )}
+          <AuthProviderButtons
+            methods={externalMethods}
+            label={(provider) =>
+              tr("auth.register.continueWith", {
+                default: `Continue with ${provider}`,
+                args: [provider],
+              })
+            }
+            onPick={(name) =>
+              void props.auth.login(name as never, {
+                redirect,
+                realm: props.realmName,
+              })
+            }
+          />
           <AuthLink
             href={`${props.loginPath ?? "/auth/login"}${realmQuery}`}
             className="self-center text-center text-sm"

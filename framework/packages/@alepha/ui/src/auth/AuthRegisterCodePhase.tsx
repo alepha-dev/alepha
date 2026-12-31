@@ -9,11 +9,10 @@ import { AlertCircle, Info } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Alert, AlertDescription } from "../core/Alert.tsx";
-import { BrandIcon } from "../core/BrandIcon.tsx";
-import { Button } from "../core/Button.tsx";
 import { Separator } from "../core/Separator.tsx";
 import { AuthLink } from "./AuthLink.tsx";
 import { AuthLoginCode } from "./AuthLoginCode.tsx";
+import { AuthProviderButtons } from "./AuthProviderButtons.tsx";
 
 export interface AuthRegisterCodePhaseProps {
   realmConfig: RealmConfig;
@@ -104,31 +103,21 @@ export const AuthRegisterCodePhase = (props: AuthRegisterCodePhaseProps) => {
             </span>
             <Separator className="flex-1" />
           </div>
-          {/* 8px apart in a group of their own, as on AuthLogin. */}
-          <div className="flex flex-col gap-2">
-            {externalMethods.map((method) => {
-              const provider =
-                method.name.charAt(0).toUpperCase() + method.name.slice(1);
-              return (
-                <Button
-                  key={method.name}
-                  variant="outlined"
-                  onClick={() =>
-                    auth.login(method.name as never, {
-                      redirect: props.redirect,
-                      realm: props.realmConfig.realmName,
-                    })
-                  }
-                >
-                  <BrandIcon provider={method.name} />
-                  {tr("auth.register.continueWith", {
-                    default: `Continue with ${provider}`,
-                    args: [provider],
-                  })}
-                </Button>
-              );
-            })}
-          </div>
+          <AuthProviderButtons
+            methods={externalMethods}
+            label={(provider) =>
+              tr("auth.register.continueWith", {
+                default: `Continue with ${provider}`,
+                args: [provider],
+              })
+            }
+            onPick={(name) =>
+              void auth.login(name as never, {
+                redirect: props.redirect,
+                realm: props.realmConfig.realmName,
+              })
+            }
+          />
         </>
       )}
       {!profile && (

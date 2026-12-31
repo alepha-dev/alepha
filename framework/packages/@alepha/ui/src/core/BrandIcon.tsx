@@ -16,6 +16,17 @@ export interface BrandIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
+ * The providers `BrandIcon` has a logo for.
+ */
+const BRANDS = new Set(["google", "apple", "github"]);
+
+/**
+ * Whether `BrandIcon` draws this provider's own logo rather than the generic
+ * globe, so a caller knows when the icon says enough without a name.
+ */
+export const hasBrandIcon = (provider: string): boolean => BRANDS.has(provider);
+
+/**
  * Theme-friendly auth-provider logo. GitHub and Apple are monochrome marks
  * drawn with `fill="currentColor"`, so they inherit the surrounding text
  * color and read on both light and dark surfaces. Google uses its official

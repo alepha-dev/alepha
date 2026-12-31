@@ -444,6 +444,8 @@ export const uiFr: Record<string, DictionaryEntry> = {
   "auth.reset.invalidState": "Demande de réinitialisation invalide",
   "auth.reset.newPassword": "Nouveau mot de passe",
   "auth.reset.newPasswordHint": "Choisissez votre nouveau mot de passe",
+  "auth.reset.passwordless":
+    "La connexion se fait ici sans mot de passe : il n'y a rien à réinitialiser.",
   "auth.reset.passwordsMismatch": "Les mots de passe ne correspondent pas",
   "auth.reset.resend": "Renvoyer le code",
   "auth.reset.resendFailed": "Le code n'a pas pu être renvoyé",

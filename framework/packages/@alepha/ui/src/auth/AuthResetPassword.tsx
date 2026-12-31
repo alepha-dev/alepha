@@ -77,7 +77,10 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
   const redirect = safeRedirect(router.query.redirect);
 
   const settings = props.realmConfig.settings;
-  const allowed = settings?.resetPasswordAllowed !== false;
+  // Without a password in `signIn` the server ignores every reset, whatever
+  // `resetPasswordAllowed` says. A missing `signIn` means `["password"]`.
+  const passwordless = !(settings?.signIn ?? ["password"]).includes("password");
+  const allowed = settings?.resetPasswordAllowed !== false && !passwordless;
   // Keep BOTH realm and the post-auth redirect on the "back to sign in"
   // links so a reset started mid-flow (OIDC continuation) resumes after
   // login. Mirrors auth-login / auth-register.
@@ -289,10 +292,15 @@ export const AuthResetPassword = (props: AuthResetPasswordProps) => {
                   <Alert>
                     <AlertCircle className="size-4" />
                     <AlertDescription>
-                      {tr("auth.reset.disabled", {
-                        default:
-                          "Password reset is not available. Please contact your administrator.",
-                      })}
+                      {passwordless
+                        ? tr("auth.reset.passwordless", {
+                            default:
+                              "Signing in here takes no password, so there is none to reset.",
+                          })
+                        : tr("auth.reset.disabled", {
+                            default:
+                              "Password reset is not available. Please contact your administrator.",
+                          })}
                     </AlertDescription>
                   </Alert>
                   <Button

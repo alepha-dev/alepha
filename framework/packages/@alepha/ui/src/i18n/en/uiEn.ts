@@ -419,6 +419,8 @@ export const uiEn: Record<string, DictionaryEntry> = {
   "auth.reset.invalidState": "Invalid reset state",
   "auth.reset.newPassword": "New password",
   "auth.reset.newPasswordHint": "Create your new password",
+  "auth.reset.passwordless":
+    "Signing in here takes no password, so there is none to reset.",
   "auth.reset.passwordsMismatch": "Passwords do not match",
   "auth.reset.resend": "Resend code",
   "auth.reset.resendFailed": "Failed to resend code",

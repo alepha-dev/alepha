@@ -209,6 +209,30 @@ describe("Auth forms - passwords", () => {
       expect(links.completions).toEqual([]);
     });
 
+    it("says there is no password to reset where signing in takes none", async () => {
+      const config = realmConfig(6);
+      await mount(
+        <AuthResetPassword
+          realmConfig={{
+            ...config,
+            settings: { ...config.settings, signIn: ["code", "passkey"] },
+          }}
+        />,
+      );
+
+      expect(
+        screen.getByText(
+          "Signing in here takes no password, so there is none to reset.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText(/^Email/)).toBeNull();
+      expect(
+        screen
+          .getByRole("button", { name: "Back to sign in" })
+          .getAttribute("href"),
+      ).toContain("/auth/login");
+    });
+
     it("goes back to the code step, cleared, when the code is refused", async () => {
       const { links } = await mount(
         <AuthResetPassword realmConfig={realmConfig(6)} />,

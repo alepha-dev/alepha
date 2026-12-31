@@ -162,7 +162,7 @@ describe("AuthLogin - email first", () => {
     fireEvent.click(screen.getByText("Continue"));
   };
 
-  it("step 1: the email, Continue and the passkey button, nothing else", async () => {
+  it("step 1: the email, Continue, the passkey button and the sign-up link", async () => {
     await mount(realmConfig(["code", "password", "passkey"]));
 
     expect(screen.getByLabelText(/^Email/)).toBeTruthy();
@@ -170,7 +170,9 @@ describe("AuthLogin - email first", () => {
     expect(screen.getByText("Sign in with a passkey")).toBeTruthy();
     expect(passwordField()).toBeNull();
     expect(screen.queryByText("Forgot password?")).toBeNull();
-    expect(screen.queryByText(/Sign up/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /Sign up/ }).getAttribute("href"),
+    ).toBe("/auth/register?realm=default");
     expect(screen.queryByText("Use a password")).toBeNull();
     expect(screen.queryByText("Use an email code")).toBeNull();
     expect(screen.getByLabelText(/^Email/).getAttribute("autocomplete")).toBe(
@@ -370,6 +372,17 @@ describe("AuthLogin - email first", () => {
       expect(widgets).toHaveLength(1);
       expect(CodeReactAuth.tokens).toEqual(["token-1", "token-2"]);
     });
+  });
+
+  it("links sign-up on a realm with the code alone, never on a closed one", async () => {
+    await mount(realmConfig(["code"]));
+    expect(screen.getByRole("link", { name: /Sign up/ })).toBeTruthy();
+    await alepha?.stop();
+    document.body.innerHTML = "";
+
+    await mount(realmConfig(["code"], {}, { registrationAllowed: false }));
+    expect(screen.getByLabelText(/^Email/)).toBeTruthy();
+    expect(screen.queryByText(/Sign up/)).toBeNull();
   });
 
   describe("a realm without the email code: the one-screen form", () => {
