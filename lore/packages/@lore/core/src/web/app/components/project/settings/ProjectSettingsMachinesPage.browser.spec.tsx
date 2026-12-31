@@ -1086,7 +1086,6 @@ describe("ProjectSettingsMachinesPage", () => {
         claude: "host",
         copilot: "account",
         antigravity: "needed",
-        codex: "missing",
       });
     });
     // Signed out on the host, yet fed by the project's account.
@@ -1105,16 +1104,34 @@ describe("ProjectSettingsMachinesPage", () => {
         .closest("[data-agent]")
         ?.getAttribute("data-agent"),
     ).toBe("antigravity");
-    // Missing CLIs are hollow, and Claude's needed sign-in does not warn.
+    // One another machine has is hollow here, one no machine has (Codex) is
+    // not shown (#Q6757), and Claude's needed sign-in does not warn.
     expect(agentsOf("box")).toEqual({
       claude: "needed",
       copilot: "missing",
       antigravity: "missing",
-      codex: "missing",
     });
     expect(
       within(rowOf("box")).queryAllByTestId("machine-agent-warning"),
     ).toHaveLength(0);
+  });
+
+  it("keeps an agent's hollow mark when a filter hides the machine that has it (#Q6757)", async ({
+    expect,
+  }) => {
+    await show("en", { search: "box" });
+    await waitFor(() => {
+      expect(rowOf("ovh-2")).toBeUndefined();
+      expect(
+        within(rowOf("box"))
+          .getAllByTestId("machine-agent")
+          .map((it) => [it.dataset.agent, it.dataset.state]),
+      ).toEqual([
+        ["claude", "needed"],
+        ["copilot", "missing"],
+        ["antigravity", "missing"],
+      ]);
+    });
   });
 
   it("enrols a machine and shows its install command once", async ({

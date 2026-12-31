@@ -19,12 +19,17 @@ export interface MachineAgentsCellProps {
     signIn?: AgentHostToolSignIn;
     projectAccount?: string;
   }>;
+  /**
+   * The agents to mark, by id: those at least one machine of the project
+   * has, so the marks of every row line up (#Q6757).
+   */
+  installed: ReadonlySet<string>;
 }
 
 /**
- * The Machines table's Agents cell (#Q5288): one mark per agent CLI Lore
- * supports, read from where a job gets its sign-in (`signIn`), never from
- * the host's own `signedIn`. The mark is hollow when the CLI is missing, and
+ * The Machines table's Agents cell (#Q5288): one mark per agent CLI one
+ * of the project's machines has, read from where a job gets its sign-in (`signIn`), never from
+ * the host's own `signedIn`. The mark is hollow when this machine lacks it, and
  * a warning sits beside it only when a host-only agent needs a sign-in on
  * the host: Claude and Copilot are signed in per job by an account.
  */
@@ -33,6 +38,8 @@ const MachineAgentsCell = (props: MachineAgentsCellProps) => {
   // A report that lists no tool says nothing of what is installed.
   if (!props.tools?.length) return null;
   const tools = props.tools;
+  const shown = AGENT_IDS.filter((id) => props.installed.has(id));
+  if (shown.length === 0) return null;
   const labelOf = (
     name: string,
     tool: (typeof tools)[number] | undefined,
@@ -61,7 +68,7 @@ const MachineAgentsCell = (props: MachineAgentsCellProps) => {
   };
   return (
     <span className="flex items-center gap-1.5" data-testid="machine-agents">
-      {AGENT_IDS.map((id) => {
+      {shown.map((id) => {
         const spec = agentSpecOf(id)!;
         const tool = tools.find((it) => it.name === id);
         const found = Boolean(tool?.found);

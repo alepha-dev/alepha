@@ -361,6 +361,16 @@ const ProjectSettingsMachinesPage = () => {
     },
     [hostsApi, project?.id],
   );
+  // On every machine of the project, not the rows a filter leaves (#Q6757).
+  const installedAgents = useMemo(
+    () =>
+      new Set(
+        (agentHosts.data?.items ?? []).flatMap((host) =>
+          (host.tools ?? []).filter((it) => it.found).map((it) => it.name),
+        ),
+      ),
+    [agentHosts.data],
+  );
 
   const line = (token: string) =>
     `curl -sSL ${INSTALL_URL} | sudo LORE_URL=${publicUrl.origin()} LORE_TOKEN=${token} sh`;
@@ -1277,6 +1287,7 @@ const ProjectSettingsMachinesPage = () => {
                 tools={
                   agentHosts.data?.items.find((it) => it.id === row.id)?.tools
                 }
+                installed={installedAgents}
               />
             ),
           },
