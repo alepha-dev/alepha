@@ -34,7 +34,7 @@
   },
   "scripts": {
     "lint": "alepha lint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "test": "vitest run --passWithNoTests",
     "build": "tsdown && node ../../scripts/check-dts.ts"
   },

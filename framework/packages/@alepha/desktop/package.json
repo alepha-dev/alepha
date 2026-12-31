@@ -83,7 +83,7 @@
     "build": "tsdown && node ../../../scripts/check-dts.ts",
     "lint": "alepha lint",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "webview-bun": "2.4.0"

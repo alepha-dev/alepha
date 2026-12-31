@@ -9,7 +9,7 @@
     "dev:ios": "alepha capacitor dev ios",
     "ios": "alepha capacitor sync && cap run ios",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "@alepha/capacitor": "workspace:*",

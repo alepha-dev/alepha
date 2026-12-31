@@ -7,7 +7,7 @@
     "check:migrations": "alepha db migrations check",
     "db:generate": "alepha db migrations create",
     "dev": "alepha dev",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "alepha": "workspace:*"

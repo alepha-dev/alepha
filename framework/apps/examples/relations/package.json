@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "alepha dev",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "alepha": "^0.37.0"

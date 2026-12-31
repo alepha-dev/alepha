@@ -157,7 +157,7 @@
     "build": "tsdown && tsc -p tsconfig.build.json && node scripts/copy-css.ts && node ../../../scripts/check-dts.ts",
     "lint": "alepha lint",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

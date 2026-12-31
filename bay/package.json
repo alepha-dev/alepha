@@ -26,7 +26,7 @@
   "type": "module",
   "scripts": {
     "lint": "alepha lint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "check:conventions": "bun scripts/check-conventions.ts",
     "test": "bun test --timeout 30000",
     "build": "bun scripts/build.ts",

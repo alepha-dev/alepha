@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "alepha dev",
     "build": "alepha build --runtime node,workerd",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "check:migrations": "alepha db migrations check",
     "db:generate": "alepha db migrations create",
     "start": "yarn build && node dist",

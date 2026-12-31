@@ -6,7 +6,7 @@
     "bench": "node scripts/bench.ts",
     "cold": "node scripts/cold.ts",
     "smoke": "node scripts/smoke.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "alepha": "workspace:*",

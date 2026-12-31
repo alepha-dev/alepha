@@ -106,7 +106,7 @@
     "build": "tsdown && node ../../../scripts/check-dts.ts",
     "lint": "alepha lint",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "sharp": "^0.35.6"

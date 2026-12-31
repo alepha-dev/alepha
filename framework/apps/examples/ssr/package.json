@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "alepha dev",
     "build": "alepha build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "check:migrations": "alepha db migrations check",
     "build:docker": "alepha build",
     "deploy": "alepha deploy --env production",

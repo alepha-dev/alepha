@@ -6,7 +6,7 @@
     "dev": "alepha dev",
     "build": "alepha build",
     "deploy": "alepha deploy -e production",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "check:migrations": "alepha db migrations check",
     "db:generate": "alepha db migrations create",
     "start": "yarn build && LOG_LEVEL=info LOG_FORMAT=pretty node dist",

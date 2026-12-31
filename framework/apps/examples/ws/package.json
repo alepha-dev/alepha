@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "alepha dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "alepha typecheck",
     "start": "alepha build && node dist"
   },
   "dependencies": {

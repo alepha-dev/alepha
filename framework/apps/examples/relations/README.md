@@ -5,12 +5,12 @@ Proof of concept for `$relations` — declared relations with a fully inferred
 
 ```bash
 yarn vitest run apps/examples/relations    # 9 spec files
-cd apps/examples/relations && tsc --noEmit # proves the type assertions
+cd apps/examples/relations && yarn typecheck # proves the type assertions
 ```
 
 Both pass. The typecheck is the more interesting one: the specs contain ten
 `@ts-expect-error` directives, and TypeScript treats an _unused_ one as an
-error — so a green `tsc` is proof that every negative case really is rejected.
+error — so a green typecheck is proof that every negative case really is rejected.
 
 ---
 

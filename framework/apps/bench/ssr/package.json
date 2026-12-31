@@ -5,7 +5,7 @@
   "scripts": {
     "build": "alepha build",
     "bench": "alepha build && node ../scripts/bench.ts --alepha ssr/dist/index.node.js --express ssr/express/main.js --endpoints page --requests 10000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "alepha": "workspace:*",

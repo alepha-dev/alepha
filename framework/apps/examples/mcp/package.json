@@ -7,7 +7,7 @@
     "build": "alepha build --runtime node,workerd",
     "start": "yarn build && node dist",
     "test": "alepha test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "alepha typecheck"
   },
   "dependencies": {
     "@alepha/ui": "workspace:*",
