@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import {
@@ -112,6 +113,37 @@ describe("theme bases", () => {
       .map((it) => it.toString(16).padStart(2, "0"))
       .join("")}`;
   };
+
+  it("keeps Tailwind's shadows, times the custom theme's setting (#Q6645)", () => {
+    const shadowsOf = (css: string): Tokens =>
+      Object.fromEntries(
+        [
+          ...css.matchAll(/(--shadow-(?:\dxs|xs|sm|md|lg|xl|\dxl)):([^;]+);/g),
+        ].map((it) => [it[1]!, it[2]!.trim().replace(/\s+/g, " ")]),
+      );
+    const tailwind = readFileSync(
+      createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
+      "utf8",
+    );
+    const theirs = shadowsOf(tailwind);
+    const ours = shadowsOf(lore);
+
+    expect(Object.keys(theirs)).toHaveLength(7);
+    expect(
+      Object.fromEntries(
+        Object.entries(ours).map(([name, value]) => [
+          name,
+          value.replace(/calc\(([\d.]+) \* var\(--shadow-scale, 1\)\)/g, "$1"),
+        ]),
+      ),
+    ).toEqual(theirs);
+    // Every layer of each follows the setting.
+    for (const value of Object.values(ours)) {
+      expect(value.match(/rgb\(/g)).toHaveLength(
+        value.match(/--shadow-scale/g)?.length ?? 0,
+      );
+    }
+  });
 
   const TOKEN: Record<keyof ThemeColors, string> = {
     primary: "--primary",

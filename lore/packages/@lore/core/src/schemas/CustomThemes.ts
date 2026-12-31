@@ -315,6 +315,11 @@ export class CustomThemes {
     };
   }
 
+  /**
+   * `--shadow-alpha` is the strength of `.shadow`, tinted by the theme;
+   * `--shadow-scale` multiplies the one of `shadow-sm` and larger, which every
+   * theme shares (`apps/lore/src/main.css`, #Q6645).
+   */
   protected static shadowTokens(
     settings: CustomThemeSettings,
     base: ThemeBase,
@@ -323,6 +328,7 @@ export class CustomThemes {
     const alpha = (base.shadowAlpha[mode] * settings.shadow) / 100;
     return {
       "--shadow-alpha": String(Math.min(1, Math.round(alpha * 1000) / 1000)),
+      "--shadow-scale": String(settings.shadow / 100),
     };
   }
 

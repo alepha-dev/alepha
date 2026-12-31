@@ -246,8 +246,14 @@ describe("CustomThemes", () => {
   it("scales each mode's own shadow, never past opaque", () => {
     const { tokens } = CustomThemes.toUiTheme(custom({ shadow: 200 }));
 
-    expect(tokens.light).toEqual({ "--shadow-alpha": "0.1" });
-    expect(tokens.dark).toEqual({ "--shadow-alpha": "1" });
+    expect(tokens.light).toEqual({
+      "--shadow-alpha": "0.1",
+      "--shadow-scale": "2",
+    });
+    expect(tokens.dark).toEqual({
+      "--shadow-alpha": "1",
+      "--shadow-scale": "2",
+    });
   });
 
   it("gives the radius, the case of headings and the effects", () => {

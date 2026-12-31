@@ -386,7 +386,7 @@ const PromptJobsButton = () => {
           alignOffset={-8}
           sideOffset={8}
           arrow
-          className="ring-foreground/20 dark:ring-foreground/25 w-96 max-w-[calc(100vw-1rem)] p-0 shadow-xl dark:shadow-black/60"
+          className="ring-foreground/20 dark:ring-foreground/25 w-96 max-w-[calc(100vw-1rem)] p-0 shadow-xl dark:shadow-[rgb(0_0_0/calc(0.6*var(--shadow-scale,1)))]"
           data-testid="jobs-header-popover"
         >
           <div className="flex items-center gap-2 border-b px-3 py-2">

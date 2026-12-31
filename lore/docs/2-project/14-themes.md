@@ -38,7 +38,7 @@ you save, and **Cancel** leaves it as it was.
 | **Start from** | The built-in theme behind yours. Everything you do not change stays the same as in that theme, except the black buttons of **Tangor**, which take the primary color. Picking another one replaces your settings, after asking. |
 | **Colors**     | Eight colors, picked from the swatch or typed as `#1a2b3c`. **Light** and **Dark** are edited apart: the switch says which one the fields and the preview show.                                                                |
 | **Fonts**      | One for the text, one for the headings, one for code. See [The fonts](#the-fonts).                                                                                                                                             |
-| **Shape**      | The corner radius, from square (0) to 16 pixels, and the shadow under some cards, such as an epic's quests, from none (0) to twice the one of the theme you started from (200).                                                |
+| **Shape**      | The corner radius, from square (0) to 16 pixels, and the shadow under cards, menus and side panels, from none (0) to twice the one of the theme you started from (200).                                                        |
 | **Effects**    | **Texture**, the pattern behind pages. **Glow**, the soft light in the sidebar. **Button sheen**, the light along the top of buttons. **Uppercase headings**, headings in capitals.                                            |
 
 **Reset** puts everything but the name back to the theme you started from.
