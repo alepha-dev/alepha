@@ -84,6 +84,45 @@ describe("Control choices", () => {
     ).toBe("true");
   });
 
+  it("lists checkboxes with a description under each label, named by the label alone", async () => {
+    let seen: unknown;
+    const Probe = () => {
+      const form = useForm({
+        schema: z.object({ parts: z.array(z.text()).optional() }),
+        handler: () => {},
+        onChange: (_key, value) => {
+          seen = value;
+        },
+      });
+      return (
+        <Control
+          input={form.input.parts}
+          label="Parts"
+          checkboxes
+          items={[
+            {
+              value: "The page",
+              label: "The page",
+              description: "What the reader sees",
+            },
+            { value: "The guide", label: "The guide" },
+          ]}
+        />
+      );
+    };
+    await mount(<Probe />);
+
+    const page = screen.getByRole("checkbox", { name: "The page" });
+    expect(
+      document.getElementById(page.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("What the reader sees");
+    const guide = screen.getByRole("checkbox", { name: "The guide" });
+    expect(guide.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.click(screen.getByText("What the reader sees"));
+    expect(seen).toEqual(["The page"]);
+  });
+
   it("picks a month as YYYY-MM", async () => {
     let seen: unknown;
     const Probe = () => {

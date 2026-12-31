@@ -38,7 +38,7 @@ export default {
   "chat.composer.placeholderDirect": "Message $1",
   "chat.composer.send": "Send",
   "chat.card.asked": "Asked: $1",
-  "chat.card.asks": "$1 asks:",
+  "chat.card.asks": "$1 asks",
   "chat.card.send": "Send",
   "chat.card.pin": "Pin to dashboard",
   "chat.card.pin.description":

@@ -59,6 +59,9 @@ export interface ControlSelectProps {
    * every option visible: for a handful of fixed choices (days of the week,
    * device types), where a select would hide what is ticked. Each checkbox
    * is named by its option's label and carries `data-value`.
+   *
+   * When an option has a `description`, the options are rows of one width in
+   * a list, each description under its label.
    */
   checkboxes?: boolean;
   /**
@@ -425,6 +428,9 @@ export const ControlSelect = (props: ControlSelectProps) => {
 
   if ((props.checkboxes || props.chips) && isArray) {
     const ticked = Array.isArray(value) ? (value as unknown[]).map(String) : [];
+    const rows =
+      !props.chips &&
+      data.some((o) => typeof o !== "string" && Boolean(o.description));
     const toggle = (optionValue: string, on: boolean) => {
       const next = on
         ? [...ticked, optionValue]
@@ -452,11 +458,13 @@ export const ControlSelect = (props: ControlSelectProps) => {
           {...props.triggerProps}
           id={meta.id}
           className={cn(
-            "flex flex-wrap",
-            props.chips ? "gap-1.5" : "gap-x-4 gap-y-2 py-1",
+            rows
+              ? "bg-background divide-y overflow-hidden rounded-lg border"
+              : "flex flex-wrap",
+            !rows && (props.chips ? "gap-1.5" : "gap-x-4 gap-y-2 py-1"),
           )}
         >
-          {data.map((o) => {
+          {data.map((o, index) => {
             const optionValue = optValue(o);
             const disabled =
               props.disabled || (typeof o !== "string" && o.disabled);
@@ -483,6 +491,54 @@ export const ControlSelect = (props: ControlSelectProps) => {
               );
             }
             const optionId = `${meta.id}-${optionValue}`;
+            if (rows) {
+              // By place: a value may hold a space, which ends an id in an
+              // `aria-*` list of them.
+              const textId = `${meta.id}-option-${index}`;
+              const description =
+                typeof o === "string" ? undefined : o.description;
+              return (
+                <label
+                  key={optionValue}
+                  htmlFor={optionId}
+                  className={cn(
+                    "flex items-start gap-3 px-3 py-2.5 text-sm",
+                    on && "bg-hover",
+                    disabled
+                      ? "opacity-50"
+                      : cn("cursor-pointer", !on && "hover:bg-hover-weak"),
+                  )}
+                >
+                  <Checkbox
+                    id={optionId}
+                    className="mt-0.5"
+                    data-value={optionValue}
+                    aria-labelledby={textId}
+                    aria-describedby={
+                      description ? `${textId}-description` : undefined
+                    }
+                    disabled={disabled}
+                    checked={on}
+                    onCheckedChange={(checked) =>
+                      toggle(optionValue, checked === true)
+                    }
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span id={textId} className="font-medium">
+                      {segmentedLabel(o)}
+                    </span>
+                    {description && (
+                      <span
+                        id={`${textId}-description`}
+                        className="text-muted-foreground text-[13px] leading-snug"
+                      >
+                        {description}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              );
+            }
             return (
               <label
                 key={optionValue}

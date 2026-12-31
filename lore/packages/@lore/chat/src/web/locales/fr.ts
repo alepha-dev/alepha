@@ -40,7 +40,7 @@ export default {
   "chat.composer.placeholderDirect": "Écrire à $1",
   "chat.composer.send": "Envoyer",
   "chat.card.asked": "Question : $1",
-  "chat.card.asks": "$1 demande :",
+  "chat.card.asks": "$1 demande",
   "chat.card.send": "Envoyer",
   "chat.card.pin": "Épingler au tableau de bord",
   "chat.card.pin.description":

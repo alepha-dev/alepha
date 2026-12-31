@@ -16,6 +16,11 @@ export interface CardInputFormProps {
    * A choice of several options, a field or a form: what needs a submit.
    */
   block: CardChoiceBlock | CardFieldBlock | CardFormBlock;
+  /**
+   * What the panel's heading asks: a label saying the same is not drawn
+   * again, and still names its field.
+   */
+  question: string;
   loading: boolean;
   onAnswer: (input: CardAnswerInput) => Promise<unknown>;
 }
@@ -79,13 +84,14 @@ const CardInputForm = (props: CardInputFormProps) => {
   return (
     <form
       {...form.props}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       data-testid="card-input-form"
     >
       {block.type === "choice" ? (
         <Control
           input={inputs.choice!}
-          label={block.label}
+          label={block.label === props.question ? "" : block.label}
+          inputProps={{ "aria-label": block.label }}
           checkboxes
           items={block.options.map((it) => ({
             value: it.label,
@@ -99,7 +105,8 @@ const CardInputForm = (props: CardInputFormProps) => {
           <Control
             key={field.name}
             input={inputs[field.name]!}
-            label={field.label}
+            label={field.label === props.question ? "" : field.label}
+            inputProps={{ "aria-label": field.label }}
             {...(field.input === "textarea" ? { area: true, rows: 3 } : {})}
             {...(field.placeholder ? { placeholder: field.placeholder } : {})}
             disabled={props.loading}
@@ -107,7 +114,7 @@ const CardInputForm = (props: CardInputFormProps) => {
         ))
       )}
       <div>
-        <Button type="submit" size="sm" loading={props.loading}>
+        <Button type="submit" loading={props.loading}>
           {block.submit ?? tr("chat.card.send")}
         </Button>
       </div>

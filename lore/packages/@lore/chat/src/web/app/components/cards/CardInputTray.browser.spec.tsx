@@ -5,7 +5,14 @@ import {
   ComposerTrayRegistry,
   I18n,
 } from "@lore/core/web";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -20,9 +27,18 @@ import { openInputCards } from "../../helpers/openInputCards.ts";
 import { ChatI18n } from "../../services/ChatI18n.ts";
 import { useCardInputTray } from "./useCardInputTray.tsx";
 
+const answered: unknown[] = [];
+let sending: Promise<void> = Promise.resolve();
+
 class FakeLinkProvider extends LinkProvider {
   override client(): any {
-    return virtualClientFake({ answerChatCard: async () => ({}) });
+    return virtualClientFake({
+      answerChatCard: async (input: unknown) => {
+        answered.push(input);
+        await sending;
+        return {};
+      },
+    });
   }
 }
 
@@ -73,6 +89,8 @@ describe("CardInputTray (#Q5872)", () => {
 
   afterEach(async () => {
     cleanup();
+    answered.length = 0;
+    sending = Promise.resolve();
     await alepha?.stop();
     alepha = undefined;
   });
@@ -179,6 +197,79 @@ describe("CardInputTray (#Q5872)", () => {
     expect(create.hasAttribute("title")).toBe(false);
     const later = screen.getByRole("button", { name: "Not now" });
     expect(later.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("sends one answer on one press, every option disabled until it is sent (#Q6709)", async () => {
+    let release = () => {};
+    sending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            title: "Which one first?",
+            blocks: [
+              {
+                type: "choice",
+                label: "Which one first?",
+                options: [
+                  { label: "The page", description: "What the reader sees" },
+                  { label: "The guide" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    const heading = screen.getByRole("heading", { name: "Which one first?" });
+    expect(heading).toBeDefined();
+    const page = screen.getByRole("button", { name: "The page" });
+    const guide = screen.getByRole("button", { name: "The guide" });
+    fireEvent.click(page);
+    await waitFor(() => expect(answered).toHaveLength(1));
+    expect(page.hasAttribute("disabled")).toBe(true);
+    expect(guide.hasAttribute("disabled")).toBe(true);
+    expect(page.getAttribute("aria-busy")).toBe("true");
+    expect(guide.hasAttribute("aria-busy")).toBe(false);
+    fireEvent.click(guide);
+    release();
+    await waitFor(() => expect(page.hasAttribute("disabled")).toBe(false));
+    expect(answered).toMatchObject([
+      { body: { choice: ["The page"] }, params: { index: 0 } },
+    ]);
+  });
+
+  it("asks a choice of several once, its options named by their labels (#Q6709)", async () => {
+    await mount([
+      answer("0193f000-0000-7000-8000-000000000001", {
+        cards: [
+          {
+            v: 1,
+            blocks: [
+              {
+                type: "choice",
+                label: "What goes in?",
+                multiple: true,
+                options: [
+                  { label: "The page", description: "What the reader sees" },
+                  { label: "The guide", description: "What it explains" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(screen.getAllByText("What goes in?")).toHaveLength(1);
+    const group = screen.getByRole("group", { name: "What goes in?" });
+    fireEvent.click(within(group).getByRole("checkbox", { name: "The guide" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(answered).toMatchObject([{ body: { choice: ["The guide"] } }]),
+    );
   });
 
   it("still draws a card stored without a title", async () => {

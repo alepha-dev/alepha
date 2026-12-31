@@ -1,4 +1,3 @@
-import { Button, cn } from "@alepha/ui";
 import {
   type CardAnswerInput,
   type CardBlock,
@@ -7,10 +6,10 @@ import {
 import { BotConsent } from "@lore/core/web";
 import { useAction, useClient, useInject } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { useId } from "react";
 
 import type { ChatMessageController } from "../../../../api/controllers/ChatMessageController.ts";
 import CardInputForm from "./CardInputForm.tsx";
+import CardInputOptions from "./CardInputOptions.tsx";
 
 export interface CardInputPanelProps {
   projectId: number;
@@ -35,7 +34,6 @@ const CardInputPanel = (props: CardInputPanelProps) => {
   const { tr } = useI18n();
   const api = useClient<ChatMessageController>();
   const consent = useInject(BotConsent);
-  const descriptionId = useId();
   const send = useAction<[input: CardAnswerInput], void>(
     {
       handler: async (_context, input) => {
@@ -55,6 +53,7 @@ const CardInputPanel = (props: CardInputPanelProps) => {
   );
   const block = props.block;
   const loading = send.loading;
+  const question = CardText.question(block, props.title);
   const buttons =
     block.type === "actions"
       ? block.buttons.map((it) => ({
@@ -72,58 +71,30 @@ const CardInputPanel = (props: CardInputPanelProps) => {
 
   return (
     <section
-      className="bg-card border-border flex flex-col gap-2 rounded-lg border p-3"
+      className="bg-card border-border flex flex-col gap-3 rounded-xl border p-4 max-sm:p-3"
       data-testid="card-input-panel"
       aria-label={tr("chat.card.asks", { args: [props.botName] })}
     >
-      <p className="text-foreground text-sm">
-        <span className="text-muted-foreground">
+      <div className="flex flex-col gap-0.5">
+        <span aria-hidden className="text-muted-foreground text-xs">
           {tr("chat.card.asks", { args: [props.botName] })}
-        </span>{" "}
-        <span className="font-medium">
-          {CardText.question(block, props.title)}
         </span>
-      </p>
+        <h4 className="text-foreground text-[15px] leading-snug font-semibold text-balance">
+          {question}
+        </h4>
+      </div>
       {buttons ? (
-        <div className="flex flex-wrap gap-2">
-          {buttons.map((button, index) => (
-            <Button
-              // A card's buttons keep their place.
-              key={index}
-              size="sm"
-              variant={index === 0 ? "solid" : "outlined"}
-              aria-label={button.label}
-              aria-describedby={
-                button.description ? `${descriptionId}-${index}` : undefined
-              }
-              className={cn(
-                button.description &&
-                  "h-auto max-w-full shrink flex-col items-start gap-0 py-1 text-start whitespace-normal",
-              )}
-              loading={loading}
-              disabled={loading}
-              data-testid="card-input-button"
-              onClick={() => void send.run(button.input)}
-            >
-              <span>{button.label}</span>
-              {/* Under the label rather than in a tooltip, which a phone
-                  never shows (#Q6654). */}
-              {button.description && (
-                <span
-                  id={`${descriptionId}-${index}`}
-                  className="text-xs font-normal"
-                >
-                  {button.description}
-                </span>
-              )}
-            </Button>
-          ))}
-        </div>
+        <CardInputOptions
+          options={buttons}
+          loading={loading}
+          onPick={(index) => send.run(buttons[index]!.input)}
+        />
       ) : block.type === "choice" ||
         block.type === "field" ||
         block.type === "form" ? (
         <CardInputForm
           block={block}
+          question={question}
           loading={loading}
           onAnswer={(input) => send.run(input)}
         />
