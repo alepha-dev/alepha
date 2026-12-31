@@ -381,12 +381,10 @@ export class BotService {
     const host = body.host?.trim()
       ? await this.assertHost(projectId, body.host.trim())
       : undefined;
+    // With no machine of its own, a bot runs on any Auto or Spare one
+    // (#E274): checked against what they have together.
     const effectiveHost =
-      host ??
-      (await this.hostJobs.defaultAgentHost(
-        projectId,
-        project?.defaultMachineId,
-      ));
+      host ?? BotEngine.poolHost(await this.hostJobs.agentHosts(projectId));
     const rawAccount = body.agentAccount?.trim() || undefined;
     const hostFromAccount = rawAccount?.startsWith("host:")
       ? rawAccount.slice("host:".length).trim()
@@ -530,11 +528,7 @@ export class BotService {
       nextHost = hosts.find((it) => it.id === agent.hostId);
     }
     const effectiveHost =
-      nextHost ??
-      (await this.hostJobs.defaultAgentHost(
-        projectId,
-        project?.defaultMachineId,
-      ));
+      nextHost ?? BotEngine.poolHost(await this.hostJobs.agentHosts(projectId));
 
     const rawAccountPatch =
       body.agentAccount !== undefined

@@ -175,7 +175,8 @@ export default {
   "chat.bots.form.sprite": "Sprite",
   "chat.bots.form.host": "Agent host",
   "chat.bots.form.hostHint":
-    "The Agent host that runs this bot's sessions. Empty uses the project default.",
+    "The machine that runs this bot's sessions. Empty is Auto: each new session starts on the least busy machine that can chat.",
+  "chat.bots.form.hostAuto": "Auto",
   "chat.bots.form.account": "Agent account",
   "chat.bots.form.accountHint":
     "A Claude or Copilot account for this bot. Empty uses the project default.",

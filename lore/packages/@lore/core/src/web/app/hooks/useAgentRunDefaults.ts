@@ -56,6 +56,11 @@ export const useAgentRunDefaults = (
      */
     defaultAgent: accounts.data?.defaultAgent,
     defaultHost: hosts.data?.items?.find((it) => it.default)?.slug,
+    /**
+     * The machines a run or a session that names none may go to (#E274):
+     * the Auto and Spare ones.
+     */
+    pool: hosts.data?.items?.filter((it) => it.newRuns !== "named"),
     loading: accounts.loading || hosts.loading,
   };
 };

@@ -227,11 +227,9 @@ export class ChatMessageService {
       }
       let reason: string = ChatHostSessions.NEEDS_AI_CHAT;
       if (canUseAi) {
-        // Only a member's own conversation with a bot has a machine picked
-        // for it (#Q6746).
-        const resolved = room.personalOf
-          ? await this.engine.ofSession(room, userId, agentRow)
-          : await this.engine.of(room.projectId, agentRow);
+        // The member's session with the bot in this room: the machine they
+        // picked for it (#Q6746), else the one it started on (#E274).
+        const resolved = await this.engine.ofSession(room, userId, agentRow);
         if (resolved.ok) {
           activeAgents.push(handle);
           engines.set(handle, resolved);

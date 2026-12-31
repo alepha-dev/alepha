@@ -71,12 +71,14 @@ export default {
   "assistant.source.off": "This bot does not read the code.",
   "assistant.model.fixed":
     "The model is fixed once the session starts. Start a new session to change it.",
+  "assistant.machine.auto": "Auto ($1)",
+  "assistant.machine.autoHint": "Auto: the least busy machine that can answer",
   "assistant.machine.pick": "Machine",
   "assistant.machine.none": "No machine",
   "assistant.machine.offline": "Offline",
   "assistant.machine.upgrade": "Its Bay is too old for chat: upgrade it.",
   "assistant.machine.default":
-    "The bot's machine, or the project's default. Start a new session to pick another one.",
+    "The machine the session started on: the bot's own, else the one Auto took. Start a new session to pick another one.",
   "assistant.machine.fixed":
     "The machine is fixed once the session starts. Start a new session to change it.",
   "assistant.pills.locked": "Fixed once the message is sent.",

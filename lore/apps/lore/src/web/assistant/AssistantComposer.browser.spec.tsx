@@ -245,9 +245,12 @@ describe("AssistantComposer (#Q5422)", () => {
       ],
     };
     const picking = renderComposer({ conversationId: undefined, session });
+    // No machine picked is Auto, naming the machine it would take (#E274).
     const pill = screen.getByTestId("assistant-pill-machine");
-    expect(pill.textContent).toBe("agent-1");
+    expect(pill.textContent).toBe("assistant.machine.auto");
     fireEvent.click(pill);
+    const auto = await screen.findByTestId("assistant-pill-machine-auto");
+    expect(auto.textContent).toContain("assistant.machine.autoHint");
     for (const [slug, why] of [
       ["agent-3", "assistant.machine.offline"],
       ["agent-4", "assistant.machine.upgrade"],
@@ -259,6 +262,10 @@ describe("AssistantComposer (#Q5422)", () => {
     }
     fireEvent.click(screen.getByTestId("assistant-pill-machine-agent-2"));
     expect(picking.machines).toEqual(["m2"]);
+    // Back to Auto: no machine sent.
+    fireEvent.click(screen.getByTestId("assistant-pill-machine"));
+    fireEvent.click(await screen.findByTestId("assistant-pill-machine-auto"));
+    expect(picking.machines).toEqual(["m2", ""]);
     picking.unmount();
 
     const picked = renderComposer({

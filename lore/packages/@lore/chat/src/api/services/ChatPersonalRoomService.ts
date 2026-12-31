@@ -975,6 +975,7 @@ export class ChatPersonalRoomService {
         projectId,
         agentRow,
         room ? session?.hostOverride : query.hostId,
+        session?.hostId,
       ),
       canReadMachine ? this.engine.machines(projectId) : [],
     ]);

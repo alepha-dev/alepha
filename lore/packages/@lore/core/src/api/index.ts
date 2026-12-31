@@ -1412,6 +1412,11 @@ export { CoreBuckets } from "./services/CoreBuckets.ts";
 export { AgentHostController } from "./controllers/AgentHostController.ts";
 export { AgentHostService } from "./services/AgentHostService.ts";
 export {
+  type HostJobFit,
+  HostJobPlacement,
+  type PlacementJob,
+} from "./services/HostJobPlacement.ts";
+export {
   type AgentHostPreview,
   type AgentHostPreviewAsk,
   AgentHostPlacementPreview,

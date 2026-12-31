@@ -649,10 +649,11 @@ const AssistantPanel = () => {
   const handleSelectSource = (sourceOverride: "none" | "write" | null) =>
     setDraftOverrides((current) => ({ ...current, sourceOverride }));
   // The model goes: another machine may not have it.
+  // An empty pick is Auto (#E274): no machine sent.
   const handleSelectMachine = (hostOverride: string) =>
     setDraftOverrides((current) => ({
       ...current,
-      hostOverride,
+      hostOverride: hostOverride || undefined,
       modelOverride: undefined,
     }));
 

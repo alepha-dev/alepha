@@ -75,13 +75,16 @@ export default {
   "assistant.source.off": "Ce bot ne lit pas le code.",
   "assistant.model.fixed":
     "Le modèle est fixé dès que la session démarre. Démarrez une nouvelle session pour en changer.",
+  "assistant.machine.auto": "Auto ($1)",
+  "assistant.machine.autoHint":
+    "Auto : la machine la moins occupée qui peut répondre",
   "assistant.machine.pick": "Machine",
   "assistant.machine.none": "Aucune machine",
   "assistant.machine.offline": "Hors ligne",
   "assistant.machine.upgrade":
     "Son Bay est trop ancien pour le chat : mettez-le à jour.",
   "assistant.machine.default":
-    "La machine du bot, ou celle par défaut du projet. Démarrez une nouvelle session pour en choisir une autre.",
+    "La machine sur laquelle la session a commencé : celle du bot, sinon celle prise par Auto. Commencez une nouvelle session pour en choisir une autre.",
   "assistant.machine.fixed":
     "La machine est fixée dès que la session démarre. Démarrez une nouvelle session pour en changer.",
   "assistant.pills.locked": "Fixé dès que le message est envoyé.",

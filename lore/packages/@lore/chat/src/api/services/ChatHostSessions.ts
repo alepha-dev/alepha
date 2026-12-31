@@ -498,6 +498,8 @@ export class ChatHostSessions {
           room.projectId,
           target.agent,
           existing ? existing.hostOverride : options?.hostOverride,
+          // A session that started keeps its machine (#E274).
+          existing?.hostId,
         ));
       if (!resolved.ok) {
         return { handled: false, refusal: resolved };
@@ -1072,6 +1074,7 @@ export class ChatHostSessions {
       session.projectId,
       agentRow,
       session.hostOverride,
+      session.hostId,
     );
     if (!resolved.ok) {
       await this.failAnswer(
@@ -2068,6 +2071,7 @@ export class ChatHostSessions {
       session.projectId,
       agentRow,
       session.hostOverride,
+      session.hostId,
     );
     if (!resolved.ok) {
       await this.failAnswer(

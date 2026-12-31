@@ -1,8 +1,10 @@
 import {
   AgentAccountService,
+  AgentHostPlacementPreview,
   type AgentHostRef,
   type BuiltinBotOverride,
   BuiltinBotRegistry,
+  HostJobPlacement,
   HostJobs,
   ProjectBotDirectory,
   type ProjectBotRef,
@@ -95,6 +97,7 @@ export class BotEngine {
   protected readonly projectBots = $inject(ProjectBotDirectory);
   protected readonly hostJobs = $inject(HostJobs);
   protected readonly agentAccounts = $inject(AgentAccountService);
+  protected readonly placement = $inject(HostJobPlacement);
 
   constructor() {
     // Where Prompts reads a job-mode bot's override (#E240): the `bots` rows
@@ -196,7 +199,9 @@ export class BotEngine {
    * a specific `bots` row. `@lore` takes its project override (#E240) where
    * a project bot takes its row: host, account, model, source, playbook and
    * tools. `hostId` is the machine a member picked for one session, over
-   * the bot's own (#Q6746).
+   * the bot's own (#Q6746). `sessionHostId` is the machine a session that
+   * started runs on (#E274): kept while it is the project's, so a session
+   * never moves because another machine became less busy.
    */
   public async of(
     projectId: number,
@@ -205,11 +210,17 @@ export class BotEngine {
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
     hostId?: string,
+    sessionHostId?: string,
   ): Promise<BotEngineResult> {
-    if (bot) return this.resolve(projectId, bot, hostId);
+    if (bot) return this.resolve(projectId, bot, hostId, sessionHostId);
     const handle = BuiltinBotRegistry.LORE;
     const override = await this.builtinOverride(projectId, handle);
-    const result = await this.resolve(projectId, override, hostId);
+    const result = await this.resolve(
+      projectId,
+      override,
+      hostId,
+      sessionHostId,
+    );
     if (!result.ok) return result;
     const defaults = this.builtinBots.get(handle);
     const playbook =
@@ -240,7 +251,7 @@ export class BotEngine {
         agentKey: { eq: bot?.id ?? BuiltinBotRegistry.LORE },
       },
     });
-    return this.of(room.projectId, bot, session?.hostOverride);
+    return this.of(room.projectId, bot, session?.hostOverride, session?.hostId);
   }
 
   /**
@@ -269,6 +280,7 @@ export class BotEngine {
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
     pickedHostId?: string,
+    sessionHostId?: string,
   ): Promise<BotEngineResult> {
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
@@ -299,22 +311,139 @@ export class BotEngine {
         };
       }
     } else {
-      host = await this.hostJobs.defaultAgentHost(
-        projectId,
-        project?.defaultMachineId,
-        hosts,
-      );
-      if (!host) {
-        return {
-          ok: false,
-          code: "no_host",
-          reason:
-            "This project has no default Agent host: add or choose one in Settings > Machines.",
-        };
-      }
+      // A session that started stays where it runs while that machine is
+      // the project's, offline included: it says so, and does not move.
+      // Otherwise the chooser is asked, once, when the session starts.
+      host = sessionHostId
+        ? hosts.find((it) => it.id === sessionHostId)
+        : undefined;
+      if (!host) return this.choose(projectId, project, hosts, agent);
     }
     const result = await this.resolveOn(host, projectId, project, agent);
     return result.ok ? result : { ...result, host };
+  }
+
+  /**
+   * The machine a new session starts on (#E274): among the Auto machines,
+   * else the Spare ones, never a By name one, those that can run the bot's
+   * agent with chat messages and its account, online, with a chat lane;
+   * the least busy of them, a full one included, since a member waits for
+   * the answer and a chat never waits in the shared queue.
+   */
+  protected async choose(
+    projectId: number,
+    project: Project | undefined,
+    hosts: AgentHostRef[],
+    agent?: Pick<Bot, "agentAccountId" | "agent" | "model" | "source"> | null,
+  ): Promise<BotEngineResult> {
+    const pool = BotEngine.poolOf(hosts);
+    if (!pool.length) {
+      return {
+        ok: false,
+        code: "no_host",
+        reason:
+          "No machine of this project takes new sessions: set one to Auto or Spare in Settings > Machines, or give this bot a machine.",
+      };
+    }
+    const fits: BotEngineResolved[] = [];
+    let refusal: BotEngineRefusal | undefined;
+    for (const host of pool) {
+      const result = await this.resolveOn(host, projectId, project, agent);
+      if (result.ok) fits.push(result);
+      else refusal ??= { ...result, host };
+    }
+    if (!fits.length) return refusal!;
+    const survey = await this.placement.survey({
+      projectId,
+      kind: "agent",
+      input: AgentHostPlacementPreview.inputOf("chat", fits[0]!.agent, {}),
+    });
+    const rank = (host: AgentHostRef) =>
+      survey.findIndex((it) => it.machineId === host.id);
+    // A chat lane of 0 takes no session: it would wait there forever.
+    const usable = fits.filter((it) => (survey[rank(it.host)]?.width ?? 1) > 0);
+    if (!usable.length) {
+      return {
+        ok: false,
+        code: "no_host",
+        reason:
+          "No machine that can run this bot has a chat lane: widen one with bay set runners:lanes.chat.",
+      };
+    }
+    // Online is the link open now, as the queue reads it: a machine whose
+    // link closed a moment ago is not yet marked offline.
+    const online = usable.filter((it) => survey[rank(it.host)]?.online);
+    if (!online.length) {
+      return {
+        ok: false,
+        code: "host_offline",
+        reason:
+          "Every machine that can run this bot is offline right now: start one again, or give this bot a machine.",
+        host: usable[0]!.host,
+      };
+    }
+    return online.sort(
+      (a, b) =>
+        BotEngine.tierOf(a.host) - BotEngine.tierOf(b.host) ||
+        rank(a.host) - rank(b.host),
+    )[0]!;
+  }
+
+  /**
+   * The machines a session that names none may start on (#E274): the Auto
+   * ones, then the Spare ones, each oldest first.
+   */
+  public static poolOf(hosts: AgentHostRef[]): AgentHostRef[] {
+    return hosts
+      .filter((host) => (host.newRuns ?? "auto") !== "named")
+      .sort(
+        (a, b) =>
+          BotEngine.tierOf(a) - BotEngine.tierOf(b) ||
+          Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
+      );
+  }
+
+  protected static tierOf(host: AgentHostRef): number {
+    return host.newRuns === "spare" ? 1 : 0;
+  }
+
+  /**
+   * The machines a bot with no machine of its own may run on, as one host
+   * for the checks of its settings (#E274): what any of them has, an agent
+   * signed out only when it is on every one. Undefined without any.
+   */
+  public static poolHost(hosts: AgentHostRef[]): AgentHostRef | undefined {
+    const pool = BotEngine.poolOf(hosts);
+    if (!pool.length) return undefined;
+    const union = (pick: (host: AgentHostRef) => string[] | undefined) => {
+      const lists = pool.map(pick);
+      return lists.some((it) => it === undefined)
+        ? undefined
+        : [...new Set(lists.flatMap((it) => it ?? []))];
+    };
+    const models: NonNullable<AgentHostRef["hostAgentModels"]> = {};
+    for (const host of pool) {
+      for (const [cli, list] of Object.entries(host.hostAgentModels ?? {})) {
+        const known = new Set((models[cli] ?? []).map((it) => it.id));
+        models[cli] = [
+          ...(models[cli] ?? []),
+          ...list.filter((it) => !known.has(it.id)),
+        ];
+      }
+    }
+    const agents = union((host) => host.agents);
+    const messageAgents = union((host) => host.messageAgents);
+    const signedOut = pool
+      .map((host) => host.signedOutAgents ?? [])
+      .reduce((a, b) => a.filter((cli) => b.includes(cli)));
+    return {
+      id: pool[0]!.id,
+      slug: "auto",
+      ...(agents ? { agents } : {}),
+      ...(messageAgents ? { messageAgents } : {}),
+      ...(signedOut.length ? { signedOutAgents: signedOut } : {}),
+      ...(Object.keys(models).length ? { hostAgentModels: models } : {}),
+    };
   }
 
   /**

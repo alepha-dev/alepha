@@ -39,8 +39,9 @@ export interface AssistantSessionPillsProps {
  * - **Model pill**: a menu of `Default` and `session.availableModels`.
  * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
  *   for an agent whose base source is `read`; locked when it is `none`.
- * - **Machine pill** (#Q6746): a menu of the project's machines, when it has
- *   two that chat or more; the others are listed with their reason.
+ * - **Machine pill** (#Q6746): a menu of Auto and the project's machines,
+ *   when it has two that chat or more; the others are listed with their
+ *   reason. Auto names the machine it would take (#E274).
  *
  * They are picked before the first message, and are plain labels after it
  * (#Q6597). They are disabled while that first message is being sent.
@@ -115,16 +116,24 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
   ] as const;
 
   const machines = session.machines ?? [];
-  const machineId =
-    (props.hasConversation ? undefined : props.draftOverrides?.hostOverride) ??
-    session.machineId;
+  // Before the first message, no machine picked is Auto (#E274): the server
+  // answers the machine it would take. After it, the session's own.
+  const picked = props.hasConversation
+    ? undefined
+    : props.draftOverrides?.hostOverride || undefined;
+  const auto = !props.hasConversation && !picked && !session.machinePicked;
+  const machineId = picked ?? session.machineId;
+  const machineSlug =
+    machines.find((it) => it.id === machineId)?.slug ?? session.machineSlug;
   const machineLabel = machines.length > 0 && (
     <>
       <Server className="size-3 shrink-0" />
       <span className="truncate">
-        {machines.find((it) => it.id === machineId)?.slug ??
-          session.machineSlug ??
-          tr("assistant.machine.none")}
+        {auto
+          ? tr("assistant.machine.auto", {
+              args: [machineSlug ?? tr("assistant.machine.none")],
+            })
+          : (machineSlug ?? tr("assistant.machine.none"))}
       </span>
     </>
   );
@@ -327,6 +336,13 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
             )}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="min-w-52">
+            <DropdownMenuItem
+              data-testid="assistant-pill-machine-auto"
+              onClick={() => props.onSelectMachine("")}
+            >
+              <span className="flex-1">{tr("assistant.machine.autoHint")}</span>
+              {auto && <Check className="text-primary size-3.5" />}
+            </DropdownMenuItem>
             {machines.map((machine) => (
               <DropdownMenuItem
                 key={machine.id}
@@ -346,7 +362,7 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
                     </span>
                   )}
                 </span>
-                {machine.id === machineId && (
+                {!auto && machine.id === machineId && (
                   <Check className="text-primary size-3.5" />
                 )}
               </DropdownMenuItem>

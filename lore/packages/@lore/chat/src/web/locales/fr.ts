@@ -178,7 +178,8 @@ export default {
   "chat.bots.form.sprite": "Sprite",
   "chat.bots.form.host": "Hôte d'agent",
   "chat.bots.form.hostHint":
-    "L'hôte d'agent qui exécute les sessions de ce bot. Vide, il utilise celui par défaut du projet.",
+    "La machine qui exécute les sessions de ce bot. Vide, c'est Auto : chaque nouvelle session commence sur la machine la moins occupée qui peut discuter.",
+  "chat.bots.form.hostAuto": "Auto",
   "chat.bots.form.account": "Compte d'agent",
   "chat.bots.form.accountHint":
     "Un compte Claude ou Copilot pour ce bot. Vide, il utilise celui par défaut du projet.",

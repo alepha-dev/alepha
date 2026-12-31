@@ -88,25 +88,33 @@ const BotForm = (props: BotFormProps) => {
       : []),
   ];
 
-  const effectiveHostSlug = selectedHost || defaults.defaultHost;
-  const effectiveHostItem = defaults.hosts?.find(
-    (host) => host.slug === effectiveHostSlug || host.id === effectiveHostSlug,
-  );
+  // Its own machine, else every Auto and Spare one (#E274): what any of
+  // them has is offered.
+  const engineHosts = selectedHost
+    ? (defaults.hosts ?? []).filter(
+        (host) => host.slug === selectedHost || host.id === selectedHost,
+      )
+    : (defaults.pool ?? []);
+  const engineTools = engineHosts.flatMap((host) => host.tools ?? []);
 
-  const hostRunnerItems = (effectiveHostItem?.tools ?? [])
-    .filter(
-      (tool) =>
-        tool.kind === "agent" &&
-        tool.found &&
-        !tool.error &&
-        (jobMode || tool.messages) &&
-        tool.signedIn !== false &&
-        runsHere(tool.name),
-    )
-    .map((tool) => ({
-      value: `${HOST_AGENT_PREFIX}${tool.name}`,
-      label: `${agentSpecOf(tool.name)?.name ?? tool.name} (host)`,
-    }));
+  const hostRunnerItems = [
+    ...new Set(
+      engineTools
+        .filter(
+          (tool) =>
+            tool.kind === "agent" &&
+            tool.found &&
+            !tool.error &&
+            (jobMode || tool.messages) &&
+            tool.signedIn !== false &&
+            runsHere(tool.name),
+        )
+        .map((tool) => tool.name),
+    ),
+  ].map((name) => ({
+    value: `${HOST_AGENT_PREFIX}${name}`,
+    label: `${agentSpecOf(name)?.name ?? name} (host)`,
+  }));
 
   const chatAccounts = (defaults.accounts ?? []).filter((account) =>
     runsHere(account.agent),
@@ -141,13 +149,20 @@ const BotForm = (props: BotFormProps) => {
       defaults.defaultAgent ??
       DEFAULT_AGENT);
 
-  const liveModels = effectiveHostItem?.tools?.find(
-    (tool) =>
-      tool.kind === "agent" &&
-      tool.name === effectiveAgent &&
-      tool.found &&
-      !tool.error,
-  )?.models;
+  const liveModels = [
+    ...new Map(
+      engineTools
+        .filter(
+          (tool) =>
+            tool.kind === "agent" &&
+            tool.name === effectiveAgent &&
+            tool.found &&
+            !tool.error,
+        )
+        .flatMap((tool) => tool.models ?? [])
+        .map((model) => [model.id, model]),
+    ).values(),
+  ];
   const baseModelItems = liveModels?.length
     ? liveModels.map((item) => ({
         value: item.id,
@@ -233,13 +248,7 @@ const BotForm = (props: BotFormProps) => {
               description={tr("chat.bots.form.hostHint")}
               select
               clearable
-              clearLabel={
-                defaults.defaultHost
-                  ? tr("chat.bots.form.projectDefault", {
-                      args: [defaults.defaultHost],
-                    })
-                  : tr("chat.bots.form.projectDefaultNone")
-              }
+              clearLabel={tr("chat.bots.form.hostAuto")}
               items={hostItems}
               icon={Server}
               disabled={props.readOnly}

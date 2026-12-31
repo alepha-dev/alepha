@@ -1,7 +1,13 @@
-import { ChatAssistantController, ChatHostSessions } from "@lore/chat/api";
+import {
+  BotEngine,
+  ChatAssistantController,
+  ChatHostSessions,
+} from "@lore/chat/api";
 import {
   AgentAccountService,
+  type AgentHostRef,
   HostJobService,
+  MachineConsoleService,
   ProjectSecurityService,
 } from "@lore/core/api";
 import { createTestMemberByProjectId } from "@lore/core/testing";
@@ -157,23 +163,28 @@ describe("the machine of a bot session (#Q6746)", () => {
     ]);
   });
 
-  it("lists an offline machine with its reason, and still names the default one when that is it", async ({
+  it("lists an offline machine with its reason, and starts a new session on the online one (#E274)", async ({
     expect,
   }) => {
     const other = await second();
     await goOffline(w.machineId);
 
+    // Auto takes the machine that can answer: the default no longer counts.
     const fresh = await session();
-    expect(fresh.unavailable?.code).toBe("host_offline");
-    expect(fresh.machineId).toBe(w.machineId);
+    expect(fresh.unavailable).toBeUndefined();
+    expect(fresh.machineId).toBe(other.id);
     expect(fresh.machines).toEqual([
       { id: w.machineId, slug: "agent-1", blocked: "offline" },
       { id: other.id, slug: "agent-2" },
     ]);
-    // The way out: another machine answers.
-    expect((await session({ hostId: other.id })).unavailable).toBeUndefined();
-    await expect(send({ body: "Hello" })).rejects.toThrow(/offline/);
-    const sent = await send({ body: "Hello", hostOverride: other.id });
+    // Picked by hand, the offline machine says so.
+    expect((await session({ hostId: w.machineId })).unavailable?.code).toBe(
+      "host_offline",
+    );
+    await expect(
+      send({ body: "Hello", hostOverride: w.machineId }),
+    ).rejects.toThrow(/offline/);
+    const sent = await send({ body: "Hello" });
     expect((await rowOf(sent.roomId)).hostId).toBe(other.id);
   });
 
@@ -297,5 +308,184 @@ describe("the machine of a bot session (#Q6746)", () => {
     await expect(
       send({ body: "Hello", hostOverride: w.machineId }, token),
     ).rejects.toThrow(/machine:read/);
+  });
+
+  describe("Auto (#Q6752, #E274)", () => {
+    const cpu = (machineId: string, percent: number) =>
+      w.repos.machines.updateById(machineId, {
+        gauges: { "cpu.percent": percent },
+      });
+    const setRuns = (slug: string, value: "auto" | "spare" | "named") =>
+      w.alepha
+        .inject(MachineConsoleService)
+        .setNewRuns(w.projectId, slug, value);
+
+    it("starts a new session on the least busy machine that can chat, Auto before Spare, never By name", async ({
+      expect,
+    }) => {
+      const other = await second();
+      await cpu(w.machineId, 80);
+      await cpu(other.id, 10);
+      expect((await session()).machineId).toBe(other.id);
+      // Spare only when no Auto machine fits, however idle.
+      await setRuns("agent-2", "spare");
+      expect((await session()).machineId).toBe(w.machineId);
+      // By name never, even with nothing else to take it.
+      await setRuns("agent-2", "named");
+      await goOffline(w.machineId);
+      expect((await session()).unavailable?.code).toBe("host_offline");
+      await setRuns("agent-1", "named");
+      expect((await session()).unavailable).toMatchObject({
+        code: "no_host",
+        reason: expect.stringContaining("Auto or Spare"),
+      });
+    });
+
+    it("never starts a new session on a machine whose link just closed, before it is marked offline", async ({
+      expect,
+    }) => {
+      const other = await second();
+      await cpu(w.machineId, 80);
+      await cpu(other.id, 10);
+      // `agent-2` is the least busy, and its link closed a moment ago.
+      await w.repos.machines.updateById(other.id, {
+        disconnectedAt: w.alepha
+          .inject(DateTimeProvider)
+          .now()
+          .add(1, "second")
+          .toISOString(),
+      });
+      expect((await session()).machineId).toBe(w.machineId);
+    });
+
+    it("keeps a session on its machine when another becomes less busy, a later turn and a wake included", async ({
+      expect,
+    }) => {
+      const other = await second();
+      await cpu(w.machineId, 80);
+      await cpu(other.id, 10);
+      const { roomId } = await send({ body: "First" });
+      const first = await answer(roomId, "One.");
+      expect(first.machineId).toBe(other.id);
+      const opened = await rowOf(roomId);
+      expect(opened.hostOverride).toBeUndefined();
+
+      await cpu(w.machineId, 0);
+      await cpu(other.id, 95);
+      expect((await session()).machineId).toBe(w.machineId);
+      expect((await session({ roomId })).machineId).toBe(other.id);
+      await send({ roomId, body: "Second" });
+      const again = await answer(roomId, "Two.");
+      expect(again.machineId).toBe(other.id);
+      expect((await rowOf(roomId)).sessionId).toBe(opened.sessionId);
+
+      await assistant.wakeChatSessionIn.run(
+        {
+          params: { projectId: w.projectId },
+          body: { roomId, minutes: 5, note: "Look again" },
+        },
+        { user: w.owner },
+      );
+      await w.alepha.inject(DateTimeProvider).travel(6, "minutes");
+      await w.drain(["chat.wake-session"]);
+      const woken = await answer(roomId, "Three.");
+      expect(woken.machineId).toBe(other.id);
+      expect((await rowOf(roomId)).sessionId).toBe(opened.sessionId);
+    });
+
+    it("never takes a machine whose chat lane is 0, and with every chat lane full starts on the least busy", async ({
+      expect,
+    }) => {
+      const other = await second();
+      await cpu(w.machineId, 80);
+      await cpu(other.id, 10);
+      await setTestRunners(w.alepha, other.id, {
+        ...runners(["claude-haiku-5-5"]),
+        lanes: { write: 1, read: 1, chat: 0 },
+      });
+      expect((await session()).machineId).toBe(w.machineId);
+
+      // One chat slot each: the first two sessions take one each, the
+      // third waits on the less busy machine.
+      await setTestRunners(w.alepha, w.machineId, {
+        ...runners(["claude-sonnet-5-5"]),
+        lanes: { write: 1, read: 1, chat: 1 },
+      });
+      await setTestRunners(w.alepha, other.id, {
+        ...runners(["claude-haiku-5-5"]),
+        lanes: { write: 1, read: 1, chat: 1 },
+      });
+      const a = await send({ body: "A" });
+      const b = await send({ body: "B" });
+      const c = await send({ body: "C" });
+      expect((await rowOf(a.roomId)).hostId).toBe(other.id);
+      expect((await rowOf(b.roomId)).hostId).toBe(w.machineId);
+      expect((await rowOf(c.roomId)).hostId).toBe(other.id);
+    });
+
+    it("starts a session again on another machine when its machine left the project, and keeps one whose machine is offline", async ({
+      expect,
+    }) => {
+      const lent = await createTestMachine(w.alepha, {
+        slug: "lent",
+        createdBy: w.owner.id,
+        runners: runners(["claude-sonnet-5-5"]),
+        lendTo: [w.projectId],
+      });
+      await cpu(w.machineId, 80);
+      await cpu(lent.id, 10);
+      const { roomId } = await send({ body: "First" });
+      await answer(roomId, "One.");
+      const opened = await rowOf(roomId);
+      expect(opened.hostId).toBe(lent.id);
+
+      // Offline: it says so and stays.
+      await goOffline(lent.id);
+      const read = await session({ roomId });
+      expect(read.unavailable?.code).toBe("host_offline");
+      expect(read.machineId).toBe(lent.id);
+
+      // Its loan ends: the next turn starts again on another machine.
+      await w.repos.machines.updateById(lent.id, {
+        offlineSince: null as never,
+      });
+      await w.alepha
+        .inject(MachineConsoleService)
+        .unlend((await w.repos.machines.getById(lent.id))!, w.projectId);
+      await send({ roomId, body: "Second" });
+      const moved = await rowOf(roomId);
+      expect(moved.hostId).toBe(w.machineId);
+      expect(moved.sessionId).not.toBe(opened.sessionId);
+    });
+
+    it("checks a bot with no machine against what its Auto and Spare machines have together", ({
+      expect,
+    }) => {
+      const host = (
+        slug: string,
+        newRuns: "auto" | "spare" | "named",
+        extra: Partial<AgentHostRef> = {},
+      ): AgentHostRef => ({ id: slug, slug, newRuns, ...extra });
+      const pooled = BotEngine.poolHost([
+        host("a", "auto", {
+          agents: ["claude"],
+          signedOutAgents: ["claude"],
+          hostAgentModels: { claude: [{ id: "m1" }] },
+        }),
+        host("s", "spare", {
+          agents: ["claude", "copilot"],
+          signedOutAgents: [],
+          hostAgentModels: { claude: [{ id: "m2" }] },
+        }),
+        host("n", "named", { agents: ["codex"] }),
+      ]);
+      expect(pooled?.agents).toEqual(["claude", "copilot"]);
+      expect(pooled?.signedOutAgents).toBeUndefined();
+      expect(pooled?.hostAgentModels?.claude?.map((it) => it.id)).toEqual([
+        "m1",
+        "m2",
+      ]);
+      expect(BotEngine.poolHost([host("n", "named")])).toBeUndefined();
+    });
   });
 });
