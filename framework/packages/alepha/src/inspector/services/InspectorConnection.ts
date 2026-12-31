@@ -150,36 +150,26 @@ export class InspectorConnection {
       return;
     }
 
-    let cursor: number;
-    try {
-      const opening = await this.logs({
-        level: options.level,
-        limit: String(Math.max(options.history ?? 0, 1)),
-      });
-      const newest = opening.logs as InspectorLogEntry[];
-      // Restored history carries negative numbers, so "nothing seen yet" is
-      // below every one of them.
-      cursor = newest[0]?.seq ?? Number.MIN_SAFE_INTEGER;
-      if (options.history) {
-        yield* newest.toReversed();
-      }
-    } catch (error) {
-      if (this.isGone(error)) return;
-      throw error;
+    const opening = await this.logsUnlessGone({
+      level: options.level,
+      limit: String(Math.max(options.history ?? 0, 1)),
+    });
+    if (!opening) return;
+    const newest = opening.logs as InspectorLogEntry[];
+    // Restored history carries negative numbers, so "nothing seen yet" is
+    // below every one of them.
+    let cursor = newest[0]?.seq ?? Number.MIN_SAFE_INTEGER;
+    if (options.history) {
+      yield* newest.toReversed();
     }
 
     while (!options.signal?.aborted) {
-      let page: InspectorCallResponse<"logs">;
-      try {
-        page = await this.logs({
-          level: options.level,
-          after: String(cursor),
-          limit: "200",
-        });
-      } catch (error) {
-        if (this.isGone(error)) return;
-        throw error;
-      }
+      const page = await this.logsUnlessGone({
+        level: options.level,
+        after: String(cursor),
+        limit: "200",
+      });
+      if (!page) return;
 
       // Each page is newest first: hand it over in log order.
       for (const entry of (page.logs as InspectorLogEntry[]).toReversed()) {
@@ -214,11 +204,39 @@ export class InspectorConnection {
    * its socket is missing or refuses.
    */
   public isGone(error: unknown): boolean {
-    const code = ((error as { cause?: { code?: string } })?.cause ?? {}).code;
+    const code = this.codeOf(error);
     return code === "ENOENT" || code === "ECONNREFUSED";
   }
 
+  /**
+   * One page of a live run's logs, or `undefined` once the run is gone.
+   *
+   * An app that stops resets the connections it holds, so a request under way
+   * fails with `ECONNRESET`, or `EPIPE` when it was written before the close
+   * was noticed (#Q6743). That is not proof: a live app resets a kept
+   * connection too, one it closed for being idle. So the page is asked for
+   * once more, on a new connection, and a second reset is a run going away.
+   */
+  protected async logsUnlessGone(
+    query: InspectorCallRequest<"logs">["query"],
+  ): Promise<InspectorCallResponse<"logs"> | undefined> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await this.logs(query);
+      } catch (error) {
+        if (this.isGone(error)) return undefined;
+        const code = this.codeOf(error);
+        if (code !== "ECONNRESET" && code !== "EPIPE") throw error;
+      }
+    }
+    return undefined;
+  }
+
   // -------------------------------------------------------------------------------------------------------------------
+
+  protected codeOf(error: unknown): string | undefined {
+    return (error as { cause?: { code?: string } } | undefined)?.cause?.code;
+  }
 
   protected path(
     pattern: string,
@@ -259,6 +277,13 @@ export class InspectorConnection {
     body: unknown,
   ): Promise<{ status: number; body: unknown }> {
     return new Promise((resolve, reject) => {
+      const fail = (error: Error) =>
+        reject(
+          new AlephaError(
+            `Cannot reach run "${this.run.name}" (${this.run.runId}) at ${this.run.socketPath}`,
+            { cause: error },
+          ),
+        );
       const payload = body === undefined ? undefined : JSON.stringify(body);
       const req = httpRequest(
         {
@@ -275,6 +300,9 @@ export class InspectorConnection {
         (res) => {
           let data = "";
           res.setEncoding("utf8");
+          // The connection went down in the middle of the answer: neither
+          // `end` nor the request's own `error` follows.
+          res.on("error", fail);
           res.on("data", (chunk: string) => {
             data += chunk;
           });
@@ -294,14 +322,7 @@ export class InspectorConnection {
           });
         },
       );
-      req.on("error", (error) =>
-        reject(
-          new AlephaError(
-            `Cannot reach run "${this.run.name}" (${this.run.runId}) at ${this.run.socketPath}`,
-            { cause: error },
-          ),
-        ),
-      );
+      req.on("error", fail);
       if (payload) req.write(payload);
       req.end();
     });

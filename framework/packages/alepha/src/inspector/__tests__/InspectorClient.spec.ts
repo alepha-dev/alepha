@@ -1,8 +1,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { $atom, Alepha, z } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider, NodeFileSystemProvider } from "alepha/system";
 import { afterEach, describe, it } from "vitest";
@@ -11,7 +14,11 @@ import { INSPECTOR_PROTOCOL } from "../constants/INSPECTOR_PROTOCOL.ts";
 import { AlephaInspector } from "../index.ts";
 import { InspectorRunProvider } from "../providers/InspectorRunProvider.ts";
 import { InspectorClient } from "../services/InspectorClient.ts";
-import type { InspectorLogEntry } from "../services/InspectorConnection.ts";
+import {
+  InspectorConnection,
+  type InspectorLogEntry,
+} from "../services/InspectorConnection.ts";
+import { InspectorRegistry } from "../services/InspectorRegistry.ts";
 
 const themeAtom = $atom({
   name: "test.inspector.client.theme",
@@ -201,6 +208,118 @@ describe("InspectorClient", () => {
 
     // Returns rather than hangs or throws: the run went away.
     await expect(tailing).resolves.toBeInstanceOf(Array);
+  });
+
+  /**
+   * Stands for the app at the other end of a run's socket: one step a
+   * request, and once they are used up, the socket is gone.
+   */
+  const standIn = async (
+    steps: Array<(response: ServerResponse, socket: Socket) => void>,
+    clock?: DateTimeProvider,
+  ) => {
+    const { tool, client, root } = await setup();
+    const [run] = await client.discover();
+    const socketPath = join(root, "stand-in.sock");
+    const server = createServer((request, response) => {
+      const step = steps.shift()!;
+      if (steps.length === 0) server.close();
+      step(response, request.socket);
+    });
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+    return new InspectorConnection(
+      { ...run!, socketPath },
+      tool.inject(InspectorRegistry),
+      clock ?? tool.inject(DateTimeProvider),
+    );
+  };
+
+  const page =
+    (...entries: Array<{ seq: number; message: string }>) =>
+    (response: ServerResponse) =>
+      response.setHeader("connection", "close").end(
+        JSON.stringify({
+          logs: entries.toReversed(),
+          total: entries.length,
+          hasMore: false,
+          dropped: 0,
+        }),
+      );
+  const reset = (_: ServerResponse, socket: Socket) => {
+    socket.destroy();
+  };
+  const cut = (response: ServerResponse, socket: Socket) => {
+    response.writeHead(200, { "content-length": "100" });
+    response.write('{"logs":', () => socket.destroy());
+  };
+
+  const follow = async (connection: InspectorConnection) => {
+    const seen: string[] = [];
+    for await (const entry of connection.tail({ intervalMs: 1, history: 1 })) {
+      seen.push(entry.message);
+    }
+    return seen;
+  };
+
+  for (const [when, down] of [
+    ["before its answer starts", reset],
+    ["in the middle of its answer", cut],
+  ] as const) {
+    it(`ends the tail when the app goes away ${when} (#Q6743)`, async ({
+      expect,
+    }) => {
+      expect(await follow(await standIn([down]))).toEqual([]);
+      expect(
+        await follow(await standIn([page({ seq: 1, message: "a" }), down])),
+      ).toEqual(["a"]);
+      expect(await follow(await standIn([down, down]))).toEqual([]);
+    });
+  }
+
+  it("ends the tail when the app goes away as the next page is asked for", async ({
+    expect,
+  }) => {
+    // The kept connection closes in the turn that writes on it: the write
+    // fails with EPIPE, before anything told the client.
+    const held: Socket[] = [];
+    let waits = 0;
+    class ClosingClock extends DateTimeProvider {
+      public override async wait(): Promise<void> {
+        waits++;
+        for (const socket of held) socket.destroy();
+      }
+    }
+    const connection = await standIn(
+      [
+        (response, socket) => {
+          held.push(socket);
+          response.end(
+            JSON.stringify({ logs: [], total: 0, hasMore: false, dropped: 0 }),
+          );
+        },
+        (response, socket) => {
+          held.push(socket);
+          response.end(
+            JSON.stringify({ logs: [], total: 0, hasMore: false, dropped: 0 }),
+          );
+        },
+      ],
+      Alepha.create().inject(ClosingClock),
+    );
+    expect(await follow(connection)).toEqual([]);
+    expect(waits).toBe(1);
+  });
+
+  it("goes on with the tail when a live app resets one connection", async ({
+    expect,
+  }) => {
+    const connection = await standIn([
+      page({ seq: 1, message: "a" }),
+      reset,
+      page({ seq: 2, message: "b" }),
+      reset,
+    ]);
+    expect(await follow(connection)).toEqual(["a", "b"]);
   });
 
   it("refuses a run that speaks another protocol, naming both and the matching tool", async ({
