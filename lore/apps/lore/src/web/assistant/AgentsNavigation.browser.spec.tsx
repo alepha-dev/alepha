@@ -229,21 +229,21 @@ describe("AgentsNavigation (#Q5667)", () => {
       override projectAgents = $page({
         name: "projectAgents",
         parent: this.project,
-        path: "/agents",
+        path: "/sessions",
         component: () => null,
         loader: async () => this.gate(),
       }) as any;
       override projectAgentNew = $page({
         name: "projectAgentNew",
         parent: this.project,
-        path: "/agents/new",
+        path: "/sessions/new",
         component: () => null,
         loader: async () => this.gate(),
       }) as any;
       override projectAgentConversation = $page({
         name: "projectAgentConversation",
         parent: this.project,
-        path: "/agents/:conversationId",
+        path: "/sessions/:conversationId",
         schema: { params: z.object({ conversationId: z.text() }) },
         component: () => null,
         loader: async ({ params }) => this.gate(params.conversationId),
@@ -279,7 +279,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     await alepha.inject(I18nProvider).setLang("en");
 
     const router = alepha.inject(ReactRouter);
-    await router.push("/acme/agents/new");
+    await router.push("/acme/sessions/new");
 
     const view = render(
       <AlephaContext.Provider value={alepha}>
@@ -300,7 +300,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     const statusCallsBeforeClicks = statusCalls;
     expect(alepha.store.get(assistantStatusAtom)?.projectId).toBe(1);
 
-    // On /agents/new, + New session is the active item and no row is (#Q5855).
+    // On /sessions/new, + New session is the active item and no row is (#Q5855).
     const newSession = ui.getByTestId("assistant-harness-new-session");
     expect(newSession.getAttribute("aria-current")).toBe("page");
     expect(classesOf(newSession)).toContain("bg-hover");
@@ -310,7 +310,7 @@ describe("AgentsNavigation (#Q5667)", () => {
       ).length,
     ).toBe(0);
 
-    // 1. From /agents/new, click session A while its route loader is slow.
+    // 1. From /sessions/new, click session A while its route loader is slow.
     fireEvent.click(rowA);
 
     // Fast listChatMessages(A) resolves BEFORE getAssistantSession(A).
@@ -319,17 +319,17 @@ describe("AgentsNavigation (#Q5667)", () => {
     });
     expect(listMessageCalls).toEqual([ROOM_A]);
 
-    // Now the route loader for A finishes and commits /agents/:ROOM_A.
+    // Now the route loader for A finishes and commits /sessions/:ROOM_A.
     await resolveSessionLoaders(ROOM_A, "Session Alpha");
     await waitFor(() => {
-      expect(router.pathname).toBe(`/acme/agents/${ROOM_A}`);
+      expect(router.pathname).toBe(`/acme/sessions/${ROOM_A}`);
     });
     expect(listMessageCalls).toEqual([ROOM_A]);
 
     // 2. Click session B while its route loader is held pending.
     fireEvent.click(rowB);
 
-    // Fast listChatMessages(B) resolves BEFORE /agents/:ROOM_B commits.
+    // Fast listChatMessages(B) resolves BEFORE /sessions/:ROOM_B commits.
     await waitFor(() => {
       expect(ui.getAllByText("Hello from Beta").length).toBeGreaterThan(0);
     });
@@ -345,7 +345,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     expect(classesOf(newSession)).toContain("h-8");
     expect(classesOf(btnA)).toContain("h-8");
 
-    // Critical check: no bounce back to A while URL is still /agents/:ROOM_A.
+    // Critical check: no bounce back to A while URL is still /sessions/:ROOM_A.
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -353,10 +353,10 @@ describe("AgentsNavigation (#Q5667)", () => {
     expect(btnB.getAttribute("aria-current")).toBe("page");
     expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
 
-    // Now the route loader for B finishes and commits /agents/:ROOM_B.
+    // Now the route loader for B finishes and commits /sessions/:ROOM_B.
     await resolveSessionLoaders(ROOM_B, "Session Beta");
     await waitFor(() => {
-      expect(router.pathname).toBe(`/acme/agents/${ROOM_B}`);
+      expect(router.pathname).toBe(`/acme/sessions/${ROOM_B}`);
     });
     expect(ui.getAllByText("Hello from Beta").length).toBeGreaterThan(0);
     expect(btnB.getAttribute("aria-current")).toBe("page");
@@ -365,10 +365,10 @@ describe("AgentsNavigation (#Q5667)", () => {
     expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
     expect(statusCalls).toBe(statusCallsBeforeClicks);
 
-    // 3. Clicking + New session from /agents/:ROOM_B does not bounce back to B.
+    // 3. Clicking + New session from /sessions/:ROOM_B does not bounce back to B.
     fireEvent.click(ui.getByTestId("assistant-harness-new-session"));
     await waitFor(() => {
-      expect(router.pathname).toBe("/acme/agents/new");
+      expect(router.pathname).toBe("/acme/sessions/new");
     });
     expect(listMessageCalls).toEqual([ROOM_A, ROOM_B]);
     await waitFor(() => {
@@ -501,7 +501,7 @@ describe("AgentsNavigation (#Q5667)", () => {
       override agentsLayout = $page({
         name: "agentsLayout",
         parent: this.project,
-        path: "/agents",
+        path: "/sessions",
         component: AgentsLayout,
       }) as any;
       override projectAgents = $page({
@@ -557,7 +557,7 @@ describe("AgentsNavigation (#Q5667)", () => {
     await alepha.inject(I18nProvider).setLang("en");
 
     const router = alepha.inject(ReactRouter);
-    await router.push(`/acme/agents/${ROOM_A}`);
+    await router.push(`/acme/sessions/${ROOM_A}`);
 
     const view = render(
       <AlephaContext.Provider value={alepha}>
@@ -579,7 +579,7 @@ describe("AgentsNavigation (#Q5667)", () => {
 
     // Navigate directly by URL to a Job session while its messages are still pending.
     await act(async () => {
-      await router.push(`/acme/agents/${ROOM_JOB}`);
+      await router.push(`/acme/sessions/${ROOM_JOB}`);
     });
 
     // The panel follows the Job bot from the route loader's session instead of
@@ -621,14 +621,14 @@ describe("AgentsNavigation (#Q5667)", () => {
     // New from the job's session is a chat with Lore, not a prompt run.
     fireEvent.click(ui.getByTestId("assistant-harness-new-session"));
     await waitFor(() => {
-      expect(router.pathname).toBe("/acme/agents/new");
+      expect(router.pathname).toBe("/acme/sessions/new");
       expect(readAssistantRuntime()?.selectedAgent).toBeUndefined();
     });
 
     // Opening the same session again is with its bot again.
     fireEvent.click(ui.getByText("Nightly Job").closest("button")!);
     await waitFor(() => {
-      expect(router.pathname).toBe(`/acme/agents/${ROOM_JOB}`);
+      expect(router.pathname).toBe(`/acme/sessions/${ROOM_JOB}`);
       expect(readAssistantRuntime()?.selectedAgent?.id).toBe("runner");
     });
   });

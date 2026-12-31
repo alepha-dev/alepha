@@ -221,7 +221,7 @@ The assistant talks to a bot too. In the floating card, the agent picker lists
 `@lore` and the project's bots: pick one to start a private conversation with
 it. In the **Bots** sidebar, pick it beside **New session**; your earlier
 conversations with every bot are in the list below. In **Bots** mode
-(`/<project>/agents`), the session strip and right inspector show the bot's
+(`/<project>/sessions`), the session strip and right inspector show the bot's
 active runner, host, account (or _signed in on the host_), model, `./src`
 source mode, checked-out branch and commit, turn count, and context usage, and
 let you restart its warm session without losing history. The model and the

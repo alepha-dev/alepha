@@ -95,12 +95,12 @@ class StubRoutes {
   home = $page({ path: "/", component: () => null });
   projectAgents = $page({
     name: "projectAgents",
-    path: "/:projectSlug/agents",
+    path: "/:projectSlug/sessions",
     component: () => null,
   });
   projectAgentConversation = $page({
     name: "projectAgentConversation",
-    path: "/:projectSlug/agents/:conversationId",
+    path: "/:projectSlug/sessions/:conversationId",
     component: () => null,
   });
   projectJob = $page({
@@ -186,7 +186,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
       body: { args: { quest: "12" }, host: "vps-1", continue: JOB_ID },
     });
     await waitFor(() =>
-      expect(router.pathname).toBe(`/acme/agents/${NEW_ROOM_ID}`),
+      expect(router.pathname).toBe(`/acme/sessions/${NEW_ROOM_ID}`),
     );
   });
 
@@ -296,7 +296,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     expect(screen.getByTestId("job-exit-code").textContent).toBe("2");
   });
 
-  it("redirects /jobs/:jobId to /agents/:sessionRoomId preserving ?land=<number>, and redirects kind: ci to Code > CI > Run", async ({
+  it("redirects /jobs/:jobId to /sessions/:sessionRoomId preserving ?land=<number>, and redirects kind: ci to Code > CI > Run", async ({
     expect,
   }) => {
     currentJob = makeJob({ sessionRoomId: ROOM_ID });
@@ -307,7 +307,7 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
       </AlephaContext.Provider>,
     );
     await waitFor(() =>
-      expect(first.router.pathname).toBe(`/acme/agents/${ROOM_ID}`),
+      expect(first.router.pathname).toBe(`/acme/sessions/${ROOM_ID}`),
     );
     expect(first.router.query?.land).toBe("42");
 

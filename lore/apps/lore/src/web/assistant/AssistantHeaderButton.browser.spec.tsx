@@ -44,7 +44,7 @@ class Routes {
   });
   projectAgents = $page({
     name: "projectAgents",
-    path: "/:projectSlug/agents",
+    path: "/:projectSlug/sessions",
     component: () => null,
   });
 }
@@ -128,7 +128,7 @@ describe("AssistantHeaderButton (#Q5580)", () => {
     expect,
   }) => {
     rememberModePath("acme", "project", "/acme/quests");
-    const { alepha: a, router } = await boot("/acme/agents");
+    const { alepha: a, router } = await boot("/acme/sessions");
     a.store.set("alepha.security.user" as any, { id: "u1", roles: ["user"] });
 
     render(

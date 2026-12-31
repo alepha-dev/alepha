@@ -31,7 +31,7 @@ export interface UseAssistantChat extends UseAiChat {
   jobIdByMessageId: Record<string, string>;
   /**
    * Aligns the chat's tracked agent scope without wiping the current
-   * conversation, used when loading `/<project>/agents/<conversationId>`
+   * conversation, used when loading `/<project>/sessions/<conversationId>`
    * directly for a project bot (#Q5579).
    */
   adoptAgent: (agentId: string | undefined) => void;

@@ -68,7 +68,7 @@ class FakeLinkProvider extends LinkProvider {
 class Routes {
   projectAgentConversation = $page({
     name: "projectAgentConversation",
-    path: "/:projectSlug/agents/:conversationId",
+    path: "/:projectSlug/sessions/:conversationId",
     component: () => null,
   });
   projectJob = $page({
@@ -162,7 +162,9 @@ describe("AgentTextRunDialog", () => {
       agentAccount: "team",
     });
     await waitFor(() =>
-      expect(alepha!.inject(ReactRouter).pathname).toBe(`/acme/agents/${ROOM}`),
+      expect(alepha!.inject(ReactRouter).pathname).toBe(
+        `/acme/sessions/${ROOM}`,
+      ),
     );
     expect(world.closed).toBe(1);
   });

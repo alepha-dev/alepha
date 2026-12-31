@@ -218,7 +218,7 @@ test.describe("The tray above a composer", () => {
         { width: 393, height: 663 },
       ]) {
         await page.setViewportSize(viewport);
-        await page.goto(`/${slug}/agents/${started.roomId}`);
+        await page.goto(`/${slug}/sessions/${started.roomId}`);
         await expectScrolls(page, epic.number);
 
         await page.goto(`/${slug}/chat/general`);

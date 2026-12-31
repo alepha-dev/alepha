@@ -174,7 +174,7 @@ const AgentsSidebar = () => {
       ? pendingOpen.id
       : undefined;
   const activeConversationId = pendingOpenId ?? currentConversationId;
-  // On /agents/new with no session open, + New session is where the user is
+  // On /sessions/new with no session open, + New session is where the user is
   // (#Q5855): it is drawn active, and no session row is.
   const routerState = useRouterState();
   const newSessionActive =

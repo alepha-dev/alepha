@@ -169,7 +169,7 @@ export class PromptReplyMail {
         }),
         text: reply,
         url: roomId
-          ? `${base}/${slug}/agents/${roomId}`
+          ? `${base}/${slug}/sessions/${roomId}`
           : `${base}/${slug}/jobs/${job.id}`,
         lang: this.lang,
         cut: !!job.resultTruncated,

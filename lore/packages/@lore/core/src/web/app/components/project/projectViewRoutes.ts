@@ -285,7 +285,7 @@ export const SECTION_HREF_ROUTES: Record<
   projectFoliosNew: "projectFolios",
   projectFoliosFolio: "projectFolios",
   // `projectChatRoom`, `projectAgentNew`, and `projectAgentConversation` are
-  // deliberately absent (#Q5637): on desktop, `/chat` and `/agents` redirect
+  // deliberately absent (#Q5637): on desktop, `/chat` and `/sessions` redirect
   // right back to the active room or session because the sidebar owns switching,
   // so their middle section crumbs stay inert.
   projectEpic: "projectEpics",
@@ -400,6 +400,8 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectAgents: "project.mode.agents",
   projectAgentNew: "project.mode.agents",
   projectAgentConversation: "project.mode.agents",
+  // The sessions' old path, a redirect since #Q6705.
+  projectAgentsLegacy: "project.mode.agents",
   projectFolios: "project.menu.folios",
   projectFoliosNew: "project.menu.folios",
   projectFoliosFolio: "project.menu.folios",

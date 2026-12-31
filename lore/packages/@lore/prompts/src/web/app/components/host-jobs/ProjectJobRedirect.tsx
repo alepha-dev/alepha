@@ -14,7 +14,7 @@ export interface ProjectJobRedirectProps {
  * Clean redirect from `/:projectSlug/jobs/:jobId` (#E236 Review Decision 3,
  * #Q5600):
  * - Session-backed prompt & agent runs redirect to
- *   `/:projectSlug/agents/:sessionRoomId` (preserving `?land=<number>`).
+ *   `/:projectSlug/sessions/:sessionRoomId` (preserving `?land=<number>`).
  * - `kind: "ci"` jobs redirect to `/:projectSlug/settings/pipelines/runs/:runId`.
  * - Missing or historical pre-#E236 jobs without a backing session render a
  *   clean not-found fallback linking to Agents and Settings > Prompts > Jobs.

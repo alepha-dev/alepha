@@ -168,7 +168,7 @@ class Routes {
   });
   session = $page({
     name: "projectAgentConversation",
-    path: "/:projectSlug/agents/:conversationId",
+    path: "/:projectSlug/sessions/:conversationId",
     component: () => null,
   });
 }
@@ -412,14 +412,14 @@ describe("PromptJobsButton", () => {
     // Real links: a middle or Ctrl/Cmd click opens a new tab.
     expect(rows.map((row) => row.tagName)).toEqual(["A", "A"]);
     expect(rows.map((row) => row.getAttribute("href"))).toEqual([
-      `/acme/agents/${room}`,
+      `/acme/sessions/${room}`,
       "/acme/jobs/00000000-0000-4000-8000-000000000002",
     ]);
 
     fireEvent.click(rows[0]!);
     const router = alepha!.inject(ReactRouter);
     await waitFor(() =>
-      expect(router.state.url.pathname).toBe(`/acme/agents/${room}`),
+      expect(router.state.url.pathname).toBe(`/acme/sessions/${room}`),
     );
     await waitFor(() =>
       expect(screen.queryByTestId("jobs-header-popover")).toBeNull(),

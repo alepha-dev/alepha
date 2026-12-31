@@ -30,7 +30,7 @@ export interface JobPromptLauncherProps {
 }
 
 /**
- * Empty-state "Run prompt" launcher shown on `/<project>/agents/new` when the
+ * Empty-state "Run prompt" launcher shown on `/<project>/sessions/new` when the
  * built-in `Job` bot is selected (#E236, redesigned in #Q5655). Uses a
  * full-width outer scroll container with safe `my-auto` vertical centering so
  * tall prompt catalogs never clip above `scrollTop = 0`, equal-height cards,

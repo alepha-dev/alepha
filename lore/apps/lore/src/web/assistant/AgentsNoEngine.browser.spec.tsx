@@ -146,13 +146,13 @@ describe("Agents page, by the state of the bot engine (#Q6607)", () => {
     override projectAgentNew = $page({
       name: "projectAgentNew",
       parent: this.project,
-      path: "/agents/new",
+      path: "/sessions/new",
       component: () => null,
     }) as any;
     override projectAgentConversation = $page({
       name: "projectAgentConversation",
       parent: this.project,
-      path: "/agents/:conversationId",
+      path: "/sessions/:conversationId",
       schema: { params: z.object({ conversationId: z.text() }) },
       component: () => null,
     }) as any;
@@ -218,7 +218,7 @@ describe("Agents page, by the state of the bot engine (#Q6607)", () => {
     alepha.inject(BrowserDownload);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
-    await alepha.inject(ReactRouter).push("/acme/agents/new");
+    await alepha.inject(ReactRouter).push("/acme/sessions/new");
     render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>

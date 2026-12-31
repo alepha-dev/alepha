@@ -1385,7 +1385,7 @@ test.describe("docs screenshots", () => {
         .getByRole("link", { name: /^Bots/ })
         .click();
       await page.waitForURL((url) =>
-        url.pathname.startsWith(`/${slug}/agents`),
+        url.pathname.startsWith(`/${slug}/sessions`),
       );
       await expect(page.getByTestId("agents-group-pinned")).toBeVisible({
         timeout: 15_000,

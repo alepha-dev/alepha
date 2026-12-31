@@ -196,7 +196,7 @@ describe("ChatPage navigation (#Q5604)", () => {
     await act(async () => {
       a.store.set(
         "alepha.react.router.state",
-        makeRouterState("projectAgents", "/acme/agents", {
+        makeRouterState("projectAgents", "/acme/sessions", {
           projectSlug: "acme",
         }),
       );

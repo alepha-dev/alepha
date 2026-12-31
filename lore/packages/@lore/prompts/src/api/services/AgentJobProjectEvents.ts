@@ -253,7 +253,7 @@ export class AgentJobProjectEvents {
       fields: {
         project: project.title,
         title: await this.titleOf(job),
-        url: roomId ? `/${slug}/agents/${roomId}` : `/${slug}/jobs/${job.id}`,
+        url: roomId ? `/${slug}/sessions/${roomId}` : `/${slug}/jobs/${job.id}`,
         job_id: job.id,
         prompt: job.prompt ?? job.subjectType ?? "",
         cause:

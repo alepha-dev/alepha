@@ -124,7 +124,7 @@ export const hostJobResourceSchema = z.object({
   /**
    * Linked `Job` Agent Session room id (`chat_rooms.id`, #E236, #Q5597),
    * present for session-backed prompt and free-text agent runs so UI links
-   * open `/<project>/agents/:sessionRoomId`.
+   * open `/<project>/sessions/:sessionRoomId`.
    */
   sessionRoomId: z.uuid().optional(),
   /**

@@ -68,7 +68,7 @@ class ModeRoutes {
   });
   projectAgents = $page({
     name: "projectAgents",
-    path: "/:projectSlug/agents",
+    path: "/:projectSlug/sessions",
     component: () => null,
   });
 }
@@ -76,7 +76,7 @@ class ModeRoutes {
 const HREFS = {
   project: "/acme/quests",
   chat: "/acme/chat/general",
-  agents: "/acme/agents",
+  agents: "/acme/sessions",
 };
 
 describe("Project sidebar modes (#Q5577)", () => {
@@ -422,7 +422,7 @@ describe("Project sidebar modes (#Q5577)", () => {
     expect(segments.map((a) => a.getAttribute("href"))).toEqual([
       "/acme/quests",
       "/acme/chat/general",
-      "/acme/agents",
+      "/acme/sessions",
     ]);
     expect(segments[0]!.getAttribute("aria-current")).toBe("page");
     for (const key of ["project", "chat", "agents"] as const) {
@@ -530,7 +530,7 @@ describe("Project sidebar modes (#Q5577)", () => {
       expect.arrayContaining([
         { label: "Dashboard", href: "/acme/dashboard", kind: "page" },
         { label: "Chat", href: "/acme/chat", kind: "page" },
-        { label: "Bots", href: "/acme/agents", kind: "page" },
+        { label: "Bots", href: "/acme/sessions", kind: "page" },
       ]),
     );
   });

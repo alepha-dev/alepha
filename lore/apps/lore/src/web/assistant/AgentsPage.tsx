@@ -81,8 +81,8 @@ export interface AgentsPageProps {
 }
 
 /**
- * Agents mode page (#Q5579): binds `/<project>/agents`, `/<project>/agents/new`,
- * and `/<project>/agents/:conversationId` to the root `AssistantRuntime` and
+ * Agents mode page (#Q5579): binds `/<project>/sessions`, `/<project>/sessions/new`,
+ * and `/<project>/sessions/:conversationId` to the root `AssistantRuntime` and
  * renders the conversation and inspector on the Folio workspace's panes.
  */
 const AgentsPage = (props: AgentsPageProps) => {
@@ -163,7 +163,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
   }, [hasRuntime, routeName, urlConversationId, loadedAgent]);
 
-  // Open the URL's conversation when on `/agents/:conversationId` (#Q5667).
+  // Open the URL's conversation when on `/sessions/:conversationId` (#Q5667).
   // Keyed strictly on the URL (never `currentConversationId`) and always
   // marks `openedUrlRef` when a URL is observed so an in-flight navigation
   // whose `listChatMessages` resolves ahead of the route loader never bounces
@@ -184,9 +184,9 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
   }, [hasRuntime, routeName, urlConversationId]);
 
-  // Entering `/agents/new` starts empty (does not auto-open an existing
+  // Entering `/sessions/new` starts empty (does not auto-open an existing
   // session). Sending turn 1 transitions `conversationId` from `undefined` to
-  // the new room UUID and replaces the URL to `/agents/:conversationId`.
+  // the new room UUID and replaces the URL to `/sessions/:conversationId`.
   // Wait until an empty `currentConversationId` has been observed before
   // navigating so StrictMode double-effects or intermediate renders while
   // `onNewSession` flushes never bounce back to the previous conversation.
@@ -215,7 +215,7 @@ const AgentsPage = (props: AgentsPageProps) => {
       return;
     }
     // A sidebar click or explicit `onOpenConversation` already owns its own
-    // `router.push`; only turn 1 creating a brand-new room from `/agents/new`
+    // `router.push`; only turn 1 creating a brand-new room from `/sessions/new`
     // replaces the URL here (#Q5667).
     if (currentConversationId === rt.lastOpenedConversationId) {
       return;
@@ -231,7 +231,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
   }, [hasRuntime, routeName, currentConversationId, projectSlug, router]);
 
-  // Landing on `/agents` (bare): open the conversation the float last showed,
+  // Landing on `/sessions` (bare): open the conversation the float last showed,
   // else the newest conversation for the selected agent, else stay empty until
   // turn 1 creates one. Guarded by `redirectedLandingRef` so re-renders while
   // `router.push` resolves never repeat the open + navigation calls.
@@ -275,7 +275,7 @@ const AgentsPage = (props: AgentsPageProps) => {
     }
     const items = landingConversations.data?.items ?? [];
     // `listAssistantConversations` orders pinned sessions ahead of unpinned
-    // ones (#Q5590); bare `/agents` still lands on the newest session overall.
+    // ones (#Q5590); bare `/sessions` still lands on the newest session overall.
     const newest = items.reduce<(typeof items)[number] | undefined>(
       (best, item) => (!best || item.updatedAt > best.updatedAt ? item : best),
       undefined,

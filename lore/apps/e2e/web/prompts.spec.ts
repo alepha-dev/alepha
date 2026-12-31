@@ -288,7 +288,7 @@ test.describe("Settings > Prompts", () => {
       await expect(row).toContainText("Security check");
       await row.click();
       await expect(page.getByTestId("jobs-header-popover")).toBeHidden();
-      await page.waitForURL(new RegExp(`/${project.slug}/agents/[^/]+$`), {
+      await page.waitForURL(new RegExp(`/${project.slug}/sessions/[^/]+$`), {
         timeout: 20_000,
       });
       await expect(page.getByText("Page not found")).toHaveCount(0);

@@ -96,7 +96,7 @@ export interface AssistantRuntimeSnapshot {
   onOpenConversation: (id: string, agentKey?: string) => void;
   /**
    * The conversation id last requested through `onOpenConversation` (e.g. a
-   * sidebar click), so `/agents/new`'s turn-1 redirect ignores conversations
+   * sidebar click), so `/sessions/new`'s turn-1 redirect ignores conversations
    * opened explicitly while their `router.push` is still in flight (#Q5667).
    */
   lastOpenedConversationId?: string;

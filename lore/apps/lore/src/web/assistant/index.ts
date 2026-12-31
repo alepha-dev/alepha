@@ -11,7 +11,7 @@ import { LoreAssistantShell } from "./LoreAssistantShell.ts";
 
 /**
  * Lore's in-app assistant, the browser half (#E120, #Q5579): the header
- * toggle, the floating dock, the Agents mode sidebar, and the `/agents`
+ * toggle, the floating dock, the Agents mode sidebar, and the `/sessions`
  * routes. Registered by BOTH entries, after `LoreCoreWeb`, since SSR and
  * hydration read the same shell registry.
  *

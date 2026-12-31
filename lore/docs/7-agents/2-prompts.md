@@ -5,7 +5,7 @@ A prompt is a ready-made instruction for a coding agent: "review this epic",
 the item you picked, and paste it into your agent. When the project has an
 [Agent host](/lore/docs/agents-jobs), you can also **run** it there: Lore
 starts the agent on the host and streams its progress into a shared job
-session in **Bots** mode (`/<project>/agents/<sessionId>`).
+session in **Bots** mode (`/<project>/sessions/<sessionId>`).
 
 ## Turning Prompts on
 

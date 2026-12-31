@@ -5,9 +5,10 @@ import {
   canInProject,
   currentProjectAtom,
   hasCapability,
+  RedirectPage,
 } from "@lore/core/web";
 import { $inject, Alepha, z } from "alepha";
-import { $page } from "alepha/react/router";
+import { $page, Redirection } from "alepha/react/router";
 import { HttpError, NotFoundError } from "alepha/server";
 import { $client } from "alepha/server/links";
 
@@ -21,9 +22,10 @@ export interface AgentsRouteLoaderData {
 }
 
 /**
- * Agents mode routes (#Q5579): `/<project>/agents`, `/<project>/agents/new`,
- * and `/<project>/agents/:conversationId`. Replaces the #E223 harness dialog
- * with dedicated URLs under the project shell.
+ * Bots mode routes (#Q5579, #Q6705): `/<project>/sessions`,
+ * `/<project>/sessions/new`, and `/<project>/sessions/:conversationId`.
+ * Replaces the #E223 harness dialog with dedicated URLs under the project
+ * shell.
  */
 export class AssistantRouter {
   protected readonly alepha = $inject(Alepha);
@@ -34,7 +36,7 @@ export class AssistantRouter {
    * conversation mounted.
    */
   agentsLayout = $pageProject({
-    path: "/agents",
+    path: "/sessions",
     lazy: () => import("./AgentsLayout.tsx"),
   });
 
@@ -71,6 +73,25 @@ export class AssistantRouter {
     component: () => null,
     loader: async ({ params }): Promise<AgentsRouteLoaderData> =>
       this.gate(params.conversationId),
+  });
+
+  /**
+   * The sessions' old path (#Q6705), its `/new` and `/:conversationId`
+   * included: kept for the links emails, notifications and installed CLIs
+   * carry, with their query (`?land=`).
+   */
+  projectAgentsLegacy = $pageProject({
+    name: "projectAgentsLegacy",
+    path: "/agents/*",
+    component: RedirectPage,
+    // Annotated `Promise<void>` because it always throws.
+    loader: async ({ url }): Promise<void> => {
+      throw new Redirection({
+        redirect:
+          url.pathname.replace(/^(\/[^/]+)\/agents(?=\/|$)/, "$1/sessions") +
+          url.search,
+      });
+    },
   });
 
   protected async gate(

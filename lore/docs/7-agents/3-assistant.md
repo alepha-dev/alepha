@@ -29,14 +29,14 @@ conversation:
   answer on its way keeps streaming, a dot on **Bots** in the sidebar says that
   the agent is still working, then that an answer is waiting, and reopening
   shows the conversation where it was.
-- **Bots mode (`/<project>/agents`).** Switch the sidebar to **Bots** using
+- **Bots mode (`/<project>/sessions`).** Switch the sidebar to **Bots** using
   the **Project / Chat / Bots** mode switch, or click **Open in Agents** in
   the floating card. Bots mode is available whenever the project can run
   bots, Chat on or off, or **Prompts** is enabled (with **Prompts** on, Bots
   mode also shows the built-in **`Runner`** bot to members holding
   `machine:read`). Each session
-  has a shareable URL (`/<project>/agents/<conversationId>`, and
-  `/<project>/agents/new` for a fresh one). Clicking **Float over project** (or
+  has a shareable URL (`/<project>/sessions/<conversationId>`, and
+  `/<project>/sessions/new` for a fresh one). Clicking **Float over project** (or
   the top-bar agent button while in Bots mode) returns to your last Project
   page with your `Lore` or custom-bot conversation open in the floating card.
 

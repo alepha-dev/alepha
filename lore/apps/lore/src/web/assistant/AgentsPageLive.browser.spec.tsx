@@ -200,7 +200,7 @@ describe("AgentsPage, a job waiting on a background command (#Q6540)", () => {
       override projectAgentConversation = $page({
         name: "projectAgentConversation",
         parent: this.project,
-        path: "/agents/:conversationId",
+        path: "/sessions/:conversationId",
         schema: { params: z.object({ conversationId: z.text() }) },
         component: AgentsPage,
         loader: async ({ params }) => this.gate(params.conversationId),
@@ -235,7 +235,7 @@ describe("AgentsPage, a job waiting on a background command (#Q6540)", () => {
     alepha.inject(BotConsent);
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
-    await alepha.inject(ReactRouter).push(`/acme/agents/${ROOM_JOB}`);
+    await alepha.inject(ReactRouter).push(`/acme/sessions/${ROOM_JOB}`);
 
     const view = render(
       <AlephaContext.Provider value={alepha}>

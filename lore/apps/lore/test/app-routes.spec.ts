@@ -7,6 +7,7 @@ import {
   AlephaReactRouter,
   ReactPageProvider,
   ReactRouter,
+  Redirection,
 } from "alepha/react/router";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -205,16 +206,16 @@ describe("the route table", () => {
   });
 
   // The router remounts a page whose URL param changes. The first message of a
-  // new session replaces /agents/new with the session's URL, and the message
+  // new session replaces /sessions/new with the session's URL, and the message
   // box must stay the same element through it (#Q5956).
   it("draws every Agents page in one layout, which their URLs share", ({
     expect,
   }) => {
     const params = { projectSlug: "demo", conversationId: "c1" };
     const urls = {
-      projectAgents: "/demo/agents",
-      projectAgentNew: "/demo/agents/new",
-      projectAgentConversation: "/demo/agents/c1",
+      projectAgents: "/demo/sessions",
+      projectAgentNew: "/demo/sessions/new",
+      projectAgentConversation: "/demo/sessions/c1",
     };
     const pages = alepha.inject(ReactPageProvider).getPages();
     for (const [name, url] of Object.entries(urls)) {
@@ -223,6 +224,33 @@ describe("the route table", () => {
         "agentsLayout",
       );
     }
+  });
+
+  it("redirects the sessions' old /agents URLs, query kept (#Q6705)", async ({
+    expect,
+  }) => {
+    const page = alepha
+      .inject(ReactPageProvider)
+      .getPages()
+      .find((it) => it.name === "projectAgentsLegacy");
+    const target = async (path: string) => {
+      const error = await Promise.resolve(
+        page?.loader?.({ url: new URL(path, "http://localhost") } as never),
+      ).then(
+        () => undefined,
+        (it: unknown) => it,
+      );
+      expect(error).toBeInstanceOf(Redirection);
+      return (error as InstanceType<typeof Redirection>).data.redirect;
+    };
+
+    expect(await target("/demo/agents")).toBe("/demo/sessions");
+    expect(await target("/demo/agents/new")).toBe("/demo/sessions/new");
+    expect(await target("/demo/agents/c1?land=12")).toBe(
+      "/demo/sessions/c1?land=12",
+    );
+    // A project may itself be called Agents.
+    expect(await target("/agents/agents/c1")).toBe("/agents/sessions/c1");
   });
 
   it("puts quests under /quests and drops the /p prefix", ({ expect }) => {

@@ -232,7 +232,7 @@ export class AgentRunService {
       jobId: job.id,
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
       url: sessionRef?.roomId
-        ? `${projectUrl}/agents/${sessionRef.roomId}`
+        ? `${projectUrl}/sessions/${sessionRef.roomId}`
         : `${projectUrl}/jobs/${job.id}`,
     };
   }

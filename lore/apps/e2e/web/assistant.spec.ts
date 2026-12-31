@@ -351,7 +351,7 @@ test.describe("the assistant", () => {
     await expect(bar).toBeVisible();
     await bar.getByRole("button", { name: "Create" }).click();
     await page.getByRole("menuitem", { name: "New session" }).click();
-    await page.waitForURL(`**/${slug}/agents/new**`);
+    await page.waitForURL(`**/${slug}/sessions/new**`);
     await expect(page.getByPlaceholder("Ask Lore")).toBeFocused();
   });
 
@@ -387,7 +387,7 @@ test.describe("the assistant", () => {
     const bar = page.getByRole("navigation", { name: "Main" });
     await bar.getByRole("button", { name: "Create" }).click();
     await page.getByRole("menuitem", { name: "New session" }).click();
-    await page.waitForURL(`**/${slug}/agents/new**`);
+    await page.waitForURL(`**/${slug}/sessions/new**`);
 
     // The header: the logo and the section, never the bot, which the page's
     // own bar names.
@@ -447,7 +447,7 @@ test.describe("the assistant", () => {
       dock.getByText("Checked the repo and everything looks green."),
     ).toBeVisible();
 
-    // Expand from the float into Agents mode: URL becomes /agents/<conversationId>,
+    // Expand from the float into Agents mode: URL becomes /sessions/<conversationId>,
     // float closes, Agents sidebar and Folio workspace panes appear.
     const expandBtn = dock.getByTestId("ai-chat-maximize");
     await expect(expandBtn).toHaveAccessibleName("Open in Agents");
@@ -455,7 +455,7 @@ test.describe("the assistant", () => {
     await page.waitForURL(
       (url) =>
         url.pathname ===
-        `/${project.slug}/agents/00000000-0000-4000-8000-000000000001`,
+        `/${project.slug}/sessions/00000000-0000-4000-8000-000000000001`,
     );
     await expect(page.getByTestId("ai-chat-float")).toHaveCount(0);
     await expect(page.getByTestId("agents-workspace")).toBeVisible();
@@ -622,7 +622,7 @@ test.describe("the assistant", () => {
         .getByRole("link", { name: /^Bots/ })
         .click();
       await page.waitForURL((url) =>
-        url.pathname.startsWith(`/${project.slug}/agents`),
+        url.pathname.startsWith(`/${project.slug}/sessions`),
       );
     };
 
@@ -1092,9 +1092,9 @@ test.describe("host-backed bot", () => {
       expect(started.jobId).toBeTruthy();
       expect(started.roomId).toBeTruthy();
 
-      // Open `/jobs/:jobId` and confirm it redirects cleanly to `/agents/:roomId` (even with `chat` OFF!).
+      // Open `/jobs/:jobId` and confirm it redirects cleanly to `/sessions/:roomId` (even with `chat` OFF!).
       await page.goto(`/${project.slug}/jobs/${started.jobId}`);
-      await page.waitForURL(`**/${project.slug}/agents/${started.roomId}`, {
+      await page.waitForURL(`**/${project.slug}/sessions/${started.roomId}`, {
         timeout: 20_000,
       });
 
@@ -1146,7 +1146,22 @@ test.describe("host-backed bot", () => {
         "Pass 2 completed after resume-by-reply.",
         { timeout: 20_000 },
       );
-      expect(page.url()).toContain(`/${project.slug}/agents/${started.roomId}`);
+      expect(page.url()).toContain(
+        `/${project.slug}/sessions/${started.roomId}`,
+      );
+
+      // The links sent before #Q6705 say `/agents`: they still open the
+      // session, with their query.
+      await page.goto(`/${project.slug}/agents/${started.roomId}?land=12`);
+      await page.waitForURL(
+        `**/${project.slug}/sessions/${started.roomId}?land=12`,
+      );
+      await expect(page.getByTestId("ai-chat-thread")).toContainText(
+        "Pass 2 completed after resume-by-reply.",
+        { timeout: 20_000 },
+      );
+      await page.goto(`/${project.slug}/agents`);
+      await page.waitForURL(`**/${project.slug}/sessions`);
     } finally {
       releaseFirstJob();
       await host.close();

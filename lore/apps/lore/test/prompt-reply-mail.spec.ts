@@ -72,7 +72,7 @@ describe("a run's reply by email", () => {
     expect(sent[0]?.body).toContain("lore-badge-success");
     expect(sent[0]?.body).toContain("The week Shipped two quests.");
     expect(sent[0]?.body).toContain("<strong>two</strong>");
-    expect(sent[0]?.body).toContain(`/agents/${roomId}`);
+    expect(sent[0]?.body).toContain(`/sessions/${roomId}`);
     expect(sent[0]?.body).toContain("The reply was cut");
   });
 

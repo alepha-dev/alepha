@@ -41,7 +41,7 @@ export type AssistantKeptWork = Infer<typeof assistantKeptWorkSchema>;
 export const assistantSessionResourceSchema = z.object({
   /**
    * The agent this session belongs to (`"lore"`, `"job"`, or a project bot's
-   * UUID), returned so reloading `/<project>/agents/<conversationId>` selects
+   * UUID), returned so reloading `/<project>/sessions/<conversationId>` selects
    * the right bot in the sidebar and header (#Q5579, #Q5597).
    */
   agent: z.text().optional(),

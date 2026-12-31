@@ -188,19 +188,19 @@ describe("Agents page, from a job's session to a chat (#Q6625)", () => {
     override projectAgents = $page({
       name: "projectAgents",
       parent: this.project,
-      path: "/agents",
+      path: "/sessions",
       component: () => null,
     }) as any;
     override projectAgentNew = $page({
       name: "projectAgentNew",
       parent: this.project,
-      path: "/agents/new",
+      path: "/sessions/new",
       component: () => null,
     }) as any;
     override projectAgentConversation = $page({
       name: "projectAgentConversation",
       parent: this.project,
-      path: "/agents/:conversationId",
+      path: "/sessions/:conversationId",
       schema: { params: z.object({ conversationId: z.text() }) },
       component: () => null,
       loader: async () => {
@@ -252,7 +252,7 @@ describe("Agents page, from a job's session to a chat (#Q6625)", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     const router = alepha.inject(ReactRouter);
-    await router.push("/acme/agents/new");
+    await router.push("/acme/sessions/new");
     const view = render(
       <AlephaContext.Provider value={alepha}>
         <DialogProvider>
@@ -281,7 +281,7 @@ describe("Agents page, from a job's session to a chat (#Q6625)", () => {
       fireEvent.click((await ui.findByText(title)).closest("button")!);
       await waitFor(() => {
         expect(ui.getAllByText(body).length).toBeGreaterThan(0);
-        expect(router.pathname).toBe(`/acme/agents/${roomId}`);
+        expect(router.pathname).toBe(`/acme/sessions/${roomId}`);
       });
       await settle();
     };
@@ -315,12 +315,12 @@ describe("Agents page, from a job's session to a chat (#Q6625)", () => {
       expect(ui.getAllByText("Hello from Chat").length).toBeGreaterThan(0);
     });
     await settle();
-    expect(router.pathname).toBe(`/acme/agents/${JOB}`);
+    expect(router.pathname).toBe(`/acme/sessions/${JOB}`);
     expect(seen).toEqual([]);
     expect(readAssistantRuntime()?.selectedAgent).toBeUndefined();
     await act(async () => release());
     await waitFor(() => {
-      expect(router.pathname).toBe(`/acme/agents/${CHAT}`);
+      expect(router.pathname).toBe(`/acme/sessions/${CHAT}`);
     });
     await settle();
     observer.disconnect();
@@ -335,12 +335,12 @@ describe("Agents page, from a job's session to a chat (#Q6625)", () => {
       expect(ui.getAllByText("Hello from Job").length).toBeGreaterThan(0);
       expect(ui.queryAllByTestId("job-session-actions")).toHaveLength(1);
     });
-    expect(router.pathname).toBe(`/acme/agents/${CHAT}`);
+    expect(router.pathname).toBe(`/acme/sessions/${CHAT}`);
     expect(readAssistantRuntime()?.selectedAgent?.id).toBe("runner");
     await act(async () => release());
   });
 
-  it("opens the launcher on /agents/new with a job-mode bot picked", async ({
+  it("opens the launcher on /sessions/new with a job-mode bot picked", async ({
     expect,
   }) => {
     const { ui } = await mount();

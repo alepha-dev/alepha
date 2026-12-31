@@ -131,17 +131,17 @@ describe("groupAgentSessions (#Q5590)", () => {
 class Routes {
   projectAgents = $page({
     name: "projectAgents",
-    path: "/:projectSlug/agents",
+    path: "/:projectSlug/sessions",
     component: () => null,
   });
   projectAgentNew = $page({
     name: "projectAgentNew",
-    path: "/:projectSlug/agents/new",
+    path: "/:projectSlug/sessions/new",
     component: () => null,
   });
   projectAgentConversation = $page({
     name: "projectAgentConversation",
-    path: "/:projectSlug/agents/:conversationId",
+    path: "/:projectSlug/sessions/:conversationId",
     component: () => null,
   });
   projectSettingsBot = $page({
@@ -651,7 +651,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     const before = ui.queries.length;
     fireEvent.click(screen.getAllByTestId("agents-bot-option")[2]!);
     expect(ui.picked).toEqual(["lander"]);
-    await waitFor(() => expect(ui.router.pathname).toBe("/acme/agents/new"));
+    await waitFor(() => expect(ui.router.pathname).toBe("/acme/sessions/new"));
     // Picking New's bot leaves the list as it is.
     expect(ui.queries).toHaveLength(before);
     expect(screen.getByTestId("agents-filter-bot").textContent).toBe(
@@ -1033,7 +1033,7 @@ describe("AgentsSidebar (#Q5590)", () => {
     fireEvent.click(button());
     expect(opened).toBe(1);
     await waitFor(() => {
-      expect(router.pathname).toBe("/acme/agents/new");
+      expect(router.pathname).toBe("/acme/sessions/new");
     });
 
     // The Lore chat's own button has no guard either.

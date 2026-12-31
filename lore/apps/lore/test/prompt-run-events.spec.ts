@@ -77,7 +77,9 @@ describe("prompt run events", () => {
       starter_id: w.owner.id,
     });
     expect(String(event?.fields.title)).toMatch(/^Weekly status/);
-    expect(String(event?.fields.url)).toMatch(new RegExp(`/agents/${roomId}$`));
+    expect(String(event?.fields.url)).toMatch(
+      new RegExp(`/sessions/${roomId}$`),
+    );
     await deliver();
     expect(
       await w.repos.inbox.findMany({ where: { userId: { eq: w.owner.id } } }),
@@ -103,7 +105,7 @@ describe("prompt run events", () => {
     expect(inbox).toHaveLength(1);
     expect(inbox[0]?.title ?? "").toContain("Security check failed in");
     expect(inbox[0]?.href ?? "").toMatch(
-      new RegExp(`/agents/${second.roomId}$`),
+      new RegExp(`/sessions/${second.roomId}$`),
     );
   });
 

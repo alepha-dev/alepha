@@ -51,7 +51,7 @@ describe("agent runs", () => {
       timeout: 1800,
     });
     expect(out.roomId).toBeTruthy();
-    expect(out.url).toMatch(new RegExp(`/agents/${out.roomId}$`));
+    expect(out.url).toMatch(new RegExp(`/sessions/${out.roomId}$`));
     const row = await job(out.jobId);
     expect(row).toMatchObject({
       kind: "agent",

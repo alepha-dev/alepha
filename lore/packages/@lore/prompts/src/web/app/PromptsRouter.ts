@@ -60,7 +60,7 @@ export class PromptsRouter {
 
   /**
    * Clean redirect for `/jobs/:jobId` (#E236, #Q5600): session-backed runs
-   * redirect to `/<project>/agents/:sessionRoomId` (preserving `?land=<n>`),
+   * redirect to `/<project>/sessions/:sessionRoomId` (preserving `?land=<n>`),
    * and `kind: "ci"` jobs redirect to `Code > CI > Run`.
    */
   projectJob = $pageProject({
