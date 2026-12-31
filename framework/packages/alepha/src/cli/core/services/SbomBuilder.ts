@@ -6,6 +6,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { FileSystemProvider } from "alepha/system";
 
 import { version as alephaVersion } from "../alephaPackageJson.ts";
+import { ViteUtils } from "./ViteUtils.ts";
 
 /**
  * One package the build bundled, as read from its own `package.json`.
@@ -69,6 +70,7 @@ export class SbomBuilder {
 
   protected readonly fs = $inject(FileSystemProvider);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly viteUtils = $inject(ViteUtils);
 
   /**
    * Every module id the builds of this run emitted.
@@ -131,6 +133,9 @@ export class SbomBuilder {
     version: string;
   }): Promise<string> {
     const appPackage = await this.findPackage(opts.root);
+    const appDirs = appPackage
+      ? this.viteUtils.moduleIdsOf(appPackage.dir)
+      : [];
     const packages = new Map<string, SbomPackage>();
 
     for (const id of this.moduleIds) {
@@ -139,7 +144,11 @@ export class SbomBuilder {
         continue;
       }
       const found = await this.findPackage(dirname(path));
-      if (!found || found.private || found.dir === appPackage?.dir) {
+      if (
+        !found ||
+        found.private ||
+        appDirs.includes(found.dir.replace(/\\/g, "/"))
+      ) {
         continue;
       }
       packages.set(`${found.name}@${found.version}`, {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -855,6 +855,26 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
       await this.viteDevServer?.close();
     },
   });
+
+  /**
+   * The ids a file of the project may have in a Vite build: its path as given,
+   * and its real one, both with forward slashes.
+   *
+   * Vite resolves a module to its real path, symlinks and Windows short names
+   * expanded (`RUNNER~1` to `runneradmin`), while the project root stays as
+   * the shell gave it. A strict comparison of the two missed the entry of a
+   * project reached by such a path (#Q6698). `realpathSync.native`: Node's own
+   * version leaves a short name as it is.
+   */
+  public moduleIdsOf(path: string): string[] {
+    const ids = [path];
+    try {
+      ids.push(realpathSync.native(path));
+    } catch {
+      // No such file: only the path as given can match.
+    }
+    return [...new Set(ids.map((it) => it.replace(/\\/g, "/")))];
+  }
 
   /**
    * The npm packages the server's module graph transforms instead of leaving

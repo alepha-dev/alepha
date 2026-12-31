@@ -1,5 +1,21 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { Alepha } from "alepha";
-import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
+import {
+  FileSystemProvider,
+  MemoryFileSystemProvider,
+  NodeFileSystemProvider,
+} from "alepha/system";
 import { describe, expect, it } from "vitest";
 
 import { SbomBuilder } from "../services/SbomBuilder.ts";
@@ -149,6 +165,44 @@ describe("SbomBuilder", () => {
     expect(names).not.toContain("vitest");
     expect(names).not.toContain("my-app");
     expect(names).not.toContain("@app/internal");
+  });
+
+  it("leaves out the app when the root is another path to it than the bundler's", async () => {
+    // A symlink here, a Windows short name (`RUNNER~1`) there: the bundler
+    // names every module by its real path (#Q6698).
+    const base = await realpath(await mkdtemp(join(tmpdir(), "alepha-sbom-")));
+    try {
+      const real = join(base, "real");
+      const root = join(base, "link");
+      await mkdir(join(real, "dist"), { recursive: true });
+      await writeFile(
+        join(real, "package.json"),
+        JSON.stringify({ name: "my-app", version: "0.0.0" }),
+      );
+      await symlink(real, root, "junction");
+
+      const sbom = Alepha.create()
+        .with({ provide: FileSystemProvider, use: NodeFileSystemProvider })
+        .inject(SbomBuilder);
+      sbom.plugin().generateBundle(
+        {},
+        {
+          "entry.js": {
+            type: "chunk",
+            moduleIds: [join(real, "src/main.ts").replace(/\\/g, "/")],
+          },
+        },
+      );
+      const file = await sbom.write({
+        root,
+        distDir: "dist",
+        project: "my-app",
+        version: "0.0.0",
+      });
+      expect(JSON.parse(await readFile(file, "utf-8")).components).toEqual([]);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 
   it("carries name, version, purl and license as the schema accepts them", async () => {

@@ -1,3 +1,14 @@
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { Alepha } from "alepha";
 import { FileSystemProvider, MemoryFileSystemProvider } from "alepha/system";
 import { WebSocketHost } from "alepha/websocket";
@@ -334,6 +345,57 @@ describe("BuildServerTask DO re-export", () => {
         ),
       ).toBe("abc123.js");
     });
+  });
+});
+
+/**
+ * Vite names a module by its real path, while the project root stays as the
+ * shell gave it. On Windows that root may hold a short name (`RUNNER~1`), and
+ * the build then found no entry (#Q6698). A symlink is the same mismatch, and
+ * every system has one.
+ */
+describe("BuildServerTask entry of a project reached by another path", () => {
+  const bundle = (facadeModuleId: string | null) => ({
+    output: [
+      { facadeModuleId: null, fileName: "chunk.js", code: "x();" },
+      { facadeModuleId, fileName: "entry.js", code: "run();" },
+    ],
+  });
+
+  it("matches the entry by its real path, and by the path as given", async ({
+    expect,
+  }) => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), "alepha-entry-")));
+    try {
+      const real = join(base, "project-with-a-long-name");
+      const short = join(base, "PROJEC~1");
+      await mkdir(join(real, "src"), { recursive: true });
+      await writeFile(join(real, "src/main.ts"), "");
+      await symlink(real, short, "junction");
+
+      const task = Alepha.create().inject(TestServerTask);
+      const id = (root: string) =>
+        join(root, "src/main.ts").replace(/\\/g, "/");
+
+      for (const entry of ["src/main.ts", join(short, "src/main.ts")]) {
+        expect(task.testExtractEntry(short, entry, bundle(id(real)))).toBe(
+          "entry.js",
+        );
+        // `resolve.preserveSymlinks` keeps the path as given.
+        expect(task.testExtractEntry(short, entry, bundle(id(short)))).toBe(
+          "entry.js",
+        );
+      }
+      expect(() =>
+        task.testExtractEntry(
+          short,
+          "src/main.ts",
+          bundle(id(join(base, "other"))),
+        ),
+      ).toThrow(/Could not find the entry file/);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });
 

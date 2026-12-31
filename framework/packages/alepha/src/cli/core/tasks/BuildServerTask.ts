@@ -510,10 +510,15 @@ export class BuildServerTask extends BuildTask {
       this.log.info(
         `${lazy.eagerReport.length} pure controllers keep their code eager (${opts.runtime}):`,
       );
+      const roots = this.viteUtils.moduleIdsOf(opts.root);
+      const inProject = (file: string) => {
+        const root = roots.find((it) => file.startsWith(`${it}/`));
+        return root ? file.slice(root.length + 1) : file;
+      };
       for (const it of lazy.eagerReport) {
         this.log.info(
           it.importers.length
-            ? `  ${it.key}: imported by ${it.importers.map((file) => file.replace(`${opts.root}/`, "")).join(", ")}`
+            ? `  ${it.key}: imported by ${it.importers.map(inProject).join(", ")}`
             : `  ${it.key}: re-exported by its module's file, or bundled with eager code`,
         );
       }
@@ -1066,7 +1071,7 @@ export class BuildServerTask extends BuildTask {
   ): string {
     const entryFilePath = isAbsolute(entry) ? entry : join(root, entry);
 
-    const normalizedEntryPath = entryFilePath.replace(/\\/g, "/");
+    const entryIds = this.viteUtils.moduleIdsOf(entryFilePath);
 
     const rollupOutput = (
       Array.isArray(result) ? result[0] : result
@@ -1074,7 +1079,9 @@ export class BuildServerTask extends BuildTask {
 
     const entryChunk = rollupOutput.output.find(
       (it) =>
-        "facadeModuleId" in it && it.facadeModuleId === normalizedEntryPath,
+        "facadeModuleId" in it &&
+        !!it.facadeModuleId &&
+        entryIds.includes(it.facadeModuleId),
     );
     const entryFile = entryChunk?.fileName;
 
