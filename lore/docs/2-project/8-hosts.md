@@ -17,8 +17,9 @@ Each row of the list reads:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Capacity**   | Cores, CPU and memory, as `12 × i7-8850H · 31 GB`; a Mac shows its chip                                                                                                                                                                                                               |
 | **Load**       | CPU, memory and disk in percent; hover it for the bars and the CPU of the last 24 hours. A Mac reports load per core                                                                                                                                                                  |
-| **Jobs**       | Jobs running over each lane's width, write · read · chat, and how many wait; **Busy** when the write lane is full                                                                                                                                                                     |
-| **Lent to**    | The projects using it that you can see, ringed where it is their default Agent host                                                                                                                                                                                                   |
+| **New runs**   | Which runs that name no machine it takes in this project: **Auto**, **Spare** or **By name** (see [New runs](#new-runs)); the menu changes it                                                                                                                                         |
+| **Jobs**       | One bar per lane, write · read · chat, filled by its running jobs over the lane's width, and how many wait; **Busy** when the write lane is full                                                                                                                                      |
+| **Lent to**    | The projects using it that you can see                                                                                                                                                                                                                                                |
 | **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it                                                                                                                                                                              |
 | **Agents**     | One mark per agent (Claude, Copilot, Antigravity, Codex), hollow when its CLI is missing; hover one for where a job gets its sign-in: on the host, from the project's account, or none yet. A warning sits beside a host-only agent (Antigravity) that needs a sign-in on the machine |
 | **Bay**        | Its version: amber when an upgrade is available, violet for a custom build; **latest** for that channel, and the version it skips, with why                                                                                                                                           |
@@ -28,7 +29,8 @@ Each row of the list reads:
 The rail on the left narrows the list to the machines **Online**, **Offline**,
 **Busy** (a full write lane or jobs waiting), whose Bay can **Upgrade**, or with health **Alerts**; the filters add module, agent, platform and project, and the
 search reads a machine's name, display name and hostname. A queued job links to
-the machines that could run it.
+the machines that could run it. When agent jobs wait for a free machine, the
+toolbar says how many, and opens them in **Prompts ▸ Jobs**.
 
 Clicking a row opens the [machine's page](#the-machines-page).
 
@@ -162,7 +164,7 @@ Click a machine's name:
 | **Metrics**  | The page to watch a machine by: its state, last reading, uptime and Bay, then one card per gauge (CPU, memory, disk, load) with its current value, its min, average and max, and its chart with average and peak lines over the last hour (minute buckets), 24 hours, 7 or 30 days. Minute buckets are kept 48 hours, hourly 30 days and daily 400. A stretch with no reading shows as a gap. |
 | **Runners**  | What its runners module reports. The tab shows only on a machine that reports runners.                                                                                                                                                                                                                                                                                                        |
 | **Commands** | What Lore asked of it, when, with the status and the reason, newest first and a page at a time, narrowed by command, status, day or words of the reason.                                                                                                                                                                                                                                      |
-| **Settings** | A section per subject: **General** (its names, and **Make default**), **Status**, **Upgrades** (automatic or not, and the channel), **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.        |
+| **Settings** | A section per subject: **General** (its names, and its **New runs**), **Status**, **Upgrades** (automatic or not, and the channel), **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.        |
 
 A machine lent to the project is read only there: it is managed from its home
 project. Two things stay yours to do: make it this project's default, and
@@ -265,15 +267,46 @@ loan from the borrowing project, with `machine:lend` in it.
 Either way, Lore refuses to end a loan while the borrowing project still uses
 the machine, and says what uses it.
 
-## The default machine
+## New runs
 
-A run that names no machine, an agent job or a bot's reply, takes the
-project's default machine, marked **Default** in **Settings ▸ Machines**. Until
-you pick one, it is the oldest machine of the project that runs jobs. **Make
-default**, in a row's menu and in **General** on the machine's **Settings** tab,
-picks another, the project's own or a lent one. It must run jobs (the `runners`
-module), and it needs `machine:update` in this project. If the default stops running jobs, or its loan ends, the oldest one
-that still does stands in.
+Each machine has a **New runs** setting in each project that uses it: which of
+the runs that name no machine it takes there. A run that names no machine is an
+agent job started on **Auto**, a prompt with no machine of its own, a new chat
+with a bot, or a pipeline's job.
+
+| Value       | The machine takes                                                            |
+| ----------- | ---------------------------------------------------------------------------- |
+| **Auto**    | Any run that names no machine, when it can run it and has a free slot        |
+| **Spare**   | The same, only when no Auto machine that can run it has a free slot          |
+| **By name** | Only the runs that name it: a prompt pinned to it, a run where you picked it |
+
+Set it in the **New runs** column of **Settings ▸ Machines**, or in **General**
+on the machine's **Settings** tab, with `machine:update` in this project. The
+value belongs to the project: a machine lent to two projects may be Auto in one
+and Spare in the other. A machine added or lent to a project starts on Auto
+there.
+
+**How a run finds its machine.** A run that names no machine waits in the
+project's queue until a machine takes it. The first one free goes: among the
+Auto machines that can run it (they run its agent, and the account or sign-in
+it needs), the least busy, and the one that last ran its workspace when there
+is a choice; then the Spare ones. A run is never refused for lack of a free
+machine: it waits, and its job says why. A job may be moved to another machine
+with **Move to…** while it waits.
+
+**What stays on its machine.** A chat session stays on the machine it started
+on, for every later message. A resumed conversation, and a write job continued
+in the worktree it kept, run where that worktree is. A run that names a
+machine runs there, whatever its New runs.
+
+**Host sign-ins.** A run on an agent signed in on the machine, not on a
+project account, spends the sign-in of the machine that takes it.
+
+**After the upgrade.** A project that had a default machine kept it on Auto, and
+its other machines became Spare, so runs went where they did before. A project
+whose machines did not run jobs keeps them all on Auto. `lore machine default`
+still exists: it sets a machine Auto and the project's other Auto machines
+Spare.
 
 ## Delete a machine
 
@@ -283,8 +316,8 @@ that is the home of a machine cannot be deleted until its machines are.
 
 ## Who can do what
 
-The permissions are read in the machine's home project, except to make a machine
-a project's default or to detach it, which are read in the project that does so:
+The permissions are read in the machine's home project, except to set a
+machine's New runs or to detach it, which are read in the project that does so:
 
 | Permission       | Lets a member                                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -326,8 +359,8 @@ lore machine config set web-1 '{"apps":{"enabled":true,"baseDomain":"apps.exampl
 lore machine config patch web-1 --set runners:concurrency:write=2 --set runners:memoryMax=85%
 lore machine ingress set web-1 --mode caddy --acme-email ops@example.com
 lore machine lend web-1 --to crm
+lore machine runs web-1 spare
 lore machine default web-1
-lore machine default web-1 --ci
 lore machine upgrade web-1
 lore machine upgrade web-1 --cancel
 lore machine upgrade-all
@@ -339,9 +372,10 @@ lore machine jobs web-1 --status running
 lore machine delete web-1 --yes
 ```
 
-`default` sets the machine a job takes when it names none; with `--ci`, the one
-your pipelines try first, and `lore machine default --ci --clear` goes back to
-none. `lore machine list` marks both.
+`runs` sets the machine's New runs in the project: `auto`, `spare` or `named`.
+`default` sets it to `auto` and the project's other Auto machines to `spare`.
+`lore machine list` shows each machine's New runs, and how many agent jobs wait
+for a machine.
 
 `config set` replaces the whole configuration; secrets you leave out are kept.
 `config patch` sets the keys you name, by Bay's colon path, and keeps every
@@ -374,7 +408,7 @@ The full list is in [The lore CLI](/lore/docs/reference-cli#machines).
 An agent manages machines with `machine_list`, `machine_get`, `machine_create`,
 `machine_enrol`, `machine_update`, `machine_delete`, `machine_upgrade`,
 `machine_upgrade_all`, `machine_restart`, `machine_commands`, `machine_lend`,
-`machine_unlend`, `machine_default`, `machine_config_set`,
+`machine_unlend`, `machine_runs`, `machine_default`, `machine_config_set`,
 `machine_config_patch`, `machine_ingress_get`, `machine_ingress_set` and
 `machine_apps_scale`, and reads
 the jobs a machine ran with `host_jobs`. No tool buys a server. See

@@ -225,11 +225,13 @@ defines:
 Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
 - **Standalone runs** (triggered by pushes, tags, schedules, or manual dispatches) wait in Lore's scheduler until an online attached machine has a
-  free `write` slot. Lore prefers the **Default CI machine**, set in
-  **Settings ▸ Pipelines ▸ Options** or with
-  `lore machine default <machine> --ci`. Without one, it tries the project's
-  default machine, then the oldest attached runner. Parallel DAG jobs fan out
-  across the other attached machines automatically. A standalone job still waiting for its machine
+  free `write` slot. A job goes to the least busy machine set to **Auto** with
+  a free `write` slot, else to one set to **Spare**. One set to **By name**
+  takes only the jobs that [name it](#the-machine-a-job-needs) (see
+  [New runs](/lore/docs/project-hosts#new-runs)); a job that names no machine
+  and finds only By name ones waits and says so. The count is taken
+  again after each job, so parallel DAG jobs spread across the machines. There
+  is no default CI machine. A standalone job still waiting for its machine
   moves to another one with `lore job move <id> --machine <slug>`, and its run then names
   that machine. A
   machine whose Bay is older than 1.3.0 cannot run CI, and is refused.
@@ -242,11 +244,12 @@ Lore CI shares each Bay machine's existing `write` lane with coding jobs:
 
 ### The machine a job needs
 
-By default a job goes to any attached machine with a free slot. Two settings of a
+By default a job goes to any Auto or Spare machine with a free slot. Two settings of a
 job, in the pipeline's page or in its JSON, narrow that:
 
 - **Machine** (`machine`): the slug of one machine. The job runs there and nowhere
-  else, and waits while that machine is busy, offline or upgrading.
+  else, whatever the machine's New runs, and waits while that machine is busy,
+  offline or upgrading.
 - **Uses Docker** (`docker: true`): the job goes only to a machine whose jobs can
   use Docker, which is **Docker access** in the machine's Settings. Turn it on for
   a job whose steps run `docker`.
@@ -427,9 +430,8 @@ Use the `lore ci` commands from a shell:
 - `lore ci cancel <id>` / `lore ci rerun <id> [--failed]` — cancel or rerun
 - `lore ci pipeline create|update|delete` — manage pipelines (`code:admin`)
 - `lore ci secret set|list|delete` — manage encrypted CI secrets (`ci:secrets`)
-- `lore machine default <machine> --ci` — set the default CI machine
-  (`machine:update`); `lore machine default --ci --clear` removes it, and
-  `lore machine list` shows it
+- `lore machine runs <machine> auto|spare|named` — which machines CI jobs go to
+  (`machine:update`); `lore machine list` shows each machine's New runs
 
 ## From an agent
 
@@ -437,7 +439,7 @@ Connected agents can inspect pipelines, runs, and logs with `ci_pipeline_list`,
 `ci_run_list`, `ci_run_get`, and `ci_job_logs`, and members in chat can run
 `ci_dispatch`, `ci_cancel`, and `ci_rerun`. Autonomous coding and landing jobs
 use `ci_run` to spawn or promote a child CI run inside their own `write` slot.
-`machine_default` with `ci` sets the default CI machine, which `machine_list`
-shows. A
+`machine_runs` sets which machines CI jobs go to, and `machine_list` shows each
+machine's `newRuns`. A
 prompt that names a pipeline lets its runs start that one with `ci_dispatch`: see
 [Starting a CI pipeline](/lore/docs/agents-prompts#starting-a-ci-pipeline).

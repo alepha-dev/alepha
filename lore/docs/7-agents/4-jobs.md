@@ -193,9 +193,14 @@ lore agent run "List the dead exports of the cart module" --wait
 ```
 
 A project uses its own Agent hosts and the ones lent to it. A run that names no
-host, and whose prompt and bot set none, goes to the project's
-[default machine](/lore/docs/project-hosts#the-default-machine), else to the
-project's oldest Agent host, and **Run** opens on it.
+host, and whose prompt and bot set none, runs on **Auto**: it waits in the
+project's queue and starts on the first machine free that can run it, the ones
+set to Auto first, then the Spare ones (see
+[New runs](/lore/docs/project-hosts#new-runs)). **Run** opens on Auto, and names
+the machine Auto would take now, or says that the run would wait; each machine
+in its **Machine** list shows its free slots, or why it cannot run the prompt.
+On Auto, the accounts and models offered are those of every Auto and Spare
+machine. Pick a machine to run there instead, a By name one included.
 
 ## Agent accounts
 
@@ -326,12 +331,13 @@ Any registered agent CLI that is signed in on the machine itself appears in the
   in `prompt_run`, `prompt_update` and `agent_run`). `--agent` and
   `--agent-account` are strictly mutually exclusive.
 - **As the project's default**: **Settings ▸ Accounts** lists,
-  under the accounts, the agents signed in on the project's default Agent host,
-  each with its quota. **Set as default** on one (or
+  under the accounts, the agents signed in on each machine set to Auto or Spare,
+  each with its machine and its quota; the default agent, signed in on none of
+  them, keeps one row that says so. **Set as default** on one (or
   `lore agent default antigravity`; no MCP tool does this) makes it the
   project's default in place of any account, even when the project holds or
   borrows accounts: every run that names neither an account nor an agent, by
-  hand, on a schedule or from an agent, takes it on its machine's own sign-in.
+  hand, on a schedule or from an agent, takes it on the sign-in of the machine that takes the run.
   A prompt that stores its own account or agent keeps it. On a machine where
   that agent is signed out, such a run is refused, never switched to an
   account. Setting an account as the default again (**Set as default** on it,
@@ -408,7 +414,8 @@ runs, its code at `./src` for
 a read job. A job on one quest uses `q<number>`, and a prompt may name one it
 shares from run to run (a triage runs in `triage`, a review in `review`); any
 other job gets one of its own, `job-<id>`. One job at a time runs in a
-workspace. The repository itself is kept once
+workspace: a job that changes code holds its workspace on every machine of the
+project, so two machines never work the same one at once. The repository itself is kept once
 per project on the machine, in a mirror Bay fetches at most every 5 minutes
 unless a ref is unknown (`runners:fetchTtlSeconds`), so a burst of jobs fetches
 once.
@@ -699,9 +706,13 @@ the CI run page for CI jobs).
 
 ### Move a waiting job
 
-A job waits while its machine is busy or offline. **Move to…**,
+A job waits while its machine is busy or offline. A job that named no machine
+waits for a free one: its card says **Waits for a free machine**, with the
+reason, and how many of the project's jobs wait ahead of it; the jobs lists show
+**Auto** where its machine goes, until one takes it. **Move to…**,
 in the toolbar of a waiting job's session, sends it to
-another machine of the project, its own or one lent to it, that runs jobs.
+another machine of the project, its own or one lent to it, that runs jobs and
+can run it.
 Each machine says whether it could take the job now: **Free**, **Busy** in the
 job's lane, or **Offline**, with how many jobs already wait there. A free one
 starts it at once.
@@ -715,7 +726,7 @@ Once a job runs, it stays where it started. A machine
 that cannot run the job is refused with the reason, for instance when the
 job's agent is not installed or not signed in there. A chat's turn, a job
 resuming a conversation and a job continuing the worktree its machine kept
-stay on their machine. Moving a job moves that job only: a prompt pinned to a
+stay on their machine; a landing run, which rebuilds its worktree, moves. Moving a job moves that job only: a prompt pinned to a
 machine keeps its pin. It takes the same rank as Cancel.
 
 ### Live steering and resuming a job session
@@ -767,7 +778,8 @@ one left there. When the agent CLI keeps its sessions
 (Claude Code, Copilot, Antigravity and Codex all do; the last three via ACP
 `session/load`), the conversation is resumed too. **Start fresh** is the
 other choice: a new workspace, a new branch and a new session, as for a job
-started from its prompt.
+started from its prompt. A job that ran on Auto starts fresh on Auto again; one
+that named its machine starts there.
 
 A job working on a quest or an epic that fails because the agent ran out of
 its model's context window continues on its own: Lore queues a new job on the
@@ -824,10 +836,10 @@ lore prompt run work-quest --quest Q42
 
 `--host`, `--agent-account` (or `--agent <id>` for a host sign-in such as
 `antigravity` or `claude`) and `--model` pick the Agent host, the account or host
-agent, and its model. Without them, the prompt's own choices apply, then the
-project's default Agent host and default agent account (or the host's first
-signed-in host agent when the project has no accounts), and the model the
-host's agent CLI settings name. `--agent` and `--agent-account` cannot be
+agent, and its model. Without them, the prompt's own choices apply, then Auto
+and the project's default agent account (or the first host agent signed in on
+an Auto or Spare machine when the project has no accounts), and the model the
+agent CLI settings name. `--agent` and `--agent-account` cannot be
 passed together.
 
 `--continue <job>` is **Run again** on a job that ended unfinished: the same

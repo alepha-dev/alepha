@@ -50,8 +50,8 @@ last run beside three tabs:
   and host;
 - **Settings**, for whoever manages prompts: where it is pinned (**Pinned
   on**), its **Source**, the folio of its **Rules**
-  ([below](#a-projects-own-rules)), and where it runs: **Agent host**, **Agent
-  account** (signed-in **`<Agent> (host)`** options included, with live quota
+  ([below](#a-projects-own-rules)), and where it runs: **Machine** (**Auto**,
+  or a machine), **Agent account** (signed-in **`<Agent> (host)`** options included, with live quota
   bars) and **Model**. A prompt with a `room` arg also has **Bot**, the bot that posts
   its reply into the room. Every prompt has **Available in chat**, which lists
   it for the agents of chat sessions, to follow or to start as a session of
@@ -339,9 +339,12 @@ only is not offered on a draft or published release.
 ## Running a prompt
 
 **Run** is offered when the project has an Agent host that is ready. It asks
-the args, then the **Agent host** and the **Agent account**, which open on the
-prompt's own choices or the project's defaults (see
-[Agent jobs](/lore/docs/agents-jobs#agent-accounts)). Signed-in host agents
+the args, then the **Machine** and the **Agent account**, which open on the
+prompt's own choices, else on **Auto** and the project's default account (see
+[Agent jobs](/lore/docs/agents-jobs#agent-accounts)). **Auto** names the machine
+it would take now, or says that the run would wait for one; each machine shows
+its free slots, or why it cannot run the prompt (see
+[New runs](/lore/docs/project-hosts#new-runs)). Signed-in host agents
 appear directly in the **Agent account** list as **`<Agent> (host)`** (for
 example **Antigravity (host)** or **Claude (host)**), with a compact 5-hour and
 weekly quota indicator when the host reports quota. Next comes **Model**:
@@ -350,7 +353,8 @@ Copilot's model choices, or the host's live Antigravity model list (such as
 `gemini-4-neon-high`, `gemini-4-carbon-high`, `gemini-pro-orchestrator-neon`).
 Left on **The host's default**, the run takes the model the host's agent CLI
 settings name. A project with no agent accounts can still run whenever the
-chosen host offers a signed-in `<Agent> (host)`; otherwise the dialog says so,
+chosen machine, or on Auto any Auto or Spare one, offers a signed-in
+`<Agent> (host)`; otherwise the dialog says so,
 links to Settings and offers no Run. The code the run finds is the prompt's own
 setting.
 
