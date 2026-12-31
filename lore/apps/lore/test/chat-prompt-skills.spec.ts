@@ -13,6 +13,7 @@ import { ChatToolPolicy } from "@lore/core/schemas";
 import { createTestMemberByProjectId } from "@lore/core/testing";
 import { ackMachineCommand, setTestRunners } from "@lore/core/testing/machines";
 import { PromptController, PromptRunService } from "@lore/prompts/api";
+import { createTestFolio } from "@lore/remember/testing";
 import type { UserAccountToken } from "alepha/security";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
@@ -30,6 +31,8 @@ import {
  * - A prompt that writes code, or that a job-mode bot runs, is started with
  *   `prompt_run` as a session of its own, never followed in the chat; an
  *   epic the bot files gets its review, then a Start work button (#Q6624).
+ * - A prompt that links a rules folio hands its rules to the bot that
+ *   follows it (#Q6676).
  * - `prompt_create` runs from chat at once, with no card (#Q5093), while
  *   non-chat job keys and other `prompt_*` writes stay refused.
  */
@@ -298,6 +301,80 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
     expect(await of("read")).not.toContain("yours to work in its worktree");
   });
 
+  /**
+   * The key of a chat session a member's message started.
+   */
+  const startChat = async (body: string): Promise<string> => {
+    const general = await w.alepha
+      .inject(ChatRoomService)
+      .ensureGeneral(w.projectId, w.owner.id);
+    await w.alepha.inject(ChatMessageController).sendChatMessage.run(
+      {
+        params: { projectId: w.projectId, roomId: general.id },
+        body: { body },
+      },
+      { user: w.owner },
+    );
+    await w.alepha.inject(BotRunner).settled();
+    const [chatJob] = await w.repos.jobs.findMany({
+      where: { projectId: { eq: w.projectId } },
+    });
+    await w.alepha.inject(HostJobService).pump(w.hostId);
+    const dispatched = await w.repos.jobs.getById(chatJob!.id);
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: dispatched.commandId!,
+      status: "running",
+    });
+    return await w.keyOf(chatJob!.id);
+  };
+
+  it("follows a skill's rules folio, and stops when it cannot be read (#Q6676)", async ({
+    expect,
+  }) => {
+    const folio = await createTestFolio(
+      w.alepha,
+      await w.entities.projects.getById(w.projectId),
+      { title: "Status rules", content: "- Name every release." },
+    );
+    await w.alepha.inject(PromptController).updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "weekly-status" },
+        body: { rules: `#F${folio.shortId}` },
+      },
+      { user: w.owner },
+    );
+    const skills = section(
+      await w.alepha.inject(ChatHostPreamble).buildFirstTurnPreamble({
+        projectId: w.projectId,
+        source: "none",
+        user: w.owner,
+      }),
+      "Project skills",
+    );
+    expect(skills).toContain(
+      "follow its `rules.text` as the project's own rules for that prompt, which win",
+    );
+    expect(skills).toContain("`rules.reason`");
+    expect(skills).toContain("do not follow the prompt");
+
+    const chatKey = await startChat("@lore write the weekly status");
+    const get = async () =>
+      (
+        await w.mcp(chatKey, "prompt_get", {
+          project: w.projectId,
+          name: "weekly-status",
+        })
+      ).result?.content?.[0]?.text ?? "";
+    expect(JSON.parse(await get()).rules).toMatchObject({
+      text: "- Name every release.",
+    });
+
+    await w.entities.folios.updateById(folio.id, { content: "" });
+    const broken = JSON.parse(await get()).rules;
+    expect(broken.reason).toContain(`#F${folio.shortId} is empty`);
+    expect(broken.text).toBeUndefined();
+  });
+
   it("runs prompt_create from chat with no card, while refusing non-chat job keys (#Q5093)", async ({
     expect,
   }) => {
@@ -307,32 +384,8 @@ describe("prompts as chat skills and prompt_create from chat (#Q4901, #Q5093)", 
       }),
     ).toBe(false);
 
-    const rooms = w.alepha.inject(ChatRoomService);
-    const messages = w.alepha.inject(ChatMessageController);
     const prompts = w.alepha.inject(PromptController);
-    const general = await rooms.ensureGeneral(w.projectId, w.owner.id);
-
-    // Start a chat session turn so we have a chat-scoped job key.
-    await messages.sendChatMessage.run(
-      {
-        params: { projectId: w.projectId, roomId: general.id },
-        body: { body: "@lore save a reusable debug prompt" },
-      },
-      { user: w.owner },
-    );
-    await w.alepha.inject(BotRunner).settled();
-
-    const [chatJob] = await w.repos.jobs.findMany({
-      where: { projectId: { eq: w.projectId } },
-    });
-    expect(chatJob).toBeDefined();
-    await w.alepha.inject(HostJobService).pump(w.hostId);
-    const dispatched = await w.repos.jobs.getById(chatJob!.id);
-    await ackMachineCommand(w.alepha, w.machineId, {
-      id: dispatched.commandId!,
-      status: "running",
-    });
-    const chatKey = await w.keyOf(chatJob!.id);
+    const chatKey = await startChat("@lore save a reusable debug prompt");
 
     const createArgs = {
       project: w.projectId,

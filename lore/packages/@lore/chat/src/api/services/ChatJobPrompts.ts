@@ -17,7 +17,9 @@ export class ChatJobPrompts {
   protected static readonly WORK = "work-epic";
 
   /**
-   * The prompts whose steps the bot follows itself.
+   * The prompts whose steps the bot follows itself. `prompt_get` answers the
+   * words and the rules apart (#Q6676), so the bot is told what to do with
+   * the rules.
    */
   public static skillsSection(
     projectId: number,
@@ -28,7 +30,7 @@ export class ChatJobPrompts {
     return [
       "## Project skills",
       "",
-      `This project defines reusable prompts you can load as skills. When a request matches one of them, call \`prompt_get\` with its \`name\` and \`project: ${projectId}\` and follow its steps. A message starting with \`/<name>\` explicitly invokes that skill: load it with \`prompt_get\` and treat any trailing text as context or arguments.`,
+      `This project defines reusable prompts you can load as skills. When a request matches one of them, call \`prompt_get\` with its \`name\` and \`project: ${projectId}\` and follow its steps. A message starting with \`/<name>\` explicitly invokes that skill: load it with \`prompt_get\` and treat any trailing text as context or arguments. When the answer carries \`rules\`, follow its \`rules.text\` as the project's own rules for that prompt, which win where they differ from its words; with a \`rules.reason\` instead, say it and do not follow the prompt.`,
       "",
       ...own.map((it) => ChatJobPrompts.line(it)),
     ].join("\n");
