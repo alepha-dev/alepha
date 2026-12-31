@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -269,5 +269,88 @@ it("has a DOM", () => {
       });
       expect(failing.exitCode).not.toBe(0);
     }
+  });
+
+  it("reports the run while it goes on, in an agent session too", async () => {
+    await write(
+      "alepha.config.ts",
+      'import { defineConfig } from "alepha/cli/config";\nexport default defineConfig({});\n',
+    );
+    await write(
+      "src/server.spec.ts",
+      `import { describe, expect, it } from "vitest";
+describe("cart", () => {
+  it("adds", () => { expect(process.env.ALEPHA_PROGRESS_FILE).toBe(undefined); });
+  it("removes", () => {
+    expect(1).toBe(2);
+  });
+  it.skip("ships", () => {});
+  it.fails("is known to fail", () => { throw new Error("known"); });
+});
+`,
+    );
+    await write("src/broken.spec.ts", '\nthrow new Error("does not load");\n');
+    await write(
+      "src/page.browser.spec.ts",
+      `import { it } from "vitest";
+it("is quick", () => {});
+it("takes its time", async () => { await new Promise((r) => setTimeout(r, 2500)); });
+`,
+    );
+    const file = join(WORK_DIR, "progress.ndjson");
+    await rm(file, { force: true });
+    const { exitCode, output } = await test("", {
+      ALEPHA_PROGRESS_FILE: file,
+      ALEPHA_PROGRESS_PARENT: "parent:1",
+      CLAUDECODE: "1",
+    });
+    expect(exitCode, output).not.toBe(0);
+
+    const lines = (await readFile(file, "utf8"))
+      .trim()
+      .split("\n")
+      .map((it) => JSON.parse(it));
+    expect(new Set(lines.map((it) => it.run)).size).toBe(1);
+    expect(lines.every((it) => it.v === 1 && it.parent === "parent:1")).toBe(
+      true,
+    );
+
+    const counts = lines.filter((it) => it.kind === "tests");
+    expect(counts[0]).toMatchObject({ state: "running", files: 3, passed: 0 });
+    // Written while the last test was still running.
+    expect(counts).toContainEqual(
+      expect.objectContaining({ state: "running", filesDone: 2, passed: 3 }),
+    );
+    expect(counts.at(-1)).toMatchObject({
+      state: "failed",
+      files: 3,
+      filesDone: 3,
+      filesFailed: 2,
+      passed: 4,
+      failed: 1,
+      skipped: 1,
+    });
+
+    const failures = lines.filter((it) => it.kind === "failure");
+    expect(failures).toHaveLength(2);
+    expect(failures).toContainEqual(
+      expect.objectContaining({
+        name: "cart > removes",
+        project: "server",
+        file: "src/server.spec.ts",
+        line: 5,
+        message: expect.stringContaining("Expected: 2"),
+      }),
+    );
+    expect(failures).toContainEqual(
+      expect.objectContaining({
+        name: "",
+        file: "src/broken.spec.ts",
+        line: 2,
+        message: "does not load",
+      }),
+    );
+    const left = await readdir(join(PROJECT_DIR, "node_modules", ".alepha"));
+    expect(left.filter((it) => /\.(ndjson|xml)$/.test(it))).toEqual([]);
   });
 });

@@ -57,12 +57,145 @@ export interface ProgressReporterOptions {
 }
 
 /**
- * The reporter behind {@link progressPlugin}.
+ * Writes the lines of one run, whatever runs the tests: how many are done, and
+ * each failure.
  */
-export class ProgressReporter implements Reporter {
+export class ProgressWriter {
   protected static readonly intervalMs = 1_000;
   protected static readonly maxFailures = 50;
 
+  protected readonly options: ProgressReporterOptions;
+  protected readonly run = randomUUID();
+  protected readonly folder: string;
+  protected readonly repository: string;
+
+  protected files = 0;
+  protected filesDone = 0;
+  protected filesFailed = 0;
+  protected passed = 0;
+  protected failed = 0;
+  protected skipped = 0;
+  protected failures = 0;
+  protected writtenAt = Number.NEGATIVE_INFINITY;
+  protected timer?: ReturnType<typeof setTimeout>;
+
+  constructor(options: ProgressReporterOptions) {
+    this.options = options;
+    this.repository = this.repositoryOf(options.root);
+    this.folder = this.pathOf(options.root);
+  }
+
+  /**
+   * Write the counts one last time.
+   */
+  protected finish(state: "passed" | "failed"): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.writeCounts(state);
+  }
+
+  /**
+   * Write the counts, now or once a second has passed since the last line.
+   */
+  protected changed(): void {
+    if (this.timer) {
+      return;
+    }
+    const wait = this.writtenAt + ProgressWriter.intervalMs - performance.now();
+    if (wait <= 0) {
+      this.writeCounts("running");
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.writeCounts("running");
+    }, wait);
+    this.timer.unref();
+  }
+
+  protected writeCounts(state: "running" | "passed" | "failed"): void {
+    this.writtenAt = performance.now();
+    this.write({
+      kind: "tests",
+      state,
+      folder: this.folder,
+      shard: this.options.shard,
+      files: this.files,
+      filesDone: this.filesDone,
+      filesFailed: this.filesFailed,
+      passed: this.passed,
+      failed: this.failed,
+      skipped: this.skipped,
+    });
+  }
+
+  protected writeFailure(failure: {
+    name: string;
+    project: string;
+    moduleId: string;
+    error?: {
+      message?: string;
+      stacks?: ReadonlyArray<{ file: string; line: number }>;
+    };
+  }): void {
+    if (this.failures >= ProgressWriter.maxFailures) {
+      return;
+    }
+    this.failures++;
+    const { error, moduleId } = failure;
+    // The frame in the spec itself, not the one inside a helper it called.
+    const frame =
+      error?.stacks?.find((it) => it.file === moduleId) ?? error?.stacks?.[0];
+    this.write({
+      kind: "failure",
+      name: failure.name.slice(0, 300),
+      project: failure.project.slice(0, 100) || undefined,
+      file: this.pathOf(moduleId).slice(0, 300),
+      line: frame?.file === moduleId ? frame.line : undefined,
+      message: stripVTControlCharacters(error?.message ?? "").slice(0, 1_000),
+    });
+  }
+
+  protected write(body: object): void {
+    try {
+      appendFileSync(
+        this.options.file,
+        `${JSON.stringify({
+          v: 1,
+          run: this.run,
+          parent: this.options.parent,
+          ...body,
+        })}\n`,
+      );
+    } catch {
+      // A report never fails the run it describes.
+    }
+  }
+
+  /**
+   * A path inside the repository, the same in every checkout.
+   */
+  protected pathOf(path: string): string {
+    return relative(this.repository, path).replaceAll("\\", "/");
+  }
+
+  protected repositoryOf(root: string): string {
+    let at = resolve(root);
+    while (!existsSync(resolve(at, ".git"))) {
+      const up = dirname(at);
+      if (up === at) {
+        return root;
+      }
+      at = up;
+    }
+    return at;
+  }
+}
+
+/**
+ * The reporter behind {@link progressPlugin}.
+ */
+export class ProgressReporter extends ProgressWriter implements Reporter {
   /**
    * The Vitest instances already reported: a run has one report, not one per
    * project.
@@ -95,27 +228,6 @@ export class ProgressReporter implements Reporter {
           : undefined,
       }),
     );
-  }
-
-  protected readonly options: ProgressReporterOptions;
-  protected readonly run = randomUUID();
-  protected readonly folder: string;
-  protected readonly repository: string;
-
-  protected files = 0;
-  protected filesDone = 0;
-  protected filesFailed = 0;
-  protected passed = 0;
-  protected failed = 0;
-  protected skipped = 0;
-  protected failures = 0;
-  protected writtenAt = Number.NEGATIVE_INFINITY;
-  protected timer?: ReturnType<typeof setTimeout>;
-
-  constructor(options: ProgressReporterOptions) {
-    this.options = options;
-    this.repository = this.repositoryOf(options.root);
-    this.folder = this.pathOf(options.root);
   }
 
   public onTestRunStart(specifications: ReadonlyArray<unknown>): void {
@@ -170,108 +282,8 @@ export class ProgressReporter implements Reporter {
     unhandledErrors: ReadonlyArray<unknown>,
     reason: "passed" | "interrupted" | "failed",
   ): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    this.writeCounts(
+    this.finish(
       reason === "passed" && unhandledErrors.length === 0 ? "passed" : "failed",
     );
-  }
-
-  /**
-   * Write the counts, now or once a second has passed since the last line.
-   */
-  protected changed(): void {
-    if (this.timer) {
-      return;
-    }
-    const wait =
-      this.writtenAt + ProgressReporter.intervalMs - performance.now();
-    if (wait <= 0) {
-      this.writeCounts("running");
-      return;
-    }
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.writeCounts("running");
-    }, wait);
-    this.timer.unref();
-  }
-
-  protected writeCounts(state: "running" | "passed" | "failed"): void {
-    this.writtenAt = performance.now();
-    this.write({
-      kind: "tests",
-      state,
-      folder: this.folder,
-      shard: this.options.shard,
-      files: this.files,
-      filesDone: this.filesDone,
-      filesFailed: this.filesFailed,
-      passed: this.passed,
-      failed: this.failed,
-      skipped: this.skipped,
-    });
-  }
-
-  protected writeFailure(failure: {
-    name: string;
-    project: string;
-    moduleId: string;
-    error?: {
-      message?: string;
-      stacks?: ReadonlyArray<{ file: string; line: number }>;
-    };
-  }): void {
-    if (this.failures >= ProgressReporter.maxFailures) {
-      return;
-    }
-    this.failures++;
-    const { error, moduleId } = failure;
-    // The frame in the spec itself, not the one inside a helper it called.
-    const frame =
-      error?.stacks?.find((it) => it.file === moduleId) ?? error?.stacks?.[0];
-    this.write({
-      kind: "failure",
-      name: failure.name.slice(0, 300),
-      project: failure.project.slice(0, 100) || undefined,
-      file: this.pathOf(moduleId).slice(0, 300),
-      line: frame?.file === moduleId ? frame.line : undefined,
-      message: stripVTControlCharacters(error?.message ?? "").slice(0, 1_000),
-    });
-  }
-
-  protected write(body: object): void {
-    try {
-      appendFileSync(
-        this.options.file,
-        `${JSON.stringify({
-          v: 1,
-          run: this.run,
-          parent: this.options.parent,
-          ...body,
-        })}\n`,
-      );
-    } catch {
-      // A report never fails the run it describes.
-    }
-  }
-
-  /**
-   * A path inside the repository, the same in every checkout.
-   */
-  protected pathOf(path: string): string {
-    return relative(this.repository, path).replaceAll("\\", "/");
-  }
-
-  protected repositoryOf(root: string): string {
-    let at = resolve(root);
-    while (!existsSync(resolve(at, ".git"))) {
-      const up = dirname(at);
-      if (up === at) {
-        return root;
-      }
-      at = up;
-    }
-    return at;
   }
 }

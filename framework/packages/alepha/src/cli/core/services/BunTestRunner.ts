@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { $inject, $store } from "alepha";
 import { CommandError, type RunnerMethod } from "alepha/command";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 import { jsdomProject } from "alepha/testing/vitest";
@@ -11,6 +13,7 @@ import type { TestProjectInlineConfiguration } from "vitest/config";
 import { buildOptions } from "../atoms/buildOptions.ts";
 import { testOptions } from "../atoms/testOptions.ts";
 import { viteOptions } from "../atoms/viteOptions.ts";
+import { BunTestProgress } from "../helpers/BunTestProgress.ts";
 import { AlephaCliUtils } from "./AlephaCliUtils.ts";
 import { SharedTools } from "./SharedTools.ts";
 
@@ -37,6 +40,21 @@ export interface BunTestRunOptions {
    * Arguments added last to each `bun test`.
    */
   args?: string;
+
+  /**
+   * The file that follows the run, and the step of another command it belongs
+   * to.
+   */
+  progress?: { file: string; parent?: string };
+}
+
+/**
+ * The files one reported pass exchanges with the CLI.
+ */
+interface BunTestReport {
+  preload: string;
+  events: string;
+  junit: string;
 }
 
 /**
@@ -124,6 +142,7 @@ export class BunTestRunner {
 
   protected readonly log = $logger();
   protected readonly fs = $inject(FileSystemProvider);
+  protected readonly dateTime = $inject(DateTimeProvider);
   protected readonly utils = $inject(AlephaCliUtils);
   protected readonly tools = $inject(SharedTools);
   protected readonly build = $store(buildOptions);
@@ -155,23 +174,116 @@ export class BunTestRunner {
     }
 
     const bun = await this.tools.bun(root);
+    const sizes = passes.map(({ files }) =>
+      this.sliceSize(files.length, options.shard),
+    );
+    const progress =
+      options.progress &&
+      new BunTestProgress({
+        ...options.progress,
+        root: this.fs.resolve(root),
+        shard: options.shard,
+      });
+    progress?.begin(sizes.reduce((sum, it) => sum + it, 0));
+
     let failure: unknown;
-    for (const { pass, files } of passes) {
-      try {
-        await run(await this.command(bun, pass, files, options), {
+    for (const [index, { pass, files }] of passes.entries()) {
+      const start = async (report?: BunTestReport) => {
+        const command = await this.command(bun, pass, files, options, report);
+        await run(command, {
           root,
-          env: pass.options.env,
+          env: {
+            ...pass.options.env,
+            // A spec that runs a command of its own is not a run to follow.
+            ...(progress && {
+              ALEPHA_PROGRESS_FILE: undefined,
+              ALEPHA_PROGRESS_PARENT: undefined,
+            }),
+          },
           alias: `bun test (${pass.name})`,
         });
+      };
+      try {
+        await (progress
+          ? this.follow(progress, pass, sizes[index], root, start)
+          : start());
       } catch (error) {
         failure ??= error;
       }
     }
+    progress?.end(failure ? "failed" : "passed");
 
     this.noteRuntime();
     if (failure) {
       throw failure;
     }
+  }
+
+  // ===========================================
+  // Progress
+  // ===========================================
+
+  /**
+   * Run a pass, taking in what its workers send twice a second.
+   */
+  protected async follow(
+    progress: BunTestProgress,
+    pass: BunTestPass,
+    files: number,
+    root: string,
+    start: (report: BunTestReport) => Promise<void>,
+  ): Promise<void> {
+    const events = await this.utils.writeConfigFile(
+      `bun-test-${randomUUID()}.ndjson`,
+      "",
+      this.fs.resolve(root),
+    );
+    const report = {
+      events,
+      preload: events.replace(/ndjson$/, "mjs"),
+      junit: events.replace(/ndjson$/, "xml"),
+    };
+    await this.fs.writeFile(report.preload, BunTestProgress.preload(events));
+
+    let read = 0;
+    const receive = async () => {
+      const text = await this.fs.readTextFile(events).catch(() => "");
+      // The last line may be half written.
+      const end = text.lastIndexOf("\n") + 1;
+      if (end > read) {
+        const lines = text.slice(read, end);
+        read = end;
+        progress.receive(lines);
+      }
+    };
+
+    progress.beginPass(pass.name);
+    const interval = this.dateTime.createInterval(receive, 500, true);
+    try {
+      await start(report);
+    } finally {
+      this.dateTime.clearInterval(interval);
+      await receive();
+      progress.endPass(
+        files,
+        await this.fs.readTextFile(report.junit).catch(() => undefined),
+      );
+      for (const path of Object.values(report)) {
+        await this.fs.rm(path, { force: true }).catch(() => null);
+      }
+    }
+  }
+
+  /**
+   * How many of `count` files Bun gives a slice: as even as can be, the first
+   * ones taking what is left over.
+   */
+  protected sliceSize(count: number, shard?: string): number {
+    if (!shard) {
+      return count;
+    }
+    const [index, total] = shard.split("/").map(Number);
+    return Math.floor(count / total) + (index <= count % total ? 1 : 0);
   }
 
   // ===========================================
@@ -416,6 +528,7 @@ export class BunTestRunner {
     pass: BunTestPass,
     files: string[],
     { root, shard, args }: BunTestRunOptions,
+    report?: BunTestReport,
   ): Promise<string> {
     const slug = pass.name.replace(/[^\w.-]+/g, "-");
     const list = await this.utils.writeConfigFile(
@@ -425,7 +538,7 @@ export class BunTestRunner {
     );
     const config = await this.utils.writeConfigFile(
       `bunfig-${slug}.toml`,
-      this.bunfig(pass, root),
+      this.bunfig(pass, root, report?.preload),
       root,
     );
     const { testTimeout } = pass.options;
@@ -437,6 +550,12 @@ export class BunTestRunner {
       ...(testTimeout === undefined ? [] : [`--timeout=${testTimeout}`]),
       // A slice of a short list may be empty.
       ...(shard ? [`--shard=${shard}`, "--pass-with-no-tests"] : []),
+      // Added to what Bun prints, not in place of it.
+      ...(report
+        ? [
+            `--reporter=junit --reporter-outfile="${report.junit}" --reporter-junit-suites=flat`,
+          ]
+        : []),
       `--files-from="${list}"`,
       ...(args ? [args] : []),
     ].join(" ");
@@ -458,10 +577,17 @@ export class BunTestRunner {
    * `globals = "vitest"`: `Alepha.create()` stops its container, and prints its
    * logs when a test fails, through hooks it reads from `globalThis`.
    */
-  protected bunfig({ options }: BunTestPass, root: string): string {
-    const preload = [options.setupFiles ?? []]
-      .flat()
-      .map((it) => this.setupFile(it, root));
+  protected bunfig(
+    { options }: BunTestPass,
+    root: string,
+    first?: string,
+  ): string {
+    const preload = [
+      ...(first ? [first] : []),
+      ...[options.setupFiles ?? []]
+        .flat()
+        .map((it) => this.setupFile(it, root)),
+    ];
     const lines = [
       `globals = "${options.globals === false ? "bun" : "vitest"}"`,
       `environment = "${options.environment ?? "node"}"`,

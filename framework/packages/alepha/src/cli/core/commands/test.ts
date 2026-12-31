@@ -63,9 +63,13 @@ export class TestCommand {
    * Whether a program follows this run through its progress file.
    */
   protected isReported(): boolean {
-    return Boolean(
-      this.alepha.env.ALEPHA_PROGRESS_FILE ?? process.env.ALEPHA_PROGRESS_FILE,
-    );
+    return Boolean(this.progressEnv("FILE"));
+  }
+
+  protected progressEnv(name: "FILE" | "PARENT"): string | undefined {
+    const key = `ALEPHA_PROGRESS_${name}`;
+    const value = this.alepha.env[key] ?? process.env[key];
+    return value ? String(value) : undefined;
   }
 
   /**
@@ -515,6 +519,7 @@ registerHooks({
             'VITEST_ARGS does not work on toolchain "bun": use BUN_TEST_ARGS.',
           );
         }
+        const progressFile = this.progressEnv("FILE");
         await this.bunTests.run({
           root,
           run,
@@ -522,6 +527,9 @@ registerHooks({
           shard: flags.shard,
           ignore: await this.e2eDirs(root),
           args: env.BUN_TEST_ARGS,
+          progress: progressFile
+            ? { file: progressFile, parent: this.progressEnv("PARENT") }
+            : undefined,
         });
         return;
       }
