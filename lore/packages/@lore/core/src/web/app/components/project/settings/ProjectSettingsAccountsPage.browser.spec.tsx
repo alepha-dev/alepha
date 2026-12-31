@@ -327,6 +327,40 @@ describe("ProjectSettingsAccountsPage", () => {
     );
   });
 
+  it("lists the sign-ins of every machine Auto may take, each naming its machine, and none of a By name one (#Q6755)", async ({
+    expect,
+  }) => {
+    world.hosts = [
+      {
+        slug: "nfo1",
+        newRuns: "auto",
+        tools: [{ kind: "agent", name: "claude", found: true, signedIn: true }],
+      },
+      {
+        slug: "spare-box",
+        newRuns: "spare",
+        tools: [{ kind: "agent", name: "codex", found: true, signedIn: true }],
+      },
+      {
+        slug: "lab",
+        newRuns: "named",
+        tools: [
+          { kind: "agent", name: "gemini-cli", found: true, signedIn: true },
+        ],
+      },
+    ];
+    await show();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("host-agent-row")).toHaveLength(2),
+    );
+    const rows = screen
+      .getAllByTestId("host-agent-row")
+      .map((row) => row.closest("tr")?.textContent ?? "");
+    expect(rows.some((it) => it.includes("nfo1"))).toBe(true);
+    expect(rows.some((it) => it.includes("spare-box"))).toBe(true);
+    expect(rows.some((it) => it.includes("lab"))).toBe(false);
+  });
+
   it("sets a default per capability, verifies, and keeps only Delete on a revoked one", async ({
     expect,
   }) => {
@@ -418,7 +452,7 @@ describe("ProjectSettingsAccountsPage", () => {
           id: "00000000-0000-4000-8000-0000000000e1",
           slug: "agent-1",
           status: "available",
-          default: true,
+          newRuns: "auto",
           agents: ["copilot"],
           tools: [
             { kind: "agent", name: "copilot", found: true, signedIn: true },
@@ -586,7 +620,7 @@ describe("ProjectSettingsAccountsPage", () => {
     world.hosts = [
       {
         slug: "box-1",
-        default: true,
+        newRuns: "auto",
         tools: [
           {
             name: "claude",
@@ -701,7 +735,7 @@ describe("ProjectSettingsAccountsPage", () => {
       world.hosts = [
         {
           slug: "nfo1",
-          default: true,
+          newRuns: "auto",
           tools: [
             { kind: "agent", name: "claude", found: true, signedIn: true },
           ],

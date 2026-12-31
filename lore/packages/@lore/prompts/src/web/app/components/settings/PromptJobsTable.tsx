@@ -19,6 +19,7 @@ import { CircleDot, Server, Snowflake, Sparkles, Square } from "lucide-react";
 import { useState } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
+import { jobMachineOf } from "../host-jobs/jobLane.ts";
 import JobStatusBadge from "../host-jobs/JobStatusBadge.tsx";
 import { jobInFlight } from "../host-jobs/jobStatusIcon.ts";
 import { argsText, durationText, jobPromptName } from "../host-jobs/jobText.ts";
@@ -354,7 +355,7 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
           sortable: true,
           cell: (job) => (
             <span className="text-muted-foreground text-xs">
-              {job.machineSlug ?? ""}
+              {jobMachineOf(job, tr("jobs.machine.auto")) ?? ""}
             </span>
           ),
         },

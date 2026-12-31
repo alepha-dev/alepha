@@ -358,11 +358,15 @@ const ProjectSettingsAccountsPage = () => {
     account,
   }));
 
-  const hostItems = hosts.data?.items ?? [];
-  const defaultHost = hostItems.find((it) => it.default) ?? hostItems[0];
+  // The agents signed in on every machine Auto may take (#Q6755): its Auto
+  // and Spare ones, each row naming its machine.
+  const poolHosts = (hosts.data?.items ?? []).filter(
+    (it) => it.newRuns !== "named",
+  );
   const hostRows: AccountTableRow[] = [];
-  if (defaultHost) {
-    const signedInTools = (defaultHost.tools ?? []).filter(
+  let defaultSignedIn = false;
+  for (const host of poolHosts) {
+    const signedInTools = (host.tools ?? []).filter(
       (tool) =>
         tool.kind === "agent" &&
         tool.found &&
@@ -371,30 +375,31 @@ const ProjectSettingsAccountsPage = () => {
         agentSpecOf(tool.name) !== undefined,
     );
     for (const tool of signedInTools) {
+      if (tool.name === defaultAgent) defaultSignedIn = true;
       hostRows.push({
         rowKind: "host",
-        id: `host:${defaultHost.slug}:${tool.name}`,
+        id: `host:${host.slug}:${tool.name}`,
         name: hostLabel(tool.name),
         agent: tool.name,
-        hostSlug: defaultHost.slug,
+        hostSlug: host.slug,
         isDefault: defaultAgent === tool.name,
         signedIn: true,
         quota: tool.quota,
       });
     }
-    // The default, signed out on this host: still listed so the table never
-    // hides what runs take.
-    if (defaultAgent && !signedInTools.some((it) => it.name === defaultAgent)) {
-      hostRows.push({
-        rowKind: "host",
-        id: `host:${defaultHost.slug}:${defaultAgent}`,
-        name: hostLabel(defaultAgent),
-        agent: defaultAgent,
-        hostSlug: defaultHost.slug,
-        isDefault: true,
-        signedIn: false,
-      });
-    }
+  }
+  // The default, signed in on none of them: still one row, so the table
+  // never hides what runs take.
+  if (defaultAgent && !defaultSignedIn && poolHosts[0]) {
+    hostRows.push({
+      rowKind: "host",
+      id: `host:${poolHosts[0].slug}:${defaultAgent}`,
+      name: hostLabel(defaultAgent),
+      agent: defaultAgent,
+      hostSlug: poolHosts[0].slug,
+      isDefault: true,
+      signedIn: false,
+    });
   }
 
   const rows: AccountTableRow[] = [...accountRows, ...hostRows];

@@ -5,6 +5,7 @@ import { useRouter } from "alepha/react/router";
 
 import type { AgentRunController } from "../../../../api/controllers/AgentRunController.ts";
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
+import { AUTO_HOST } from "./agentRunOptions.ts";
 import PromptRunDialog from "./PromptRunDialog.tsx";
 
 /**
@@ -89,7 +90,13 @@ const AgentTextRunDialog = (props: AgentTextRunDialogProps) => {
       agents={hostsQuery.data?.agents ?? []}
       busy={run.loading}
       onSubmit={({ host, agentAccount, agent, model }) =>
-        void run.run({ host, agentAccount, agent, model })
+        // Free text has no machine of its own: Auto is no host (#Q6755).
+        void run.run({
+          ...(host && host !== AUTO_HOST ? { host } : {}),
+          agentAccount,
+          agent,
+          model,
+        })
       }
     />
   );

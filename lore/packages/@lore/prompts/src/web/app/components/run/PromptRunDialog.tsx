@@ -21,13 +21,16 @@ import { useAuth } from "alepha/react/auth";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
+import { Shuffle } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import type { PromptHostAgent } from "../../../../api/schemas/promptHostAgentSchema.ts";
 import {
+  AUTO_HOST,
   accountPickValue,
   hostPickValue,
+  mergedHostItem,
   modelsForHostAgent,
   parseAccountPick,
   signedInHostToolsOf,
@@ -81,10 +84,15 @@ export interface PromptRunDialogProps {
 /**
  * Copy or Run a prompt (#Q4280): one select per arg the page did not give,
  * listing only the items whose status the arg accepts (never free text),
- * and, for a run, the Agent host, the agent account and, when the agent
- * has a known list (`AGENT_MODELS`), its model (#Q4504). The host and the
- * account open on the project's defaults (#Q4637), or the prompt's own
- * when it stores one; the account is sent by name. With no agent account
+ * and, for a run, the Machine, the agent account and, when the agent
+ * has a known list (`AGENT_MODELS`), its model (#Q4504). The Machine opens
+ * on Auto (#Q6755), a run that names no machine, which names the machine it
+ * would take now or says the run would wait, unless the prompt names one;
+ * each machine shows its free slots in the prompt's lane, and one that
+ * cannot run it is disabled with the reason. On Auto the account and model
+ * lists hold what any Auto or Spare machine offers. The account opens on
+ * the project's default (#Q4637), or the prompt's own when it stores one;
+ * the account is sent by name. With no agent account
  * in the project, a run cannot sign in: the dialog says so, links to
  * Settings > Accounts and offers no Run. Empty, the model is the
  * agent's default. The source is the prompt's. Shared with the pinned button and the spotlight (#Q4284).
@@ -124,7 +132,7 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
     {
       schema: z.object(shape) as never,
       initialValues: {
-        ...(props.hosts?.length ? { host: props.hosts[0] } : {}),
+        host: props.prompt.host ?? AUTO_HOST,
         ...Object.fromEntries(
           missing
             .filter((arg) => arg.confirm?.length)
@@ -176,10 +184,15 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
             : {};
         props.onSubmit({
           args,
-          ...(props.mode === "run" &&
-          typeof values.host === "string" &&
-          values.host
-            ? { host: values.host }
+          // Auto is sent as `*`, so it wins over the machine the prompt
+          // or its bot names (#Q6755).
+          ...(props.mode === "run"
+            ? {
+                host:
+                  typeof values.host === "string" && values.host
+                    ? values.host
+                    : AUTO_HOST,
+              }
             : {}),
           ...(pickedAccount.agentAccount
             ? { agentAccount: pickedAccount.agentAccount }
@@ -196,10 +209,14 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   const values = useFormValues(form) as Record<string, unknown>;
 
   const chosenHost =
-    typeof values.host === "string" && values.host
-      ? values.host
-      : props.hosts?.[0];
-  const chosenHostItem = defaults.hosts?.find((it) => it.slug === chosenHost);
+    typeof values.host === "string" && values.host ? values.host : AUTO_HOST;
+  // On Auto, every machine Auto may take, read as one (#Q6755).
+  const chosenHostItem =
+    chosenHost === AUTO_HOST
+      ? defaults.pool?.length
+        ? mergedHostItem(defaults.pool)
+        : undefined
+      : defaults.hosts?.find((it) => it.slug === chosenHost);
   const signedInHostTools = signedInHostToolsOf(chosenHostItem);
   const accountItems = [
     ...(defaults.accounts ?? []).map((account) => ({
@@ -229,9 +246,11 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
   // when the project genuinely has zero accounts), once read; a field already
   // picked stays.
   const startHost =
-    [props.prompt.host, defaults.defaultHost].find(
-      (host) => host && props.hosts?.includes(host),
-    ) ?? props.hosts?.[0];
+    props.prompt.host &&
+    (defaults.hosts === undefined ||
+      defaults.hosts.some((it) => it.slug === props.prompt.host))
+      ? props.prompt.host
+      : AUTO_HOST;
   const startAccount = (() => {
     if (
       props.prompt.agentAccount &&
@@ -318,14 +337,16 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
       ? defaults.accounts?.find((it) => it.name === activePick.agentAccount)
           ?.agent
       : undefined) ??
-    (props.agents ?? []).find((it) => it.host === chosenHost)?.agent;
+    (props.agents ?? []).find(
+      (it) => chosenHost === AUTO_HOST || it.host === chosenHost,
+    )?.agent;
 
   // Live host `tool.models` for the selected agent (only when the chosen host
   // runs that agent), falling back to static `AGENT_MODELS` (#Q4504, #Q4879).
   const chosenHostAgents =
     chosenHostItem?.agents ??
     (props.agents ?? [])
-      .filter((it) => it.host === chosenHost)
+      .filter((it) => chosenHost === AUTO_HOST || it.host === chosenHost)
       .map((it) => it.agent);
   const models =
     selectedAgent && chosenHostAgents.includes(selectedAgent)
@@ -341,6 +362,87 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
       ).model?.set("");
     }
   }, [chosenHost, selectedAgent, picked, modelValuesKey]);
+  // Where the run would go (#Q6755): the machine Auto would take now, and
+  // each machine's free slots in the prompt's lane, read when the dialog
+  // opens and again when the account changes, since the agent decides which
+  // machines fit. A hint: a slot may be taken meanwhile.
+  const lane =
+    (props.prompt as { source?: string }).source === "write" ? "write" : "read";
+  const placement = useQuery(
+    {
+      enabled: props.open && props.mode === "run",
+      key: [
+        "prompt-hosts",
+        props.projectId,
+        lane,
+        activePick.agent ?? "",
+        activePick.agentAccount ?? "",
+      ],
+      keepPreviousData: true,
+      handler: () =>
+        api.listPromptHosts({
+          params: { projectId: props.projectId },
+          query: {
+            lane,
+            ...(activePick.agent ? { agent: activePick.agent } : {}),
+            ...(activePick.agentAccount
+              ? { agentAccount: activePick.agentAccount }
+              : {}),
+          },
+        }),
+      onError: () => {},
+    },
+    [
+      api,
+      props.open,
+      props.projectId,
+      lane,
+      activePick.agent,
+      activePick.agentAccount,
+    ],
+  );
+  const auto = placement.data?.auto;
+  const machineItems = [
+    {
+      value: AUTO_HOST,
+      label: tr("prompts.run.machine.auto"),
+      icon: <Shuffle className="size-3.5" />,
+      ...(auto?.machine
+        ? { hint: tr("prompts.run.machine.next", { args: [auto.machine] }) }
+        : auto?.waits
+          ? { hint: tr("prompts.run.machine.wouldWait") }
+          : {}),
+    },
+    // Every machine, By name ones included: this is where they are picked.
+    // A full one is not disabled, a run may wait for it.
+    ...(
+      placement.data?.items ?? (props.hosts ?? []).map((host) => ({ host }))
+    ).map((item) => {
+      const it = item as {
+        host: string;
+        slots?: { free: number; total: number };
+        online?: boolean;
+        refusal?: string;
+      };
+      return {
+        value: it.host,
+        label: it.host,
+        disabled: Boolean(it.refusal),
+        ...(it.refusal
+          ? { hint: it.refusal }
+          : it.online === false
+            ? { hint: tr("prompts.run.machine.offline") }
+            : it.slots
+              ? {
+                  hint: tr("prompts.run.machine.free", {
+                    args: [String(it.slots.free), String(it.slots.total)],
+                  }),
+                }
+              : {}),
+      };
+    }),
+  ];
+
   // The options of every missing arg, read once the dialog opens.
   const options = useQuery(
     {
@@ -393,12 +495,12 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
                 ? tr("prompts.run.title", { args: [props.prompt.title] })
                 : tr("prompts.copy.title", { args: [props.prompt.title] }))}
           </DialogTitle>
-          <DialogDescription>
-            {props.heading?.description ??
-              (props.mode === "run"
-                ? tr("prompts.run.description")
-                : tr("prompts.copy.description"))}
-          </DialogDescription>
+          {/* A run asks no sentence of its own (#Q6755). */}
+          {(props.heading?.description || props.mode !== "run") && (
+            <DialogDescription>
+              {props.heading?.description ?? tr("prompts.copy.description")}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <form {...form.props} className="flex flex-col gap-3">
           {missing.map((arg) => (
@@ -415,11 +517,9 @@ const PromptRunDialog = (props: PromptRunDialogProps) => {
               input={input.host}
               label={tr("prompts.run.host")}
               select
-              items={(props.hosts ?? []).map((host) => ({
-                value: host,
-                label: host,
-              }))}
+              items={machineItems}
               disabled={props.busy}
+              inputProps={{ "data-testid": "prompt-run-machine" }}
             />
           )}
           {props.mode === "run" && accountItems.length > 0 && (

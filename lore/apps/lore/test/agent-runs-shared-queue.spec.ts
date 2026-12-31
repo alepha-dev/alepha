@@ -154,6 +154,29 @@ describe("agent runs with no machine named", () => {
     expect(slugOf(job.machineId)).toBe("agent-2");
   });
 
+  it("runs a prompt that names a machine on Auto when the run asks for `*` (#Q6755)", async ({
+    expect,
+  }) => {
+    await w.controller.updatePrompt.run(
+      {
+        params: { projectId: w.projectId, name: "security-check" },
+        body: { host: "agent-2" },
+      },
+      { user: w.owner },
+    );
+    const runs = w.alepha.inject(PromptRunService);
+    const pinned = await runs.run(w.projectId, w.owner, "security-check", {});
+    expect(slugOf((await row(pinned.jobId)).machineId)).toBe("agent-2");
+    await end(pinned.jobId);
+
+    const auto = await runs.run(w.projectId, w.owner, "security-check", {
+      host: PromptRunService.AUTO_HOST,
+    });
+    const job = await row(auto.jobId);
+    // It waited in the shared queue, the prompt's machine set aside.
+    expect(job.shared).toBe(true);
+  });
+
   it("keeps a named host as it was, refusals included", async ({ expect }) => {
     const named = await start({ host: "agent-1" });
     expect(named.machineId).toBe(w.hostId);

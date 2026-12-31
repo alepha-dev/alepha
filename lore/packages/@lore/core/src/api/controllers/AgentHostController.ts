@@ -62,16 +62,21 @@ export class AgentHostController {
             status: z.string().optional(),
             error: z.string().optional(),
             /**
-             * The project's oldest Auto machine, read by the pages that
-             * still show a default: New runs replaces it.
+             * Whether a run that names no machine may go there.
              */
-            default: z.boolean(),
-            /** Whether a run that names no machine may go there. */
             newRuns: machineNewRunsSchema,
             slots: agentHostSlotsSchema.optional(),
-            /** Why it cannot run the run asked about. */
+            /**
+             * Whether it is connected, read with its slots.
+             */
+            online: z.boolean().optional(),
+            /**
+             * Why it cannot run the run asked about.
+             */
             refusal: z.string().optional(),
-            /** Why it can, and not now. */
+            /**
+             * Why it can, and not now.
+             */
             waits: z.string().optional(),
             agents: z.array(z.string()),
             tools: z.array(
@@ -94,13 +99,6 @@ export class AgentHostController {
     },
     handler: async ({ params, query }) => {
       const machines = await this.agents.listWithLoans(params.projectId);
-      // Until the Run dialog starts on Auto (#Q6755), `default` marks the
-      // oldest Auto machine (#Q6754).
-      const fallback = machines
-        .filter((it) => it.newRuns === "auto")
-        .toSorted(
-          (a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt),
-        )[0]?.machine;
       const accounts = await this.accounts.list(params.projectId);
       const hostDefault = await this.accounts.defaultAgentOf(params.projectId);
       const preview = await this.placement.preview(params.projectId, query);
@@ -109,7 +107,6 @@ export class AgentHostController {
           id: machine.id,
           slug: machine.slug,
           ...agentHostStatusOf({ agentHost: true, jobsTools: runners.tools }),
-          default: fallback?.id === machine.id,
           newRuns,
           ...AgentHostPlacementPreview.fitOf(preview, machine.id),
           agents: AgentHostService.agentsOf(runners.tools),

@@ -4,8 +4,8 @@ import type { AgentHostController } from "../../../api/controllers/AgentHostCont
 
 /**
  * What a run takes when it names nothing (#Q4636, #Q4637): the project's
- * default Agent host and default agent account, and the accounts a run may
- * pick, revoked ones left out.
+ * default agent account, the accounts a run may pick, revoked ones left out,
+ * and the machines Auto may take (#E274).
  *
  * `accounts` is `undefined` while the list is read, and when the reader may
  * not read it (`account:read`): the run dialog then offers no account
@@ -55,7 +55,6 @@ export const useAgentRunDefaults = (
      * of a default account.
      */
     defaultAgent: accounts.data?.defaultAgent,
-    defaultHost: hosts.data?.items?.find((it) => it.default)?.slug,
     /**
      * The machines a run or a session that names none may go to (#E274):
      * the Auto and Spare ones.

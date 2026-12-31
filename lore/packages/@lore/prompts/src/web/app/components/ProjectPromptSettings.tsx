@@ -23,6 +23,7 @@ import {
   hostPickValue,
   modelsForHostAgent,
   parseAccountPick,
+  mergedHostItem,
   signedInHostToolsOf,
 } from "./run/agentRunOptions.ts";
 import PromptTriggerForm from "./run/PromptTriggerForm.tsx";
@@ -207,10 +208,13 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
     [prompt.name, initialHost],
   );
 
-  const effectiveHostSlug = prompt.host ?? defaults.defaultHost;
-  const effectiveHostItem = defaults.hosts?.find(
-    (it) => it.slug === effectiveHostSlug,
-  );
+  // Its machine, or Auto (#Q6755): every machine Auto may take, read as
+  // one for the accounts and models it offers.
+  const effectiveHostItem = prompt.host
+    ? defaults.hosts?.find((it) => it.slug === prompt.host)
+    : defaults.pool
+      ? mergedHostItem(defaults.pool)
+      : undefined;
   const signedInHostTools = signedInHostToolsOf(effectiveHostItem);
 
   const hostItems = [
@@ -552,10 +556,7 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
               label=""
               disabled={props.busy}
               triggerClassName="w-full sm:w-64"
-              clearLabel={projectDefault(
-                defaults.defaultHost,
-                !defaults.loading,
-              )}
+              clearLabel={tr("prompts.run.machine.auto")}
               items={hostItems}
               inputProps={{
                 "aria-label": tr("prompts.run.host"),

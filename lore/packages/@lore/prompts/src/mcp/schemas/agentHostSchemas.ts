@@ -38,15 +38,13 @@ export const agentHostsResultSchema = z.object({
       slug: z.string(),
       status: z.string().optional(),
       error: z.string().optional(),
-      default: z
-        .boolean()
-        .describe("Replaced by newRuns: read newRuns instead."),
       newRuns: machineNewRunsSchema.describe(
         "Whether a run that names no machine may go there: auto takes any, spare only when no auto machine that fits has a free slot, named only runs that name it.",
       ),
       slots: agentHostSlotsSchema
         .optional()
         .describe("Its free and total slots in the lane asked about."),
+      online: z.boolean().optional().describe("Whether it is connected."),
       refusal: z
         .string()
         .optional()

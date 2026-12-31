@@ -291,6 +291,8 @@ export default {
   "assistant.card.queued.waitedNow": "en attente depuis un instant",
   "assistant.card.queued.noMachine":
     "Aucune machine ne la prend encore : elle démarre dès qu'une machine peut lancer les tâches du projet.",
+  "assistant.card.queued.shared": "Attend une machine libre.",
+  "assistant.card.queued.sharedWhy": "Attend une machine libre : $1",
   "assistant.card.queued.offline":
     "Sur $1, hors ligne : elle démarre quand la machine revient.",
   "assistant.card.queued.busy":

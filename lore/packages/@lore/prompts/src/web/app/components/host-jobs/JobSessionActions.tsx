@@ -97,7 +97,11 @@ const JobSessionActions = (props: JobSessionActionsProps) => {
       args: Object.fromEntries(
         (job.args ?? []).map((arg) => [arg.name, arg.value]),
       ),
-      ...(job.machineSlug ? { host: job.machineSlug } : {}),
+      // Run again names a machine only when the job named one: one Auto
+      // placed starts on Auto again (#Q6755). Continue keeps its machine.
+      ...(job.machineSlug && (continued || !job.shared)
+        ? { host: job.machineSlug }
+        : {}),
       ...(continued ? { continue: job.id } : {}),
     });
     if (res.ok && res.value) {

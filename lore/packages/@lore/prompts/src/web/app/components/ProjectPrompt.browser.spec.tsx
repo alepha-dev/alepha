@@ -109,7 +109,7 @@ class FakeLinks extends LinkProvider {
         items: [
           {
             slug: "laptop",
-            default: true,
+            newRuns: "auto",
             agents: ["antigravity", "claude"],
             tools: [
               {
@@ -125,7 +125,7 @@ class FakeLinks extends LinkProvider {
               },
             ],
           },
-          { slug: "desktop", default: false, agents: ["claude"], tools: [] },
+          { slug: "desktop", newRuns: "auto", agents: ["claude"], tools: [] },
         ],
       }),
       listAgentAccounts: () => ({
@@ -339,7 +339,7 @@ describe("ProjectPrompt", () => {
     expect(within(settings).queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
-  it("names the host and the account a run takes on the Settings tab: the stored ones, or the project's defaults (#Q4637)", async ({
+  it("names the machine and the account a run takes on the Settings tab: the stored ones, else Auto and the project's default (#Q4637, #Q6755)", async ({
     expect,
   }) => {
     world.items = [
@@ -350,7 +350,7 @@ describe("ProjectPrompt", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
     await waitFor(() =>
       expect(screen.getByTestId("prompt-settings-host").textContent).toBe(
-        "Project default (laptop)",
+        "Auto",
       ),
     );
     await waitFor(() =>

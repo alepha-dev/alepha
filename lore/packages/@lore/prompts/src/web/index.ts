@@ -51,7 +51,11 @@ export {
   default as JobMoveMenu,
   type JobMoveMenuProps,
 } from "./app/components/host-jobs/JobMoveMenu.tsx";
-export { type JobLane, laneOf } from "./app/components/host-jobs/jobLane.ts";
+export {
+  type JobLane,
+  jobMachineOf,
+  laneOf,
+} from "./app/components/host-jobs/jobLane.ts";
 export {
   default as JobSessionOperationalSection,
   type JobSessionOperationalSectionProps,

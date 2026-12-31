@@ -694,7 +694,17 @@ const AgentsPage = (props: AgentsPageProps) => {
             titleHidden: sessionTitleText === bot.name,
           }
         : {})}
-      session={effectiveSession}
+      // "Auto" while the job waits with no machine (#Q6755).
+      session={
+        effectiveSession &&
+        !effectiveSession.machineSlug &&
+        hostJobDetail?.shared
+          ? {
+              ...effectiveSession,
+              machineSlug: tr("jobs.machine.auto"),
+            }
+          : effectiveSession
+      }
       inspectorOpen={runtime.inspectorOpen}
       inspectorWide={Boolean(code && files.shown && !referencePanel.active)}
       isBelowLg={isBelowLg}

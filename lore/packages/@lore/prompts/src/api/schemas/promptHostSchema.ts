@@ -12,6 +12,10 @@ export const promptHostSchema = z.object({
   available: z.boolean(),
   status: z.text({ maxLength: 32 }).optional(),
   slots: agentHostSlotsSchema.optional(),
+  /**
+   * Whether it is connected, read with its slots.
+   */
+  online: z.boolean().optional(),
   refusal: z.text({ maxLength: 2000 }).optional(),
   waits: z.text({ maxLength: 2000 }).optional(),
 });

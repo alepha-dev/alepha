@@ -643,7 +643,7 @@ export class PromptCommand {
       host: z
         .text({
           description:
-            "The Agent host, by slug; absent, the prompt's own, else Auto: the first free machine that fits the run",
+            "The Agent host, by slug; absent, the prompt's own, else Auto: the first free machine that fits the run. `*` is Auto over the prompt's own machine",
         })
         .optional(),
       "agent-account": z

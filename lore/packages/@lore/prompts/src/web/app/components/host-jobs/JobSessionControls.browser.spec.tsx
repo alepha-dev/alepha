@@ -190,6 +190,40 @@ describe("JobSessionActions, JobSessionOperationalSection & ProjectJobRedirect (
     );
   });
 
+  it("starts fresh on Auto a job Auto placed, and continues it on the machine it ran on (#Q6755)", async ({
+    expect,
+  }) => {
+    currentJob = makeJob({ status: "failed", shared: true });
+    const { alepha: app } = await boot();
+
+    render(
+      <AlephaContext.Provider value={app}>
+        <DialogProvider>
+          <JobSessionActions
+            job={currentJob}
+            projectId={7}
+            projectSlug="acme"
+          />
+        </DialogProvider>
+      </AlephaContext.Provider>,
+    );
+
+    fireEvent.click(await screen.findByTestId("job-start-fresh"));
+    await waitFor(() => expect(runPromptCalls).toHaveLength(1));
+    expect(runPromptCalls[0]).toEqual({
+      name: "work-quest",
+      body: { args: { quest: "12" } },
+    });
+
+    fireEvent.click(screen.getByTestId("job-run-again"));
+    await waitFor(() => expect(runPromptCalls).toHaveLength(2));
+    expect(runPromptCalls[1].body).toEqual({
+      args: { quest: "12" },
+      host: "vps-1",
+      continue: JOB_ID,
+    });
+  });
+
   it("draws Move to… as an icon-only minimal button with its label as a tooltip, and opens the same menu (#Q5813)", async ({
     expect,
   }) => {

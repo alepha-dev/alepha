@@ -147,7 +147,7 @@ describe("AgentTextRunDialog", () => {
     expect(dialog.textContent).not.toContain("Run Fix the alerts");
 
     const hostPicker = await screen.findByRole("combobox", {
-      name: /Agent host/,
+      name: /Machine/,
     });
     fireEvent.click(hostPicker);
     fireEvent.click(await screen.findByRole("option", { name: "vps-1" }));

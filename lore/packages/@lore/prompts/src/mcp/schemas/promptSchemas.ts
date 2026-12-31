@@ -183,7 +183,7 @@ export const promptRunParamsSchema = projectParamsSchema.extend({
   host: z
     .text({ maxLength: 64 })
     .describe(
-      "The Agent host, by slug; agent_hosts lists them. Absent, the prompt's own, else Auto: the run waits for the first free machine that fits it.",
+      "The Agent host, by slug; agent_hosts lists them. Absent, the prompt's own, else Auto: the run waits for the first free machine that fits it. `*` is Auto over the prompt's own machine.",
     )
     .optional(),
   agentAccount: z

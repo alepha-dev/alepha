@@ -41,7 +41,9 @@ const QUEUED_CARD_POLL: DurationLike = [30, "seconds"];
  * Both reads refresh while the job waits (#Q5827), on the project's
  * `job.changed` frames and a slow poll, and stop with the card, which goes
  * as soon as the job runs. A job sent to a machine that has not picked it up
- * (#Q6536) holds its slot already: it waits for the machine alone.
+ * (#Q6536) holds its slot already: it waits for the machine alone. A job
+ * with no machine (#Q6755) waits for a free one, with the server's reason,
+ * behind the project's jobs that wait with no machine in its lane.
  */
 const JobQueuedCard = (props: JobQueuedCardProps) => {
   const { tr } = useI18n();
@@ -65,10 +67,12 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
   );
   // The machine's jobs in flight that this project sees: those queued
   // before this one in its lane are ahead of it.
+  // A job with no machine (#Q6755): the project's jobs that wait with no
+  // machine, queued before it in its lane, are ahead of it.
   const aheadKey = ["job-queued-ahead", job.projectId, job.id, job.machineId];
   const inFlight = useQuery(
     {
-      enabled: Boolean(job.machineId),
+      enabled: Boolean(job.machineId) || Boolean(job.shared),
       key: aheadKey,
       runEvery: QUEUED_CARD_POLL,
       keepPreviousData: true,
@@ -77,7 +81,7 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
           params: { projectId: job.projectId },
           query: {
             brief: true,
-            machineId: job.machineId,
+            ...(job.machineId ? { machineId: job.machineId } : {}),
             endedSince: job.queuedAt,
           },
         }),
@@ -128,7 +132,11 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
   // or it is not the project's to see): its state is unknown, and it is not
   // "no machine".
   const reason = !job.machineId
-    ? tr("assistant.card.queued.noMachine")
+    ? job.shared
+      ? job.waitReason
+        ? tr("assistant.card.queued.sharedWhy", { args: [job.waitReason] })
+        : tr("assistant.card.queued.shared")
+      : tr("assistant.card.queued.noMachine")
     : !machine || !slug
       ? undefined
       : !machine.online
@@ -158,6 +166,7 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
           (it) =>
             it.id !== job.id &&
             it.status === "queued" &&
+            (job.machineId || !it.machineId) &&
             laneOf(it) === lane &&
             it.queuedAt < job.queuedAt,
         ).length

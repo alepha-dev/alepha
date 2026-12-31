@@ -98,6 +98,7 @@ export class AgentHostPlacementPreview {
     machineId: string,
   ): {
     slots?: { free: number; total: number };
+    online?: boolean;
     refusal?: string;
     waits?: string;
   } {
@@ -105,6 +106,7 @@ export class AgentHostPlacementPreview {
     if (!fit) return {};
     return {
       slots: { free: fit.free, total: fit.width },
+      online: fit.online,
       ...(fit.refusal ? { refusal: fit.refusal } : {}),
       ...(fit.waits ? { waits: fit.waits } : {}),
     };

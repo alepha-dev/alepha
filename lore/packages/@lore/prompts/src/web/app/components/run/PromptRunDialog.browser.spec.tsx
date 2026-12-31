@@ -53,10 +53,25 @@ const world = {
   defaultAgent: undefined as string | undefined,
   agentHosts: [] as Array<{
     slug: string;
-    default: boolean;
+    newRuns?: "auto" | "spare" | "named";
     agents?: string[];
     tools?: unknown[];
   }>,
+  /**
+   * What Auto would do, and each machine's slots or refusal (#Q6755).
+   */
+  placement: undefined as
+    | {
+        items: Array<{
+          host: string;
+          newRuns?: string;
+          slots?: { free: number; total: number };
+          online?: boolean;
+          refusal?: string;
+        }>;
+        auto: { machine?: string; waits?: boolean };
+      }
+    | undefined,
 };
 
 class FakeLinkProvider extends LinkProvider {
@@ -76,9 +91,18 @@ class FakeLinkProvider extends LinkProvider {
           id: "00000000-0000-4000-8000-000000000099",
           agents: ["claude"],
           tools: [],
+          newRuns: "auto",
           ...host,
         })),
       }),
+      listPromptHosts: async () =>
+        world.placement
+          ? {
+              hosts: world.placement.items.map((it) => it.host),
+              agents: [],
+              ...world.placement,
+            }
+          : { hosts: [], items: [], auto: {}, agents: [] },
     });
   }
 }
@@ -116,6 +140,7 @@ describe("PromptRunDialog", () => {
     world.accounts = ONE_ACCOUNT;
     world.defaultAgent = undefined;
     world.agentHosts = [];
+    world.placement = undefined;
     cleanup();
     await alepha?.stop();
     alepha = undefined;
@@ -126,6 +151,10 @@ describe("PromptRunDialog", () => {
     busy = false,
     options: { hosts?: string[]; stored?: Record<string, string> } = {},
   ) => {
+    world.placement ??= {
+      items: (options.hosts ?? ["desktop"]).map((host) => ({ host })),
+      auto: {},
+    };
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -226,10 +255,9 @@ describe("PromptRunDialog", () => {
     fireEvent.click(screen.getByRole("option", { name: "claude-opus" }));
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
-    expect(submitted[0]).toMatchObject({
-      host: "desktop",
-      model: "claude-opus-5-5",
-    });
+    // On Auto the run sends `*`: the queue picks a machine (#Q6755).
+    expect(submitted[0]).toMatchObject({ model: "claude-opus-5-5" });
+    expect(submitted[0].host).toBe("*");
     // The account decides the agent: the dialog never sends one.
     expect(submitted[0]).not.toHaveProperty("agent");
   });
@@ -242,7 +270,15 @@ describe("PromptRunDialog", () => {
       { host: "laptop", agent: "claude" },
       { host: "desktop", agent: "gemini-cli" },
     ];
-    await show("run");
+    await show("run", false, { hosts: ["laptop", "desktop"] });
+    // Auto may take the laptop's Claude; the desktop runs no agent with models.
+    expect(await screen.findByRole("combobox", { name: /Model/ })).toBeTruthy();
+    const machine = screen.getByRole("combobox", { name: /Machine/ });
+    fireEvent.click(machine);
+    fireEvent.click(await screen.findByRole("option", { name: "desktop" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: /Model/ })).toBeNull(),
+    );
     expect(screen.queryByRole("combobox", { name: /Model/ })).toBeNull();
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
@@ -271,7 +307,7 @@ describe("PromptRunDialog", () => {
     expect(busy.hasAttribute("disabled")).toBe(true);
   });
 
-  it("opens on the project's default host and agent account, and the run sends the account by name (#Q4637)", async ({
+  it("opens on Auto and the project's default agent account, and the run sends the account by name and no machine (#Q4637, #Q6755)", async ({
     expect,
   }) => {
     world.accounts = [
@@ -279,10 +315,7 @@ describe("PromptRunDialog", () => {
       account("team", { isDefault: true }),
       account("old", { revokedAt: "2026-11-20T10:00:00.000Z" }),
     ];
-    world.agentHosts = [
-      { slug: "desktop", default: false },
-      { slug: "laptop", default: true },
-    ];
+    world.agentHosts = [{ slug: "desktop" }, { slug: "laptop" }];
     await show("run", false, { hosts: ["desktop", "laptop"] });
 
     const picker = await screen.findByRole("combobox", {
@@ -291,8 +324,8 @@ describe("PromptRunDialog", () => {
     await waitFor(() => expect(picker.textContent).toContain("team"));
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
-      ).toContain("laptop"),
+        screen.getByRole("combobox", { name: /Machine/ }).textContent,
+      ).toContain("Auto"),
     );
     // A revoked account is no choice.
     fireEvent.click(picker);
@@ -304,10 +337,8 @@ describe("PromptRunDialog", () => {
 
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
-    expect(submitted[0]).toMatchObject({
-      host: "laptop",
-      agentAccount: "team",
-    });
+    expect(submitted[0]).toMatchObject({ agentAccount: "team" });
+    expect(submitted[0].host).toBe("*");
   });
 
   it("opens on the project's host agent default over its accounts, with its quota, and runs it with no account (#Q4914)", async ({
@@ -318,7 +349,6 @@ describe("PromptRunDialog", () => {
     world.agentHosts = [
       {
         slug: "mac-local",
-        default: true,
         agents: ["antigravity", "claude"],
         tools: [
           {
@@ -341,10 +371,8 @@ describe("PromptRunDialog", () => {
     expect(await screen.findByTestId("prompt-run-quota")).toBeTruthy();
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
-    expect(submitted[0]).toMatchObject({
-      host: "mac-local",
-      agent: "antigravity",
-    });
+    expect(submitted[0]).toMatchObject({ agent: "antigravity" });
+    expect(submitted[0].host).toBe("*");
     expect(submitted[0]).not.toHaveProperty("agentAccount");
   });
 
@@ -352,10 +380,7 @@ describe("PromptRunDialog", () => {
     expect,
   }) => {
     world.accounts = [account("first"), account("team", { isDefault: true })];
-    world.agentHosts = [
-      { slug: "desktop", default: false },
-      { slug: "laptop", default: true },
-    ];
+    world.agentHosts = [{ slug: "desktop" }, { slug: "laptop" }];
     await show("run", false, {
       hosts: ["desktop", "laptop"],
       stored: { host: "desktop", agentAccount: "first" },
@@ -404,11 +429,11 @@ describe("PromptRunDialog", () => {
     world.accounts = undefined;
     await show("run");
 
-    // The host is in: the dialog has settled.
+    // The machine is in: the dialog has settled.
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
-      ).toContain("desktop"),
+        screen.getByRole("combobox", { name: /Machine/ }).textContent,
+      ).toContain("Auto"),
     );
     expect(screen.queryByTestId("prompt-run-no-account")).toBeNull();
     expect(
@@ -426,7 +451,6 @@ describe("PromptRunDialog", () => {
     world.agentHosts = [
       {
         slug: "mac-local",
-        default: true,
         agents: ["antigravity", "claude"],
         tools: [
           {
@@ -456,7 +480,6 @@ describe("PromptRunDialog", () => {
       },
       {
         slug: "linux-box",
-        default: false,
         agents: ["claude"],
         tools: [
           {
@@ -470,6 +493,9 @@ describe("PromptRunDialog", () => {
       },
     ];
     await show("run", false, { hosts: ["mac-local", "linux-box"] });
+    const machine = screen.getByRole("combobox", { name: /Machine/ });
+    fireEvent.click(machine);
+    fireEvent.click(await screen.findByRole("option", { name: "mac-local" }));
 
     // Pick Antigravity (host) alongside project accounts.
     const accountPicker = await screen.findByRole("combobox", {
@@ -504,7 +530,7 @@ describe("PromptRunDialog", () => {
     expect(submitted[0]).not.toHaveProperty("agentAccount");
 
     // Switching to linux-box (no antigravity) resets account and clears stale model.
-    const hostPicker = screen.getByRole("combobox", { name: /Agent host/ });
+    const hostPicker = screen.getByRole("combobox", { name: /Machine/ });
     fireEvent.click(hostPicker);
     fireEvent.click(await screen.findByRole("option", { name: "linux-box" }));
     await waitFor(() =>
@@ -526,7 +552,7 @@ describe("PromptRunDialog", () => {
     );
     expect(screen.queryByTestId("prompt-run-no-account")).toBeNull();
 
-    const zeroHostPicker = screen.getByRole("combobox", { name: /Agent host/ });
+    const zeroHostPicker = screen.getByRole("combobox", { name: /Machine/ });
     fireEvent.click(zeroHostPicker);
     fireEvent.click(await screen.findByRole("option", { name: "linux-box" }));
     expect(await screen.findByTestId("prompt-run-no-account")).toBeTruthy();
@@ -557,13 +583,83 @@ describe("PromptRunDialog", () => {
     await show("run", false, { hosts: ["mac-local"] });
     await waitFor(() =>
       expect(
-        screen.getByRole("combobox", { name: /Agent host/ }).textContent,
-      ).toContain("mac-local"),
+        screen.getByRole("combobox", { name: /Machine/ }).textContent,
+      ).toContain("Auto"),
     );
     fireEvent.click(screen.getByTestId("prompt-run-submit"));
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]).not.toHaveProperty("agent");
     expect(submitted[0]).not.toHaveProperty("agentAccount");
+  });
+
+  it("opens on Auto with the machine it would take, lists each machine with its free slots, and greys out one that refuses the run (#Q6755)", async ({
+    expect,
+  }) => {
+    world.placement = {
+      items: [
+        { host: "desktop", slots: { free: 1, total: 2 }, online: true },
+        { host: "laptop", online: false },
+        { host: "vps-1", refusal: "Claude is not signed in" },
+      ],
+      auto: { machine: "desktop" },
+    };
+    await show("run", false, { hosts: ["desktop", "laptop", "vps-1"] });
+
+    const machine = screen.getByRole("combobox", { name: /Machine/ });
+    expect(machine.textContent).toContain("Auto");
+    fireEvent.click(machine);
+    const auto = await screen.findByRole("option", { name: /Auto/ });
+    await waitFor(() => expect(auto.textContent).toContain("desktop next"));
+    expect(
+      screen.getByRole("option", { name: /^desktop/ }).textContent,
+    ).toContain("1 of 2 free");
+    expect(
+      screen.getByRole("option", { name: /laptop/ }).textContent,
+    ).toContain("Offline");
+    const refused = screen.getByRole("option", { name: /vps-1/ });
+    expect(refused.textContent).toContain("Claude is not signed in");
+    expect(refused.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("option", { name: /laptop/ }));
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toMatchObject({ host: "laptop" });
+  });
+
+  it("sends Auto as `*` when it is picked over the machine the prompt stores (#Q6755)", async ({
+    expect,
+  }) => {
+    world.agentHosts = [{ slug: "desktop" }, { slug: "laptop" }];
+    await show("run", false, {
+      hosts: ["desktop", "laptop"],
+      stored: { host: "laptop" },
+    });
+    const machine = screen.getByRole("combobox", { name: /Machine/ });
+    await waitFor(() => expect(machine.textContent).toContain("laptop"));
+    fireEvent.click(machine);
+    fireEvent.click(await screen.findByRole("option", { name: /Auto/ }));
+    await waitFor(() => expect(machine.textContent).toContain("Auto"));
+    fireEvent.click(screen.getByTestId("prompt-run-submit"));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0].host).toBe("*");
+  });
+
+  it("says Auto would wait when no machine fits the run now (#Q6755)", async ({
+    expect,
+  }) => {
+    world.placement = {
+      items: [{ host: "desktop", slots: { free: 0, total: 1 } }],
+      auto: { waits: true },
+    };
+    await show("run");
+    fireEvent.click(screen.getByRole("combobox", { name: /Machine/ }));
+    const auto = await screen.findByRole("option", { name: /Auto/ });
+    await waitFor(() => expect(auto.textContent).toContain("Would wait"));
+    // A full machine stays a choice: the run waits for it.
+    expect(
+      screen
+        .getByRole("option", { name: /^desktop/ })
+        .getAttribute("aria-disabled"),
+    ).not.toBe("true");
   });
 
   it("starts on the first option, and asks once more before a run that takes one needing a confirmation (#Q6102)", async ({

@@ -6,7 +6,6 @@ import {
 
 export interface AgentHostItem {
   slug: string;
-  default?: boolean;
   agents?: string[];
   tools?: HostJobTool[];
 }
@@ -78,4 +77,38 @@ export const modelsForHostAgent = (
     value: prefixAgent ? `${agent}|${choice.model}` : choice.model,
     label: choice.alias,
   }));
+};
+
+/**
+ * The machine select's value for Auto (#Q6755): a run that names no machine.
+ * Never a slug, which takes no `*`.
+ */
+export const AUTO_HOST = "*";
+
+/**
+ * Several hosts read as one (#Q6755): on Auto, the account and model lists
+ * hold what any machine Auto may take offers. Each agent CLI keeps the
+ * first signed-in copy, its models joined with the others'.
+ */
+export const mergedHostItem = (hosts: AgentHostItem[]): AgentHostItem => {
+  const tools = new Map<string, HostJobTool>();
+  for (const host of hosts) {
+    for (const tool of signedInHostToolsOf(host)) {
+      const known = tools.get(tool.name);
+      if (!known) {
+        tools.set(tool.name, tool);
+        continue;
+      }
+      const models = [...(known.models ?? [])];
+      for (const model of tool.models ?? []) {
+        if (!models.some((it) => it.id === model.id)) models.push(model);
+      }
+      tools.set(tool.name, { ...known, models });
+    }
+  }
+  return {
+    slug: AUTO_HOST,
+    agents: [...new Set(hosts.flatMap((host) => host.agents ?? []))],
+    tools: [...tools.values()],
+  };
 };

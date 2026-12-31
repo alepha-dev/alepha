@@ -265,9 +265,10 @@ test.describe("Settings > Prompts", () => {
       await expect(
         dialog.getByRole("combobox", { name: "Agent account" }),
       ).toContainText("team", { timeout: 15_000 });
+      // It opens on Auto, which names the machine it would take (#Q6755).
       await expect(
-        dialog.getByRole("combobox", { name: "Agent host" }),
-      ).toContainText("agent-prompts");
+        dialog.getByRole("combobox", { name: "Machine" }),
+      ).toContainText("Auto");
       await dialog.getByTestId("prompt-run-submit").click();
       await expect(dialog).toBeHidden({ timeout: 20_000 });
       // Run stays on the page; the footer status bar's jobs item names the job (#Q5581).

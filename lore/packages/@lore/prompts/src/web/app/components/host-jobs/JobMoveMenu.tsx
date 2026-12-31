@@ -20,6 +20,7 @@ import { useAction, useClient, useQuery } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ArrowRightLeft } from "lucide-react";
 
+import type { PromptController } from "../../../../api/controllers/PromptController.ts";
 import { laneOf, tiedToMachine } from "./jobLane.ts";
 
 export interface JobMoveMenuProps {
@@ -68,6 +69,48 @@ const JobMoveMenu = (props: JobMoveMenuProps) => {
     [machinesApi, job.projectId, queued],
   );
 
+  // Which machines can run it (#Q6755): those that cannot, by its lane and
+  // its agent, are not offered. Unread, every machine is, and the server
+  // refuses a target that cannot run it.
+  const lane = laneOf(job);
+  const promptsApi = useClient<PromptController>();
+  const fits = useQuery(
+    {
+      enabled: queued,
+      key: [
+        "prompt-hosts",
+        job.projectId,
+        lane,
+        job.input.agent ?? "",
+        job.input.agentAccount?.name ?? "",
+      ],
+      handler: () =>
+        promptsApi.listPromptHosts({
+          params: { projectId: job.projectId },
+          query: {
+            lane,
+            ...(job.input.agentAccount
+              ? { agentAccount: job.input.agentAccount.name }
+              : job.input.agent
+                ? { agent: job.input.agent }
+                : {}),
+          },
+        }),
+      onError: () => {},
+    },
+    [
+      promptsApi,
+      job.projectId,
+      queued,
+      lane,
+      job.input.agent,
+      job.input.agentAccount?.name,
+    ],
+  );
+  const refused = new Set(
+    (fits.data?.items ?? []).filter((it) => it.refusal).map((it) => it.host),
+  );
+
   const move = useAction<[MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
@@ -84,14 +127,14 @@ const JobMoveMenu = (props: JobMoveMenuProps) => {
 
   if (!queued) return null;
 
-  const lane = laneOf(job);
   // A machine whose runners report no lanes runs no job (`summary.jobs`
   // null): the server would refuse it.
   const targets = (machines.data?.items ?? []).filter(
     (it) =>
       it.id !== job.machineId &&
       it.modules.includes("runners") &&
-      it.summary?.jobs !== null,
+      it.summary?.jobs !== null &&
+      !refused.has(it.slug),
   );
   const stateOf = (machine: MachineResource): string => {
     if (!machine.online) return tr("jobs.move.offline");

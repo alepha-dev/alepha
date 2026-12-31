@@ -398,7 +398,11 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
                 )}
               </div>
               {opt.hint && (
-                <span className="text-muted-foreground ms-3 shrink-0 text-xs">
+                // A long hint (a reason) gives way to the label, whole on hover.
+                <span
+                  className="text-muted-foreground ms-3 max-w-[60%] truncate text-xs"
+                  title={opt.hint}
+                >
                   {opt.hint}
                 </span>
               )}

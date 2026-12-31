@@ -291,6 +291,53 @@ describe("JobQueuedCard (#Q5812)", () => {
     );
   });
 
+  it("says a job in the shared queue waits for a free machine, why, and counts only the shared jobs ahead (#Q6755)", async () => {
+    const shared = (id: string, queuedAt: string, waitReason?: string) =>
+      job(id, queuedAt, {
+        machineId: undefined,
+        machineSlug: undefined,
+        shared: true,
+        ...(waitReason ? { waitReason } : {}),
+      } as Partial<HostJobResource>);
+    const mine = shared(
+      "job-3",
+      "2026-12-21T10:00:00.000Z",
+      "every Auto machine is busy",
+    );
+    machines = [machine()];
+    inFlight = [
+      shared("job-1", "2026-12-21T09:00:00.000Z"),
+      // A job sent to a machine is not ahead in the shared queue.
+      job("job-2", "2026-12-21T09:30:00.000Z"),
+      mine,
+    ];
+    alepha = await boot();
+    const view = render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={mine} />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+      "Waits for a free machine: every Auto machine is busy",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-ahead").textContent).toBe(
+        "1 of the project's jobs waits ahead of it.",
+      ),
+    );
+    view.unmount();
+
+    const plain = shared("job-4", "2026-12-21T10:00:00.000Z");
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={plain} />
+      </AlephaContext.Provider>,
+    );
+    expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+      "Waits for a free machine.",
+    );
+  });
+
   it("reads the lane and the jobs ahead again on the project's job.changed frames (#Q5827)", async () => {
     const mine = job("job-3", "2026-12-21T10:05:00.000Z");
     machines = [machine()];

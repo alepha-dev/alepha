@@ -96,6 +96,12 @@ export class PromptRunService {
    */
   public static readonly CONTINUABLE = ["failed", "timed_out", "cancelled"];
 
+  /**
+   * The `host` a run sends for Auto: the first free machine that fits it,
+   * over the prompt's or its bot's machine (#Q6755).
+   */
+  public static readonly AUTO_HOST = "*";
+
   public async run(
     projectId: number,
     user: UserAccountToken,
@@ -187,8 +193,13 @@ export class PromptRunService {
     // and the project default.
     const bot = this.builtinBots.jobBotOf(previous?.bot ?? prompt.bot);
     const botSettings = await this.builtinBots.settingsOf(projectId, bot);
+    // `*` is Auto picked in the Run dialog: no machine, whatever the
+    // prompt or its bot names (#Q6755).
     const host =
-      previous?.machineId ?? body.host ?? prompt.host ?? botSettings?.hostId;
+      previous?.machineId ??
+      (body.host === PromptRunService.AUTO_HOST
+        ? undefined
+        : (body.host ?? prompt.host ?? botSettings?.hostId));
     // `(agentAccount, agent)` resolves as one pair per precedence layer
     // (#Q4879): body > previous on --continue > saved prompt > bot override
     // > project default.

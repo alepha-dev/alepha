@@ -17,6 +17,7 @@ import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
 import { Bell, BellRing } from "lucide-react";
 
+import { jobMachineOf } from "../host-jobs/jobLane.ts";
 import { JOB_STATUS_ICON } from "../host-jobs/jobStatusIcon.ts";
 import { JOB_HEADER_STATUS, jobArgsText, jobClock } from "./jobsHeaderText.ts";
 import { useJobLastLine } from "./useJobLastLine.ts";
@@ -101,14 +102,14 @@ const PromptJobsRow = (props: PromptJobsRowProps) => {
   );
   const args = jobArgsText(job);
   const started = job.startedAt ?? job.queuedAt;
+  // "Auto" while a job that named no machine waits for one (#Q6755).
+  const machine = jobMachineOf(job, tr("jobs.machine.auto"));
   const detail =
     job.status === "queued" || running
-      ? job.machineSlug
+      ? machine
       : awaits
-        ? [job.machineSlug, tr("jobs.status.awaitsMachine")]
-            .filter(Boolean)
-            .join(" · ")
-        : [job.machineSlug, tr(JOB_HEADER_STATUS[job.status])]
+        ? [machine, tr("jobs.status.awaitsMachine")].filter(Boolean).join(" · ")
+        : [machine, tr(JOB_HEADER_STATUS[job.status])]
             .filter(Boolean)
             .join(" · ");
 
