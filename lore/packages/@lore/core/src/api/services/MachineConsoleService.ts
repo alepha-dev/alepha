@@ -55,6 +55,7 @@ import { MachineCommandService } from "./MachineCommandService.ts";
 import { MachineService } from "./MachineService.ts";
 import { MachineUsageRegistry } from "./MachineUsageRegistry.ts";
 import { ProjectMembershipService } from "./ProjectMembershipService.ts";
+import { ProjectReaderPermissions } from "./ProjectReaderPermissions.ts";
 import { ProjectSecurityService } from "./ProjectSecurityService.ts";
 
 type Tree = Record<string, unknown>;
@@ -81,6 +82,7 @@ export class MachineConsoleService {
   protected readonly accounts = $inject(AccountService);
   protected readonly commands = $inject(MachineCommandService);
   protected readonly ranks = $inject(RankService);
+  protected readonly readerPermissions = $inject(ProjectReaderPermissions);
   protected readonly projectSecurity = $inject(ProjectSecurityService);
   protected readonly target = $inject(BayReleaseTarget);
   protected readonly jobs = $repository(hostJobs);
@@ -172,22 +174,26 @@ export class MachineConsoleService {
     );
     if (!otherProjects.length) return [];
 
-    const allowedHomes = new Map<
-      number,
-      { id: number; slug: string; title: string }
-    >();
-    for (const project of otherProjects) {
-      const org = await this.projectSecurity
-        .organizationIdOf(project.id)
-        .catch(() => undefined);
-      if (org && (await this.ranks.can(org, "machine:lend", user))) {
-        allowedHomes.set(project.id, {
-          id: project.id,
-          slug: project.slug ?? String(project.id),
-          title: project.title,
-        });
-      }
-    }
+    // One read of the memberships and one of the ranks, whatever the number
+    // of projects (#Q6747).
+    const held = await this.readerPermissions.of(user, otherProjects);
+    const allowedHomes = new Map(
+      otherProjects
+        .filter((project) =>
+          this.readerPermissions.grants(
+            held.get(project.id) ?? [],
+            "machine:lend",
+          ),
+        )
+        .map((project) => [
+          project.id,
+          {
+            id: project.id,
+            slug: project.slug ?? String(project.id),
+            title: project.title,
+          },
+        ]),
+    );
     if (!allowedHomes.size) return [];
 
     const [candidates, existingLoans] = await Promise.all([
@@ -255,21 +261,28 @@ export class MachineConsoleService {
     return items;
   }
 
-  /** Of `projectIds`, those whose `project:read` the caller holds. */
+  /**
+   * Of `projectIds`, those whose `project:read` the caller holds, in a fixed
+   * number of queries (#Q6747).
+   */
   protected async readableProjects(
     projectIds: number[],
     user: UserAccountToken,
   ): Promise<Set<number>> {
-    const readable = new Set<number>();
-    for (const id of projectIds) {
-      const org = await this.projectSecurity
-        .organizationIdOf(id)
-        .catch(() => undefined);
-      if (org && (await this.ranks.can(org, "project:read", user))) {
-        readable.add(id);
-      }
-    }
-    return readable;
+    // `inArray: []` throws rather than matching nothing.
+    if (!projectIds.length) return new Set();
+    const rows = await this.projects.findMany({
+      where: { id: { inArray: projectIds } },
+      columns: ["id", "organizationId"],
+    });
+    const held = await this.readerPermissions.of(user, rows);
+    return new Set(
+      rows
+        .map((row) => row.id)
+        .filter((id) =>
+          this.readerPermissions.grants(held.get(id) ?? [], "project:read"),
+        ),
+    );
   }
 
   /**

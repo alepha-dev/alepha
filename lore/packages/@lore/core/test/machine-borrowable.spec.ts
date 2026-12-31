@@ -1,4 +1,5 @@
 import { ProjectController, ProjectMachineController } from "@lore/core/api";
+import { ReadCounter } from "@lore/core/testing";
 import { Alepha, z } from "alepha";
 import { MemberService } from "alepha/api/organizations";
 import { AdminUserController, AlephaApiUsers } from "alepha/api/users";
@@ -40,6 +41,7 @@ describe("ProjectMachineController.listBorrowableMachines (#Q5656)", () => {
     alepha.with(AlephaApiUsers);
     alepha.with(AlephaFake);
     alepha.with(LoreCoreApi);
+    alepha.with(ReadCounter);
     await alepha.start();
   });
 
@@ -190,5 +192,110 @@ describe("ProjectMachineController.listBorrowableMachines (#Q5656)", () => {
       { user: owner },
     );
     expect(after.data.items).toHaveLength(0);
+  });
+
+  it("reads the memberships and ranks of many projects in a fixed number of queries (#Q6747)", async ({
+    expect,
+  }) => {
+    const users = alepha.inject(AdminUserController);
+    const projects = alepha.inject(ProjectController);
+    const projectMachines = alepha.inject(ProjectMachineController);
+    const orgMembers = alepha.inject(MemberService);
+    const reads = alepha.inject(ReadCounter);
+    const fake = alepha.inject(FakeProvider);
+    const person = async () => {
+      const row = await users.createUser.fetch(
+        { body: { ...fake.generate(userDataSchema), roles: ["user"] } },
+        { user: adminUser },
+      );
+      return { id: row.data.id, roles: row.data.roles };
+    };
+    const owner = await person();
+    const otherOwner = await person();
+    const target = await projects.createProject.fetch(
+      { body: { title: "Target" } },
+      { user: owner },
+    );
+    const addHome = async (index: number) => {
+      // Every third home is somebody else's, where `owner` is a plain Member.
+      const mine = index % 3 !== 0;
+      const holder = mine ? owner : otherOwner;
+      const home = await projects.createProject.fetch(
+        { body: { title: `Home ${index}` } },
+        { user: holder },
+      );
+      if (!mine) {
+        await orgMembers.add(
+          home.data.organizationId!,
+          owner.id,
+          "member",
+          otherOwner,
+        );
+      }
+      const minted = await projectMachines.createMachine.fetch(
+        {
+          params: { projectId: home.data.id },
+          body: { slug: `box-${index}` },
+        },
+        { user: holder },
+      );
+      return { mine, projectId: home.data.id, id: minted.data.machine.id };
+    };
+    const borrowable = () =>
+      projectMachines.listBorrowableMachines.fetch(
+        { params: { projectId: target.data.id } },
+        { user: owner },
+      );
+    const list = () =>
+      projectMachines.listMachines.fetch(
+        { params: { projectId: target.data.id } },
+        { user: owner },
+      );
+    const measured = async <T>(call: () => Promise<T>) => {
+      reads.reset();
+      const result = await call();
+      return { result, tables: new Map(reads.byTable) };
+    };
+
+    const homes = [await addHome(1), await addHome(2), await addHome(3)];
+    const few = await measured(borrowable);
+    for (let index = 4; index <= 15; index++) homes.push(await addHome(index));
+    const many = await measured(borrowable);
+
+    // Only the homes where the caller holds `machine:lend`.
+    const mine = homes.filter((home) => home.mine);
+    expect(few.result.data.items).toHaveLength(2);
+    expect(many.result.data.items.map((item) => item.id).sort()).toEqual(
+      mine.map((home) => home.id).sort(),
+    );
+    expect(few.tables.get("organization_members")).toBeGreaterThan(0);
+    expect(many.tables).toEqual(few.tables);
+
+    // The machines page reads who may see each home the same way.
+    const lend = (home: { projectId: number; id: string }) =>
+      projectMachines.lendMachine.fetch(
+        {
+          params: { projectId: home.projectId, machine: home.id },
+          body: { projectId: target.data.id },
+        },
+        { user: owner },
+      );
+    await lend(mine[0]);
+    await lend(mine[1]);
+    const short = await measured(list);
+    for (const home of mine.slice(2)) await lend(home);
+    const long = await measured(list);
+    expect(long.result.data.items).toHaveLength(mine.length);
+    expect(long.result.data.items[0].projectIds).toHaveLength(2);
+    for (const table of [
+      "projects",
+      "organization_members",
+      "organization_ranks",
+    ]) {
+      expect([table, long.tables.get(table) ?? 0]).toEqual([
+        table,
+        short.tables.get(table) ?? 0,
+      ]);
+    }
   });
 });
