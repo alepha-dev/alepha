@@ -24,6 +24,8 @@ import {
 } from "../src/apps/DockerClient.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
 import { StateStore } from "../src/config/StateStore.ts";
+import type { BayPathSet } from "../src/core/BayPaths.ts";
+import { BayDaemon, type DaemonPart } from "../src/daemon/BayDaemon.ts";
 import {
   CADDY_KEY,
   caddyDirs,
@@ -38,6 +40,7 @@ import {
   nftInstalled,
   nftRuleset,
   parseReady,
+  replicaAddress,
   replicaKey,
   replicaSpec,
   tokenSerial,
@@ -400,6 +403,43 @@ describe("IngressSupervisor", () => {
     const tokens = join(dir, "data", "ingress", "cloudflared");
     if (existsSync(tokens)) chmodSync(tokens, 0o700);
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("shares the front door while the Bay it replaces still serves", async () => {
+    const daemon = alepha.inject(BayDaemon);
+    const parts: DaemonPart[] = (daemon as unknown as { parts: DaemonPart[] })
+      .parts;
+    writeFileSync(
+      join(dir, "config.json"),
+      JSON.stringify({
+        apps: {
+          enabled: true,
+          dataDir: join(dir, "data"),
+          ingress: {
+            mode: "cloudflare",
+            cloudflare: { tunnelToken: "t", replicas: 2 },
+          },
+        },
+      }),
+    );
+    await alepha.start();
+    await config.load(join(dir, "config.json"));
+    const part = parts.find((it) => it.name === "front-door")!;
+    const paths = {} as BayPathSet;
+    expect(part.overlap).toBe(true);
+
+    // An ordinary start leaves it to the first pass, after the firewall.
+    await part.start({ paths });
+    expect([...proxy.listeners]).toEqual([]);
+
+    await part.start({ paths, takingOver: true });
+    expect([...proxy.listeners]).toEqual([
+      `${FRONT_DOOR.gateway}:${FRONT_DOOR_PORT}`,
+    ]);
+    expect(alepha.inject(TrustedPeers).has(replicaAddress(1))).toBe(true);
+    // Nothing else: the rest is still the predecessor's.
+    expect(docker.calls).toEqual([]);
+    expect(host.runs).toEqual([]);
   });
 
   it("cloudflare: the table before any replica, ufw, the listener, two replicas, their peers trusted", async () => {

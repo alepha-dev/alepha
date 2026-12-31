@@ -22,6 +22,7 @@ import { TrustedPeers } from "../ingress/TrustedPeers.ts";
 import { type AppRecord, AppStore } from "./AppStore.ts";
 import { AppSupervisor } from "./AppSupervisor.ts";
 import { ContainerSpecBuilder } from "./ContainerSpecBuilder.ts";
+import { ListenerDivert } from "./ListenerDivert.ts";
 import { ReplicaHealth } from "./ReplicaHealth.ts";
 import { type PoolMember, ReplicaPool } from "./ReplicaPool.ts";
 
@@ -237,6 +238,7 @@ export class AppProxy {
   protected readonly replicaHealth = $inject(ReplicaHealth);
   protected readonly trustedPeers = $inject(TrustedPeers);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly divert = $inject(ListenerDivert);
   protected readonly reader = new HeadersFileReader();
   protected readonly rulesCache = new Map<string, HeadersRule[] | null>();
   protected readonly lastSeen = new Map<string, string>();
@@ -248,6 +250,8 @@ export class AppProxy {
   protected flusher?: ReturnType<typeof setInterval>;
   protected unwatchStore?: () => void;
   protected root = "";
+  /** Set until the Bay this one replaces has left. */
+  protected takingOver = false;
 
   protected readonly onConfigure = $hook({
     on: "configure",
@@ -259,7 +263,8 @@ export class AppProxy {
         name: "proxy",
         restartOn: appsRestartOn,
         overlap: true,
-        start: ({ paths }) => {
+        start: ({ paths, takingOver }) => {
+          this.takingOver = Boolean(takingOver);
           const apps = this.config.current.apps;
           if (!apps.enabled) return;
           this.start(
@@ -269,6 +274,15 @@ export class AppProxy {
           );
         },
         stop: () => this.stop(),
+      });
+      // Not `overlap`: it starts once the Bay this one replaces has left.
+      this.daemon.register({
+        name: "proxy-settle",
+        start: () => {
+          this.takingOver = false;
+          for (const port of this.ports()) this.divert.settle(port);
+        },
+        stop: () => {},
       });
     },
   });
@@ -346,19 +360,35 @@ export class AppProxy {
     });
   }
 
+  /** Every port this proxy listens on. */
+  protected ports(): number[] {
+    const servers = [this.server, ...this.extra.values()];
+    return [
+      ...new Set(
+        servers.flatMap((server) => (server?.port ? [server.port] : [])),
+      ),
+    ];
+  }
+
   /**
-   * Stop accepting, let the requests in flight finish, then close the open
+   * Hand the new connections to the Bay that took over, if there is one
+   * ({@link ListenerDivert}), stop accepting, let the requests in flight
+   * finish, then close the open
    * WebSockets with 1001 (Bun's graceful stop waits on them forever): their
    * clients reconnect to the Bay that took over.
    */
   public async stop(): Promise<void> {
     const server = this.server;
     if (!server) return;
+    const ports = this.ports();
     this.server = undefined;
     this.unwatchStore?.();
     this.unwatchStore = undefined;
     if (this.flusher) clearInterval(this.flusher);
     this.flusher = undefined;
+    // A Bay that gives up before it took over is the newcomer itself: the
+    // connections would be sent to it, not to the one that stays.
+    if (!this.takingOver) await this.divert.leave(ports);
     const extras = [...this.extra.values()];
     this.extra.clear();
     const extraStopping = extras.map((extra) => extra.stop(false));

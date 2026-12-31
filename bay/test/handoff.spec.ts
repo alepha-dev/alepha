@@ -33,6 +33,12 @@ interface Box {
 
 const boxes: Box[] = [];
 
+/**
+ * A port under 32768, where Linux starts giving outgoing connections theirs:
+ * above it, one may be taken when the Bay binds it.
+ */
+const somePort = () => 20_000 + Math.floor(Math.random() * 6_000);
+
 afterEach(async () => {
   for (const box of boxes.splice(0)) {
     await control.request(box.socket, "POST", "/v1/stop").catch(() => {});
@@ -137,8 +143,15 @@ describe("the self-upgrade handoff", () => {
   it.skipIf(process.platform !== "linux")(
     "hands over under load without refusing a connection",
     async () => {
-      const port = 20_000 + Math.floor(Math.random() * 20_000);
-      const box = await startBay({ FIXTURE_PORT: String(port) });
+      const port = somePort();
+      const box = await startBay(
+        { FIXTURE_PID_PROXY: "1" },
+        {
+          "config/config.json": {
+            apps: { enabled: true, proxy: { bind: "127.0.0.1", port } },
+          },
+        },
+      );
       await layVersion(
         box.root,
         "9.0.0",
@@ -149,15 +162,31 @@ describe("the self-upgrade handoff", () => {
       let ok = 0;
       const failures: string[] = [];
       const pids = new Set<string>();
+      // A connection of its own for every request: kept alive, one that the
+      // leaving listener resets in its queue is hardly ever met (#Q6668).
+      const ask = async () => {
+        const response = await fetch(`http://127.0.0.1:${port}/`, {
+          headers: { connection: "close" },
+        });
+        return response.text();
+      };
+      // The control socket answers before the proxy listens.
+      const listening = Date.now() + 10_000;
+      while (!(await ask().catch(() => undefined))) {
+        if (Date.now() > listening) throw new Error("the proxy never listened");
+        await Bun.sleep(20);
+      }
       const load = async () => {
         while (!stop) {
           try {
-            const response = await fetch(`http://127.0.0.1:${port}/`);
-            pids.add(await response.text());
+            pids.add(await ask());
             ok += 1;
           } catch (error) {
             failures.push((error as Error).message);
           }
+          // Each connection stays in the kernel's tables for a minute or two:
+          // with no pause, a few runs in a row fill them.
+          await Bun.sleep(5);
         }
       };
       const loads = Array.from({ length: 8 }, load);
@@ -207,12 +236,12 @@ describe("the self-upgrade handoff", () => {
       });
       await new Promise<void>((r) => echo.listen(0, "127.0.0.1", r));
       const target = (echo.address() as { port: number }).port;
-      const port = 20_000 + Math.floor(Math.random() * 10_000);
+      const port = somePort();
       const box = await startBay(
         {},
         {
           "config/config.json": {
-            apps: { enabled: true, proxy: { port: port + 10_000 } },
+            apps: { enabled: true, proxy: { port: port + 6_000 } },
           },
           "data/state.json": {
             stacks: {

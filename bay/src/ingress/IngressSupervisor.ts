@@ -107,6 +107,15 @@ export class IngressSupervisor {
     on: "configure",
     handler: () => {
       this.daemon.register({
+        name: "front-door",
+        overlap: true,
+        start: ({ takingOver }) => {
+          if (takingOver) this.openFrontDoor();
+        },
+        // The proxy closes every listener of its own.
+        stop: () => {},
+      });
+      this.daemon.register({
         name: "ingress",
         // Running, it follows the config itself (and tears down when apps goes
         // off); stopped because apps was off, it starts when apps comes on.
@@ -240,6 +249,25 @@ export class IngressSupervisor {
         DockerClient.containerName(replicaKey(i)),
       );
     await this.publish(await this.cloudflareReport(count));
+  }
+
+  /**
+   * Listen on the front door beside the Bay this one replaces: the first
+   * pass comes once that one has left, and until then the tunnel would find
+   * nobody there (#Q6668). The network, the firewall and the replicas are the
+   * predecessor's and still in place.
+   */
+  protected openFrontDoor(): void {
+    const { apps } = this.config.current;
+    if (this.config.platform !== "linux" || !apps.enabled) return;
+    if (apps.ingress.mode !== "cloudflare") return;
+    this.trustedPeers.set(replicaAddresses(apps.ingress.cloudflare.replicas));
+    try {
+      this.proxy.listen(FRONT_DOOR.gateway, FRONT_DOOR_PORT);
+    } catch (error) {
+      // No network yet: the first pass creates it, then listens.
+      this.log.debug("The front door is not there to share", { error });
+    }
   }
 
   /**

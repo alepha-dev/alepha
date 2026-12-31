@@ -33,6 +33,8 @@ export interface DaemonPart {
 
 export interface DaemonContext {
   paths: BayPathSet;
+  /** Set while the Bay this one replaces still serves: an `overlap` part's start. */
+  takingOver?: boolean;
 }
 
 export interface RunOptions {
@@ -130,7 +132,7 @@ export class BayDaemon {
       const first = takeOver
         ? this.parts.filter((part) => part.overlap)
         : this.parts;
-      await this.startParts(paths, first);
+      await this.startParts(paths, first, Boolean(takeOver));
       if (takeOver) {
         // Written first: systemd reads it when the predecessor exits, and
         // follows this process from then on.
@@ -163,10 +165,11 @@ export class BayDaemon {
   protected async startParts(
     paths: BayPathSet,
     parts: DaemonPart[],
+    takingOver = false,
   ): Promise<void> {
     for (const part of parts) {
       try {
-        await part.start({ paths });
+        await part.start({ paths, takingOver });
         this.started.push(part);
       } catch (error) {
         this.log.error(`${part.name} failed to start`, error);
