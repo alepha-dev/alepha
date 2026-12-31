@@ -1363,7 +1363,7 @@ describe("ProjectMachineController", () => {
     expect(await ctx.repos.machines.count()).toBe(0);
   });
 
-  it("sets the project's default machine, held or borrowed, only one that runs jobs (#Q5266)", async ({
+  it("makes a machine the project's default, held or borrowed, only one that runs jobs: Auto, the others Spare (#Q5266, #Q6754)", async ({
     expect,
   }) => {
     const ada = await user(ctx, "ada");
@@ -1380,7 +1380,7 @@ describe("ProjectMachineController", () => {
         { params: { projectId: home.id }, body: { slug } },
         { user: ada },
       );
-    const box = await mint("box");
+    await mint("box");
     const rig = await mint("rig");
     const zed = await mint("zed");
     // `box` runs no jobs; `rig` was added before `zed`.
@@ -1389,25 +1389,29 @@ describe("ProjectMachineController", () => {
     });
     await setTestRunners(ctx.alepha, rig.machine.id, {});
     await setTestRunners(ctx.alepha, zed.machine.id, {});
+    // The machines that run jobs and take any run: there is no default
+    // mark any more (#Q6754), and nothing writes defaultMachineId.
     const defaults = async (projectId: number, as = ada) =>
       (
         await ctx.api.listMachines({ params: { projectId } }, { user: as })
       ).items
-        .filter((it) => it.default)
-        .map((it) => it.slug);
+        .filter((it) => it.newRuns === "auto" && it.slug !== "box")
+        .map((it) => it.slug)
+        .toSorted();
 
-    // Nothing set: the oldest machine that runs jobs stands in.
-    expect(await defaults(home.id)).toEqual(["rig"]);
+    // Nothing set: every machine is Auto.
+    expect(await defaults(home.id)).toEqual(["rig", "zed"]);
 
     const set = await ctx.api.setDefaultMachine(
       { params: { projectId: home.id, machine: "zed" } },
       { user: ada },
     );
-    expect(set).toMatchObject({ slug: "zed", default: true });
+    expect(set).toMatchObject({ slug: "zed", newRuns: "auto" });
+    expect(set).not.toHaveProperty("default");
     expect(await defaults(home.id)).toEqual(["zed"]);
-    expect((await ctx.repos.projects.findById(home.id))?.defaultMachineId).toBe(
-      zed.machine.id,
-    );
+    expect(
+      (await ctx.repos.projects.findById(home.id))?.defaultMachineId,
+    ).toBeUndefined();
 
     // One that runs no jobs is refused, and the default stays.
     await expect(
@@ -1416,7 +1420,6 @@ describe("ProjectMachineController", () => {
         { user: ada },
       ),
     ).rejects.toThrow(BadRequestError);
-    expect(box.machine.default).toBeUndefined();
     expect(await defaults(home.id)).toEqual(["zed"]);
 
     // A borrower makes a lent machine its own default, which leaves the
@@ -1522,10 +1525,10 @@ describe("ProjectMachineController", () => {
       rig: "auto",
       zed: "spare",
     });
-    // The readers that have not moved yet still read the default.
-    expect((await ctx.repos.projects.findById(home.id))?.defaultMachineId).toBe(
-      rig.machine.id,
-    );
+    // Nothing writes the old column any more (#Q6754).
+    expect(
+      (await ctx.repos.projects.findById(home.id))?.defaultMachineId,
+    ).toBeUndefined();
 
     // Lent, a machine starts on Auto there, and its value there is the
     // borrower's to set, with machine:update in the borrower.
@@ -1999,16 +2002,16 @@ describe("ProjectMachineController", () => {
       module: "ingress",
       level: "warn",
     });
-    // Every project Ada reads that uses it, and the one it defaults for.
+    // Every project Ada reads that uses it.
     expect(
       of("box")
-        .summary!.lends.map((it) => [it.id, it.home, it.defaultAgentHost])
+        .summary!.lends.map((it) => [it.id, it.home])
         .toSorted((a, b) => Number(a[0]) - Number(b[0])),
     ).toEqual(
       [
-        [home.id, true, true],
-        [theirs.id, false, true],
-        [secret.id, false, true],
+        [home.id, true],
+        [theirs.id, false],
+        [secret.id, false],
       ].toSorted((a, b) => Number(a[0]) - Number(b[0])),
     );
 
@@ -2032,7 +2035,7 @@ describe("ProjectMachineController", () => {
       load: null,
       jobs: null,
       health: { state: "unknown", checks: [] },
-      lends: [{ id: home.id, home: true, defaultAgentHost: false }],
+      lends: [{ id: home.id, home: true }],
     });
     expect(of("away").summary).not.toHaveProperty("version");
 
@@ -2141,15 +2144,6 @@ describe("ProjectMachineController", () => {
       lend: false,
     });
 
-    // Set as borrowerA's default machine so we also verify detach clears it.
-    await ctx.api.setDefaultMachine(
-      { params: { projectId: borrowerA.id, machine: created.machine.id } },
-      { user: borrowerOnly },
-    );
-    expect(
-      (await ctx.repos.projects.findById(borrowerA.id))?.defaultMachineId,
-    ).toBe(created.machine.id);
-
     // A borrower cannot detach a DIFFERENT borrower project.
     await expect(
       ctx.api.unlendMachine(
@@ -2206,9 +2200,6 @@ describe("ProjectMachineController", () => {
         )
       ).items,
     ).toEqual([]);
-    expect(
-      (await ctx.repos.projects.findById(borrowerA.id))?.defaultMachineId,
-    ).toBeUndefined();
     // The machine still lives in its home project and remains lent to borrowerB.
     const stillHome = await ctx.api.getMachine(
       { params: { projectId: home.id, machine: created.machine.id } },

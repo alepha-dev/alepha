@@ -79,8 +79,7 @@ export const machineSummarySchema = z.object({
     checks: z.array(machineDoctorCheckSchema),
   }),
   /**
-   * The projects that can use it and the caller can read, home included,
-   * and whether it is that project's effective default Agent host.
+   * The projects that can use it and the caller can read, home included.
    */
   lends: z.array(
     z.object({
@@ -90,7 +89,6 @@ export const machineSummarySchema = z.object({
       /** The project's icon file, for its avatar. */
       icon: z.string().optional(),
       home: z.boolean(),
-      defaultAgentHost: z.boolean(),
     }),
   ),
   /**
@@ -142,11 +140,6 @@ export const machineResourceSchema = z.object({
    * (#E274): `auto`, `spare` or `named`. Read by a project's list only.
    */
   newRuns: machineNewRunsSchema.optional(),
-  /**
-   * The project's default machine, the one a run naming none takes: set by
-   * hand, else the oldest that runs jobs. Absent when it is not.
-   */
-  default: z.boolean().optional(),
   ingress: machineIngressModeSchema.optional(),
   /** The Account a `cloudflare` ingress runs through (#E206). */
   ingressAccountId: z.uuid().optional(),

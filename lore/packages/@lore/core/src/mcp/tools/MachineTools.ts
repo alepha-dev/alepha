@@ -56,11 +56,18 @@ export class MachineTools {
   machine_list = $tool({
     title: "List machines",
     description:
-      "The machines running Bay that a project holds or borrows: online or not, which runs that name no machine each takes there (`newRuns`: auto, spare or named), Bay version and the one this Lore installs, modules, ingress. Needs machine:read.",
+      "The machines running Bay that a project holds or borrows: online or not, which runs that name no machine each takes there (`newRuns`: auto, spare or named), Bay version and the one this Lore installs, modules, ingress; and `waiting`, how many of the project's agent jobs wait for a machine. Needs machine:read.",
     annotations: { readOnlyHint: true },
     schema: {
       params: projectParamsSchema,
-      result: z.object({ items: z.array(machineResourceSchema) }),
+      result: z.object({
+        items: z.array(machineResourceSchema),
+        waiting: z
+          .integer()
+          .describe(
+            "The project's agent jobs that named no machine and wait for one; CI jobs wait apart and are not counted.",
+          ),
+      }),
     },
     handler: async ({ params }) =>
       this.machines.listMachines({

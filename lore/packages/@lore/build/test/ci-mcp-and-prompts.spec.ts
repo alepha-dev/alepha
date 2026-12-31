@@ -105,7 +105,7 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
       const { data } = await call("machine_list");
       const items = data!.items as Array<Record<string, unknown>>;
       expect(items.some((it) => "defaultCi" in it)).toBe(false);
-      return items.filter((it) => it.default).map((it) => it.slug);
+      return items.filter((it) => it.newRuns === "auto").map((it) => it.slug);
     };
 
     // The default CI machine is retired (#Q6753): `ci` and `clear` name what
@@ -121,7 +121,8 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     }
 
     const plain = await call("machine_default", { machine: "runner-a" });
-    expect(plain.data).toMatchObject({ slug: "runner-a", default: true });
+    // The default is now a machine set Auto, the others Auto set Spare.
+    expect(plain.data).toMatchObject({ slug: "runner-a", newRuns: "auto" });
     expect(await marked()).toEqual(["runner-a"]);
     expect((await call("machine_default", {})).isError).toBe(true);
   });

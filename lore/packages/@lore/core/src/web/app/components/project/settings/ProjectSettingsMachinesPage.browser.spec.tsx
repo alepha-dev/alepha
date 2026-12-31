@@ -103,6 +103,7 @@ const world = {
   pendingUpgradeVersion: undefined as string | undefined,
   machines: undefined as Array<Record<string, unknown>> | undefined,
   listMachinesCount: 0,
+  waiting: 0,
   ovhVersion: "1.3.0",
   ovhUpgradable: true,
   borrowable: [
@@ -151,6 +152,7 @@ class FakeLinkProvider extends LinkProvider {
       listMachines: async () => {
         world.listMachinesCount += 1;
         return {
+          waiting: world.waiting,
           items: world.machines ?? [
             machine({
               // Lent to Shop, which runs a job there (#Q5276).
@@ -186,7 +188,6 @@ class FakeLinkProvider extends LinkProvider {
                     slug: "acme",
                     title: "Acme",
                     home: true,
-                    defaultAgentHost: true,
                   },
                 ],
                 version: "behind",
@@ -205,6 +206,7 @@ class FakeLinkProvider extends LinkProvider {
               arch: "arm64",
               modules: ["metrics", "runners"],
               ingress: "none",
+              newRuns: "auto",
               summary: {
                 hardware: {
                   cpus: 10,
@@ -224,7 +226,7 @@ class FakeLinkProvider extends LinkProvider {
                   queued: 0,
                 },
                 health: { state: "healthy", checks: [] },
-                lends: [{ id: 9, title: "Shop", default: false }],
+                lends: [{ id: 9, slug: "shop", title: "Shop", home: false }],
                 version: "custom",
                 agents: ["claude", "antigravity"],
               },
@@ -239,6 +241,7 @@ class FakeLinkProvider extends LinkProvider {
               upgradable: false,
               ingress: "none",
               modules: ["runners"],
+              newRuns: "spare",
               can: world.lentCan ?? {
                 update: false,
                 delete: false,
@@ -373,7 +376,7 @@ class FakeLinkProvider extends LinkProvider {
           {
             id: "00000000-0000-4000-8000-0000000000a1",
             slug: "ovh-2",
-            default: true,
+            newRuns: "auto",
             agents: ["claude", "copilot", "antigravity"],
             tools: [
               { name: "claude", kind: "agent", found: true, signIn: "host" },
@@ -413,6 +416,7 @@ class FakeLinkProvider extends LinkProvider {
           },
         ],
       }),
+      setMachineNewRuns: record("setMachineNewRuns", {}),
       upgradeMachine: record("upgradeMachine", {
         commandId: "00000000-0000-4000-8000-0000000000c1",
         version: "1.4.0",
@@ -497,6 +501,7 @@ describe("ProjectSettingsMachinesPage", () => {
     world.pendingUpgradeVersion = undefined;
     world.machines = undefined;
     world.listMachinesCount = 0;
+    world.waiting = 0;
     world.ovhVersion = "1.3.0";
     world.ovhUpgradable = true;
     await alepha?.stop();
@@ -900,7 +905,20 @@ describe("ProjectSettingsMachinesPage", () => {
       expect(document.body.textContent).toContain("1/1 (Busy)");
       expect(document.body.textContent).toContain("2 queued");
     });
-    expect(busy.getByTestId("machine-lend").dataset.default).toBe("true");
+    // One bar per slot, by lane, the busy one coloured (#Q6754).
+    const slots = busy.getByTestId("machine-slots");
+    expect(slots.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      [...slots.querySelectorAll("[data-lane]")].map((lane) => [
+        lane.getAttribute("data-lane"),
+        lane.children.length,
+        lane.querySelectorAll("[data-busy]").length,
+      ]),
+    ).toEqual([
+      ["write", 1, 1],
+      ["read", 3, 0],
+      ["chat", 1, 0],
+    ]);
     expect(busy.getByTestId("machine-version").dataset.state).toBe("behind");
 
     const mac = within(rowOf("studio"));
@@ -920,6 +938,57 @@ describe("ProjectSettingsMachinesPage", () => {
     // Platform and Memory cap start hidden.
     expect(screen.queryByTestId("machine-memory-max")).toBeNull();
     expect(screen.queryByText("macOS")).toBeNull();
+  });
+
+  it("shows each job-running machine's New runs, and sets it from the list (#Q6754)", async ({
+    expect,
+  }) => {
+    await show();
+    // A machine that runs no job shows nothing there.
+    expect(within(rowOf("ovh-2")).queryByTestId("machine-new-runs")).toBeNull();
+    expect(
+      within(rowOf("box")).getByTestId("machine-new-runs").dataset.value,
+    ).toBe("spare");
+    expect(screen.queryByText("Default")).toBeNull();
+    expect(screen.queryByText("Make default")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("New runs of studio"));
+    expect(await screen.findByText("When Auto is full")).toBeTruthy();
+    fireEvent.click(await screen.findByText("By name"));
+    await waitFor(() => {
+      expect(
+        world.calls.find((it) => it.action === "setMachineNewRuns")?.request,
+      ).toEqual({
+        params: {
+          projectId: 7,
+          machine: "00000000-0000-4000-8000-0000000000d1",
+        },
+        body: { newRuns: "named" },
+      });
+    });
+  });
+
+  it("reads New runs without a menu for a member without machine:update (#Q6754)", async ({
+    expect,
+  }) => {
+    await show("en", undefined, ["machine:read"]);
+    const cell = within(rowOf("studio")).getByTestId("machine-new-runs");
+    expect(cell.textContent).toBe("Auto");
+    expect(within(cell).queryByRole("combobox")).toBeNull();
+  });
+
+  it("counts the agent jobs waiting for a machine in the toolbar, and nothing at zero (#Q6754)", async ({
+    expect,
+  }) => {
+    await show();
+    expect(screen.queryByTestId("machines-waiting")).toBeNull();
+    cleanup();
+    await alepha?.stop();
+    world.waiting = 4;
+    await show();
+    expect(screen.getByTestId("machines-waiting").textContent).toBe(
+      "4 waiting",
+    );
   });
 
   it("narrows the list by preset, each with its count (#Q5275)", async ({

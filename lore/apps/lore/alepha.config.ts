@@ -166,6 +166,8 @@ export default defineConfig({
       dynamicPrefixes: [
         // `machines.upgrade.skipped.${reason}` (MachineUpgradeBadges).
         "machines.upgrade.skipped.",
+        // `machines.newRuns.${value}` and its `.hint` (MachineNewRunsSelect).
+        "machines.newRuns.",
         // The fields of the Custom theme dialog and its contrast rows (#E269),
         // by setting.
         "theme.dialog.colors.",

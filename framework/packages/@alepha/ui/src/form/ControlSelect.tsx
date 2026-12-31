@@ -339,6 +339,7 @@ export const ControlSelect = (props: ControlSelectProps) => {
             label: option.label,
             description: option.description,
             tag: option.tag,
+            hint: option.hint,
             disabled: option.disabled,
           },
     ),
@@ -661,6 +662,12 @@ export type SelectOption =
        * Optional small badge rendered next to the label.
        */
       tag?: string;
+      /**
+       * Optional short muted text at the right end of the row in the
+       * dropdown, beside the check mark: what the value means, in a word or
+       * three. Never drawn on the trigger.
+       */
+      hint?: string;
       /**
        * Optional icon/element rendered before the label, in both the
        * dropdown row and (for single-select) the trigger when selected.

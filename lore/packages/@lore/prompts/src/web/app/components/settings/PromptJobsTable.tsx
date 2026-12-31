@@ -38,6 +38,11 @@ export interface PromptJobsTableProps {
    * Prompts > Jobs opened from `?prompt=`.
    */
   seedPrompt?: string;
+  /**
+   * The status the table opens filtered on (`?status=` on the Jobs page),
+   * which the reader can clear.
+   */
+  seedStatus?: string;
   className?: string;
 }
 
@@ -255,8 +260,18 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
       filters={{
         fields: filterFields,
         // The Prompts tab's "Jobs" entry: `?prompt=<name>`.
-        ...(asked !== undefined && fixed === undefined
-          ? { seedValues: { prompt: asked } }
+        ...((asked !== undefined && fixed === undefined) ||
+        props.seedStatus !== undefined
+          ? {
+              seedValues: {
+                ...(asked !== undefined && fixed === undefined
+                  ? { prompt: asked }
+                  : {}),
+                ...(props.seedStatus !== undefined
+                  ? { status: props.seedStatus }
+                  : {}),
+              },
+            }
           : {}),
       }}
       // Exact, where the built-in matching takes a string as a substring:

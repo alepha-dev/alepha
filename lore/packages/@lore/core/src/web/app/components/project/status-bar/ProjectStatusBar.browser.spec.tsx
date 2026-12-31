@@ -156,7 +156,6 @@ describe("ProjectStatusBar", () => {
             id: "00000000-0000-0000-0000-000000000011",
             slug: "vps-1",
             online: true,
-            default: true,
             upgradable: false,
             cpu: 24,
             memory: 58,

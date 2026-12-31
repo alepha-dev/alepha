@@ -336,7 +336,6 @@ export class ProjectStatusBarService {
         slug: machine.slug,
         ...(machine.label ? { label: machine.label } : {}),
         online: machine.online,
-        ...(machine.default ? { default: true } : {}),
         upgradable: machine.upgradable,
         ...(machine.version ? { version: machine.version } : {}),
         ...(load?.cpu !== undefined ? { cpu: Math.round(load.cpu) } : {}),

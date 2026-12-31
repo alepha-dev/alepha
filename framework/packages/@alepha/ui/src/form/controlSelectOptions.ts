@@ -15,6 +15,7 @@ export interface ComboOption {
   label: string;
   description?: string;
   tag?: string;
+  hint?: string;
   icon?: ReactNode;
   fontFamily?: string;
   disabled?: boolean;
@@ -53,6 +54,8 @@ const optLabel = (o: SelectOption) => (typeof o === "string" ? o : o.label);
 const optDesc = (o: SelectOption) =>
   typeof o === "string" ? undefined : o.description;
 const optTag = (o: SelectOption) => (typeof o === "string" ? undefined : o.tag);
+const optHint = (o: SelectOption) =>
+  typeof o === "string" ? undefined : o.hint;
 const optDisabled = (o: SelectOption) =>
   typeof o === "string" ? false : Boolean(o.disabled);
 const optIcon = (o: SelectOption): ReactNode =>
@@ -79,6 +82,7 @@ export const resolveComboboxItems = (
     label: optLabel(o),
     description: optDesc(o),
     tag: optTag(o),
+    hint: optHint(o),
     icon: optIcon(o),
     fontFamily: optFontFamily(o),
     disabled: optDisabled(o),

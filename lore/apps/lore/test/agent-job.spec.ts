@@ -383,12 +383,9 @@ describe("the agent job", () => {
         'No Agent host "nope" in this project: it has agent-0, agent-1',
       );
 
-      // The default machine no longer places a run that names none: the
-      // oldest free machine takes it (#E274). Both jobs above failed at
-      // dispatch, for want of an account, so both are free.
-      await w.repos.projects.updateById(w.machine.projectId, {
-        defaultMachineId: second.id,
-      });
+      // A run that names none goes to the oldest free Auto machine (#E274).
+      // Both jobs above failed at dispatch, for want of an account, so both
+      // are free.
       expect((await triage(w, { workspace: "other" })).machine).toBe("agent-1");
       // A name still places it.
       expect((await triage(w, { host: "agent-1" })).machineId).toBe(

@@ -10,10 +10,12 @@ export interface MachineJobsCellProps {
 
 /**
  * A machine's jobs in the Machines list (#Q5273, #Q5525): compact total
- * running over width (`1/5`) with a queued count (`+2`), highlighted when
- * the write lane is full. Hovered, the tooltip lists each lane (`write`,
- * `read`, `chat`), busy state and queued count. Empty for a machine that
- * runs no jobs.
+ * running over width (`1/5`), one small bar per slot grouped by lane with
+ * the busy ones in the warning colour (#Q6754), then the count of jobs that
+ * named it and wait (`+2`), highlighted when the write lane is full. The
+ * bars are decoration: the count and the tooltip, which lists each lane
+ * (`write`, `read`, `chat`), carry the text. Empty for a machine that runs
+ * no jobs.
  */
 const MachineJobsCell = (props: MachineJobsCellProps) => {
   const { tr } = useI18n();
@@ -42,6 +44,36 @@ const MachineJobsCell = (props: MachineJobsCellProps) => {
       >
         <span className={cn(busy && "text-warning-text font-semibold")}>
           {totalRunning}/{totalWidth}
+        </span>
+        <span
+          className="inline-flex items-center gap-1.5"
+          aria-hidden="true"
+          data-testid="machine-slots"
+        >
+          {lanes
+            .filter((it) => jobs.width[it.lane] > 0)
+            .map((it) => (
+              <span
+                key={it.lane}
+                className="inline-flex items-center gap-px"
+                data-lane={it.lane}
+              >
+                {Array.from({ length: jobs.width[it.lane] }, (_, index) => (
+                  <span
+                    key={index}
+                    className={cn(
+                      "h-3 w-1 rounded-[1px]",
+                      index < jobs.running[it.lane]
+                        ? "bg-warning"
+                        : "bg-muted-foreground/30",
+                    )}
+                    data-busy={
+                      index < jobs.running[it.lane] ? "true" : undefined
+                    }
+                  />
+                ))}
+              </span>
+            ))}
         </span>
         {jobs.queued > 0 && (
           <span className="text-muted-foreground" data-testid="machine-queued">

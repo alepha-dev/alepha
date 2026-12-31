@@ -397,6 +397,11 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
                   </span>
                 )}
               </div>
+              {opt.hint && (
+                <span className="text-muted-foreground ms-3 shrink-0 text-xs">
+                  {opt.hint}
+                </span>
+              )}
             </ComboboxItem>
           )
         }

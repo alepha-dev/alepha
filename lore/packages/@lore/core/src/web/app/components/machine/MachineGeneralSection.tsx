@@ -1,4 +1,4 @@
-import { Badge, Button, useToast } from "@alepha/ui";
+import { Button, useToast } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import { SettingsRow, SettingsSection } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
@@ -10,6 +10,7 @@ import { useState } from "react";
 import type { MachineDetail } from "../../../../api/schemas/machineResourceSchema.ts";
 import { hostRenameFormSchema } from "../shared/hostRenameFormSchema.ts";
 import { useRank } from "../shared/useRank.ts";
+import MachineNewRunsSelect from "./MachineNewRunsSelect.tsx";
 import { inventoryPart, useMachine } from "./useMachine.ts";
 
 export interface MachineGeneralSectionProps {
@@ -19,12 +20,13 @@ export interface MachineGeneralSectionProps {
 /**
  * A machine's General section (#Q5299, from #Q5091's rename card): its
  * Display name and its Address (the slug its console lives at), saved
- * together with `updateMachine`, and whether it is this project's default
- * machine. A new slug moves the console to its new address.
+ * together with `updateMachine`, and its New runs in this project (#Q6754):
+ * which runs that name no machine it takes. A new slug moves the console to
+ * its new address.
  *
- * The default is the project's own setting, so its rank decides, the
- * machine home or borrowed, as on Settings > Machines; only one that runs
- * jobs can be it.
+ * New runs is the project's own setting, so its rank decides, the machine
+ * home or borrowed, as on Settings > Machines; only one that runs jobs shows
+ * it.
  */
 const MachineGeneralSection = (props: MachineGeneralSectionProps) => {
   const { tr } = useI18n();
@@ -72,22 +74,6 @@ const MachineGeneralSection = (props: MachineGeneralSectionProps) => {
     [api, project, props.machine, slug, label, router, refetch, toaster, tr],
   );
 
-  const makeDefault = useAction<[], void>(
-    {
-      handler: async () => {
-        if (!project) return;
-        await api.setDefaultMachine({
-          params: { projectId: project.id, machine: props.machine.id },
-        });
-        toaster.success(
-          tr("machines.toast.default", { args: [props.machine.slug] }),
-        );
-        await refetch();
-      },
-    },
-    [api, project, props.machine, refetch, toaster, tr],
-  );
-
   const canEdit = props.machine.can.update;
   const runsJobs = Boolean(inventoryPart(props.machine, "runners"));
   return (
@@ -133,27 +119,26 @@ const MachineGeneralSection = (props: MachineGeneralSectionProps) => {
           </Button>
         </SettingsRow>
       )}
-      <SettingsRow
-        label={tr("machine.settings.default")}
-        description={tr("machine.settings.default.description")}
-      >
-        {props.machine.default ? (
-          <Badge variant="secondary" data-testid="machine-default">
-            {tr("machines.default")}
-          </Badge>
-        ) : (
-          <Button
-            type="button"
-            variant="outlined"
-            loading={makeDefault.loading}
-            disabled={!can("machine:update") || !runsJobs}
-            onClick={() => void makeDefault.run()}
-            data-testid="machine-make-default"
-          >
-            {tr("machines.action.default")}
-          </Button>
-        )}
-      </SettingsRow>
+      {runsJobs && props.machine.newRuns && project && (
+        <SettingsRow
+          label={tr("machine.settings.newRuns")}
+          description={tr("machine.settings.newRuns.description")}
+        >
+          <MachineNewRunsSelect
+            key={props.machine.newRuns}
+            projectId={project.id}
+            machine={{
+              id: props.machine.id,
+              slug: props.machine.slug,
+              newRuns: props.machine.newRuns,
+            }}
+            canEdit={can("machine:update")}
+            onChanged={async () => {
+              await refetch();
+            }}
+          />
+        </SettingsRow>
+      )}
     </SettingsSection>
   );
 };

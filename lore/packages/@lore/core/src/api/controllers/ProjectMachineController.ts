@@ -55,14 +55,27 @@ export class ProjectMachineController {
     use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
     method: "GET",
     path: "/projects/:projectId/machines",
-    description: "The machines this project holds or borrows",
+    description:
+      "The machines this project holds or borrows, and how many of its agent jobs wait for a machine",
     schema: {
       params: ProjectMachineController.PROJECT,
-      response: z.object({ items: z.array(machineResourceSchema) }),
+      response: z.object({
+        items: z.array(machineResourceSchema),
+        /**
+         * The project's agent jobs queued in its shared queue, which named no
+         * machine and wait for one (#Q6754). CI jobs wait in their own queue
+         * and are not counted.
+         */
+        waiting: z.integer(),
+      }),
     },
-    handler: async ({ params, user }) => ({
-      items: await this.console.list(params.projectId, user!),
-    }),
+    handler: async ({ params, user }) => {
+      const [items, waiting] = await Promise.all([
+        this.console.list(params.projectId, user!),
+        this.console.waiting(params.projectId),
+      ]);
+      return { items, waiting };
+    },
   });
 
   listBorrowableMachines = $action({

@@ -1,5 +1,6 @@
 import {
   Badge,
+  Button,
   cn,
   SecretReveal,
   TimeAgo,
@@ -41,13 +42,13 @@ import {
   FolderOpen,
   KeyRound,
   Loader,
+  Hourglass,
   Loader2,
   Plus,
   Power,
   PowerOff,
   RotateCw,
   Share2,
-  Star,
   SlidersHorizontal,
   Unlink,
   Server,
@@ -75,6 +76,7 @@ import MachineJobsCell from "../../machine/MachineJobsCell.tsx";
 import MachineLendsCell from "../../machine/MachineLendsCell.tsx";
 import MachineLoadCell from "../../machine/MachineLoadCell.tsx";
 import MachineModuleBadge from "../../machine/MachineModuleBadge.tsx";
+import MachineNewRunsSelect from "../../machine/MachineNewRunsSelect.tsx";
 import {
   MachineSummaryFormat,
   machineStatusValues,
@@ -99,9 +101,9 @@ const INSTALL_URL = "https://alepha.dev/bay/install.sh";
  * #Q5291), queues the `upgrade` command, refused by the server for an offline
  * machine or a downgrade. A borrowed machine is managed from its home project.
  *
- * The Default badge marks the machine a run that names none takes, and Make
- * default sets it (#Q5266), on any machine of the project that runs jobs,
- * held or borrowed.
+ * New runs says which runs that name no machine each one takes (#Q6754,
+ * #E274), set from the list by a member with `machine:update`, held or
+ * borrowed; the toolbar counts the project's agent jobs that wait for one.
  */
 const ProjectSettingsMachinesPage = () => {
   const { tr } = useI18n();
@@ -114,6 +116,8 @@ const ProjectSettingsMachinesPage = () => {
   const [project] = useStore(currentProjectAtom);
   const [upgradeState] = useStore(machineUpgradesAtom);
   const router = useRouter();
+  // The Jobs page is the prompts package's: core cannot name it typed.
+  const anyRouter = useRouter<any>();
   const [install, setInstall] = useState<string | undefined>();
   const [addOpen, setAddOpen] = useState(false);
   // The selection the lanes and memory cap dialog is open on (#Q5276).
@@ -449,20 +453,6 @@ const ProjectSettingsMachinesPage = () => {
     [alepha, api, list, project, queryClient, toaster, tr],
   );
 
-  const defaultAction = useAction<[machine: MachineResource], void>(
-    {
-      handler: async (_ctx, machine) => {
-        if (!project) return;
-        await api.setDefaultMachine({
-          params: { projectId: project.id, machine: machine.id },
-        });
-        await list.refetch();
-        toaster.success(tr("machines.toast.default", { args: [machine.slug] }));
-      },
-    },
-    [api, project, list, toaster, tr],
-  );
-
   const deleteAction = useAction<[machine: MachineResource], void>(
     {
       handler: async (_ctx, machine) => {
@@ -513,6 +503,8 @@ const ProjectSettingsMachinesPage = () => {
   );
 
   const rows = list.data?.items ?? [];
+  // The project's agent jobs that named no machine and wait (#Q6754).
+  const waiting = list.data?.waiting ?? 0;
   const lentOptions = [
     ...new Map(
       rows
@@ -599,7 +591,6 @@ const ProjectSettingsMachinesPage = () => {
     reenrolAction.loading ||
     upgradeAction.loading ||
     cancelUpgradeAction.loading ||
-    defaultAction.loading ||
     deleteAction.loading ||
     detachAction.loading;
 
@@ -827,19 +818,6 @@ const ProjectSettingsMachinesPage = () => {
         onClick: () => void upgradeAction.run(machine),
       });
     }
-    // The project's own setting, so its rank decides, home or borrowed.
-    if (
-      can("machine:update") &&
-      !machine.default &&
-      machine.modules.includes("runners")
-    ) {
-      actions.push({
-        icon: Star,
-        label: tr("machines.action.default"),
-        disabled: () => busy,
-        onClick: () => void defaultAction.run(machine),
-      });
-    }
     if (machine.home && machine.can.update) {
       actions.push({
         icon: KeyRound,
@@ -919,6 +897,25 @@ const ProjectSettingsMachinesPage = () => {
             onClick: () => setAddOpen(true),
           },
         ]}
+        toolbar={
+          waiting > 0 ? (
+            <Button
+              variant="outlined"
+              size="sm"
+              className="gap-1.5"
+              data-testid="machines-waiting"
+              onClick={() =>
+                void anyRouter.push("projectSettingsPromptJobs", {
+                  params: { projectSlug: project.slug },
+                  query: { status: "queued" },
+                })
+              }
+            >
+              <Hourglass className="size-3.5" aria-hidden />
+              {tr("machines.waiting", { args: [String(waiting)] })}
+            </Button>
+          ) : undefined
+        }
         emptyState={{ icon: Cpu, title: tr("machines.empty") }}
         rowActions={rowActions}
         bulkActions={hasAnyBulkAction ? bulkActions : undefined}
@@ -957,15 +954,6 @@ const ProjectSettingsMachinesPage = () => {
                     >
                       {row.slug}
                     </span>
-                  )}
-                  {row.default && (
-                    <Badge
-                      variant="secondary"
-                      className="h-4 px-1.5 text-[10px]"
-                      data-testid="machine-default"
-                    >
-                      {tr("machines.default")}
-                    </Badge>
                   )}
                   {row.pendingUpgradeVersion && !row.pendingUpgradeAuto && (
                     <Tooltip>
@@ -1087,6 +1075,27 @@ const ProjectSettingsMachinesPage = () => {
             sortValue: (row) =>
               MachineSummaryFormat.jobsRank(row.summary?.jobs ?? null),
             cell: (row) => <MachineJobsCell jobs={row.summary?.jobs ?? null} />,
+          },
+          newRuns: {
+            label: tr("machines.table.newRuns"),
+            // Only a machine that runs jobs takes runs (#Q6754).
+            cell: (row) =>
+              row.newRuns && row.modules.includes("runners") ? (
+                <MachineNewRunsSelect
+                  // Keyed by its value, so a change from elsewhere redraws it.
+                  key={`${row.id}:${row.newRuns}`}
+                  projectId={project.id}
+                  machine={{
+                    id: row.id,
+                    slug: row.slug,
+                    newRuns: row.newRuns,
+                  }}
+                  canEdit={can("machine:update")}
+                  onChanged={async () => {
+                    await list.refetch();
+                  }}
+                />
+              ) : null,
           },
           lends: {
             label: tr("machines.table.lends"),

@@ -93,7 +93,6 @@ export const projectStatusBarSchema = z.object({
           slug: z.string(),
           label: z.string().optional(),
           online: z.boolean(),
-          default: z.boolean().optional(),
           upgradable: z.boolean(),
           version: z.string().optional(),
           cpu: z.number().optional(),

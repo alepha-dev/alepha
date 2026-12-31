@@ -113,6 +113,19 @@ export class MachineConsoleService {
   }
 
   /** Every machine the project holds or borrows, its own first, newest first. */
+  /**
+   * How many of the project's agent jobs wait in its shared queue, with no
+   * machine yet (#Q6754): counted by the server, so no page limit cuts it.
+   */
+  async waiting(projectId: number): Promise<number> {
+    return this.jobs.count({
+      projectId: { eq: projectId },
+      shared: { eq: true },
+      status: { eq: "queued" },
+      machineId: { isNull: true },
+    });
+  }
+
   async list(
     projectId: number,
     user: UserAccountToken,
@@ -324,11 +337,6 @@ export class MachineConsoleService {
             })
           : Promise.resolve([]),
       ]);
-    const defaults = await this.effectiveDefaults(
-      projectIds,
-      projectRows,
-      projectLoans,
-    );
     const targets = await this.targetsOf(rows);
     const out = new Map<string, MachineSummary>();
     for (const machine of rows) {
@@ -430,7 +438,6 @@ export class MachineConsoleService {
             title: project.title,
             ...(project.icon ? { icon: project.icon } : {}),
             home: project.id === machine.projectId,
-            defaultAgentHost: defaults.get(project.id) === machine.id,
           })),
         ...(typeof data.hostname === "string"
           ? { hostname: data.hostname }
@@ -440,92 +447,6 @@ export class MachineConsoleService {
           .map((tool) => tool.name),
         ...(version ? { version } : {}),
       });
-    }
-    return out;
-  }
-
-  /**
-   * Each project's effective default Agent host, as
-   * `HostJobs.defaultAgentHost` decides it: the machine set by hand while
-   * it is still one of its Agent hosts, else the oldest of them (created or
-   * lent first). Computed for all of them at once from their loans.
-   */
-  protected async effectiveDefaults(
-    projectIds: number[],
-    projectRows: Array<{ id: number; defaultMachineId?: string | null }>,
-    projectLoans: Array<{
-      machineId: string;
-      projectId: number;
-      createdAt: string;
-    }>,
-  ): Promise<Map<number, string>> {
-    const out = new Map<number, string>();
-    if (!projectIds.length) return out;
-    const candidates = await this.machines.findMany({
-      where: {
-        or: [
-          { projectId: { inArray: projectIds } },
-          ...(projectLoans.length
-            ? [
-                {
-                  id: {
-                    inArray: [
-                      ...new Set(projectLoans.map((loan) => loan.machineId)),
-                    ],
-                  },
-                },
-              ]
-            : []),
-        ],
-      },
-    });
-    if (!candidates.length) return out;
-    const inventories = await this.inventories.findMany({
-      where: { machineId: { inArray: candidates.map((it) => it.id) } },
-    });
-    const runsJobs = new Set(
-      inventories
-        .filter((row) => {
-          const runners = row.data?.runners as MachineRunners | undefined;
-          return runners && typeof runners === "object" && !runners.error;
-        })
-        .map((row) => row.machineId),
-    );
-    for (const projectId of projectIds) {
-      const hosts = candidates
-        .filter(
-          (machine) =>
-            runsJobs.has(machine.id) &&
-            (machine.projectId === projectId ||
-              projectLoans.some(
-                (loan) =>
-                  loan.projectId === projectId && loan.machineId === machine.id,
-              )),
-        )
-        .map((machine) => ({
-          id: machine.id,
-          slug: machine.slug,
-          addedAt:
-            machine.projectId === projectId
-              ? String(machine.createdAt)
-              : String(
-                  projectLoans.find(
-                    (loan) =>
-                      loan.projectId === projectId &&
-                      loan.machineId === machine.id,
-                  )!.createdAt,
-                ),
-        }))
-        .sort((a, b) => a.slug.localeCompare(b.slug));
-      const set = projectRows.find(
-        (it) => it.id === projectId,
-      )?.defaultMachineId;
-      const chosen =
-        hosts.find((host) => host.id === set) ??
-        [...hosts].sort(
-          (a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt),
-        )[0];
-      if (chosen) out.set(projectId, chosen.id);
     }
     return out;
   }
@@ -1537,8 +1458,8 @@ export class MachineConsoleService {
   }
 
   /**
-   * Makes a machine the project holds or borrows its default (#Q5266): the
-   * one a run that names no machine takes (`projects.defaultMachineId`).
+   * Makes a machine the project holds or borrows its default (#Q5266): Auto,
+   * and the project's other Auto machines Spare (#E274).
    * Refused for a machine that runs no jobs, whose inventory reports no
    * runners part: no run could take it.
    */
@@ -1552,8 +1473,7 @@ export class MachineConsoleService {
     }
     await this.database.transactional(async () => {
       // What a default means since #E274: this machine Auto, the project's
-      // other Auto ones Spare. `defaultMachineId` is still written for the
-      // readers that have not moved to New runs yet.
+      // other Auto ones Spare.
       await this.ensureLoan(machine, projectId);
       await this.loans.updateMany(
         {
@@ -1567,9 +1487,6 @@ export class MachineConsoleService {
         { projectId: { eq: projectId }, machineId: { eq: machine.id } },
         { newRuns: "auto" },
       );
-      await this.projects.updateById(projectId, {
-        defaultMachineId: machine.id,
-      });
     });
     await this.alepha.inject(HostJobService).offerQuietly([projectId]);
     return machine;
@@ -1657,10 +1574,6 @@ export class MachineConsoleService {
         projectId: { eq: projectId },
       });
       await this.releasePins(machine, [projectId]);
-      await this.projects.updateMany(
-        { id: { eq: projectId }, defaultMachineId: { eq: machine.id } },
-        { defaultMachineId: null as never },
-      );
     });
   }
 
@@ -1747,21 +1660,6 @@ export class MachineConsoleService {
       }),
     ]);
     const targets = await this.targetsOf(rows);
-    // The machine a run naming none takes (#Q5266): the one set by hand
-    // while it still runs jobs, else the oldest that does, as runs pick it.
-    const project =
-      projectId === undefined
-        ? undefined
-        : await this.projects.findById(projectId);
-    const defaultId =
-      projectId === undefined
-        ? undefined
-        : (
-            await this.hostJobs.defaultAgentHost(
-              projectId,
-              project?.defaultMachineId,
-            )
-          )?.id;
     const perms = new Map<
       number,
       { update: boolean; delete: boolean; lend: boolean }
@@ -1831,7 +1729,6 @@ export class MachineConsoleService {
         ...(machine.arch ? { arch: machine.arch } : {}),
         modules: machine.modules ?? [],
         ...(newRunsOf(machine) ? { newRuns: newRunsOf(machine) } : {}),
-        ...(defaultId === machine.id ? { default: true } : {}),
         ...(machine.config ? { ingress: ingress.mode } : {}),
         ...(ingress.accountId ? { ingressAccountId: ingress.accountId } : {}),
         ...(target ? { targetVersion: target } : {}),

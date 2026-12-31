@@ -661,25 +661,6 @@ export class HostJobs {
   }
 
   /**
-   * The project's default Agent host (#Q4636): the one set by hand while it
-   * is still one of its Agent hosts, else the oldest of them (created or
-   * lent first), so a project that has one always has a default.
-   */
-  public async defaultAgentHost(
-    projectId: number,
-    defaultMachineId?: string | null,
-    hosts?: AgentHostRef[],
-  ): Promise<AgentHostRef | undefined> {
-    const list = hosts ?? (await this.agentHosts(projectId));
-    return (
-      list.find((host) => host.id === defaultMachineId) ??
-      [...list].sort(
-        (a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
-      )[0]
-    );
-  }
-
-  /**
    * Asks the hosts that ran a workspace's jobs to delete it (#Q4218): a
    * quest's build directory once the quest is done. Nothing without Ship.
    */

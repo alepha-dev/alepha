@@ -1,5 +1,4 @@
-import { cn, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
-import { useI18n } from "alepha/react/i18n";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
 
 import type { MachineSummary } from "../../../../api/schemas/machineResourceSchema.ts";
 import { ProjectIcon } from "../shared/ProjectIcon.tsx";
@@ -10,11 +9,9 @@ export interface MachineLendsCellProps {
 
 /**
  * The projects a machine serves that the reader may read (#Q5273): their
- * avatars, four then `+n`, ringed where the machine is that project's
- * effective default Agent host.
+ * avatars, four then `+n`.
  */
 const MachineLendsCell = (props: MachineLendsCellProps) => {
-  const { tr } = useI18n();
   const shown = props.lends.slice(0, 4);
   const more = props.lends.length - shown.length;
   if (!props.lends.length) return null;
@@ -25,12 +22,8 @@ const MachineLendsCell = (props: MachineLendsCellProps) => {
           <TooltipTrigger
             render={
               <span
-                className={cn(
-                  "ring-card rounded-md ring-2",
-                  project.defaultAgentHost && "ring-primary",
-                )}
+                className="ring-card rounded-md ring-2"
                 data-testid="machine-lend"
-                data-default={project.defaultAgentHost ? "true" : undefined}
               />
             }
           >
@@ -41,11 +34,7 @@ const MachineLendsCell = (props: MachineLendsCellProps) => {
               className="size-6"
             />
           </TooltipTrigger>
-          <TooltipContent>
-            {project.defaultAgentHost
-              ? tr("machines.lends.default", { args: [project.title] })
-              : project.title}
-          </TooltipContent>
+          <TooltipContent>{project.title}</TooltipContent>
         </Tooltip>
       ))}
       {more > 0 && (

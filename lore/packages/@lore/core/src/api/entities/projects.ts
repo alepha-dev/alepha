@@ -103,17 +103,17 @@ export const projects = $entity({
      */
     defaultAgent: z.string().max(32).optional(),
     /**
-     * The machine a run takes when it names none (`defaultMachineId`; absent
-     * or no longer usable, the oldest machine that runs jobs stands in), and
-     * the one a copy created with no machine named deploys to. No foreign
-     * key: a reference added to `projects` would rebuild the table on SQLite,
-     * and a machine no longer lent is simply not picked.
+     * Retired (#E274): a run that names no machine follows each machine's
+     * New runs (`machine_projects.new_runs`), which the upgrade set from
+     * this column. Nothing reads or writes it any more; it stays so that a
+     * rolling deploy's older replica still finds it.
      */
     defaultMachineId: z.uuid().optional(),
     defaultDeployMachineId: z.uuid().optional(),
     /**
-     * Preferred machine for standalone Lore CI runs (#E231, #Q5507). Soft ref,
-     * no foreign key, falls back to `defaultMachineId` then oldest runner.
+     * Retired (#E274): CI follows each machine's New runs, Auto before
+     * Spare, and the upgrade set this machine Auto. Nothing reads or writes
+     * it any more.
      */
     defaultCiMachineId: z.uuid().optional(),
     /**

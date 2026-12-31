@@ -9,7 +9,7 @@ import {
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link } from "alepha/react/router";
-import { ArrowUpRight, Server, Star } from "lucide-react";
+import { ArrowUpRight, Server } from "lucide-react";
 import { useState } from "react";
 
 import type { ProjectStatusBar } from "../../../../../api/schemas/projectStatusBarSchema.ts";
@@ -113,9 +113,6 @@ const StatusBarMachines = (props: StatusBarMachinesProps) => {
                       <span className="truncate">
                         {machine.label || machine.slug}
                       </span>
-                      {machine.default && (
-                        <Star className="text-warning-text size-3 shrink-0 fill-current" />
-                      )}
                     </span>
                     <span className="text-muted-foreground text-[11px] tabular-nums">
                       {machine.online ? (

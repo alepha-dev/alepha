@@ -29,7 +29,6 @@ import { JobCommand } from "./JobCommand.ts";
  * lore machine upgrade ovh-2 -p acme
  * lore machine runs ovh-2 spare -p acme   # takes unnamed runs when auto ones are full
  * lore machine default ovh-2 -p acme   # auto, and the project's other auto ones spare
- * lore machine default ovh-2 --ci -p acme   # what its pipelines try first
  * lore machine ingress set ovh-2 --mode caddy --acme-email ops@acme.app
  * ```
  *
@@ -115,12 +114,12 @@ export class MachineCommand {
   public readonly list = $command({
     name: "list",
     description:
-      "The machines the project holds or borrows: state, Bay version, modules and ingress",
+      "The machines the project holds or borrows: state, New runs, Bay version, modules and ingress, then how many agent jobs wait for a machine",
     use: [$projectFlag()],
     flags: z.object({ ...LoreOutput.FLAGS }),
     handler: async ({ flags, print }) => {
       const { projectId } = await this.projects.named(flags.project);
-      const { items } = await this.api.listMachines({
+      const { items, waiting } = await this.api.listMachines({
         params: { projectId },
       });
       if (flags.output === "json") return this.render.json(print, items);
@@ -130,6 +129,12 @@ export class MachineCommand {
         undefined,
         "This project has no machine. Enrol one with: lore machine create <name>",
       );
+      // The agent jobs that named no machine and wait for one (#Q6754).
+      if (waiting) {
+        print(
+          `${waiting} agent job${waiting === 1 ? "" : "s"} waiting for a machine: lore job list`,
+        );
+      }
     },
   });
 
@@ -679,7 +684,7 @@ export class MachineCommand {
       }
       if (!args) {
         throw new UsageError(
-          "Name the machine. `lore machine list` shows the current defaults.",
+          "Name the machine. `lore machine list` shows each machine's New runs.",
         );
       }
       const { projectId } = await this.projects.named(flags.project);

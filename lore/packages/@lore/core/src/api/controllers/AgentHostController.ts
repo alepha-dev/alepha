@@ -1,8 +1,6 @@
 import { $inject, z } from "alepha";
-import { $repository } from "alepha/orm";
 import { $action } from "alepha/server";
 
-import { projects } from "../entities/projects.ts";
 import { agentAccountResourceSchema } from "../schemas/agentAccountResourceSchema.ts";
 import { agentHostPlacementSchema } from "../schemas/agentHostPlacementSchema.ts";
 import { agentHostSlotsSchema } from "../schemas/agentHostSlotsSchema.ts";
@@ -17,7 +15,6 @@ import { $ownsProject } from "../security/$ownsProject.ts";
 import { AgentAccountService } from "../services/AgentAccountService.ts";
 import { AgentHostPlacementPreview } from "../services/AgentHostPlacementPreview.ts";
 import { AgentHostService } from "../services/AgentHostService.ts";
-import { HostJobs } from "../services/HostJobs.ts";
 
 /**
  * Agent hosts (#Q3985, core since #Q4891): the project's machines that run
@@ -27,8 +24,6 @@ import { HostJobs } from "../services/HostJobs.ts";
  */
 export class AgentHostController {
   protected readonly agents = $inject(AgentHostService);
-  protected readonly projects = $repository(projects);
-  protected readonly hostJobs = $inject(HostJobs);
   protected readonly accounts = $inject(AgentAccountService);
   protected readonly placement = $inject(AgentHostPlacementPreview);
 
@@ -67,8 +62,8 @@ export class AgentHostController {
             status: z.string().optional(),
             error: z.string().optional(),
             /**
-             * The project's default Agent host (#Q4636), read by the pages
-             * that still show it: New runs replaces it.
+             * The project's oldest Auto machine, read by the pages that
+             * still show a default: New runs replaces it.
              */
             default: z.boolean(),
             /** Whether a run that names no machine may go there. */
@@ -99,13 +94,13 @@ export class AgentHostController {
     },
     handler: async ({ params, query }) => {
       const machines = await this.agents.listWithLoans(params.projectId);
-      const project = await this.projects.findOne({
-        where: { id: { eq: params.projectId } },
-      });
-      const fallback = await this.hostJobs.defaultAgentHost(
-        params.projectId,
-        project?.defaultMachineId,
-      );
+      // Until the Run dialog starts on Auto (#Q6755), `default` marks the
+      // oldest Auto machine (#Q6754).
+      const fallback = machines
+        .filter((it) => it.newRuns === "auto")
+        .toSorted(
+          (a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt),
+        )[0]?.machine;
       const accounts = await this.accounts.list(params.projectId);
       const hostDefault = await this.accounts.defaultAgentOf(params.projectId);
       const preview = await this.placement.preview(params.projectId, query);
