@@ -351,13 +351,21 @@ export class ServerProxyProvider {
    * Whether `fetch` decoded this response's body: it carries a
    * `content-encoding` made only of codings this runtime's `fetch` decodes.
    * One coding outside the set and `fetch` decodes none: the answer is
-   * passed through as received, headers and body.
+   * passed through as received, headers and body. So it is on Bun for a body
+   * compressed twice, since its `fetch` decodes a single coding only.
    */
   protected wasDecoded(response: Response): boolean {
     const codings = (response.headers.get("content-encoding") ?? "")
       .split(",")
       .map((it) => it.trim().toLowerCase())
       .filter(Boolean);
+    if (this.isBun()) {
+      // Bun skips `identity` in a list, where Node and workerd decode nothing.
+      const applied = codings.filter((it) => it !== "identity");
+      return (
+        applied.length === 1 && this.decodedEncodings().includes(applied[0])
+      );
+    }
     return (
       codings.length > 0 &&
       codings.every((it) => this.decodedEncodings().includes(it))
@@ -381,6 +389,13 @@ export class ServerProxyProvider {
    */
   protected isWorkerd(): boolean {
     return this.alepha.isWorkerd();
+  }
+
+  /**
+   * Whether this is Bun. A protected seam, as {@link isWorkerd} is.
+   */
+  protected isBun(): boolean {
+    return this.alepha.isBun();
   }
 
   /**

@@ -417,8 +417,19 @@ describe("$proxy hop-by-hop and encoding headers", () => {
         return this.workerd;
       }
 
-      public testWasDecoded(encoding: string, workerd: boolean): boolean {
+      public bun = false;
+
+      protected override isBun(): boolean {
+        return this.bun;
+      }
+
+      public testWasDecoded(
+        encoding: string,
+        workerd: boolean,
+        bun = false,
+      ): boolean {
         this.workerd = workerd;
+        this.bun = bun;
         return this.wasDecoded(
           new Response(null, { headers: { "content-encoding": encoding } }),
         );
@@ -439,6 +450,17 @@ describe("$proxy hop-by-hop and encoding headers", () => {
       expect(proxy.testWasDecoded("x-unknown", false)).toBe(false);
       expect(proxy.testWasDecoded("gzip, x-unknown", false)).toBe(false);
       expect(proxy.testWasDecoded("", false)).toBe(false);
+    });
+
+    it("is one coding at a time on Bun", ({ expect }) => {
+      const proxy = provider();
+
+      for (const coding of ["gzip", "ZSTD", "gzip, identity"]) {
+        expect(proxy.testWasDecoded(coding, false, true), coding).toBe(true);
+      }
+      for (const coding of ["gzip, zstd", "gzip, gzip", "x-unknown", ""]) {
+        expect(proxy.testWasDecoded(coding, false, true), coding).toBe(false);
+      }
     });
 
     it("is gzip and br only on workerd", ({ expect }) => {
