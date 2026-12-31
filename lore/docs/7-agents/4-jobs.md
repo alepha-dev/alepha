@@ -3,10 +3,10 @@
 An agent job is an agent CLI (Claude Code, GitHub Copilot CLI, Antigravity or Codex,
 `agy`) run by Lore on one of your own machines: a
 [prompt](/lore/docs/agents-prompts) run there, to triage the feedback inbox and
-the open errors into quests, review an epic's plan, or work a quest into a pull
-request. You provide the machine and install the tools; Lore says what to run,
-starts it, and shows its log. The agent does the rest itself, with the tools it
-finds there, and writes what it did back to Lore.
+the open errors into quests, review an epic's plan, or work a quest into a
+branch that Lore lands. You provide the machine and install the tools; Lore says
+what to run, starts it, and shows its log. The agent does the rest itself, with
+the tools it finds there, and writes what it did back to Lore.
 
 A job needs [Prompts](/lore/docs/agents-prompts) on in the project that asks
 for it, whichever project the machine belongs to: a machine lent to your
@@ -193,7 +193,9 @@ lore agent run "List the dead exports of the cart module" --wait
 ```
 
 A project uses its own Agent hosts and the ones lent to it. A run that names no
-host goes to the oldest Agent host, and **Run** opens on it.
+host, and whose prompt and bot set none, goes to the project's
+[default machine](/lore/docs/project-hosts#the-default-machine), else to the
+project's oldest Agent host, and **Run** opens on it.
 
 ## Agent accounts
 
@@ -571,7 +573,7 @@ the outcome.
 
 **Settings ▸ Prompts ▸ Jobs** lists every job of the project, newest first:
 its prompt and the items it was given, what started it (you, an event, the
-schedule, an automatic continuation, or the run before it), its host, status, duration and tokens. Filter by prompt, status or
+schedule, an automatic continuation, or the run before it), its host, status, duration and tokens. Search it, or filter by prompt, status or
 host. A queued or running job has **Cancel** in its row's **Actions**, asked
 first, as in its session. A job belongs to the project. The `host_jobs` MCP tool
 lists what ran on a machine for every project, and shows of another project's job
