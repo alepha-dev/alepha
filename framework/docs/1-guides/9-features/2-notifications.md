@@ -480,6 +480,11 @@ install nodemailer:
 npm install @alepha/smtp
 ```
 
+Over SMTP, `EMAIL_FROM` and every recipient must be an address
+(`noreply@example.com`) or a name and an address (`App <noreply@example.com>`).
+A malformed sender fails the send, and so does a message left with no valid
+recipient.
+
 SMTP does not run on Cloudflare Workers: nodemailer needs `node:net` and
 `node:tls`. A Cloudflare build resolves `@alepha/smtp` to an entry
 without nodemailer, so it costs the Worker nothing to import, and registering
