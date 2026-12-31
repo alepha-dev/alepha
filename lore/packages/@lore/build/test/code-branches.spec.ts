@@ -68,6 +68,49 @@ describe("code browser: branches, tags and compare", () => {
     ]);
   });
 
+  it("reads what a page of tags brought in one call, the latest first (#Q6707)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    let tip = "";
+    for (let index = 1; index <= 7; index++) {
+      h.commit(`part one of ${index}`, { "a.txt": `${index}\n` });
+      tip = h.commit(`part two of ${index}`, { "b.txt": `${index}\n` });
+      h.git("tag", `v${index}`);
+    }
+    h.push();
+    const read = async (query: { from?: string; limit?: number }) =>
+      (await api().listCodeTagCommits.fetch({ params: params(), query }, as()))
+        .data.tags;
+
+    // Not indexed yet: named, with nothing claimed about them.
+    expect(await read({ limit: 1 })).toEqual([
+      { tag: "v7", commits: [], countCapped: false },
+    ]);
+
+    await ctx.alepha.inject(CodeCommitIndex).walk(ctx.repository, [tip], 100);
+    const page = await read({});
+    expect(page.map((it) => [it.tag, it.count])).toEqual([
+      ["v7", 2],
+      ["v6", 2],
+      ["v5", 2],
+      ["v4", 2],
+      ["v3", 2],
+    ]);
+    expect(page[0]!.commits.map((it) => it.subject)).toEqual([
+      "part two of 7",
+      "part one of 7",
+    ]);
+    // The first tag of all brought the history before it, uncounted.
+    const rest = await read({ from: "v2", limit: 5 });
+    expect(rest.map((it) => [it.tag, it.count, it.commits.length])).toEqual([
+      ["v2", 2, 2],
+      ["v1", undefined, 2],
+    ]);
+    expect(await read({ from: "gone" })).toEqual([]);
+  });
+
   it("compares two revisions from their merge base, a branch with a slash included", async ({
     expect,
   }) => {

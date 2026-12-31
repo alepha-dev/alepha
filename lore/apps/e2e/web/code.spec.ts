@@ -26,10 +26,10 @@ import {
 
 /**
  * `git` in a working copy with a fixed identity, never a prompt and no
- * global config.
+ * global config. `more` is read at each call, for a commit's dates.
  */
 const gitIn =
-  (dir: string, home: string) =>
+  (dir: string, home: string, more: Record<string, string> = {}) =>
   (...args: string[]) =>
     execFileSync("git", ["-c", "credential.helper=", ...args], {
       cwd: dir,
@@ -43,6 +43,7 @@ const gitIn =
         GIT_AUTHOR_EMAIL: "ada@example.com",
         GIT_COMMITTER_NAME: "Ada Lore",
         GIT_COMMITTER_EMAIL: "ada@example.com",
+        ...more,
       },
     }).trim();
 
@@ -305,6 +306,133 @@ test.describe("Code browser", () => {
       await expect(link).toBeVisible({ timeout: 15_000 });
       await expect(link).not.toHaveAttribute("target", "_blank");
     });
+  });
+
+  /**
+   * Thirteen tags drew thirteen short entries that all read at once, then grew
+   * and pushed each other down, under a "not released" that arrived last
+   * (#Q6707).
+   */
+  test("the Tags page keeps its place while it loads", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(150_000);
+    const t = Date.now();
+    await registerAndVerify(page, `tags${t}@example.com`, "CodePass123!");
+    const project = await aRepository(page, `Tags${t}`.slice(0, 20));
+    const home = mkdtempSync(join(tmpdir(), "lore-e2e-tags-"));
+    try {
+      const work = join(home, "work");
+      mkdirSync(work);
+      const dates: Record<string, string> = {};
+      const git = gitIn(work, home, dates);
+      const remote = new URL(`${baseURL}/${project.slug}.git`);
+      remote.username = "x";
+      remote.password = project.token;
+      // A minute apart: the page orders tags by the date of their commit.
+      let clock = 1_790_000_000;
+      const commit = (subject: string) => {
+        clock += 60;
+        dates.GIT_AUTHOR_DATE = `${clock} +0000`;
+        dates.GIT_COMMITTER_DATE = `${clock} +0000`;
+        git("commit", "--quiet", "--allow-empty", "-m", subject);
+      };
+      git("init", "--quiet", "-b", "main");
+      for (let tag = 1; tag <= 13; tag++) {
+        for (let part = 1; part <= 5; part++) {
+          commit(`feat: part ${part} of version ${tag}`);
+        }
+        git("tag", `1.${tag}.0`);
+      }
+      for (let part = 1; part <= 5; part++) commit(`fix: later ${part}`);
+      git("push", "--quiet", remote.toString(), "main", "--tags");
+
+      await page.context().addInitScript(() => {
+        const state = window as unknown as { shift: number };
+        state.shift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            state.shift += (entry as unknown as { value: number }).value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      /**
+       * Opens the page in a tab of `width`, and answers how often it asked
+       * for `code/compare` and `code/since-tag`.
+       */
+      const open = async (width: number, height: number, newest: string) => {
+        const tab = await page.context().newPage();
+        await tab.setViewportSize({ width, height });
+        const asked: string[] = [];
+        tab.on("request", (request) => {
+          asked.push(`${request.url()} ${request.postData() ?? ""}`);
+        });
+        await tab.goto(`/${project.slug}/code/tags`);
+        const entries = tab.getByTestId("code-tag");
+        await expect(entries).toHaveCount(14, { timeout: 20_000 });
+        await expect(entries.first()).toContainText(newest);
+        // The window `ui.repeated-action` counts in.
+        await tab.waitForTimeout(2_000);
+        const shift = await tab.evaluate(
+          () => (window as unknown as { shift: number }).shift,
+        );
+        expect(shift, `${width} px`).toBeLessThan(0.1);
+        const all = asked.join(" ");
+        return {
+          tab,
+          compared: all.match(/code\/compare\?/g)?.length ?? 0,
+          since: all.match(/code\/since-tag/g)?.length ?? 0,
+        };
+      };
+      const everySize = async (newest: string) =>
+        Promise.all(
+          (
+            [
+              [1728, 903],
+              [1440, 900],
+              [1280, 720],
+              [375, 667],
+            ] as const
+          ).map(([width, height]) => open(width, height, newest)),
+        );
+      const opened = await everySize("later 5");
+      for (const { compared } of opened) {
+        expect(compared).toBeLessThanOrEqual(6);
+      }
+
+      // Scrolled a little at a time, every tag has its commits before it
+      // shows: no line of its placeholder is ever on the screen.
+      const { tab } = opened[1]!;
+      await tab.bringToFront();
+      await tab.getByTestId("code-tags").hover();
+      for (let turn = 0; turn < 30; turn++) {
+        await tab.mouse.wheel(0, 150);
+        await tab.waitForTimeout(100);
+        const waiting = await tab
+          .getByTestId("code-tag-loading")
+          .evaluateAll(
+            (nodes) =>
+              nodes.filter(
+                (it) => it.getBoundingClientRect().top < window.innerHeight,
+              ).length,
+          );
+        expect(waiting).toBe(0);
+      }
+      await expect(
+        tab.getByText("part 1 of version 1", { exact: true }),
+      ).toBeVisible({ timeout: 15_000 });
+
+      // The newest tag on the last commit: nothing over it, nothing moves.
+      git("tag", "1.14.0");
+      git("push", "--quiet", remote.toString(), "--tags");
+      await Promise.all(opened.map((it) => it.tab.close()));
+      for (const { since } of await everySize("1.14.0")) {
+        expect(since).toBe(0);
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   test("a member on a rank without code:read meets no code page", async ({

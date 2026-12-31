@@ -9,6 +9,7 @@ import CodeAuthor from "../parts/CodeAuthor.tsx";
 import CodeQuestChip from "../parts/CodeQuestChip.tsx";
 import CodeTypeTag from "../parts/CodeTypeTag.tsx";
 import { commitSubject } from "../parts/commitSubject.ts";
+import CodeTagLinesLoading from "./CodeTagLinesLoading.tsx";
 
 export interface CodeTagEntryProps {
   projectSlug: string;
@@ -21,7 +22,7 @@ export interface CodeTagEntryProps {
   stats?: ReactNode;
   actions: ReactNode;
   /**
-   * What it brought; absent while it is read.
+   * What it brought; absent while it is read, and lines hold its place.
    */
   commits?: CodeLogEntry[];
   /**
@@ -88,6 +89,7 @@ const CodeTagEntry = (props: CodeTagEntryProps) => {
           </span>
           <div className="ms-auto flex gap-1.5">{props.actions}</div>
         </div>
+        {!commits && <CodeTagLinesLoading />}
         {lines.length > 0 && (
           <ul className="border-t">
             {lines.slice(0, LINES).map((commit) => {

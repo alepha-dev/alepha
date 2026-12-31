@@ -94,7 +94,10 @@ describe("code browser: branches and tags", () => {
     alepha = undefined;
   });
 
-  const mount = async (node: ReactNode) => {
+  const mount = async (
+    node: ReactNode,
+    tags: Array<{ name: string; sha: string }> = [],
+  ) => {
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -121,7 +124,7 @@ describe("code browser: branches and tags", () => {
         createdAt: "2026-11-23T00:00:00.000Z",
       },
       branches: [{ name: "main", sha: SHA }],
-      tags: [],
+      tags,
       indexing: false,
     });
     render(
@@ -225,6 +228,7 @@ describe("code browser: branches and tags", () => {
           : [],
       }) satisfies CodeLogEntry;
     const compared: string[] = [];
+    const asked: unknown[] = [];
     const tag = (name: string, sha: string, committedAt: number) => ({
       name,
       sha,
@@ -248,19 +252,26 @@ describe("code browser: branches and tags", () => {
     }) => {
       const { base, head } = input.query;
       compared.push(`${base}...${head}`);
-      return head === "main"
-        ? { commits: [entry("c", "feat: soon", 9)], ahead: 1 }
-        : {
+      return { commits: [entry("c", "feat: soon", 9)], ahead: 1 };
+    };
+    answers.listCodeTagCommits = async (input: unknown) => {
+      asked.push(input);
+      return {
+        tags: [
+          {
+            tag: "1.1.0",
             commits: [
               entry("d", "feat: a part (#Q8)", 8),
               entry("e", "feat: the rest (#Q8)", 8),
               entry("f", "chore: a bump"),
             ],
-            ahead: 3,
-            aheadCapped: false,
-          };
+            count: 3,
+            countCapped: false,
+          },
+          { tag: "1.0.0", commits: [entry("1", "first")], countCapped: false },
+        ],
+      };
     };
-    answers.getCodeLog = async () => ({ commits: [entry("1", "first")] });
     await mount(<CodeTagsPage />);
     await waitFor(() =>
       expect(screen.getAllByTestId("code-tag-line")).toHaveLength(4),
@@ -277,7 +288,65 @@ describe("code browser: branches and tags", () => {
       within(latest!).getByTestId("code-tag-notes").getAttribute("href"),
     ).toBe("/acme/releases/1.1.0");
     expect(within(first!).queryByTestId("code-tag-notes")).toBeNull();
-    expect(compared.toSorted()).toEqual(["1.0.0...1.1.0", "1.1.0...main"]);
+    expect(compared).toEqual(["1.1.0...main"]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("draws the tags once the first screen is known, and asks nothing about a tagged head", async ({
+    expect,
+  }) => {
+    let asked = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    answers.listCodeTags = async () => ({
+      tags: [{ name: "1.0.0", sha: SHA }],
+    });
+    answers.listCodeDeployments = async () => ({ deployments: [] });
+    answers.getCodeSinceTag = async () => {
+      asked += 1;
+      return { commits: 0 };
+    };
+    answers.listCodeTagCommits = async () => {
+      await held;
+      return { tags: [{ tag: "1.0.0", commits: [], countCapped: false }] };
+    };
+    await mount(<CodeTagsPage />, [{ name: "1.0.0", sha: SHA }]);
+    expect(await screen.findByTestId("code-tags-loading")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId("code-tag")).toBeNull();
+    release();
+    expect(await screen.findByTestId("code-tag")).toBeTruthy();
+    expect(screen.queryByTestId("code-tags-loading")).toBeNull();
+    expect(asked).toBe(0);
+  });
+
+  it("reads what a tag brought when the first answer was older than the tag", async ({
+    expect,
+  }) => {
+    const tag = (name: string, sha: string) => ({ name, sha });
+    const asked: unknown[] = [];
+    answers.listCodeTags = async () => ({
+      tags: [tag("1.1.0", SHA), tag("1.0.0", OLD)],
+    });
+    answers.listCodeDeployments = async () => ({ deployments: [] });
+    answers.listCodeTagCommits = async (input: {
+      query: { from?: string };
+    }) => {
+      asked.push(input.query.from);
+      const old = { tag: "1.0.0", commits: [], count: 4, countCapped: false };
+      return {
+        tags: input.query.from
+          ? [{ tag: "1.1.0", commits: [], count: 7, countCapped: false }, old]
+          : [old],
+      };
+    };
+    await mount(<CodeTagsPage />, [tag("1.1.0", SHA)]);
+    await waitFor(() =>
+      expect(screen.getAllByTestId("code-tag")[0]!.textContent).toContain("7"),
+    );
+    expect(asked).toEqual([undefined, "1.1.0"]);
   });
 
   it("opens the branch and tag menu on a desktop, and goes to the one picked", async ({

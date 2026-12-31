@@ -27,6 +27,7 @@ import type { codeLogSchema } from "../schemas/codeLogSchema.ts";
 import type { codeRefSchema } from "../schemas/codeRefSchema.ts";
 import type { codeRepositoryDetailSchema } from "../schemas/codeRepositoryDetailSchema.ts";
 import type { codeRevisionSchema } from "../schemas/codeRevisionSchema.ts";
+import type { CodeTagCommits } from "../schemas/codeTagCommitsSchema.ts";
 import type { codeTagSchema } from "../schemas/codeTagSchema.ts";
 import type { codeTreeCommitsSchema } from "../schemas/codeTreeCommitsSchema.ts";
 import type { codeTreeSchema } from "../schemas/codeTreeSchema.ts";
@@ -499,6 +500,11 @@ export class CodeBrowserService {
   public static readonly LOG_PAGE = 30;
 
   /**
+   * How many tags {@link tagCommits} reads at once, unless asked otherwise.
+   */
+  public static readonly TAGS_PAGE = 5;
+
+  /**
    * A page of a revision's history (#Q4136), of a file or a folder when the
    * location names a path, from the commit index, each commit with its
    * quests and its author's member. While the index has not reached the
@@ -758,6 +764,75 @@ export class CodeBrowserService {
         };
       }),
     );
+  }
+
+  /**
+   * What `limit` tags brought, the latest first, from the one named `from`
+   * on (#Q6707): each tag's commits since the tag before it in time, all of
+   * them read from the index, so a page of tags is one request and no git
+   * work. An unknown `from` answers nothing.
+   */
+  public async tagCommits(
+    repository: CodeRepository,
+    query: { from?: string; limit?: number },
+    user?: UserAccountToken,
+  ): Promise<CodeTagCommits[]> {
+    const tags = (await this.tags(repository)).toSorted(
+      (a, b) => (b.commit?.committedAt ?? 0) - (a.commit?.committedAt ?? 0),
+    );
+    const start = query.from
+      ? tags.findIndex((it) => it.name === query.from)
+      : 0;
+    if (start < 0) return [];
+    const cap = CodeCompareService.CAP;
+    const end = start + (query.limit ?? CodeBrowserService.TAGS_PAGE);
+    // While the index has not reached a commit, what follows it is unknown:
+    // no commit, as a compare answers.
+    const known = await this.index.known(
+      repository.id,
+      tags.slice(start, end + 1).map((it) => it.sha),
+    );
+    const read = await Promise.all(
+      tags.slice(start, end).map(async (tag, index) => {
+        const previous = tags[start + index + 1];
+        if (!known.has(tag.sha) || (previous && !known.has(previous.sha))) {
+          return { tag: tag.name, rows: [], countCapped: false };
+        }
+        const rows = previous
+          ? await this.index.between(
+              repository.id,
+              previous.sha,
+              tag.sha,
+              cap + 1,
+            )
+          : (
+              await this.index.log(repository.id, tag.sha, {
+                offset: 0,
+                limit: cap,
+              })
+            ).commits;
+        return {
+          tag: tag.name,
+          rows: rows.slice(0, cap),
+          count: previous ? Math.min(rows.length, cap) : undefined,
+          countCapped: rows.length > cap,
+        };
+      }),
+    );
+    // Decorated together: the quests, members and checks of every tag's
+    // commits in one read each.
+    const unique = new Map(
+      read.flatMap((it) => it.rows.map((row) => [row.sha, row] as const)),
+    );
+    const entries = new Map(
+      (
+        await this.decorator.decorate(repository, [...unique.values()], user)
+      ).map((it) => [it.sha, it]),
+    );
+    return read.map(({ rows, ...it }) => ({
+      ...it,
+      commits: rows.flatMap((row) => entries.get(row.sha) ?? []),
+    }));
   }
 
   /**

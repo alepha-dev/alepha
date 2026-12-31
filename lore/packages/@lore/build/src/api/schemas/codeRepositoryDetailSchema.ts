@@ -1,4 +1,4 @@
-import { z } from "alepha";
+import { type Infer, z } from "alepha";
 
 import { codeCommitSummarySchema } from "./codeCommitSummarySchema.ts";
 import { codeDependencyStateSchema } from "./codeDependencyStateSchema.ts";
@@ -34,3 +34,5 @@ export const codeRepositoryDetailSchema = z.object({
     .object({ state: codeDependencyStateSchema, behind: z.integer() })
     .optional(),
 });
+
+export type CodeRepositoryDetail = Infer<typeof codeRepositoryDetailSchema>;

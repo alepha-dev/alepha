@@ -329,6 +329,7 @@ export { codeQuestRefSchema } from "./schemas/codeQuestRefSchema.ts";
 export { codeRefSchema } from "./schemas/codeRefSchema.ts";
 export { codeRepositoryDetailSchema } from "./schemas/codeRepositoryDetailSchema.ts";
 export { codeRevisionSchema } from "./schemas/codeRevisionSchema.ts";
+export { codeTagCommitsSchema } from "./schemas/codeTagCommitsSchema.ts";
 export { codeTagSchema } from "./schemas/codeTagSchema.ts";
 export { codeTreeCommitsSchema } from "./schemas/codeTreeCommitsSchema.ts";
 export { codeTreeSchema } from "./schemas/codeTreeSchema.ts";

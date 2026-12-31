@@ -19,6 +19,7 @@ import { codeLogSchema } from "../schemas/codeLogSchema.ts";
 import { codePathsSchema } from "../schemas/codePathsSchema.ts";
 import { codeRepositoryDetailSchema } from "../schemas/codeRepositoryDetailSchema.ts";
 import { codeSinceTagSchema } from "../schemas/codeSinceTagSchema.ts";
+import { codeTagCommitsSchema } from "../schemas/codeTagCommitsSchema.ts";
 import { codeTagSchema } from "../schemas/codeTagSchema.ts";
 import { codeTreeCommitsSchema } from "../schemas/codeTreeCommitsSchema.ts";
 import { codeTreeSchema } from "../schemas/codeTreeSchema.ts";
@@ -339,6 +340,26 @@ export class CodeBrowserController {
     handler: async ({ params, user }) => {
       const row = await this.access.repository(params.projectId, user);
       return { tags: await this.browser.tags(row) };
+    },
+  });
+
+  listCodeTagCommits = $action({
+    use: [this.readGate()],
+    method: "GET",
+    path: "/projects/:projectId/code/tags/commits",
+    description:
+      "What each of a few tags brought since the one before it, the latest first, from the tag named `from` on.",
+    schema: {
+      params: this.repoParams,
+      query: z.object({
+        from: z.text({ maxLength: 255 }).optional(),
+        limit: z.integer().min(1).max(10).optional(),
+      }),
+      response: z.object({ tags: z.array(codeTagCommitsSchema) }),
+    },
+    handler: async ({ params, query, user }) => {
+      const row = await this.access.repository(params.projectId, user);
+      return { tags: await this.browser.tagCommits(row, query, user) };
     },
   });
 
