@@ -72,6 +72,14 @@ export class NpmRegistry {
   }
 
   /**
+   * What a document may weigh. A spec asks for less: reading 128 MB byte by
+   * byte takes seconds under coverage.
+   */
+  protected get maxBytes(): number {
+    return NpmRegistry.MAX_BYTES;
+  }
+
+  /**
    * The fields Lore reads of npm's answer, taken as it arrives.
    *
    * ⚠️ Awaiting the body is not enough for the event loop to turn: bytes that
@@ -87,7 +95,7 @@ export class NpmRegistry {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > NpmRegistry.MAX_BYTES) {
+        if (size > this.maxBytes) {
           throw new AlephaError("npm's answer is too large");
         }
         for (let at = 0; at < value.length; at += NpmRegistry.TURN_BYTES) {

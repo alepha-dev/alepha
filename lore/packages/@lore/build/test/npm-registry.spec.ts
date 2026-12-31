@@ -13,6 +13,14 @@ class WireRegistry extends NpmRegistry {
   }> = [];
   public answer: () => Response | Promise<Response> = () =>
     new Response(null, { status: 500 });
+  /**
+   * A smaller limit than npm's, for a document that never ends.
+   */
+  public limit?: number;
+
+  protected override get maxBytes(): number {
+    return this.limit ?? super.maxBytes;
+  }
 
   protected override async get(path: string, headers: Record<string, string>) {
     this.asked.push({ path, headers });
@@ -127,25 +135,50 @@ describe("NpmRegistry (#Q6632)", () => {
     expect(turns).toBeGreaterThan(owed / 4);
   });
 
-  it("answers failed for a timeout, a broken or an endless document", async ({
+  it("answers failed for a timeout or a broken document", async ({
     expect,
   }) => {
-    const chunk = new Uint8Array(1024 * 1024).fill(32);
     for (const answer of [
       () => Promise.reject(new DOMException("timed out", "TimeoutError")),
       () => new Response("{"),
       () => Response.json({}),
-      () =>
-        new Response(
-          new ReadableStream({
-            pull: (controller) => controller.enqueue(chunk),
-          }),
-        ),
     ]) {
       expect(await boot(answer).read("react")).toMatchObject({
         kind: "failed",
       });
     }
+  });
+
+  it("stops reading an endless document at its limit, and answers failed", async ({
+    expect,
+  }) => {
+    const chunk = new Uint8Array(256 * 1024).fill(32);
+    let sent = 0;
+    let cancelled = false;
+    const registry = boot(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull: (controller) => {
+              sent += chunk.length;
+              controller.enqueue(chunk);
+            },
+            cancel: () => {
+              cancelled = true;
+            },
+          }),
+        ),
+    );
+    registry.limit = 2 * 1024 * 1024;
+
+    expect(await registry.read("react")).toEqual({
+      kind: "failed",
+      reason: "npm's answer is too large",
+    });
+    expect(cancelled).toBe(true);
+    // Up to the limit, and no more than what the stream had ready past it.
+    expect(sent).toBeGreaterThan(registry.limit);
+    expect(sent).toBeLessThanOrEqual(registry.limit + 3 * chunk.length);
   });
 
   it("never asks for a name that breaks npm's rule", async ({ expect }) => {
