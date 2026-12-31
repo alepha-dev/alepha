@@ -1,4 +1,4 @@
-import { ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry, SearchTopRows } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -11,6 +11,7 @@ import { requirements } from "../entities/requirements.ts";
  */
 export class RequirementResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
+  protected readonly topRows = $inject(SearchTopRows);
   protected readonly requirements = $repository(requirements);
 
   constructor() {
@@ -53,22 +54,26 @@ export class RequirementResourceKind {
         }));
       },
       search: {
-        find: async ({ projectId, raw, number, limit }) => {
-          const rows = await this.requirements.findMany({
-            where: {
-              projectId: { eq: projectId },
-              ...(number === undefined
+        find: async ({ projectIds, raw, needle, number, limit }) => {
+          const rows = await this.topRows.find(this.requirements, {
+            projectIds,
+            where:
+              number === undefined
                 ? { statement: { ilike: `%${raw}%` } }
                 : {
                     or: [
                       { number: { eq: number } },
                       { statement: { ilike: `%${raw}%` } },
                     ],
-                  }),
-            },
+                  },
+            title: "statement",
+            numberColumn: "number",
+            number,
+            needle,
             limit,
           });
           return rows.map((p) => ({
+            projectId: p.projectId,
             kind: "requirement" as const,
             id: String(p.id),
             shortId: p.number,

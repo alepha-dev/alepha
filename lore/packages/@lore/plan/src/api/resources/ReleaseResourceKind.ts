@@ -53,13 +53,16 @@ export class ReleaseResourceKind {
       },
       search: {
         numberOnly: true,
-        find: async ({ projectId, number }) => {
+        find: async ({ projectIds, number }) => {
           if (number === undefined) return [];
           const rows = await this.releases.findMany({
-            where: { projectId: { eq: projectId }, number: { eq: number } },
-            limit: 1,
+            where: {
+              projectId: { inArray: [...projectIds] },
+              number: { eq: number },
+            },
           });
           return rows.map((r) => ({
+            projectId: r.projectId,
             kind: "release" as const,
             id: String(r.id),
             shortId: r.number,

@@ -1,4 +1,4 @@
-import { ResourceRegistry, SearchPreview } from "@lore/core/api";
+import { ResourceRegistry, SearchPreview, SearchTopRows } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -14,6 +14,7 @@ export class FolioResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
   protected readonly folios = $repository(folios);
   protected readonly search = $inject(SearchPreview);
+  protected readonly topRows = $inject(SearchTopRows);
   protected readonly tables = $inject(FolioTableService);
   protected readonly searchTerms = $inject(FolioSearchTerms);
 
@@ -56,12 +57,12 @@ export class FolioResourceKind {
         }));
       },
       search: {
-        find: async ({ projectId, needle, number, limit }) => {
+        find: async ({ projectIds, needle, number, limit }) => {
           const [rows, byRow] = await Promise.all([
-            this.findByText(projectId, needle, number, limit),
+            this.findByText(projectIds, needle, number, limit),
             // A table is also found by its rows (#Q3514), once per folio,
             // with the matching row as its description.
-            this.tables.searchRows(projectId, needle, limit),
+            this.tables.searchRowsIn(projectIds, needle, limit),
           ]);
           const rowOf = new Map(byRow.map((hit) => [hit.folioId, hit]));
           const known = new Set(rows.map((row) => row.id));
@@ -73,21 +74,29 @@ export class FolioResourceKind {
                 where: { id: { inArray: missing } },
               })
             : [];
-          return [...rows, ...extra].slice(0, limit).map((f) => {
-            const hit = rowOf.get(f.id);
-            return {
-              kind: "folio" as const,
-              id: f.id,
-              shortId: f.shortId,
-              title: f.title,
-              description: this.search.preview(
-                hit && !known.has(f.id)
-                  ? `Row ${hit.number}: ${hit.text}`
-                  : f.summary,
-              ),
-              protected: f.protected || undefined,
-            };
-          });
+          const taken = new Map<number, number>();
+          return [...rows, ...extra]
+            .filter((f) => {
+              const count = taken.get(f.projectId) ?? 0;
+              taken.set(f.projectId, count + 1);
+              return count < limit;
+            })
+            .map((f) => {
+              const hit = rowOf.get(f.id);
+              return {
+                projectId: f.projectId,
+                kind: "folio" as const,
+                id: f.id,
+                shortId: f.shortId,
+                title: f.title,
+                description: this.search.preview(
+                  hit && !known.has(f.id)
+                    ? `Row ${hit.number}: ${hit.text}`
+                    : f.summary,
+                ),
+                protected: f.protected || undefined,
+              };
+            });
         },
       },
     });
@@ -97,25 +106,28 @@ export class FolioResourceKind {
    * The folios whose own text, or number, matches.
    */
   protected async findByText(
-    projectId: number,
+    projectIds: readonly number[],
     needle: string,
     number: number | undefined,
     limit: number,
   ) {
     const text = this.searchTerms.textConditions(needle);
     if (text.length === 0 && number === undefined) return [];
-    return this.folios.findMany({
-      where: {
-        projectId: { eq: projectId },
-        ...(number === undefined
+    return this.topRows.find(this.folios, {
+      projectIds,
+      where:
+        number === undefined
           ? { and: text }
           : {
               or: [
                 { shortId: { eq: number } },
                 ...(text.length ? [{ and: text }] : []),
               ],
-            }),
-      },
+            },
+      title: "title",
+      numberColumn: "shortId",
+      number,
+      needle,
       limit,
     });
   }

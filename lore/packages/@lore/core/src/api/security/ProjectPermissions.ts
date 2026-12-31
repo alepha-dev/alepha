@@ -128,9 +128,26 @@ export class ProjectPermissions {
       await this.projectSecurity.capabilitiesOf(projectId),
     ) as CapabilityKey[];
 
+    return {
+      permissions: this.narrowed(user, granted, enabled),
+      ...(rank ? { rank: { key: rank.key, name: rank.name } } : {}),
+    };
+  }
+
+  /**
+   * The effective set out of a rank's grants and the capabilities that are
+   * on, both already read: for a surface that read them for many projects at
+   * once (`ProjectReaderPermissions`), where {@link of} would read them per
+   * project.
+   */
+  public narrowed(
+    user: UserAccountToken,
+    granted: readonly string[],
+    enabled: CapabilityKey[],
+  ): string[] {
     // The application half - catalogue, role grant, permission scope - is
     // upstream; what stays here is the two factors that are Lore's.
-    const permissions = this.effective.resolve({
+    return this.effective.resolve({
       user,
       exclude: ["admin:", "ota:"],
       narrow: [
@@ -142,11 +159,6 @@ export class ProjectPermissions {
           ),
       ],
     });
-
-    return {
-      permissions,
-      ...(rank ? { rank: { key: rank.key, name: rank.name } } : {}),
-    };
   }
 }
 

@@ -465,6 +465,19 @@ export class ProjectSecurityService {
   }
 
   /**
+   * {@link capabilitiesOf} for several projects, in one statement: a project
+   * with none has an empty set.
+   */
+  async capabilitiesOfMany(
+    projectIds: number[],
+  ): Promise<Map<number, ProjectCapabilitySet>> {
+    const rows = await this.capabilityRowsForProjects(projectIds);
+    return new Map(
+      projectIds.map((id) => [id, this.toCapabilitySet(rows.get(id) ?? [])]),
+    );
+  }
+
+  /**
    * Fold raw `project_capabilities` rows into the normalized set of enabled
    * capabilities and their options.
    */

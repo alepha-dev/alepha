@@ -30,18 +30,11 @@ export interface HomeSearchGroup {
 /**
  * Search every project the caller belongs to from Home.
  *
- * There is no cross-project search action: `SearchController.search` is
- * `/projects/:projectId/search`, member-gated and hard-filtered by project. So
- * Home asks it once per project, and `BatchCollector` coalesces the calls into
- * one `POST /api/_batch`. What that buys is every gate the palette already has
- * (membership, rank, the capabilities a project turned off) for free; what it
- * costs is one set of statements per project per query, which is why each
- * project answers at most `PER_PROJECT` hits. A dedicated action is the next
- * step if this layout stays.
- *
- * A project that refuses (a rank without `quest:read` or `folio:read`) drops
- * out of the results quietly: it has nothing to show, and one refusal must not
- * cost the other projects their hits.
+ * One call per query, whatever the number of projects (#Q6708):
+ * `SearchController.searchAll` applies each project's own gates (membership,
+ * rank, the capabilities it turned off) and answers at most `PER_PROJECT` hits
+ * for each. A project that refuses, for a rank without `quest:read` or
+ * `folio:read`, is simply not in the answer.
  */
 export const useHomeSearch = (projects: ProjectOverviewResource[]) => {
   const searchApi = useClient<SearchController>();
@@ -51,24 +44,15 @@ export const useHomeSearch = (projects: ProjectOverviewResource[]) => {
   const search = useAction<[string], void>(
     {
       handler: async (_ctx, q) => {
-        const settled = await Promise.allSettled(
-          projects.map((project) =>
-            searchApi.search({
-              params: { projectId: project.id },
-              query: { q, limit: PER_PROJECT },
-            }),
-          ),
+        const answer = await searchApi.searchAll({
+          query: { q, limit: PER_PROJECT },
+        });
+        const hitsOf = new Map(
+          answer.projects.map((it) => [it.projectId, it.hits]),
         );
         const needle = q.toLowerCase();
         const found = projects
-          .map((project, index) => {
-            const result = settled[index];
-            const hits =
-              result?.status === "fulfilled"
-                ? (result.value.hits as HomeSearchHit[])
-                : [];
-            return { project, hits };
-          })
+          .map((project) => ({ project, hits: hitsOf.get(project.id) ?? [] }))
           .filter((group) => group.hits.length > 0);
         // Recency order, except that a project holding an exact or leading
         // title match comes first: that is what the reader was typing.

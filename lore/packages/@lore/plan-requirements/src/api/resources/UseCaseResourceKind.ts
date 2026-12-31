@@ -1,4 +1,4 @@
-import { ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry, SearchTopRows } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -11,6 +11,7 @@ import { useCases } from "../entities/useCases.ts";
  */
 export class UseCaseResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
+  protected readonly topRows = $inject(SearchTopRows);
   protected readonly useCases = $repository(useCases);
 
   constructor() {
@@ -52,22 +53,26 @@ export class UseCaseResourceKind {
         }));
       },
       search: {
-        find: async ({ projectId, raw, number, limit }) => {
-          const rows = await this.useCases.findMany({
-            where: {
-              projectId: { eq: projectId },
-              ...(number === undefined
+        find: async ({ projectIds, raw, needle, number, limit }) => {
+          const rows = await this.topRows.find(this.useCases, {
+            projectIds,
+            where:
+              number === undefined
                 ? { title: { ilike: `%${raw}%` } }
                 : {
                     or: [
                       { number: { eq: number } },
                       { title: { ilike: `%${raw}%` } },
                     ],
-                  }),
-            },
+                  },
+            title: "title",
+            numberColumn: "number",
+            number,
+            needle,
             limit,
           });
           return rows.map((p) => ({
+            projectId: p.projectId,
             kind: "usecase" as const,
             id: String(p.id),
             shortId: p.number,

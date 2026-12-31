@@ -80,13 +80,16 @@ export class EpicResourceKind {
       },
       search: {
         numberOnly: true,
-        find: async ({ projectId, number }) => {
+        find: async ({ projectIds, number }) => {
           if (number === undefined) return [];
           const rows = await this.epics.findMany({
-            where: { projectId: { eq: projectId }, number: { eq: number } },
-            limit: 1,
+            where: {
+              projectId: { inArray: [...projectIds] },
+              number: { eq: number },
+            },
           });
           return rows.map((e) => ({
+            projectId: e.projectId,
             kind: "epic" as const,
             id: String(e.id),
             shortId: e.number,

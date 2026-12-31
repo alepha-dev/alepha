@@ -37,6 +37,7 @@ const INSTANCE_GATED: Record<string, string> = {
   getMyProjects: "only the caller's own memberships",
   getHomeOverview: "only the caller's own memberships",
   getHomeBoard: "only the caller's own memberships",
+  searchAll: "asks the rank of each of the caller's projects in its handler",
   getProjectBySlug: "checks the membership in its handler",
   leaveProject: "ends the caller's own membership",
   // The handler hands over to something that asks the rank.

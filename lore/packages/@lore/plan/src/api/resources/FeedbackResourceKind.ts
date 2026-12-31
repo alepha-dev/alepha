@@ -52,13 +52,16 @@ export class FeedbackResourceKind {
       },
       search: {
         numberOnly: true,
-        find: async ({ projectId, number }) => {
+        find: async ({ projectIds, number }) => {
           if (number === undefined) return [];
           const rows = await this.feedback.findMany({
-            where: { projectId: { eq: projectId }, shortId: { eq: number } },
-            limit: 1,
+            where: {
+              projectId: { inArray: [...projectIds] },
+              shortId: { eq: number },
+            },
           });
           return rows.map((f) => ({
+            projectId: f.projectId,
             kind: "feedback" as const,
             id: String(f.id),
             shortId: f.shortId,

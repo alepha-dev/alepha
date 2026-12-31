@@ -3,6 +3,7 @@ import {
   type ResourceRef,
   ResourceRegistry,
   SearchPreview,
+  SearchTopRows,
 } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
@@ -31,6 +32,7 @@ export class QuestResourceKind {
   protected readonly quests = $repository(quests);
   protected readonly questService = $inject(QuestService);
   protected readonly search = $inject(SearchPreview);
+  protected readonly topRows = $inject(SearchTopRows);
   protected readonly mapper = $inject(QuestResourceMapper);
 
   constructor() {
@@ -130,22 +132,26 @@ export class QuestResourceKind {
         return out;
       },
       search: {
-        find: async ({ projectId, raw, number, limit }) => {
-          const rows = await this.quests.findMany({
-            where: {
-              projectId: { eq: projectId },
-              ...(number === undefined
+        find: async ({ projectIds, raw, needle, number, limit }) => {
+          const rows = await this.topRows.find(this.quests, {
+            projectIds,
+            where:
+              number === undefined
                 ? { title: { ilike: `%${raw}%` } }
                 : {
                     or: [
                       { shortId: { eq: number } },
                       { title: { ilike: `%${raw}%` } },
                     ],
-                  }),
-            },
+                  },
+            title: "title",
+            numberColumn: "shortId",
+            number,
+            needle,
             limit,
           });
           return rows.map((q) => ({
+            projectId: q.projectId,
             kind: "quest" as const,
             id: String(q.id),
             shortId: q.shortId,

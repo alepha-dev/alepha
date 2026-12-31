@@ -25,7 +25,10 @@ import {
   type FolioTableTarget,
 } from "./FolioTableCellService.ts";
 import { FolioTableColumnService } from "./FolioTableColumnService.ts";
-import { FolioTableQueryService } from "./FolioTableQueryService.ts";
+import {
+  type FolioRowHit,
+  FolioTableQueryService,
+} from "./FolioTableQueryService.ts";
 import { FolioTableRowService } from "./FolioTableRowService.ts";
 import { FolioTableSnapshotService } from "./FolioTableSnapshotService.ts";
 
@@ -315,8 +318,19 @@ export class FolioTableService {
     projectId: number,
     needle: string,
     limit = 50,
-  ): Promise<Array<{ folioId: string; number: number; text: string }>> {
-    return this.queryService.searchRows(projectId, needle, limit);
+  ): Promise<FolioRowHit[]> {
+    return this.queryService.searchRows([projectId], needle, limit);
+  }
+
+  /**
+   * {@link searchRows} over several projects at once, `limit` in each.
+   */
+  public async searchRowsIn(
+    projectIds: readonly number[],
+    needle: string,
+    limit: number,
+  ): Promise<FolioRowHit[]> {
+    return this.queryService.searchRows(projectIds, needle, limit);
   }
 
   public rowText(

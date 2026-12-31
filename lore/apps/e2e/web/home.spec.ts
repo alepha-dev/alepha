@@ -116,8 +116,8 @@ test.describe("Home (mobile chrome)", () => {
  * at all, because the one surface carrying the list was `lg:flex`. The list
  * is not breakpoint-gated, which is what those widths pin.
  *
- * **The search runs once per project.** There is no cross-project action, so
- * a hit proves the fan-out reached the project that holds it.
+ * **The search is one call for every project** (`searchAll`), so a hit proves
+ * the answer reached the project that holds it.
  */
 test.describe("Home (board)", () => {
   test("lists projects and draws momentum", async ({ page }) => {

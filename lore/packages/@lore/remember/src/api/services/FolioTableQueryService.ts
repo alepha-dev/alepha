@@ -76,28 +76,33 @@ export class FolioTableQueryService {
     const limit = query.limit ?? FolioTableCellService.MAX_ROWS;
     return { columns, rows: rows.slice(offset, offset + limit), total };
   }
-
+  /**
+   * The first matching row of each table of these projects, for at most
+   * `limit` tables per project, in three statements however many projects.
+   */
   public async searchRows(
-    projectId: number,
+    projectIds: readonly number[],
     needle: string,
     limit = 50,
-  ): Promise<Array<{ folioId: string; number: number; text: string }>> {
+  ): Promise<FolioRowHit[]> {
     const text = this.searchTerms.textConditions(needle);
-    if (text.length === 0) return [];
-    const tableIds = (
-      await this.folios.findMany({
-        where: {
-          projectId: { eq: projectId },
-          type: { inArray: ["table", "calendar"] },
-          protected: { eq: false },
-        },
-        columns: ["id"],
-      })
-    ).map((row) => row.id);
-    if (tableIds.length === 0) return [];
+    if (text.length === 0 || projectIds.length === 0) return [];
+    const projectOf = new Map(
+      (
+        await this.folios.findMany({
+          where: {
+            projectId: { inArray: [...projectIds] },
+            type: { inArray: ["table", "calendar"] },
+            protected: { eq: false },
+          },
+          columns: ["id", "projectId"],
+        })
+      ).map((row) => [row.id, row.projectId]),
+    );
+    if (projectOf.size === 0) return [];
     const matched = await this.rows.findMany({
       where: {
-        folioId: { inArray: tableIds },
+        folioId: { inArray: [...projectOf.keys()] },
         and: text,
       },
       orderBy: [{ column: "position", direction: "asc" }],
@@ -106,7 +111,13 @@ export class FolioTableQueryService {
     for (const row of matched) {
       if (!first.has(row.folioId)) first.set(row.folioId, row);
     }
-    const hits = [...first.values()].slice(0, limit);
+    const taken = new Map<number, number>();
+    const hits = [...first.values()].filter((row) => {
+      const projectId = projectOf.get(row.folioId)!;
+      const count = taken.get(projectId) ?? 0;
+      taken.set(projectId, count + 1);
+      return count < limit;
+    });
     if (hits.length === 0) return [];
     const columns = await this.columns.findMany({
       where: { folioId: { inArray: hits.map((row) => row.folioId) } },
@@ -115,6 +126,7 @@ export class FolioTableQueryService {
     return hits.map((row) => {
       const own = columns.filter((column) => column.folioId === row.folioId);
       return {
+        projectId: projectOf.get(row.folioId)!,
         folioId: row.folioId,
         number: row.number,
         text: this.cells.rowText(own, row.cells),
@@ -291,4 +303,16 @@ export class FolioTableQueryService {
         })();
     return a < b ? -1 : a > b ? 1 : 0;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A table folio found by one of its rows.
+ */
+export interface FolioRowHit {
+  projectId: number;
+  folioId: string;
+  number: number;
+  text: string;
 }

@@ -1,4 +1,4 @@
-import { ResourceRegistry } from "@lore/core/api";
+import { ResourceRegistry, SearchTopRows } from "@lore/core/api";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -11,6 +11,7 @@ import { personas } from "../entities/personas.ts";
  */
 export class PersonaResourceKind {
   protected readonly resources = $inject(ResourceRegistry);
+  protected readonly topRows = $inject(SearchTopRows);
   protected readonly personas = $repository(personas);
 
   constructor() {
@@ -51,22 +52,26 @@ export class PersonaResourceKind {
         }));
       },
       search: {
-        find: async ({ projectId, raw, number, limit }) => {
-          const rows = await this.personas.findMany({
-            where: {
-              projectId: { eq: projectId },
-              ...(number === undefined
+        find: async ({ projectIds, raw, needle, number, limit }) => {
+          const rows = await this.topRows.find(this.personas, {
+            projectIds,
+            where:
+              number === undefined
                 ? { name: { ilike: `%${raw}%` } }
                 : {
                     or: [
                       { number: { eq: number } },
                       { name: { ilike: `%${raw}%` } },
                     ],
-                  }),
-            },
+                  },
+            title: "name",
+            numberColumn: "number",
+            number,
+            needle,
             limit,
           });
           return rows.map((p) => ({
+            projectId: p.projectId,
             kind: "persona" as const,
             id: String(p.id),
             shortId: p.number,

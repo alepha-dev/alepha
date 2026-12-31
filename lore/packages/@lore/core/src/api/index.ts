@@ -898,6 +898,7 @@ export {
   ResourceRegistry,
 } from "./resources/ResourceRegistry.ts";
 export { SearchPreview } from "./resources/SearchPreview.ts";
+export { SearchTopRows } from "./resources/SearchTopRows.ts";
 export { orderSearchHits } from "./searchRanking.ts";
 export { $ownsProject } from "./security/$ownsProject.ts";
 export { LoreOAuthScopes } from "./security/LoreOAuthScopes.ts";

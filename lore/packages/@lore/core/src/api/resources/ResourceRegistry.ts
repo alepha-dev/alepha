@@ -360,13 +360,23 @@ export interface ResourceSearchSource {
   numberOnly?: boolean;
 
   /**
-   * The hits for one query, at most `limit` of them.
+   * The hits for one query, at most `limit` of them in EACH project, in a
+   * number of statements that does not depend on how many projects are asked
+   * for (`SearchTopRows`, #Q6708).
    */
-  find: (query: ResourceSearchQuery) => Promise<SearchHit[]>;
+  find: (query: ResourceSearchQuery) => Promise<ResourceSearchHit[]>;
+}
+
+export interface ResourceSearchHit extends SearchHit {
+  projectId: number;
 }
 
 export interface ResourceSearchQuery {
-  projectId: number;
+  /**
+   * The projects to look in, never empty: only those the caller may read and
+   * whose capability for this kind is on.
+   */
+  projectIds: readonly number[];
   /**
    * The query as typed, trimmed.
    */
@@ -380,6 +390,9 @@ export interface ResourceSearchQuery {
    * (`#Q42` for quests only, a bare `42` for every kind).
    */
   number?: number;
+  /**
+   * Hits per project.
+   */
   limit: number;
 }
 

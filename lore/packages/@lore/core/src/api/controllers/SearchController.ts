@@ -1,20 +1,19 @@
-import { $inject, type Infer, z } from "alepha";
+import { $inject, z } from "alepha";
 import { organizationMembers } from "alepha/api/organizations";
 import { $repository } from "alepha/orm";
-import type { UserAccountToken } from "alepha/security";
+import { $secure, type UserAccountToken } from "alepha/security";
 import { $action } from "alepha/server";
 
-import { ResourceRegistry } from "../resources/ResourceRegistry.ts";
-/**
- * One row of a search result, whatever it turned out to be.
- *
- * The whole point of this controller is that callers get ONE shape. The
- * underlying tables disagree about almost everything — a quest's label is
- * `title`, a directory's is `name`; a folio carries `protected` as a flag
- * while `kind` says "folio" — and normalising that in each caller is how
- * the palette's first version ended up mis-mapping three fields.
- */
-import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
+import { coreRelations } from "../relations/coreRelations.ts";
+import type { CapabilityKey } from "../schemas/capabilityKeySchema.ts";
+import { searchAllResourceSchema } from "../schemas/searchAllResourceSchema.ts";
+import { searchHitSchema } from "../schemas/searchHitSchema.ts";
+import { $ownsProject } from "../security/$ownsProject.ts";
+import { ProjectPermissions } from "../security/ProjectPermissions.ts";
+import { ProjectReaderPermissions } from "../services/ProjectReaderPermissions.ts";
+import { ProjectSearchService } from "../services/ProjectSearchService.ts";
+import { ProjectSecurityService } from "../services/ProjectSecurityService.ts";
+
 /**
  * Project-wide search across every surface at once — what the ⌘K palette
  * runs, and the answer to "find anything called X".
@@ -36,29 +35,32 @@ import { CapabilityRegistry } from "../schemas/CapabilityRegistry.ts";
  * Round trips were NOT a reason: `BatchCollector` already coalesces
  * concurrent client calls into one `POST /api/_batch`.
  *
+ * `searchAll` is the same search over every project of the caller, for Home:
+ * both run `ProjectSearchService`, so a project answers the same hits to both.
+ *
  * It reads no module's table: every kind it finds is a search source a
  * module registered on the `ResourceRegistry` (#E75, #Q2610), so a kind no
  * module registers is simply never found. Ranking stays here and applies to
  * every source alike.
  */
-import { searchHitSchema } from "../schemas/searchHitSchema.ts";
-import { orderSearchHits } from "../searchRanking.ts";
-import { $ownsProject } from "../security/$ownsProject.ts";
-import { ProjectPermissions } from "../security/ProjectPermissions.ts";
-import { ProjectSecurityService } from "../services/ProjectSecurityService.ts";
-
 export class SearchController {
-  protected readonly resources = $inject(ResourceRegistry);
+  /**
+   * What a search asks of the reader in a project, whichever kinds answer.
+   */
+  protected static readonly REQUIRES = ["quest:read", "folio:read"];
+
+  protected readonly searching = $inject(ProjectSearchService);
+  protected readonly readers = $inject(ProjectReaderPermissions);
+  protected readonly usersWith = $repository(coreRelations, "users");
   protected readonly members = $repository(organizationMembers);
   protected readonly security = $inject(ProjectSecurityService);
-  protected readonly registry = $inject(CapabilityRegistry);
   protected readonly permissions = $inject(ProjectPermissions);
 
   search = $action({
     method: "GET",
     use: [
       $ownsProject({
-        requires: ["quest:read", "folio:read"],
+        requires: SearchController.REQUIRES,
         param: "projectId",
       }),
     ],
@@ -74,101 +76,87 @@ export class SearchController {
       response: z.object({ hits: z.array(searchHitSchema) }),
     },
     handler: async ({ params, query, user }) => {
-      // ⚠️ **The palette is Core; the tables it reaches into are not.** A
-      // Remember-only project must never answer with a quest: disabling
-      // hides, so the rows are still there and a search that found them would
-      // be the one surface still offering a way into a capability the project
-      // turned off. Skipped rather than filtered afterwards, so a disabled
-      // kind costs no statement.
-      //
-      // The read is the same memoised, 30s-cached one every gate on this
-      // request already paid for.
-      //
-      // Option-aware since #Q2228: an epic or a release is offered only while
-      // its Work option is on, like its sidebar entry and its feed rows.
-      const capabilities = await this.security.capabilitiesOf(params.projectId);
-      const indexes = (kind: SearchKind) =>
-        this.registry.isSearchKindEnabled(kind, capabilities);
+      const { projectId } = params;
+      const found = await this.searching.search({
+        q: query.q,
+        limit: query.limit ?? 12,
+        projects: [
+          {
+            id: projectId,
+            // The read is the same memoised, 30s-cached one every gate on
+            // this request already paid for.
+            capabilities: await this.security.capabilitiesOf(projectId),
+            granted: () => this.grantedIn(projectId, user),
+          },
+        ],
+      });
+      return { hits: found.get(projectId) ?? [] };
+    },
+  });
 
-      const raw = query.q.trim();
-      const needle = raw.toLowerCase();
-      const limit = query.limit ?? 12;
+  searchAll = $action({
+    method: "GET",
+    // What `search` requires of a role and of a credential's scope. The rank
+    // half is answered project by project below.
+    use: [$secure({ permissions: SearchController.REQUIRES })],
+    path: "/search",
+    description:
+      "Search every project you belong to at once, a few hits per project, the way each project's own search answers.",
+    schema: {
+      query: z.object({
+        q: z.string().min(1),
+        limit: z.integer().min(1).max(10).optional(),
+      }),
+      response: searchAllResourceSchema,
+    },
+    /**
+     * A number of statements that does not grow with the projects (#Q6708):
+     * the memberships, the ranks, the capabilities, then one search per kind.
+     *
+     * ⚠️ **No wider than `search`.** A project whose rank lacks `quest:read`
+     * or `folio:read` is left out whole, where `search` refuses it, and the
+     * others still answer.
+     */
+    handler: async ({ query, user }) => {
+      const me = await this.usersWith.findById(user.id, {
+        include: { projects: true },
+      });
+      const projects = me?.projects ?? [];
+      if (projects.length === 0) return { projects: [] };
 
-      // `#42` (or a bare `42`) means "the thing with that shortId", and
-      // quests, folios and directories all carry one: it is the addressing
-      // form of `/quests/:shortId`, `/folios/:shortId` and `/folios/d/:shortId`.
-      // The lookup used to reach quests only, so `44` typed while reading
-      // folio #44 returned quest #44 and two folios whose BODY contained
-      // "44", and never the folio itself (quest #1676).
-      //
-      // Added to each table's text search rather than replacing it: the
-      // body matches are not wrong, only less likely, so they stay
-      // underneath. `orderSearchHits` pins the exact hits above them.
-      //
-      // The typed form (epic #32), `#Q42` or `#F42`, names the kind as well
-      // and restricts the id match to that one table: it is the very
-      // ambiguity the palette used to show, taken on the way in. The untyped
-      // `#42` and `42` keep reaching every table, so nobody is made to type
-      // the letter to search.
-      //
-      // Epics, releases and feedback answer an id query ONLY (#Q2228):
-      // `#E52`, `#R3`, `#P12`, or a bare number reaching all six kinds. They
-      // are not matched by title, which is what the report asked for and
-      // keeps twelve palette rows from filling with three more kinds of
-      // near-miss. Whether they should also match by title is the owner's
-      // call, left open on the quest.
-      const typed = this.resources.parseReference(raw);
-      const idMatch = typed ? undefined : raw.match(/^#?(\d+)$/);
-      const untypedId = idMatch ? Number.parseInt(idMatch[1], 10) : undefined;
-      const idFor = (kind: string) =>
-        typed ? (typed.kind === kind ? typed.number : undefined) : untypedId;
-      const id = typed?.number ?? untypedId;
-
-      // Every registered source this project indexes. A number-only kind
-      // (epics, releases, feedback) runs only when a number was typed.
-      const sources = this.resources
-        .all()
-        .filter(
-          (kind) =>
-            kind.search &&
-            indexes(kind.kind as SearchKind) &&
-            (!kind.search.numberOnly || idFor(kind.kind) !== undefined),
-        );
-
-      // ⚠️ Each number-only kind is filtered by its OWN read permission, and
-      // none of them is in `requires`: a rank without `feedback:read` must
-      // still get quests and folios, not lose the whole palette. Read only
-      // when a number-only kind would run, since nothing else needs it.
-      const granted = sources.some((kind) => kind.search?.numberOnly)
-        ? await this.grantedIn(params.projectId, user)
-        : new Set<string>();
-
-      const allowedSources = (
-        await Promise.all(
-          sources.map(async (kind) => {
-            if (!kind.search?.numberOnly) return kind;
-            const allowed = kind.canRead
-              ? await kind.canRead(params.projectId, (p) => granted.has(p))
-              : granted.has(kind.permission);
-            return allowed ? kind : undefined;
-          }),
-        )
-      ).filter((kind): kind is NonNullable<typeof kind> => kind !== undefined);
-
-      const found = await Promise.all(
-        allowedSources.map((kind) =>
-          kind.search!.find({
-            projectId: params.projectId,
-            raw,
-            needle,
-            number: idFor(kind.kind),
-            limit,
-          }),
+      const [held, capabilities] = await Promise.all([
+        this.readers.of(user, projects),
+        this.security.capabilitiesOfMany(projects.map((it) => it.id)),
+      ]);
+      const readable = projects.filter((project) =>
+        SearchController.REQUIRES.every((permission) =>
+          this.readers.grants(held.get(project.id) ?? [], permission),
         ),
       );
-      const hits = found.flat();
-
-      return { hits: orderSearchHits(hits, needle, id, limit) };
+      const found = await this.searching.search({
+        q: query.q,
+        limit: query.limit ?? 5,
+        projects: readable.map((project) => {
+          const enabled = capabilities.get(project.id) ?? {};
+          return {
+            id: project.id,
+            capabilities: enabled,
+            granted: async () =>
+              new Set(
+                this.permissions.narrowed(
+                  user,
+                  held.get(project.id) ?? [],
+                  Object.keys(enabled) as CapabilityKey[],
+                ),
+              ),
+          };
+        }),
+      });
+      return {
+        projects: [...found]
+          .filter(([, hits]) => hits.length > 0)
+          .map(([projectId, hits]) => ({ projectId, hits })),
+      };
     },
   });
 
@@ -197,10 +185,3 @@ export class SearchController {
     return new Set(permissions);
   }
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-
-/**
- * A kind the palette searches, as the hit schema names it.
- */
-type SearchKind = Infer<typeof searchHitSchema>["kind"];
