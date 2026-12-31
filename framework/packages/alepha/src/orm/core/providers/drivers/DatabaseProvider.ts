@@ -32,6 +32,7 @@ import {
 } from "../../atoms/databaseDialects.ts";
 import { DbError } from "../../errors/DbError.ts";
 import { DbTimeoutError } from "../../errors/DbTimeoutError.ts";
+import { DbTooManyParametersError } from "../../errors/DbTooManyParametersError.ts";
 import { DbTransactionUnsupportedError } from "../../errors/DbTransactionUnsupportedError.ts";
 import { afterBatchOf, batchWriteMetaOf } from "../../helpers/afterBatch.ts";
 import { assertAttrsReachable } from "../../helpers/pgAttr.ts";
@@ -166,8 +167,10 @@ export abstract class DatabaseProvider {
    * PostgreSQL takes 65535, and Cloudflare D1 stops at 100. `createMany`
    * sizes its batches from this, so a driver with a low ceiling gets short
    * statements instead of an error on the row that crosses it.
+   *
+   * A test lowers SQLite's with `DATABASE_MAX_PARAMETERS`.
    */
-  public readonly maxBoundParameters: number = 32766;
+  public readonly maxBoundParameters: number = this.testMaxParameters ?? 32766;
 
   public readonly enums = new Map<string, unknown>();
   public readonly tables = new Map<string, unknown>();
@@ -215,6 +218,17 @@ export abstract class DatabaseProvider {
     }
     const { DATABASE_TRANSACTIONS } = this.alepha.parseEnv(databaseEnvSchema);
     return DATABASE_TRANSACTIONS === false;
+  }
+
+  /**
+   * The limit a test gave SQLite's bound parameters
+   * (`DATABASE_MAX_PARAMETERS`), or `undefined` when the driver's own holds.
+   */
+  protected get testMaxParameters(): number | undefined {
+    if (!this.alepha.isTest()) {
+      return undefined;
+    }
+    return this.alepha.parseEnv(databaseEnvSchema).DATABASE_MAX_PARAMETERS;
   }
 
   /**
@@ -937,6 +951,9 @@ export abstract class DatabaseProvider {
    * transaction (the tx marker is in its context); otherwise it is queued on
    * the same chain as the transactions and returns a promise, which every
    * caller already awaits.
+   *
+   * The same path is where `DATABASE_MAX_PARAMETERS` refuses a statement: it
+   * is counted here because `bun:sqlite` has no `limits` to lower.
    */
   protected gateSyncSession(session: {
     prepareQuery: (...args: any[]) => any;
@@ -948,7 +965,18 @@ export abstract class DatabaseProvider {
       skipContext: true,
     });
     const prepare = session.prepareQuery.bind(session);
+    const maxParameters = this.testMaxParameters;
     session.prepareQuery = (...args: any[]) => {
+      const bound = args[0].params.length;
+      if (maxParameters !== undefined && bound > maxParameters) {
+        // The class a repository gives the driver's refusal, with SQLite's own
+        // words as its cause.
+        throw new DbTooManyParametersError(undefined, {
+          cause: new DbError(
+            `too many SQL variables (${bound}, DATABASE_MAX_PARAMETERS is ${maxParameters})`,
+          ),
+        });
+      }
       const prepared = prepare(...args);
       for (const method of ["run", "all", "get", "values"] as const) {
         const original = prepared[method];

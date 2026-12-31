@@ -107,7 +107,7 @@ Not read on `bun`: `vitest.config.*`, `vite.config.*`, `vite.plugins`, and the `
 | A browser spec that imports a name missing from a package's `browser` entry | The file fails to load. With Vitest, the name is `undefined`                                                                           |
 | A `$proxy` route that forwards a WebSocket                                  | Answers 501: on Bun, `$proxy` forwards HTTP only. The same holds for an app that ships on Bun                                          |
 | Miniflare                                                                   | Its `fetch` calls need a small subclass: Bun's `fetch` ignores the dispatcher Miniflare gives it                                       |
-| The `limits` of a SQLite database                                           | `bun:sqlite` has none. Skip that spec there with `it.skipIf(process.versions.bun)`                                                     |
+| The `limits` of a SQLite database                                           | `bun:sqlite` has none. Set [`DATABASE_MAX_PARAMETERS`](#the-parameter-limit-of-d1), which works on both                                |
 
 ## Lifecycle Management
 
@@ -439,6 +439,34 @@ const alepha = Alepha.create({
 
 // The action's own write is kept, whatever the audit did.
 ```
+
+### The parameter limit of D1
+
+Cloudflare D1 refuses a statement that binds more than 100 values, where SQLite takes 32766: a hand-written `IN (...)` over a long list passes in a spec and fails in production. A repository helps: `createMany` splits its rows, and an `inArray` over more than 32 values binds one. Several shorter lists in one query still add up.
+
+`DATABASE_MAX_PARAMETERS` gives the SQLite drivers a limit for one container, on Node.js and on Bun. A statement past it fails with `DbTooManyParametersError`, and `maxBoundParameters` on the database provider reports the same number, so `createMany` and `upsertMany` split their rows as they do on D1. Like `DATABASE_TRANSACTIONS`, it is read only when `NODE_ENV` is `test`. The lowest value is 20.
+
+```typescript check
+import { Alepha } from "alepha";
+import { DatabaseProvider, DbTooManyParametersError, sql } from "alepha/orm";
+import { expect, it } from "vitest";
+
+it("refuses a list D1 would refuse", async () => {
+  const alepha = Alepha.create({
+    env: { DATABASE_URL: "sqlite://:memory:", DATABASE_MAX_PARAMETERS: 100 },
+  });
+  const database = alepha.inject(DatabaseProvider);
+  await alepha.start();
+
+  const ids = Array.from({ length: 101 }, (_, index) => sql`${index}`);
+
+  await expect(
+    database.execute(sql`SELECT 1 WHERE 1 IN (${sql.join(ids, sql`, `)})`),
+  ).rejects.toThrow(DbTooManyParametersError);
+});
+```
+
+To hold a whole suite to it, set it in the `test.env` block of `alepha.config.ts`.
 
 ## TestProvider Pattern
 

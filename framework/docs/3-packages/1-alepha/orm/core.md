@@ -44,11 +44,12 @@ Type-safe data layer over Drizzle ORM.
 
 Environment variables used to configure this module. These can be set in your `.env` file or through your deployment configuration.
 
-| Variable                 | Type    | Default | Description                                                                                                                   |
-| ------------------------ | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_SYNC`          | boolean | -       |                                                                                                                               |
-| `DATABASE_TEST_DIALECT`  | enum    | -       |                                                                                                                               |
-| `DATABASE_TIMEOUT`       | number  | -       | Milliseconds a query may take before it fails with DbTimeoutError. 0 disables. Defaults to 5000 on serverless, off elsewhere. |
-| `DATABASE_TIMEOUT_SCOPE` | enum    | -       | Whether DATABASE_TIMEOUT governs every statement ('all', default) or only reads ('reads').                                    |
-| `DATABASE_TRANSACTIONS`  | boolean | -       |                                                                                                                               |
-| `DATABASE_URL`           | text    | -       |                                                                                                                               |
+| Variable                  | Type    | Default | Description                                                                                                                   |
+| ------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_MAX_PARAMETERS` | integer | -       |                                                                                                                               |
+| `DATABASE_SYNC`           | boolean | -       |                                                                                                                               |
+| `DATABASE_TEST_DIALECT`   | enum    | -       |                                                                                                                               |
+| `DATABASE_TIMEOUT`        | number  | -       | Milliseconds a query may take before it fails with DbTimeoutError. 0 disables. Defaults to 5000 on serverless, off elsewhere. |
+| `DATABASE_TIMEOUT_SCOPE`  | enum    | -       | Whether DATABASE_TIMEOUT governs every statement ('all', default) or only reads ('reads').                                    |
+| `DATABASE_TRANSACTIONS`   | boolean | -       |                                                                                                                               |
+| `DATABASE_URL`            | text    | -       |                                                                                                                               |

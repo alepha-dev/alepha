@@ -42,6 +42,25 @@ export const databaseEnvSchema = z.object({
   DATABASE_TRANSACTIONS: z.boolean().meta({ secret: false }).optional(),
 
   /**
+   * Test-only: how many values one statement may bind on the SQLite drivers,
+   * `100` to match Cloudflare D1.
+   *
+   * SQLite takes 32766, so a statement D1 refuses passes on it. With this
+   * set, a statement past the limit fails with `DbTooManyParametersError`,
+   * on Node.js and on Bun, and the driver reports the limit as its
+   * `maxBoundParameters`, so `createMany` splits its inserts as on D1.
+   *
+   * At least 20: the framework sizes its own lists at the limit less 10, for
+   * what the rest of the statement binds. Honoured only when `NODE_ENV` is
+   * `test`, and ignored by the other drivers, which have a limit of their own.
+   */
+  DATABASE_MAX_PARAMETERS: z
+    .integer()
+    .min(20)
+    .meta({ secret: false })
+    .optional(),
+
+  /**
    * Test-only: `postgres` runs a suite written for SQLite on Postgres.
    *
    * A spec whose `DATABASE_URL` is unset or an in-memory SQLite one then

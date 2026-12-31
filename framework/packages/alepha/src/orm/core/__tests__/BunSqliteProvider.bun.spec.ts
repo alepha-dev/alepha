@@ -13,6 +13,7 @@ import {
   DatabaseProvider,
   db,
   DbForeignKeyError,
+  DbTooManyParametersError,
   sql,
 } from "../index.ts";
 import {
@@ -90,6 +91,33 @@ describe("BunSqliteProvider", () => {
 
     return alepha.inject(TestApp);
   };
+
+  it("refuses a statement past DATABASE_MAX_PARAMETERS, and splits createMany under it", async () => {
+    alepha = Alepha.create({
+      env: { DATABASE_URL: "sqlite://:memory:", DATABASE_MAX_PARAMETERS: 20 },
+    }).with({ provide: DatabaseProvider, use: BunSqliteProvider });
+    const app = alepha.inject(TestApp);
+    await alepha.start();
+    const database = alepha.inject(DatabaseProvider);
+    const select = (length: number) =>
+      database.execute(
+        sql`SELECT 1 AS n WHERE 1 IN (${sql.join(
+          Array.from({ length }, (_, index) => sql`${index}`),
+          sql`, `,
+        )})`,
+      );
+
+    expect(await select(20)).toEqual([{ n: 1 }]);
+    expect(await select(21).catch((error) => error)).toBeInstanceOf(
+      DbTooManyParametersError,
+    );
+
+    expect(database.maxBoundParameters).toBe(20);
+    const created = await app.userRepo.createMany(
+      Array.from({ length: 23 }, (_, index) => ({ name: `${index}` })),
+    );
+    expect(created).toHaveLength(23);
+  });
 
   it("runs an atomic batch all or nothing", async () => {
     setup();
