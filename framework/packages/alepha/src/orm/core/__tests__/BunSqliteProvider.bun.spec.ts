@@ -148,6 +148,48 @@ describe("BunSqliteProvider", () => {
     expect(rows.map((it) => Number(it.n))).toEqual([2]);
   });
 
+  it("lets a subclass see every statement from initDrizzle (#Q6742)", async () => {
+    const seen: string[] = [];
+    class Watched extends BunSqliteProvider {
+      protected override initDrizzle(): void {
+        const database = this.sqlite!;
+        const query = database.query.bind(database);
+        database.query = ((text: string) => {
+          seen.push(text);
+          return query(text);
+        }) as typeof database.query;
+        super.initDrizzle();
+      }
+    }
+    alepha = Alepha.create().with({ provide: DatabaseProvider, use: Watched });
+    alepha.store.mut(bunSqliteOptions, (old) => ({ ...old, path: ":memory:" }));
+    const app = alepha.inject(TestApp);
+    await alepha.start();
+    const verbs = async (work: () => Promise<unknown>) => {
+      seen.length = 0;
+      await work();
+      return seen.map((it) => it.trim().split(" ")[0]!.toLowerCase());
+    };
+
+    expect(await verbs(() => app.userRepo.create({ name: "a" }))).toEqual([
+      "insert",
+    ]);
+    expect(await verbs(() => app.userRepo.findMany())).toEqual(["select"]);
+    expect(
+      await verbs(() =>
+        app.userRepo.updateMany({ name: { eq: "a" } }, { name: "b" }),
+      ),
+    ).toEqual(["update"]);
+    expect(
+      await verbs(() => app.userRepo.deleteMany({ name: { eq: "b" } })),
+    ).toEqual(["delete"]);
+    expect(
+      await verbs(() =>
+        alepha.inject(DatabaseProvider).execute(sql`SELECT 1 AS one`),
+      ),
+    ).toEqual(["select"]);
+  });
+
   it("should start and stop cleanly", async () => {
     setup();
     await alepha.start();

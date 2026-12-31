@@ -62,6 +62,13 @@ export class BunSqliteProvider extends DatabaseProvider {
    * @internal Driver plumbing, outside semver.
    */
   protected bunDb?: SQLiteBunDatabase;
+  /**
+   * Drizzle's factory, imported by {@link connect}: `bun:sqlite` is loaded on
+   * Bun only.
+   *
+   * @internal Driver plumbing, outside semver.
+   */
+  protected drizzle?: typeof import("drizzle-orm/bun-sqlite").drizzle;
 
   public get name() {
     return "sqlite";
@@ -211,7 +218,7 @@ export class BunSqliteProvider extends DatabaseProvider {
     const { Database } = (await import(
       /* @vite-ignore */ bunSqlite
     )) as typeof import("bun:sqlite");
-    const { drizzle } = await import("drizzle-orm/bun-sqlite");
+    this.drizzle = (await import("drizzle-orm/bun-sqlite")).drizzle;
 
     const parsed = this.urls.parse(this.url);
     const filepath = parsed?.kind === "sqlite" ? parsed.path : this.url;
@@ -233,7 +240,22 @@ export class BunSqliteProvider extends DatabaseProvider {
     // the others on the old name (#Q6741).
     this.sqlite.run("PRAGMA legacy_alter_table = OFF");
 
-    this.bunDb = drizzle({
+    this.initDrizzle();
+
+    this.log.info(`Using Bun SQLite database at ${filepath}`);
+  }
+
+  /**
+   * Initialize Drizzle on the open connection, called by {@link connect}: the
+   * seam of `NodeSqliteProvider.initDrizzle`, for a subclass that watches or
+   * limits statements by wrapping `this.sqlite` first. Drizzle's `bun:sqlite`
+   * driver prepares them through `query`, where `node:sqlite` has `prepare`.
+   */
+  protected initDrizzle(): void {
+    if (!this.sqlite || !this.drizzle) {
+      throw new AlephaError("Database not initialized");
+    }
+    this.bunDb = this.drizzle({
       client: this.sqlite,
       logger: {
         logQuery: (query: string, params: unknown[]) => {
@@ -242,8 +264,6 @@ export class BunSqliteProvider extends DatabaseProvider {
       },
     });
     this.gateSyncSession((this.bunDb as any).session);
-
-    this.log.info(`Using Bun SQLite database at ${filepath}`);
   }
 
   /**
