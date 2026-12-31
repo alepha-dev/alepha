@@ -58,10 +58,12 @@ optional and wins over the detection:
 ```
 
 - **`setup`** installs what the code needs. Every agent job with a checkout
-  runs it before the agent starts, a chat session aside, which installs
-  nothing: a job that changes code, in its worktree every time; a job that
-  reads, once per commit, before the checkout is made read-only. A failing
-  setup fails the job, with its output in the job's log.
+  runs it before the agent starts, except a chat session that only reads, which
+  installs nothing: a job that changes code, in its worktree every time; a job
+  that reads, once per commit, before the checkout is made read-only. A failing
+  setup fails the job, with its output in the job's log, except when a chat
+  session that changes code resumes the worktree it left: the failure is logged
+  and the session carries on.
 - **`verify`** is the project's check. With one, Lore runs **Verify**, a
   built-in check with no pipeline to define: `setup`, then `verify`, with a
   2-hour limit, its status named `verify` on the commit. It can also be
