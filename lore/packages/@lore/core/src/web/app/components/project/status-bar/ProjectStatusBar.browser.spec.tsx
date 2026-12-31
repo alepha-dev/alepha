@@ -239,6 +239,38 @@ describe("ProjectStatusBar", () => {
     ).toContain("200/200 tests passed");
   });
 
+  it("shows a measure the run does not have as missing, not as 0% (#Q6715)", async ({
+    expect,
+  }) => {
+    apiState.payload = {
+      coverage: {
+        lines: 84.5,
+        functions: 79,
+        testsTotal: 10,
+        testsPassed: 10,
+        testsFailed: 0,
+        testsSkipped: 0,
+        branch: "main",
+        commitSha: "abcdef1234567",
+        day: "2026-12-17",
+      },
+    };
+
+    await mount();
+    await waitFor(() =>
+      expect(screen.getByTestId("status-bar-coverage")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByTestId("status-bar-coverage"));
+    await waitFor(() =>
+      expect(screen.getByTestId("status-bar-coverage-popover")).toBeTruthy(),
+    );
+
+    const text = screen.getByTestId("status-bar-coverage-popover").textContent;
+    expect(text).toContain("Branches-");
+    expect(text).toContain("Statements-");
+    expect(text).toContain("Functions79%");
+  });
+
   it("renders on mobile too, its right part hidden and its segments compact (#Q5842)", async ({
     expect,
   }) => {

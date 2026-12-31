@@ -5,7 +5,7 @@ import { FileSystemProvider } from "alepha/system";
  * Reads what `alepha test --coverage` wrote and turns it into what the Lore
  * endpoint takes.
  *
- * Both inputs are JSON that vitest emits natively, so there is no XML parser
+ * Both inputs are JSON, in the shape vitest emits natively, so there is no XML parser
  * anywhere in this epic and nothing here ever parses a filename or the HTML
  * report.
  *
@@ -37,9 +37,9 @@ export class QualityReportReader {
 
     return {
       coverage: {
-        lines: this.pct(coverage, "lines"),
+        lines: this.pct(coverage, "lines") ?? 0,
+        functions: this.pct(coverage, "functions") ?? 0,
         statements: this.pct(coverage, "statements"),
-        functions: this.pct(coverage, "functions"),
         branches: this.pct(coverage, "branches"),
       },
       tests: {
@@ -81,11 +81,16 @@ export class QualityReportReader {
   }
 
   /**
-   * A coverage percentage off the `total` block, which istanbul's
-   * `json-summary` always writes even when nothing was covered.
+   * A coverage percentage off the `total` block, or `undefined` when the
+   * report does not have it: Bun measures no branches and no statements, and
+   * a missing measure must not reach Lore as 0% (#Q6715).
    */
-  protected pct(coverage: Record<string, any>, key: string): number {
-    return Number(coverage.total?.[key]?.pct ?? 0);
+  protected pct(
+    coverage: Record<string, any>,
+    key: string,
+  ): number | undefined {
+    const pct = Number(coverage.total?.[key]?.pct ?? Number.NaN);
+    return Number.isFinite(pct) ? pct : undefined;
   }
 
   protected count(tests: Record<string, any>, key: string): number {
@@ -129,9 +134,12 @@ export class QualityReportReader {
 export interface QualityReport {
   coverage: {
     lines: number;
-    statements: number;
     functions: number;
-    branches: number;
+    /**
+     * Absent when the runner does not measure it.
+     */
+    statements?: number;
+    branches?: number;
   };
   tests: {
     total: number;

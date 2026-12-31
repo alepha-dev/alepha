@@ -92,9 +92,13 @@ export const qualityRuns = $entity({
      */
     branch: z.string().min(1).max(200),
     coverageLines: z.number().min(0).max(100),
-    coverageStatements: z.number().min(0).max(100),
+    /**
+     * Null when the kept run did not measure it, as with `coverageBranches`:
+     * `bun test --coverage` counts lines and functions only (#Q6715).
+     */
+    coverageStatements: z.number().min(0).max(100).optional(),
     coverageFunctions: z.number().min(0).max(100),
-    coverageBranches: z.number().min(0).max(100),
+    coverageBranches: z.number().min(0).max(100).optional(),
     testsTotal: z.integer().min(0),
     testsPassed: z.integer().min(0),
     testsFailed: z.integer().min(0),

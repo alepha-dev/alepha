@@ -22,6 +22,10 @@ account API key of a member whose rank may **Record coverage and test totals**
 (`quality:push`), which a **Member** may by default. Lore keeps one run per
 branch and per day.
 
+A test runner may measure less than another: `bun test` counts lines and
+functions, and no branches or statements. Such a run is accepted, and Quality
+shows the missing measures as `-`, never as 0%.
+
 ## The Quality report
 
 Open **Reports ▸ Quality**, and pick the branch whose runs it shows.

@@ -285,6 +285,39 @@ describe("dashboard apps tiles", () => {
         changePoints: 2.6,
       });
     });
+
+    it("answers noData for a measure yesterday's run does not have (#Q6715)", async ({
+      expect,
+    }) => {
+      const day = (ago: number) =>
+        dateTime.now().subtract(ago, "day").toISOString().slice(0, 10);
+      const run = {
+        projectId: project.id,
+        branch: "main",
+        commitSha: "abcdef1",
+        coverageLines: 72,
+        coverageFunctions: 60,
+        testsTotal: 100,
+        testsPassed: 100,
+        testsFailed: 0,
+        testsSkipped: 0,
+        durationMs: 1000,
+      };
+      await repos.quality.create({
+        ...run,
+        day: day(2),
+        coverageStatements: 70,
+        coverageBranches: 50,
+      });
+      await repos.quality.create({ ...run, day: day(1) });
+
+      for (const metric of ["branches", "statements"]) {
+        const value = await resolve(`quality.coverage.${metric}`);
+        expect(value.empty).toBe("noData");
+        expect(value.value).toBeUndefined();
+      }
+      expect((await resolve("quality.coverage.lines")).value).toBe(72);
+    });
   });
 
   describe("uniqueVisitors", () => {

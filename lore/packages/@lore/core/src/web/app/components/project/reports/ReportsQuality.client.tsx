@@ -43,9 +43,9 @@ const ReportsQuality = (props: ReportsQualityProps) => {
 
   // Newest first in a table, oldest first on an axis.
   const runs = props.quality.runs;
-  const line = (of: (run: QualityRunResource) => number) =>
+  const line = (of: (run: QualityRunResource) => number | undefined) =>
     runs.toReversed().map((run) => ({ date: run.day, value: of(run) }));
-  const figure = (of: (run: QualityRunResource) => number) => ({
+  const figure = (of: (run: QualityRunResource) => number | undefined) => ({
     value: of(latest),
     ...(previous ? { previous: of(previous) } : {}),
     series: line(of),
@@ -118,6 +118,7 @@ const ReportsQuality = (props: ReportsQualityProps) => {
         period={period}
         kind="lines"
         zoom
+        gaps
         format={percent}
         series={[
           {
@@ -126,12 +127,17 @@ const ReportsQuality = (props: ReportsQualityProps) => {
             color: "first",
             points: lines.series,
           },
-          {
-            key: "branches",
-            label: tr("reports.quality.branches"),
-            color: "second",
-            points: branches.series,
-          },
+          // No branch coverage in any run is no line, so no legend for it.
+          ...(branches.series.some((point) => point.value !== undefined)
+            ? [
+                {
+                  key: "branches",
+                  label: tr("reports.quality.branches"),
+                  color: "second" as const,
+                  points: branches.series,
+                },
+              ]
+            : []),
         ]}
       />
       <ReportsSeriesTile

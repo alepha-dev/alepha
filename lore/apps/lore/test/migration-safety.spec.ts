@@ -126,6 +126,10 @@ const entityTables = async (): Promise<string[]> => {
  * a migration the baseline replaced, and git history keeps their reasons.
  */
 const SANCTIONED_DROPS: Record<string, string[]> = {
+  // A run without branch and statement coverage (#Q6715): `quality_runs` is a
+  // leaf, rebuilt on SQLite to make the two columns nullable, every row
+  // copied. Postgres drops the two constraints in place.
+  "20261231160000_quality_partial_coverage": ["quality_runs"],
   // Lore's pull requests are gone (#Q5781, #E246): three migrations, children
   // first, so each table is a leaf when it goes and nothing else points at
   // any of them.

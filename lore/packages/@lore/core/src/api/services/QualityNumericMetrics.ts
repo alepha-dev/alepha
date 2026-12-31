@@ -44,6 +44,9 @@ export class QualityNumericMetrics {
         branch,
         entry.evaluatedAt,
       );
+      // A run may exist without this measure (#Q6715).
+      const value = pair.current?.[column];
+      const previous = pair.previous?.[column];
       const detail = {
         branch,
         day: pair.day,
@@ -56,16 +59,14 @@ export class QualityNumericMetrics {
           : {}),
         ...(pair.previous
           ? {
-              previous: pair.previous[column],
+              ...(previous === undefined ? {} : { previous }),
               previous_commit_sha: pair.previous.commitSha,
               previous_updated_at: pair.previous.updatedAt,
             }
           : {}),
       };
       out.set(entry.card.id, {
-        ...(pair.current
-          ? { value: pair.current[column] }
-          : { empty: "noData" as const }),
+        ...(value === undefined ? { empty: "noData" as const } : { value }),
         ...(column.startsWith("coverage") ? { unit: "percent" as const } : {}),
         detail,
         link: {

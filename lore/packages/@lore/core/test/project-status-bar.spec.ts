@@ -380,6 +380,30 @@ describe("ProjectStatusBarController", () => {
       expect.objectContaining({ label: "7d", usedPercent: 78 }),
     ]);
 
+    // The next run of the day measures no branches and no statements (#Q6715).
+    await ctx.qualityController.pushQualityRun.fetch(
+      {
+        params: { projectId: project.id },
+        body: {
+          commitSha: "5555666677778888",
+          branch: "main",
+          coverage: { lines: 85, functions: 81 },
+          tests: { total: 120, passed: 120, failed: 0, skipped: 0 },
+          durationMs: 1200,
+        },
+      },
+      { user: owner },
+    );
+    const partial = (
+      await ctx.statusBarController.getProjectStatusBar.fetch(
+        { params: { projectId: project.id } },
+        { user: owner },
+      )
+    ).data;
+    expect(partial.coverage).toMatchObject({ lines: 85, functions: 81 });
+    expect(partial.coverage?.branches).toBeUndefined();
+    expect(partial.coverage?.statements).toBeUndefined();
+
     // Turning off Reports > Quality hides coverage while keeping machines & quota.
     await ctx.capabilityController.setCapability.fetch(
       {

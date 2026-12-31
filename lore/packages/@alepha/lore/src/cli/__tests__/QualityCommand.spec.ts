@@ -152,6 +152,29 @@ describe("lore quality push", () => {
     });
 
     /**
+     * Bun measures lines and functions only (#Q6715). A 0 here would draw the
+     * project's branch coverage falling to nothing.
+     */
+    it("sends a measure the report does not have as absent, never as 0", async () => {
+      const { lines, functions } = coverageSummary.total;
+      const ctx = await push({
+        env: { GITHUB_SHA: "0b35cb3", GITHUB_REF_NAME: "main" },
+        files: {
+          "/repo/coverage/coverage-summary.json": JSON.stringify({
+            total: { lines, functions },
+          }),
+          "/repo/coverage/test-results.json": JSON.stringify(testResults),
+        },
+      });
+
+      expect(JSON.parse(JSON.stringify(ctx.link.pushes[0].body))).toMatchObject(
+        { coverage: { lines: 71.2, functions: 64.4 } },
+      );
+      const sent = JSON.parse(JSON.stringify(ctx.link.pushes[0].body.coverage));
+      expect(Object.keys(sent).sort()).toEqual(["functions", "lines"]);
+    });
+
+    /**
      * ⚠️ Two sources, one column. Reading it back as `numPendingTests` alone
      * would under-report by every `.todo` in the suite.
      */

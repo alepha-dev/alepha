@@ -32,6 +32,10 @@ export interface ReportsSeriesTileProps {
    * Fit the axis to a line's readings. See `ReportsLineChart`.
    */
   zoom?: boolean;
+  /**
+   * Break a line where a point has no value. See `ReportsLineChart`.
+   */
+  gaps?: boolean;
   format?: (value: number) => string;
   size?: "half" | "full";
   control?: ReactNode;
@@ -93,6 +97,7 @@ const ReportsSeriesTile = (props: ReportsSeriesTileProps) => {
           data={data}
           series={series}
           zoom={props.zoom}
+          gaps={props.gaps}
           format={write}
         />
       ) : (

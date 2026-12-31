@@ -109,16 +109,17 @@ export const projectStatusBarSchema = z.object({
     .optional(),
 
   /**
-   * Latest pushed CI coverage run (lines, statements, functions, branches).
+   * Latest pushed CI coverage run (lines, functions, and statements and
+   * branches when the run measured them).
    * Omitted when Reports > Quality is off, the viewer lacks `quality:read`, or
    * nothing has been pushed yet.
    */
   coverage: z
     .object({
       lines: z.number(),
-      statements: z.number(),
       functions: z.number(),
-      branches: z.number(),
+      statements: z.number().optional(),
+      branches: z.number().optional(),
       deltaLines: z.number().optional(),
       testsTotal: z.integer().min(0),
       testsPassed: z.integer().min(0),

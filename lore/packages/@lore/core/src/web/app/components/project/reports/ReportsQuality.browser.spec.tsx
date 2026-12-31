@@ -1,15 +1,23 @@
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n } from "alepha/react/i18n";
-import { describe, it } from "vitest";
+import { AlephaReactRouter } from "alepha/react/router";
+import { LinkProvider } from "alepha/server/links";
+import { setupJsdomMocks } from "alepha/testing/react";
+import { beforeAll, describe, it } from "vitest";
 
+import { CoreDashboardMetrics } from "../../../../../api/schemas/CoreDashboardMetrics.ts";
 import type { QualityRunResource } from "../../../../../api/schemas/qualityRunSchema.ts";
 import { projectFixture } from "../../../../../testing/projectFixture.ts";
+import { virtualClientFake } from "../../../../../testing/virtualClientFake.ts";
 import { currentProjectAtom } from "../../../atoms/currentProjectAtom.ts";
 import { I18n } from "../../../services/I18n.ts";
+import { ReportsCsv } from "../../../services/ReportsCsv.ts";
+import { ReportsFormat } from "./kit/ReportsFormat.ts";
+import ReportsQuality from "./ReportsQuality.client.tsx";
 import ReportsQualityEmpty from "./ReportsQualityEmpty.tsx";
 import ReportsQualityStaleness from "./ReportsQualityStaleness.tsx";
 
@@ -136,5 +144,89 @@ describe("the Quality tab's two ingested-data states", () => {
       expect(text).toContain(":12");
       expect(text).not.toContain(":41");
     });
+  });
+});
+
+class FakeLinkProvider extends LinkProvider {
+  override client(): any {
+    return virtualClientFake({});
+  }
+}
+
+/**
+ * A run of `bun test --coverage` counts lines and functions only (#Q6715).
+ */
+describe("a run without branch coverage", () => {
+  beforeAll(() => {
+    setupJsdomMocks();
+  });
+
+  const partial: QualityRunResource = {
+    ...aRun,
+    coverageBranches: undefined,
+    coverageStatements: undefined,
+  };
+
+  const mount = async (runs: QualityRunResource[]) => {
+    const alepha = Alepha.create()
+      .with({ provide: LinkProvider, use: FakeLinkProvider })
+      .with(AlephaLogger)
+      .with(AlephaDateTime)
+      .with(AlephaReact)
+      .with(AlephaReactRouter)
+      .with(AlephaReactI18n)
+      .with(I18n);
+    alepha.inject(ReportsFormat);
+    alepha.inject(ReportsCsv);
+    alepha.inject(CoreDashboardMetrics);
+    await alepha.start();
+    alepha.store.set(currentProjectAtom, projectFixture());
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <ReportsQuality
+          quality={{
+            latest: runs[0],
+            previous: aRun,
+            runs,
+            branches: ["main"],
+            branch: "main",
+            coverageByTag: [],
+          }}
+        />
+      </AlephaContext.Provider>,
+    );
+    return screen.findByRole("region", { name: "Branch coverage" });
+  };
+
+  it("shows it as missing in its figure, its change and the table", async ({
+    expect,
+  }) => {
+    const tile = await mount([
+      partial,
+      {
+        ...aRun,
+        id: "00000000-0000-4000-8000-000000000002",
+        day: "2026-08-29",
+      },
+    ]);
+
+    expect(within(tile).getByTestId("report-figure").textContent).toBe("-");
+    expect(within(tile).queryByTestId("report-delta")).toBeNull();
+
+    const rows = within(
+      screen.getByRole("region", { name: "Runs" }),
+    ).getAllByTestId("report-table-row");
+    expect(rows.map((row) => row.children[2]?.textContent)).toEqual([
+      "-",
+      "82.1%",
+    ]);
+  });
+
+  it("draws no branch line when no run has one", async ({ expect }) => {
+    await mount([partial]);
+
+    const chart = screen.getByRole("region", { name: "Coverage on main" });
+    expect(chart.textContent).toContain("Lines");
+    expect(chart.textContent).not.toContain("Branches");
   });
 });

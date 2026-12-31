@@ -287,6 +287,47 @@ describe("quality runs", () => {
       expect(second.data.createdAt).toBe(first.data.createdAt);
     });
 
+    /**
+     * `bun test --coverage` counts lines and functions only (#Q6715).
+     */
+    it("stores a run without branches and statements as not measured", async ({
+      expect,
+    }) => {
+      const { owner, projectId } = await aProject();
+
+      const response = await push(
+        projectId,
+        owner,
+        aRun({ coverage: { lines: 71.2, functions: 64.4 } }),
+      );
+
+      expect(response.data.coverageLines).toBeCloseTo(71.2);
+      expect(response.data.coverageBranches).toBeUndefined();
+      expect(response.data.coverageStatements).toBeUndefined();
+    });
+
+    it("clears what an earlier push of the day measured and this one does not", async ({
+      expect,
+    }) => {
+      const { owner, projectId } = await aProject();
+
+      await push(projectId, owner);
+      await push(
+        projectId,
+        owner,
+        aRun({ coverage: { lines: 72, functions: 65 } }),
+      );
+
+      const { data } = await ctx.qualityController.getQualityRuns.fetch(
+        { params: { projectId }, query: {} },
+        { user: owner },
+      );
+      expect(data.runs).toHaveLength(1);
+      expect(data.latest?.coverageLines).toBe(72);
+      expect(data.latest?.coverageBranches).toBeUndefined();
+      expect(data.latest?.coverageStatements).toBeUndefined();
+    });
+
     it("keeps a row per day", async ({ expect }) => {
       const { owner, projectId } = await aProject();
 

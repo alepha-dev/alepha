@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "32a5a06e-a9c8-4f01-84c6-a3e669bb7b8c",
+  "prevIds": ["c774bce5-908b-485f-ba7c-59594a66c45a"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quality_runs",
+        "coverage_statements"
+      ],
+      "writes": ["s|colprop|public.quality_runs.coverage_statements.notNull"],
+      "reads": [
+        "n|tbl|public.quality_runs",
+        "n|sch|public",
+        "n|col|public.quality_runs.coverage_statements"
+      ],
+      "sqlHash": "1e897c853b3607ea"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quality_runs",
+        "coverage_branches"
+      ],
+      "writes": ["s|colprop|public.quality_runs.coverage_branches.notNull"],
+      "reads": [
+        "n|tbl|public.quality_runs",
+        "n|sch|public",
+        "n|col|public.quality_runs.coverage_branches"
+      ],
+      "sqlHash": "2bcc8ce259e4828d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"quality_runs\",\"coverage_statements\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"quality_runs\",\"coverage_branches\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

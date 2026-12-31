@@ -21,6 +21,11 @@ export interface ReportsLineChartProps {
    * moves by half a point, and a full axis draws that flat.
    */
   zoom?: boolean;
+  /**
+   * Break the line where a point has no value, rather than join its
+   * neighbours: for a measure some runs do not take.
+   */
+  gaps?: boolean;
   format?: (value: number) => string;
 }
 
@@ -77,8 +82,10 @@ const ReportsLineChart = (props: ReportsLineChartProps) => {
               stroke={`var(--color-${it.key})`}
               strokeWidth={2}
               strokeLinejoin="round"
+              // A reading between two gaps has no line: the cap draws it a dot.
+              strokeLinecap="round"
               dot={false}
-              connectNulls
+              connectNulls={!props.gaps}
               isAnimationActive={false}
             />
           ))}

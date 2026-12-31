@@ -17,7 +17,8 @@ export interface StatusBarCoverageProps {
  * Latest CI test coverage segment for the project status bar (#Q5518), on
  * its right side, which a phone does not show (#Q5842):
  * shows lines coverage % (and delta when available) and opens a popover with
- * lines, statements, functions, branches, and test pass/fail totals.
+ * lines, statements, functions, branches, and test pass/fail totals. A measure
+ * the run does not have reads "-", with an empty bar (#Q6715).
  */
 const StatusBarCoverage = (props: StatusBarCoverageProps) => {
   const { tr } = useI18n();
@@ -97,23 +98,28 @@ const StatusBarCoverage = (props: StatusBarCoverageProps) => {
         </div>
         <div className="flex flex-col gap-2 px-3 py-2.5">
           {metrics.map((metric) => {
-            const pct = Math.max(0, Math.min(100, metric.value));
+            const pct =
+              metric.value === undefined
+                ? undefined
+                : Math.max(0, Math.min(100, metric.value));
             return (
               <div key={metric.label} className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs tabular-nums">
                   <span className="text-muted-foreground">{metric.label}</span>
                   <span className="font-medium">
-                    {Math.round(pct * 10) / 10}%
+                    {pct === undefined ? "-" : `${Math.round(pct * 10) / 10}%`}
                   </span>
                 </div>
                 <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
-                  <div
-                    className={cn(
-                      "h-full rounded-full transition-all",
-                      barTone(pct),
-                    )}
-                    style={{ width: `${pct}%` }}
-                  />
+                  {pct === undefined ? null : (
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all",
+                        barTone(pct),
+                      )}
+                      style={{ width: `${pct}%` }}
+                    />
+                  )}
                 </div>
               </div>
             );

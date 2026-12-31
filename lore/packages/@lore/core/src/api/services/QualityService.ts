@@ -29,23 +29,36 @@ export class QualityService {
    * run carries the time it was actually pushed.
    */
   public async record(input: QualityRunInput): Promise<QualityRun> {
+    const measured = {
+      commitSha: input.commitSha,
+      coverageLines: input.coverage.lines,
+      coverageStatements: input.coverage.statements,
+      coverageFunctions: input.coverage.functions,
+      coverageBranches: input.coverage.branches,
+      testsTotal: input.tests.total,
+      testsPassed: input.tests.passed,
+      testsFailed: input.tests.failed,
+      testsSkipped: input.tests.skipped,
+      durationMs: input.durationMs,
+    };
     return this.runs.upsert(
       {
         projectId: input.projectId,
         day: this.today(),
-        commitSha: input.commitSha,
         branch: input.branch,
-        coverageLines: input.coverage.lines,
-        coverageStatements: input.coverage.statements,
-        coverageFunctions: input.coverage.functions,
-        coverageBranches: input.coverage.branches,
-        testsTotal: input.tests.total,
-        testsPassed: input.tests.passed,
-        testsFailed: input.tests.failed,
-        testsSkipped: input.tests.skipped,
-        durationMs: input.durationMs,
+        ...measured,
       },
-      { target: ["projectId", "branch", "day"] },
+      {
+        target: ["projectId", "branch", "day"],
+        // Null rather than `undefined`, which the conflict path leaves alone:
+        // a run that does not measure it must clear what an earlier push of
+        // the day stored (#Q6715).
+        set: {
+          ...measured,
+          coverageStatements: measured.coverageStatements ?? null,
+          coverageBranches: measured.coverageBranches ?? null,
+        },
+      },
     );
   }
 
@@ -217,9 +230,9 @@ export interface QualityRunInput {
   branch: string;
   coverage: {
     lines: number;
-    statements: number;
     functions: number;
-    branches: number;
+    statements?: number;
+    branches?: number;
   };
   tests: {
     total: number;

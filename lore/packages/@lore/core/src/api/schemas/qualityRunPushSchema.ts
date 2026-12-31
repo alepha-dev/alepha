@@ -19,9 +19,13 @@ export const qualityRunPushSchema = z.object({
   branch: z.string().min(1).max(200),
   coverage: z.object({
     lines: z.number().min(0).max(100),
-    statements: z.number().min(0).max(100),
     functions: z.number().min(0).max(100),
-    branches: z.number().min(0).max(100),
+    /**
+     * Absent when the runner does not measure it: `bun test --coverage` counts
+     * lines and functions only (#Q6715). Never sent as 0 for that.
+     */
+    statements: z.number().min(0).max(100).optional(),
+    branches: z.number().min(0).max(100).optional(),
   }),
   tests: z.object({
     total: z.integer().min(0),

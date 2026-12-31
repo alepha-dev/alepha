@@ -24,9 +24,12 @@ export const qualityRunSchema = z.object({
   commitSha: z.string(),
   branch: z.string(),
   coverageLines: z.number(),
-  coverageStatements: z.number(),
   coverageFunctions: z.number(),
-  coverageBranches: z.number(),
+  /**
+   * Absent when the run did not measure it, which is not a zero (#Q6715).
+   */
+  coverageStatements: z.number().optional(),
+  coverageBranches: z.number().optional(),
   testsTotal: z.integer(),
   testsPassed: z.integer(),
   testsFailed: z.integer(),
