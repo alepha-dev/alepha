@@ -477,6 +477,147 @@ describe("a requirement's source", () => {
     expect(kept.sourceChanged).toBe(false);
     expect(kept.sourceSectionText).toBe("Codes expire after 30 days.");
   });
+
+  it("writes once per kind of change, however many requirements cite the folio (#Q6695)", async ({
+    expect,
+  }) => {
+    const many = await requirementsProject({
+      probes: [RuntimeViolationRecorder, RequirementScaleRepos],
+    });
+    try {
+      const repos = many.alepha.inject(RequirementScaleRepos);
+      const rules = many.alepha.inject(RuntimeRulesProvider);
+      const violations = many.alepha.inject(RuntimeViolationRecorder);
+      const as = many.as(many.owner);
+      const controller = many.alepha.inject(FolioController);
+      const content = (edited: string, removed: string, cleared: string) =>
+        [
+          "# Specification",
+          "## Edited",
+          edited,
+          removed,
+          "Gone soon.",
+          "## Cleared",
+          cleared,
+          "## Still",
+          "Never moves.",
+        ].join("\n");
+      const folio = (
+        await controller.create.fetch(
+          {
+            body: {
+              projectId: many.projectId,
+              title: "Specification",
+              content: content("Before.", "## Removed", "Wrong."),
+            },
+          },
+          as,
+        )
+      ).data;
+
+      const cite = (
+        sourceAnchor: string,
+        sourceSectionText: string,
+        flags: object = {},
+      ) => ({
+        sourceAnchor,
+        sourceSectionText,
+        sourceChanged: false,
+        ...flags,
+      });
+      const stale = "00000000-0000-4000-8000-000000000000";
+      const kinds = [
+        cite("edited", "Before."),
+        cite("removed", "Gone soon."),
+        // Flagged by an earlier revision, and right again in the next one.
+        cite("cleared", "Right.", {
+          sourceChanged: true,
+          sourceChangeKind: "edited",
+          sourceChangedRevisionId: stale,
+        }),
+        cite("still", "Never moves."),
+        // Edited already: it keeps the revision that flagged it.
+        cite("edited", "Older still.", {
+          sourceChanged: true,
+          sourceChangeKind: "edited",
+          sourceChangedRevisionId: stale,
+        }),
+        // Edited, and now its heading is gone.
+        cite("removed", "Older still.", {
+          sourceChanged: true,
+          sourceChangeKind: "edited",
+          sourceChangedRevisionId: stale,
+        }),
+      ];
+      const each = 12;
+      await repos.requirements.createMany(
+        Array.from({ length: each * kinds.length }, (_, i) => ({
+          projectId: many.projectId,
+          number: i + 1,
+          statement: `Requirement ${i + 1}`,
+          type: "functional" as const,
+          priority: "must" as const,
+          sourceFolioId: folio.id,
+          ...kinds[i % kinds.length]!,
+        })),
+      );
+
+      violations.clear();
+      rules.options.coldStart = false;
+      await rules.runUnit(
+        { kind: "request", route: "PATCH /api/folios/:id" },
+        () =>
+          controller.update.fetch(
+            {
+              params: { id: folio.id },
+              body: { content: content("After.", "## Renamed", "Right.") },
+            },
+            as,
+          ),
+      );
+      violations.expectNone();
+
+      const rows = await repos.requirements.findMany({
+        where: { projectId: { eq: many.projectId } },
+        orderBy: { column: "number", direction: "asc" },
+      });
+      const flagsOf = (kind: number) => {
+        const found = rows
+          .filter((_, i) => i % kinds.length === kind)
+          .map((it) => ({
+            changed: it.sourceChanged,
+            kind: it.sourceChangeKind ?? null,
+            revision: it.sourceChangedRevisionId ?? null,
+          }));
+        expect(found).toHaveLength(each);
+        expect(new Set(found.map((it) => JSON.stringify(it))).size).toBe(1);
+        return found[0]!;
+      };
+      const revision = flagsOf(0).revision;
+      expect(revision).toBeTruthy();
+      expect(revision).not.toBe(stale);
+      expect(flagsOf(0)).toEqual({ changed: true, kind: "edited", revision });
+      expect(flagsOf(1)).toEqual({ changed: true, kind: "removed", revision });
+      expect(flagsOf(2)).toEqual({
+        changed: false,
+        kind: null,
+        revision: null,
+      });
+      expect(flagsOf(3)).toEqual({
+        changed: false,
+        kind: null,
+        revision: null,
+      });
+      expect(flagsOf(4)).toEqual({
+        changed: true,
+        kind: "edited",
+        revision: stale,
+      });
+      expect(flagsOf(5)).toEqual({ changed: true, kind: "removed", revision });
+    } finally {
+      await many.alepha.stop();
+    }
+  });
 });
 
 class RequirementScaleRepos {

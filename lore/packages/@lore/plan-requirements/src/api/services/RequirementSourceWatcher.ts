@@ -31,6 +31,9 @@ export class RequirementSourceWatcher {
 
   /**
    * Compare every requirement citing `folioId` with the folio's body now.
+   *
+   * The comparisons first, then one write per kind of change: a folio is
+   * cited by dozens of requirements, and its save waits for this (#Q6695).
    */
   public async check(folioId: string, revisionId: string): Promise<void> {
     const citing = await this.requirements.findMany({
@@ -43,6 +46,10 @@ export class RequirementSourceWatcher {
     const folio = await this.folios.findById(folioId);
     // A protected folio's body is ciphertext the server cannot read.
     if (!folio || folio.protected) return;
+    const moved = new Map<
+      ReturnType<SourceSectionService["compare"]>,
+      number[]
+    >();
     for (const requirement of watched) {
       const change = this.sections.compare(
         requirement.sourceSectionText ?? "",
@@ -56,11 +63,18 @@ export class RequirementSourceWatcher {
       ) {
         continue;
       }
-      await this.requirements.updateById(requirement.id, {
-        sourceChanged: flagged,
-        sourceChangeKind: flagged ? change : (null as never),
-        sourceChangedRevisionId: flagged ? revisionId : (null as never),
-      });
+      moved.set(change, [...(moved.get(change) ?? []), requirement.id]);
+    }
+    for (const [change, ids] of moved) {
+      const flagged = change !== "unchanged";
+      await this.requirements.updateMany(
+        { id: { inArray: ids } },
+        {
+          sourceChanged: flagged,
+          sourceChangeKind: flagged ? change : (null as never),
+          sourceChangedRevisionId: flagged ? revisionId : (null as never),
+        },
+      );
     }
   }
 }
