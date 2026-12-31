@@ -35,6 +35,23 @@ describe("NodeFileSystemProvider hardening", () => {
     expect(file.name).toBe("package.json");
     await expect(file.text()).resolves.toContain('"name"');
   });
+
+  it("should fail the first read of a missing file at once, before any I/O (#Q6778)", async () => {
+    // Opened on the thread pool, it failed some turns later: a server that
+    // gives the first read one turn had then sent its head, and the client
+    // got a reset connection instead of a 500.
+    const file = create().createFile({ path: "no-such-file.txt" });
+
+    const reader = file.stream().getReader();
+    let failure: unknown;
+    reader.read().catch((error: unknown) => {
+      failure = error;
+    });
+    // Microtasks only: the event loop does not turn, so no I/O can complete.
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+
+    expect(failure).toMatchObject({ code: "ENOENT" });
+  });
 });
 
 describe("NodeFileSystem", () => {

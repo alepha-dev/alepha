@@ -1,4 +1,4 @@
-import { constants, createReadStream, statSync } from "node:fs";
+import { accessSync, constants, createReadStream, statSync } from "node:fs";
 import {
   access,
   copyFile,
@@ -604,6 +604,15 @@ export class NodeFileSystemProvider implements FileSystemProvider {
         if (BunFileStreams.supported && size > 0) {
           return BunFileStreams.open(filepath, first, first + size);
         }
+        // Checked now: Node opens the file on its thread pool, so a missing
+        // one would fail some turns after the first read, once a server has
+        // already sent its head (#Q6778).
+        const unreadable = this.readErrorOf(filepath);
+        if (unreadable) {
+          return new ReadableStream({
+            start: (controller) => controller.error(unreadable),
+          }) as unknown as StreamLike;
+        }
         return Readable.toWeb(
           ranged
             ? createReadStream(filepath, { start: first, end: last })
@@ -648,6 +657,21 @@ export class NodeFileSystemProvider implements FileSystemProvider {
       return { size: stats.size, mtimeMs: stats.mtimeMs };
     } catch {
       return { size: 0, mtimeMs: 0 };
+    }
+  }
+
+  /**
+   * Why a file cannot be opened for reading: missing, or not permitted.
+   * Undefined when it can be.
+   *
+   * @protected
+   */
+  protected readErrorOf(filepath: string): unknown {
+    try {
+      accessSync(filepath, constants.R_OK);
+      return undefined;
+    } catch (error) {
+      return error;
     }
   }
 
