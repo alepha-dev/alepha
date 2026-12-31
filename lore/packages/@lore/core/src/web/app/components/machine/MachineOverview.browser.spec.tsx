@@ -148,6 +148,13 @@ describe("MachineOverview", () => {
     await screen.findByTestId("machine-overview");
   };
 
+  it("draws the system's logo beside its name (#Q6745)", async ({ expect }) => {
+    await show();
+    const logo = screen.getByTestId("machine-system-logo");
+    expect(logo.dataset.system).toBe("ubuntu");
+    expect(logo.parentElement?.textContent).toBe("Ubuntu 24.04");
+  });
+
   it("omits the alerts card when doctor reports no checks", async ({
     expect,
   }) => {

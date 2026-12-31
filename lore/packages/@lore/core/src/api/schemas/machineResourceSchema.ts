@@ -101,6 +101,10 @@ export const machineSummarySchema = z.object({
    */
   hostname: z.string().optional(),
   /**
+   * Its system, as its inventory names it (#Q6745): "Ubuntu 24.04.1 LTS".
+   */
+  os: z.string().optional(),
+  /**
    * The agent CLIs its inventory found (#Q5275), by registry name.
    */
   agents: z.array(z.string()),

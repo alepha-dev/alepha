@@ -442,6 +442,7 @@ export class MachineConsoleService {
         ...(typeof data.hostname === "string"
           ? { hostname: data.hostname }
           : {}),
+        ...(typeof data.os === "string" ? { os: data.os } : {}),
         agents: (Array.isArray(runners?.tools) ? runners.tools : [])
           .filter((tool) => tool.kind === "agent" && tool.found)
           .map((tool) => tool.name),

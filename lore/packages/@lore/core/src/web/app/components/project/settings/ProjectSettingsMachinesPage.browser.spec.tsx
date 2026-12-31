@@ -192,6 +192,7 @@ class FakeLinkProvider extends LinkProvider {
                 ],
                 version: "behind",
                 hostname: "ns3001.example.app",
+                os: "Ubuntu 24.04.1 LTS",
                 agents: ["claude"],
               },
             }),
@@ -1132,6 +1133,25 @@ describe("ProjectSettingsMachinesPage", () => {
         ["antigravity", "missing"],
       ]);
     });
+  });
+
+  it("shows each machine's system beside its name, from its inventory, else its platform (#Q6745)", async ({
+    expect,
+  }) => {
+    await show();
+    const logoOf = (name: string) =>
+      within(rowOf(name)).queryByTestId("machine-system-logo")?.dataset.system;
+    expect(logoOf("ovh-2")).toBe("ubuntu");
+    expect(
+      within(rowOf("ovh-2")).getByRole("img", { name: "Ubuntu 24.04.1 LTS" }),
+    ).toBeTruthy();
+    // No inventory names its system: its platform does.
+    expect(logoOf("studio")).toBe("macos");
+    expect(
+      within(rowOf("studio")).getByRole("img", { name: "macOS" }),
+    ).toBeTruthy();
+    // Neither: no logo.
+    expect(logoOf("box")).toBeUndefined();
   });
 
   it("enrols a machine and shows its install command once", async ({

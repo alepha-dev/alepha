@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
 import MachineModuleBadge from "./MachineModuleBadge.tsx";
+import MachineSystemLogo from "./MachineSystemLogo.tsx";
 import { useMachine } from "./useMachine.ts";
 import { useMachineAlertsFix } from "./useMachineAlertsFix.tsx";
 
@@ -38,13 +39,22 @@ const MachineOverview = () => {
       ? `${Math.round(value * 10) / 10}${unit}`
       : undefined;
   };
+  const os = typeof host?.os === "string" ? host.os.trim() : "";
+  // Beside the system's name, or the platform's until an inventory names it.
+  const withLogo = (text: string) => (
+    <span className="inline-flex items-center gap-1.5">
+      <MachineSystemLogo os={os} platform={machine.platform} decorative />
+      {text}
+    </span>
+  );
+  const platform = machine.platform
+    ? `${machine.platform}${machine.arch ? ` / ${machine.arch}` : ""}`
+    : undefined;
   const rows: Array<[string, ReactNode]> = [
     [tr("machine.overview.version"), machine.version],
     [
       tr("machine.overview.platform"),
-      machine.platform
-        ? `${machine.platform}${machine.arch ? ` / ${machine.arch}` : ""}`
-        : undefined,
+      platform && !os ? withLogo(platform) : platform,
     ],
     [tr("machine.overview.address"), machine.publicIp],
     [
@@ -69,7 +79,7 @@ const MachineOverview = () => {
       ) : undefined,
     ],
     [tr("machine.overview.hostname"), host?.hostname],
-    [tr("machine.overview.os"), host?.os],
+    [tr("machine.overview.os"), os ? withLogo(os) : undefined],
     [
       tr("machine.overview.cpus"),
       typeof host?.cpus === "number" ? String(host.cpus) : undefined,

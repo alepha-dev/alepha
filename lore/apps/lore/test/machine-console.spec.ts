@@ -1916,6 +1916,7 @@ describe("ProjectMachineController", () => {
       data: {
         cpus: 8,
         memoryTotal: 16e9,
+        os: "Ubuntu 24.04.1 LTS",
         runners,
         doctor: {
           checks: [
@@ -1982,6 +1983,7 @@ describe("ProjectMachineController", () => {
 
     expect(of("box").summary).toMatchObject({
       hardware: { cpus: 8, memoryTotal: 16e9 },
+      os: "Ubuntu 24.04.1 LTS",
       load: {
         at: lastAt,
         cpu: 40,
@@ -2038,6 +2040,7 @@ describe("ProjectMachineController", () => {
       lends: [{ id: home.id, home: true }],
     });
     expect(of("away").summary).not.toHaveProperty("version");
+    expect(of("away").summary).not.toHaveProperty("os");
 
     // Grace borrows it and reads only her project: not Ada's two.
     const borrowed = await ctx.api.listMachines(

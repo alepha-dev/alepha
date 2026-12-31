@@ -11,7 +11,9 @@ and the ones other projects lend it. Every project has the page, whatever its
 [capabilities](/lore/docs/project-capabilities), and a project may exist only
 to hold machines and lend them.
 
-Each row of the list reads:
+Each row starts with the logo of the machine's system (Ubuntu, Debian, macOS...)
+beside its name; hover it for the version. A Linux with no logo of its own shows
+Tux. The columns read:
 
 | Column         | What it shows                                                                                                                                                                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,7 +25,7 @@ Each row of the list reads:
 | **Modules**    | One coloured chip per module and for the ingress, dimmed while the machine's health check warns about it                                                                                                                                                                                                                     |
 | **Agents**     | One mark per agent (Claude, Copilot, Antigravity, Codex) that at least one of the machines has, hollow where its CLI is missing; hover one for where a job gets its sign-in: on the host, from the project's account, or none yet. A warning sits beside a host-only agent (Antigravity) that needs a sign-in on the machine |
 | **Bay**        | Its version: amber when an upgrade is available, violet for a custom build; **latest** for that channel, and the version it skips, with why                                                                                                                                                                                  |
-| **Platform**   | Linux or macOS and the architecture (hidden at first)                                                                                                                                                                                                                                                                        |
+| **Platform**   | Linux or macOS, with the system's logo, and the architecture (hidden at first)                                                                                                                                                                                                                                               |
 | **Memory cap** | `runners:memoryMax`, red when a job was killed for memory in the last 24 hours (hidden at first)                                                                                                                                                                                                                             |
 
 The rail on the left narrows the list to the machines **Online**, **Offline**,

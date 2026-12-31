@@ -33,7 +33,6 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import {
   AlertTriangle,
-  Apple,
   ArrowUpCircle,
   Blocks,
   Bot,
@@ -81,6 +80,8 @@ import {
   MachineSummaryFormat,
   machineStatusValues,
 } from "../../machine/machineSummaryFormat.ts";
+import { MachineSystem } from "../../machine/MachineSystem.ts";
+import MachineSystemLogo from "../../machine/MachineSystemLogo.tsx";
 import MachineUpgradeBadges from "../../machine/MachineUpgradeBadges.tsx";
 import { MachineUpgradeState } from "../../machine/machineUpgradeState.ts";
 import { useRank } from "../../shared/useRank.ts";
@@ -938,6 +939,11 @@ const ProjectSettingsMachinesPage = () => {
             cell: (row) => (
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex items-center gap-1.5">
+                  <MachineSystemLogo
+                    os={row.summary?.os}
+                    platform={row.platform}
+                    className="text-muted-foreground"
+                  />
                   {/* The machine's console (#Q5091), under this project. */}
                   {project?.slug ? (
                     <Link
@@ -1119,16 +1125,12 @@ const ProjectSettingsMachinesPage = () => {
             cell: (row) =>
               row.platform ? (
                 <span className="flex items-center gap-1.5 text-xs">
-                  {row.platform === "darwin" ? (
-                    <Apple className="size-3.5" />
-                  ) : (
-                    <Server className="size-3.5" />
-                  )}
-                  {row.platform === "darwin"
-                    ? "macOS"
-                    : row.platform === "linux"
-                      ? "Linux"
-                      : row.platform}
+                  <MachineSystemLogo
+                    os={row.summary?.os}
+                    platform={row.platform}
+                    decorative
+                  />
+                  {MachineSystem.platformName(row.platform)}
                   {row.arch && (
                     <span className="text-muted-foreground">{row.arch}</span>
                   )}
