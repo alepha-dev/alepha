@@ -33,21 +33,6 @@ class FakeLinkProvider extends LinkProvider {
   }
 }
 
-const sum = (costUsd: number) => ({
-  entries: costUsd ? 1 : 0,
-  costUsd,
-  billedUsd: costUsd,
-  apiEquivalentUsd: 0,
-  unpriced: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheReadTokens: 0,
-  cacheWriteTokens: 0,
-  requests: 0,
-  turns: 0,
-  durationSec: 0,
-});
-
 const title =
   "Static files carry the app's headers on every host, the compiled binary included";
 
@@ -70,7 +55,6 @@ describe("ProjectEpicAside", () => {
   const mount = async (
     lang: "en" | "fr",
     epic: EpicResource = anEpic,
-    planOptions: Record<string, boolean> = { cost: false },
     project: Parameters<typeof projectFixture>[0] = {},
   ) => {
     const alepha = Alepha.create()
@@ -86,10 +70,7 @@ describe("ProjectEpicAside", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang(lang);
     alepha.store.set(currentReleasesAtom, []);
-    alepha.store.set(
-      currentProjectAtom,
-      projectFixture({ options: { plan: planOptions }, ...project }),
-    );
+    alepha.store.set(currentProjectAtom, projectFixture(project));
 
     const view = render(
       <AlephaContext.Provider value={alepha}>
@@ -171,7 +152,6 @@ describe("ProjectEpicAside", () => {
       const out = await mount(
         "en",
         epic,
-        { cost: false },
         project as Parameters<typeof projectFixture>[0],
       );
       return { ...out, asked };
@@ -337,33 +317,6 @@ describe("ProjectEpicAside", () => {
     expect(labels).not.toContain("Pull requests");
 
     await alepha.stop();
-  });
-
-  it("shows what its quests cost only with the Plan option Cost (#Q5219)", async ({
-    expect,
-  }) => {
-    let asked = 0;
-    actions = {
-      getEpicUsage: async () => {
-        asked++;
-        return { total: { ...sum(4), selfReported: sum(0) }, quests: 2 };
-      },
-    };
-    try {
-      const off = await mount("en");
-      expect(off.view.queryByTestId("epic-cost")).toBeNull();
-      expect(asked).toBe(0);
-      await off.alepha.stop();
-      off.view.unmount();
-
-      const on = await mount("en", anEpic, { cost: true });
-      const row = await on.view.findByTestId("epic-cost");
-      expect(row.textContent).toContain("$4.00");
-      expect(asked).toBe(1);
-      await on.alepha.stop();
-    } finally {
-      actions = {};
-    }
   });
 
   it("names the copy button in French too", async ({ expect }) => {

@@ -1,7 +1,6 @@
 /**
- * What an agent's own local session log says each model call cost (#E212),
- * shared by the `lore` CLI (`lore quest usage add`) and Bay (a Claude job's
- * transcript). Reads text, answers numbers: no file access, nothing sent.
+ * What an agent's own local session log says each model call cost (#E212):
+ * Bay reads a Claude job's transcript with it. Reads text, answers numbers: no file access, nothing sent.
  *
  * ```ts
  * import { SessionUsageReader } from "@alepha/lore/usage";

@@ -431,43 +431,6 @@ not live yet** lists the done quests, with at least one recorded commit, that
 no copy runs. It lists nothing while any copy Lore deployed is unknown or
 partial, rather than claim a quest is missing from it.
 
-## What a quest cost
-
-Cost shows in a project that turns on the Plan option **Cost**, in
-**Settings ▸ Quests**. It is off by default. Usage is recorded either way, by
-jobs, `lore quest usage add` and the `quest_usage_add` tool, so turning the
-option on later shows the history.
-
-The quest's rail shows a **Cost** row once anything recorded what working it
-cost: the dollars, then who spent them, such as `3 sessions: Opus, Copilot,
-Antigravity`. Hover it for every entry: the agent and its model, its tokens
-(fresh input, output, and the cache read and written apart) or its requests,
-and two labels.
-
-- **Where the figures come from.** **job**: an agent job's own totals,
-  written by Lore when the job ends; a job that worked several quests gives
-  each its share, marked **split by message** (what its transcript says was
-  spent while each quest was worked) or **split by time**. **measured**: read
-  from an agent session's own log by `lore quest usage add`. **self-reported**:
-  what an agent said with nothing to measure, shown as `≈$0.80` and never
-  added to the total, which reads `$3.40 + ≈$0.80 self-reported`.
-- **What the dollars are.** **billed**: charged to an API-key account.
-  **API equivalent**: what the tokens would cost at API prices, for work on a
-  subscription. **no price**: the entry has tokens and no price for its
-  model, so it reads **unknown** and the total says how many are
-  **unpriced**, rather than count it as $0.
-
-Prices come from the instance's price table, **Admin ▸ Model prices**, per
-million tokens for each model (cache reads and writes apart) and per request
-for a model billed that way, matched on the model's exact id, then on the
-row's aliases. An entry is priced when it is recorded; changing a price later
-changes nothing already priced, and adding a model's row prices the entries
-still unknown for it.
-
-An epic's page shows the cost of its quests under **Cost**, and the
-dashboard has a **Cost per quest** and a **Cost by agent** card, offered only
-with the **Cost** option.
-
 ## From the command line
 
 ```bash
@@ -475,18 +438,11 @@ lore quest list --status in_progress
 lore quest create --title "Add a dark mode toggle" --area web --priority medium --accept
 lore quest create --title "Retry the webhook on 502" --area api --priority low --draft
 lore quest ready 14
-lore quest usage add 12
 lore quest review 12 --message "Ready to read"
 lore quest approve 12
 lore quest request changes 12 --reason "The redirect loses the query string"
 lore quest complete 12 --message "Redirect fixed" --commit 3f9c2a1
 ```
-
-`lore quest usage add` reads the log of the agent session it runs in (Claude
-Code, Copilot CLI and Gemini CLI by the working directory, Antigravity with
-`--session <path>`), counts the model calls since the quest was accepted that
-it has not counted before, and records one measured entry per model. Only the
-sums leave your machine. `--dry-run` prints what it would record.
 
 A quest can be named `12`, `Q12` or `'#Q12'` (quote it, or the shell reads a
 comment). `lore quest get 12` also lists the copies the quest is live on.
@@ -501,13 +457,7 @@ folio index in one call), accepts a quest with `quest_accept` before its first
 commit, ticks objectives with `quest_objective_set` as they are met, and closes
 with `quest_complete`, passing a `message` and its `commits`, in the run that
 pushes its commit rather than after the landing. `quest_get` carries
-`live`, the copies running the quest's commits, as the rail shows them, and
-`usage`, what working it cost. An agent in an interactive session records its
-usage before `quest_complete` with `lore quest usage add`, and passes
-`quest_usage_add` or `quest_complete`'s `usage` figures as `self-reported` only
-when nothing can be measured. An agent job records nothing: Lore writes the
-job's own entry when it ends, and refuses a job a measured or self-reported
-one.
+`live`, the copies running the quest's commits, as the rail shows them.
 
 `quest_list` leaves drafts out unless `status` names `draft`. Work an agent
 finds in passing and will not take in the same run is filed as a quest to do,

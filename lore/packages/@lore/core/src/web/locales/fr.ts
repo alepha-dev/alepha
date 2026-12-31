@@ -504,10 +504,6 @@ export default {
   "quest.status.completed": "Terminée",
   "quest.status.shelved": "Mise de côté",
   "quest.status.onHold": "En attente",
-  "dashboard.footer.cost.quests": "$1 sur $2 quêtes",
-  "dashboard.footer.cost.total": "$1 au total",
-  "dashboard.footer.cost.selfReported": "≈$1 déclaré",
-  "dashboard.footer.cost.unpriced": "$1 sans prix",
   "project.create.name": "Nom",
   "project.create.name.helper": "Un nom marquant pour votre épopée.",
   "project.create.name.taken": "Ce nom est déjà pris.",
@@ -699,9 +695,6 @@ export default {
   "project.capability.plan.option.reminder.label": "Rappels",
   "project.capability.plan.option.reminder.description":
     "Relancer qui détient une quête restée silencieuse.",
-  "project.capability.plan.option.cost.label": "Coût",
-  "project.capability.plan.option.cost.description":
-    "Afficher ce qu'a coûté chaque quête, sur les quêtes, les epics et le tableau de bord.",
   "project.capability.plan.option.questLog.label": "Mes quêtes",
   "project.capability.plan.option.questLog.description":
     "Afficher le volet Mes quêtes à côté des pages de quêtes, pour tous les membres.",

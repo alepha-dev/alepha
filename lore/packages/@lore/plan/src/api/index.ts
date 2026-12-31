@@ -1,7 +1,6 @@
 import { LoreCoreApi } from "@lore/core/api";
 import { $module } from "alepha";
 
-import { AdminModelPriceController } from "./controllers/AdminModelPriceController.ts";
 import { AreaController } from "./controllers/AreaController.ts";
 import { EpicController } from "./controllers/EpicController.ts";
 import { EpicReviewController } from "./controllers/EpicReviewController.ts";
@@ -14,7 +13,6 @@ import { QuestAttachmentController } from "./controllers/QuestAttachmentControll
 import { QuestAuthorshipController } from "./controllers/QuestAuthorshipController.ts";
 import { QuestCommentController } from "./controllers/QuestCommentController.ts";
 import { QuestController } from "./controllers/QuestController.ts";
-import { QuestUsageController } from "./controllers/QuestUsageController.ts";
 import { ReleaseController } from "./controllers/ReleaseController.ts";
 import { QuestMemberRemoval } from "./hooks/QuestMemberRemoval.ts";
 import { EpicJobs } from "./jobs/EpicJobs.ts";
@@ -29,8 +27,6 @@ import { BoardColumnsMetric } from "./services/BoardColumnsMetric.ts";
 import { BurnupMetric } from "./services/BurnupMetric.ts";
 import { CompletedPerWeekMetric } from "./services/CompletedPerWeekMetric.ts";
 import { CompletedThisWeekMetric } from "./services/CompletedThisWeekMetric.ts";
-import { CostByAgentMetric } from "./services/CostByAgentMetric.ts";
-import { CostPerQuestMetric } from "./services/CostPerQuestMetric.ts";
 import { CycleTimeMetric } from "./services/CycleTimeMetric.ts";
 import { DashboardFlowSeries } from "./services/DashboardFlowSeries.ts";
 import { DraftEpicsMetric } from "./services/DraftEpicsMetric.ts";
@@ -49,7 +45,6 @@ import { FeedbackRateLimiter } from "./services/FeedbackRateLimiter.ts";
 import { FeedbackTriageService } from "./services/FeedbackTriageService.ts";
 import { FeedbackTrustedReporters } from "./services/FeedbackTrustedReporters.ts";
 import { HeldQuestsMetric } from "./services/HeldQuestsMetric.ts";
-import { ModelPriceService } from "./services/ModelPriceService.ts";
 import { OpenQuestScope } from "./services/OpenQuestScope.ts";
 import { PlanAudits } from "./services/PlanAudits.ts";
 import { PlanCodeContext } from "./services/PlanCodeContext.ts";
@@ -80,7 +75,6 @@ import { QuestHistoryEntries } from "./services/QuestHistoryEntries.ts";
 import { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 import { QuestHoldTime } from "./services/QuestHoldTime.ts";
 import { QuestJobSteps } from "./services/QuestJobSteps.ts";
-import { QuestJobUsage } from "./services/QuestJobUsage.ts";
 import { QuestLandingService } from "./services/QuestLandingService.ts";
 import { QuestLifecycleService } from "./services/QuestLifecycleService.ts";
 import { QuestProjectDeletion } from "./services/QuestProjectDeletion.ts";
@@ -90,7 +84,6 @@ import { QuestService } from "./services/QuestService.ts";
 import { QuestStatusEvents } from "./services/QuestStatusEvents.ts";
 import { QuestTagTallyService } from "./services/QuestTagTallyService.ts";
 import { QuestUpdateService } from "./services/QuestUpdateService.ts";
-import { QuestUsageService } from "./services/QuestUsageService.ts";
 import { RecentlyShippedMetric } from "./services/RecentlyShippedMetric.ts";
 import { ReleaseAttachmentService } from "./services/ReleaseAttachmentService.ts";
 import { ReleaseContentService } from "./services/ReleaseContentService.ts";
@@ -252,9 +245,6 @@ export const LorePlanApi = $module({
     EpicProgressMetric,
     ReleaseProgressMetric,
     TagCompletionMetric,
-    // What quests cost (#Q5138).
-    CostPerQuestMetric,
-    CostByAgentMetric,
     // The per-tag fold, shared by Reports > Quests and the tag card. No
     // `GROUP BY` reaches inside a JSON array in a text column, so there is
     // one in-memory tally and it lives here.
@@ -290,14 +280,6 @@ export const LorePlanApi = $module({
     QuestController,
     QuestAttachmentController,
     QuestCommentController,
-    // What a quest cost (#E212).
-    QuestUsageController,
-    QuestUsageService,
-    // An agent job's totals, on the quests it worked (#Q5135).
-    QuestJobUsage,
-    // The model price table, and Admin's page over it (#Q5136).
-    ModelPriceService,
-    AdminModelPriceController,
     FeedbackCommentController,
     ReleaseController,
     EpicController,
@@ -354,10 +336,6 @@ export { QuestLifecycleService } from "./services/QuestLifecycleService.ts";
 export { QuestQueryService } from "./services/QuestQueryService.ts";
 export { QuestUpdateService } from "./services/QuestUpdateService.ts";
 export { FeedbackTriageService } from "./services/FeedbackTriageService.ts";
-export { QuestUsageController } from "./controllers/QuestUsageController.ts";
-export { QuestUsageService } from "./services/QuestUsageService.ts";
-export { AdminModelPriceController } from "./controllers/AdminModelPriceController.ts";
-export { ModelPriceService } from "./services/ModelPriceService.ts";
 export { QuestReminders } from "./services/QuestReminders.ts";
 export { QuestHoldLifts } from "./services/QuestHoldLifts.ts";
 export { ReleaseController } from "./controllers/ReleaseController.ts";

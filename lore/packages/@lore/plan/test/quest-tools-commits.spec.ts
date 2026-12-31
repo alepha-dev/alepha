@@ -9,6 +9,7 @@ import { AlephaServer } from "alepha/server";
 import { AlephaFake } from "alepha/testing/faker";
 import { describe, expect, it } from "vitest";
 
+import { QuestController } from "../src/api/controllers/QuestController.ts";
 import { LorePlanApi } from "../src/api/index.ts";
 import { QuestTools } from "../src/mcp/index.ts";
 import { LorePlanMcp } from "../src/mcp/index.ts";
@@ -65,7 +66,15 @@ const setup = async () => {
       accept,
     });
 
-  return { questTools, project, call, forge, OWNER };
+  return {
+    questTools,
+    questApi: alepha.inject(QuestController),
+    asOwner: <R>(fn: () => R) => asUser(OWNER, fn),
+    project,
+    call,
+    forge,
+    OWNER,
+  };
 };
 
 describe("Lore MCP: quest commit trail", () => {
@@ -207,5 +216,32 @@ describe("Lore MCP: quest commit trail", () => {
       "aaaaaaa",
       "bbbbbbb",
     ]);
+  });
+
+  /**
+   * What a quest cost is no longer recorded (#Q6609), but an older CLI or an
+   * agent whose instructions still name `usage` keeps sending it.
+   */
+  it("completes a quest for a caller that still sends usage", async () => {
+    const { questTools, call, forge, asOwner, questApi } = await setup();
+    const usage = [
+      { agent: "claude", outputTokens: 12, source: "self-reported" },
+    ];
+
+    const overMcp = await forge(true);
+    await call(questTools.quest_complete, { id: overMcp.id, usage });
+    const overHttp = await forge(true);
+    await asOwner(() =>
+      questApi.completeQuest({
+        params: { id: overHttp.id },
+        body: { usage } as object,
+      }),
+    );
+
+    for (const { id } of [overMcp, overHttp]) {
+      const read = await call(questTools.quest_get, { id });
+      expect(read.completedAt).toBeTruthy();
+      expect(read).not.toHaveProperty("usage");
+    }
   });
 });

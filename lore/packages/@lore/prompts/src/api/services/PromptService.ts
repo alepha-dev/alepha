@@ -824,13 +824,7 @@ export class PromptService {
       user,
       found.row?.rulesFolioId,
     );
-    // A copy goes to an interactive session, never to a job (#Q5139): the
-    // built-in's note for it is added here, and a run never reads it.
-    const note = this.registry.get(prompt.name)?.copyNote;
-    const text = renderPromptText(
-      note ? `${prompt.text}\n\n${note}` : prompt.text,
-      values,
-    );
+    const text = renderPromptText(prompt.text, values);
     return { text: PromptService.joinRules(text, rules), prompt };
   }
 

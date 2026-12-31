@@ -36,7 +36,6 @@ import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
 import { triageBotPlaybook } from "../prompts/triageBotPlaybook.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
-import { usageCopyNote } from "../prompts/usageCopyNote.ts";
 import { weeklyStatusPromptText } from "../prompts/weeklyStatusPrompt.ts";
 import {
   workEpicPromptText,
@@ -197,7 +196,6 @@ export class PlanPrompts {
       chain: (context) => this.chainEpic(context),
       text: workEpicPromptText,
       textFor: workEpicPromptTextFor,
-      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkEpic(context),
       oneShot: true,
     });
@@ -218,7 +216,6 @@ export class PlanPrompts {
       pins: ["quest"],
       text: workQuestPromptText,
       textFor: workQuestPromptTextFor,
-      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkQuest(context),
       oneShot: true,
     });
@@ -243,7 +240,6 @@ export class PlanPrompts {
       needs: feedbackOption,
       text: workFeedbackPromptText,
       textFor: workFeedbackPromptTextFor,
-      copyNote: usageCopyNote,
       prepare: (context) => this.prepareWorkFeedback(context),
       oneShot: true,
     });
@@ -287,7 +283,6 @@ export class PlanPrompts {
       pins: ["quests"],
       text: workLooseQuestsPromptText,
       textFor: workLooseQuestsPromptTextFor,
-      copyNote: usageCopyNote,
       // A quest under an epic or held for a person plans no run (#Q4331).
       acceptsEvent: (event) => this.looseQuestEvent(event),
       // Loop until done (#Q5818): 6 quests a run, the rest at once after.

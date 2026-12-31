@@ -8,14 +8,12 @@ import { epicReviewItems } from "../api/entities/epicReviewItems.ts";
 import { epicReviews } from "../api/entities/epicReviews.ts";
 import { type Epic, epics } from "../api/entities/epics.ts";
 import { feedback } from "../api/entities/feedback.ts";
-import { modelPrices } from "../api/entities/modelPrices.ts";
 import { questFlowDaily } from "../api/entities/questFlowDaily.ts";
 import {
   type Quest,
   type QuestInsert,
   quests,
 } from "../api/entities/quests.ts";
-import { questUsage } from "../api/entities/questUsage.ts";
 import { releases } from "../api/entities/releases.ts";
 
 type EpicInsert = Infer<typeof epics.insertSchema>;
@@ -36,8 +34,6 @@ export class WorkTestEntities extends CoreTestEntities {
   epicReviewItems = $repository(epicReviewItems);
   quests = $repository(quests);
   questFlowDaily = $repository(questFlowDaily);
-  questUsage = $repository(questUsage);
-  modelPrices = $repository(modelPrices);
 
   /**
    * The bag the container constructed, when it is a Work one or a subclass

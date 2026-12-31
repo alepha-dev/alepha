@@ -1,0 +1,199 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2671265d-ed7a-491c-9f2b-b4033375d283",
+  "prevIds": ["c0fb3129-52e9-40dc-afd3-441fe95d3bc2"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "quest_usage"],
+      "writes": [
+        "s|tbl|public.quest_usage",
+        "n|tbl|public.quest_usage",
+        "e|tbl|public.quest_usage",
+        "n|rel|public.quest_usage",
+        "n|type|public.quest_usage"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "model_prices"],
+      "writes": [
+        "s|tbl|public.model_prices",
+        "n|tbl|public.model_prices",
+        "e|tbl|public.model_prices",
+        "n|rel|public.model_prices",
+        "n|type|public.model_prices"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"quest_usage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"model_prices\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"quest_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"agent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"input_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"output_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"cache_read_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"cache_write_tokens\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"requests\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"turns\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"duration_sec\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"cost_usd\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"cost_kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"author_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"job_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"price_ref\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"quest_usage\",\"split\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"aliases\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"input_per_m_tok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"output_per_m_tok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"cache_read_per_m_tok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"cache_write_per_m_tok\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"model_prices\",\"per_request\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"quest_usage_quest_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"quest_usage_project_id_created_at_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"quest_usage_job_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"model_prices_model_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"quest_usage\",\"quest_usage_project_id_projects_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"quest_usage\",\"quest_usage_quest_id_quests_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"quest_usage\",\"quest_usage_author_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"quest_usage\",\"quest_usage_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"model_prices\",\"model_prices_pkey\"]"
+    }
+  ]
+}

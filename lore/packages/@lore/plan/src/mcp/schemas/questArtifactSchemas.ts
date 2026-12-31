@@ -7,9 +7,6 @@ import {
 } from "@lore/core/schemas";
 import { z } from "alepha";
 
-import { questUsageEntrySchema } from "../../api/schemas/questUsageEntrySchema.ts";
-import { questUsageInputSchema } from "../../api/schemas/questUsageInputSchema.ts";
-import { questUsageTotalSchema } from "../../api/schemas/questUsageTotalSchema.ts";
 /**
  * One row of a quest's discussion, as MCP hands it out.
  *
@@ -91,17 +88,6 @@ export const questCommitAddResultSchema = z.object({
   id: z.integer(),
   shortId: z.integer(),
   commits: z.array(questCommitRefSchema),
-});
-
-export const questUsageAddParamsSchema = entityRefSchema.extend(
-  questUsageInputSchema.shape,
-);
-
-export const questUsageAddResultSchema = z.object({
-  id: z.integer(),
-  shortId: z.integer(),
-  entry: questUsageEntrySchema,
-  total: questUsageTotalSchema,
 });
 
 export const questAttachmentGetParamsSchema = entityRefSchema.extend({

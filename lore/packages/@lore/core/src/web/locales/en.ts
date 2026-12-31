@@ -494,10 +494,6 @@ export default {
   "quest.status.completed": "Completed",
   "quest.status.shelved": "Shelved",
   "quest.status.onHold": "On hold",
-  "dashboard.footer.cost.quests": "$1 over $2 quests",
-  "dashboard.footer.cost.total": "$1 in all",
-  "dashboard.footer.cost.selfReported": "≈$1 self-reported",
-  "dashboard.footer.cost.unpriced": "$1 unpriced",
   "project.create.name": "Name",
   "project.create.name.helper":
     "Set a short name for identifying your project.",
@@ -688,9 +684,6 @@ export default {
   "project.capability.plan.option.reminder.label": "Reminders",
   "project.capability.plan.option.reminder.description":
     "Nudge whoever holds a quest that has gone quiet.",
-  "project.capability.plan.option.cost.label": "Cost",
-  "project.capability.plan.option.cost.description":
-    "Show what working each quest cost, on quests, epics and the dashboard.",
   "project.capability.plan.option.questLog.label": "My quests",
   "project.capability.plan.option.questLog.description":
     "Show the My quests pane beside the Quests pages, for every member.",

@@ -7,11 +7,9 @@ import type {
   AdminMachineController,
   AdminReportController,
 } from "@lore/core/api";
-import type { AdminModelPriceController } from "@lore/plan/api";
 import { z } from "alepha";
 import { $client } from "alepha/server/links";
 import {
-  CircleDollarSign,
   Flag,
   FolderKanban,
   GitPullRequest,
@@ -40,7 +38,6 @@ export class LoreAdminRouter {
   protected readonly mcpApi = $client<AdminMcpController>();
   protected readonly githubApi = $client<AdminGitHubController>();
   protected readonly reportApi = $client<AdminReportController>();
-  protected readonly priceApi = $client<AdminModelPriceController>();
   /**
    * Gated on the action rather than on `admin:project:read` alone. The
    * permission is declared by this page's own `$secure`, so an admin holding
@@ -126,23 +123,6 @@ export class LoreAdminRouter {
     },
     can: () => this.mcpApi.readMcpCalls.can(),
     lazy: () => import("./AdminMcp.client.tsx"),
-  });
-
-  /**
-   * The instance's model price table (#Q5136, epic #E212): what a quest's
-   * usage is priced at when its agent gave no dollars. Same gate shape.
-   */
-  adminModelPrices = $pageAdmin({
-    path: "/model-prices",
-    head: { title: "Model prices" },
-    nav: {
-      label: "Model prices",
-      icon: <CircleDollarSign />,
-      group: "Lore",
-      order: 105,
-    },
-    can: () => this.priceApi.findModelPrices.can(),
-    lazy: () => import("./AdminModelPrices.tsx"),
   });
 
   /**

@@ -47,7 +47,6 @@ import QuestViewDuplicateButton from "./QuestViewDuplicateButton.tsx";
 import QuestViewEditButton from "./QuestViewEditButton.tsx";
 import QuestViewRailAction from "./QuestViewRailAction.tsx";
 import QuestViewRailCommit from "./QuestViewRailCommit.tsx";
-import QuestViewRailCost from "./QuestViewRailCost.tsx";
 import QuestViewRailEpicLink from "./QuestViewRailEpicLink.tsx";
 import QuestViewRailRow from "./QuestViewRailRow.tsx";
 import QuestViewRailSlot from "./QuestViewRailSlot.tsx";
@@ -119,7 +118,6 @@ const QuestViewRail = (props: QuestViewRailProps) => {
   const questChronoEnabled = capabilityOption(project, "plan", "chrono");
   const questReminderEnabled = capabilityOption(project, "plan", "reminder");
   const questEstimateEnabled = capabilityOption(project, "plan", "estimate");
-  const questCostEnabled = capabilityOption(project, "plan", "cost");
   const epicsEnabled = capabilityOption(project, "plan", "epics");
   const releasesEnabled = capabilityOption(project, "plan", "releases");
 
@@ -395,11 +393,6 @@ const QuestViewRail = (props: QuestViewRailProps) => {
             <PastPullRequestLinks pullRequests={pullRequests} />
           </QuestViewRailRow>
         )}
-
-        {/* What working it cost (#E212): no row until something recorded
-            usage on it, and none in a project without the Cost option
-            (#Q5219). */}
-        {questCostEnabled && <QuestViewRailCost quest={quest} />}
       </div>
 
       <QuestViewRailTags quest={quest} onUpdate={props.onUpdate} />

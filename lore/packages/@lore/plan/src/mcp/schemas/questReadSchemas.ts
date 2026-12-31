@@ -10,8 +10,6 @@ import { z } from "alepha";
 import { questLiveCopySchema } from "../../api/schemas/questLiveCopySchema.ts";
 import { questReleaseWaitSchema } from "../../api/schemas/questReleaseWaitSchema.ts";
 import { questStatusSchema } from "../../api/schemas/questResourceSchema.ts";
-import { questUsageEntrySchema } from "../../api/schemas/questUsageEntrySchema.ts";
-import { questUsageTotalSchema } from "../../api/schemas/questUsageTotalSchema.ts";
 import { objectiveSchema } from "./objectiveSchema.ts";
 import { pullRequestRefSchema } from "./pullRequestSchemas.ts";
 import {
@@ -45,14 +43,6 @@ const questEpicRefSchema = z.object({
   status: epicStatusSchema.describe(
     "Epic lifecycle status, and the permission on this quest. Under a `ready` or `in_progress` epic it can be accepted, assigned and completed, and accepting the first quest of a `ready` epic moves it to `in_progress`. Under a `draft` epic it is still being specified: the quest reads `draft` unless somebody already took or finished it, quest_accept refuses, and it becomes `todo` when the epic is marked ready (the owner's call, with epic_set_status). Under a `completed` epic it is a record, and the way forward is a new epic.",
   ),
-});
-
-/**
- * A quest's usage on `quest_get` (#E212): present only when it has entries.
- */
-const questUsageReadSchema = z.object({
-  entries: z.array(questUsageEntrySchema.omit({ authorId: true })),
-  total: questUsageTotalSchema,
 });
 
 // -----------------------------------------------------------------------------
@@ -305,11 +295,6 @@ export const questGetResultSchema = z.object({
     .array(pullRequestRefSchema)
     .describe(
       "The epic's pull requests, present only when this quest is in an epic, has none of its own, and the epic has some: the pull request this quest shipped through, recorded once on the epic.",
-    )
-    .optional(),
-  usage: questUsageReadSchema
-    .describe(
-      "What working this quest cost: one entry per session or job and model, oldest first, and their total. The headline (`total.costUsd`) sums job and measured entries; `total.selfReported` sums the self-reported ones apart. `unpriced` counts entries with no known dollars, which are missing from the total, not zero. Absent when nothing was recorded.",
     )
     .optional(),
   live: z

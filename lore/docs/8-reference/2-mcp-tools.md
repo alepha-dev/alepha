@@ -116,13 +116,12 @@ See [Quests](/lore/docs/plan-quests).
 | `quest_unassign`        | Send a quest back to the backlog, nobody's. `keepAssignee: true` only stops it.                                                                    |
 | `quest_reminder_set`    | Set or clear your reminder on a quest you hold.                                                                                                    |
 | `quest_objective_set`   | Tick or untick one objective.                                                                                                                      |
-| `quest_complete`        | Close a quest, with a summary, the commits, a reason for each waived objective, and its `usage`.                                                   |
+| `quest_complete`        | Close a quest, with a summary, the commits and a reason for each waived objective.                                                                 |
 | `quest_review`          | Ask for a review of a quest in progress: it moves to `review`.                                                                                     |
 | `quest_approve`         | Approve a quest in `review`: it becomes `landing`, or `completed` with nothing to land. Refused to an agent job.                                   |
 | `quest_request_changes` | Send a quest in `review` back to `in_progress`, with the reason in its Discussion.                                                                 |
 | `quest_mark_landed`     | Mark a landing quest, or every landing quest of an epic, landed, when its work reached the default branch another way. Refused to an agent job.    |
 | `quest_commit_add`      | Record a commit on a quest, completed ones included.                                                                                               |
-| `quest_usage_add`       | Record what working a quest cost, one entry per model: measured or self-reported, never invented. Refused to an agent job.                         |
 | `quest_hold`            | Put a quest on hold, with a required reason posted as a comment, and an optional `until` date when it lifts on its own.                            |
 | `quest_unhold`          | Lift a hold, back to whatever it was before.                                                                                                       |
 | `quest_shelve`          | Set a to-do quest aside without deleting it.                                                                                                       |

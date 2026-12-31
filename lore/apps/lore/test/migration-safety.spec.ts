@@ -130,6 +130,9 @@ const SANCTIONED_DROPS: Record<string, string[]> = {
   // leaf, rebuilt on SQLite to make the two columns nullable, every row
   // copied. Postgres drops the two constraints in place.
   "20261231160000_quality_partial_coverage": ["quality_runs"],
+  // Quest usage and model prices (#Q6609): both leaves.
+  "20261231183554_drop_quest_usage": ["model_prices", "quest_usage"],
+  "20261231183703_drop_quest_usage": ["model_prices", "quest_usage"],
   // Lore's pull requests are gone (#Q5781, #E246): three migrations, children
   // first, so each table is a leaf when it goes and nothing else points at
   // any of them.

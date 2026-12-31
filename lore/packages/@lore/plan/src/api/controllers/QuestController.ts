@@ -24,7 +24,6 @@ import {
   questResourceSchema,
   questStatusSchema,
 } from "../schemas/questResourceSchema.ts";
-import { questUsageInputSchema } from "../schemas/questUsageInputSchema.ts";
 import { QuestLifecycleService } from "../services/QuestLifecycleService.ts";
 import { QuestQueryService } from "../services/QuestQueryService.ts";
 import { QuestResourceMapper } from "../services/QuestResourceMapper.ts";
@@ -633,7 +632,6 @@ export class QuestController {
           )
           .optional(),
         commits: z.array(this.commitInputSchema).optional(),
-        usage: z.array(questUsageInputSchema).max(20).optional(),
       }),
       response: questResourceSchema,
     },

@@ -4,7 +4,6 @@ import type { FeedbackController } from "@lore/plan/api";
 import type { QuestAttachmentController } from "@lore/plan/api";
 import type { QuestCommentController } from "@lore/plan/api";
 import type { QuestChange, QuestController } from "@lore/plan/api";
-import type { QuestUsageController } from "@lore/plan/api";
 import type { ReleaseController } from "@lore/plan/api";
 import type { LiveQuestController } from "@lore/ship/api";
 import { $inject, z } from "alepha";
@@ -12,19 +11,16 @@ import { $command, CommandError, UsageError } from "alepha/command";
 import { $client } from "alepha/server/links";
 import { FileSystemProvider } from "alepha/system";
 
-import { SessionUsageReader } from "../../usage/index.ts";
 import { $projectFlag } from "../schemas/projectFlag.ts";
 import { pullRequestLineOf } from "../schemas/pullRequestLine.ts";
 import { LoreClientService } from "../services/LoreClientService.ts";
 import { LoreOutput } from "../services/LoreOutput.ts";
 import { LoreProjectResolver } from "../services/LoreProjectResolver.ts";
 import { LoreReferences } from "../services/LoreReferences.ts";
-import { SessionUsageHighWater } from "../services/SessionUsageHighWater.ts";
-import { SessionUsageLocator } from "../services/SessionUsageLocator.ts";
 
 /**
  * `lore quest list | get | create | update | accept | ready | draft |
- * objective set | comment add | commit add | usage add | hold | unhold | shelve |
+ * objective set | comment add | commit add | hold | unhold | shelve |
  * unshelve | assign | unassign | complete | delete | tags | attachment get`.
  *
  * ```bash
@@ -72,9 +68,6 @@ export class QuestCommand {
   protected readonly refs = $inject(LoreReferences);
   protected readonly render = $inject(LoreOutput);
   protected readonly fs = $inject(FileSystemProvider);
-  protected readonly sessionLocator = $inject(SessionUsageLocator);
-  protected readonly highWater = $inject(SessionUsageHighWater);
-  protected readonly usageReader = new SessionUsageReader();
 
   /**
    * ⚠️ Declared after `client`: a field initializer reading a field declared
@@ -88,9 +81,6 @@ export class QuestCommand {
     this.client.scope(),
   );
   protected readonly epicApi = $client<EpicController>(this.client.scope());
-  protected readonly usageApi = $client<QuestUsageController>(
-    this.client.scope(),
-  );
   protected readonly liveApi = $client<LiveQuestController>(
     this.client.scope(),
   );
@@ -1088,295 +1078,6 @@ export class QuestCommand {
     },
   });
 
-  /**
-   * The figures of a usage entry, one flag each, as `quest_usage_add`'s
-   * params. With none of them, the command measures instead.
-   */
-  protected static readonly USAGE_FLAGS = {
-    agent: z
-      .text({
-        maxLength: 64,
-        description:
-          "The agent: claude, copilot, gemini-cli, antigravity, codex, or another id. Measuring: which agent's log to read (default: the most recent session in this directory).",
-      })
-      .optional(),
-    model: z
-      .text({ maxLength: 128, description: "The model the figures are for." })
-      .optional(),
-    inputTokens: z
-      .integer()
-      .min(0)
-      .describe("Fresh input tokens, the cache's excluded.")
-      .optional(),
-    outputTokens: z.integer().min(0).describe("Output tokens.").optional(),
-    cacheReadTokens: z
-      .integer()
-      .min(0)
-      .describe("Input tokens read from the prompt cache.")
-      .optional(),
-    cacheWriteTokens: z
-      .integer()
-      .min(0)
-      .describe("Input tokens written to the prompt cache.")
-      .optional(),
-    requests: z
-      .integer()
-      .min(0)
-      .describe("Requests, for an agent billed by the request.")
-      .optional(),
-    turns: z.integer().min(0).describe("Agent turns.").optional(),
-    durationSec: z
-      .integer()
-      .min(0)
-      .describe("Wall time spent on the quest, in seconds.")
-      .optional(),
-    costUsd: z
-      .number()
-      .min(0)
-      .describe(
-        "Dollars, only when the agent or its account said so, with --cost-kind.",
-      )
-      .optional(),
-    costKind: z
-      .enum(["billed", "api-equivalent", "unknown"])
-      .describe("What --cost-usd is: billed or api-equivalent.")
-      .optional(),
-    source: z
-      .enum(["measured", "self-reported"])
-      .describe(
-        "With figures: measured (read from a log) or self-reported (what you believe, shown as approximate). Without figures the command measures.",
-      )
-      .optional(),
-  };
-
-  public readonly usageAdd = $command({
-    name: "add",
-    description:
-      "Record what working a quest cost. With no figures, measures it from this session's own log: the agent's calls since the quest was accepted, one entry per model",
-    args: QuestCommand.REF_ARG,
-    use: [$projectFlag()],
-    flags: z.object({
-      ...QuestCommand.USAGE_FLAGS,
-      session: z
-        .text({
-          description:
-            "The session log to read, instead of the most recent one of this directory. Antigravity's is only read this way.",
-        })
-        .optional(),
-      since: z
-        .datetime()
-        .describe(
-          "Count calls from then, as an ISO 8601 datetime, instead of since the quest was accepted.",
-        )
-        .optional(),
-      dryRun: z
-        .boolean()
-        .describe("Print what would be recorded, and record nothing.")
-        .optional(),
-      ...LoreOutput.FLAGS,
-    }),
-    handler: async ({ args, flags, print }) => {
-      const shortId = this.refs.quest(args);
-      const { projectId } = await this.projects.named(flags.project);
-
-      const quest = await this.questApi.getQuestByShortId({
-        params: { projectId, shortId },
-      });
-      const explicit = [
-        flags.inputTokens,
-        flags.outputTokens,
-        flags.cacheReadTokens,
-        flags.cacheWriteTokens,
-        flags.requests,
-        flags.turns,
-        flags.durationSec,
-        flags.costUsd,
-      ].some((it) => it !== undefined);
-
-      if (!explicit) {
-        await this.measureUsage(quest, flags, print);
-        return;
-      }
-      if (!flags.agent || !flags.source) {
-        throw new UsageError(
-          "Figures need --agent and --source (measured or self-reported). Leave the figures out to measure this session's log.",
-        );
-      }
-      const body = {
-        agent: flags.agent,
-        model: flags.model,
-        inputTokens: flags.inputTokens,
-        outputTokens: flags.outputTokens,
-        cacheReadTokens: flags.cacheReadTokens,
-        cacheWriteTokens: flags.cacheWriteTokens,
-        requests: flags.requests,
-        turns: flags.turns,
-        durationSec: flags.durationSec,
-        costUsd: flags.costUsd,
-        costKind: flags.costKind,
-        source: flags.source,
-      };
-      if (flags.dryRun) {
-        this.render.written(
-          print,
-          flags.output,
-          [body],
-          `Would record ${body.source} usage of ${body.agent} on Q${quest.shortId}`,
-        );
-        return;
-      }
-      const entry = await this.usageApi.addQuestUsage({
-        params: { id: quest.id },
-        body,
-      });
-
-      this.render.written(
-        print,
-        flags.output,
-        entry,
-        `Recorded ${entry.source} usage of ${entry.agent}${entry.model ? ` (${entry.model})` : ""} on Q${quest.shortId}`,
-      );
-    },
-  });
-
-  /**
-   * Measures a quest's usage from the session's own log (#Q5137): the calls
-   * after the last one counted in that log and since the quest was accepted
-   * (or `--since`), one `measured` entry per model. Only the sums leave the
-   * machine, never the log. Nothing measured, nothing recorded: no zeros.
-   */
-  protected async measureUsage(
-    quest: { id: number; shortId: number; acceptedAt?: string | null },
-    flags: {
-      agent?: string;
-      session?: string;
-      since?: string;
-      dryRun?: boolean;
-      source?: string;
-      output: string;
-    },
-    print: Parameters<LoreOutput["written"]>[0],
-  ): Promise<void> {
-    if (flags.source === "self-reported") {
-      throw new UsageError(
-        "A self-reported entry carries its figures (--output-tokens, --cost-usd, ...): nothing is measured for it.",
-      );
-    }
-    const agents = ["claude", "copilot", "gemini-cli", "antigravity"] as const;
-    const named = flags.agent as (typeof agents)[number] | undefined;
-    if (named && !agents.includes(named)) {
-      throw new CommandError(
-        `Lore reads no local log of ${named}: record what it cost with figures and --source self-reported, only if it shows them.`,
-      );
-    }
-    const cwd = process.cwd();
-    const found = flags.session
-      ? {
-          agent: named ?? this.sessionLocator.agentOf(flags.session),
-          path: flags.session,
-        }
-      : named === "antigravity"
-        ? undefined
-        : await this.sessionLocator.find(cwd, named);
-    if (!found?.agent) {
-      throw new CommandError(
-        named === "antigravity"
-          ? "Antigravity's logs do not say which directory a conversation worked in: pass its transcript with --session (brain/<conversation>/.system_generated/logs/transcript_full.jsonl)."
-          : `No ${named ?? "Claude Code, Copilot CLI or Gemini CLI"} session log found for ${cwd}: pass one with --session, or, only when nothing can be measured, record figures with --source self-reported.`,
-      );
-    }
-    // The session's log and its subagents', one timeline: the high-water
-    // mark is the last call counted across them.
-    const records = [];
-    for (const log of await this.sessionLocator.logsOf(
-      found.agent,
-      found.path,
-    )) {
-      records.push(
-        ...this.usageReader.read(found.agent, await this.fs.readTextFile(log)),
-      );
-    }
-    records.sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
-    const mark = await this.highWater.get(found.path);
-    const since = flags.since ?? quest.acceptedAt ?? undefined;
-    const counted = this.usageReader.window(records, {
-      after: mark,
-      since,
-    });
-    const totals = this.usageReader.sum(counted);
-    if (totals.length === 0) {
-      this.render.written(
-        print,
-        flags.output,
-        [],
-        `Nothing to record on Q${quest.shortId}: no model call in ${found.path} after the last one counted${since ? ` and since ${since}` : ""}.`,
-      );
-      return;
-    }
-    const times = counted
-      .map((it) => (it.at ? Date.parse(it.at) : Number.NaN))
-      .filter((it) => Number.isFinite(it));
-    const durationSec =
-      times.length > 1
-        ? Math.round((Math.max(...times) - Math.min(...times)) / 1000)
-        : undefined;
-    const bodies = totals.map((total, index) => ({
-      agent: found.agent as string,
-      ...(total.model ? { model: total.model } : {}),
-      inputTokens: total.inputTokens,
-      outputTokens: total.outputTokens,
-      cacheReadTokens: total.cacheReadTokens,
-      cacheWriteTokens: total.cacheWriteTokens,
-      // The session's span rides on its first entry only.
-      ...(index === 0 && durationSec !== undefined ? { durationSec } : {}),
-      source: "measured" as const,
-    }));
-    const line = (verb: string) =>
-      `${verb} ${bodies.length} measured ${bodies.length === 1 ? "entry" : "entries"} on Q${quest.shortId} from ${counted.length} calls of ${found.agent}: ${totals
-        .map(
-          (it) =>
-            `${it.model ?? "unknown model"} ${it.inputTokens} in, ${it.outputTokens} out, ${it.cacheReadTokens} cache read, ${it.cacheWriteTokens} cache write`,
-        )
-        .join("; ")}`;
-    if (flags.dryRun) {
-      this.render.written(print, flags.output, bodies, line("Would record"));
-      return;
-    }
-    const last = counted[counted.length - 1]!;
-    const saveMark = () =>
-      this.highWater.set(found.path, {
-        id: last.id,
-        ...(last.at ? { at: last.at } : {}),
-      });
-    const entries = [];
-    for (const body of bodies) {
-      try {
-        entries.push(
-          await this.usageApi.addQuestUsage({ params: { id: quest.id }, body }),
-        );
-      } catch (error) {
-        // Some entries went in: the calls are marked counted all the same,
-        // so a rerun never records them twice; the rest is said, not lost
-        // silently.
-        if (entries.length > 0) await saveMark();
-        throw new CommandError(
-          `Recorded ${entries.map((it) => it.model ?? it.agent).join(", ") || "nothing"} on Q${quest.shortId}, then failed on ${body.model ?? body.agent}: ${error instanceof Error ? error.message : String(error)}${entries.length > 0 ? ". Its calls are marked counted: record that model by hand with figures if it matters." : ""}`,
-        );
-      }
-    }
-    await saveMark();
-    this.render.written(print, flags.output, entries, line("Recorded"));
-  }
-
-  public readonly usage = $command({
-    name: "usage",
-    description: "What working a quest cost: record a usage entry",
-    children: [this.usageAdd],
-    handler: async ({ help }) => {
-      help();
-    },
-  });
-
   public readonly hold = $command({
     name: "hold",
     description: "Put a quest on hold: it is blocked on something outside it",
@@ -1836,7 +1537,6 @@ export class QuestCommand {
       this.objective,
       this.comment,
       this.commit,
-      this.usage,
       this.hold,
       this.unhold,
       this.shelve,

@@ -6,7 +6,6 @@ import {
 import { z } from "alepha";
 
 import { questStatusSchema } from "../../api/schemas/questResourceSchema.ts";
-import { questUsageInputSchema } from "../../api/schemas/questUsageInputSchema.ts";
 import { questCommitInputSchema } from "./questArtifactSchemas.ts";
 
 export const QUEST_READY_AT_DESCRIPTION =
@@ -220,13 +219,6 @@ export const questCompleteParamsSchema = entityRefSchema.extend({
     .array(questCommitInputSchema)
     .describe(
       "What shipped, recorded on the quest so the next reader does not have to grep a git log for the quest number. Add a sha that only turns up after the merge with `quest_commit_add`.",
-    )
-    .optional(),
-  usage: z
-    .array(questUsageInputSchema)
-    .max(20)
-    .describe(
-      "What working the quest cost, one entry per model, as `quest_usage_add` takes it. Measured figures (`lore quest usage add` reads them from your session's log) over self-reported ones; never invent numbers. Refused to an agent job, whose usage Lore records itself.",
     )
     .optional(),
 });

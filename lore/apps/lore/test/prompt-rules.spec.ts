@@ -239,9 +239,7 @@ describe("prompt rules", () => {
     expect(cleared.promptHash).toBe(plain.promptHash);
   });
 
-  it("adds the rules to a copy, after the note a copy carries", async ({
-    expect,
-  }) => {
+  it("adds the rules to a copy, after its words", async ({ expect }) => {
     const f = await folio();
     await link("work-quest", f.shortId);
     const quest = await createTestQuest(w.alepha, await project(), {});
@@ -249,10 +247,6 @@ describe("prompt rules", () => {
     const { opening, closing } = await block(f.shortId);
     expect(text).toContain(opening);
     expect(text.endsWith(closing)).toBe(true);
-    expect(text.indexOf("lore quest usage add")).toBeLessThan(
-      text.indexOf("## Project rules"),
-    );
-    expect(text.indexOf("lore quest usage add")).toBeGreaterThan(-1);
   });
 
   it("keeps the rules in the prompt of every built-in that writes its own", async ({

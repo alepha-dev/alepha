@@ -45,8 +45,7 @@ export type SessionUsageAgent =
 
 /**
  * Reads what an agent's own local session log says each model call cost
- * (#E212): the CLI's `lore quest usage add` measures an interactive session
- * with it, and Bay the transcript of a Claude job. It reads text and answers
+ * (#E212): Bay measures the transcript of a Claude job with it. It reads text and answers
  * numbers: it opens no file and sends nothing anywhere, so a transcript's
  * content never leaves the machine, only the sums.
  *

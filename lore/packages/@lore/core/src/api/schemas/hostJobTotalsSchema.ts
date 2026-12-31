@@ -11,8 +11,9 @@ import { type Infer, z } from "alepha";
  * agent that ran and the variable its account signed in with
  * (`ANTHROPIC_API_KEY` bills, an OAuth token does not). An older Bay sends
  * none of them: cache unknown. `timeline` is a Claude job's usage per
- * model and minute, read from its transcript (#Q5165): what splits a
- * multi-quest job by message.
+ * model and minute, read from its transcript (#Q5165). Nothing reads
+ * it since quests no longer carry a cost (#Q6609); it is accepted because
+ * Bay still sends it.
  */
 export const hostJobTotalsSchema = z.object({
   turns: z.integer().min(0).optional(),

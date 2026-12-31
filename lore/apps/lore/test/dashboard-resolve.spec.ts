@@ -1630,27 +1630,26 @@ describe("dashboard resolve", () => {
       });
     });
 
-    it("degrades a card whose metric this build does not know", async ({
-      expect,
-    }) => {
-      const { user } = await memberOf(ctx);
-      const [id] = await only(ctx, user, [
-        { metric: "activeQuests", scope: { kind: "all" } },
-      ]);
-      // A card written by a newer deploy, or a metric since removed.
-      await ctx.repos.cards.updateOne(
-        { id: { eq: id } },
-        { metric: "somethingFromTheFuture" },
-      );
+    // The second is what a board kept of the quest cost tiles (#Q6609).
+    it.for(["somethingFromTheFuture", "costPerQuest"])(
+      "degrades a card whose metric this build does not know: %s",
+      async (metric, { expect }) => {
+        const { user } = await memberOf(ctx);
+        const [id] = await only(ctx, user, [
+          { metric: "activeQuests", scope: { kind: "all" } },
+        ]);
+        // A card written by a newer deploy, or a metric since removed.
+        await ctx.repos.cards.updateOne({ id: { eq: id } }, { metric });
 
-      const { values } = await ctx.controller.resolveCards(
-        { body: {} },
-        { user },
-      );
+        const { values } = await ctx.controller.resolveCards(
+          { body: {} },
+          { user },
+        );
 
-      expect(values).toHaveLength(1);
-      expect(values[0]).toMatchObject({ cardId: id, ok: false });
-    });
+        expect(values).toHaveLength(1);
+        expect(values[0]).toMatchObject({ cardId: id, ok: false });
+      },
+    );
 
     it("degrades a card whose metric no longer accepts its scope kind", async ({
       expect,

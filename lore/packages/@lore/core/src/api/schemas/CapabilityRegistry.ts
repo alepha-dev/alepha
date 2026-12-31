@@ -230,15 +230,6 @@ export class CapabilityRegistry {
           preselected: false,
         },
         {
-          // What quests cost (#E212), shown only where a project asks
-          // (#Q5219): usage is recorded either way.
-          key: "cost",
-          labelKey: "project.capability.plan.option.cost.label",
-          descriptionKey: "project.capability.plan.option.cost.description",
-          wizard: false,
-          preselected: false,
-        },
-        {
           // The My quests pane beside the Quests pages, for a project that asks
           // for it (#Q6606).
           key: "questLog",
@@ -309,7 +300,6 @@ export class CapabilityRegistry {
         "area_delete",
         "quest_comment_add",
         "quest_commit_add",
-        "quest_usage_add",
         "quest_attachment_add",
         "quest_attachment_get",
         "epic_list",
@@ -458,9 +448,6 @@ export class CapabilityRegistry {
         "dueSoon",
         "recentlyShipped",
         "untriagedFeedback",
-        // What quests cost (#E212, #Q5138).
-        "costPerQuest",
-        "costByAgent",
         // Plan's Requirements (#E153, #Q3775), each needing that option.
         "requirementCoverage",
         "releaseReadiness",

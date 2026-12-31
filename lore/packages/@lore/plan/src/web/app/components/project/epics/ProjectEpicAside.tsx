@@ -14,7 +14,6 @@ import {
   questFlowBranchOf,
 } from "@lore/core/schemas";
 import {
-  capabilityOption,
   currentProjectAtom,
   formatReference,
   hasCapability,
@@ -27,11 +26,9 @@ import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
 import { Check, Copy, GitBranch } from "lucide-react";
 
-import type { QuestUsageController } from "../../../../../api/controllers/QuestUsageController.ts";
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
 import PastPullRequestLinks from "../../shared/PastPullRequestLinks.tsx";
-import QuestUsageTotalLine from "../quest/QuestUsageTotalLine.tsx";
 import EpicReleaseControl from "./EpicReleaseControl.tsx";
 import { epicBlockedBy, epicStatusChip } from "./epicStatus.ts";
 
@@ -70,20 +67,7 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
   const chip = epicStatusChip(props.epic);
   const StatusIcon = chip.icon;
   const blockedBy = epicBlockedBy(props.epic);
-  const usageApi = useClient<QuestUsageController>();
   const [project] = useStore(currentProjectAtom);
-  // Cost is a Plan option (#Q5219): off, the epic says nothing of it.
-  const costEnabled = capabilityOption(project, "plan", "cost");
-  const usage = useQuery(
-    {
-      key: ["epic-usage", props.epic.id],
-      handler: () => usageApi.getEpicUsage({ params: { id: props.epic.id } }),
-      enabled: costEnabled,
-      // The epic's page without its cost is still the epic's page.
-      onError: () => {},
-    },
-    [usageApi, props.epic.id, costEnabled],
-  );
 
   const jobsApi = useClient<HostJobController>();
   const jobId = hasCapability(project, "prompts")
@@ -280,28 +264,6 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
       ),
     },
   ];
-
-  // What its quests cost (#E212): no row until one recorded usage.
-  if (costEnabled && usage.data && usage.data.quests > 0) {
-    rows.push({
-      label: tr("epic.aside.cost"),
-      value: (
-        <div
-          className="flex flex-col items-start gap-0.5"
-          data-testid="epic-cost"
-        >
-          <QuestUsageTotalLine total={usage.data.total} align="start" />
-          <span className="text-muted-foreground text-xs">
-            {usage.data.quests === 1
-              ? tr("epic.aside.cost.quests.one")
-              : tr("epic.aside.cost.quests.other", {
-                  args: [String(usage.data.quests)],
-                })}
-          </span>
-        </div>
-      ),
-    });
-  }
 
   if (props.quests && props.quests.length > 0) {
     const ids = new Set(props.quests.map((q) => q.id));

@@ -25,7 +25,6 @@ import { type Epic, epics } from "../entities/epics.ts";
 import { type Quest, quests } from "../entities/quests.ts";
 import type { Release } from "../entities/releases.ts";
 import type { QuestResource } from "../schemas/questResourceSchema.ts";
-import type { QuestUsageInput } from "../schemas/questUsageInputSchema.ts";
 import type { ReleaseCascade } from "../schemas/releaseCascadeSchema.ts";
 import { DefaultReleaseService } from "./DefaultReleaseService.ts";
 import { EpicWorkflowService } from "./EpicWorkflowService.ts";
@@ -41,7 +40,6 @@ import { QuestService } from "./QuestService.ts";
 import { QuestShelvingService } from "./QuestShelvingService.ts";
 import { QuestStatusEvents } from "./QuestStatusEvents.ts";
 import { QuestUpdateService } from "./QuestUpdateService.ts";
-import { QuestUsageService } from "./QuestUsageService.ts";
 import { ReleaseDraftService } from "./ReleaseDraftService.ts";
 import { ReleaseGateService } from "./ReleaseGateService.ts";
 import { WorkEventSources } from "./WorkEventSources.ts";
@@ -79,7 +77,6 @@ export class QuestLifecycleService {
   protected readonly drafts = $inject(QuestDraftService);
   protected readonly bestEffort = $inject(BestEffort);
   protected readonly hostJobs = $inject(HostJobs);
-  protected readonly usage = $inject(QuestUsageService);
   protected readonly attachments = $inject(QuestAttachmentService);
   protected readonly updates = $inject(QuestUpdateService);
   protected readonly statusEvents = $inject(QuestStatusEvents);
@@ -626,16 +623,11 @@ export class QuestLifecycleService {
           message?: string;
           waive?: Array<{ objectiveId: number; reason: string }>;
           commits?: Array<{ sha: string; message?: string; repo?: string }>;
-          usage?: QuestUsageInput[];
         }
       | undefined,
     user: UserAccountToken,
   ): Promise<QuestResource> {
     this.questMapper.assertTransition(quest, "complete", ["in_progress"]);
-    if (body?.usage?.length) {
-      await this.usage.refuseJobKey(user);
-      for (const entry of body.usage) this.usage.valuesOf(entry);
-    }
 
     const [epic, openDefault] = await Promise.all([
       this.epicWorkflow.epicOf(quest),
@@ -771,9 +763,6 @@ export class QuestLifecycleService {
     }
 
     await this.eventSources.completeQuest(quest, project);
-    for (const entry of body?.usage ?? []) {
-      await this.usage.add(quest, entry, user);
-    }
 
     await Promise.all([
       textChanged

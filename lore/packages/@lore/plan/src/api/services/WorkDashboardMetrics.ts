@@ -2,8 +2,6 @@ import { DashboardMetricCatalog } from "@lore/core/schemas";
 import { $inject } from "alepha";
 
 import { activeQuestsFiltersSchema } from "../schemas/activeQuestsFiltersSchema.ts";
-import { costByAgentFiltersSchema } from "../schemas/costByAgentFiltersSchema.ts";
-import { costPerQuestFiltersSchema } from "../schemas/costPerQuestFiltersSchema.ts";
 import { epicProgressFiltersSchema } from "../schemas/epicProgressFiltersSchema.ts";
 import { heldQuestsFiltersSchema } from "../schemas/heldQuestsFiltersSchema.ts";
 import { releaseProgressFiltersSchema } from "../schemas/releaseProgressFiltersSchema.ts";
@@ -236,56 +234,6 @@ export class WorkDashboardMetrics {
           ? {
               route: "projectFeedback",
               params: { projectSlug: target.projectSlug },
-            }
-          : undefined,
-    });
-
-    // What quests cost (#E212, #Q5138), in dollars, over the board's
-    // window; self-reported dollars apart, in the footer.
-    this.catalog.register({
-      key: "costPerQuest",
-      requires: "quest:read",
-      order: 60,
-      boards: ["project"],
-      group: "quests",
-      labelKey: "dashboard.metric.costPerQuest",
-      hintKey: "dashboard.metric.costPerQuest.hint",
-      icon: "circle-dollar-sign",
-      presentation: "scalar",
-      scopeKinds: ["projects"],
-      filters: costPerQuestFiltersSchema,
-      // Offered and computed only with the Cost option (#Q5219).
-      needs: { capability: "plan", option: "cost" },
-      link: (_scope, target) =>
-        target.projectSlug
-          ? {
-              route: "projectQuests",
-              params: { projectSlug: target.projectSlug },
-              query: { status: "completed" },
-            }
-          : undefined,
-    });
-    this.catalog.register({
-      key: "costByAgent",
-      requires: "quest:read",
-      order: 61,
-      boards: ["project"],
-      group: "quests",
-      labelKey: "dashboard.metric.costByAgent",
-      hintKey: "dashboard.metric.costByAgent.hint",
-      icon: "circle-dollar-sign",
-      presentation: "list",
-      scopeKinds: ["projects"],
-      filters: costByAgentFiltersSchema,
-      // Offered and computed only with the Cost option (#Q5219).
-      needs: { capability: "plan", option: "cost" },
-      defaultSize: { size: 1, height: 2 },
-      link: (_scope, target) =>
-        target.projectSlug
-          ? {
-              route: "projectQuests",
-              params: { projectSlug: target.projectSlug },
-              query: { status: "completed" },
             }
           : undefined,
     });
