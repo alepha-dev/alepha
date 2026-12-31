@@ -238,7 +238,7 @@ describe("the self-upgrade handoff", () => {
       const target = (echo.address() as { port: number }).port;
       const port = somePort();
       const box = await startBay(
-        {},
+        { FIXTURE_BUSY_STOP_MS: "50" },
         {
           "config/config.json": {
             apps: { enabled: true, proxy: { port: port + 6_000 } },
@@ -262,7 +262,9 @@ describe("the self-upgrade handoff", () => {
       );
 
       // A connection accepted by the Bay that leaves is cut, and its client
-      // reconnects: what must never happen is a port nobody listens on.
+      // reconnects. What must never happen to a new one is to be refused, on
+      // a port nobody listens on, or reset in the queue of the listener that
+      // closes (#Q6682).
       const ask = () =>
         new Promise<string>((resolve) => {
           const socket = connect(port, "127.0.0.1", () => socket.write("ping"));
@@ -281,13 +283,15 @@ describe("the self-upgrade handoff", () => {
 
       let stop = false;
       const answers = new Map<string, number>();
-      const load = (async () => {
+      const load = async () => {
         while (!stop) {
           const answer = await ask();
           answers.set(answer, (answers.get(answer) ?? 0) + 1);
-          await Bun.sleep(2);
+          // As above: a pause, or the kernel's tables fill.
+          await Bun.sleep(5);
         }
-      })();
+      };
+      const loads = Array.from({ length: 8 }, load);
 
       await control.request(
         box.socket,
@@ -305,10 +309,11 @@ describe("the self-upgrade handoff", () => {
         await Bun.sleep(100);
       await Bun.sleep(500);
       stop = true;
-      await load;
+      await Promise.all(loads);
       echo.close();
 
       expect(answers.get("ECONNREFUSED") ?? 0).toBe(0);
+      expect(answers.get("ECONNRESET") ?? 0).toBe(0);
       expect(answers.get("ping")).toBeGreaterThan(50);
       // Served by the new Bay, the old one having exited.
       expect(await status(box.socket)).not.toMatchObject({

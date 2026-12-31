@@ -120,7 +120,7 @@ export class ListenerDivert {
         )
         .map((socket) => own.get(socket.inode)!);
     } catch (error) {
-      this.log.warn("The proxy's listeners could not be read", { error });
+      this.log.warn("The listeners of this Bay could not be read", { error });
       return [];
     }
   }

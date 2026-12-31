@@ -36,7 +36,9 @@ export interface TcpForward {
  * until either side closes them.
  *
  * A port is bound with `reusePort`: during a handoff the successor listens
- * on it before its predecessor lets go, so no connection is refused (#Q6459).
+ * on it before its predecessor lets go, so no connection is refused (#Q6459),
+ * and the predecessor hands it the new ones before `stop` (`ListenerDivert`),
+ * so none is reset in the queue of a listener that closes (#Q6682).
  * Two listeners of this very process would share it as silently, so syncs
  * run one at a time, and the ports Bay itself serves on never come here.
  *

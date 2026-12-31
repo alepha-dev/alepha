@@ -5,6 +5,7 @@ import {
 import { AlephaError, $hook, $inject } from "alepha";
 import { $logger } from "alepha/logger";
 
+import { ListenerDivert } from "../apps/ListenerDivert.ts";
 import { ServiceDumpRegistry } from "../backups/ServiceDumpRegistry.ts";
 import { ConfigStore } from "../config/ConfigStore.ts";
 import { ControlRefusal, ControlServer } from "../control/ControlServer.ts";
@@ -60,7 +61,10 @@ export class StackCommands {
   protected readonly stacks = $inject(Stacks);
   protected readonly stackBackups = $inject(StackBackups);
   protected readonly serviceDumps = $inject(ServiceDumpRegistry);
+  protected readonly divert = $inject(ListenerDivert);
   protected timer?: ReturnType<typeof setInterval>;
+  /** Set until the Bay this one replaces has left. */
+  protected takingOver = false;
 
   protected readonly onConfigure = $hook({
     on: "configure",
@@ -71,17 +75,29 @@ export class StackCommands {
         name: "stacks-tcp",
         restartOn: appsRestartOn,
         overlap: true,
-        start: async ({ paths }) => {
+        start: async ({ paths, takingOver }) => {
+          this.takingOver = Boolean(takingOver);
           if (!this.config.current.apps.enabled) return;
           this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);
           await this.stacks.syncTcp();
         },
-        stop: () => this.stacks.tcp.stop(),
+        // The new connections go to the Bay that took over, if there is one,
+        // as the apps proxy's do (#Q6682). A Bay that gives up before it took
+        // over is the newcomer itself: it leaves them to the one that stays.
+        stop: async () => {
+          if (!this.takingOver) {
+            await this.divert.leave(this.stacks.tcp.ports());
+          }
+          this.stacks.tcp.stop();
+        },
       });
       this.daemon.register({
         name: "stacks",
         restartOn: appsRestartOn,
+        // Not `overlap`: the Bay this one replaces has left.
         start: async ({ paths }) => {
+          this.takingOver = false;
+          for (const port of this.stacks.tcp.ports()) this.divert.settle(port);
           this.stacks.open();
           if (!this.config.current.apps.enabled) return;
           this.stacks.use(this.config.current.apps.dataDir ?? paths.dataDir);

@@ -8,15 +8,22 @@ import { Alepha } from "alepha";
 import { AppProxy } from "../src/apps/AppProxy.ts";
 import { ListenerDivert } from "../src/apps/ListenerDivert.ts";
 import { ConfigStore } from "../src/config/ConfigStore.ts";
+import { StateStore } from "../src/config/StateStore.ts";
 import type { BayPathSet } from "../src/core/BayPaths.ts";
 import { BayDaemon, type DaemonPart } from "../src/daemon/BayDaemon.ts";
+import { stackEnvRecordSchema } from "../src/schemas/stateSchema.ts";
+import { StackCommands } from "../src/stacks/StackCommands.ts";
+import { StackTcpSync } from "../src/stacks/StackTcpSync.ts";
 
 class RecordingDivert extends ListenerDivert {
   public left: number[][] = [];
   override async leave(ports: number[]): Promise<void> {
     this.left.push(ports);
   }
-  override settle(): void {}
+  public settled: number[] = [];
+  override settle(port: number): void {
+    this.settled.push(port);
+  }
 }
 
 /** Another process on `port`, answering "other". */
@@ -129,6 +136,51 @@ describe("ListenerDivert", () => {
     await part("proxy").start({ paths, takingOver: true });
     await part("proxy-settle").start({ paths });
     await proxy.stop();
+    expect(divert.left).toEqual([[port]]);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("leaves the stacks' TCP ports the same way", async () => {
+    const alepha = Alepha.create().with({
+      provide: ListenerDivert,
+      use: RecordingDivert,
+    });
+    const divert = alepha.inject(ListenerDivert) as RecordingDivert;
+    alepha.inject(StackCommands);
+    const { tcp } = alepha.inject(StackTcpSync);
+    tcp.hostname = "127.0.0.1";
+    await alepha.start();
+    const dir = await mkdtemp(join(tmpdir(), "bay-divert-"));
+    const file = join(dir, "config.json");
+    const port = 26_000 + Math.floor(Math.random() * 6_000);
+    await writeFile(file, JSON.stringify({ apps: { enabled: true } }));
+    await alepha.inject(ConfigStore).load(file);
+    const state = alepha.inject(StateStore);
+    await state.load(join(dir, "state.json"));
+    await state.update((s) => {
+      s.stacks["crm/production"] = stackEnvRecordSchema.parse({
+        stack: "crm",
+        env: "production",
+        tcp: { [port]: 1 },
+      });
+    });
+    const { parts } = alepha.inject(BayDaemon) as unknown as {
+      parts: DaemonPart[];
+    };
+    const part = (name: string) => parts.find((it) => it.name === name)!;
+    const paths = { dataDir: dir } as BayPathSet;
+
+    await part("stacks-tcp").start({ paths, takingOver: true });
+    expect(tcp.ports()).toEqual([port]);
+    await part("stacks-tcp").stop();
+    expect(tcp.ports()).toEqual([]);
+    expect(divert.left).toEqual([]);
+
+    await part("stacks-tcp").start({ paths, takingOver: true });
+    await part("stacks").start({ paths });
+    expect(divert.settled).toEqual([port]);
+    await part("stacks").stop();
+    await part("stacks-tcp").stop();
     expect(divert.left).toEqual([[port]]);
     await rm(dir, { recursive: true, force: true });
   });
