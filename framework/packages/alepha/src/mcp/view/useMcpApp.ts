@@ -24,6 +24,18 @@ import { McpView } from "./McpView.ts";
  * export default SalesChart;
  * ```
  *
+ * `input` holds the complete arguments only. While the model is still writing
+ * them, a host may send them as `partialInput`, to preview and not to act on.
+ *
+ * `openLink` and `sendMessage` resolve to `false` when the host refused, for
+ * instance because the person declined its confirmation:
+ *
+ * ```tsx
+ * if (!(await app.sendMessage("Compare with last year"))) {
+ *   setNotice("The message was not sent.");
+ * }
+ * ```
+ *
  * Only inside a view mounted by `McpView.mount`, which `alepha build` and
  * `alepha dev` do for a `$tool({ ui: { view } })`, or under an explicit
  * `bridge`.
@@ -51,6 +63,13 @@ export interface UseMcpAppReturn extends McpAppState {
     name: string,
     args?: Record<string, unknown>,
   ) => Promise<McpToolCallResult>;
-  openLink: (url: string) => Promise<void>;
-  sendMessage: (text: string) => Promise<void>;
+  /**
+   * Ask the host to open a URL: `false` when it refused.
+   */
+  openLink: (url: string) => Promise<boolean>;
+  /**
+   * Add a message to the conversation, as the user: `false` when the host
+   * refused.
+   */
+  sendMessage: (text: string) => Promise<boolean>;
 }

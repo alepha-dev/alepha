@@ -73,19 +73,29 @@ export class McpAppBridge {
 
   /**
    * Ask the host to open a URL, in a browser tab or wherever it opens links.
+   *
+   * Resolves to `false` when the host refused or failed to open it (its
+   * security policy, the person declining), `true` otherwise.
    */
-  public async openLink(url: string): Promise<void> {
-    await this.request("ui/open-link", { url });
+  public async openLink(url: string): Promise<boolean> {
+    return this.accepted(await this.request("ui/open-link", { url }));
   }
 
   /**
    * Add a message to the conversation, as the user.
+   *
+   * Resolves to `false` when the host refused or failed to deliver it (the
+   * person declining its confirmation, for instance), `true` otherwise.
    */
-  public async sendMessage(text: string): Promise<void> {
-    await this.request("ui/message", {
-      role: "user",
-      content: { type: "text", text },
-    });
+  public async sendMessage(text: string): Promise<boolean> {
+    // A list of blocks, as the schema declares it: the prose of the
+    // specification shows a single object, which a validating host refuses.
+    return this.accepted(
+      await this.request("ui/message", {
+        role: "user",
+        content: [{ type: "text", text }],
+      }),
+    );
   }
 
   /**
@@ -169,10 +179,20 @@ export class McpAppBridge {
     const params = this.isObject(message.params) ? message.params : {};
     switch (message.method) {
       case "ui/notifications/tool-input":
-      case "ui/notifications/tool-input-partial":
         this.update({
           input: this.isObject(params.arguments) ? params.arguments : {},
+          partialInput: undefined,
         });
+        return;
+      case "ui/notifications/tool-input-partial":
+        // One that arrives after the final input has nothing left to say.
+        if (!this.state.input) {
+          this.update({
+            partialInput: this.isObject(params.arguments)
+              ? params.arguments
+              : {},
+          });
+        }
         return;
       case "ui/notifications/tool-result":
         this.update({ result: params as unknown as McpToolCallResult });
@@ -219,6 +239,14 @@ export class McpAppBridge {
     });
   }
 
+  /**
+   * Whether the host did what a request asked: it reports a refusal as a
+   * result carrying `isError`, not as a JSON-RPC error.
+   */
+  protected accepted(result: unknown): boolean {
+    return !(this.isObject(result) && result.isError === true);
+  }
+
   protected notify(method: string, params: Record<string, unknown>): void {
     this.host.postMessage({ jsonrpc: "2.0", method, params }, "*");
   }
@@ -249,9 +277,15 @@ export interface McpAppState {
    */
   ready: boolean;
   /**
-   * The tool call's arguments, once the host sent them.
+   * The tool call's complete arguments, once the host sent them.
    */
   input?: Record<string, unknown>;
+  /**
+   * The arguments so far, while the model is still writing them: incomplete,
+   * and any value may still change. Good for a preview, never to act on.
+   * Gone once `input` is in; not every host sends it.
+   */
+  partialInput?: Record<string, unknown>;
   /**
    * The tool call's result, once it is in.
    */

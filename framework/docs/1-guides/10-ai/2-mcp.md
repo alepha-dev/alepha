@@ -1102,6 +1102,34 @@ It gives the tool's `input` and `result` as the host sends them, the host's
 `openLink` and `sendMessage`. It speaks the extension's `postMessage`
 protocol itself, with no dependency on the MCP SDK.
 
+- **`input` is complete.** While the model is still writing the arguments, some
+  hosts send what there is so far: that is `partialInput`, incomplete and still
+  changing, good for a preview and not to act on. It is gone once `input` is in.
+- **A host may refuse.** `openLink` and `sendMessage` resolve to `false` when
+  the host did not do it, for instance because the person declined its
+  confirmation, and to `true` otherwise:
+
+```tsx
+import { useMcpApp } from "alepha/mcp/view";
+import { useState } from "react";
+
+const AskButton = () => {
+  const app = useMcpApp();
+  const [refused, setRefused] = useState(false);
+  const ask = async () => {
+    setRefused(!(await app.sendMessage("Compare with last year")));
+  };
+  return <button onClick={ask}>{refused ? "Not sent" : "Compare"}</button>;
+};
+
+export default AskButton;
+```
+
+- **A view starts over.** A host may mount it again while the conversation is
+  open, inline or in a side panel: the page restarts from the stored tool
+  result and loses its own state. What must be current or kept is read through
+  `callTool` when the view opens, and saved the same way.
+
 - **`alepha build`** builds each view into one self-contained HTML document
   (scripts, styles and assets inlined, the app's Vite config applied) and
   embeds it in every server slice in place of the import. The server bundle
