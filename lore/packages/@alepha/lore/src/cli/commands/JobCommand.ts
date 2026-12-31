@@ -451,7 +451,7 @@ export class JobCommand {
     return $command({
       name: frozen ? "freeze" : "unfreeze",
       description: frozen
-        ? "Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand until unfreeze"
+        ? "Freeze the project's jobs: cancel the waiting ones, and start nothing but a run by hand until unfreeze"
         : "Unfreeze the project's jobs: triggers and follow-ups start jobs again",
       use: [$projectFlag()],
       flags: z.object({
@@ -468,7 +468,7 @@ export class JobCommand {
           flags.output,
           out,
           frozen
-            ? `Jobs frozen, ${out.cancelled} queued ${out.cancelled === 1 ? "job" : "jobs"} cancelled`
+            ? `Jobs frozen, ${out.cancelled} waiting ${out.cancelled === 1 ? "job" : "jobs"} cancelled`
             : "Jobs unfrozen",
         );
       },

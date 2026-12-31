@@ -43,8 +43,8 @@ export default {
   "jobs.freeze": "Geler les tâches",
   "jobs.freeze.title": "Geler les tâches de ce projet ?",
   "jobs.freeze.description":
-    "$1 tâches en file sont annulées. Celles en cours se terminent. Jusqu'au dégel, seule une exécution à la main lance une tâche.",
-  "jobs.freeze.done": "Tâches gelées, $1 en file annulées",
+    "$1 tâches en attente sont annulées, y compris celles envoyées à une machine qui ne les a pas encore prises. Celles en cours se terminent. Jusqu'au dégel, seule une exécution à la main lance une tâche.",
+  "jobs.freeze.done": "Tâches gelées, $1 en attente annulées",
   "jobs.unfreeze": "Dégeler les tâches",
   "jobs.unfreeze.done": "Tâches dégelées",
   "jobs.frozen": "Tâches gelées",

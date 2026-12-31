@@ -620,7 +620,7 @@ A triggered prompt runs unattended, so it stops by itself:
   **Disable trigger** in the bar that appears. A prompt run by hand is left
   alone.
 - **Freezing the project's jobs** stops every trigger at once, and cancels
-  the jobs waiting in the queue: the snowflake **Freeze jobs** button in the
+  the jobs that wait, in the queue or for their machine: the snowflake **Freeze jobs** button in the
   **Jobs** tab's toolbar. A run by hand still works. See [Freezing the jobs](/lore/docs/agents-jobs#freezing-the-jobs).
 
 To hear about a run that ended, subscribe to **Agent job succeeded** or

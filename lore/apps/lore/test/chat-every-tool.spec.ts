@@ -115,6 +115,11 @@ describe("a chat bot calls every MCP tool (#Q5896)", () => {
       subjectType: "manual",
       subjectId: "every-tool",
     });
+    // Picked up: a freeze cancels one no machine has (#Q6539).
+    await ackMachineCommand(w.alepha, w.machineId, {
+      id: (await w.repos.jobs.getById(job.id)).commandId!,
+      status: "running",
+    });
     return w.keyOf(job.id);
   };
 

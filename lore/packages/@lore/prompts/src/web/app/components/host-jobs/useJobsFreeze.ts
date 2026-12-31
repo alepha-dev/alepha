@@ -7,15 +7,15 @@ import { useRef } from "react";
 export interface UseJobsFreezeOptions {
   projectId: number | undefined;
   /**
-   * Queued jobs shown in the freeze confirmation dialog.
+   * The jobs a freeze would cancel, shown in its confirmation dialog.
    */
-  queuedCount: number;
+  waitingCount: number;
 }
 
 /**
  * Freeze or unfreeze a project's jobs (#Q4917, #Q5654), from the Jobs page
  * only: the status bar's list says it and does not do it (#Q6113). Confirms
- * before freezing (reporting how many queued jobs are cancelled), calls
+ * before freezing (reporting how many waiting jobs are cancelled), calls
  * `setJobsFrozen`, toasts the outcome, and invalidates both
  * `["host-jobs-header", projectId]` and `["host-jobs", projectId]` so both
  * surfaces stay in sync.
@@ -32,13 +32,13 @@ export const useJobsFreeze = (options: UseJobsFreezeOptions) => {
   return useAction<[frozen: boolean], boolean>(
     {
       handler: async (_ctx, frozen) => {
-        const { projectId, queuedCount } = latest.current;
+        const { projectId, waitingCount } = latest.current;
         if (projectId === undefined) return false;
         if (frozen) {
           const sure = await dialog.confirm({
             title: tr("jobs.freeze.title"),
             description: tr("jobs.freeze.description", {
-              args: [String(queuedCount)],
+              args: [String(waitingCount)],
             }),
             confirmLabel: tr("jobs.freeze"),
           });

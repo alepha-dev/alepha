@@ -207,7 +207,7 @@ export class JobTools {
   job_freeze = $tool({
     title: "Freeze a project's jobs",
     description:
-      "Freezes the project's jobs, to release or upgrade a host in peace: every queued job is cancelled (answers how many), and until job_unfreeze nothing starts a job but a member's own run (Run on a prompt, prompt_run, agent_run, a chat turn, Land now). Refused: every prompt trigger, the Lander's own landing runs, a job's chain. A running job finishes; quests are untouched. Needs prompt:manage. Refused under an agent job's own key.",
+      "Freezes the project's jobs, to release or upgrade a host in peace: every job that waits is cancelled, queued or sent to a machine that has not picked it up (answers how many), and until job_unfreeze nothing starts a job but a member's own run (Run on a prompt, prompt_run, agent_run, a chat turn, Land now). Refused: every prompt trigger, the Lander's own landing runs, a job's chain. A running job finishes; quests are untouched. Needs prompt:manage. Refused under an agent job's own key.",
     annotations: { readOnlyHint: false, idempotentHint: true },
     schema: { params: jobProjectParamsSchema, result: jobFreezeResultSchema },
     handler: async ({ params }) => this.setFrozen(params, true),

@@ -256,7 +256,7 @@ describe("ProjectSettingsPromptJobsPage", () => {
 
     fireEvent.click(freezeBtn);
     const confirm = await screen.findByRole("alertdialog");
-    expect(confirm.textContent).toContain("1 queued jobs are cancelled");
+    expect(confirm.textContent).toContain("1 waiting jobs are cancelled");
     const buttons = [...confirm.querySelectorAll("button")];
     fireEvent.click(buttons.find((it) => it.textContent === "Freeze jobs")!);
 

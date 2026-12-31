@@ -139,5 +139,9 @@ export const jobFreezeResultSchema = z.object({
     .string()
     .optional()
     .describe("Since when the jobs are frozen; absent once unfrozen."),
-  cancelled: z.integer().describe("How many queued jobs the freeze cancelled."),
+  cancelled: z
+    .integer()
+    .describe(
+      "How many waiting jobs the freeze cancelled, queued or not picked up by their machine.",
+    ),
 });

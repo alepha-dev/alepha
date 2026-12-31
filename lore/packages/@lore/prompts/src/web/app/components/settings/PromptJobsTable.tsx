@@ -57,8 +57,8 @@ export interface PromptJobsTableProps {
  * it on that prompt, with no prompt filter (#Q4355).
  *
  * The whole table carries the project's freeze (#Q4917, #Q4919): an icon-only
- * toolbar button cancels the queued jobs once confirmed and starts nothing but
- * a run by hand until unfrozen; while frozen, the snowflake animates (static
+ * toolbar button cancels the jobs no machine has picked up once confirmed and
+ * starts nothing but a run by hand until unfrozen; while frozen, the snowflake animates (static
  * under reduced motion) and its tooltip says since when. `prompt:manage` only,
  * the rank that runs and triggers prompts.
  *
@@ -118,12 +118,14 @@ const PromptJobsTable = (props: PromptJobsTableProps) => {
     },
     [prompts, project?.id],
   );
-  const queuedCount = (data?.items ?? []).filter(
-    (it) => it.status === "queued",
+  // What a freeze cancels: CI jobs are left alone, and a job its machine has
+  // not picked up waits like a queued one (#Q6539).
+  const waitingCount = (data?.items ?? []).filter(
+    (it) => it.kind !== "ci" && (it.status === "queued" || it.awaitsMachine),
   ).length;
   const freeze = useJobsFreeze({
     projectId: project?.id,
-    queuedCount,
+    waitingCount,
   });
   if (!project) return null;
   const slug = project.slug ?? String(project.id);

@@ -43,8 +43,8 @@ export default {
   "jobs.freeze": "Freeze jobs",
   "jobs.freeze.title": "Freeze this project's jobs?",
   "jobs.freeze.description":
-    "$1 queued jobs are cancelled. Running jobs finish. Until you unfreeze, only a run by hand starts a job.",
-  "jobs.freeze.done": "Jobs frozen, $1 queued cancelled",
+    "$1 waiting jobs are cancelled, those sent to a machine that has not picked them up included. Running jobs finish. Until you unfreeze, only a run by hand starts a job.",
+  "jobs.freeze.done": "Jobs frozen, $1 waiting cancelled",
   "jobs.unfreeze": "Unfreeze jobs",
   "jobs.unfreeze.done": "Jobs unfrozen",
   "jobs.frozen": "Jobs frozen",

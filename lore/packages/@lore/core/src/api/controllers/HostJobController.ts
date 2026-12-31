@@ -152,8 +152,9 @@ export class HostJobController {
 
   /**
    * Freezes the project's jobs, or unfreezes them (#Q4917): freezing
-   * cancels every queued job and lets nothing but a member's own run start
-   * one until it is cleared; a running job finishes. Under `prompt:manage`,
+   * cancels every queued job, and every one its machine has not picked up
+   * (#Q6539), and lets nothing but a member's own run start one until it is
+   * cleared; a job its machine picked up finishes. Under `prompt:manage`,
    * the rank that runs and triggers prompts.
    */
   setJobsFrozen = $action({

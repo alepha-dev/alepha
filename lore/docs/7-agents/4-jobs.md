@@ -897,10 +897,11 @@ waiting branches. To release, or to upgrade Bay on a machine, freeze them first:
 the snowflake **Freeze jobs** button in the toolbar of
 **Settings ▸ Prompts ▸ Jobs**.
 
-- Every agent job waiting in the queue is cancelled. CI jobs are not: those
-  waiting still run and new ones still start, so before you upgrade Bay on a
+- Every agent job that waits is cancelled: those in the queue, and those sent to
+  a machine that has not picked them up, an offline one for example. CI jobs are
+  not: those waiting still run and new ones still start, so before you upgrade Bay on a
   machine that runs CI, wait for its CI jobs to end too.
-- A running job is left to finish.
+- A job its machine has picked up is left to finish.
 - Until you unfreeze, nothing starts a job but a run by hand: **Run** on a
   prompt, `lore prompt run`, `lore agent run`, a chat message and Land now. Triggers and the landing job start nothing.
 - Clicking the snowflake again (**Unfreeze jobs**) lets them start again.

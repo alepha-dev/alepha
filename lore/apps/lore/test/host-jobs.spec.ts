@@ -2280,6 +2280,141 @@ describe("HostJobService", () => {
       expect((await jobOf(job.id)).status).toBe("running");
     });
 
+    it("is cancelled by a freeze, and one its machine picked up is not (#Q6539)", async ({
+      expect,
+    }) => {
+      const picked = await start(w);
+      await ack(w, {
+        id: (await commandOf(w, picked.id)).id,
+        status: "running",
+      });
+      const other = await target();
+      await setTestRunners(w.alepha, other.id, {
+        lanes: { write: 1, read: 1, chat: 1 },
+      });
+      const startThere = () =>
+        w.service.start({
+          projectId: w.projectId,
+          machineId: other.id,
+          kind: "agent",
+          input,
+          startedBy: w.ownerId,
+        });
+      const waits = await startThere();
+      const command = await commandOf(w, waits.id);
+      expect((await jobOf(waits.id)).status).toBe("running");
+      // Behind it on the same slot: it must not take the place it leaves.
+      const behind = await startThere();
+      expect(behind.status).toBe("queued");
+
+      const { cancelled } = await w.service.freeze(w.projectId, true);
+
+      expect(await jobOf(waits.id)).toMatchObject({
+        status: "cancelled",
+        reason: "Cancelled before its machine picked it up",
+      });
+      expect((await w.repos.commands.getById(command.id)).step).toBe(
+        "withdrawn",
+      );
+      expect((await jobOf(behind.id)).status).toBe("cancelled");
+      expect((await jobOf(picked.id)).status).toBe("running");
+      expect(cancelled).toBe(2);
+    });
+
+    it("keeps running when its machine picks it up during a freeze (#Q6539)", async ({
+      expect,
+    }) => {
+      const job = await start(w);
+      const command = await commandOf(w, job.id);
+      const service = w.service as unknown as {
+        queueService: {
+          cancelUnclaimed: (...args: unknown[]) => Promise<boolean>;
+        };
+      };
+      const queue = service.queueService;
+      const cancel = queue.cancelUnclaimed.bind(queue);
+      queue.cancelUnclaimed = async (...args) => {
+        await ack(w, { id: command.id, status: "running" });
+        return cancel(...args);
+      };
+      const { cancelled } = await w.service.freeze(w.projectId, true);
+      queue.cancelUnclaimed = cancel;
+
+      expect(cancelled).toBe(0);
+      expect((await jobOf(job.id)).status).toBe("running");
+    });
+
+    it("is cancelled when it was sent to its machine since the freeze read it as queued (#Q6539)", async ({
+      expect,
+    }) => {
+      const job = await start(w);
+      const queue = (
+        w.service as unknown as {
+          queueService: {
+            cancel: (
+              id: string,
+              by?: string,
+              options?: { read?: unknown },
+            ) => Promise<unknown>;
+          };
+        }
+      ).queueService;
+      const cancel = queue.cancel.bind(queue);
+      let reads = 0;
+      queue.cancel = async (id, by, options) => {
+        reads++;
+        return reads === 1
+          ? cancel(id, by, {
+              ...options,
+              read: { ...(await jobOf(id)), status: "queued" },
+            })
+          : cancel(id, by, options);
+      };
+      const { cancelled } = await w.service.freeze(w.projectId, true);
+      queue.cancel = cancel;
+
+      expect(reads).toBe(2);
+      expect(cancelled).toBe(1);
+      expect((await jobOf(job.id)).status).toBe("cancelled");
+    });
+
+    it("keeps running when it was queued as the freeze began and its machine has picked it up since (#Q6539)", async ({
+      expect,
+    }) => {
+      const running = await start(w);
+      await ack(w, {
+        id: (await commandOf(w, running.id)).id,
+        status: "running",
+      });
+      const behind = await start(w);
+      expect(behind.status).toBe("queued");
+      const queue = (
+        w.service as unknown as {
+          queueService: {
+            cancelUnclaimed: (...args: unknown[]) => Promise<boolean>;
+          };
+        }
+      ).queueService;
+      const cancel = queue.cancelUnclaimed.bind(queue);
+      queue.cancelUnclaimed = async (...args) => {
+        await w.repos.jobs.updateById(behind.id, {
+          status: "running",
+          startedAt: new Date().toISOString(),
+          commandId: (await commandOf(w, running.id)).id,
+        });
+        return cancel(...args);
+      };
+      const { cancelled } = await w.service.freeze(w.projectId, true);
+      queue.cancelUnclaimed = cancel;
+
+      expect(cancelled).toBe(0);
+      expect((await jobOf(behind.id)).status).toBe("running");
+      const sent = await w.repos.commands.findMany({
+        where: { machineId: { eq: w.machineId } },
+      });
+      expect(sent.map((command) => command.kind)).not.toContain("job-cancel");
+    });
+
     it("reads as waiting for its machine until the pickup, on its page and in the lists", async ({
       expect,
     }) => {

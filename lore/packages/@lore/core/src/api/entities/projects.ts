@@ -72,8 +72,8 @@ export const projects = $entity({
      */
     /**
      * The project's jobs frozen (#Q4917, the prompts' pause of #Q4277
-     * until then): freezing cancelled every queued job, and until it is
-     * cleared nothing starts a job but a member's own run (a prompt's
+     * until then): freezing cancelled every job no machine had
+     * picked up (#Q6539), and until it is cleared nothing starts a job but a member's own run (a prompt's
      * trigger, the pull request lander, a job's chain all refused). A
      * running job is left to finish.
      */

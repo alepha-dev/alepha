@@ -1233,7 +1233,10 @@ export class HostJobQueueService {
   }
 
   /**
-   * Freezes the project's jobs, or unfreezes them (#Q4917).
+   * Freezes the project's jobs, or unfreezes them (#Q4917). The queued ones
+   * are cancelled, then those sent to a machine that has not picked them up
+   * (#Q6539): an offline one would start them once it is back. In that order,
+   * or the slot such a job frees would go to the next one of the queue.
    */
   public async freeze(
     projectId: number,
@@ -1249,15 +1252,47 @@ export class HostJobQueueService {
     const frozenAt =
       (await this.frozenAt(projectId)) ?? this.dateTime.nowISOString();
     await this.projects.updateById(projectId, { jobsFrozenAt: frozenAt });
-    const queued = await this.jobs.findMany({
-      where: { projectId: { eq: projectId }, status: { eq: "queued" } },
+    const open = await this.jobs.findMany({
+      where: {
+        projectId: { eq: projectId },
+        status: { inArray: ["queued", "running"] },
+      },
     });
+    const mine = open.filter((job) => job.kind !== "ci");
     let cancelled = 0;
-    for (const job of queued) {
-      if (job.kind === "ci") continue;
-      if ((await this.cancel(job.id, by)).status === "cancelled") cancelled++;
+    // The queued ones first: none may take the place a cancelled one leaves.
+    for (const job of mine.filter((it) => it.status === "queued")) {
+      if (await this.cancelUnclaimed(job.id, by)) cancelled++;
+    }
+    for (const job of mine.filter((it) =>
+      HostJobStateService.awaitsMachine(it),
+    )) {
+      if (await this.cancelUnclaimed(job.id, by)) cancelled++;
     }
     return { frozenAt, cancelled };
+  }
+
+  /**
+   * Cancels a job only while its machine has not picked it up: one that
+   * started meanwhile keeps running. One sent to its machine between the
+   * read and the cancel is read again. Whether it was cancelled.
+   */
+  protected async cancelUnclaimed(
+    jobId: string,
+    by?: string,
+    attempts = 3,
+  ): Promise<boolean> {
+    try {
+      const job = await this.cancel(jobId, by, { unlessStarted: true });
+      return job.status === "cancelled";
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+      if (attempts <= 1) return false;
+      const now = await this.state.getRow(jobId);
+      return HostJobStateService.awaitsMachine(now)
+        ? this.cancelUnclaimed(jobId, by, attempts - 1)
+        : false;
+    }
   }
 
   /**

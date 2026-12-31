@@ -875,7 +875,7 @@ switch.
 | `lore job move <id>`         | Move a job that waits, queued or not picked up by its machine, to another machine of the project that runs jobs, named by `--machine` (slug or id).                           |
 | `lore job poke <id>`         | Send a running agent job (Claude Code, Copilot, Antigravity, or Codex) a message, the second argument; without one, Wake up.                                                  |
 | `lore job land-now`          | Land now: every branch waiting to land, without the five-minute wait.                                                                                                         |
-| `lore job freeze`            | Freeze the project's jobs: cancel the queued ones, and start nothing but a run by hand.                                                                                       |
+| `lore job freeze`            | Freeze the project's jobs: cancel the waiting ones, and start nothing but a run by hand.                                                                                      |
 | `lore job unfreeze`          | Let triggers and the landing job start jobs again.                                                                                                                            |
 
 See [Agent jobs](/lore/docs/agents-jobs).
