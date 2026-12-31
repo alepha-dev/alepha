@@ -1,7 +1,5 @@
 import {
   cleanup,
-  createEvent,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -39,7 +37,6 @@ describe("ReferenceRows (#Q5992)", () => {
     options: {
       quests?: Partial<ElementReferenceRows>;
       jobs?: () => Promise<unknown[]>;
-      onReferenceClick?: (href: string) => boolean;
     } = {},
   ) => {
     const asked: number[][] = [];
@@ -112,12 +109,7 @@ describe("ReferenceRows (#Q5992)", () => {
     await alepha.inject(I18nProvider).setLang("en");
     render(
       <AlephaContext.Provider value={alepha}>
-        <ReferenceRows
-          items={items}
-          projectId={1}
-          projectSlug="acme"
-          onReferenceClick={options.onReferenceClick}
-        />
+        <ReferenceRows items={items} projectId={1} projectSlug="acme" />
       </AlephaContext.Provider>,
     );
     return {
@@ -214,24 +206,5 @@ describe("ReferenceRows (#Q5992)", () => {
         query: { ids: `${JOB},${other}`, brief: true, limit: 2 },
       },
     ]);
-  });
-
-  it("offers a plain click to the inspector, and leaves the others to the link", async ({
-    expect,
-  }) => {
-    const clicks: string[] = [];
-    const { rows } = await mount([{ kind: "quest", id: "12" }], {
-      onReferenceClick: (href) => {
-        clicks.push(href);
-        return true;
-      },
-    });
-    const plain = createEvent.click(rows()[0], { button: 0 });
-    fireEvent(rows()[0], plain);
-    expect(plain.defaultPrevented).toBe(true);
-    const newTab = createEvent.click(rows()[0], { button: 0, metaKey: true });
-    fireEvent(rows()[0], newTab);
-    expect(newTab.defaultPrevented).toBe(false);
-    expect(clicks).toEqual(["/acme/quests/12"]);
   });
 });

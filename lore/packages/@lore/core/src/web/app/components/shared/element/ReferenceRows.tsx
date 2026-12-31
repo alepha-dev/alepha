@@ -18,11 +18,6 @@ export interface ReferenceRowsProps {
   items: readonly ReferenceItem[];
   projectId: number;
   projectSlug: string;
-  /**
-   * Takes a plain click on a row, to open the item in an inspector pane.
-   * Answers whether it did; the row is a link otherwise.
-   */
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -54,7 +49,6 @@ const ReferenceRows = (props: ReferenceRowsProps) => {
           const shared = {
             projectId: props.projectId,
             projectSlug: props.projectSlug,
-            onReferenceClick: props.onReferenceClick,
           };
           const kind = kinds.find((it) => it.kind === item.kind);
           return (

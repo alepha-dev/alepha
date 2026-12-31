@@ -94,7 +94,6 @@ describe("Chat inspector Files and Links tabs (#Q5602)", () => {
     const fileCalls: number[] = [];
     const linkCalls: number[] = [];
     const jumpedTo: string[] = [];
-    const openedRefs: string[] = [];
 
     class FakeLinkProvider extends LinkProvider {
       override client(): any {
@@ -179,10 +178,6 @@ describe("Chat inspector Files and Links tabs (#Q5602)", () => {
               members={[{ userId: "user-1" }]}
               onClose={() => {}}
               onJumpToMessage={(id) => jumpedTo.push(id)}
-              onOpenReference={(href) => {
-                openedRefs.push(href);
-                return true;
-              }}
             />
           </DialogProvider>
         </TooltipProvider>
@@ -224,9 +219,10 @@ describe("Chat inspector Files and Links tabs (#Q5602)", () => {
     expect(linkRow.textContent).toContain("#Q42");
     expect(linkRow.textContent).toContain("in progress");
 
-    // Clicking a link opens the reference in the docked inspector pane.
-    fireEvent.click(linkRow);
-    expect(openedRefs).toEqual(["/acme/quests/42"]);
+    // A link of the app: a click opens the item's page.
+    expect(linkRow.getAttribute("href")).toBe("/acme/quests/42");
+    // `false`: the click was taken, so the page is not loaded again.
+    expect(fireEvent.click(linkRow)).toBe(false);
 
     // Pagination loads page 2 of links.
     fireEvent.click(view.getByTestId("chat-room-links-more"));

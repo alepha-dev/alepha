@@ -6,7 +6,6 @@ import {
   displayName,
   MemberFeedHub,
   mentionHandle,
-  useInspectorReference,
   usePageCrumb,
   useProjectUsers,
 } from "@lore/core/web";
@@ -145,15 +144,6 @@ const ChatPage = () => {
     ? rooms.find((it) => it.name === roomName)
     : undefined;
 
-  const dockedInspector = !isMobile && !inspector.drawer;
-  const referencePanel = useInspectorReference({
-    surface: "chat",
-    projectId,
-    projectSlug,
-    enabled: dockedInspector,
-    scopeKey: room?.id,
-    onOpen: () => inspector.setOpen(true),
-  });
   useEffect(() => unreadBadge.hold(), [unreadBadge]);
 
   // The room on screen, by id, for the chime (#Q5651): a message in it is
@@ -630,7 +620,6 @@ const ChatPage = () => {
       scrollToMessage={
         scrollToMessage?.roomId === room.id ? scrollToMessage : undefined
       }
-      onReferenceClick={dockedInspector ? referencePanel.openHref : undefined}
     />
   ) : roomsLoading ? (
     <div className="h-full flex-1" data-testid="chat-pane-loading" />
@@ -668,14 +657,8 @@ const ChatPage = () => {
         agents={memberPage?.agents ?? []}
         agentLabels={agentLabels}
         bots={roomBots}
-        onClose={() => {
-          referencePanel.close();
-          inspector.setOpen(false);
-        }}
+        onClose={() => inspector.setOpen(false)}
         onJumpToMessage={jumpToMessage}
-        reference={referencePanel.active}
-        onBackReference={referencePanel.close}
-        onOpenReference={dockedInspector ? referencePanel.openHref : undefined}
       />
     ) : undefined;
 

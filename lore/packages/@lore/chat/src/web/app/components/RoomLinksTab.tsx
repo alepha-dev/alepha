@@ -2,7 +2,6 @@ import { Badge, Button } from "@alepha/ui";
 import {
   ElementReferenceRegistry,
   formatReference,
-  isPlainLeftClick,
   isReferenceKind,
 } from "@lore/core/web";
 import { useClient, useInfiniteQuery, useInject } from "alepha/react";
@@ -17,7 +16,6 @@ export interface RoomLinksTabProps {
   projectId: number;
   projectSlug: string;
   roomId: string;
-  onOpenReference?: (href: string) => boolean;
 }
 
 interface LinksPage {
@@ -30,8 +28,8 @@ const PAGE_SIZE = 30;
 /**
  * The Links tab of the Chat inspector (#Q5602): every Lore item (`#Q`, `#F`,
  * `#E`, ...) referenced in the room, each once, most recently mentioned first,
- * with its title and state. Clicking follows the reference as a click in a
- * message does, opening read-only beside the conversation via `#Q5583`.
+ * with its title and state. A click opens its page, as a click in a message
+ * does.
  */
 const RoomLinksTab = (props: RoomLinksTabProps) => {
   const { tr } = useI18n();
@@ -173,14 +171,6 @@ const RoomLinksTab = (props: RoomLinksTabProps) => {
                     href={href}
                     data-testid={`chat-room-link-${link.letter}${link.shortId}`}
                     className="h-auto w-full items-start justify-start gap-2 px-2 py-1.5"
-                    onClick={(event) => {
-                      if (
-                        isPlainLeftClick(event) &&
-                        props.onOpenReference?.(href)
-                      ) {
-                        event.preventDefault();
-                      }
-                    }}
                   >
                     {content}
                   </Button>

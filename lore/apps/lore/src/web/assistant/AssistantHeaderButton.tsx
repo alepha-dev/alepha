@@ -1,9 +1,5 @@
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@alepha/ui";
-import {
-  currentProjectAtom,
-  lastModePath,
-  sidePanelAtom,
-} from "@lore/core/web";
+import { currentProjectAtom, lastModePath } from "@lore/core/web";
 import { useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { useRouter, useRouterState } from "alepha/react/router";
@@ -34,7 +30,6 @@ const AssistantHeaderButton = () => {
   const { enabled, allowed } = useAssistantStatus();
   const [open, setOpen] = useStore(assistantOpenAtom);
   const [project] = useStore(currentProjectAtom);
-  const [, setSidePanel] = useStore(sidePanelAtom);
   const routerState = useRouterState();
   // Cross-module route name (`projectDashboard`) lives on `CoreRouter`.
   const router = useRouter<any>();
@@ -82,7 +77,6 @@ const AssistantHeaderButton = () => {
 
   const handleClick = () => {
     if (onAgentsRoute) {
-      setSidePanel({ panel: "assistant" });
       setOpen(true);
       const remembered = lastModePath(project.slug, "project");
       if (remembered) {
@@ -94,9 +88,6 @@ const AssistantHeaderButton = () => {
       });
       return;
     }
-    // One panel on the right at a time (#Q4515): opening the agent closes a
-    // watched job.
-    if (!open) setSidePanel({ panel: "assistant" });
     setOpen(!open);
   };
 

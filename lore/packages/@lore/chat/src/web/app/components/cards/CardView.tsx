@@ -18,11 +18,6 @@ export interface CardViewProps {
    */
   projectId?: number;
   /**
-   * Takes a plain click on a reference, to open the item in an inspector
-   * pane beside the conversation.
-   */
-  onReferenceClick?: (href: string) => boolean;
-  /**
    * What can be done with the card, at its top right: `CardPin`.
    */
   action?: ReactNode;
@@ -79,12 +74,7 @@ const CardView = (props: CardViewProps) => {
       {/* Blocks have no id but their place, which never changes. */}
       {parts.map((part, index) =>
         "refs" in part ? (
-          <ReferenceRows
-            key={index}
-            {...project!}
-            items={part.refs}
-            onReferenceClick={props.onReferenceClick}
-          />
+          <ReferenceRows key={index} {...project!} items={part.refs} />
         ) : // Input docks in the tray above the composer (#Q5872): the message
         // keeps a line of what was asked, while it waits.
         part.block.type !== "unknown" &&

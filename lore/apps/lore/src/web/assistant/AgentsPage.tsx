@@ -20,9 +20,7 @@ import {
   lastModePath,
   MemberFeedHub,
   pageStatusAtom,
-  sidePanelAtom,
   useElapsed,
-  useInspectorReference,
   useJobCiRuns,
   useJobLive,
   useMemberFeed,
@@ -93,7 +91,6 @@ const AgentsPage = (props: AgentsPageProps) => {
   // `projectAgentConversation`, `projectDashboard`).
   const router = useRouter<any>();
   const [, setOpen] = useStore(assistantOpenAtom);
-  const [, setSidePanel] = useStore(sidePanelAtom);
   const [project] = useStore(currentProjectAtom);
   const api = useClient<ChatAssistantController>();
   const hostJobApi = useClient<HostJobController>();
@@ -114,14 +111,6 @@ const AgentsPage = (props: AgentsPageProps) => {
 
   const isBelowLg = useBelowBreakpoint(1023);
   const isPhone = useBelowBreakpoint(767);
-  const referencePanel = useInspectorReference({
-    surface: "agents",
-    projectId,
-    projectSlug,
-    enabled: !isBelowLg,
-    scopeKey: currentConversationId,
-    onOpen: () => runtimeRef.current?.setInspectorOpen(true),
-  });
 
   // Only fall back to the route loader's session when it matches the active
   // conversation (avoid flashing the previous session's metadata while a
@@ -468,11 +457,9 @@ const AgentsPage = (props: AgentsPageProps) => {
   const files = useSessionFiles({
     messages: chatMessages ?? NO_MESSAGES,
     workspace: effectiveSession?.workspace,
-    // Paused while the reader has a reference open in the pane.
-    live: live && !referencePanel.active,
+    live,
     scope: currentConversationId,
     onOpen: () => {
-      referencePanel.close();
       runtimeRef.current?.setInspectorOpen(true);
     },
   });
@@ -642,7 +629,6 @@ const AgentsPage = (props: AgentsPageProps) => {
     isJobSession && !currentConversationId && !urlConversationId;
 
   const handleFloat = () => {
-    setSidePanel({ panel: "assistant" });
     setOpen(true);
     const remembered = lastModePath(projectSlug, "project");
     if (remembered) {
@@ -668,7 +654,6 @@ const AgentsPage = (props: AgentsPageProps) => {
     runtime.onNewSession();
     void router.push("projectAgentNew", { params: { projectSlug } });
   };
-  const referenceClick = !isBelowLg ? referencePanel.openHref : undefined;
 
   return (
     <AgentsWorkspace
@@ -677,7 +662,6 @@ const AgentsPage = (props: AgentsPageProps) => {
           text={sessionTitleText}
           projectId={projectId}
           projectSlug={projectSlug}
-          onReferenceClick={referenceClick}
         />
       }
       {...(isPhone
@@ -706,7 +690,7 @@ const AgentsPage = (props: AgentsPageProps) => {
           : effectiveSession
       }
       inspectorOpen={runtime.inspectorOpen}
-      inspectorWide={Boolean(code && files.shown && !referencePanel.active)}
+      inspectorWide={Boolean(code && files.shown)}
       isBelowLg={isBelowLg}
       onToggleInspector={runtime.toggleInspector}
       onFloat={
@@ -764,7 +748,6 @@ const AgentsPage = (props: AgentsPageProps) => {
                   content={content}
                   projectId={projectId}
                   projectSlug={projectSlug}
-                  onReferenceClick={referenceClick}
                 />
               </AssistantQuotable>
             )}
@@ -773,7 +756,6 @@ const AgentsPage = (props: AgentsPageProps) => {
                 text={content}
                 projectId={projectId}
                 projectSlug={projectSlug}
-                onReferenceClick={referenceClick}
               />
             )}
             emptyHero={runtime.expandedEmptyHero}
@@ -808,7 +790,6 @@ const AgentsPage = (props: AgentsPageProps) => {
                   projectId={projectId}
                   projectSlug={projectSlug}
                   botName={runtime.title}
-                  onReferenceClick={referenceClick}
                 />
               ) : (
                 jobChildCards.renderToolCard?.(step)
@@ -843,7 +824,6 @@ const AgentsPage = (props: AgentsPageProps) => {
           onFocusStep={runtime.focusStep}
           onRestartWarmSession={runtime.onRestartWarmSession}
           onClose={() => {
-            referencePanel.close();
             runtime.toggleInspector();
           }}
           closeLabel={tr("assistant.inspector.close")}
@@ -851,9 +831,6 @@ const AgentsPage = (props: AgentsPageProps) => {
           code={code}
           live={live}
           onQuote={runtime.onQuote}
-          reference={referencePanel.active}
-          onBackReference={referencePanel.close}
-          onOpenReference={!isBelowLg ? referencePanel.openHref : undefined}
           githubCredential={
             isJobSession
               ? jobGitHubCredential(hostJobDetail, project?.repositoryUrl)

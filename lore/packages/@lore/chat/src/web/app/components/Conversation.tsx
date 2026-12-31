@@ -162,10 +162,6 @@ export interface ConversationProps {
    * re-jumping to the same message.
    */
   scrollToMessage?: { roomId: string; id: string; nonce: number };
-  /**
-   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
-   */
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -526,7 +522,6 @@ const Conversation = (props: ConversationProps) => {
             : undefined
         }
         tapped={tapped === message.id}
-        onReferenceClick={props.onReferenceClick}
       />,
     );
   });

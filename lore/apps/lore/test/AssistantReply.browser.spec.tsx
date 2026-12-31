@@ -237,12 +237,6 @@ describe("AssistantReply", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
 
-    const opened: string[] = [];
-    const onReferenceClick = (href: string) => {
-      opened.push(href);
-      return true;
-    };
-
     render(
       <AlephaContext.Provider value={alepha}>
         <TooltipProvider delay={0}>
@@ -252,7 +246,6 @@ describe("AssistantReply", () => {
                 text="#Q12 are we done?"
                 projectId={1}
                 projectSlug="acme"
-                onReferenceClick={onReferenceClick}
               />
             }
             inspectorOpen
@@ -273,7 +266,6 @@ describe("AssistantReply", () => {
                       text={content}
                       projectId={1}
                       projectSlug="acme"
-                      onReferenceClick={onReferenceClick}
                     />
                   )}
                 />
@@ -288,7 +280,6 @@ describe("AssistantReply", () => {
                       content={content}
                       projectId={1}
                       projectSlug="acme"
-                      onReferenceClick={onReferenceClick}
                     />
                   )}
                 />
@@ -299,13 +290,14 @@ describe("AssistantReply", () => {
       </AlephaContext.Provider>,
     );
 
-    // Session title links #Q12 inline inside truncated h2 and opens inspector on click.
+    // Session title links #Q12 inline inside truncated h2 and navigates in the app on click.
     const titleHeading = screen.getByTestId("agents-workspace-title");
     expect(titleHeading.className).toContain("truncate");
     const titleLink = titleHeading.querySelector("a")!;
     expect(titleLink.textContent).toBe("#Q12");
     expect(titleLink.getAttribute("href")).toBe("/acme/quests/12");
-    fireEvent.click(titleLink);
+    // `false`: the click was taken, so the page is not loaded again.
+    expect(fireEvent.click(titleLink)).toBe(false);
 
     // User prompt links bare #Q12 while leaving `#Q12` code span as plain text.
     const userBubble = screen.getByTestId("ai-chat-user");
@@ -317,7 +309,8 @@ describe("AssistantReply", () => {
     expect((await screen.findByTestId("fake-preview")).textContent).toBe(
       "Card 12",
     );
-    fireEvent.click(userLinks[0]!);
+    // `false`: the click was taken, so the page is not loaded again.
+    expect(fireEvent.click(userLinks[0]!)).toBe(false);
 
     // Bot reply has exactly one [data-wiki-hover] provider and one link (no double transform).
     const botBubble = screen.getByTestId("ai-chat-assistant");
@@ -326,12 +319,7 @@ describe("AssistantReply", () => {
     expect(botLinks).toHaveLength(1);
     expect(botLinks[0]!.textContent).toBe("#Q12");
     expect(botLinks[0]!.getAttribute("href")).toBe("/acme/quests/12");
-    fireEvent.click(botLinks[0]!);
-
-    expect(opened).toEqual([
-      "/acme/quests/12",
-      "/acme/quests/12",
-      "/acme/quests/12",
-    ]);
+    // `false`: the click was taken, so the page is not loaded again.
+    expect(fireEvent.click(botLinks[0]!)).toBe(false);
   });
 });

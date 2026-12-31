@@ -15,7 +15,6 @@ export interface JobReferenceRowProps {
   ids: readonly string[];
   projectId: number;
   projectSlug: string;
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -71,7 +70,6 @@ const JobReferenceRow = (props: JobReferenceRowProps) => {
       }
       loading={!job && loading}
       failed={!job && error !== undefined}
-      onReferenceClick={props.onReferenceClick}
     />
   );
 };

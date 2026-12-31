@@ -27,7 +27,6 @@ import {
   InlineTypedReferences,
   LoreLens,
   MemberFeedHub,
-  sidePanelAtom,
   useMemberFeed,
 } from "@lore/core/web";
 import {
@@ -113,7 +112,6 @@ const AssistantPanel = () => {
   const registry = useInject(AssistantSuggestionRegistry);
   // Cross-module route names (`projectAgentNew`, `projectAgentConversation`).
   const router = useRouter<any>();
-  const [side] = useStore(sidePanelAtom);
   const {
     agents,
     jobAgents,
@@ -467,13 +465,6 @@ const AssistantPanel = () => {
       setOpen(false);
     }
   }, [projectId]);
-
-  // One panel on the right at a time (#Q4515).
-  useEffect(() => {
-    if (open && side?.panel && side.panel !== "assistant") {
-      setOpen(false);
-    }
-  }, [side?.panel]);
 
   // Track conversation activity for the Agents mode's dot while closed
   // (#Q4563).

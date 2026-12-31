@@ -221,20 +221,10 @@ export {
 export { LoreSpriteRenderer } from "./app/components/shared/LoreSpriteRenderer.ts";
 export { currentProjectAtom } from "./app/atoms/currentProjectAtom.ts";
 export { assistantAskAtom } from "./app/atoms/assistantAskAtom.ts";
-export { sidePanelAtom } from "./app/atoms/sidePanelAtom.ts";
 export { notificationSoundAtom } from "./app/atoms/notificationSoundAtom.ts";
 export { NotificationSoundPreference } from "./app/services/NotificationSoundPreference.ts";
 export { useNotificationSound } from "./app/hooks/useNotificationSound.ts";
-export {
-  type InspectorReference,
-  inspectorReferenceAtom,
-} from "./app/atoms/inspectorReferenceAtom.ts";
-export {
-  isPlainLeftClick,
-  useInspectorReference,
-  type UseInspectorReferenceOptions,
-  type UseInspectorReferenceResult,
-} from "./app/hooks/useInspectorReference.ts";
+export { isPlainLeftClick } from "./app/helpers/isPlainLeftClick.ts";
 export { spotlightOpenAtom } from "./app/atoms/spotlightOpenAtom.ts";
 export { currentProjectMemberAtom } from "./app/atoms/currentProjectMemberAtom.ts";
 export {
@@ -507,10 +497,6 @@ export {
   type InspectorSectionProps,
 } from "./app/components/shared/InspectorSection.tsx";
 export {
-  InspectorReferencePane,
-  type InspectorReferencePaneProps,
-} from "./app/components/shared/InspectorReferencePane.tsx";
-export {
   default as LoreEmptyState,
   type LoreEmptyStateProps,
 } from "./app/components/shared/LoreEmptyState.tsx";
@@ -631,7 +617,6 @@ export {
   ElementReferenceRegistry,
   type ElementReferenceSet,
   type ReferenceState,
-  type ReferencePanelProps,
   type WikiLinkPreviewProps,
 } from "./app/registries/ElementReferenceRegistry.ts";
 export {

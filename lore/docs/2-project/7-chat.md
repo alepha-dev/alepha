@@ -100,11 +100,9 @@ the room as they are sent.
 - **Mentions.** Type `@` to pick a member who can see the room: they are
   notified (see [Notifications](#notifications)). In a private room you can
   only mention its members.
-- **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio. On
-  wide screens, clicking one opens a read-only view of the item inside the
-  right inspector without leaving the conversation, with a back arrow to return
-  to the tab you were on and **Open** to jump into Project mode. Cmd/Ctrl-click and
-  middle-click still open the page in a new tab.
+- **References.** `#Q12`, `#E3` or `#F7` link to that quest, epic or folio. A
+  click opens its page in the same tab; Cmd/Ctrl-click and middle-click open it
+  in a new one, and hovering shows a preview.
 - **Files.** Attach with **+**, by pasting, or by dropping a file on the
   box: images show in the message, other files as a link. A private room's
   files open for its members only.

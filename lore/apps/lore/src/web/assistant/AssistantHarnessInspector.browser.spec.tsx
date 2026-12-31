@@ -285,7 +285,6 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
     });
     await alepha.start();
 
-    const opened: string[] = [];
     try {
       render(
         <AlephaContext.Provider value={alepha}>
@@ -307,10 +306,6 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
             ]}
             onFocusStep={vi.fn<() => void>()}
             onRestartWarmSession={vi.fn<() => void>()}
-            onOpenReference={(href) => {
-              opened.push(href);
-              return true;
-            }}
           />
         </AlephaContext.Provider>,
       );
@@ -324,9 +319,6 @@ describe("AssistantHarnessInspector (#Q5421)", () => {
         "/alepha/quests/5636",
         "/alepha/quests/5637",
       ]);
-
-      fireEvent.click(links[0]!);
-      expect(opened).toEqual(["/alepha/quests/5636"]);
     } finally {
       await alepha.stop();
     }

@@ -9,11 +9,6 @@ export interface AssistantReplyProps {
   content: string;
   projectId: number;
   projectSlug: string;
-  /**
-   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links in Agents
-   * mode (#Q5583).
-   */
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -41,11 +36,7 @@ const AssistantReply = (props: AssistantReplyProps) => (
     content={AssistantReply.markdown(props.content, props.projectSlug)}
     referenceLabel="reference"
     renderLink={(link) => (
-      <AssistantReplyLink
-        href={link.href}
-        className={link.className}
-        onReferenceClick={props.onReferenceClick}
-      >
+      <AssistantReplyLink href={link.href} className={link.className}>
         {link.children}
       </AssistantReplyLink>
     )}

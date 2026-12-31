@@ -54,7 +54,6 @@ describe("InlineTypedReferences (#Q5622)", () => {
   const mount = async (
     text: string,
     options: {
-      onReferenceClick?: (href: string) => boolean;
       wrapHeading?: boolean;
     } = {},
   ) => {
@@ -103,12 +102,7 @@ describe("InlineTypedReferences (#Q5622)", () => {
     await alepha.inject(I18nProvider).setLang("en");
 
     const node = (
-      <InlineTypedReferences
-        text={text}
-        projectId={1}
-        projectSlug="acme"
-        onReferenceClick={options.onReferenceClick}
-      />
+      <InlineTypedReferences text={text} projectId={1} projectSlug="acme" />
     );
 
     return render(
@@ -122,16 +116,11 @@ describe("InlineTypedReferences (#Q5622)", () => {
     );
   };
 
-  it("links #<Letter><ID> inline inside a single-line heading with hover card and click interception", async ({
+  it("links #<Letter><ID> inline inside a single-line heading with hover card and in-app navigation", async ({
     expect,
   }) => {
-    const clicked: string[] = [];
     const { container } = await mount("#Q5349, #Q5348 are they done?", {
       wrapHeading: true,
-      onReferenceClick: (href) => {
-        clicked.push(href);
-        return true;
-      },
     });
 
     const heading = container.querySelector("h2")!;
@@ -152,9 +141,10 @@ describe("InlineTypedReferences (#Q5622)", () => {
     const preview = await screen.findByTestId("inline-ref-preview");
     expect(preview.textContent).toBe("Preview 5349");
 
-    // Plain click delegates to onReferenceClick (inspector pane in Agents mode).
-    fireEvent.click(q5349);
-    expect(clicked).toEqual(["/acme/quests/5349"]);
+    // A plain click is the router's, in this tab, and a modified one the
+    // browser's: `fireEvent` answers `false` for a click that was taken.
+    expect(fireEvent.click(q5349, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(q5349)).toBe(false);
   });
 
   it("skips code spans, fenced blocks, existing markdown links, untyped ids, and non-reference brackets while preserving newlines", async ({

@@ -2,7 +2,6 @@ import { cn } from "@alepha/ui";
 import { useI18n } from "alepha/react/i18n";
 import type { ReactNode } from "react";
 
-import { isPlainLeftClick } from "../../../hooks/useInspectorReference.ts";
 import type {
   ReferenceProgress,
   ReferenceState,
@@ -27,7 +26,6 @@ export interface ReferenceRowLineProps {
   note?: string;
   loading?: boolean;
   failed?: boolean;
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -115,12 +113,6 @@ const ReferenceRowLine = (props: ReferenceRowLineProps) => {
       )}
       data-testid="reference-row"
       data-kind={props.kind}
-      // Not taken here, the click is the router's, as every plain link's.
-      onClick={(event) => {
-        if (isPlainLeftClick(event) && props.onReferenceClick?.(href)) {
-          event.preventDefault();
-        }
-      }}
     >
       {content}
     </a>

@@ -7,7 +7,7 @@ import {
   formatReference,
   parseTypedReference,
 } from "../../../../../schemas/typedReference.ts";
-import { isPlainLeftClick } from "../../../hooks/useInspectorReference.ts";
+import { isPlainLeftClick } from "../../../helpers/isPlainLeftClick.ts";
 import { useElementLinks } from "./useElementLinks.ts";
 import WikiLinkHoverProvider from "./WikiLinkHoverProvider.tsx";
 import { BROKEN_HREF_PREFIX, PENDING_HREF_PREFIX } from "./wikiLinkResolver.ts";
@@ -20,11 +20,6 @@ export interface InlineTypedReferencesProps {
   text: string;
   projectId: number;
   projectSlug: string;
-  /**
-   * Optional plain-click interceptor for `#Q`, `#F`, `#E` links (for example,
-   * opening the item in the Agents inspector pane without leaving Agents mode).
-   */
-  onReferenceClick?: (href: string) => boolean;
   /**
    * Extra classes on the inline hover-provider `<span>`.
    */
@@ -93,10 +88,6 @@ const InlineTypedReferences = (props: InlineTypedReferencesProps) => {
       return;
     }
     if (!isPlainLeftClick(event)) return;
-    if (props.onReferenceClick?.(href)) {
-      event.preventDefault();
-      return;
-    }
     if (router.matches(href)) {
       event.preventDefault();
       void router.push(href);

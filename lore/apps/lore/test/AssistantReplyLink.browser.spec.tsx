@@ -4,7 +4,7 @@ import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { $page, AlephaReactRouter } from "alepha/react/router";
-import { describe, it, vi } from "vitest";
+import { describe, it } from "vitest";
 
 import AssistantReplyLink from "@/web/assistant/AssistantReplyLink.tsx";
 
@@ -21,10 +21,7 @@ class Routes {
  * resolves it to a page, opened on the docs site for a guide, text otherwise.
  */
 describe("AssistantReplyLink", () => {
-  const mount = async (
-    href: string,
-    onReferenceClick?: (href: string) => boolean,
-  ) => {
+  const mount = async (href: string) => {
     const alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -34,9 +31,7 @@ describe("AssistantReplyLink", () => {
     await alepha.start();
     return render(
       <AlephaContext.Provider value={alepha}>
-        <AssistantReplyLink href={href} onReferenceClick={onReferenceClick}>
-          the link
-        </AssistantReplyLink>
+        <AssistantReplyLink href={href}>the link</AssistantReplyLink>
       </AlephaContext.Provider>,
     );
   };
@@ -68,36 +63,24 @@ describe("AssistantReplyLink", () => {
     expect(link.getAttribute("rel")).toContain("noopener");
   });
 
-  it("intercepts plain left clicks when onReferenceClick handles the href, and skips modifier/middle clicks (#Q5583)", async ({
+  it("navigates in this tab on a plain click, and leaves a modified or middle click to the browser", async ({
     expect,
   }) => {
-    const onReferenceClick = vi.fn(() => true);
-    const view = await mount("/acme/quests/12", onReferenceClick);
+    const view = await mount("/acme/quests/12");
     const link = view.getByTestId("assistant-link");
-
-    const plain = new MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
-      button: 0,
-    });
-    fireEvent(link, plain);
-    expect(onReferenceClick).toHaveBeenCalledTimes(1);
-    expect(onReferenceClick).toHaveBeenCalledWith("/acme/quests/12");
-    expect(plain.defaultPrevented).toBe(true);
-
-    for (const init of [
-      { metaKey: true, button: 0 },
-      { ctrlKey: true, button: 0 },
-      { button: 1 },
-    ]) {
-      const ev = new MouseEvent("click", {
+    const prevented = (init: MouseEventInit) => {
+      const event = new MouseEvent("click", {
         bubbles: true,
         cancelable: true,
         ...init,
       });
-      fireEvent(link, ev);
-      expect(ev.defaultPrevented).toBe(false);
-    }
-    expect(onReferenceClick).toHaveBeenCalledTimes(1);
+      fireEvent(link, event);
+      return event.defaultPrevented;
+    };
+
+    expect(prevented({ button: 0, metaKey: true })).toBe(false);
+    expect(prevented({ button: 0, ctrlKey: true })).toBe(false);
+    expect(prevented({ button: 1 })).toBe(false);
+    expect(prevented({ button: 0 })).toBe(true);
   });
 });

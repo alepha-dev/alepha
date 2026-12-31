@@ -22,8 +22,6 @@ import type { HostJobResource } from "@lore/core/schemas";
 import {
   formatReference,
   InlineTypedReferences,
-  type InspectorReference,
-  InspectorReferencePane,
   InspectorSection,
   isPlainLeftClick,
   parseTypedReference,
@@ -62,12 +60,6 @@ export interface AssistantHarnessInspectorProps {
    */
   onClose?: () => void;
   closeLabel?: string;
-  /**
-   * Active `#Q`, `#F` or `#E` read view occupying the inspector pane (#Q5583).
-   */
-  reference?: InspectorReference;
-  onBackReference?: () => void;
-  onOpenReference?: (href: string) => boolean;
   /**
    * Operational `Job` session widgets ported from `ProjectJobAside`
    * (`AgentJobStepper`, `JobUsualBar`, #E236, #Q5600).
@@ -195,23 +187,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
         )
       : undefined;
 
-  if (props.reference) {
-    return (
-      <div
-        data-testid="assistant-harness-inspector"
-        className="flex h-full min-h-0 flex-col text-[13px]"
-      >
-        <InspectorReferencePane
-          reference={props.reference}
-          onBack={props.onBackReference ?? (() => {})}
-          onOpenReference={props.onOpenReference}
-          onClose={props.onClose}
-          closeLabel={props.closeLabel}
-        />
-      </div>
-    );
-  }
-
   if (props.code && props.files?.shown) {
     return (
       <SessionFilePane
@@ -293,7 +268,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                       text={touched.refs.join(", ")}
                       projectId={props.projectId}
                       projectSlug={props.projectSlug}
-                      onReferenceClick={props.onOpenReference}
                       linkTestId="inspector-touched-ref"
                     />
                   ) : (
@@ -306,15 +280,6 @@ const AssistantHarnessInspector = (props: AssistantHarnessInspectorProps) => {
                             <a
                               href={href}
                               data-testid="inspector-touched-ref"
-                              onClick={(event) => {
-                                if (
-                                  props.onOpenReference &&
-                                  isPlainLeftClick(event) &&
-                                  props.onOpenReference(href)
-                                ) {
-                                  event.preventDefault();
-                                }
-                              }}
                               className={cn(
                                 textLinkUnderlineClassName,
                                 "text-link font-medium",

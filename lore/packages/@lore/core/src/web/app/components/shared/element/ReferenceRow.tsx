@@ -27,7 +27,6 @@ export interface ReferenceRowProps {
   numbers: readonly number[];
   projectId: number;
   projectSlug: string;
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -74,7 +73,6 @@ const ReferenceRow = (props: ReferenceRowProps) => {
       }
       loading={!row && read.loading}
       failed={!row && read.failed}
-      onReferenceClick={props.onReferenceClick}
     />
   );
 };

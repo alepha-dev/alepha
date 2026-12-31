@@ -107,10 +107,6 @@ export interface ChatMessageRowProps {
    * Temporarily highlighted when jumped to from the Files inspector tab (#Q5602).
    */
   highlighted?: boolean;
-  /**
-   * Optional plain-click interceptor for `#Q`, `#F` and `#E` links (#Q5583).
-   */
-  onReferenceClick?: (href: string) => boolean;
 }
 
 /**
@@ -399,7 +395,6 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                   projectSlug: props.projectSlug,
                   members: [],
                 })}
-                onReferenceClick={props.onReferenceClick}
               />
             )}
           />
@@ -456,7 +451,6 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                       members: props.handles,
                     })}
                     trailing={editedMarker}
-                    onReferenceClick={props.onReferenceClick}
                   />
                 ) : null
               }
@@ -487,7 +481,6 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
             part="after"
             projectSlug={props.projectSlug}
             projectId={props.projectId}
-            onReferenceClick={props.onReferenceClick}
             renderMarkdown={(markdown) => (
               <LoreViewer
                 className="text-sm leading-[1.45]! [&_p]:my-1.5 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
@@ -501,7 +494,6 @@ const ChatMessageRow = (props: ChatMessageRowProps) => {
                   projectSlug: props.projectSlug,
                   members: props.handles,
                 })}
-                onReferenceClick={props.onReferenceClick}
               />
             )}
           />

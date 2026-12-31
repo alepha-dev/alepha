@@ -131,12 +131,10 @@ two panes beside the project sidebar:
     returns to your tab. While a bot works, **Follow** keeps the pane on the
     file it is working on, until you pick another. **Open in Code** goes to the
     file's page, when the project's repository is on Lore.
-  - **References beside the conversation**: on wide screens, clicking any `#Q`,
-    `#F`, or `#E` link in an answer or in the **Touched** tab opens a read-only
-    view of that quest, folio, or epic inside the inspector pane (expanding it
-    if collapsed), with a back arrow to return to your tab and **Open** to jump
-    to Project mode. Cmd/Ctrl-click and middle-click open the page in a new
-    tab.
+  - **References**: a click on a `#Q`, `#F`, or `#E` link, in an answer or in
+    the **Touched** tab, opens the page of that quest, folio, or epic.
+    Cmd/Ctrl-click and middle-click open it in a new tab, and hovering the link
+    shows a card without leaving the conversation.
 
 ![Bots mode with grouped sessions in the sidebar, conversation trace, and right inspector](/screenshots/lore/assistant-harness-light.png)
 

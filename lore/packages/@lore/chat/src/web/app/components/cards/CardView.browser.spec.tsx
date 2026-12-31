@@ -5,7 +5,7 @@ import {
   ElementReferenceRegistry,
   I18n,
 } from "@lore/core/web";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
@@ -34,7 +34,6 @@ describe("CardView", () => {
     blocks?: Record<string, (props: CardBlockRendererProps) => React.ReactNode>,
     project?: {
       projectId: number;
-      onReferenceClick?: (href: string) => boolean;
     },
   ) => {
     alepha = Alepha.create()
@@ -81,16 +80,11 @@ describe("CardView", () => {
   it("draws a card of references only as one list under its title, with no frame around it (#Q5992)", async ({
     expect,
   }) => {
-    const opened: string[] = [];
     const card = await mount(
       { v: 1, title: "Next up", blocks: refs("12", "7") },
       undefined,
       {
         projectId: 1,
-        onReferenceClick: (href) => {
-          opened.push(href);
-          return true;
-        },
       },
     );
     expect(within(card).getByRole("heading").textContent).toBe("Next up");
@@ -101,8 +95,6 @@ describe("CardView", () => {
       "/acme/quests/12",
       "/acme/quests/7",
     ]);
-    fireEvent.click(rows[1]);
-    expect(opened).toEqual(["/acme/quests/7"]);
   });
 
   it("keeps the card's frame around references beside other blocks, one list a run (#Q5992)", async ({
