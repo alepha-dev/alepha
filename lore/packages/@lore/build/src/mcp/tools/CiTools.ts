@@ -13,7 +13,9 @@ import {
   ciCancelParamsSchema,
   ciDispatchParamsSchema,
   ciJobLogsParamsSchema,
+  ciPipelineCreateParamsSchema,
   ciPipelineListParamsSchema,
+  ciPipelineUpdateParamsSchema,
   ciRerunParamsSchema,
   ciRunGetParamsSchema,
   ciRunListParamsSchema,
@@ -120,6 +122,53 @@ export class CiTools {
     handler: async ({ params }) => {
       const target = await this.target(params);
       return this.pipelines.listCiPipelines({ params: target });
+    },
+  });
+
+  ciPipelineCreate = $tool({
+    name: "ci_pipeline_create",
+    description:
+      "Create a Lore CI pipeline in the project's Lore Git repository, its schedule included. Needs code:admin, which an API key of an administrator holds and an OAuth connection does not. Refused under an agent job's or a chat's key: a pipeline's script receives the protected secrets.",
+    schema: {
+      params: ciPipelineCreateParamsSchema,
+      result: this.anything,
+    },
+    handler: async ({ params }) => {
+      const target = await this.target(params);
+      const { pipeline, name, enabled, triggers, jobs } = params;
+      return this.pipelines.createCiPipeline({
+        params: target,
+        body: {
+          slug: pipeline,
+          name,
+          ...(enabled !== undefined ? { enabled } : {}),
+          triggers,
+          jobs,
+        },
+      });
+    },
+  });
+
+  ciPipelineUpdate = $tool({
+    name: "ci_pipeline_update",
+    description:
+      "Change a Lore CI pipeline: its name, whether it is enabled, its triggers (schedule included) or its jobs. What is left out stays; triggers and jobs are each replaced whole, so read them with ci_pipeline_list first. Needs code:admin, which an API key of an administrator holds and an OAuth connection does not. Refused under an agent job's or a chat's key.",
+    schema: {
+      params: ciPipelineUpdateParamsSchema,
+      result: this.anything,
+    },
+    handler: async ({ params }) => {
+      const target = await this.target(params);
+      const { pipeline, name, enabled, triggers, jobs } = params;
+      return this.pipelines.updateCiPipeline({
+        params: { ...target, pipelineSlug: pipeline },
+        body: {
+          ...(name !== undefined ? { name } : {}),
+          ...(enabled !== undefined ? { enabled } : {}),
+          ...(triggers !== undefined ? { triggers } : {}),
+          ...(jobs !== undefined ? { jobs } : {}),
+        },
+      });
     },
   });
 

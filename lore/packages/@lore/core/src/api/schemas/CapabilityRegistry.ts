@@ -537,6 +537,8 @@ export class CapabilityRegistry {
         "code_blame",
         "code_status_set",
         "ci_pipeline_list",
+        "ci_pipeline_create",
+        "ci_pipeline_update",
         "ci_run_list",
         "ci_run_get",
         "ci_job_logs",

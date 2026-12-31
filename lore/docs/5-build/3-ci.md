@@ -439,7 +439,12 @@ Connected agents can inspect pipelines, runs, and logs with `ci_pipeline_list`,
 `ci_run_list`, `ci_run_get`, and `ci_job_logs`, and members in chat can run
 `ci_dispatch`, `ci_cancel`, and `ci_rerun`. Autonomous coding and landing jobs
 use `ci_run` to spawn or promote a child CI run inside their own `write` slot.
-`machine_runs` sets which machines CI jobs go to, and `machine_list` shows each
-machine's `newRuns`. A
+`ci_pipeline_create` and `ci_pipeline_update` write a pipeline, its schedule
+included, for an administrator (`code:admin`) whose agent connects with an API
+key: a connection approved in the browser does not hold that permission. They are
+refused to an agent job and to a bot in a chat, since a pipeline's script
+receives the protected secrets; deleting one stays in the settings and the
+command line. `machine_runs` sets which machines CI jobs go to, and `machine_list`
+shows each machine's `newRuns`. A
 prompt that names a pipeline lets its runs start that one with `ci_dispatch`: see
 [Starting a CI pipeline](/lore/docs/agents-prompts#starting-a-ci-pipeline).

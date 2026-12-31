@@ -178,6 +178,10 @@ const NOT_A_FLAG: Record<string, string[]> = {
   // A scope object is `--app`, `--epic`, `--release` or `--viewer` (#Q4206).
   dashboard_card_add: ["scope"],
   dashboard_card_update: ["scope"],
+  // `--file` holds the definition, a JSON object (#Q6646).
+  ci_pipeline_create: ["name", "enabled", "triggers", "jobs"],
+  // The same, with `--enable` and `--disable` beside it.
+  ci_pipeline_update: ["name", "enabled", "triggers", "jobs"],
   // One positional range, `<from>..<to>`, as git takes it (#Q4139, #Q5379).
   code_diff: ["from", "to"],
   // Positional, or `--file`, or `-` for stdin (#Q4674).

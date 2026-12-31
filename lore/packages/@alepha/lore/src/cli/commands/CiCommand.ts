@@ -23,8 +23,9 @@ import { LoreSecretInput } from "../services/LoreSecretInput.ts";
 
 /**
  * Lore CI from the shell (#E231, #Q5509, #Q5694): 1:1 with the `ci_*` MCP tools
- * (`lore ci pipelines|runs|run|logs|dispatch|cancel|rerun`), plus CLI-only
- * `lore ci pipeline create|update|delete` and `lore ci secret set|list|delete`
+ * (`lore ci pipelines|runs|run|logs|dispatch|cancel|rerun`,
+ * `lore ci pipeline create|update`), plus CLI-only
+ * `lore ci pipeline delete` and `lore ci secret set|list|delete`
  * using hidden terminal/stdin input (`LoreSecretInput`).
  */
 export class CiCommand {
@@ -389,7 +390,7 @@ export class CiCommand {
     },
   });
 
-  // ---- CLI-only pipeline management (`code:admin`) ----------------------
+  // ---- Pipeline management (`code:admin`), `delete` CLI-only -------------
 
   protected readonly pipelineCreate = $command({
     name: "create",

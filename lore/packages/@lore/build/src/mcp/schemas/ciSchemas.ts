@@ -1,5 +1,7 @@
 import { z } from "alepha";
 
+import { ciPipelineCreateSchema } from "../../api/schemas/ciPipelineCreateSchema.ts";
+import { ciPipelineUpdateSchema } from "../../api/schemas/ciPipelineUpdateSchema.ts";
 import {
   CI_RUN_EVENTS,
   CI_RUN_STATUSES,
@@ -12,6 +14,39 @@ const projectRef = {
 
 export const ciPipelineListParamsSchema = z.object({
   ...projectRef,
+});
+
+const pipelineTriggers =
+  "What starts it, any of: `push` ({ branches?, paths? }), `tag` ({ tags? }), `pull_request` ({}, what a job's ci_run needs), `dispatch` ({ inputs? }) and `schedule` ({ cron, skipUnchanged? }: five fields in UTC, on the default branch; with skipUnchanged, only when it has a new commit).";
+const pipelineJobs =
+  "The jobs by key, each with its `steps` ({ name, run }) and, when wanted, `needs`, `env`, `secrets` (names only), `cache`, `services`, `timeoutMinutes`, `machine` and `docker`.";
+
+export const ciPipelineCreateParamsSchema = z.object({
+  ...projectRef,
+  pipeline: ciPipelineCreateSchema.shape.slug.describe(
+    "The new pipeline's slug, unique in the repository",
+  ),
+  name: ciPipelineCreateSchema.shape.name.describe("Its display name"),
+  enabled: ciPipelineCreateSchema.shape.enabled.describe(
+    "Whether its triggers start it (default true)",
+  ),
+  triggers: ciPipelineCreateSchema.shape.triggers.describe(pipelineTriggers),
+  jobs: ciPipelineCreateSchema.shape.jobs.describe(pipelineJobs),
+});
+
+export const ciPipelineUpdateParamsSchema = z.object({
+  ...projectRef,
+  pipeline: z.text().describe("Slug of the pipeline to change"),
+  name: ciPipelineUpdateSchema.shape.name.describe("Its new display name"),
+  enabled: ciPipelineUpdateSchema.shape.enabled.describe(
+    "Turn its triggers on or off",
+  ),
+  triggers: ciPipelineUpdateSchema.shape.triggers.describe(
+    `Replaces every trigger: send those to keep too. ${pipelineTriggers}`,
+  ),
+  jobs: ciPipelineUpdateSchema.shape.jobs.describe(
+    `Replaces every job: send those to keep too. ${pipelineJobs}`,
+  ),
 });
 
 export const ciRunListParamsSchema = z.object({

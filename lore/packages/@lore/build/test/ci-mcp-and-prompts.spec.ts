@@ -127,6 +127,113 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     expect((await call("machine_default", {})).isError).toBe(true);
   });
 
+  it("creates and updates a pipeline, schedule included, for a member who administers the code, and for no job key (#Q6646)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo({ mcp: true, probes: [McpProbe] });
+    const world = ctx;
+    const tokenOf = async (user: CodeRepoContext["owner"]) =>
+      (
+        await world.alepha
+          .inject(ApiKeyController)
+          .createApiKey.fetch({ body: { name: "pipelines" } }, { user })
+      ).data.token;
+    const call = (token: string, name: string, args: Record<string, unknown>) =>
+      callMcp(world, token, name, { project: world.projectId, ...args });
+    const owner = await tokenOf(world.owner);
+    const jobs = { test: { steps: [{ name: "Test", run: "yarn test" }] } };
+    const nightly = {
+      pipeline: "nightly",
+      name: "Nightly",
+      triggers: { schedule: { cron: "0 3 * * *", skipUnchanged: true } },
+      jobs,
+    };
+
+    const created = await call(owner, "ci_pipeline_create", nightly);
+    expect(created.isError, created.text).toBe(false);
+    expect(created.data).toMatchObject({
+      slug: "nightly",
+      enabled: true,
+      triggers: nightly.triggers,
+      jobs,
+    });
+
+    // Only what is sent changes.
+    const updated = await call(owner, "ci_pipeline_update", {
+      pipeline: "nightly",
+      triggers: { schedule: { cron: "0 5 * * *" } },
+    });
+    expect(updated.isError, updated.text).toBe(false);
+    expect(updated.data).toMatchObject({
+      name: "Nightly",
+      enabled: true,
+      triggers: { schedule: { cron: "0 5 * * *" } },
+      jobs,
+    });
+
+    // The validation of the form and the CLI.
+    const never = await call(owner, "ci_pipeline_update", {
+      pipeline: "nightly",
+      triggers: { schedule: { cron: "99 3 * * *" } },
+    });
+    expect(never.isError).toBe(true);
+    expect(never.text).toContain("is not a cron expression that ever runs");
+
+    // A member may read the pipelines, not write them.
+    const member = await tokenOf(await world.addMember("member"));
+    // A job of the owner's.
+    const machine = await createTestMachine(world.alepha, {
+      projectId: world.projectId,
+      slug: "runner",
+    });
+    await setTestRunners(world.alepha, machine.id, {});
+    const job = await world.alepha.inject(HostJobService).start({
+      projectId: world.projectId,
+      machineId: machine.id,
+      kind: "agent",
+      startedBy: world.owner.id,
+      input: {
+        agent: "claude",
+        hostLogin: true,
+        source: { mode: "none" },
+        prompt: "work",
+        timeoutSeconds: 600,
+      },
+    });
+    await ackMachineCommand(world.alepha, machine.id, {
+      id: (await world.alepha.inject(McpProbe).hostJobs.getById(job.id))
+        .commandId!,
+      status: "running",
+    });
+    const jobToken = await world.alepha.inject(JobKeyService).mint(job, {});
+    expect(
+      (await call(jobToken, "ci_pipeline_list", {})).isError,
+      "the job key works",
+    ).toBe(false);
+    for (const token of [member, jobToken]) {
+      const refusals = [
+        await call(token, "ci_pipeline_create", {
+          ...nightly,
+          pipeline: "other",
+        }),
+        await call(token, "ci_pipeline_update", {
+          pipeline: "nightly",
+          enabled: false,
+        }),
+      ];
+      expect(refusals.map((it) => it.isError)).toEqual([true, true]);
+      if (token === jobToken) {
+        for (const refusal of refusals) {
+          expect(refusal.text).toContain("job key");
+        }
+      }
+    }
+    const list = await call(owner, "ci_pipeline_list", {});
+    expect(list.data!.pipelines).toMatchObject([
+      { slug: "nightly", enabled: true },
+    ]);
+  });
+
   it("enforces ci_run job-key-only contract and refuses autonomous job keys on ci_dispatch/cancel/rerun", async ({
     expect,
   }) => {
