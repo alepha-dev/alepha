@@ -294,6 +294,7 @@ export class HostJobController {
       // (#Q5828).
       const call = this.jobKeys.chatCall();
       const job = await this.service.cancel(params.jobId, user?.id, {
+        read: row,
         unlessStarted: call?.tool === "job_cancel" && !call.confirmed,
       });
       const [resource] = await this.present([job]);
@@ -479,7 +480,9 @@ export class HostJobController {
       if (job.machineId !== machine.id) {
         throw new NotFoundError("No such job");
       }
-      const cancelled = await this.service.cancel(job.id, user.id);
+      const cancelled = await this.service.cancel(job.id, user.id, {
+        read: job,
+      });
       const [row] = await this.presentOnMachine([cancelled], user);
       return row;
     },
@@ -679,8 +682,15 @@ export class HostJobController {
       rows.map((row) => row.id),
     );
     // A job whose session waits on a question it asked (#Q5764).
+    // One that ended before it started asked none.
     const waiting = await this.jobSessions.waitingJobs(
-      rows.filter((row) => row.kind === "agent").map((row) => row.id),
+      rows
+        .filter(
+          (row) =>
+            row.kind === "agent" &&
+            (row.startedAt || !HOST_JOB_TERMINAL.includes(row.status)),
+        )
+        .map((row) => row.id),
     );
     const ciJobIds = rows
       .filter((row) => row.kind === "ci")

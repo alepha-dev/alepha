@@ -106,6 +106,7 @@ export class JobSessionService implements JobSessionHandler {
   protected readonly serializer = $inject(ChatSerializer);
 
   protected static readonly MAX_TRACKERS = 200;
+  protected static readonly SHARED_ROOMS = "lore.jobSessions.rooms";
 
   protected readonly trackers = new Map<string, JobStreamTracker>();
   protected readonly earlyLogs = new Set<string>();
@@ -331,7 +332,13 @@ export class JobSessionService implements JobSessionHandler {
   public async roomIdsForJobs(jobIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (jobIds.length === 0) return out;
-    const unique = [...new Set(jobIds)];
+    const shared = this.sharedRooms();
+    const unique = [...new Set(jobIds)].filter((id) => {
+      const roomId = shared?.get(id);
+      if (roomId) out.set(id, roomId);
+      return !roomId;
+    });
+    if (unique.length === 0) return out;
     const direct = await this.rooms.findMany({
       where: {
         hostJobId: { inArray: unique },
@@ -687,9 +694,11 @@ export class JobSessionService implements JobSessionHandler {
    */
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
-    handler: async ({ job }) => {
-      if (!this.trackers.has(job.id)) {
-        const room = await this.rooms.findOne({
+    handler: async ({ job, neverStarted }) => {
+      const tracker = this.trackers.get(job.id);
+      let room: ChatRoom | undefined;
+      if (!tracker) {
+        room = await this.rooms.findOne({
           where: { hostJobId: { eq: job.id }, personalOf: { isNull: true } },
         });
         if (!room || room.personalOf) {
@@ -697,9 +706,30 @@ export class JobSessionService implements JobSessionHandler {
           return;
         }
       }
-      await this.serialize(job.id, () => this.handleJobEndedUnlocked(job));
+      this.shareRoom(job.id, tracker?.roomId ?? room?.id);
+      await this.serialize(job.id, () =>
+        this.handleJobEndedUnlocked(job, room, neverStarted),
+      );
     },
   });
+
+  /**
+   * The rooms of the jobs that ended in the current unit of work, a request
+   * or a machine's message: the job's event and its answer read them again
+   * (#Q6703). Outside a context, nothing is shared.
+   */
+  protected sharedRooms(): Map<string, string> | undefined {
+    return this.alepha.context.get<Map<string, string>>(
+      JobSessionService.SHARED_ROOMS,
+    );
+  }
+
+  protected shareRoom(jobId: string, roomId: string | undefined): void {
+    if (!roomId) return;
+    const shared = this.sharedRooms() ?? new Map<string, string>();
+    shared.set(jobId, roomId);
+    this.alepha.context.set(JobSessionService.SHARED_ROOMS, shared);
+  }
 
   protected recordEarlyLog(jobId: string): void {
     if (this.earlyLogs.size >= 200) {
@@ -789,7 +819,14 @@ export class JobSessionService implements JobSessionHandler {
     knownRoom?: ChatRoom,
   ): Promise<void> {
     const resolved = await this.resolveTracker(jobId, knownRoom);
-    if (!resolved) return;
+    if (resolved) await this.consumeLog(jobId, resolved, forceFlush);
+  }
+
+  protected async consumeLog(
+    jobId: string,
+    resolved: { tracker: JobStreamTracker; room: ChatRoom },
+    forceFlush: boolean,
+  ): Promise<void> {
     const { tracker, room } = resolved;
 
     const { stdout } = await this.hostJobs.readLog(jobId, {
@@ -935,9 +972,11 @@ export class JobSessionService implements JobSessionHandler {
   protected async handleJobEndedUnlocked(
     job: HostJobSummary,
     knownRoom?: ChatRoom,
+    neverStarted?: boolean,
   ): Promise<void> {
-    await this.consumeLogUnlocked(job.id, true, knownRoom);
     const resolved = await this.resolveTracker(job.id, knownRoom);
+    if (resolved && !neverStarted)
+      await this.consumeLog(job.id, resolved, true);
     this.trackers.delete(job.id);
     if (!resolved) return;
     const { tracker, room } = resolved;
@@ -1004,22 +1043,29 @@ export class JobSessionService implements JobSessionHandler {
         where: { id: { eq: tracker.answerMessageId } },
       }));
     const unpinned =
-      !JobSessionService.waiting(answer) && (await this.unpin(room, job.id));
-    if (updated) {
+      !JobSessionService.waiting(answer) &&
+      (await this.unpin(room, job.id, updated ? now : undefined));
+    if (updated && !unpinned) {
       await this.rooms.updateById(room.id, { updatedAt: now });
-      await this.publishUpdated(room, updated);
     }
-    if (unpinned) {
-      await this.publishRoom(room, await this.audience.of(room));
-    }
+    if (!updated && !unpinned) return;
+    const recipients = await this.audience.of(room);
+    if (updated) await this.publishUpdated(room, updated, recipients);
+    if (unpinned) await this.publishRoom(room, recipients);
   }
 
   /**
    * Takes a session out of Pinned once its job ended (#Q6595), whoever pinned
    * it. The statement compares the job: a session a newer one continued since
    * stays pinned. Answers whether it was unpinned.
+   *
+   * @param at when its last message changed, when it did too.
    */
-  protected async unpin(room: ChatRoom, jobId: string): Promise<boolean> {
+  protected async unpin(
+    room: ChatRoom,
+    jobId: string,
+    at?: string,
+  ): Promise<boolean> {
     try {
       await this.rooms.updateOne(
         {
@@ -1027,7 +1073,7 @@ export class JobSessionService implements JobSessionHandler {
           hostJobId: { eq: jobId },
           pinnedAt: { isNotNull: true },
         },
-        { pinnedAt: null },
+        { pinnedAt: null, ...(at ? { updatedAt: at } : {}) },
         { touch: false },
       );
       return true;
@@ -1055,11 +1101,12 @@ export class JobSessionService implements JobSessionHandler {
   protected async publishUpdated(
     room: ChatRoom,
     message: ChatMessage,
+    readers?: string[],
   ): Promise<void> {
     const messageService = this.alepha.inject(ChatMessageService);
     const [decorated] = await messageService.decorate([message]);
     if (!decorated) return;
-    const recipients = await this.audience.of(room);
+    const recipients = readers ?? (await this.audience.of(room));
     await this.live.send(recipients, {
       type: "message.updated",
       projectId: room.projectId,

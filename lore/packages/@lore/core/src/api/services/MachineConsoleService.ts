@@ -1062,10 +1062,22 @@ export class MachineConsoleService {
   /**
    * A job of the machine ended: sends the upgrade somebody asked for that
    * waited for it, else the automatic one the machine is due (#Q6580).
+   * Answers the machine's row when neither applies, for the caller to read it
+   * once (#Q6703).
    */
-  async jobEnded(machineId: string): Promise<void> {
-    if (await this.tryFlushPendingUpgrade(machineId)) return;
+  async jobEnded(machineId: string): Promise<Machine | undefined> {
+    const machine = await this.machines.findById(machineId);
+    if (
+      machine &&
+      !machine.pendingUpgradeVersion &&
+      !machine.upgradeAuto &&
+      !machine.upgradeBehindSince
+    ) {
+      return machine;
+    }
+    if (await this.tryFlushPendingUpgrade(machineId)) return undefined;
     await this.alepha.inject(MachineAutoUpgrade).tryConsider(machineId);
+    return undefined;
   }
 
   protected async flushPendingUpgrade(

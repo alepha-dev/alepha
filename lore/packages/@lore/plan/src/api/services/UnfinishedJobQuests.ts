@@ -52,9 +52,9 @@ export class UnfinishedJobQuests {
 
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
-    handler: async ({ job }) => {
+    handler: async ({ job, neverStarted }) => {
       try {
-        await this.report(job);
+        await this.report(job, neverStarted);
       } catch (error) {
         this.log.warn("could not comment on an unfinished job's quests", {
           jobId: job.id,
@@ -68,8 +68,14 @@ export class UnfinishedJobQuests {
    * At the job's end, whatever its status: each quest it holds goes back to
    * To do (#Q4350), and on an unfinished end each quest it accepted and left
    * open gets a comment (#Q4341). Answers the numbers it commented on.
+   *
+   * @param neverStarted no machine ran the job (#Q6703): its key accepted
+   *   nothing, so its accepts are not looked for.
    */
-  public async report(job: HostJobSummary): Promise<number[]> {
+  public async report(
+    job: HostJobSummary,
+    neverStarted?: boolean,
+  ): Promise<number[]> {
     if (job.kind !== "agent") return [];
     if (job.input.lane === "chat" && job.input.source?.mode === "write") {
       await this.quests.updateMany(
@@ -90,7 +96,7 @@ export class UnfinishedJobQuests {
     });
     // A job from before the stamp is known by the accepts its key recorded.
     const accepted =
-      how && job.startedBy
+      how && job.startedBy && !neverStarted
         ? await this.events.findMany({
             where: {
               projectId: { eq: job.projectId },

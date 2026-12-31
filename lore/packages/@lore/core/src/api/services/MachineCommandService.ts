@@ -254,10 +254,12 @@ export class MachineCommandService {
     if (command.status !== "pending") {
       return command;
     }
-    await this.commands.updateMany(
+    const sentAt = this.now();
+    const sent = await this.commands.updateMany(
       { id: { eq: command.id }, status: { eq: "pending" } },
-      { status: "sent", sentAt: this.now() },
+      { status: "sent", sentAt },
     );
+    if (sent.length > 0) return { ...command, status: "sent", sentAt };
     return await this.commands.getOne({ where: { id: { eq: command.id } } });
   }
 

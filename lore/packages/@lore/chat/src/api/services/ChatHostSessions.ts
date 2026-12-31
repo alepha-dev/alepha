@@ -1340,6 +1340,8 @@ export class ChatHostSessions {
   protected readonly onJobEnded = $hook({
     on: "host:job:ended",
     handler: async ({ job }) => {
+      // Every job of a chat session is started in its lane (`launchJob`).
+      if (job.kind !== "agent" || job.input.lane !== "chat") return;
       let session = await this.sessions.findOne({
         where: { jobId: { eq: job.id } },
       });

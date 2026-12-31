@@ -5,6 +5,7 @@ import {
   ProjectEventCatalog,
   ProjectEventFilters,
   ProjectEvents,
+  ProjectSecurityService,
   PromptRegistry,
 } from "@lore/core/api";
 import { type ProjectEventFields, projects } from "@lore/core/schemas";
@@ -222,9 +223,11 @@ export class AgentJobProjectEvents {
   }
 
   protected async raise(job: HostJobSummary): Promise<void> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: job.projectId } },
-    });
+    // The query every gate of this project makes, cached: its title and slug.
+    const project = await this.projects.findOne(
+      { where: { id: { eq: job.projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
     if (!project) return;
     const started = job.startedAt ?? job.queuedAt;
     const duration = job.endedAt

@@ -39,6 +39,7 @@ import { HostJobPokeService } from "./HostJobPokeService.ts";
 import {
   type HostJobCancelOptions,
   type HostJobEndOutcome,
+  type HostJobPumpOptions,
   HostJobQueueService,
 } from "./HostJobQueueService.ts";
 import {
@@ -315,10 +316,7 @@ export class HostJobService {
     return this.state.lane(job);
   }
 
-  public pump(
-    machineId: string,
-    loaded?: { machine?: Machine; runners?: MachineRunners },
-  ): Promise<void> {
+  public pump(machineId: string, loaded?: HostJobPumpOptions): Promise<void> {
     return this.queueService.pump(machineId, loaded);
   }
 
@@ -937,14 +935,32 @@ export class HostJobService {
   }
 
   /**
+   * Whether no machine ran the job (#Q6703): it waits in the queue, or its
+   * command was withdrawn before one picked it up. One queued again after its
+   * pull failed (its reason says so) or that logged something has a log.
+   */
+  protected static neverStarted(
+    job: HostJob,
+    outcome: HostJobEndOutcome,
+  ): boolean {
+    return (
+      (job.status === "queued" || Boolean(outcome.onlyCommand)) &&
+      !job.startedAt &&
+      !job.lastEventAt &&
+      !job.reason
+    );
+  }
+
+  /**
    * Ends a job: the log to the bucket, the key revoked, the event, and the
-   * host's next job.
+   * host's next job. A job that never started has no log to store and no work
+   * to look for.
    */
   protected async end(
     jobId: string,
     outcome: HostJobEndOutcome,
   ): Promise<HostJob> {
-    const job = await this.getRow(jobId);
+    const job = outcome.read ?? (await this.getRow(jobId));
     if (HOST_JOB_TERMINAL.includes(job.status)) {
       return job;
     }
@@ -985,50 +1001,58 @@ export class HostJobService {
         };
       }
     }
-    const startedAt = job.startedAt
-      ? undefined
-      : await this.state.startOf(job, outcome.status);
+    const neverStarted = HostJobService.neverStarted(job, outcome);
+    const startedAt =
+      job.startedAt || neverStarted
+        ? undefined
+        : await this.state.startOf(job, outcome.status);
     const endedAt = this.state.now();
-    const steps = await this.state.finalSteps(job, startedAt, endedAt);
+    const steps = neverStarted
+      ? undefined
+      : await this.state.finalSteps(job, startedAt, endedAt);
+    const patch = {
+      status: outcome.status,
+      endedAt,
+      // What storing an empty log writes.
+      ...(neverStarted ? { logBytes: 0 } : {}),
+      ...(neverStarted && job.kind === "agent" && !job.input.model
+        ? { model: "" }
+        : {}),
+      ...(startedAt ? { startedAt } : {}),
+      ...(steps ? { steps } : {}),
+      ...(outcome.reason ? { reason: outcome.reason.slice(0, 2000) } : {}),
+      ...(outcome.killedBy ? { killedBy: outcome.killedBy } : {}),
+      ...(outcome.exitCode === undefined ? {} : { exitCode: outcome.exitCode }),
+      ...(outcome.commit ? { commit: outcome.commit } : {}),
+      ...(outcome.warning ? { warning: outcome.warning.slice(0, 2000) } : {}),
+      ...(outcome.result === undefined
+        ? {}
+        : {
+            result: outcome.result.slice(0, 32_768),
+            ...(outcome.resultTruncated ? { resultTruncated: true } : {}),
+          }),
+      ...(outcome.totals?.turns === undefined
+        ? {}
+        : { turns: outcome.totals.turns }),
+      ...(outcome.totals?.inputTokens === undefined
+        ? {}
+        : { inputTokens: outcome.totals.inputTokens }),
+      ...(outcome.totals?.outputTokens === undefined
+        ? {}
+        : { outputTokens: outcome.totals.outputTokens }),
+      ...(outcome.totals?.cacheReadTokens === undefined
+        ? {}
+        : { cacheReadTokens: outcome.totals.cacheReadTokens }),
+      ...(outcome.totals?.cacheWriteTokens === undefined
+        ? {}
+        : { cacheWriteTokens: outcome.totals.cacheWriteTokens }),
+      ...(outcome.totals?.costUsd === undefined
+        ? {}
+        : { costUsd: outcome.totals.costUsd }),
+    };
     const ending = await this.state.transition(
       job,
-      {
-        status: outcome.status,
-        endedAt,
-        ...(startedAt ? { startedAt } : {}),
-        ...(steps ? { steps } : {}),
-        ...(outcome.reason ? { reason: outcome.reason.slice(0, 2000) } : {}),
-        ...(outcome.killedBy ? { killedBy: outcome.killedBy } : {}),
-        ...(outcome.exitCode === undefined
-          ? {}
-          : { exitCode: outcome.exitCode }),
-        ...(outcome.commit ? { commit: outcome.commit } : {}),
-        ...(outcome.warning ? { warning: outcome.warning.slice(0, 2000) } : {}),
-        ...(outcome.result === undefined
-          ? {}
-          : {
-              result: outcome.result.slice(0, 32_768),
-              ...(outcome.resultTruncated ? { resultTruncated: true } : {}),
-            }),
-        ...(outcome.totals?.turns === undefined
-          ? {}
-          : { turns: outcome.totals.turns }),
-        ...(outcome.totals?.inputTokens === undefined
-          ? {}
-          : { inputTokens: outcome.totals.inputTokens }),
-        ...(outcome.totals?.outputTokens === undefined
-          ? {}
-          : { outputTokens: outcome.totals.outputTokens }),
-        ...(outcome.totals?.cacheReadTokens === undefined
-          ? {}
-          : { cacheReadTokens: outcome.totals.cacheReadTokens }),
-        ...(outcome.totals?.cacheWriteTokens === undefined
-          ? {}
-          : { cacheWriteTokens: outcome.totals.cacheWriteTokens }),
-        ...(outcome.totals?.costUsd === undefined
-          ? {}
-          : { costUsd: outcome.totals.costUsd }),
-      },
+      patch,
       outcome.onlyFrom ?? ["queued", "running"],
       outcome.onlyCommand ? { commandId: outcome.onlyCommand } : undefined,
     );
@@ -1037,14 +1061,17 @@ export class HostJobService {
     }
     let ended: HostJob;
     try {
-      await this.logService.archive(job);
+      if (!neverStarted) await this.logService.archive(job);
       await this.port.revokeKey(job.id);
-      ended = await this.getRow(job.id);
+      ended = neverStarted
+        ? ({ ...job, ...patch } as HostJob)
+        : await this.getRow(job.id);
       await this.alepha.events.emit("host:job:ended", {
         job: this.summary(ended),
         ...(outcome.totals ? { totals: outcome.totals } : {}),
         ...(steps ? { steps } : {}),
         ...(outcome.ciSteps ? { ciSteps: outcome.ciSteps } : {}),
+        ...(neverStarted ? { neverStarted: true as const } : {}),
       });
     } finally {
       // Whatever failed above (#Q6091): the row is terminal, so nothing ends
@@ -1052,26 +1079,25 @@ export class HostJobService {
       await this.queueService.cancelChildren(job.id);
     }
     if (!job.machineId) return ended;
-    if (HostJobService.freesMachine(ended)) {
-      await this.alepha
+    let machine: Machine | undefined;
+    // One that waited in the queue held no slot of the machine, so its end
+    // brings no upgrade closer.
+    if (job.status !== "queued" && HostJobService.freesMachine(ended)) {
+      machine = await this.alepha
         .inject(MachineConsoleService)
         .jobEnded(job.machineId)
-        .catch((error) =>
+        .catch((error) => {
           this.log.warn("Could not flush pending Bay upgrade after job ended", {
             machineId: job.machineId,
             error: error instanceof Error ? error.message : String(error),
-          }),
-        );
+          });
+          return undefined;
+        });
     }
-    await this.jobs.updateMany(
-      {
-        machineId: { eq: job.machineId },
-        status: { eq: "queued" },
-        busyAt: { isNotNull: true },
-      },
-      { busyAt: null },
-    );
-    await this.pump(job.machineId);
+    await this.pump(job.machineId, {
+      ...(machine ? { machine } : {}),
+      offerBusy: true,
+    });
     return ended;
   }
 }

@@ -112,7 +112,7 @@ export class CiSchedulerService {
 
   protected readonly onHostJobEnded = $hook({
     on: "host:job:ended",
-    handler: async ({ job, ciSteps }) => {
+    handler: async ({ job, ciSteps, neverStarted }) => {
       if (job.kind === "ci") {
         await this.alepha
           .inject(CiOrchestratorService)
@@ -123,7 +123,7 @@ export class CiSchedulerService {
               error: error instanceof Error ? error.message : String(error),
             }),
           );
-      } else {
+      } else if (!neverStarted) {
         // Cancel any child CI runs still queued/running under this ended parent job.
         await this.alepha
           .inject(CiOrchestratorService)

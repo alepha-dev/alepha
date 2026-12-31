@@ -37,6 +37,12 @@ declare module "alepha" {
        * Per-step outcomes for a `kind: "ci"` job (#Q5505).
        */
       ciSteps?: MachineJobCiStep[];
+      /**
+       * The job was cancelled before any machine ran it (#Q6703): it has no
+       * log, accepted no quest and asked nothing, so a listener has none of
+       * them to look for.
+       */
+      neverStarted?: true;
     };
     /**
      * A machine refused a job with `step: "busy"` (#Q5507): listeners such as

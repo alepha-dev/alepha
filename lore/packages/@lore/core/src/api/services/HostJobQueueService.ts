@@ -57,6 +57,26 @@ export interface HostJobEndOutcome {
    * machine's.
    */
   onlyCommand?: string;
+  /**
+   * The job as the caller has just read it. The write that ends it stays
+   * conditional on its status.
+   */
+  read?: HostJob;
+}
+
+/**
+ * What {@link HostJobQueueService.pump} is told by a caller.
+ */
+export interface HostJobPumpOptions {
+  /**
+   * The machine's row, already read.
+   */
+  machine?: Machine;
+  runners?: MachineRunners;
+  /**
+   * A job of the machine ended: offers again the ones it had acked busy.
+   */
+  offerBusy?: boolean;
 }
 
 /**
@@ -77,6 +97,11 @@ export class HostJobQueueService {
    * sweep fails it (#Q4718).
    */
   public static readonly RUN_MARGIN_SECONDS = 600;
+
+  /**
+   * How many of a machine's queued jobs one pump looks at, the oldest first.
+   */
+  public static readonly PUMP_PAGE = 50;
 
   /**
    * Why a job ended that was cancelled before its machine picked it up.
@@ -194,7 +219,7 @@ export class HostJobQueueService {
    */
   public async pump(
     machineId: string,
-    loaded?: { machine?: Machine; runners?: MachineRunners },
+    loaded?: HostJobPumpOptions,
   ): Promise<void> {
     const machine =
       loaded?.machine ??
@@ -232,8 +257,17 @@ export class HostJobQueueService {
     const queued = await this.jobs.findMany({
       where: { machineId: { eq: machineId }, status: { eq: "queued" } },
       orderBy: [{ column: "queuedAt", direction: "asc" }],
-      limit: 50,
+      limit: HostJobQueueService.PUMP_PAGE,
     });
+    // Written only when one of them was acked busy, or may be past the page.
+    if (
+      loaded?.offerBusy &&
+      (queued.length === HostJobQueueService.PUMP_PAGE ||
+        queued.some((job) => job.busyAt))
+    ) {
+      await this.offerBusy(machineId);
+      for (const job of queued) job.busyAt = undefined;
+    }
     const hasQueuedChild = queued.some((job) => Boolean(job.parentJobId));
     if (
       (pendingUpgrade && !hasQueuedChild) ||
@@ -435,7 +469,8 @@ export class HostJobQueueService {
     by?: string,
     options?: HostJobCancelOptions,
   ): Promise<HostJob> {
-    const job = await this.state.getRow(jobId);
+    const { read, ...again } = options ?? {};
+    const job = read ?? (await this.state.getRow(jobId));
     if (HOST_JOB_TERMINAL.includes(job.status)) {
       return job;
     }
@@ -454,11 +489,25 @@ export class HostJobQueueService {
         status: "cancelled",
         reason: "Cancelled before it started",
         onlyFrom: ["queued"],
+        read: job,
       });
       if (ended.status !== "cancelled") throw started;
       return ended;
     }
-    if (job.status === "queued" || !job.commandId) {
+    if (job.status === "queued") {
+      const ended = await this.endJob(job.id, {
+        status: "cancelled",
+        reason: "Cancelled before it started",
+        onlyFrom: ["queued"],
+        read: job,
+      });
+      // The pump sent it between this read and the end: it is cancelled as a
+      // job a machine may run.
+      return HOST_JOB_TERMINAL.includes(ended.status)
+        ? ended
+        : this.cancel(jobId, by, again);
+    }
+    if (!job.commandId) {
       return this.endJob(job.id, {
         status: "cancelled",
         reason: "Cancelled before it started",
@@ -474,6 +523,7 @@ export class HostJobQueueService {
         status: "cancelled",
         reason: HostJobQueueService.CANCELLED_UNCLAIMED,
         onlyCommand: job.commandId,
+        read: job,
       });
     }
     // Its machine picked it up since the check.
@@ -481,7 +531,7 @@ export class HostJobQueueService {
     // Moved since it was read: it rides on another command, or on none.
     const now = await this.state.getRow(job.id);
     if (now.commandId !== job.commandId) {
-      return this.cancel(jobId, by, options);
+      return this.cancel(jobId, by, again);
     }
     const command = await this.commandRows.findOne({
       where: { id: { eq: job.commandId } },
@@ -727,6 +777,19 @@ export class HostJobQueueService {
    * now, and the queue it held back is offered.
    */
   public async resume(machineId: string): Promise<void> {
+    await this.offerBusy(machineId);
+    await this.pump(machineId).catch((error) =>
+      this.log.warn("The queue a Bay restart held back was not offered", {
+        machineId,
+        error,
+      }),
+    );
+  }
+
+  /**
+   * Forgets that the machine had acked its queued jobs busy.
+   */
+  protected async offerBusy(machineId: string): Promise<void> {
     await this.jobs.updateMany(
       {
         machineId: { eq: machineId },
@@ -734,12 +797,6 @@ export class HostJobQueueService {
         busyAt: { isNotNull: true },
       },
       { busyAt: null },
-    );
-    await this.pump(machineId).catch((error) =>
-      this.log.warn("The queue a Bay restart held back was not offered", {
-        machineId,
-        error,
-      }),
     );
   }
 }
@@ -754,4 +811,9 @@ export interface HostJobCancelOptions {
    * a chat's cancel nobody confirmed, checked while the job was queued.
    */
   unlessStarted?: boolean;
+  /**
+   * The job as the caller has just read it. Every write a cancel makes is
+   * conditional on what it says.
+   */
+  read?: HostJob;
 }

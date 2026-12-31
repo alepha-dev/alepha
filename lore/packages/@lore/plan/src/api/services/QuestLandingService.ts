@@ -148,7 +148,7 @@ export class QuestLandingService {
     projectId: number,
     options: QuestFlowDiscoverOptions = {},
   ): Promise<QuestFlowLandingBranch[]> {
-    const [landingEpics, landingQuests, worked] = await Promise.all([
+    const [landingEpics, landingQuests] = await Promise.all([
       this.epics.findMany({
         where: { projectId: { eq: projectId }, status: { eq: "landing" } },
         orderBy: [{ column: "number", direction: "asc" }],
@@ -165,8 +165,9 @@ export class QuestLandingService {
         ],
         limit: 2000,
       }),
-      this.lander.workedBranches(projectId),
     ]);
+    if (landingQuests.length === 0) return [];
+    const worked = await this.lander.workedBranches(projectId);
     const epicById = new Map(landingEpics.map((it) => [it.id, it]));
     const sources = new Map<
       string,

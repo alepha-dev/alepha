@@ -6,7 +6,7 @@ import { $repository } from "alepha/orm";
 import { BadRequestError, ConflictError } from "alepha/server";
 
 import { hostJobs } from "../entities/hostJobs.ts";
-import { projects } from "../entities/projects.ts";
+import { type Project, projects } from "../entities/projects.ts";
 import type { BotSignature } from "../schemas/botSignatureSchema.ts";
 import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
 import {
@@ -356,10 +356,15 @@ export class Lander {
    * The policy of a project: absent, Lore lands.
    */
   async policyOf(projectId: number): Promise<JobMergePolicy> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    return Lander.policyIn(await this.projectOf(projectId));
+  }
+
+  protected static policyIn(project: Project | undefined): JobMergePolicy {
     return project?.jobMergePolicy ?? JOB_MERGE_POLICY_DEFAULT;
+  }
+
+  protected projectOf(projectId: number): Promise<Project | undefined> {
+    return this.projects.findOne({ where: { id: { eq: projectId } } });
   }
 
   /**
@@ -391,8 +396,9 @@ export class Lander {
     projectId: number,
     options: QuestFlowDiscoverOptions = {},
   ): Promise<boolean> {
-    if ((await this.policyOf(projectId)) === "review") return false;
-    if (!(await this.hasBranches(projectId, options))) return false;
+    const project = await this.projectOf(projectId);
+    if (Lander.policyIn(project) === "review") return false;
+    if (!(await this.hasBranches(project, options))) return false;
     const due = this.dateTime
       .now()
       .add(Lander.WAIT_MINUTES, "minute")
@@ -459,12 +465,11 @@ export class Lander {
     projectId: number,
     options: { byHand?: boolean; startedBy?: string } = {},
   ): Promise<{ outcome: LanderOutcome; jobId?: string }> {
-    if (!options.byHand && (await this.policyOf(projectId)) === "review") {
+    const project = await this.projectOf(projectId);
+    if (!options.byHand && Lander.policyIn(project) === "review") {
       return { outcome: "nothing" };
     }
-    if (
-      !(await this.hasBranches(projectId, {}, { frozenToo: options.byHand }))
-    ) {
+    if (!(await this.hasBranches(project, {}, { frozenToo: options.byHand }))) {
       return { outcome: "nothing" };
     }
     if (await this.activeLandingJob(projectId)) return { outcome: "nothing" };
@@ -531,18 +536,14 @@ export class Lander {
    * member's Land now (#Q4917).
    */
   protected async hasBranches(
-    projectId: number,
+    project: Project | undefined,
     options: QuestFlowDiscoverOptions = {},
     when: { frozenToo?: boolean } = {},
   ): Promise<boolean> {
-    if (!this.questFlowBranchDiscoverer) return false;
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
-    if (!project) return false;
+    if (!this.questFlowBranchDiscoverer || !project) return false;
     if (project.jobsFrozenAt && !when.frozenToo) return false;
     return (
-      (await this.questFlowBranchDiscoverer(projectId, options)).length > 0
+      (await this.questFlowBranchDiscoverer(project.id, options)).length > 0
     );
   }
 
