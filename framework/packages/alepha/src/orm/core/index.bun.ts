@@ -1,6 +1,7 @@
 import { $module, type Alepha } from "alepha";
 import { AlephaDateTime } from "alepha/datetime";
 
+import { DbUrlError } from "./errors/DbUrlError.ts";
 import { DbMigrationMode } from "./modes/DbMigrationMode.ts";
 import { $entity } from "./primitives/$entity.ts";
 import { $sequence } from "./primitives/$sequence.ts";
@@ -61,7 +62,25 @@ export const AlephaOrm = $module({
     new TestPostgresRegistration().applyDialectSwitch(alepha);
     const env = alepha.parseEnv(databaseEnvSchema);
 
-    const kind = new DatabaseUrlParser().kind(env.DATABASE_URL);
+    const urls = new DatabaseUrlParser();
+    const kind = urls.kind(env.DATABASE_URL);
+
+    // Refused here, by name: SQLite is the default below, and would answer a
+    // CLI command that never opens the database with the wrong dialect.
+    if (kind === "hyperdrive") {
+      throw new DbUrlError(
+        {
+          scheme: "hyperdrive",
+          accepted: urls.accepted
+            .filter((it) => it !== "hyperdrive:")
+            .join(", "),
+        },
+        {
+          message:
+            "A hyperdrive:// DATABASE_URL works on Cloudflare Workers only, not on Bun. Set the postgres:// URL of the database instead.",
+        },
+      );
+    }
 
     alepha.with({
       optional: true,
