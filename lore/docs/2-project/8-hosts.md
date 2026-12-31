@@ -228,8 +228,12 @@ on, so it gets back on a release from Lore. A build of the `latest` channel is
 not one: it is upgraded to that channel's newest build.
 
 The machine installs the new version from npm beside the running one, checks
-its provenance, and hands over without dropping a connection. It refuses while
-a deploy, a backup or a restore runs: the reason is on its **Commands** tab.
+its provenance, and hands over: no new connection is refused and requests in
+flight get up to 30 seconds to finish, but a long-lived connection (a WebSocket)
+is closed, and its client reconnects. On macOS, Bay restarts instead. See
+[Upgrading Bay](/bay/docs/guides-installation#upgrading-bay) for the detail. The
+machine refuses while a deploy, a backup or a restore runs: the reason is on its
+**Commands** tab.
 
 While a job that changes code runs, the upgrade waits instead: the machine reads
 **Upgrade pending**, new jobs stay in its queue, and the upgrade is sent once
