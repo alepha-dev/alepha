@@ -696,10 +696,22 @@ jobs:
             echo "ghcr.io/alepha-dev/lore:${VERSION} already exists (${GHCR_IMAGE_DIGEST}): skipping image push"
             exit 0
           fi
-          docker buildx imagetools create \
-            --tag "ghcr.io/alepha-dev/lore:${VERSION}" \
-            --tag "ghcr.io/alepha-dev/lore:latest" \
-            "127.0.0.1:5000/alepha-dev/lore:${VERSION}"
+          # Retried when the registry refuses a manifest whose layers it has
+          # just taken (#Q6664). Every attempt copies the same index, so a tag
+          # an attempt did write is written again with the same digest: this is
+          # not the overwrite #Q4933 rules out, which the check above refuses.
+          for attempt in 1 2 3 4; do
+            if docker buildx imagetools create \
+              --tag "ghcr.io/alepha-dev/lore:${VERSION}" \
+              --tag "ghcr.io/alepha-dev/lore:latest" \
+              "127.0.0.1:5000/alepha-dev/lore:${VERSION}"; then break; fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::ghcr.io/alepha-dev/lore:${VERSION} could not be pushed in 4 attempts"
+              exit 1
+            fi
+            echo "::warning::ghcr.io/alepha-dev/lore:${VERSION} was not pushed (attempt $attempt of 4)."
+            sleep $((attempt * 10))
+          done
           # The registry may answer "not found" for a tag it took a moment ago
           # (#Q6443).
           for attempt in 1 2 3 4 5 6; do

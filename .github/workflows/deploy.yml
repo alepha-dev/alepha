@@ -260,7 +260,18 @@ jobs:
         working-directory: lore/apps/lore
         run: |
           IMAGE_TAG="ghcr.io/alepha-dev/lore:sha-${GITHUB_SHA::12}"
-          yarn alepha image --push --platform linux/amd64 --tag "$IMAGE_TAG"
+          # The registry sometimes refuses a manifest whose layers it has just
+          # taken ("blob unknown to registry", #Q6664). Another attempt reuses
+          # the build cache, so it costs little more than the push.
+          for attempt in 1 2 3 4; do
+            if yarn alepha image --push --platform linux/amd64 --tag "$IMAGE_TAG"; then break; fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::${IMAGE_TAG} could not be pushed in 4 attempts"
+              exit 1
+            fi
+            echo "::warning::${IMAGE_TAG} was not pushed (attempt $attempt of 4)."
+            sleep $((attempt * 10))
+          done
           # The registry may answer "not found" for a tag it took a moment ago
           # (#Q6443).
           DIGEST=""
