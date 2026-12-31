@@ -871,7 +871,9 @@ export class OrmRuntimeRules {
       break;
     }
     return {
-      key: frames[index]?.trim() ?? "",
+      // Bun writes `at async <anonymous>` for a function that has awaited:
+      // the next passes of a loop are at the same place as the first.
+      key: (frames[index]?.trim() ?? "").replace(/^at async /, "at "),
       stack: frames.slice(index).join("\n"),
     };
   }
@@ -914,11 +916,7 @@ export class OrmRuntimeRules {
    * or Bun classless ORM method).
    */
   protected isOwnOrmFrame(frame: string, ownFiles?: Set<string>): boolean {
-    if (
-      /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core|api[\\/]analytics)[\\/](?![^(]*__tests__)/.test(
-        frame,
-      )
-    ) {
+    if (this.isOwnPath(frame)) {
       return true;
     }
     const parsed = this.frameMethod(frame);
@@ -958,6 +956,16 @@ export class OrmRuntimeRules {
   }
 
   /**
+   * Whether `frame` names a file of the ORM's modules, source or build: known
+   * by its path, when the framework is not bundled with the app.
+   */
+  protected isOwnPath(frame: string): boolean {
+    return /[\\/]alepha[\\/](?:src|dist)[\\/](?:orm|tracing|core|api[\\/]analytics)[\\/](?![^(]*__tests__)/.test(
+      frame,
+    );
+  }
+
+  /**
    * When `frames[start]` starts a Bun classless tracing/ALS/closure bridge
    * (such as `Repository.guard`'s `run` -> `Tracer.runInSpan` ->
    * `node:async_hooks` -> `AlsProvider.overlay` -> `guard`, or
@@ -966,6 +974,11 @@ export class OrmRuntimeRules {
    * index of that enclosing ORM frame. Returns `undefined` when no enclosing
    * ORM frame follows, so an application callback inside `tracer.span(...)` is
    * never skipped.
+   *
+   * An enclosing frame known by its path ends no bridge: the framework is not
+   * bundled then, its closures carry its path too, and `frames[start]`, which
+   * does not, is the app's own, such as the function given to `runUnit`
+   * (#Q6739).
    */
   protected ownBridgeEnd(
     frames: string[],
@@ -979,7 +992,7 @@ export class OrmRuntimeRules {
     for (let i = start; i < limit; i++) {
       const frame = frames[i];
       if (i > start && this.isOwnOrmFrame(frame, ownFiles)) {
-        return i;
+        return this.isOwnPath(frame) ? undefined : i;
       }
       if (this.isBridgeFrame(frame)) {
         continue;

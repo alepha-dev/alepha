@@ -58,6 +58,25 @@ describe("OrmRuntimeRules Bun classless bundle stack parsing (#Q5362)", () => {
     expect(stack).not.toContain("at findMany");
   });
 
+  it("keeps an app's function given to runUnit, with every pass of its loop as one place (#Q6739)", async ({
+    expect,
+  }) => {
+    const rules = Alepha.create().inject(TestOrmRuntimeRules);
+    const pass = (loop: string) =>
+      rules.testCallSiteOf(
+        makeError([
+          "    at findMany (/app/node_modules/alepha/dist/orm/index.bun.js:9:1)",
+          `    at ${loop} (/app/src/jobs.ts:12:7)`,
+          "    at <anonymous> (/app/node_modules/alepha/dist/core/index.js:3:1)",
+          "    at runUnit (/app/node_modules/alepha/dist/core/index.js:3:9)",
+          "    at start (/app/src/main.ts:4:2)",
+        ]),
+      ).key;
+
+    expect(pass("<anonymous>")).toBe("at <anonymous> (/app/src/jobs.ts:12:7)");
+    expect(pass("async <anonymous>")).toBe(pass("<anonymous>"));
+  });
+
   it("does not skip an application method in another chunk that shares a repository method name", async ({
     expect,
   }) => {
@@ -166,7 +185,7 @@ describe("OrmRuntimeRules Bun classless bundle stack parsing (#Q5362)", () => {
     ]);
 
     const { key } = rules.testCallSiteOf(site);
-    expect(key).toBe("at async landDue (/$bunfs/root/app:9000:15)");
+    expect(key).toBe("at landDue (/$bunfs/root/app:9000:15)");
   });
 
   it("tracks multiple ORM chunks when OrmRuntimeRules and Repository split across chunks, and handles V8 [as ...] aliases", async ({
