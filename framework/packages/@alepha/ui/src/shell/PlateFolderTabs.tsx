@@ -183,10 +183,10 @@ export const PlateFolderTabs = (props: PlateFolderTabsProps) => {
         {tab.count != null && (
           <span
             className={cn(
-              "rounded-full px-1.5 text-xs tabular-nums",
-              tab.active
-                ? "bg-primary/10 text-primary"
-                : "bg-muted text-muted-foreground",
+              // Neutral, as in `PlateTabBar`, whose comment says why the
+              // resting one is not `text-muted-foreground` (#Q6744).
+              "bg-foreground/10 rounded-full px-1.5 text-xs tabular-nums",
+              tab.active ? "text-foreground" : "text-foreground/70",
             )}
           >
             {tab.count}

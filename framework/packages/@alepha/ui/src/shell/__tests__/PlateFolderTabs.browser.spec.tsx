@@ -50,6 +50,22 @@ describe("PlateFolderTabs", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it("draws the counts in neutral tokens, the active one's included", async () => {
+    await mount([
+      { key: "files", label: "Files", count: 6641, active: true },
+      { key: "commits", label: "Commits", count: 12 },
+    ]);
+    const active = screen.getByText("6641").className;
+    const resting = screen.getByText("12").className;
+    expect(active.split(" ")).toEqual(
+      expect.arrayContaining(["bg-foreground/10", "text-foreground"]),
+    );
+    expect(resting.split(" ")).toEqual(
+      expect.arrayContaining(["bg-foreground/10", "text-foreground/70"]),
+    );
+    expect(active + resting).not.toMatch(/primary|muted/);
+  });
+
   it("brings the active tab into view when the band's edge cuts it", async () => {
     const at = (left: number, width: number) =>
       ({ left, right: left + width, width }) as DOMRect;
