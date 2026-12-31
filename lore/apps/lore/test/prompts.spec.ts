@@ -571,7 +571,7 @@ describe("prompts", () => {
       "write one comment on the quest with `quest_comment_add`",
     );
     expect(byName["dependency-update"]!.text).toContain(
-      "write one comment on the quest with `quest_comment_add`",
+      "write one comment on each quest of the run with `quest_comment_add`",
     );
     // A completed quest or epic is landing until the merge.
     expect(byName["work-quest"]!.text).toContain(
