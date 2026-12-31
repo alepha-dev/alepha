@@ -22,6 +22,7 @@ import {
 } from "../src/helpers/age.ts";
 import { decodeBech32 } from "../src/helpers/bech32.ts";
 import { decryptHostTar } from "../src/helpers/hostBackup.ts";
+import classicAndPostQuantum from "./fixtures/age/classic-and-post-quantum.json";
 
 /** The chunk is 65,536 bytes: around one, two, and a file of many. */
 const SIZES = [0, 1, 65_535, 65_536, 65_537, 131_072, 1_000_000];
@@ -119,15 +120,31 @@ describe("age files", () => {
     });
   }
 
-  it("opens a file of several recipients with either of its keys", async () => {
-    const x25519 = await generateX25519Identity();
-    const hybrid = await generateHybridIdentity();
-    const encrypter = new Encrypter();
-    encrypter.addRecipient(await identityToRecipient(x25519));
-    encrypter.addRecipient(await identityToRecipient(hybrid));
-    const file = await encrypter.encrypt(content(100));
-    for (const identity of [x25519, hybrid])
-      expect(same(await decryptAge(file, [identity]), content(100))).toBe(true);
+  for (const [kind, generate] of Object.entries(KINDS)) {
+    it(`opens a file of several ${kind} recipients with either of its keys`, async () => {
+      const identities = [await generate(), await generate()];
+      const encrypter = new Encrypter();
+      for (const identity of identities)
+        encrypter.addRecipient(await identityToRecipient(identity));
+      const file = await encrypter.encrypt(content(100));
+      for (const identity of identities)
+        expect(same(await decryptAge(file, [identity]), content(100))).toBe(
+          true,
+        );
+    });
+  }
+
+  // Written by age-encryption 0.3.1: since age 1.4 no tool makes such a file,
+  // and those made before still have to open.
+  it("opens a file of a classic and a post-quantum recipient with either of its keys", async () => {
+    const file = Uint8Array.fromBase64(classicAndPostQuantum.file);
+    for (const identity of [
+      classicAndPostQuantum.x25519,
+      classicAndPostQuantum.hybrid,
+    ])
+      expect(new TextDecoder().decode(await decryptAge(file, [identity]))).toBe(
+        "opened by either key\n",
+      );
   });
 
   it("reads an identity file as age-keygen writes it, comments included", async () => {

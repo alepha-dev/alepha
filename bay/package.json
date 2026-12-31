@@ -42,7 +42,7 @@
     "@sigstore/protobuf-specs": "^0.5.2",
     "@sigstore/verify": "^4.1.5",
     "@types/bun": "^1.5.0",
-    "age-encryption": "^0.3.1",
+    "age-encryption": "^0.4.0",
     "alepha": "workspace:*",
     "cctv-age": "^0.2.0",
     "re2js": "^2.13.1",

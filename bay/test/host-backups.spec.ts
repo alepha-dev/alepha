@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import {
   generateHybridIdentity,
-  generateIdentity,
+  generateX25519Identity,
   identityToRecipient,
 } from "age-encryption";
 import { Alepha } from "alepha";
@@ -192,7 +192,7 @@ describe("HostBackups (#Q5434)", () => {
   });
 
   it("encrypts to an age key, signs manifest, verifies, restores with 0600/0700 perms and resets missing-release apps", async () => {
-    const identity = await generateIdentity();
+    const identity = await generateX25519Identity();
     const recipient = await identityToRecipient(identity);
 
     const srcRoot = join(dir, "host-a");
@@ -418,7 +418,7 @@ describe("HostBackups (#Q5434)", () => {
   });
 
   it("debounces change-triggered host backups and ignores StateStore ticks", async () => {
-    const identity = await generateIdentity();
+    const identity = await generateX25519Identity();
     const recipient = await identityToRecipient(identity);
     const root = join(dir, "debounce");
     const paths = makePaths(root);
@@ -490,7 +490,7 @@ describe("HostBackups (#Q5434)", () => {
   }, 30_000);
 
   it("reads hostBackup.last from state.json on disk in bay doctor even before StateStore.load", async () => {
-    const identity = await generateIdentity();
+    const identity = await generateX25519Identity();
     const recipient = await identityToRecipient(identity);
     const root = mkdtempSync(join(dir, "doc-disk-"));
     const paths = makePaths(root);
@@ -540,7 +540,7 @@ describe("HostBackups (#Q5434)", () => {
   });
 
   it("omits .env from Backups.notCovered when hostRecipient is set and reports hostBackup status in bay doctor", async () => {
-    const identity = await generateIdentity();
+    const identity = await generateX25519Identity();
     const recipient = await identityToRecipient(identity);
 
     const runCheck = async (withRecipient: boolean) => {
@@ -597,7 +597,7 @@ describe("HostBackups (#Q5434)", () => {
   });
 
   it("CLI bay host restore refuses running Bay, restores from local .tar.age with --identity, and restores pre-decrypted tar from stdin (-)", async () => {
-    const identity = await generateIdentity();
+    const identity = await generateX25519Identity();
     const recipient = await identityToRecipient(identity);
     const idFile = join(dir, "identity.txt");
     writeFileSync(idFile, `# host key\n${identity}\n`, { mode: 0o600 });
