@@ -1,4 +1,5 @@
 import {
+  chunkList,
   HostJobs,
   HostJobSpecService,
   HostJobStateService,
@@ -16,7 +17,7 @@ import { $hook, $inject, Alepha, z } from "alepha";
 import { $job } from "alepha/api/jobs";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
-import { $repository } from "alepha/orm";
+import { $repository, sql } from "alepha/orm";
 import { BadRequestError } from "alepha/server";
 
 import { GitBackend } from "../backends/GitBackend.ts";
@@ -25,7 +26,7 @@ import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
-import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
+import { CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSecretService } from "./CiSecretService.ts";
 import { LoreGitTokenService } from "./LoreGitTokenService.ts";
 
@@ -49,6 +50,12 @@ export class CiSchedulerService {
    * How many running CI jobs one sweep looks at, oldest first.
    */
   public static readonly REPAIR_BATCH = 100;
+  /**
+   * How many queued jobs a pass reads in each project, oldest first (#Q6748):
+   * jobs that can never start take places in their own project's share only.
+   */
+  public static readonly WINDOW_PER_PROJECT = 500;
+  protected static readonly ProjectRow = z.object({ id: z.integer() });
   /**
    * Minimum Bay release that supports `kind: "ci"` jobs (#Q5505, #Q5679).
    */
@@ -563,6 +570,9 @@ export class CiSchedulerService {
    * Dispatches all ready queued CI jobs whose dependencies have succeeded,
    * using parent-slot inheritance for child runs and pool-aware write-lane
    * fan-out for standalone runs (#Q5507).
+   *
+   * What it reads takes the same number of queries whatever the number of
+   * projects and of queued jobs (#Q6748); only a job it starts adds some.
    */
   public async schedule(
     projectId?: number,
@@ -570,22 +580,50 @@ export class CiSchedulerService {
   ): Promise<number> {
     if (!this.hostJobsPort.available) return 0;
 
-    const queuedJobs = await this.ciJobs.findMany({
-      where: { status: { eq: "queued" }, hostJobId: { isNull: true } },
-      orderBy: [{ column: "createdAt", direction: "asc" }],
-      limit: 100,
-    });
+    const waiting = await this.projectsWaiting(projectId);
+    if (waiting.length === 0) return 0;
+
+    // Track remaining free write slots per machine across ALL projects during
+    // this scheduling pass so parallel DAG jobs fan out without double-booking
+    // a shared machine across borrower projects.
+    const projectPools = await this.pools.runnersOfMany(waiting);
+    const freeWriteByMachine = new Map<string, number>();
+    for (const runner of [...projectPools.values()].flat()) {
+      freeWriteByMachine.set(
+        runner.id,
+        runner.id === options?.excludeMachineId
+          ? 0
+          : CiRunnerPoolService.free(runner),
+      );
+    }
+    const open = waiting.filter((id) =>
+      projectPools
+        .get(id)
+        ?.some((runner) => (freeWriteByMachine.get(runner.id) ?? 0) > 0),
+    );
+
+    const queuedJobs = await this.startable(waiting, open);
     if (queuedJobs.length === 0) return 0;
 
-    const runIds = [...new Set(queuedJobs.map((j) => j.runId))];
-    const runRows = await this.runs.findMany({
-      where: {
-        id: { inArray: runIds },
-        ...(projectId !== undefined ? { projectId: { eq: projectId } } : {}),
-      },
-    });
+    // In batches: every waiting project brings its own window.
+    const runRows: CodeCiRunRow[] = [];
+    for (const ids of chunkList([...new Set(queuedJobs.map((j) => j.runId))])) {
+      runRows.push(
+        ...(await this.runs.findMany({ where: { id: { inArray: ids } } })),
+      );
+    }
     const runById = new Map(runRows.map((r) => [r.id, r]));
-    if (runById.size === 0) return 0;
+    const parentIds = [
+      ...new Set(runRows.flatMap((run) => run.parentJobId ?? [])),
+    ];
+    const parents = new Map(
+      (parentIds.length > 0
+        ? await this.hostJobRepo.findMany({
+            where: { id: { inArray: parentIds } },
+          })
+        : []
+      ).map((row) => [row.id, row]),
+    );
 
     const needsRunIds = [
       ...new Set(
@@ -607,12 +645,6 @@ export class CiSchedulerService {
       jobsByRun.set(j.runId, list);
     }
 
-    // Track remaining free write slots per machine across ALL projects during
-    // this scheduling pass so parallel DAG jobs fan out without double-booking
-    // a shared machine across borrower projects.
-    const freeWriteByMachine = new Map<string, number>();
-    const projectPools = new Map<number, CiRunner[]>();
-
     let dispatched = 0;
 
     for (const ciJob of queuedJobs) {
@@ -627,9 +659,7 @@ export class CiSchedulerService {
       let parentJobId: string | undefined;
 
       if (run.parentJobId) {
-        const parent = await this.hostJobRepo.findOne({
-          where: { id: { eq: run.parentJobId } },
-        });
+        const parent = parents.get(run.parentJobId);
         if (
           !parent ||
           parent.status !== "running" ||
@@ -641,24 +671,11 @@ export class CiSchedulerService {
         targetMachineId = parent.machineId;
         parentJobId = parent.id;
       } else {
-        let pool = projectPools.get(run.projectId);
-        if (!pool) {
-          pool = await this.pools.runnersOf(run.projectId);
-          for (const runner of pool) {
-            if (!freeWriteByMachine.has(runner.id)) {
-              freeWriteByMachine.set(
-                runner.id,
-                CiRunnerPoolService.free(runner),
-              );
-            }
-          }
-          projectPools.set(run.projectId, pool);
-        }
         const jobDef = run.snapshot[ciJob.jobKey];
         // Chosen again for each job, with the slots this pass already gave,
         // so the parallel jobs of a run spread (#E274).
         const chosen = CiRunnerPoolService.pick(
-          pool.filter((runner) => runner.id !== options?.excludeMachineId),
+          projectPools.get(run.projectId) ?? [],
           jobDef,
           freeWriteByMachine,
         );
@@ -688,6 +705,61 @@ export class CiSchedulerService {
     }
 
     return dispatched;
+  }
+
+  /**
+   * The projects that have a queued CI job in a run still going, or
+   * `projectId` alone when it is one of them.
+   */
+  protected async projectsWaiting(projectId?: number): Promise<number[]> {
+    const jobs = this.ciJobs.table;
+    const runs = this.runs.table;
+    const rows = await this.runs.query(
+      sql`SELECT DISTINCT ${runs.projectId} AS id
+        FROM ${jobs} INNER JOIN ${runs} ON ${runs.id} = ${jobs.runId}
+        WHERE ${jobs.status} = 'queued' AND ${jobs.hostJobId} IS NULL
+        AND ${runs.status} IN ('queued', 'running')
+        ${projectId === undefined ? sql`` : sql`AND ${runs.projectId} = ${projectId}`}`,
+      CiSchedulerService.ProjectRow,
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * The queued jobs a pass looks at, oldest first: at most
+   * `WINDOW_PER_PROJECT` in each project of `open`, whose machines have a free
+   * slot, and as many in each project of `waiting` for the child runs, which
+   * take their parent's slot and need no free one.
+   */
+  protected async startable(
+    waiting: number[],
+    open: number[],
+  ): Promise<CodeCiJobRow[]> {
+    const jobs = this.ciJobs.table;
+    const runs = this.runs.table;
+    const list = (ids: number[]) =>
+      sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      );
+    const child = sql`${runs.parentJobId} IS NOT NULL`;
+    const ranked = sql`${jobs.id} IN (
+      SELECT id FROM (
+        SELECT ${jobs.id} AS id, row_number() OVER (
+          PARTITION BY ${runs.projectId}, CASE WHEN ${child} THEN 1 ELSE 0 END
+          ORDER BY ${jobs.createdAt}, ${jobs.id}
+        ) AS position
+        FROM ${jobs} INNER JOIN ${runs} ON ${runs.id} = ${jobs.runId}
+        WHERE ${jobs.status} = 'queued' AND ${jobs.hostJobId} IS NULL
+        AND ${runs.status} IN ('queued', 'running')
+        AND ${runs.projectId} IN (${list(waiting)})
+        AND (${child}${open.length > 0 ? sql` OR ${runs.projectId} IN (${list(open)})` : sql``})
+      ) ranked WHERE position <= ${CiSchedulerService.WINDOW_PER_PROJECT}
+    )`;
+    return this.ciJobs.findMany({
+      where: ranked as never,
+      orderBy: [{ column: "createdAt", direction: "asc" }],
+    });
   }
 
   /**

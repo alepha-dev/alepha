@@ -467,10 +467,14 @@ export interface AgentHostListOptions {
 }
 
 export interface AgentHostDirectory {
-  list(
-    projectId: number,
+  /**
+   * Each project's Agent hosts, in a number of queries that does not follow
+   * the number of projects. A project with none may be absent.
+   */
+  listMany(
+    projectIds: number[],
     options?: AgentHostListOptions,
-  ): Promise<AgentHostRef[]>;
+  ): Promise<Map<number, AgentHostRef[]>>;
 }
 
 /**
@@ -657,7 +661,19 @@ export class HostJobs {
     projectId: number,
     options?: AgentHostListOptions,
   ): Promise<AgentHostRef[]> {
-    return (await this.agents?.list(projectId, options)) ?? [];
+    const hosts = await this.agentHostsOfMany([projectId], options);
+    return hosts.get(projectId) ?? [];
+  }
+
+  /**
+   * {@link agentHosts} of several projects at once, in as many queries as for
+   * one (#Q6748). A project with none may be absent.
+   */
+  public async agentHostsOfMany(
+    projectIds: number[],
+    options?: AgentHostListOptions,
+  ): Promise<Map<number, AgentHostRef[]>> {
+    return (await this.agents?.listMany(projectIds, options)) ?? new Map();
   }
 
   /**

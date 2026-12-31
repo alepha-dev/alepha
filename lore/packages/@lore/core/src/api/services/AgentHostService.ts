@@ -13,7 +13,7 @@ import type {
   HostJobToolQuota,
 } from "../schemas/hostInventoryJobsSchema.ts";
 import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
-import { HostJobs } from "./HostJobs.ts";
+import { type AgentHostRef, HostJobs } from "./HostJobs.ts";
 import { HostJobService, type MachineRunners } from "./HostJobService.ts";
 
 /**
@@ -47,20 +47,28 @@ export class AgentHostService {
   constructor() {
     // The agent kind finds its machine through the port.
     this.port.registerAgentHosts({
-      list: async (projectId, options) => {
-        const rows = await this.listWithLoans(projectId);
+      listMany: async (projectIds, options) => {
+        const byProject = await this.listWithLoansOfMany(projectIds);
+        const machineIds = [
+          ...new Set(
+            [...byProject.values()].flat().map(({ machine }) => machine.id),
+          ),
+        ];
         const openStopping =
-          rows.length && options?.includeStopping !== false
+          machineIds.length && options?.includeStopping !== false
             ? await this.commands.findMany({
                 where: {
-                  machineId: { inArray: rows.map((r) => r.machine.id) },
+                  machineId: { inArray: machineIds },
                   kind: { inArray: [...HostJobService.STOPPING_KINDS] },
                   status: { inArray: ["pending", "sent", "running"] },
                 },
               })
             : [];
         const stoppingIds = new Set(openStopping.map((c) => c.machineId));
-        return rows.map(({ machine, runners, addedAt, newRuns }) => {
+        const refOf = (
+          projectId: number,
+          { machine, runners, addedAt, newRuns }: ProjectAgentHost,
+        ): AgentHostRef => {
           const tools = runners.tools;
           const { status } = agentHostStatusOf({
             agentHost: true,
@@ -132,7 +140,13 @@ export class AgentHostService {
             newRuns,
             maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
           };
-        });
+        };
+        return new Map(
+          [...byProject].map(([projectId, rows]) => [
+            projectId,
+            rows.map((row) => refOf(projectId, row)),
+          ]),
+        );
       },
     });
   }
@@ -149,55 +163,89 @@ export class AgentHostService {
    * The same, each with its runners part, when it came to the project
    * (created there, or lent) and its New runs value there (#E274).
    */
-  public async listWithLoans(projectId: number): Promise<
-    Array<{
-      machine: Machine;
-      runners: MachineRunners;
-      addedAt: string;
-      newRuns: MachineNewRuns;
-    }>
-  > {
+  public async listWithLoans(projectId: number): Promise<ProjectAgentHost[]> {
+    return (await this.listWithLoansOfMany([projectId])).get(projectId) ?? [];
+  }
+
+  /**
+   * The same for several projects, in as many queries as for one (#Q6748).
+   */
+  public async listWithLoansOfMany(
+    projectIds: number[],
+  ): Promise<Map<number, ProjectAgentHost[]>> {
+    const out = new Map<number, ProjectAgentHost[]>();
+    // `inArray: []` throws rather than matching nothing.
+    if (projectIds.length === 0) return out;
     const loans = await this.loans.findMany({
-      where: { projectId: { eq: projectId } },
+      where: { projectId: { inArray: projectIds } },
     });
-    // Only the project's own machines and the ones lent to it, never the
+    // Only the projects' own machines and the ones lent to them, never the
     // whole table (#Q5337): this runs on every bots request and MCP
     // call.
     const lent = [...new Set(loans.map((loan) => loan.machineId))];
     const candidates = await this.machines.findMany({
       where: lent.length
         ? {
-            or: [{ projectId: { eq: projectId } }, { id: { inArray: lent } }],
+            or: [
+              { projectId: { inArray: projectIds } },
+              { id: { inArray: lent } },
+            ],
           }
-        : { projectId: { eq: projectId } },
+        : { projectId: { inArray: projectIds } },
     });
-    if (candidates.length === 0) return [];
+    if (candidates.length === 0) return out;
     const inventories = await this.inventories.findMany({
       where: { machineId: { inArray: candidates.map((m) => m.id) } },
     });
-    const out: Array<{
-      machine: Machine;
-      runners: MachineRunners;
-      addedAt: string;
-      newRuns: MachineNewRuns;
-    }> = [];
-    for (const machine of candidates) {
-      const runners = inventories.find((row) => row.machineId === machine.id)
-        ?.data?.runners as MachineRunners | undefined;
-      if (!runners || typeof runners !== "object" || runners.error) continue;
-      const loan = loans.find((it) => it.machineId === machine.id);
-      out.push({
-        machine,
-        runners,
-        addedAt:
-          machine.projectId === projectId
-            ? String(machine.createdAt)
-            : String(loan!.createdAt),
-        // A home machine with no row of its own (before #Q6749's
-        // migration) takes the column's default.
-        newRuns: loan?.newRuns ?? "auto",
-      });
+    const runnersOf = new Map(
+      inventories.map((row) => [
+        row.machineId,
+        row.data?.runners as MachineRunners | undefined,
+      ]),
+    );
+    for (const projectId of projectIds) {
+      const loanOf = new Map(
+        loans
+          .filter((loan) => loan.projectId === projectId)
+          .map((loan) => [loan.machineId, loan]),
+      );
+      const rows: ProjectAgentHost[] = [];
+      for (const machine of candidates) {
+        const loan = loanOf.get(machine.id);
+        if (machine.projectId !== projectId && !loan) continue;
+        const runners = runnersOf.get(machine.id);
+        if (!runners || typeof runners !== "object" || runners.error) continue;
+        rows.push({
+          machine,
+          runners,
+          addedAt:
+            machine.projectId === projectId
+              ? String(machine.createdAt)
+              : String(loan!.createdAt),
+          // A home machine with no row of its own (before #Q6749's
+          // migration) takes the column's default.
+          newRuns: loan?.newRuns ?? "auto",
+        });
+      }
+      rows.sort((a, b) => a.machine.slug.localeCompare(b.machine.slug));
+      out.set(projectId, rows);
     }
-    return out.sort((a, b) => a.machine.slug.localeCompare(b.machine.slug));
+    return out;
   }
+}
+
+/**
+ * A machine a project may run agent jobs on.
+ */
+export interface ProjectAgentHost {
+  machine: Machine;
+  runners: MachineRunners;
+  /**
+   * When it came to the project: created there, or lent.
+   */
+  addedAt: string;
+  /**
+   * Its New runs value there (#E274).
+   */
+  newRuns: MachineNewRuns;
 }

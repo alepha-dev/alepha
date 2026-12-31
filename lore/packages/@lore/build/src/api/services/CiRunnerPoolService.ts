@@ -1,7 +1,9 @@
 import {
+  type AgentHostRef,
   HostJobPlacement,
   HostJobs,
   HostJobStateService,
+  type MachineRunners,
 } from "@lore/core/api";
 import { hostJobs, type MachineNewRuns } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -146,9 +148,24 @@ export class CiRunnerPoolService {
    * A project's attached machines, the oldest attached first.
    */
   public async runnersOf(projectId: number): Promise<CiRunner[]> {
-    const hosts = await this.hostJobsPort.agentHosts(projectId);
-    if (hosts.length === 0) return [];
-    const ids = hosts.map((host) => host.id);
+    return (await this.runnersOfMany([projectId])).get(projectId) ?? [];
+  }
+
+  /**
+   * The same for several projects, in as many queries as for one (#Q6748). A
+   * project with no machine is absent.
+   */
+  public async runnersOfMany(
+    projectIds: number[],
+  ): Promise<Map<number, CiRunner[]>> {
+    const pools = new Map<number, CiRunner[]>();
+    // `inArray: []` throws rather than matching nothing.
+    if (projectIds.length === 0) return pools;
+    const hostsByProject = await this.hostJobsPort.agentHostsOfMany(projectIds);
+    const ids = [
+      ...new Set([...hostsByProject.values()].flat().map((host) => host.id)),
+    ];
+    if (ids.length === 0) return pools;
     const [inventories, running] = await Promise.all([
       this.hostJobState.runnersOfMany(ids),
       this.hostJobRepo.findMany({
@@ -165,6 +182,18 @@ export class CiRunnerPoolService {
         busy.set(job.machineId, (busy.get(job.machineId) ?? 0) + 1);
       }
     }
+    for (const [projectId, hosts] of hostsByProject) {
+      if (hosts.length === 0) continue;
+      pools.set(projectId, this.poolOf(hosts, inventories, busy));
+    }
+    return pools;
+  }
+
+  protected poolOf(
+    hosts: AgentHostRef[],
+    inventories: Map<string, MachineRunners>,
+    busy: Map<string, number>,
+  ): CiRunner[] {
     const byAge = [...hosts].sort(
       (a, b) =>
         Number(a.lent ?? false) - Number(b.lent ?? false) ||

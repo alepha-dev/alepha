@@ -1794,6 +1794,116 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(await wasStopped(ctx, lost.hostJobId!)).toBe(true);
   });
 
+  describe("queued jobs that can never start (#Q6748)", () => {
+    /**
+     * `count` runs of one queued job each, a year old, in `projectId`.
+     */
+    const queueOld = async (
+      world: CodeRepoContext & { probe: OrchestratorProbe },
+      projectId: number,
+      count: number,
+      job: { machine?: string } = {},
+    ) => {
+      const createdAt = world.alepha
+        .inject(DateTimeProvider)
+        .now()
+        .subtract(1, "year")
+        .toISOString();
+      const [last] = await world.probe.runs.findMany({
+        orderBy: [{ column: "runNumber", direction: "desc" }],
+        limit: 1,
+      });
+      const first = (last?.runNumber ?? 0) + 1000;
+      const runs = await world.probe.runs.createMany(
+        Array.from({ length: count }, (_, i) => ({
+          createdAt,
+          projectId,
+          repositoryId: world.repository.id,
+          runNumber: first + i,
+          pipelineSlug: "nightly",
+          pipelineName: "Nightly",
+          event: "schedule" as const,
+          ref: "main",
+          sha: "a".repeat(40),
+          snapshot: {
+            build: { ...job, steps: [{ name: "Run", run: "echo 1" }] },
+          },
+        })),
+      );
+      await world.probe.ciJobs.createMany(
+        runs.map((run) => ({
+          createdAt,
+          runId: run.id,
+          jobKey: "build",
+          name: "build",
+        })),
+      );
+    };
+
+    const otherProject = async (
+      world: CodeRepoContext & { probe: OrchestratorProbe },
+    ) =>
+      (
+        await world.probe.projects.create({
+          title: "Acme",
+          slug: `acme-${crypto.randomUUID().slice(0, 8)}`,
+          createdBy: world.owner.id,
+        } as never)
+      ).id;
+
+    it("hold back no other project's job, nor a later one of their own", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      // One project with no machine at all, and one naming a machine it lost.
+      await queueOld(ctx, await otherProject(ctx), 600);
+      await queueOld(ctx, ctx.projectId, 150, { machine: "gone" });
+
+      const run = await dispatchPair(ctx);
+
+      expect(run.jobs.map((job) => job.status)).toEqual(["running", "running"]);
+    });
+
+    it("cost a pass the same queries however many they are", async ({
+      expect,
+    }) => {
+      ctx = await bootCiWorld();
+      const world = ctx;
+      const scheduler = world.alepha.inject(CiSchedulerService);
+      const machine = await createTestMachine(world.alepha, {
+        projectId: world.projectId,
+        slug: "runner",
+      });
+      await setTestRunners(world.alepha, machine.id, {
+        lanes: { write: 2, read: 1, chat: 1 },
+      });
+      const provider = world.probe.runs.provider as unknown as {
+        measured: (...args: unknown[]) => unknown;
+      };
+      const measured = provider.measured;
+      let queries = 0;
+      provider.measured = function (this: unknown, ...args: unknown[]) {
+        queries++;
+        return measured.apply(this, args);
+      };
+      const pass = async () => {
+        queries = 0;
+        expect(await scheduler.schedule()).toBe(0);
+        return queries;
+      };
+
+      await queueOld(world, world.projectId, 1, { machine: "gone" });
+      const few = await pass();
+      expect(few).toBeGreaterThan(0);
+
+      await queueOld(world, world.projectId, 120, { machine: "gone" });
+      for (let i = 0; i < 4; i++) {
+        await queueOld(world, await otherProject(world), 40);
+      }
+      expect(await pass()).toBe(few);
+    });
+  });
+
   describe("the sweep repairs running jobs that do not run (#Q6417)", () => {
     const longAgo = (world: CodeRepoContext) =>
       world.alepha

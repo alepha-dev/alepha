@@ -1402,7 +1402,11 @@ export {
   type HostJobEndOutcome,
   HostJobQueueService,
 } from "./services/HostJobQueueService.ts";
-export { HostJobService, type HostLogJob } from "./services/HostJobService.ts";
+export {
+  HostJobService,
+  type HostLogJob,
+  type MachineRunners,
+} from "./services/HostJobService.ts";
 export { HostJobSpecService } from "./services/HostJobSpecService.ts";
 export { HostJobStateService } from "./services/HostJobStateService.ts";
 export { HostJobJobs } from "./jobs/HostJobJobs.ts";
