@@ -153,6 +153,32 @@ describe("getFeedbackAttachment", () => {
     expect(Buffer.from(res.data.data, "base64").equals(PNG_BYTES)).toBe(true);
   });
 
+  it("takes a listed type with a charset, and still refuses one that is not listed (#Q6740)", async ({
+    expect,
+  }) => {
+    const owner = await createTestUser(ctx);
+    const projectId = await createProject(ctx, owner);
+    const upload = (name: string, type: string) =>
+      ctx.feedbackController.uploadFeedbackAttachment.fetch(
+        {
+          params: { projectId },
+          body: { file: new File(["{}"], name, { type }) },
+        },
+        { user: owner },
+      );
+
+    for (const [name, type] of [
+      ["notes.txt", "text/plain;charset=utf-8"],
+      ["data.json", "application/json; charset=UTF-8"],
+      ["plain.txt", "text/plain"],
+    ] as const) {
+      expect((await upload(name, type)).data.id).toBeTruthy();
+    }
+    await expect(upload("page.txt", "text/html;charset=utf-8")).rejects.toThrow(
+      "File type not allowed: text/html;charset=utf-8",
+    );
+  });
+
   it("surfaces the attachment via feedback_get's attachments list", async ({
     expect,
   }) => {

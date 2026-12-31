@@ -15,7 +15,7 @@ import {
   users,
 } from "@lore/core/schemas";
 import { $inject, type Infer } from "alepha";
-import { files } from "alepha/api/files";
+import { files, mimeEssence } from "alepha/api/files";
 import {
   InvitationService,
   organizationInvitations,
@@ -246,7 +246,8 @@ export class FeedbackTriageService {
       );
     }
 
-    if (!limits.allowedMimeTypes.includes(file.type)) {
+    // A client may add a charset to a text type, as Bun's `fetch` does.
+    if (!limits.allowedMimeTypes.includes(mimeEssence(file.type))) {
       throw new BadRequestError(`File type not allowed: ${file.type}`);
     }
 
