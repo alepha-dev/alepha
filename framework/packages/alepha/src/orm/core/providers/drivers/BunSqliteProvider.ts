@@ -228,6 +228,10 @@ export class BunSqliteProvider extends DatabaseProvider {
     // Postgres enforce them: without this every `db.ref()` (cascade, set
     // null, the refusal of a dangling reference) is inert on Bun.
     this.sqlite.run("PRAGMA foreign_keys = ON");
+    // On in Apple's SQLite, which Bun uses on macOS, and off everywhere else:
+    // with it, a migration that renames a table leaves the foreign keys of
+    // the others on the old name (#Q6741).
+    this.sqlite.run("PRAGMA legacy_alter_table = OFF");
 
     this.bunDb = drizzle({
       client: this.sqlite,

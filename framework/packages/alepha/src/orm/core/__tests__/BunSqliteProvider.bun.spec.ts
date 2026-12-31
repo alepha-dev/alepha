@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -322,6 +322,50 @@ describe("BunSqliteProvider", () => {
       );
       expect(error).toBeInstanceOf(DbForeignKeyError);
       expect(await app.pets.count()).toBe(0);
+    });
+
+    /**
+     * Apple's SQLite, which Bun uses on macOS, has `legacy_alter_table` on:
+     * the child kept a reference to a table that no longer exists (#Q6741).
+     */
+    it("should follow a table that a migration renames", async () => {
+      class Migrating extends BunSqliteProvider {
+        public runFrom(folder: string) {
+          return this.runMigrator(folder);
+        }
+      }
+      alepha = Alepha.create()
+        .with({ provide: DatabaseProvider, use: Migrating })
+        .with(AlephaOrm);
+      alepha.store.mut(bunSqliteOptions, (old) => ({
+        ...old,
+        path: ":memory:",
+      }));
+      await alepha.start();
+      const database = alepha.inject(Migrating);
+      const folder = mkdtempSync(join(tmpdir(), "alepha-bun-rename-"));
+      const migration = (name: string, statement: string) => {
+        mkdirSync(join(folder, name));
+        writeFileSync(join(folder, name, "migration.sql"), statement);
+      };
+      try {
+        migration(
+          "20260101000000_init",
+          "CREATE TABLE p (id INTEGER PRIMARY KEY);--> statement-breakpoint\nCREATE TABLE c (id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p(id));",
+        );
+        migration("20260102000000_rename", "ALTER TABLE p RENAME TO p2;");
+        await database.runFrom(folder);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+
+      expect(
+        await database.execute(
+          sql`SELECT "table" FROM pragma_foreign_key_list('c')`,
+        ),
+      ).toEqual([{ table: "p2" }]);
+      await database.execute(sql`INSERT INTO p2 VALUES (1)`);
+      await database.execute(sql`INSERT INTO c VALUES (1, 1)`);
     });
 
     it("should cascade a delete and null an optional reference", async () => {
