@@ -132,11 +132,19 @@ const AgentsPage = (props: AgentsPageProps) => {
       : undefined;
   const effectiveSession = runtime?.session ?? loaderSession;
   const customTitleFromSession = effectiveSession?.title?.trim() || undefined;
-  const sessionTitleForCrumb =
+  // An open session's name is in the bar below: the breadcrumb ends with its
+  // short id, and the browser's tab keeps the name (#Q6710).
+  const openSessionTitle =
     routeName === "projectAgentConversation"
       ? (customTitleFromSession ?? runtime?.conversationTitle ?? runtime?.title)
-      : runtime?.title;
-  usePageCrumb(routeName, sessionTitleForCrumb, { onPage: true });
+      : undefined;
+  usePageCrumb(
+    routeName,
+    openSessionTitle && urlConversationId
+      ? urlConversationId.slice(0, 8)
+      : runtime?.title,
+    { onPage: true, title: openSessionTitle },
+  );
 
   // Sync the selected agent from the loader/session when opening a
   // conversation by URL, without triggering `useAssistantChat`'s wipe.

@@ -9,6 +9,7 @@ import {
   I18n,
   JobChildCardRegistry,
   MemberFeedHub,
+  pageCrumbAtom,
   SpeechRecognitionProvider,
 } from "@lore/core/web";
 import {
@@ -325,6 +326,15 @@ describe("AgentsNavigation (#Q5667)", () => {
       expect(router.pathname).toBe(`/acme/sessions/${ROOM_A}`);
     });
     expect(listMessageCalls).toEqual([ROOM_A]);
+    // The breadcrumb ends with the short id, the tab keeps the name (#Q6710).
+    await waitFor(() => {
+      expect(alepha!.store.get(pageCrumbAtom)).toEqual({
+        routeName: "projectAgentConversation",
+        label: ROOM_A.slice(0, 8),
+        title: "Session Alpha",
+        onPage: true,
+      });
+    });
 
     // 2. Click session B while its route loader is held pending.
     fireEvent.click(rowB);

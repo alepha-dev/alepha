@@ -17,6 +17,11 @@ export const pageCrumbAtom = $atom({
       routeName: z.string(),
       label: z.string(),
       /**
+       * What the document title says in place of `label`, when the breadcrumb
+       * shortens it: a bot session's id there, its name in the tab (#Q6710).
+       */
+      title: z.string().optional(),
+      /**
        * The page's own bar shows it: a phone's header, which has room for one
        * step, keeps the section instead (#Q6112).
        */

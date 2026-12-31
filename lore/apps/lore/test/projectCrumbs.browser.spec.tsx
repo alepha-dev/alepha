@@ -483,18 +483,21 @@ describe("the leaf crumb of a detail page", () => {
       { label: "Lore" },
     ]);
 
-    alepha.store.set(pageCrumbAtom, {
-      routeName: "projectAgentConversation",
-      label: "Check CI",
-    });
-    expect(
-      trail.crumbs("projectAgentConversation", {
-        conversationId: "00000000-0000-4000-8000-000000000001",
-      }),
-    ).toEqual([
-      { label: "Acme", href: "/project" },
-      { label: "Bots", href: undefined },
-      { label: "Check CI" },
-    ]);
+    // A session's leaf is its short id, and the tab's title its name, which
+    // it follows on a rename (#Q6710).
+    const params = { conversationId: "00000000-0000-4000-8000-000000000001" };
+    for (const title of ["Check CI", "Check the nightly CI"]) {
+      alepha.store.set(pageCrumbAtom, {
+        routeName: "projectAgentConversation",
+        label: "00000000",
+        title,
+      });
+      expect(
+        trail.crumbs("projectAgentConversation", params).map((it) => it.label),
+      ).toEqual(["Acme", "Bots", "00000000"]);
+      expect(trail.title("projectAgentConversation", params)).toBe(
+        `Acme › Bots › ${title}`,
+      );
+    }
   });
 });

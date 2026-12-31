@@ -25,6 +25,10 @@ export interface ProjectTrailCrumb {
   label: string;
   href?: string;
   /**
+   * What the document title says in place of `label` (`pageCrumbAtom.title`).
+   */
+  title?: string;
+  /**
    * The page's own bar shows it (`pageCrumbAtom.onPage`).
    */
   onPage?: boolean;
@@ -124,7 +128,11 @@ export class ProjectTrail {
     // (`usePageCrumb`), for the open page only.
     const leaf = this.alepha.store.get(pageCrumbAtom);
     if (leaf && leaf.routeName === routeName) {
-      crumbs.push({ label: leaf.label, onPage: leaf.onPage });
+      crumbs.push({
+        label: leaf.label,
+        title: leaf.title,
+        onPage: leaf.onPage,
+      });
     }
     return crumbs;
   }
@@ -165,7 +173,7 @@ export class ProjectTrail {
 
   /**
    * The document title of that page: the trail's labels, in order, as the
-   * breadcrumb reads them.
+   * breadcrumb reads them, but for a leaf the breadcrumb shortens.
    */
   public title(
     routeName: string,
@@ -173,7 +181,7 @@ export class ProjectTrail {
   ): string | undefined {
     const crumbs = this.crumbs(routeName, params);
     return crumbs.length > 0
-      ? crumbs.map((crumb) => crumb.label).join(" › ")
+      ? crumbs.map((crumb) => crumb.title ?? crumb.label).join(" › ")
       : undefined;
   }
 }

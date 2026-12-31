@@ -8,17 +8,20 @@ import { pageCrumbAtom } from "../../atoms/pageCrumbAtom.ts";
  * what the page itself has read. `undefined` while it loads draws no leaf.
  * The breadcrumb and the document title both follow, through `ProjectTrail`.
  * `onPage`: the page's own bar shows it too, so a phone's header leaves it out.
+ * `title`: what the document title says instead, for a leaf the breadcrumb
+ * shortens.
  */
 export const usePageCrumb = (
   routeName: string,
   label: string | undefined,
-  options?: { onPage?: boolean },
+  options?: { onPage?: boolean; title?: string },
 ) => {
   const onPage = options?.onPage;
+  const title = options?.title;
   const alepha = useAlepha();
   useEffect(() => {
     if (!label) return;
-    alepha.store.set(pageCrumbAtom, { routeName, label, onPage });
+    alepha.store.set(pageCrumbAtom, { routeName, label, title, onPage });
     return () => {
       // Only our own: the next page may already have written its leaf.
       const current = alepha.store.get(pageCrumbAtom);
@@ -26,5 +29,5 @@ export const usePageCrumb = (
         alepha.store.set(pageCrumbAtom, undefined);
       }
     };
-  }, [alepha, routeName, label, onPage]);
+  }, [alepha, routeName, label, title, onPage]);
 };
