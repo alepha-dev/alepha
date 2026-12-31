@@ -153,10 +153,40 @@ export class BunHttpServerProvider extends ServerProvider {
     }
 
     const reader = response.body.getReader();
+    // As on Node (`handleNodeRequest`): the first read gets until the next
+    // `setImmediate` to fail, while there is still a status to choose. Once
+    // the stream is handed to Bun, a failure resets the connection, and its
+    // `error()` handler is never called. A source that is merely slow holds
+    // the head back by that one turn.
+    let first: ReturnType<typeof reader.read> | undefined = reader.read();
+    const failure = await Promise.race([
+      first.then(
+        () => undefined,
+        (error: unknown) => ({ error }),
+      ),
+      new Promise<undefined>((resolve) =>
+        setImmediate(() => resolve(undefined)),
+      ),
+    ]);
+    if (failure) {
+      this.log.error(
+        "Response stream failed before its first chunk",
+        failure.error,
+      );
+      reader.releaseLock();
+      restore();
+      return new Response(this.internalServerErrorMessage, {
+        status: 500,
+        headers: { "content-type": "text/plain" },
+      });
+    }
+
     const body = new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
-          const { done, value } = await reader.read();
+          const read = first ?? reader.read();
+          first = undefined;
+          const { done, value } = await read;
           if (done) {
             restore();
             controller.close();
