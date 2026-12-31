@@ -4,13 +4,14 @@ description: Setup Node.js with Yarn
 # What an install produces is cached, not what it downloads (#Q3883): every
 # `node_modules` folder and Yarn's install state, keyed on the lockfile. A hit
 # skips both the 1.15 GB Yarn download cache and the install, which together
-# were 54 s of every job. A miss is the old path, unchanged.
+# were 54 s of every job. A miss restores the downloads and installs.
 inputs:
   save-cache:
     description: >-
-      Save the node_modules cache when this job had to install. One job per
-      workflow sets it: a new lockfile is a miss in every job at once, and
-      each would otherwise tar 1.4 GB to learn another job already had.
+      Save the node_modules cache when this job had to install, and on `main`
+      Yarn's downloads too. One job per workflow sets it: a new lockfile is a
+      miss in every job at once, and each would otherwise tar 1.4 GB to learn
+      another job already had.
     required: false
     default: "false"
   check-lockfile:
@@ -171,9 +172,15 @@ runs:
 
     # Keyed on the lockfile, with a prefix fallback so a dependency bump warms
     # from the previous install rather than downloading the whole tree again.
-    - name: Cache Yarn downloads
+    #
+    # Restore only (#Q6679). A run on any branch reads the caches of `main`, so
+    # a copy saved from `lore/land` too was 0.7 GB per lockfile for nothing, in
+    # a repository over GitHub's 10 GB limit. "Save Yarn downloads" below
+    # writes this key's one copy per lockfile, from `main`.
+    - name: Restore Yarn downloads
       if: steps.modules.outputs.cache-hit != 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: yarn-downloads
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.yarn-cache.outputs.folder }}
         key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
@@ -222,6 +229,21 @@ runs:
         done
         exit 1
       shell: bash
+
+    # From `main` only, and from the one job per workflow that saves: see
+    # "Restore Yarn downloads". An exact hit has nothing new to save; a hit by
+    # the prefix is not one, and saves the new lockfile's copy. Nightly's one
+    # Windows job saves no `node_modules`, so its downloads are all it keeps.
+    - name: Save Yarn downloads
+      if: >-
+        steps.modules.outputs.cache-hit != 'true' &&
+        steps.yarn-downloads.outputs.cache-hit != 'true' &&
+        (inputs.save-cache == 'true' || runner.os == 'Windows') &&
+        github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.yarn-cache.outputs.folder }}
+        key: ${{ steps.yarn-downloads.outputs.cache-primary-key }}
 
     - name: Every node_modules folder is one the cache covers
       if: steps.modules.outputs.cache-hit != 'true' && inputs.save-cache == 'true'
