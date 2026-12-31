@@ -205,7 +205,7 @@ export const DetailLayout = (props: DetailLayoutProps) => {
               and stay clickable. A tab strip that scrolls is a known phone
               pattern; a primary action hidden behind a scroll is not.
 
-              No `no-scrollbar` here (the utility `styles.css` defines): the
+              No `no-scrollbar` here (the utility `theme.css` defines): the
               thin scrollbar is left showing, as the affordance saying there
               is more to the right.
 

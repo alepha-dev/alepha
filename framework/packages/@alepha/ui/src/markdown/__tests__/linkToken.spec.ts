@@ -10,9 +10,9 @@ import { describe, expect, it } from "vitest";
  * and in dark, exposed to Tailwind as `text-link`, and holding WCAG AA
  * (4.5:1) against the default page of its mode.
  */
-describe("--link in styles.css", () => {
+describe("--link in theme.css", () => {
   const css = readFileSync(
-    join(fileURLToPath(new URL(".", import.meta.url)), "../../styles.css"),
+    join(fileURLToPath(new URL(".", import.meta.url)), "../../theme.css"),
     "utf8",
   );
 

@@ -1,5 +1,5 @@
 import "./SalesChart.css";
-import { Button } from "@alepha/ui";
+import { Button } from "@alepha/ui/view";
 import { useMcpApp } from "alepha/mcp/view";
 import { useState } from "react";
 

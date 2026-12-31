@@ -124,7 +124,7 @@ export const AdminUsersRolesPicker = (props: AdminUsersRolesPickerProps) => {
             const disabled = role.default === true || pending !== null;
             return (
               // `cursor-pointer` stays: the global rule in
-              // `@alepha/ui/src/styles.css` covers controls and menu items,
+              // `@alepha/ui/src/theme.css` covers controls and menu items,
               // and a `<label>` is neither. The whole row is the click target
               // here, not just the Checkbox inside it.
               <label

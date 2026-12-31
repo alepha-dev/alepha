@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { $inject, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
+import { FileSystemProvider } from "alepha/system";
 import type * as vite from "vite";
 
 import { BuildSlices } from "../services/BuildSlices.ts";
@@ -24,6 +27,7 @@ export class BuildMcpViewsTask extends BuildTask {
   protected readonly viteUtils = $inject(ViteUtils);
   protected readonly plugin = $inject(McpViewPlugin);
   protected readonly slices = $inject(BuildSlices);
+  protected readonly fs = $inject(FileSystemProvider);
 
   async run(ctx: BuildTaskContext): Promise<void> {
     if (ctx.flags?.prebuilt || !ctx.alepha) {
@@ -76,12 +80,56 @@ export class BuildMcpViewsTask extends BuildTask {
 
   /**
    * One view, built and inlined into one HTML document.
+   *
+   * Twice when it has a stylesheet. Tailwind needs to read the classes before
+   * it writes the CSS, and what the view really uses is only known once it is
+   * bundled: importing one component of a package leaves the others out. So
+   * the first bundle is the source the second one's stylesheet is made from.
    */
   public async buildView(root: string, source: string): Promise<string> {
+    const outputs = await this.bundle(root, source, []);
+    const items = outputs.flatMap((it) => it.output);
+    if (!items.some((it) => it.type === "asset" && this.isStyle(it.fileName))) {
+      return this.document(outputs);
+    }
+    // In the project, so on its drive: Tailwind reads a path relative to the
+    // stylesheet.
+    const dir = this.fs.join(
+      root,
+      "node_modules/.alepha",
+      `mcp-view-${randomUUID()}`,
+    );
+    const bundled = this.fs.join(dir, "view.js");
+    try {
+      await this.fs.mkdir(dir, { recursive: true });
+      await this.fs.writeFile(
+        bundled,
+        items.flatMap((it) => (it.type === "chunk" ? it.code : [])).join("\n"),
+      );
+      return this.document(await this.bundle(root, source, [bundled]));
+    } finally {
+      await this.fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  protected isStyle(fileName: string): boolean {
+    return fileName.endsWith(".css");
+  }
+
+  /**
+   * Bundle one view, its Tailwind stylesheets scanning `styleSources` too.
+   */
+  protected async bundle(
+    root: string,
+    source: string,
+    styleSources: string[],
+  ): Promise<vite.Rollup.RollupOutput[]> {
+    const [addSources, cleanSources] = this.plugin.styles(styleSources);
     const { build } = await this.viteUtils.importVite();
     const viteReact = await this.viteUtils.importViteReact();
     const plugins: any[] = [];
     if (viteReact) plugins.push(viteReact());
+    plugins.push(addSources);
     plugins.push(
       ...(await this.viteUtils.resolveProjectVitePlugins({
         root,
@@ -89,6 +137,7 @@ export class BuildMcpViewsTask extends BuildTask {
         mode: "production",
       })),
     );
+    plugins.push(cleanSources);
     plugins.push(this.viteUtils.createTsconfigPathsPlugin());
     plugins.push(this.plugin.entry(source));
 
@@ -132,7 +181,7 @@ export class BuildMcpViewsTask extends BuildTask {
       logger.flush();
       throw error;
     }
-    return this.document(Array.isArray(result) ? result : [result]);
+    return Array.isArray(result) ? result : [result];
   }
 
   /**
@@ -145,7 +194,7 @@ export class BuildMcpViewsTask extends BuildTask {
       for (const item of output.output) {
         if (item.type === "chunk") {
           scripts.push(item.code);
-        } else if (item.fileName.endsWith(".css")) {
+        } else if (this.isStyle(item.fileName)) {
           styles.push(
             typeof item.source === "string"
               ? item.source

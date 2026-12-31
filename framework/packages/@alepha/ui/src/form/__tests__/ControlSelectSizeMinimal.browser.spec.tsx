@@ -105,7 +105,7 @@ describe("Control size and minimal on a select", () => {
     expect(trigger.className).toContain("hover:bg-hover");
     // Pulled left by its own padding, so its text aligns with plain rows.
     expect(trigger.className).toContain("-mx-1");
-    // What the hover-border rule in `styles.css` skips, so pointing at it
+    // What the hover-border rule in `theme.css` skips, so pointing at it
     // does not draw the border `border-transparent` took away.
     expect(trigger.hasAttribute("data-minimal")).toBe(true);
   });

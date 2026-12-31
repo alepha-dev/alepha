@@ -10,9 +10,9 @@ import { describe, expect, it } from "vitest";
  * changes. jsdom applies no stylesheet, so the tokens are pinned by reading
  * the file; the showcase's e2e checks the computed values in a real browser.
  */
-describe("colour-blind tokens in styles.css", () => {
+describe("colour-blind tokens in theme.css", () => {
   const css = readFileSync(
-    join(fileURLToPath(new URL(".", import.meta.url)), "../../styles.css"),
+    join(fileURLToPath(new URL(".", import.meta.url)), "../../theme.css"),
     "utf8",
   );
 

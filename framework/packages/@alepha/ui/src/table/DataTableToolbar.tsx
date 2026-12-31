@@ -261,7 +261,7 @@ export const DataTableToolbar = <T,>(props: DataTableToolbarProps<T>) => {
     // rather than by what they are.
     //
     // The canonical list of field surfaces is the hover-border rule in
-    // `styles.css`, which enumerates the same slots. Add a field shape
+    // `theme.css`, which enumerates the same slots. Add a field shape
     // there and it belongs here too.
     //
     // The `--bevel` line, laid just inside the bar's own top border,

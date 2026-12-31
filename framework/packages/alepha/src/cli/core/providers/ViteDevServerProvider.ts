@@ -369,6 +369,10 @@ export class ViteDevServerProvider {
     // MCP Apps views: each one's source on its tool, and the virtual entry
     // the dev shell loads from this server.
     plugins.push(this.mcpViewPlugin.annotate());
+    const [addViewSources, cleanViewSources] = this.mcpViewPlugin.devStyles(
+      this.options.root,
+    );
+    plugins.push(addViewSources);
     const projectPlugins = await this.viteUtils.resolveProjectVitePlugins({
       root: this.options.root,
       command: "serve",
@@ -376,6 +380,7 @@ export class ViteDevServerProvider {
       extra: this.extraVitePlugins,
     });
     plugins.push(...projectPlugins);
+    plugins.push(cleanViewSources);
     plugins.push(this.createAlephaPlugin());
 
     // DEFAULT PORT

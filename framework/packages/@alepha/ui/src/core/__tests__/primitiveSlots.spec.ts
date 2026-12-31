@@ -64,7 +64,7 @@ describe("primitive data-slots", () => {
       "breadcrumb-page",
       "breadcrumb-separator",
     ],
-    "core/Button.tsx": ["button"],
+    "core/ButtonBase.tsx": ["button"],
     "core/ButtonGroup.tsx": [
       "button-group",
       "button-group-separator",

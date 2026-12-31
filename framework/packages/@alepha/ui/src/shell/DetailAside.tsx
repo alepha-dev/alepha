@@ -171,7 +171,7 @@ export const DetailAside = (props: DetailAsideProps) => {
           table header's fold (`bg-muted` under a `--bevel` line on every
           row), and badges and controls inside a row came out the same colour
           as the card they sat on. At 40% the card stays a step below them. Plain `bg-muted/40` is not in the state-layer
-          redirect in `styles.css` (only its `hover:` form is). */}
+          redirect in `theme.css` (only its `hover:` form is). */}
       <dl className="bg-muted/40 flex flex-col divide-y overflow-hidden rounded-lg border text-sm">
         {props.rows.map((row) => (
           <div
@@ -209,7 +209,7 @@ export const DetailAside = (props: DetailAsideProps) => {
                       args: [row.label],
                     })}
                     // No background override: `minimal` hovers to
-                    // `bg-hover`, which `styles.css` points at
+                    // `bg-hover`, which `theme.css` points at
                     // `--state-layer`, a 10% `--foreground` wash that DARKENS
                     // in light and lifts in dark, so it reads over whatever
                     // surface it lands on. A literal

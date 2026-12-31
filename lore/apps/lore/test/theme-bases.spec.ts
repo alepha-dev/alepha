@@ -26,7 +26,7 @@ describe("theme bases", () => {
       "",
     );
   const lore = read("src/main.css");
-  const ui = read("../../../framework/packages/@alepha/ui/src/styles.css");
+  const ui = read("../../../framework/packages/@alepha/ui/src/theme.css");
 
   type Tokens = Record<string, string>;
 

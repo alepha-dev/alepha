@@ -15,7 +15,9 @@ sales_report = $tool({
 });
 ```
 
-and reads the call with `useMcpApp()` from `alepha/mcp/view`.
+and reads the call with `useMcpApp()` from `alepha/mcp/view`. It takes its
+components from `@alepha/ui/view` and its styles from `@alepha/ui/view.css`,
+which hold neither the router nor the fonts: the whole view is about 300 kB.
 
 ## Run it
 

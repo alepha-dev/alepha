@@ -1,4 +1,3 @@
-import { AlephaError } from "alepha";
 import type { McpToolCallResult } from "alepha/mcp";
 import { useSyncExternalStore } from "react";
 
@@ -43,7 +42,8 @@ import { McpView } from "./McpView.ts";
 export const useMcpApp = (bridge?: McpAppBridge): UseMcpAppReturn => {
   const active = bridge ?? McpView.bridge;
   if (!active) {
-    throw new AlephaError("useMcpApp() is used outside an MCP Apps view");
+    // alepha-allow no-bare-error: AlephaError would bundle the core, and Zod with it, into every view
+    throw new Error("useMcpApp() is used outside an MCP Apps view");
   }
   const state = useSyncExternalStore(
     (listener) => active.subscribe(listener),

@@ -510,8 +510,9 @@ if (vitestViolations.length > 0) {
  *    resolves to nothing; and a key only the dev map carries resolves in the
  *    monorepo and not from the tarball, which is exactly how the `.ts` subpaths
  *    went missing from the published package for weeks.
- * 2. **Placement.** Every file under `src` other than `styles.css` lives inside
- *    an exported module's directory. tsdown's entry glob builds whatever is
+ * 2. **Placement.** Every file under `src` other than its three stylesheets
+ *    (`styles.css`, `view.css` and the `theme.css` both import) lives inside an
+ *    exported module's directory. tsdown's entry glob builds whatever is
  *    there, so a stray `src/components/foo/` would ship, be exported by
  *    nothing, and pass rule 1 because it has no `index.ts`.
  * 3. **No self-import.** No `@alepha/ui` specifier under the package's `src`,
@@ -521,7 +522,7 @@ if (vitestViolations.length > 0) {
  *    importing itself in a cycle.
  * 4. **Layering**, over non-spec sources. `core` imports no other module, so
  *    `import { Button } from "@alepha/ui"` never loads the form stack; `chart`,
- *    `command`, `calendar`, `otp`, `resizable`, `sortable`, `i18n/en` and `i18n/fr` import only
+ *    `command`, `calendar`, `otp`, `resizable`, `sortable`, `view`, `i18n/en` and `i18n/fr` import only
  *    `core`, so an opt-in wrapper cannot quietly grow a heavy dependency;
  *    `organizations` imports only `core`, `form`, `table`, and `settings`;
  *    `ai` imports only `core`, `markdown` and `form`; and
@@ -537,6 +538,7 @@ if (vitestViolations.length > 0) {
  */
 const UI_PACKAGE = "packages/@alepha/ui";
 const UI_SRC = `${UI_PACKAGE}/src/`;
+const UI_STYLESHEETS = new Set(["styles.css", "view.css", "theme.css"]);
 const UI_LEAF_MODULES = [
   "core",
   "chart",
@@ -545,6 +547,7 @@ const UI_LEAF_MODULES = [
   "otp",
   "resizable",
   "sortable",
+  "view",
   "i18n/en",
   "i18n/fr",
 ];
@@ -590,7 +593,8 @@ const uiModules = new Map<string, string>(); // src-relative dir -> subpath
 const devKeys = Object.keys(uiManifest.exports ?? {});
 const publishKeys = Object.keys(uiManifest.publishConfig?.exports ?? {});
 for (const key of devKeys) {
-  if (key === "./package.json" || key === "./styles.css") continue;
+  if (key === "./package.json") continue;
+  if (UI_STYLESHEETS.has(key.slice(2))) continue;
   const target = exportTarget(uiManifest.exports?.[key]);
   const match = target?.match(/^\.\/src\/(.+)\/index\.ts$/);
   if (!match) {
@@ -643,7 +647,7 @@ const uiModuleOf = (file: string): string | undefined => {
   return best;
 };
 for (const file of uiFiles) {
-  if (file === `${UI_SRC}styles.css`) continue;
+  if (UI_STYLESHEETS.has(file.slice(UI_SRC.length))) continue;
   if (!uiModuleOf(file)) {
     uiViolations.push(
       `  ${file}\n    → outside every module directory; tsdown would build it and no subpath would export it`,

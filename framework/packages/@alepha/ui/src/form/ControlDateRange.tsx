@@ -222,7 +222,7 @@ export const ControlDateRange = (props: ControlDateRangeProps) => {
           <div className={TRIGGER_WRAPPER_CLASSES}>
             <PopoverTrigger
               id={meta.id}
-              // `date-trigger`, the same slot `ControlDate` claims: `styles.css`
+              // `date-trigger`, the same slot `ControlDate` claims: `theme.css`
               // gives the `--border-hover` border to a list of `data-slot`s, and
               // this is how the two calendars are on it.
               data-slot="date-trigger"

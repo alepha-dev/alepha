@@ -133,6 +133,67 @@ describe("McpViewPlugin", () => {
     await transform(annotate, TOOLS, "/app/src/Tools.ts");
     expect(plugin.hasViews).toBe(true);
   });
+
+  it("names a view's Tailwind sources from its stylesheet, and takes them out of one Tailwind did not compile", async ({
+    expect,
+  }) => {
+    const plugin = Alepha.create().inject(McpViewPlugin);
+    const [add, clean] = plugin.styles(["/app/node_modules/.alepha/v/view.js"]);
+    const css = '@import "tailwindcss" source(none);';
+
+    const out = await transform(add, css, "/app/src/views/Chart.css");
+    expect(out).toBe(`${css}\n@source "../../node_modules/.alepha/v/view.js";`);
+    expect(await transform(clean, out!, "/app/src/views/Chart.css")).toBe(css);
+    // What Tailwind compiled no longer carries the line.
+    expect(
+      await transform(clean, ".flex{}", "/app/src/views/Chart.css"),
+    ).toBeUndefined();
+    expect(
+      await transform(add, "export {};", "/app/src/views/Chart.tsx"),
+    ).toBeUndefined();
+  });
+
+  it("writes a source whose path holds glob characters so that it still matches", ({
+    expect,
+  }) => {
+    const plugin = Alepha.create().inject(McpViewPlugin);
+    expect(plugin.sourceRule("/app/src/a.css?direct", ["/app/src/[id]"])).toBe(
+      '\n@source "./?id?";',
+    );
+    expect(plugin.sourceRule("/app/a.css", ["/app"])).toBe('\n@source ".";');
+  });
+
+  it("scans the app under alepha dev for a view's stylesheet, and for no other", async ({
+    expect,
+  }) => {
+    const plugin = Alepha.create().inject(McpViewPlugin);
+    const [add] = plugin.devStyles("/app");
+    const entry = "\0alepha-mcp-view?source=%2Fapp%2Fsrc%2FChart.tsx";
+    const importers: Record<string, string[]> = {
+      "/app/src/Chart.css": ["/app/src/Chart.tsx"],
+      "/app/src/Chart.tsx": [entry],
+      // A cycle, reached from no view.
+      "/app/src/main.css": ["/app/src/main.ts"],
+      "/app/src/main.ts": ["/app/src/other.ts"],
+      "/app/src/other.ts": ["/app/src/main.ts"],
+    };
+    const dev = {
+      resolve: async () => ({ id: "/ui/src/view/index.ts" }),
+      environment: {
+        moduleGraph: {
+          getModuleById: (id: string) => ({
+            importers: (importers[id] ?? []).map((it) => ({ id: it })),
+          }),
+        },
+      },
+    };
+    const run = (id: string) => (add as any).transform.call(dev, "a{}", id);
+
+    expect((await run("/app/src/Chart.css")).code).toBe(
+      'a{}\n@source "..";\n@source "../../ui/src";',
+    );
+    expect(await run("/app/src/main.css")).toBeNull();
+  });
 });
 
 describe("BuildMcpViewsTask", () => {

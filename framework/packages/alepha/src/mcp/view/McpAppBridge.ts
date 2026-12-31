@@ -1,4 +1,3 @@
-import { AlephaError } from "alepha";
 import type { McpToolCallResult } from "alepha/mcp";
 
 /**
@@ -120,7 +119,8 @@ export class McpAppBridge {
   public close(): void {
     this.self.removeEventListener("message", this.onMessage);
     for (const it of this.pending.values()) {
-      it.reject(new AlephaError("MCP Apps bridge closed"));
+      // alepha-allow no-bare-error: AlephaError would bundle the core, and Zod with it, into every view
+      it.reject(new Error("MCP Apps bridge closed"));
     }
     this.pending.clear();
   }
@@ -165,9 +165,8 @@ export class McpAppBridge {
       this.pending.delete(message.id);
       if (message.error) {
         waiting.reject(
-          new AlephaError(
-            String(message.error.message ?? "MCP Apps request failed"),
-          ),
+          // alepha-allow no-bare-error: AlephaError would bundle the core, and Zod with it, into every view
+          new Error(String(message.error.message ?? "MCP Apps request failed")),
         );
       } else {
         waiting.resolve(message.result);

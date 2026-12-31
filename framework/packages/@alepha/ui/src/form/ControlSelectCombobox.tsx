@@ -473,7 +473,7 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
             id={props.id}
             disabled={props.disabled}
             {...props.triggerProps}
-            // Read by the hover-border rule in `styles.css`, which leaves a
+            // Read by the hover-border rule in `theme.css`, which leaves a
             // minimal trigger borderless on hover too: its hover is the tint.
             data-minimal={props.minimal ? "" : undefined}
             className={cn(

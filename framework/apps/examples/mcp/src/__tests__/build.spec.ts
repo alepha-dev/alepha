@@ -151,5 +151,18 @@ describe("mcp-example build", () => {
     expect(content.text).toContain('<div id="root"></div>');
     expect(content.text).toContain('<script type="module">');
     expect(content.text).not.toMatch(/<script[^>]* src=/);
+
+    // The view is paid on each read: no font file, neither the container nor
+    // Zod, and the stylesheet of what it draws. About 305 kB on 2026-12-31;
+    // it was 1.4 MB with `@alepha/ui/styles.css` and the package root.
+    expect(content.text).not.toContain("@font-face");
+    expect(content.text).not.toMatch(/AlephaError|ZodError/);
+    expect(content.text.length).toBeLessThan(450_000);
+    const [, style] = content.text.match(/<style>([\s\S]*?)<\/style>/);
+    // A class of the view, one of the `Button` it imports, and one of a
+    // `@alepha/ui/view` component it does not.
+    expect(style).toContain(".gap-1\\.5{");
+    expect(style).toContain(".whitespace-nowrap{");
+    expect(style).not.toContain("--card-spacing");
   }, 30_000);
 });

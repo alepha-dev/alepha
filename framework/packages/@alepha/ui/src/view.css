@@ -1,0 +1,14 @@
+/*
+ * The stylesheet of an MCP Apps view: one HTML document sent whole to the
+ * host, so everything in it is paid on each read.
+ *
+ * The same tokens and base rules as `styles.css`, with no font file (the text
+ * falls back to the system's faces, or to the host's `--font-sans`) and no
+ * rule of the application kit. `source(none)` because the classes to emit are
+ * the view's own: `alepha build` adds the code of each view as Tailwind's
+ * source, and `alepha dev` the app's and this package's files.
+ */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+
+@import "./theme.css";

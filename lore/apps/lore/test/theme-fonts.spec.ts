@@ -33,7 +33,7 @@ describe("theme fonts", () => {
   const LORE_ROOT = join(import.meta.dirname, "..");
   const mainCss = readFileSync(join(LORE_ROOT, "src/main.css"), "utf8");
   const uiCss = readFileSync(
-    join(LORE_ROOT, "../../../framework/packages/@alepha/ui/src/styles.css"),
+    join(LORE_ROOT, "../../../framework/packages/@alepha/ui/src/theme.css"),
     "utf8",
   );
 

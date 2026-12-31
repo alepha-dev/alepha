@@ -1,9 +1,11 @@
+import { dirname, relative } from "node:path";
+
 import type * as vite from "vite";
 
 /**
  * The Vite side of an MCP Apps view, `$tool({ ui: { view: () => import("./X.tsx") } })`.
  *
- * Three plugins, one AST walk:
+ * Three plugins on one AST walk, and one for the stylesheets:
  *
  * - {@link annotate}, on the app's load for the build and under `alepha dev`:
  *   writes the view's resolved source file on its `ui` options (under
@@ -15,6 +17,10 @@ import type * as vite from "vite";
  * - {@link embed}, in the server build: replaces each `view` thunk by one
  *   resolving to the view's built HTML, so React and the component stay out
  *   of the server bundle and a Worker serves the view with no file system.
+ *
+ * - {@link styles} and {@link devStyles}, around the app's own plugins: name
+ *   Tailwind's sources for a view's stylesheet, so its CSS holds the classes
+ *   of the view and not those of the whole app.
  *
  * Modelled on `LazyControllerPlugin`, and unlike it not gated on
  * `ALEPHA_LAZY_CHUNKS`: a server build that holds a view always embeds it.
@@ -140,7 +146,116 @@ export class McpViewPlugin {
     } as vite.Plugin & ThisType<McpViewPluginContext>;
   }
 
+  /**
+   * Add `sources` to what Tailwind scans for each stylesheet of a view's
+   * build. A stylesheet written with `source(none)`, as `@alepha/ui/view.css`
+   * is, then emits the classes found there and no other.
+   *
+   * Two plugins, to put before and after the app's own: a stylesheet Tailwind
+   * did not compile still carries the at-rule, which the second takes out.
+   */
+  public styles(sources: string[]): [vite.Plugin, vite.Plugin] {
+    return this.sourcePlugins("build", async () => sources);
+  }
+
+  /**
+   * {@link styles} for `alepha dev`, where a view loads its stylesheet from
+   * the dev server: only a stylesheet a view imports is touched, and it scans
+   * the whole app and `@alepha/ui`, since nothing is built to know better.
+   */
+  public devStyles(root: string): [vite.Plugin, vite.Plugin] {
+    return this.sourcePlugins("dev", async (context, id) => {
+      if (!this.isOfView(context.environment?.moduleGraph, id)) {
+        return [];
+      }
+      const ui = await context.resolve("@alepha/ui/view", id);
+      return ui?.id ? [root, dirname(dirname(ui.id.split("?")[0]))] : [root];
+    });
+  }
+
   // -------------------------------------------------------------------------------------------------------------------
+
+  protected sourcePlugins(
+    name: string,
+    sourcesOf: (context: McpViewPluginContext, id: string) => Promise<string[]>,
+  ): [vite.Plugin, vite.Plugin] {
+    const isStylesheet = (id: string) => id.split("?")[0].endsWith(".css");
+    const rule = (id: string, sources: string[]) =>
+      this.sourceRule(id, sources);
+    const added = new Map<string, string>();
+    return [
+      {
+        name: `alepha:mcp-view-styles-${name}`,
+        enforce: "pre",
+        async transform(code, id) {
+          if (!isStylesheet(id)) {
+            return null;
+          }
+          const sources = await sourcesOf(
+            this as unknown as McpViewPluginContext,
+            id,
+          );
+          if (sources.length === 0) {
+            added.delete(id);
+            return null;
+          }
+          const text = rule(id, sources);
+          added.set(id, text);
+          return { code: `${code}${text}`, map: null };
+        },
+      },
+      {
+        name: `alepha:mcp-view-styles-${name}-clean`,
+        enforce: "pre",
+        transform(code, id) {
+          const text = added.get(id);
+          return text && code.endsWith(text)
+            ? { code: code.slice(0, -text.length), map: null }
+            : null;
+        },
+      },
+    ];
+  }
+
+  /**
+   * The `@source` lines naming `sources` from the stylesheet `id`. Relative,
+   * as Tailwind reads them, unless they are on another drive; a character its
+   * globs would read (`[id]/`, `{a}`) is written `?`, which matches it.
+   */
+  public sourceRule(id: string, sources: string[]): string {
+    const from = dirname(id.split("?")[0]);
+    return sources
+      .map((it) => {
+        const path = (relative(from, it) || ".")
+          .replaceAll("\\", "/")
+          .replace(/[[\]{}*!"]/g, "?");
+        return `\n@source "${/^(\.|\/|[A-Za-z]:)/.test(path) ? path : `./${path}`}";`;
+      })
+      .join("");
+  }
+
+  /**
+   * Whether a module of the dev server is reached from a view's entry.
+   */
+  protected isOfView(
+    graph: McpViewModuleGraph | undefined,
+    id: string,
+    seen = new Set<string>(),
+  ): boolean {
+    if (this.entrySource(id) !== undefined) {
+      return true;
+    }
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    for (const importer of graph?.getModuleById(id)?.importers ?? []) {
+      if (importer.id && this.isOfView(graph, importer.id, seen)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /**
    * The view declarations of a module: none for a file that cannot hold one
@@ -334,4 +449,14 @@ interface McpViewPluginContext {
     source: string,
     importer: string,
   ) => Promise<{ id: string } | null | undefined>;
+  environment?: { moduleGraph?: McpViewModuleGraph };
+}
+
+/**
+ * The slice of the dev server's module graph {@link McpViewPlugin} walks.
+ */
+interface McpViewModuleGraph {
+  getModuleById: (
+    id: string,
+  ) => { importers: Iterable<{ id: string | null }> } | undefined;
 }

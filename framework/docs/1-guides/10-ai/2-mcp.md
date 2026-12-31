@@ -1130,6 +1130,34 @@ export default AskButton;
   result and loses its own state. What must be current or kept is read through
   `callTool` when the view opens, and saved the same way.
 
+A view is one document, sent whole each time the host reads it, so what it
+imports is what it weighs. Style it with Tailwind and the components of
+`@alepha/ui` through the two entries made for a view:
+
+```css
+/* views/SalesChart.css, imported by the component */
+@import "@alepha/ui/view.css";
+```
+
+```tsx
+import { Button, Card } from "@alepha/ui/view";
+```
+
+- **`@alepha/ui/view.css`**, never `@alepha/ui/styles.css`: the same theme in
+  light and dark, with no font file (a host's sandbox may refuse to load one,
+  so the text takes the system's face or the host's own) and only the classes
+  the view uses.
+- **`@alepha/ui/view`**, never `@alepha/ui`: the primitives that need neither
+  the router nor the server. Its `Button` has no `href`, since a view opens a
+  link with `openLink`.
+- **Without `@alepha/ui`**, write `@import "tailwindcss" source(none);`: the
+  build names the view's own code as Tailwind's source, where a plain import
+  would scan the whole app.
+- **Import the app's code with care**: a value imported from `alepha` brings
+  the container and Zod. A type costs nothing.
+
+How a view is served depends on what runs:
+
 - **`alepha build`** builds each view into one self-contained HTML document
   (scripts, styles and assets inlined, the app's Vite config applied) and
   embeds it in every server slice in place of the import. The server bundle

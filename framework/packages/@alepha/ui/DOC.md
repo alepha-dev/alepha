@@ -10,7 +10,7 @@ bugfixes arrive through normal dependency updates.
 
 ## Import paths
 
-The package is twenty-three modules, one subpath each. The primitives are the package
+The package is twenty-four modules, one subpath each. The primitives are the package
 root; everything heavier is a subpath of its own, so an app loads only what it
 renders:
 
@@ -26,6 +26,9 @@ Load the stylesheet once, at your app's entry point:
 ```ts
 import "@alepha/ui/styles.css";
 ```
+
+An MCP Apps view loads `@alepha/ui/view.css` instead, and only there: the same
+theme, without the fonts, with only the classes the view uses.
 
 A module's files are private: import from the subpath, never from a file
 inside it. Inside the package the rule is the opposite - every import is
@@ -57,6 +60,7 @@ the module map and that `@alepha/ui` (the root) imports no other module.
 | `@alepha/ui/otp`             | The input-otp wrapper (`InputOTP`). Opt-in                                                                                                                                                                                       |
 | `@alepha/ui/resizable`       | The react-resizable-panels wrapper. Opt-in                                                                                                                                                                                       |
 | `@alepha/ui/sortable`        | `useSortableList` and `useSortableItem`: a vertical list reordered by dragging or from the keyboard, on `@dnd-kit`. Opt-in                                                                                                       |
+| `@alepha/ui/view`            | The primitives an MCP Apps view can use, without the router or the server (`Button`, `Card`, `Badge`, `Table`, ...). Goes with `@alepha/ui/view.css`                                                                             |
 | `@alepha/ui/i18n/en`         | `uiEn`, the English catalogue, for an app whose fallback language is not English                                                                                                                                                 |
 | `@alepha/ui/i18n/fr`         | `uiFr`, the French catalogue for every key the package asks for                                                                                                                                                                  |
 

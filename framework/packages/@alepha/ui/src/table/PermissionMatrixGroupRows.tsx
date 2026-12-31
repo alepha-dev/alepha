@@ -114,7 +114,7 @@ export const PermissionMatrixGroupRows = (
                 // ticked all of it by hand.
                 //
                 // Fixed here rather than in `components/ui/checkbox.tsx` or
-                // `styles.css`: either is a change to every checkbox in every
+                // `theme.css`: either is a change to every checkbox in every
                 // app, and not this component's call to make.
                 //
                 // `mx-auto` because the cell's `text-center` does not reach

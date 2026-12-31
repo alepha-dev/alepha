@@ -15,5 +15,8 @@ export * from "./useMcpApp.ts";
  *   for each view; follows the host's theme on `<html>` and reports the
  *   view's size
  *
+ * Imports nothing of the `alepha` core at run time: a view is one document,
+ * sent whole on each read, and the core would weigh more than the view.
+ *
  * @module alepha.mcp.view
  */

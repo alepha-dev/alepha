@@ -257,7 +257,7 @@ export const ControlClearButton = (props: ControlClearButtonProps) => {
         // - not `opacity` on the button, which would fade the focus
         //   ring with it and weaken the keyboard state exactly when it
         //   needs to be strongest.
-        // - not a background. `styles.css` defines a single muted
+        // - not a background. `theme.css` defines a single muted
         //   tier, and alpha fades toward the trigger's own surface, so
         //   it lightens in light mode and darkens in dark with no
         //   per-theme override.

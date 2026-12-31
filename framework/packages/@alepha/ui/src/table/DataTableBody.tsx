@@ -224,7 +224,7 @@ export const DataTableBody = <T,>(props: DataTableBodyProps<T>) => {
         onMouseEnter={() => props.onRowHover?.(item)}
         onMouseLeave={() => props.onRowHover?.(undefined)}
         className={cn(
-          // Stays: the global cursor rule in `styles.css` covers
+          // Stays: the global cursor rule in `theme.css` covers
           // controls and menu items, and a `<tr>` is neither. It
           // is also conditional, which no blanket rule could be -
           // a row is only clickable when a handler was given.

@@ -1180,7 +1180,7 @@ export const Control = (props: ControlProps) => {
             data-slot="control-clear"
             // Over the value, inside the border (`inset-y-px end-px`), on a
             // fade into the surface behind the field (`--surface`, which any
-            // element painting a surface token declares, see `styles.css`).
+            // element painting a surface token declares, see `theme.css`).
             // In dark the input carries its own
             // `bg-input/30` tint, so the fade stacks that tint over the
             // surface to match it exactly.
