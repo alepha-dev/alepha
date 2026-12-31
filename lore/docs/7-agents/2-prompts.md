@@ -45,13 +45,14 @@ A prompt's title, or **View** in its row's menu, opens its own page, with
 its args, where its code comes from, its trigger, where it is pinned and its
 last run beside three tabs:
 
-- **Prompt**: its content;
+- **Prompt**: its content, and the rules it links under it;
 - **Jobs**: its runs, newest first, with the same search, filtered by status
   and host;
 - **Settings**, for whoever manages prompts: where it is pinned (**Pinned
-  on**), its **Source**, and where it runs (**Agent host**, **Agent account** —
-  including signed-in **`<Agent> (host)`** options with live quota bars — and
-  **Model**). A prompt with a `room` arg also has **Bot**, the bot that posts
+  on**), its **Source**, the folio of its **Rules**
+  ([below](#a-projects-own-rules)), and where it runs: **Agent host**, **Agent
+  account** (signed-in **`<Agent> (host)`** options included, with live quota
+  bars) and **Model**. A prompt with a `room` arg also has **Bot**, the bot that posts
   its reply into the room. Every prompt has **Available in chat**, which lists
   it for the agents of chat sessions, to follow or to start as a session of
   its own. Each of these is saved as soon
@@ -179,11 +180,66 @@ question. **Triage** and **Weekly status** report an assigned quest nobody
 started as planned work, with how long it has waited.
 
 A built-in's content cannot be edited. Lore improves it over time, and a
-project that keeps its own copy would stop following. To change the content,
-duplicate the prompt and edit the copy.
+project that keeps its own copy would stop following. To change what it does
+in your project, give it [rules](#a-projects-own-rules): it keeps following
+Lore's. Duplicate it, and edit the copy, only for a job of another shape.
 
 The prompts are written in English on purpose: their words are the names of
 the tools an agent calls. The menus around them follow your language.
+
+## A project's own rules
+
+A built-in is written for every project. What is particular to yours goes in a
+folio: a plain text folio, listing the project's own rules for that prompt.
+**Dependency update**, for example, takes patches and minors only. A project
+that wants more writes a folio such as:
+
+```md
+- Take every version, majors included.
+- Never update `acme-db`: its major is migrated by hand.
+- When a major asks for changes in more than one package, leave it, and file a
+  quest for it.
+```
+
+Link it in the prompt's **Settings** tab, under **Rules**: search the folio by
+its number or its title. Any prompt takes one, a built-in or your own, and one
+folio can serve several prompts. Clear the select to go back to the prompt
+alone. Linking one needs **Manage the project's prompts** and to be able to read
+folios.
+
+From then on every run and every copy carries the folio's text after the
+prompt's own words. It is read again each time, so an edit counts from the next
+run. A bot that follows the prompt in a chat follows its rules too.
+
+- **The rules win** where they differ from the prompt's words.
+- **They change nothing else**: not what a run may access, not where it may
+  write, not how its work lands.
+- ⚠️ **Whoever edits the folio steers the runs.** Everyone who can edit the
+  project's folios can change what the prompt's agent is told, without managing
+  prompts. Keep that in mind before you link one to a prompt that writes code.
+
+A copy made with **Duplicate** keeps the link.
+
+### When the rules cannot be read
+
+A prompt never runs without the rules it links. A run and a copy are refused
+when the folio is deleted, encrypted, empty, longer than 32,768 characters or
+not a text folio, when **Remember** is off in the project, or when the member
+the run acts for cannot read folios.
+
+The **Prompt** tab shows the reason in place of the rules. You also read it when
+you click **Run** or **Copy**; for a run nobody watches, triggered or queued,
+it is in the **Last run** column. Fix the folio, or clear **Rules**, and the next
+run starts.
+
+⚠️ **Land** is a prompt like the others: a folio it cannot read stops every
+landing of the project until it is fixed.
+
+### Rules or a copy
+
+Give a prompt rules to change its choices: what to take, what to leave, what to
+file. Duplicate it to change its steps, its args or what it is for: the copy is
+yours, and no longer follows the built-in.
 
 ## Copying a prompt
 
@@ -394,8 +450,9 @@ test command that prints nothing may be taken for a stuck agent.
 
 **+** (**New prompt**) opens the editor: a name, a title, a description, up to four
 args, the source, what **A second run** does while one is going, and the
-**Content**. **Duplicate** starts from any prompt, a
-built-in included; the copy no longer follows the built-in.
+**Content**. To adapt a built-in to your project, start with
+[rules](#a-projects-own-rules) rather than a copy. **Duplicate** starts from any
+prompt, a built-in included; the copy no longer follows the built-in.
 
 An arg has a name, a type (epic, quest, feedback item, member, use case, persona, requirement, folio, error, release, room or choice) and, for
 an epic, a quest, a feedback item, a use case, an error or a release, the
@@ -679,6 +736,13 @@ lore prompt update morning-notes --on daily@8 --set room=personal --chat-agent o
 lore prompt pin work-quest --on quest
 ```
 
+```bash
+lore prompt update dependency-update --rules F12
+```
+
+`--rules ""` clears the link, and `lore prompt get` shows the rules, or why they
+cannot be read.
+
 `lore prompt create`, `update`, `duplicate` and `delete` manage your own
 prompts; `enable` and `disable` the triggers. The
 full list is in the [CLI reference](/lore/docs/reference-cli). Every `lore
@@ -687,7 +751,7 @@ prompt` command needs Prompts on in the project.
 ## From an agent
 
 `prompt_list`, `prompt_get`, `prompt_create`, `prompt_update` (its words, its
-source, its trigger, its pins and its time in one call), `prompt_duplicate`,
+source, its rules, its trigger, its pins and its time in one call), `prompt_duplicate`,
 `prompt_delete`, `prompt_render` and `prompt_run` are the twins of `lore
 prompt`. Called with an agent job's
 own key, every write and `prompt_run` are refused: a job never starts a job.
