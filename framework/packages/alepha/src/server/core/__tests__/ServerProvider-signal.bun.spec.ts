@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { $inject, Alepha } from "alepha";
+import { $inject, AbortedError, Alepha } from "alepha";
 
 import { $route, ServerProvider } from "../index.ts";
 
@@ -25,6 +25,7 @@ describe("ServerProvider request signal (bun)", () => {
       onAborted = resolve;
     });
     let sameObject = false;
+    let reason: unknown;
 
     class App {
       alepha = $inject(Alepha);
@@ -36,6 +37,7 @@ describe("ServerProvider request signal (bun)", () => {
           await new Promise<void>((resolve) => {
             signal.addEventListener("abort", () => resolve(), { once: true });
           });
+          reason = signal.reason;
           onAborted();
           return "too late";
         },
@@ -54,6 +56,9 @@ describe("ServerProvider request signal (bun)", () => {
     await aborted;
 
     expect(sameObject).toBe(true);
+    // The same reason as on Node (#Q6734).
+    expect(reason).toBeInstanceOf(AbortedError);
+    expect((reason as AbortedError).message).toBe("Client disconnected");
   });
 
   it("leaves the signal alone once the response completed", async () => {

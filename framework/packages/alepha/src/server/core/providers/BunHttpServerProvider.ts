@@ -1,4 +1,11 @@
-import { $env, $hook, $inject, Alepha, BunFileStreams } from "alepha";
+import {
+  $env,
+  $hook,
+  $inject,
+  AbortedError,
+  Alepha,
+  BunFileStreams,
+} from "alepha";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
@@ -134,6 +141,22 @@ export class BunHttpServerProvider extends ServerProvider {
       this.close().catch(() => {});
     },
   });
+
+  /**
+   * As on Node (`createNodeRequestSignal`), the reason is an `AbortedError`:
+   * Bun gives its own signal a `DOMException` (#Q6734).
+   */
+  protected override createWebRequestSignal(req: Request): AbortSignal {
+    const controller = new AbortController();
+    const abort = () =>
+      controller.abort(new AbortedError("Client disconnected"));
+    if (req.signal.aborted) {
+      abort();
+    } else {
+      req.signal.addEventListener("abort", abort, { once: true });
+    }
+    return controller.signal;
+  }
 
   /**
    * Run a request with no idle timeout on its connection, and set it back

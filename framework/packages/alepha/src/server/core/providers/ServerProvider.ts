@@ -549,6 +549,15 @@ export class ServerProvider {
   }
 
   /**
+   * The signal of a Web request, aborted when its client disconnects: Bun
+   * aborts the request's own, and workerd does with `enable_request_signal`,
+   * which the Cloudflare build writes (#E85).
+   */
+  protected createWebRequestSignal(req: Request): AbortSignal {
+    return req.signal;
+  }
+
+  /**
    * Handle Web (Fetch API) request event.
    */
   public async handleWebRequest(ev: WebRequestEvent): Promise<void> {
@@ -604,9 +613,7 @@ export class ServerProvider {
       headers,
       params: params || {},
       query,
-      // bun aborts it on disconnect; workerd with `enable_request_signal`,
-      // which the Cloudflare build writes (#E85).
-      signal: req.signal,
+      signal: this.createWebRequestSignal(req),
       raw: { web: ev },
     };
 
