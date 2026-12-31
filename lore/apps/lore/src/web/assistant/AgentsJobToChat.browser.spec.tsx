@@ -47,7 +47,8 @@ const CHAT = "00000000-0000-4000-8000-0000000000a1";
 const JOB = "00000000-0000-4000-8000-0000000000c3";
 const CHAT_TURN = "00000000-0000-4000-8000-0000000000d1";
 const RUN = "00000000-0000-4000-8000-0000000000d2";
-const NOW = "2026-12-30T16:03:00.000Z";
+// Today, whatever the day: the sidebar groups the sessions by day.
+const NOW = new Date().toISOString();
 
 const hostJob = (id: string, status: "succeeded" | "running") => ({
   id,
