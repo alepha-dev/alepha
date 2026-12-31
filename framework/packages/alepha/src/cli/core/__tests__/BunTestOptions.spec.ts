@@ -132,6 +132,30 @@ describe('the test options on toolchain "bun"', () => {
     expect(jsdom.bunfig.match(/vitest\/setup\.ts/g)).toHaveLength(1);
   });
 
+  it("gives each pass the number of processes and of retries", async () => {
+    const { passes, message } = await run({
+      test: { maxWorkers: 4, retry: 2 },
+    });
+
+    expect(message).toBeUndefined();
+    expect(passes).toHaveLength(2);
+    for (const { command } of passes) {
+      expect(command).toContain("--parallel=4 ");
+      expect(command).toContain("--retry=2 ");
+    }
+  });
+
+  it("accepts the packages to inline, which Bun loads as they are", async () => {
+    const { passes, message } = await run({
+      test: { server: { deps: { inline: ["@alepha/ui"] } } },
+    });
+
+    expect(message).toBeUndefined();
+    expect(passes).toHaveLength(2);
+    expect(passes[0].command).toContain("--parallel ");
+    expect(passes[0].command).not.toContain("--retry");
+  });
+
   it("gives an entry without `extends` none of the shared options", async () => {
     const { passes } = await run({
       test: {
@@ -170,7 +194,11 @@ describe('the test options on toolchain "bun"', () => {
   it("refuses by name, before any spec runs, what Bun cannot run", async () => {
     const project = (entry: unknown) => ({ projects: [entry] });
     const cases: Array<[Record<string, unknown>, string]> = [
-      [{ pool: "forks", retry: 2 }, "test.pool, test.retry in"],
+      [{ pool: "forks", bail: 1 }, "test.pool, test.bail in"],
+      [{ retry: { count: 2 } }, "test.retry in"],
+      [{ maxWorkers: "50%" }, 'test.maxWorkers ("50%")'],
+      [{ server: { debug: {} } }, "test.server.debug"],
+      [{ server: { deps: { external: ["x"] } } }, "test.server.deps.external"],
       [{ environment: "happy-dom" }, 'test.environment ("happy-dom")'],
       [project("packages/*"), 'test.projects[0] ("packages/*")'],
       [project(() => ({})), "test.projects[0]"],
@@ -193,6 +221,21 @@ describe('the test options on toolchain "bun"', () => {
       expect(message).toContain(expected);
       expect(message).toContain('does not work on toolchain "bun"');
       expect(passes).toEqual([]);
+    }
+  });
+
+  it("has a type for each option it accepts", async () => {
+    // An app on `bun` has no Vitest: this file is what types its config.
+    const types = await readFile(
+      new URL("../../../../assets/types/vitest/config.d.ts", import.meta.url),
+      "utf8",
+    );
+    const { message } = await run({ test: { unknown: 1 } });
+    const accepted = /test accepts (.*)\.$/.exec(message)![1].split(", ");
+
+    expect(accepted).toContain("retry");
+    for (const option of accepted) {
+      expect(types).toContain(`  ${option}?: `);
     }
   });
 

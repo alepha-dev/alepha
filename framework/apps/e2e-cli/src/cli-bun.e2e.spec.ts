@@ -227,6 +227,25 @@ it("takes 300 ms", async () => {
       expect(output).toContain("(fail) takes 300 ms");
     });
 
+    it("applies retry and maxWorkers, and loads a stylesheet with nothing to inline", async () => {
+      await write("src/look.css", ".look { color: red }\n");
+      await write(
+        "src/flaky.spec.ts",
+        `import { expect, it } from "vitest";
+import "./look.css";
+let runs = 0;
+it("passes the third time", () => { runs++; expect(runs).toBe(3); });
+`,
+      );
+      const { exitCode, output } = await probe({
+        retry: 2,
+        maxWorkers: 1,
+        server: { deps: { inline: ["look"] } },
+      });
+
+      expect(exitCode, output).toBe(0);
+    });
+
     it("applies include and exclude", async () => {
       const passing = 'import { it } from "vitest";\nit("runs", () => {});\n';
       await write("src/one.check.ts", passing);

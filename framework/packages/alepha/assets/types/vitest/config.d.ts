@@ -30,6 +30,19 @@ interface SharedTestOptions {
    * How long a test may take, in milliseconds.
    */
   testTimeout?: number;
+  /**
+   * How many times a failing test runs again. A test may set its own.
+   */
+  retry?: number;
+  /**
+   * How many processes run the spec files. One per core by default.
+   */
+  maxWorkers?: number;
+  /**
+   * Accepted for toolchain "node", where a package that Node.js cannot load as
+   * it is has to be named. Bun loads it: nothing to do.
+   */
+  server?: { deps?: { inline?: true | (string | RegExp)[] } };
 }
 
 /**

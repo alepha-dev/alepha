@@ -86,6 +86,9 @@ export interface BunTestPassOptions {
   include?: string[];
   exclude?: string[];
   testTimeout?: number;
+  retry?: unknown;
+  maxWorkers?: number | string;
+  server?: { deps?: { inline?: unknown } };
   clearMocks?: boolean;
   mockReset?: boolean;
   restoreMocks?: boolean;
@@ -140,6 +143,9 @@ export class BunTestRunner {
     "include",
     "exclude",
     "testTimeout",
+    "retry",
+    "maxWorkers",
+    "server",
   ];
   /**
    * Options with the same name and the same meaning in `bunfig.toml`.
@@ -398,7 +404,7 @@ export class BunTestRunner {
       projects?: unknown;
     };
     this.refuse("test", this.options, BunTestRunner.KEYS);
-    this.checkEnvironment("test", options.environment);
+    this.checkValues("test", options);
 
     if (projects !== undefined) {
       if (!Array.isArray(projects)) {
@@ -481,7 +487,7 @@ export class BunTestRunner {
         "it is a flag of Node.js",
       );
     }
-    this.checkEnvironment(`${path}.test`, test.environment);
+    this.checkValues(`${path}.test`, test as BunTestPassOptions);
 
     const label = typeof name === "string" ? name : name?.label;
     return this.withEnvironment({
@@ -542,13 +548,30 @@ export class BunTestRunner {
     };
   }
 
-  protected checkEnvironment(path: string, environment?: string): void {
+  /**
+   * The options whose name Bun knows, and not each of their values.
+   */
+  protected checkValues(path: string, options: BunTestPassOptions): void {
+    const { environment, retry, maxWorkers, server } = options;
     if (environment && environment !== "node" && environment !== "jsdom") {
       throw this.unsupported(
         `${path}.environment ("${environment}")`,
         "it is `node` or `jsdom`",
       );
     }
+    if (retry !== undefined && typeof retry !== "number") {
+      throw this.unsupported(`${path}.retry`, "it has to be a number");
+    }
+    if (maxWorkers !== undefined && typeof maxWorkers !== "number") {
+      throw this.unsupported(
+        `${path}.maxWorkers ("${maxWorkers}")`,
+        "it has to be a number",
+      );
+    }
+    // `inline` hands a package to Vite, for what Node.js cannot load, such as
+    // the stylesheet a component imports. Bun loads it: nothing to do.
+    this.refuse(`${path}.server`, server ?? {}, ["deps"]);
+    this.refuse(`${path}.server.deps`, server?.deps ?? {}, ["inline"]);
   }
 
   protected checkNames(passes: BunTestPass[]): void {
@@ -616,7 +639,8 @@ export class BunTestRunner {
    *
    * - `--no-env-file`: `bun test` loads `.env`, and a spec that reads it passes
    *   on one machine only.
-   * - `--parallel`: a process per core, and a fresh global object for each file.
+   * - `--parallel`: a process per core unless `maxWorkers` says fewer, and a
+   *   fresh global object for each file, with one process too.
    *
    * The files are listed by the CLI: left to find them, Bun fails a pass that
    * matches none, and `alepha test LoginForm.browser` matches one pass only.
@@ -639,13 +663,14 @@ export class BunTestRunner {
       this.bunfig(pass, root, report?.live?.preload),
       root,
     );
-    const { testTimeout } = pass.options;
+    const { testTimeout, retry, maxWorkers } = pass.options;
     return [
-      `"${bun}" test --config="${config}" --no-env-file --parallel`,
+      `"${bun}" test --config="${config}" --no-env-file --parallel${maxWorkers === undefined ? "" : `=${maxWorkers}`}`,
       ...this.conditions(pass).map((it) => `--conditions=${it}`),
       ...(pass.mainFields ?? []).map((it) => `--main-fields=${it}`),
-      // Not a key of `bunfig.toml`.
+      // Not keys of `bunfig.toml`.
       ...(testTimeout === undefined ? [] : [`--timeout=${testTimeout}`]),
+      ...(typeof retry === "number" ? [`--retry=${retry}`] : []),
       // A slice of a short list may be empty.
       ...(shard ? [`--shard=${shard}`, "--pass-with-no-tests"] : []),
       // Added to what Bun prints, not in place of it.

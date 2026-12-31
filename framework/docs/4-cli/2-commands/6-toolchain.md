@@ -39,7 +39,7 @@ A new project takes it from the start with [`alepha init --toolchain bun`](/docs
 3. Move what a Vitest config file, or the `[test]` section of a `bunfig.toml`, holds to `test` in `alepha.config.ts`, and delete the file. `alepha test` names each file it does not read.
 4. Set `toolchain: "bun"`.
 
-The first `alepha lint` may touch a few files. `bun fmt` lays out three things differently from oxfmt: a union after the `?` or `:` of a conditional type, a comma expression in parentheses, and a call chain with a comment inside. `bun lint` runs the same rules and may report a few more findings.
+The first `alepha lint` may touch a few files. `bun fmt` lays out four things differently from oxfmt: a union after the `?` or `:` of a conditional type, a comma expression in parentheses, a call chain with a comment inside, and a callback with destructured parameters whose first line is exactly 80 columns wide. `bun lint` runs the same rules and may report a few more findings.
 
 ## test
 

@@ -91,7 +91,9 @@ The specs run in two passes, one after the other. Both always run, and a failure
 
 ### Options
 
-`test` in `alepha.config.ts` is read on both toolchains. On `bun` it takes `globals`, `environment` (`node` or `jsdom`), `setupFiles`, `env`, `include`, `exclude`, `testTimeout`, `clearMocks`, `mockReset`, `restoreMocks`, `unstubEnvs`, `unstubGlobals`, and `projects`, with one pass for each entry. Any other option stops the command before a spec runs, and the message names it.
+`test` in `alepha.config.ts` is read on both toolchains. On `bun` it takes `globals`, `environment` (`node` or `jsdom`), `setupFiles`, `env`, `include`, `exclude`, `testTimeout`, `retry` and `maxWorkers` (as numbers), `clearMocks`, `mockReset`, `restoreMocks`, `unstubEnvs`, `unstubGlobals`, and `projects`, with one pass for each entry. Any other option stops the command before a spec runs, and the message names it.
+
+`server.deps.inline` is accepted and does nothing: it is there for the packages Node.js cannot load as they are, such as one that imports a stylesheet, and Bun loads them.
 
 Not read on `bun`: `vitest.config.*`, `vite.config.*`, `vite.plugins`, and the `[test]` section of a `bunfig.toml`. `alepha test` warns when it finds one.
 
@@ -105,7 +107,7 @@ Not read on `bun`: `vitest.config.*`, `vite.config.*`, `vite.plugins`, and the `
 | A browser spec that imports a name missing from a package's `browser` entry | The file fails to load. With Vitest, the name is `undefined`                                                                           |
 | A `$proxy` route that forwards a WebSocket                                  | Answers 501: on Bun, `$proxy` forwards HTTP only. The same holds for an app that ships on Bun                                          |
 | Miniflare                                                                   | Its `fetch` calls need a small subclass: Bun's `fetch` ignores the dispatcher Miniflare gives it                                       |
-| The `limits` of a SQLite database                                           | `bun:sqlite` has none                                                                                                                  |
+| The `limits` of a SQLite database                                           | `bun:sqlite` has none. Skip that spec there with `it.skipIf(process.versions.bun)`                                                     |
 
 ## Lifecycle Management
 
