@@ -293,9 +293,10 @@ jobs:
   # timeouts, no detached spawn). Nightly only: nothing waits on it, and a
   # Windows runner is slow.
   #
-  # The same build as Verify's `framework-e2e-cli`. Only `cli.e2e.spec.ts`:
-  # the other specs need Docker, Redis or a service container, which a
-  # Windows runner does not have.
+  # The same build as Verify's `framework-e2e-cli`. Only `cli.e2e.spec.ts`, and
+  # `cli-bun.e2e.spec.ts` for `toolchain: "bun"` (#Q6722), each in a step of its
+  # own: the runner is too slow for both at once. The other specs need Docker,
+  # Redis or a service container, which a Windows runner does not have.
   cli-windows:
     runs-on: windows-latest
     # A hang detector, not a budget, like the jobs above.
@@ -327,3 +328,9 @@ jobs:
       - name: Run CLI E2E Tests on Windows
         timeout-minutes: 45
         run: yarn w e2e-cli test src/cli.e2e.spec.ts
+
+      # Whatever the step above gave: one says nothing about the other.
+      - name: Run Toolchain Bun E2E Tests on Windows
+        if: ${{ !cancelled() }}
+        timeout-minutes: 35
+        run: yarn w e2e-cli test src/cli-bun.e2e.spec.ts

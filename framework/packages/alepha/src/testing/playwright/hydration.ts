@@ -10,5 +10,10 @@ export const waitForHydration = async (
   page: Page,
   options: { timeout?: number } = {},
 ): Promise<void> => {
-  await page.waitForSelector("html[data-alepha-hydrated='true']", options);
+  // Not "visible", the default: `<html>` has no height when everything in the
+  // page is positioned, as on the home page of a new app.
+  await page.waitForSelector("html[data-alepha-hydrated='true']", {
+    ...options,
+    state: "attached",
+  });
 };
