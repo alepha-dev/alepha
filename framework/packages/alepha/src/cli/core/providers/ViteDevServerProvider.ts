@@ -451,6 +451,7 @@ export class ViteDevServerProvider {
           "react/jsx-dev-runtime",
         ],
       },
+      ssr: { noExternal: this.viteUtils.ssrNoExternal() },
       server: {
         port,
         host: this.host(),

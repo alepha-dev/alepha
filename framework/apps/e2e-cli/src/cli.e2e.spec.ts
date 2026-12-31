@@ -867,10 +867,19 @@ describe("Alepha CLI E2E", () => {
         `${JSON.stringify({ name: "e2e-saas", version: "1.0.0", private: true }, null, 2)}\n`,
       );
 
+      // `@alepha/ui/markdown-editor` asks for CodeMirror as optional peers.
+      const { peerDependencies } = JSON.parse(
+        await readFile(join(ROOT, "packages/@alepha/ui/package.json"), "utf-8"),
+      ) as { peerDependencies: Record<string, string> };
+      const editorPeers = Object.entries(peerDependencies)
+        .filter(([name]) => /^@(codemirror|lezer)\//.test(name))
+        .map(([name, range]) => `"${name}@${range}"`)
+        .join(" ");
+
       // Both tarballs in one install, so npm never has to reach the registry
       // for `@alepha/ui`'s `alepha` peer.
       const installed = await npmInstall(
-        `"${join(TARBALL_DIR, "alepha.tgz")}" "${uiTarball}"`,
+        `"${join(TARBALL_DIR, "alepha.tgz")}" "${uiTarball}" ${editorPeers}`,
         SAAS_DIR,
         300_000,
       );
@@ -975,6 +984,90 @@ describe("Alepha CLI E2E", () => {
       expect(result.exitCode).toBe(0);
       expect(existsSync(join(SAAS_DIR, "dist/index.node.js"))).toBe(true);
     });
+
+    /**
+     * `MarkdownView.js` and the editor's toolbars import a stylesheet. The dev
+     * server left npm packages to Node on the server, and Node refuses a
+     * `.css`: the page crashed under `alepha dev` while the build was fine.
+     * Only an installed package shows it, since Vite transforms linked source
+     * (#Q6700).
+     *
+     * `AuthRouter` stays mounted, and its pages are drawn by `@alepha/ui` as
+     * well: `/auth/login` proves the package still shares one React and one
+     * container with the app.
+     */
+    it("serves pages of @alepha/ui that import a stylesheet under alepha dev", async () => {
+      const routerFile = join(SAAS_DIR, "src/web/AppRouter.ts");
+      const router = await readFile(routerFile, "utf-8");
+      const pages = {
+        markdown: `import { MarkdownView } from "@alepha/ui/markdown";
+
+export default () => <MarkdownView content={"**seen-markdown**"} />;
+`,
+        editor: `import { MarkdownFormatToolbar } from "@alepha/ui/markdown-editor";
+
+export default () => <MarkdownFormatToolbar view={null as never} />;
+`,
+        ai: `import { AiChat } from "@alepha/ui/ai";
+
+export default () => <p>seen-ai {typeof AiChat}</p>;
+`,
+      };
+      const names = Object.keys(pages) as Array<keyof typeof pages>;
+      const component = (name: string) =>
+        join(SAAS_DIR, `src/web/components/Css-${name}.tsx`);
+
+      for (const name of names) {
+        await writeFile(component(name), pages[name]);
+      }
+      await writeFile(
+        routerFile,
+        router.replace(
+          /\}\s*$/,
+          `${names
+            .map(
+              (name) => `
+  ${name} = $page({
+    path: "/css-${name}",
+    lazy: () => import("./components/Css-${name}.tsx"),
+  });
+`,
+            )
+            .join("")}}\n`,
+        ),
+      );
+
+      const port = await freePort();
+      const devServer = startProcess(`"${SAAS_CLI}" dev`, SAAS_DIR, {
+        SERVER_PORT: String(port),
+      });
+      try {
+        await devServer.waitForOutput(/alepha dev: ready/, 60_000);
+        for (const [path, text] of [
+          ["/css-markdown", "<strong>seen-markdown</strong>"],
+          ["/css-editor", 'data-testid="markdown-format-toolbar"'],
+          ["/css-ai", "seen-ai"],
+          ["/auth/login", "<form"],
+        ]) {
+          const response = await fetchWithRetry(
+            `http://localhost:${port}${path}`,
+          );
+          const html = await response.text();
+          expect([path, response.status]).toEqual([path, 200]);
+          expect(html).toContain(text);
+        }
+      } catch (error) {
+        throw new AlephaError(
+          `${error instanceof Error ? error.message : String(error)}\n${devServer.stdout()}\n${devServer.stderr()}`,
+        );
+      } finally {
+        await devServer.kill();
+        await writeFile(routerFile, router);
+        for (const name of names) {
+          await rm(component(name), { force: true });
+        }
+      }
+    }, 300_000);
 
     /**
      * With no Playwright in the project, on the packed `alepha`. The `.env` is

@@ -856,6 +856,21 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
     },
   });
 
+  /**
+   * The npm packages the server's module graph transforms instead of leaving
+   * them to Node, which refuses the `.css` that `@alepha/ui` imports
+   * (`Unknown file extension ".css"`). `alepha build` bundles every package,
+   * so it never needed the rule (#Q6700).
+   *
+   * All of `@alepha/*`, not `@alepha/ui` alone: a package left to Node that
+   * imports `@alepha/ui` (`@alepha/commerce`) would crash the same way, and
+   * would hold a second copy of its React contexts and services. `alepha`
+   * itself stays with Node: this process already runs it.
+   */
+  public ssrNoExternal(): RegExp[] {
+    return [/^@alepha\//];
+  }
+
   public async runAlepha(opts: {
     entry: AppEntry;
     mode: "production" | "development";
@@ -911,6 +926,7 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
       server: { middlewareMode: true },
       appType: "custom",
       logLevel: "silent",
+      ssr: { noExternal: this.ssrNoExternal() },
       plugins: [
         this.createTsconfigPathsPlugin(),
         this.createClientModulesPlugin(),
