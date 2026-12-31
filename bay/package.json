@@ -34,7 +34,6 @@
     "v": "yarn lint && yarn typecheck && yarn check:conventions && yarn test && yarn build && yarn smoke"
   },
   "devDependencies": {
-    "@alepha/lore": "workspace:*",
     "@lore/core": "workspace:*",
     "@scure/base": "^2.0.0",
     "@sigstore/bundle": "^5.0.1",

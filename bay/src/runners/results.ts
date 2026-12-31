@@ -13,20 +13,6 @@ export interface JobModelTotals {
 }
 
 /**
- * What one model spent in one stretch of a job (#Q5165), from the job's own
- * transcript: `at` is when the stretch starts (a minute, wider on a long
- * job). Fresh input, the cache apart.
- */
-export interface JobUsageBucket {
-  at: string;
-  model?: string;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-}
-
-/**
  * What a job cost, as the agent reported it. `inputTokens` counts the
  * cache's reads and writes too, as it always has; `cacheReadTokens` and
  * `cacheWriteTokens` say how much of it they were, when the agent said
@@ -43,10 +29,6 @@ export interface JobTotals {
   models?: JobModelTotals[];
   agent?: string;
   accountEnv?: string;
-  /**
-   * A Claude job's usage over time, from its transcript (#Q5165).
-   */
-  timeline?: JobUsageBucket[];
 }
 
 /**
@@ -74,11 +56,6 @@ export class ClaudeResult implements ResultReader {
 
   protected reply?: { reply: string; isError: boolean };
   protected counted?: JobTotals;
-  /**
-   * The session the run wrote its transcript under, from its `init` or
-   * `result` event (#Q5165).
-   */
-  public session?: string;
 
   /**
    * An error that is the context window gets the `context_limit:` prefix
@@ -124,12 +101,6 @@ export class ClaudeResult implements ResultReader {
   }
 
   public line(line: string): void {
-    if (!this.session && line.includes('"session_id"')) {
-      const event = ClaudeResult.parse(line);
-      if (typeof event?.session_id === "string") {
-        this.session = event.session_id;
-      }
-    }
     if (!line.includes('"result"')) return;
     const event = ClaudeResult.parse(line);
     if (!event || event.type !== "result") return;

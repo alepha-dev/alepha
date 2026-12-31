@@ -1737,6 +1737,46 @@ describe("HostJobService", () => {
     expect(plain.costUsd ?? null).toBe(null);
   });
 
+  it("accepts the end of a job from an older Bay, whose totals carry a timeline (#Q6774)", async ({
+    expect,
+  }) => {
+    const job = await start(w);
+    const command = await commandOf(w, job.id);
+    const olderTotals = {
+      turns: 2,
+      inputTokens: 900,
+      outputTokens: 40,
+      costUsd: 0.02,
+      agent: "claude",
+      timeline: [
+        {
+          at: "2026-12-31T18:00:00.000Z",
+          model: "claude-opus-5-5",
+          inputTokens: 100,
+          outputTokens: 40,
+          cacheReadTokens: 800,
+          cacheWriteTokens: 0,
+        },
+      ],
+    };
+    await finish(w, command.id, {
+      status: "done",
+      exitCode: 0,
+      result: "Done.",
+      totals: olderTotals,
+    });
+    expect(
+      await w.repos.jobs.getOne({ where: { id: { eq: job.id } } }),
+    ).toMatchObject({
+      status: "succeeded",
+      result: "Done.",
+      turns: 2,
+      inputTokens: 900,
+      outputTokens: 40,
+      costUsd: 0.02,
+    });
+  });
+
   it("ignores a log frame for another machine's command", async ({
     expect,
   }) => {

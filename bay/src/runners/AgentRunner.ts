@@ -8,7 +8,6 @@ import { ConfigStore } from "../config/ConfigStore.ts";
 import { BayDocs } from "../core/BayDocs.ts";
 import { BayInfo } from "../core/BayInfo.ts";
 import { adapterFor, type AgentRun, JOB_KEY_ENV } from "../helpers/adapters.ts";
-import { claudeUsageTimeline } from "../helpers/claudeTimeline.ts";
 import {
   claudeSettingsFiles,
   claudeSettingsOverride,
@@ -38,7 +37,7 @@ import type { JobLog } from "./JobLog.ts";
 import { type JobTemp, ProcessRunner } from "./ProcessRunner.ts";
 import { ProgressFeed } from "./ProgressFeed.ts";
 import { StreamRedactor } from "./redact.ts";
-import { ClaudeResult, type JobTotals, LineSplitter } from "./results.ts";
+import { type JobTotals, LineSplitter } from "./results.ts";
 import { ToolProbes } from "./ToolProbes.ts";
 import { Workspaces } from "./Workspaces.ts";
 import { WriteCallStream } from "./WriteCallStream.ts";
@@ -538,19 +537,6 @@ export class AgentRunner {
         agent: adapter.name,
         ...(spec.agentAccount ? { accountEnv: spec.agentAccount.env } : {}),
       };
-      // A Claude job's usage over time, from its transcript (#Q5165), so a
-      // multi-quest job is split by what was spent, not by time.
-      const session =
-        run.sessionId ??
-        (reader instanceof ClaudeResult ? reader.session : undefined);
-      if (adapter.name === "claude" && session) {
-        const timeline = await claudeUsageTimeline(
-          ctx.user.home,
-          ctx.dir,
-          session,
-        ).catch(() => undefined);
-        if (timeline?.length) out.totals.timeline = timeline;
-      }
     }
     out.exitCode = code ?? undefined;
     // Stopped by Bay after its last turn: it succeeded if it said something.

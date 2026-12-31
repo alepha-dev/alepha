@@ -257,10 +257,9 @@ export const machineJobOutcomeSchema = z.object({
    * cache's reads and writes; `cacheReadTokens` and `cacheWriteTokens` say
    * how much of it they were, `models` splits it per model (Claude's
    * `modelUsage`, fresh input apart), `agent` is the adapter that ran and
-   * `accountEnv` the variable its account signed in with (#Q5135), and
-   * `timeline` a Claude job's usage per model and minute, from its
-   * transcript (#Q5165). An older
-   * Bay sends none of these.
+   * `accountEnv` the variable its account signed in with (#Q5135). An older
+   * Bay sends none of these, or a `timeline` of a Claude job's usage per
+   * minute, which is dropped (#Q6774).
    */
   totals: z
     .object({
@@ -285,19 +284,6 @@ export const machineJobOutcomeSchema = z.object({
         .optional(),
       agent: z.string().max(32).optional(),
       accountEnv: z.string().max(64).optional(),
-      timeline: z
-        .array(
-          z.object({
-            at: z.string().max(40),
-            model: z.string().max(128).optional(),
-            inputTokens: z.integer(),
-            outputTokens: z.integer(),
-            cacheReadTokens: z.integer(),
-            cacheWriteTokens: z.integer(),
-          }),
-        )
-        .max(720)
-        .optional(),
     })
     .optional(),
 });
