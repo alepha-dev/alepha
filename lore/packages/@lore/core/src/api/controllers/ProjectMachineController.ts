@@ -3,6 +3,7 @@ import { $repository, db, pageQuerySchema } from "alepha/orm";
 import { $secure } from "alepha/security";
 import {
   $action,
+  BadRequestError,
   ForbiddenError,
   NotFoundError,
   okSchema,
@@ -39,6 +40,8 @@ import { MachineGaugeSeries } from "../services/MachineGaugeSeries.ts";
  */
 export class ProjectMachineController {
   protected static readonly PROJECT = z.object({ projectId: z.integer() });
+  public static readonly NO_DEFAULT_CI =
+    "There is no default CI machine any more: a pipeline runs on a machine set to Auto, else one set to Spare. Set it with lore machine runs <machine> auto|spare|named (machine_runs), or name the machine in the pipeline with `machine`.";
   protected static readonly ONE = z.object({
     projectId: z.integer(),
     machine: z.string(),
@@ -606,50 +609,43 @@ export class ProjectMachineController {
     },
   });
 
+  /**
+   * Retired by #Q6753 (#E274): a pipeline follows each machine's New runs
+   * setting, Auto before Spare. The route stays, so an older client reads why.
+   */
   getDefaultCiMachine = $action({
     use: [$ownsProject({ requires: "machine:read", param: "projectId" })],
     method: "GET",
     path: "/projects/:projectId/machines/default-ci",
-    description: "Get the project's preferred default machine for Lore CI.",
+    description:
+      "Retired: a pipeline runs on any machine of the project set to Auto, else Spare. Set a machine's New runs instead.",
     schema: {
       params: ProjectMachineController.PROJECT,
       response: z.object({ defaultCiMachineId: z.uuid().nullable() }),
     },
-    handler: async ({ params }) => ({
-      defaultCiMachineId: await this.console.getDefaultCi(params.projectId),
-    }),
+    handler: async () => {
+      throw new BadRequestError(ProjectMachineController.NO_DEFAULT_CI);
+    },
   });
 
+  /**
+   * Retired by #Q6753 (#E274), as {@link getDefaultCiMachine}.
+   */
   setDefaultCiMachine = $action({
     use: [$ownsProject({ requires: "machine:update", param: "projectId" })],
     method: "PUT",
     path: "/projects/:projectId/machines/default-ci",
     description:
-      "Set or clear the project's preferred default machine for Lore CI.",
+      "Retired: a pipeline runs on any machine of the project set to Auto, else Spare. Set a machine's New runs instead.",
     schema: {
       params: ProjectMachineController.PROJECT,
       body: z.object({
-        /**
-         * The machine's id, or its slug in the project (#Q6644); null clears.
-         */
         machineId: z.string().min(1).max(64).nullable(),
       }),
       response: z.object({ defaultCiMachineId: z.uuid().nullable() }),
     },
-    handler: async ({ params, body, user }) => {
-      const defaultCiMachineId = await this.console.setDefaultCi(
-        params.projectId,
-        body.machineId,
-      );
-      await this.audits.machine.logSuccess("update", {
-        ...this.audits.actor(user!),
-        ...this.audits.scope(params.projectId),
-        resourceType: "machine",
-        resourceId: defaultCiMachineId ?? "none",
-        description: "default-ci",
-        metadata: { defaultCiMachineId },
-      });
-      return { defaultCiMachineId };
+    handler: async () => {
+      throw new BadRequestError(ProjectMachineController.NO_DEFAULT_CI);
     },
   });
 

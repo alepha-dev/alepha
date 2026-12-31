@@ -1562,59 +1562,31 @@ describe("ProjectMachineController", () => {
     ).rejects.toThrow(ForbiddenError);
   });
 
-  it("sets the default CI machine by slug or id, and marks it apart from the default (#Q6644)", async ({
+  it("answers the retired default-CI actions with what replaced them, and marks no machine (#Q6753)", async ({
     expect,
   }) => {
     const ada = await user(ctx, "ada");
     const home = await createTestProject(ctx.alepha, { createdBy: ada.id });
     const params = { projectId: home.id };
-    const mint = async (slug: string) =>
-      (await ctx.api.createMachine({ params, body: { slug } }, { user: ada }))
-        .machine;
-    await mint("box");
-    const rig = await mint("rig");
-    const zed = await mint("zed");
-    await ctx.repos.machines.updateById(rig.id, {
-      createdAt: "2026-01-01T00:00:00.000Z",
-    });
-    await setTestRunners(ctx.alepha, rig.id, {});
-    await setTestRunners(ctx.alepha, zed.id, {});
-    const setCi = (machineId: string | null) =>
-      ctx.api.setDefaultCiMachine(
-        { params, body: { machineId } },
+    const zed = (
+      await ctx.api.createMachine(
+        { params, body: { slug: "zed" } },
         { user: ada },
-      );
-    const marks = async () =>
-      (await ctx.api.listMachines({ params }, { user: ada })).items
-        .filter((it) => it.default || it.defaultCi)
-        .map((it) => [it.slug, it.default ?? false, it.defaultCi ?? false])
-        .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
+      )
+    ).machine;
+    await setTestRunners(ctx.alepha, zed.id, {});
 
-    // Nothing set: no machine is the CI default, whatever stands in.
-    expect(await marks()).toEqual([["rig", true, false]]);
-
-    expect(await setCi("zed")).toEqual({ defaultCiMachineId: zed.id });
-    expect(await marks()).toEqual([
-      ["rig", true, false],
-      ["zed", false, true],
-    ]);
-    expect(
-      await ctx.api.getMachine(
-        { params: { ...params, machine: "zed" } },
+    await expect(
+      ctx.api.setDefaultCiMachine(
+        { params, body: { machineId: "zed" } },
         { user: ada },
       ),
-    ).toMatchObject({ slug: "zed", defaultCi: true });
-
-    expect(await setCi(rig.id)).toEqual({ defaultCiMachineId: rig.id });
-    expect(await marks()).toEqual([["rig", true, true]]);
-
-    // One that runs no jobs, or that the project does not have, is refused.
-    await expect(setCi("box")).rejects.toThrow(BadRequestError);
-    await expect(setCi("nope")).rejects.toThrow(/not found/);
-    expect(await marks()).toEqual([["rig", true, true]]);
-
-    expect(await setCi(null)).toEqual({ defaultCiMachineId: null });
-    expect(await marks()).toEqual([["rig", true, false]]);
+    ).rejects.toThrow(/lore machine runs/);
+    await expect(
+      ctx.api.getDefaultCiMachine({ params }, { user: ada }),
+    ).rejects.toThrow(BadRequestError);
+    const { items } = await ctx.api.listMachines({ params }, { user: ada });
+    expect(items.some((it) => "defaultCi" in it)).toBe(false);
   });
 
   it("mints a new enrolment token and retires the bearer", async ({

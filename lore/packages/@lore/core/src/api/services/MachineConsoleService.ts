@@ -900,10 +900,6 @@ export class MachineConsoleService {
     await this.database.transactional(async () => {
       await this.machines.deleteById(machine.id);
       await this.releasePins(machine, projectIds);
-      await this.projects.updateMany(
-        { defaultCiMachineId: { eq: machine.id } },
-        { defaultCiMachineId: null as never },
-      );
     });
   }
 
@@ -1613,42 +1609,6 @@ export class MachineConsoleService {
     if (!known) await this.loans.create({ machineId: machine.id, projectId });
   }
 
-  /**
-   * Returns the project's preferred CI machine id, or null (#E231, #Q5507).
-   */
-  async getDefaultCi(projectId: number): Promise<string | null> {
-    const project = await this.projects.findById(projectId);
-    return project?.defaultCiMachineId ?? null;
-  }
-
-  /**
-   * Sets or clears `projects.defaultCiMachineId` (#E231, #Q5507), by the
-   * machine's id or its slug. Refuses a machine that is not attached to the
-   * project or runs no jobs.
-   */
-  async setDefaultCi(
-    projectId: number,
-    ref: string | null,
-  ): Promise<string | null> {
-    if (!ref) {
-      await this.projects.updateById(projectId, {
-        defaultCiMachineId: null as never,
-      });
-      return null;
-    }
-    const machine = await this.find(projectId, ref);
-    const runners = await this.agentHosts.list(projectId);
-    if (!runners.some((it) => it.id === machine.id)) {
-      throw new BadRequestError(
-        `Machine "${machine.slug}" runs no jobs and cannot be set as the CI default machine`,
-      );
-    }
-    await this.projects.updateById(projectId, {
-      defaultCiMachineId: machine.id,
-    });
-    return machine.id;
-  }
-
   /** Lends a machine to another project: `machine:lend` in both. */
   async lend(
     machine: Machine,
@@ -1700,10 +1660,6 @@ export class MachineConsoleService {
       await this.projects.updateMany(
         { id: { eq: projectId }, defaultMachineId: { eq: machine.id } },
         { defaultMachineId: null as never },
-      );
-      await this.projects.updateMany(
-        { id: { eq: projectId }, defaultCiMachineId: { eq: machine.id } },
-        { defaultCiMachineId: null as never },
       );
     });
   }
@@ -1876,9 +1832,6 @@ export class MachineConsoleService {
         modules: machine.modules ?? [],
         ...(newRunsOf(machine) ? { newRuns: newRunsOf(machine) } : {}),
         ...(defaultId === machine.id ? { default: true } : {}),
-        ...(project?.defaultCiMachineId === machine.id
-          ? { defaultCi: true }
-          : {}),
         ...(machine.config ? { ingress: ingress.mode } : {}),
         ...(ingress.accountId ? { ingressAccountId: ingress.accountId } : {}),
         ...(target ? { targetVersion: target } : {}),

@@ -24,7 +24,6 @@ import type { CiPipeline } from "../../../../../../api/schemas/ciPipelineSchema.
 import type { CiRunDetail } from "../../../../../../api/schemas/ciRunDetailSchema.ts";
 import { currentCodeRepoAtom } from "../../../../atoms/currentCodeRepoAtom.ts";
 import { BuildI18n } from "../../../../services/BuildI18n.ts";
-import { CiDefaultMachineCard } from "../../settings/CiDefaultMachineCard.tsx";
 import { CiSecretsCard } from "../../settings/CiSecretsCard.tsx";
 import ProjectSettingsPipelineEditorPage from "../../settings/ProjectSettingsPipelineEditorPage.tsx";
 import ProjectSettingsPipelineRunsPage from "../../settings/ProjectSettingsPipelineRunsPage.tsx";
@@ -208,11 +207,6 @@ class FakeLinkProvider extends LinkProvider {
           { id: OTHER_MACHINE_ID, slug: "vps-runner-2" },
         ],
       }),
-      getDefaultCiMachine: async () => ({ defaultCiMachineId: MACHINE_ID }),
-      setDefaultCiMachine: async (input: unknown) => {
-        calls.push(["setDefaultCiMachine", input]);
-        return { defaultCiMachineId: MACHINE_ID };
-      },
       listPullRequestJobs: async () => ({ items: [] }),
     });
   }
@@ -832,39 +826,6 @@ describe("Lore CI web UI (#Q5508)", () => {
       }
     },
   );
-
-  it("saves the default CI machine as it is picked (#Q6207)", async ({
-    expect,
-  }) => {
-    const alepha = await bootHarness();
-    try {
-      render(
-        <AlephaContext.Provider value={alepha}>
-          <DialogProvider>
-            <CiDefaultMachineCard />
-          </DialogProvider>
-        </AlephaContext.Provider>,
-      );
-      await waitFor(() => {
-        expect(screen.getByText("vps-runner-1 (Primary)")).toBeTruthy();
-      });
-      expect(calls.some(([name]) => name === "setDefaultCiMachine")).toBe(
-        false,
-      );
-      fireEvent.click(screen.getByLabelText("Default CI machine"));
-      fireEvent.click(await screen.findByText("vps-runner-2"));
-      await waitFor(() => {
-        expect(
-          calls.find(([name]) => name === "setDefaultCiMachine")?.[1],
-        ).toEqual({
-          params: { projectId: 7 },
-          body: { machineId: OTHER_MACHINE_ID },
-        });
-      });
-    } finally {
-      await alepha.stop();
-    }
-  });
 
   it("adds a secret and replaces one in the same dialog (#Q6207)", async ({
     expect,

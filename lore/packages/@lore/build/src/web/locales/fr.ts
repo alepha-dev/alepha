@@ -191,12 +191,6 @@ const fr: Record<keyof typeof en, string> = {
     "Ce pipeline a des modifications non enregistrées.",
   "code.ci.editor.unsavedLeave": "Abandonner",
   "code.ci.editor.unsavedStay": "Continuer l'édition",
-  "code.ci.defaultMachine.section": "Exécution",
-  "code.ci.defaultMachine.title": "Machine CI par défaut",
-  "code.ci.defaultMachine.description":
-    "Essayée en premier pour les exécutions qu'aucun job n'a lancées.",
-  "code.ci.defaultMachine.automatic": "Automatique",
-  "code.ci.defaultMachine.saved": "Machine CI par défaut enregistrée",
   "code.job.commit.pushed": "Poussé",
   "code.job.commit.pushedLower": "poussée",
   "code.job.commit.verify": "Vérification",

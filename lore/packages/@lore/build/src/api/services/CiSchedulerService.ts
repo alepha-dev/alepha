@@ -655,12 +655,13 @@ export class CiSchedulerService {
           projectPools.set(run.projectId, pool);
         }
         const jobDef = run.snapshot[ciJob.jobKey];
-        const chosen = pool.find(
-          (runner) =>
-            runner.id !== options?.excludeMachineId &&
-            (freeWriteByMachine.get(runner.id) ?? 0) > 0 &&
-            !CiRunnerPoolService.misfit(jobDef, runner),
-        )?.id;
+        // Chosen again for each job, with the slots this pass already gave,
+        // so the parallel jobs of a run spread (#E274).
+        const chosen = CiRunnerPoolService.pick(
+          pool.filter((runner) => runner.id !== options?.excludeMachineId),
+          jobDef,
+          freeWriteByMachine,
+        );
         if (!chosen) continue;
         targetMachineId = chosen;
         freeWriteByMachine.set(

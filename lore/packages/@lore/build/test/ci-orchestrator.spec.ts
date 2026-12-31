@@ -167,8 +167,9 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     });
 
     const machineConsole = ctx.alepha.inject(MachineConsoleService);
-    await machineConsole.setDefaultCi(ctx.projectId, m2.id);
-    expect(await machineConsole.getDefaultCi(ctx.projectId)).toBe(m2.id);
+    // The older machine is Spare: the Auto one takes the first job, and the
+    // second, with the Auto one's slot given this pass, falls back (#Q6753).
+    await machineConsole.setNewRuns(ctx.projectId, m1.id, "spare");
 
     ctx.history.commit("init", { "README.md": "v1\n" });
     ctx.history.checkout("-b", "feat/dag");
@@ -270,10 +271,6 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
     expect(
       statusesFinal.every((s) => s.targetUrl?.startsWith(expectedPrefix)),
     ).toBe(true);
-
-    // Deleting m2 clears defaultCiMachineId.
-    await machineConsole.delete(m2);
-    expect(await machineConsole.getDefaultCi(ctx.projectId)).toBeNull();
   });
 
   it("supports parentJobId child CI dispatch, queued-run promotion, and refuses defaultBranch or non-running parent", async ({
@@ -1230,6 +1227,78 @@ describe("Lore CI orchestrator, DAG scheduler & status sync (#Q5507)", () => {
         user: world.owner,
       }),
     ).rejects.toThrow('runs on machine "runner-b" only');
+  });
+
+  it("leaves a By name machine to the jobs that name it, saying so, and takes a Spare one (#Q6753, #E274)", async ({
+    expect,
+  }) => {
+    ctx = await bootCiWorld();
+    await connectRepo(ctx);
+    const pipelines = ctx.alepha.inject(CiPipelineService);
+    const orchestrator = ctx.alepha.inject(CiOrchestratorService);
+    const machineConsole = ctx.alepha.inject(MachineConsoleService);
+    ctx.history.commit("init", { "README.md": "v1\n" });
+    ctx.history.push();
+    const pipeline = await pipelines.create(
+      ctx.projectId,
+      {
+        slug: "verify",
+        name: "Verify",
+        triggers: { dispatch: {} },
+        jobs: { test: { steps: [{ name: "Test", run: "echo test" }] } },
+      },
+      ctx.owner,
+    );
+    const box = await createTestMachine(ctx.alepha, {
+      projectId: ctx.projectId,
+      slug: "named-box",
+    });
+    await setTestRunners(ctx.alepha, box.id, {
+      lanes: { write: 2, read: 1, chat: 1 },
+    });
+    await machineConsole.setNewRuns(ctx.projectId, box.id, "named");
+
+    const run = await orchestrator.dispatch(
+      ctx.projectId,
+      pipeline.slug,
+      { ref: "main" },
+      ctx.owner,
+    );
+    expect(run.status).toBe("queued");
+    expect(run.queueReason).toContain(
+      "named-box takes only the jobs that name it",
+    );
+
+    await machineConsole.setNewRuns(ctx.projectId, box.id, "spare");
+    await ctx.alepha.events.emit("machine:inventory", { machineId: box.id });
+    const after = await orchestrator.getRun(ctx.projectId, run.id);
+    expect(after.status).toBe("running");
+    expect(after.jobs[0]!.machineId).toBe(box.id);
+  });
+
+  it("gives a By name machine the pipeline job that names it, and no other (#Q6725, #Q6753)", async ({
+    expect,
+  }) => {
+    const { world, a, b, start } = await twoRunners({
+      check: { steps: [{ name: "Check", run: "true" }] },
+      image: {
+        machine: "runner-b",
+        steps: [{ name: "Build", run: "docker build ." }],
+      },
+    });
+    await world.alepha
+      .inject(MachineConsoleService)
+      .setNewRuns(world.projectId, b.id, "named");
+    const run = await start();
+    const by = new Map(run.jobs.map((it) => [it.jobKey, it]));
+    expect(by.get("check")).toMatchObject({
+      status: "running",
+      machineId: a.id,
+    });
+    expect(by.get("image")).toMatchObject({
+      status: "running",
+      machineId: b.id,
+    });
   });
 
   it("reschedules onto a second runner on STEP_BUSY instead of self-cancelling the run (#Q5728)", async ({

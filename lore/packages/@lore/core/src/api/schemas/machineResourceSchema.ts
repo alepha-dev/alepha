@@ -147,12 +147,6 @@ export const machineResourceSchema = z.object({
    * hand, else the oldest that runs jobs. Absent when it is not.
    */
   default: z.boolean().optional(),
-  /**
-   * The project's default CI machine, the one its pipelines try first
-   * (#Q6644): set by hand, absent when it is not. With none set, a pipeline
-   * falls back to `default`, then to the oldest that runs jobs.
-   */
-  defaultCi: z.boolean().optional(),
   ingress: machineIngressModeSchema.optional(),
   /** The Account a `cloudflare` ingress runs through (#E206). */
   ingressAccountId: z.uuid().optional(),

@@ -474,8 +474,8 @@ export class BuildRouter {
   });
 
   /**
-   * Settings > Pipelines > Options (#E231, #Q5506, #Q5634): default CI machine
-   * picker and project-level encrypted CI secrets.
+   * Settings > Pipelines > Options (#E231, #Q5506, #Q5634): project-level
+   * encrypted CI secrets (the default CI machine went with #Q6753).
    */
   projectSettingsPipelineOptions = $pageProjectSettings({
     name: "projectSettingsPipelineOptions",

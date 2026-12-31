@@ -1,5 +1,9 @@
-import { HostJobs, HostJobStateService } from "@lore/core/api";
-import { hostJobs, projects } from "@lore/core/schemas";
+import {
+  HostJobPlacement,
+  HostJobs,
+  HostJobStateService,
+} from "@lore/core/api";
+import { hostJobs, type MachineNewRuns } from "@lore/core/schemas";
 import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
@@ -17,6 +21,11 @@ export interface CiRunner {
    * before a borrowed one, then the oldest attached.
    */
   shadowed?: boolean;
+  /**
+   * What it takes of the jobs that name no machine (#E274).
+   */
+  newRuns: MachineNewRuns;
+  addedAt?: string;
   bayVersion?: string;
   /**
    * What keeps it from taking any CI job now, `busy` left out.
@@ -50,7 +59,6 @@ export type CiMachineNeeds = Pick<
  * and what a job that waits waits for (#Q5679, #Q6725).
  */
 export class CiRunnerPoolService {
-  protected readonly projects = $repository(projects);
   protected readonly hostJobRepo = $repository(hostJobs);
   protected readonly hostJobsPort = $inject(HostJobs);
   protected readonly hostJobState = $inject(HostJobStateService);
@@ -103,14 +111,42 @@ export class CiRunnerPoolService {
   }
 
   /**
-   * A project's attached machines, the ones to try first at the head: its
-   * default CI machine, its default machine, then the oldest attached.
+   * The machine a job goes to (#E274): the one it names, else by the
+   * chooser's rules of the shared queue (`HostJobPlacement.readyTier`), the
+   * Auto machines before the Spare ones, the least busy first. None when no
+   * machine the job accepts has a slot left in `freeWrite`.
+   */
+  public static pick(
+    runners: CiRunner[],
+    needs: CiMachineNeeds | undefined,
+    freeWrite: Map<string, number>,
+  ): string | undefined {
+    const ready = runners.filter(
+      (it) => (freeWrite.get(it.id) ?? 0) > 0 && !this.misfit(needs, it),
+    );
+    if (needs?.machine) return ready[0]?.id;
+    return HostJobPlacement.readyTier(
+      ready.map((it) => {
+        const free = freeWrite.get(it.id) ?? 0;
+        return {
+          machineId: it.id,
+          slug: it.slug,
+          newRuns: it.newRuns,
+          online: true,
+          width: it.write,
+          running: Math.max(0, it.write - free),
+          free,
+          addedAt: it.addedAt ?? "",
+        };
+      }),
+    )[0]?.machineId;
+  }
+
+  /**
+   * A project's attached machines, the oldest attached first.
    */
   public async runnersOf(projectId: number): Promise<CiRunner[]> {
-    const [project, hosts] = await Promise.all([
-      this.projects.findById(projectId),
-      this.hostJobsPort.agentHosts(projectId),
-    ]);
+    const hosts = await this.hostJobsPort.agentHosts(projectId);
     if (hosts.length === 0) return [];
     const ids = hosts.map((host) => host.id);
     const [inventories, running] = await Promise.all([
@@ -129,23 +165,13 @@ export class CiRunnerPoolService {
         busy.set(job.machineId, (busy.get(job.machineId) ?? 0) + 1);
       }
     }
-    const score = (id: string) =>
-      id === project?.defaultCiMachineId
-        ? 0
-        : id === project?.defaultMachineId
-          ? 1
-          : 2;
     const byAge = [...hosts].sort(
       (a, b) =>
         Number(a.lent ?? false) - Number(b.lent ?? false) ||
         Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
     );
     return [...hosts]
-      .sort(
-        (a, b) =>
-          score(a.id) - score(b.id) ||
-          Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""),
-      )
+      .sort((a, b) => Date.parse(a.addedAt ?? "") - Date.parse(b.addedAt ?? ""))
       .map((host): CiRunner => {
         const inventory = inventories.get(host.id);
         const blocked = host.offline
@@ -159,6 +185,8 @@ export class CiRunnerPoolService {
           id: host.id,
           slug: host.slug,
           shadowed: byAge.find((it) => it.slug === host.slug)?.id !== host.id,
+          newRuns: host.newRuns ?? "auto",
+          addedAt: host.addedAt,
           bayVersion: host.bayVersion,
           blocked,
           upgradingTo: host.pendingUpgradeVersion,
@@ -175,7 +203,8 @@ export class CiRunnerPoolService {
   /**
    * What a standalone job waits for among these machines, or `null` when one
    * of them can take it now. A machine the job does not accept is said so
-   * only when it changes the answer.
+   * only when it changes the answer. A By name machine counts only for the
+   * job that names it (#E274).
    */
   public static waitReason(
     runners: CiRunner[],
@@ -187,14 +216,15 @@ export class CiRunnerPoolService {
     const { machine } = needs ?? {};
     const candidates = machine
       ? runners.filter((it) => this.named(it, machine))
-      : runners;
+      : runners.filter((it) => it.newRuns !== "named");
+    if (!machine && candidates.length === 0) return this.namedReason(runners);
     if (candidates.length === 0) {
       return `Waits for machine "${machine}", which is not attached to this project or runs no jobs.`;
     }
     const fitting = candidates.filter((it) => !this.misfit(needs, it));
     if (fitting.some((it) => this.free(it) > 0)) return null;
-    if (!machine && fitting.length === runners.length)
-      return this.poolReason(runners);
+    if (!machine && fitting.length === candidates.length)
+      return this.poolReason(candidates);
     const listed = (fitting.length > 0 ? fitting : candidates)
       .map((it) => `${it.slug} (${this.misfit(needs, it) ?? this.stateOf(it)})`)
       .join(", ");
@@ -202,6 +232,16 @@ export class CiRunnerPoolService {
     return needs?.docker
       ? `Waits for a machine whose jobs can use Docker: ${listed}.`
       : `Waits for a machine with Docker, for its services: ${listed}.`;
+  }
+
+  /**
+   * The same for a job that names no machine, when every one is By name.
+   */
+  protected static namedReason(runners: CiRunner[]): string {
+    const available = runners.filter((it) => !it.blocked);
+    if (available.length === 0) return this.poolReason(runners);
+    const one = available.length === 1;
+    return `No runner takes jobs that name no machine: ${available.map((it) => it.slug).join(", ")} ${one ? "takes" : "take"} only the jobs that name ${one ? "it" : "them"}. Set one to Auto or Spare with lore machine runs, or name one in the pipeline's job.`;
   }
 
   /**

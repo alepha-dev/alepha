@@ -250,9 +250,7 @@ export class HostJobPlacement {
     known?: { fits?: HostJobFit[]; last?: string | null },
   ): Promise<{ machineId?: string; fits: HostJobFit[] }> {
     const fits = known?.fits ?? (await this.survey(job, snapshot));
-    const ready = (newRuns: MachineNewRuns) =>
-      fits.filter((it) => it.newRuns === newRuns && !it.refusal && !it.waits);
-    const tier = ready("auto").length ? ready("auto") : ready("spare");
+    const tier = HostJobPlacement.readyTier(fits);
     if (!tier.length) return { fits };
     const last =
       known && "last" in known
@@ -262,6 +260,20 @@ export class HostJobPlacement {
           : undefined;
     const chosen = tier.find((it) => it.machineId === last) ?? tier[0]!;
     return { machineId: chosen.machineId, fits };
+  }
+
+  /**
+   * The machines that may take a job now, least busy first: the ready Auto
+   * ones, else the ready Spare ones, never By name ones. Ready is neither
+   * refused nor waiting. CI reads it too, with fits of its own.
+   */
+  public static readyTier(fits: HostJobFit[]): HostJobFit[] {
+    const ready = (newRuns: MachineNewRuns) =>
+      fits
+        .filter((it) => it.newRuns === newRuns && !it.refusal && !it.waits)
+        .sort((a, b) => HostJobPlacement.lessBusy(a, b));
+    const auto = ready("auto");
+    return auto.length ? auto : ready("spare");
   }
 
   /**

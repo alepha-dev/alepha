@@ -79,7 +79,7 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     return { isError: Boolean(json.result?.isError || json.error), data, text };
   }
 
-  it("sets, shows and clears the default CI machine with machine_default (#Q6644)", async ({
+  it("refuses machine_default's retired ci and clear, naming what replaced them (#Q6753)", async ({
     expect,
   }) => {
     ctx = await bootCodeRepo({ mcp: true });
@@ -101,42 +101,29 @@ describe("Lore CI MCP tools & job-key guardrails (#Q5509)", () => {
     }
     const call = (name: string, args: Record<string, unknown> = {}) =>
       callMcp(world, token, name, { project: world.projectId, ...args });
-    const marked = async (key: "default" | "defaultCi") => {
+    const marked = async () => {
       const { data } = await call("machine_list");
-      return (data!.items as Array<Record<string, unknown>>)
-        .filter((it) => it[key])
-        .map((it) => it.slug);
+      const items = data!.items as Array<Record<string, unknown>>;
+      expect(items.some((it) => "defaultCi" in it)).toBe(false);
+      return items.filter((it) => it.default).map((it) => it.slug);
     };
 
-    const set = await call("machine_default", {
-      machine: "runner-b",
-      ci: true,
-    });
-    expect(set.isError, set.text).toBe(false);
-    expect(set.data).toMatchObject({ slug: "runner-b", defaultCi: true });
-    expect(await marked("defaultCi")).toEqual(["runner-b"]);
+    // The default CI machine is retired (#Q6753): `ci` and `clear` name what
+    // replaced them, and change nothing.
+    for (const args of [
+      { machine: "runner-b", ci: true },
+      { ci: true, clear: true },
+      { clear: true },
+    ]) {
+      const refused = await call("machine_default", args);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("lore machine runs");
+    }
 
-    // The default machine is another setting, and still takes a machine only.
     const plain = await call("machine_default", { machine: "runner-a" });
     expect(plain.data).toMatchObject({ slug: "runner-a", default: true });
-    expect(await marked("default")).toEqual(["runner-a"]);
-    expect(await marked("defaultCi")).toEqual(["runner-b"]);
-
-    for (const args of [
-      {},
-      { ci: true },
-      { clear: true },
-      { machine: "runner-a", clear: true },
-      { machine: "runner-a", ci: true, clear: true },
-    ]) {
-      expect((await call("machine_default", args)).isError).toBe(true);
-    }
-    expect(await marked("defaultCi")).toEqual(["runner-b"]);
-
-    const cleared = await call("machine_default", { ci: true, clear: true });
-    expect(cleared.data).toEqual({ cleared: true });
-    expect(await marked("defaultCi")).toEqual([]);
-    expect(await marked("default")).toEqual(["runner-a"]);
+    expect(await marked()).toEqual(["runner-a"]);
+    expect((await call("machine_default", {})).isError).toBe(true);
   });
 
   it("enforces ci_run job-key-only contract and refuses autonomous job keys on ci_dispatch/cancel/rerun", async ({

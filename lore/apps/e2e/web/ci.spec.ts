@@ -18,7 +18,7 @@ import {
  * - Create & edit a DB-defined CI pipeline from its own page under Settings > Pipelines (#Q6129)
  * - Trigger a manual dispatch and inspect the run detail page & rerun action
  * - Follow an in-app PR commit status check link directly to the CI run/job view
- * - Manage encrypted CI secrets and default CI machine in Settings > Pipelines > Options (and legacy /settings/ci redirect)
+ * - Manage encrypted CI secrets in Settings > Pipelines > Options (and legacy /settings/ci redirect)
  */
 
 const gitIn =
@@ -135,10 +135,12 @@ test.describe("Lore CI web UI (#Q5510)", () => {
       page.getByText("No CI run matches the current filters."),
     ).toBeVisible();
 
-    // 4. Settings > Pipelines > Options (via legacy /settings/ci redirect): default machine picker & encrypted secrets card.
+    // 4. Settings > Pipelines > Options (via legacy /settings/ci redirect):
+    // the encrypted secrets card, alone since the default CI machine went
+    // (#Q6753).
     await page.goto(`/${project.slug}/settings/ci`);
     await page.waitForURL(`**/${project.slug}/settings/pipelines/options`);
-    await expect(page.getByText("Default CI machine")).toBeVisible();
+    await expect(page.getByText("Default CI machine")).toHaveCount(0);
     await expect(page.getByText("CI secrets", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add secret" }).click();
     const secret = page.getByRole("dialog");

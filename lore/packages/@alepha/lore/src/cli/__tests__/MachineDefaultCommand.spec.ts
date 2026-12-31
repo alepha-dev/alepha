@@ -15,8 +15,8 @@ import { describe, it } from "vitest";
 import { MachineCommand } from "../commands/MachineCommand.ts";
 
 /**
- * `lore machine default`: the machine jobs take, or with `--ci` the one
- * pipelines try first (#Q6644); and `lore machine runs`, its New runs value
+ * `lore machine default`: the machine jobs take, its `--ci` and `--clear`
+ * retired by #Q6753 (#E274); and `lore machine runs`, its New runs value
  * (#Q6749).
  */
 describe("lore machine default", () => {
@@ -61,16 +61,10 @@ describe("lore machine default", () => {
             newRuns: request.body.newRuns,
           });
         },
-        setDefaultCiMachine: async (request: {
-          body: { machineId: string | null };
-        }) => {
-          sent.push({ setDefaultCiMachine: request });
-          return { defaultCiMachineId: request.body.machineId && "id-web-2" };
-        },
         listMachines: async () => ({
           items: [
             machine("web-1", { default: true, newRuns: "auto" }),
-            machine("web-2", { defaultCi: true, newRuns: "spare" }),
+            machine("web-2", { newRuns: "spare" }),
           ],
         }),
       },
@@ -92,49 +86,24 @@ describe("lore machine default", () => {
     );
   });
 
-  it("sets and clears the default CI machine with --ci", async ({ expect }) => {
-    const { run, sent, lines } = create();
-    await run("id-web-2 --ci");
-    await run("--ci --clear");
-    expect(sent).toEqual([
-      {
-        setDefaultCiMachine: {
-          params: { projectId: 7 },
-          body: { machineId: "id-web-2" },
-        },
-      },
-      {
-        setDefaultCiMachine: {
-          params: { projectId: 7 },
-          body: { machineId: null },
-        },
-      },
-    ]);
-    expect(lines.join("\n")).toContain(
-      "web-2 is the project's default CI machine",
-    );
-  });
-
-  it("refuses --clear without --ci or with a machine, and no machine at all", async ({
+  it("answers --ci and --clear with what replaced them (#Q6753)", async ({
     expect,
   }) => {
     const { run, sent } = create();
-    for (const argv of ["--clear", "web-1 --clear", "web-1 --ci --clear"]) {
-      await expect(run(argv)).rejects.toThrow(/--clear goes with --ci/);
+    for (const argv of ["web-1 --ci", "--ci --clear", "--clear", "--ci"]) {
+      await expect(run(argv)).rejects.toThrow(/lore machine runs/);
     }
     await expect(run("")).rejects.toThrow(/Name the machine/);
-    await expect(run("--ci")).rejects.toThrow(/or pass --clear/);
     expect(sent).toEqual([]);
   });
 
-  it("lists each machine's New runs value and the default CI machine", async ({
-    expect,
-  }) => {
+  it("lists each machine's New runs value", async ({ expect }) => {
     const { run, lines } = create();
     await run("", "list");
     const text = lines.join("\n");
     expect(text).toMatch(/web-1.*\(auto\)/);
-    expect(text).toMatch(/web-2.*\(spare\).*\(default CI\)/);
+    expect(text).toMatch(/web-2.*\(spare\)/);
+    expect(text).not.toContain("default CI");
   });
 
   it("sets a machine's New runs value, and refuses any other word", async ({
