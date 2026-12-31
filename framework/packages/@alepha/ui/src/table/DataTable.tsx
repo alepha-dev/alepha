@@ -1059,9 +1059,22 @@ export const DataTable = <
       {compactPager && <DataTableCompactPager meta={meta} setPage={setPage} />}
 
       {/* The key hints sit in the footer; a table without one lists them
-            under the rows. Not on a phone, which has no keys. */}
+            under the rows. A flat table fills its page, so there they take a
+            bar like the footer's: bare, they would sit on the page's bottom
+            edge. Not on a phone, which has no keys. */}
       {keyboard.hints && !showFooter && !isMobile && (
-        <DataTableKeyHints hints={keyboard.hints} className="px-1" />
+        <DataTableKeyHints
+          hints={keyboard.hints}
+          className={
+            props.flat
+              ? cn(
+                  "chrome border-t p-2",
+                  !compactPager && "-mt-2",
+                  props.chromeClassName,
+                )
+              : "px-1"
+          }
+        />
       )}
 
       {showFooter && (

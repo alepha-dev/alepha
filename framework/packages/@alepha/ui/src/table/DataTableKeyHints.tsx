@@ -28,7 +28,10 @@ export const DataTableKeyHints = (props: DataTableKeyHintsProps) => {
           >
             <KbdGroup>
               {hint.keys.map((key) => (
-                <Kbd key={key}>{key}</Kbd>
+                // On a chrome bar the key's own muted fill would vanish.
+                <Kbd key={key} className="in-[.chrome]:bg-background">
+                  {key}
+                </Kbd>
               ))}
             </KbdGroup>
             <span>{hint.label}</span>

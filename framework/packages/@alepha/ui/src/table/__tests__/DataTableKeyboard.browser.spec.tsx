@@ -198,6 +198,40 @@ describe("DataTable (keyboard row focus)", () => {
     expect(hints?.querySelectorAll('[data-slot="kbd"]').length).toBe(5);
   });
 
+  it("lists the keys in a footer-style bar on a flat table without a footer", async () => {
+    await mount(
+      <DataTable<Row>
+        data={rows}
+        columns={columns}
+        pagination={false}
+        flat
+        keyboard
+        chromeClassName="probe-chrome"
+      />,
+    );
+
+    const bar = document.querySelector("[data-key-hints]");
+    expect(bar?.textContent).toBe("JKMoveEnterOpen");
+    for (const name of ["chrome", "border-t", "p-2", "probe-chrome"]) {
+      expect(bar?.classList.contains(name)).toBe(true);
+    }
+  });
+
+  it("lists the keys under the rows, with no bar, on a framed table without a footer", async () => {
+    await mount(
+      <DataTable<Row>
+        data={rows}
+        columns={columns}
+        pagination={false}
+        keyboard
+      />,
+    );
+
+    const hints = document.querySelector("[data-key-hints]");
+    expect(hints?.textContent).toBe("JKMoveEnterOpen");
+    expect(hints?.classList.contains("chrome")).toBe(false);
+  });
+
   it("does nothing while it is off", async () => {
     const opened: string[] = [];
     await mount(
