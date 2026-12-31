@@ -242,12 +242,15 @@ afterAll(() => send({ end: true }));
 
   /**
    * The line of the first frame that is in the file.
+   *
+   * On Windows the JUnit file names a spec with `/`, and its frames with `\`.
    */
   protected lineIn(stack: string | undefined, file: string) {
-    for (const frame of stack?.split("\n") ?? []) {
-      const at = frame.indexOf(`${file}:`);
+    const path = file.replaceAll("\\", "/");
+    for (const frame of stack?.replaceAll("\\", "/").split("\n") ?? []) {
+      const at = frame.indexOf(`${path}:`);
       const line =
-        at < 0 ? 0 : Number.parseInt(frame.slice(at + file.length + 1));
+        at < 0 ? 0 : Number.parseInt(frame.slice(at + path.length + 1));
       if (line > 0) {
         return line;
       }

@@ -133,6 +133,21 @@ describe("BunTestProgress", () => {
     });
   });
 
+  it("finds the line in the frames Bun writes on Windows", async () => {
+    progress.begin(1);
+    progress.beginPass("server");
+    progress.endPass(
+      1,
+      junit(
+        '<testcase name="(unhandled error)" file="src/b.spec.ts"><failure type="Error" message="no">Error: no&#10;      at D:\\app\\src\\b.spec.ts:7:11&#10;</failure></testcase>',
+      ),
+    );
+
+    expect(await lines("failure")).toEqual([
+      expect.objectContaining({ name: "", line: 7 }),
+    ]);
+  });
+
   it("adds the passes up under one run", async () => {
     progress.begin(3);
     progress.beginPass("server");
