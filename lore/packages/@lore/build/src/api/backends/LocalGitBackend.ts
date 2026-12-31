@@ -19,6 +19,7 @@ import {
   type GitRepositoryInfo,
   type GitRpcRequest,
   type GitRpcResponse,
+  type GitTreeChange,
   type GitTreeEntry,
 } from "./GitBackend.ts";
 
@@ -325,24 +326,51 @@ exit 1
     return this.lsTree(ref, clean ? `${commit}:${clean}` : `${commit}^{tree}`);
   }
 
-  public async readTree(
+  public async treeChanges(
     ref: string,
-    treeSha: string,
-  ): Promise<GitTreeEntry[] | undefined> {
-    if (!GitBackend.isSha(treeSha) || !(await this.ensureOnDisk(ref))) {
-      return undefined;
+    from: string | undefined,
+    to: string | undefined,
+  ): Promise<GitTreeChange[]> {
+    if (
+      [from, to].some((sha) => sha !== undefined && !GitBackend.isSha(sha)) ||
+      !(await this.ensureOnDisk(ref))
+    ) {
+      return [];
     }
-    const { out } = await this.run(
-      [
-        "--git-dir",
-        this.pathOf(ref),
-        "cat-file",
-        "--batch-check=%(objecttype)",
-      ],
-      `${treeSha}\n`,
-    );
-    if (out.trim() !== "tree") return undefined;
-    return this.lsTree(ref, treeSha);
+    const records = await this.records(ref, [
+      "diff-tree",
+      "-r",
+      "-z",
+      "--raw",
+      "--no-abbrev",
+      "--no-renames",
+      from ?? LocalGitBackend.EMPTY_TREE,
+      to ?? LocalGitBackend.EMPTY_TREE,
+    ]);
+    const changes: GitTreeChange[] = [];
+    // `:<old mode> <new mode> <old sha> <new sha> <status>`, then the path.
+    for (let i = 0; i + 1 < records.length; i += 2) {
+      const [oldMode = "", newMode = "", oldBlobSha, newBlobSha, status] =
+        records[i]!.slice(1).split(" ");
+      const path = records[i + 1]!;
+      const submodule = [oldMode, newMode].includes(LocalGitBackend.GITLINK);
+      if (status === "A") {
+        changes.push({ path, kind: "added", newBlobSha, newMode, submodule });
+      } else if (status === "D") {
+        changes.push({ path, kind: "deleted", oldBlobSha, oldMode, submodule });
+      } else {
+        changes.push({
+          path,
+          kind: "modified",
+          oldBlobSha,
+          newBlobSha,
+          oldMode,
+          newMode,
+          submodule,
+        });
+      }
+    }
+    return changes;
   }
 
   protected async lsTree(
@@ -816,6 +844,11 @@ exit 1
    */
   protected static readonly EMPTY_TREE =
     "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+  /**
+   * The mode of a submodule in a tree.
+   */
+  protected static readonly GITLINK = "160000";
 
   public async paths(
     ref: string,

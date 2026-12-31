@@ -150,6 +150,7 @@ export {
   type GitRpcRequest,
   type GitRpcResponse,
   type GitService,
+  type GitTreeChange,
   type GitTreeEntry,
 } from "./backends/GitBackend.ts";
 export { LocalGitBackend } from "./backends/LocalGitBackend.ts";
@@ -395,8 +396,6 @@ export {
 } from "./services/GitRepoLock.ts";
 export { GitRepositoryService } from "./services/GitRepositoryService.ts";
 export {
-  type GitTreeChange,
-  type GitTreeCache,
   GitTreeDiff,
   type GitTreeDiffOptions,
   type GitTreeDiffResult,

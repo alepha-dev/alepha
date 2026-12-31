@@ -1,8 +1,4 @@
-import {
-  AlephaError,
-  RuntimeRulesProvider,
-  RuntimeViolationRecorder,
-} from "alepha";
+import { RuntimeRulesProvider, RuntimeViolationRecorder } from "alepha";
 import { $repository } from "alepha/orm";
 import { CronProvider } from "alepha/scheduler";
 import { afterEach, describe, it } from "vitest";
@@ -14,9 +10,7 @@ import {
   codeCommitPaths,
   codeCommits,
   GitRepositoryService,
-  type GitTreeCache,
-  GitTreeDiff,
-  type GitTreeEntry,
+  type GitTreeChange,
   LocalGitBackend,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
@@ -33,31 +27,25 @@ class Tables {
 }
 
 /**
- * Counts the reads of each tree, and fails the first read of `failing`.
+ * Counts the comparisons of two trees, each of them one git process.
  */
-class CountingTrees extends LocalGitBackend {
-  public readonly reads = new Map<string, number>();
-  public failing?: string;
+class CountingChanges extends LocalGitBackend {
+  public compared = 0;
 
   /**
-   * The most reads started in one turn of the event loop.
+   * The most comparisons started in one turn of the event loop.
    */
   public burst = 0;
   protected turn = 0;
 
-  public override async readTree(
-    ref: string,
-    treeSha: string,
-  ): Promise<GitTreeEntry[] | undefined> {
+  public override async treeChanges(
+    ...args: Parameters<LocalGitBackend["treeChanges"]>
+  ): Promise<GitTreeChange[]> {
     if (this.turn === 0) setImmediate(() => (this.turn = 0));
     this.turn += 1;
     this.burst = Math.max(this.burst, this.turn);
-    this.reads.set(treeSha, (this.reads.get(treeSha) ?? 0) + 1);
-    if (this.failing === treeSha) {
-      this.failing = undefined;
-      throw new AlephaError("the read failed");
-    }
-    return super.readTree(ref, treeSha);
+    this.compared += 1;
+    return super.treeChanges(...args);
   }
 }
 
@@ -301,7 +289,7 @@ describe("commit index", () => {
     expect,
   }) => {
     ctx = await boot({
-      providers: [{ provide: LocalGitBackend, use: CountingTrees }],
+      providers: [{ provide: LocalGitBackend, use: CountingChanges }],
       probes: [Tables, RuntimeViolationRecorder],
     });
     const shas = ctx.history.commits(
@@ -343,50 +331,13 @@ describe("commit index", () => {
       new Map(shas.slice(1).map((sha, i) => [sha, shas[i]!])),
     );
 
-    // Neighbours are compared at the same time, and a commit and its child
-    // need the tree they share: each root and each `d` is read once.
-    const { reads, burst } = ctx.alepha.inject(CountingTrees);
-    expect(reads.size).toBe(shas.length * 2);
-    expect([...reads.values()].filter((count) => count > 1)).toEqual([]);
-    // A read starts git, which holds the thread while it forks: a commit
-    // starts two at most in one turn of the loop, and few commits are
-    // compared at once (#Q6650). The whole chunk's at once blocked it.
-    expect(burst).toBeLessThanOrEqual(CodeCommitIndex.COMPARED_AT_ONCE * 2);
-  });
-
-  it("shares a tree read between diffs made at once, and keeps neither a failed nor an empty-handed one (#Q6315)", async ({
-    expect,
-  }) => {
-    ctx = await boot({
-      providers: [{ provide: LocalGitBackend, use: CountingTrees }],
-    });
-    const h = ctx.history;
-    h.commit("one", { "a.txt": "1\n" });
-    const from = h.git("rev-parse", "HEAD^{tree}");
-    h.commit("two", { "a.txt": "2\n" });
-    const to = h.git("rev-parse", "HEAD^{tree}");
-    h.push();
-    const backend = ctx.alepha.inject(CountingTrees);
-    const trees = ctx.alepha.inject(GitTreeDiff);
-    const cache: GitTreeCache = new Map();
-    const diff = (target = to) =>
-      trees.diff(ctx!.repository.backendRef, from, target, { cache });
-
-    backend.failing = to;
-    const failed = await Promise.allSettled([diff(), diff()]);
-    expect(failed.map((it) => it.status)).toEqual(["rejected", "rejected"]);
-    expect(backend.reads.get(to)).toBe(1);
-    expect(cache.has(to)).toBe(false);
-
-    const [first, second] = await Promise.all([diff(), diff()]);
-    expect(first.changes.map((it) => it.path)).toEqual(["a.txt"]);
-    expect(second).toEqual(first);
-    expect(backend.reads.get(to)).toBe(2);
-    expect(backend.reads.get(from)).toBe(1);
-
-    const missing = "0".repeat(39) + "1";
-    await diff(missing);
-    expect(cache.has(missing)).toBe(false);
+    // One comparison a commit, whatever it changed (#Q6730).
+    const { compared, burst } = ctx.alepha.inject(CountingChanges);
+    expect(compared).toBe(shas.length);
+    // A comparison starts git, which holds the thread while it forks: few
+    // commits are compared at once (#Q6650). The whole chunk's at once
+    // blocked it.
+    expect(burst).toBeLessThanOrEqual(CodeCommitIndex.COMPARED_AT_ONCE);
   });
 
   it("serializes concurrent walks on the same repository so neither returns early with an unindexed tail", async ({

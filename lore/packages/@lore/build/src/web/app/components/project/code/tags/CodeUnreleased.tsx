@@ -77,7 +77,9 @@ const CodeUnreleased = (props: CodeUnreleasedProps) => {
               <span>
                 {files === 1
                   ? tr("code.commits.files.one")
-                  : tr("code.commits.files", { args: [l(files)] })}
+                  : tr("code.commits.files", {
+                      args: [`${l(files)}${data.diff.partial ? "+" : ""}`],
+                    })}
               </span>
               <CodeDelta
                 additions={data.diff.additions}

@@ -25,6 +25,7 @@ import { CodeCommitDecorator } from "./CodeCommitDecorator.ts";
 import { CodeCommitIndex } from "./CodeCommitIndex.ts";
 import { CodeDiffService } from "./CodeDiffService.ts";
 import { CodeShaCache } from "./CodeShaCache.ts";
+import { GitTreeDiff } from "./GitTreeDiff.ts";
 
 type Location = Infer<typeof codeLocationQuerySchema>;
 type CommitSummary = Infer<typeof codeCommitSummarySchema>;
@@ -102,18 +103,21 @@ export class CodeWorkspaceService {
   }
 
   /**
-   * Every file two commits differ by, with its lines, from the same list a
-   * diff is paged on.
+   * Every file two commits differ by, with its lines: by default from the
+   * same list a diff is paged on, cut where it is, since the diff page draws
+   * each file listed here.
    */
   public async diffStat(
     repository: CodeRepository,
     from: string | undefined,
     to: string,
+    maxFiles: number = CodeDiffService.MAX_FILES,
   ): Promise<CodeDiffStat> {
     const ref = repository.backendRef;
-    return this.diffStats.get(`${ref} ${from ?? ""} ${to}`, async () => {
+    const key = `${ref} ${from ?? ""} ${to} ${maxFiles}`;
+    return this.diffStats.get(key, async () => {
       const [result, lines] = await Promise.all([
-        this.diffs.changesOf(ref, from, to),
+        this.diffs.changesOf(ref, from, to, maxFiles),
         this.backend.lineStats(ref, from, to),
       ]);
       const byPath = new Map(lines.map((it) => [it.path, it]));
@@ -184,7 +188,13 @@ export class CodeWorkspaceService {
       if (within.kind !== "ok" || !within.value) continue;
       const [count, diff] = await Promise.all([
         this.backend.revListCount(repository.backendRef, tag.sha, revision.sha),
-        this.diffStat(repository, tag.sha, revision.sha),
+        // Counted, not drawn: past the files a diff lists too (#Q6730).
+        this.diffStat(
+          repository,
+          tag.sha,
+          revision.sha,
+          GitTreeDiff.MAX_CHANGES,
+        ),
       ]);
       return { tag, commits: count.aheadBy, diff };
     }

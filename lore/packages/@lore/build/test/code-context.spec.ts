@@ -13,6 +13,7 @@ import {
   CodeBrowserController,
   CodeCommitIndex,
   CodeCommitStatusService,
+  CodeDiffService,
 } from "../src/api/index.ts";
 import { bootCodeRepo, type CodeRepoContext } from "./fixtures/codeRepo.ts";
 
@@ -132,6 +133,42 @@ describe("code browser: what surrounds the code", () => {
       await commits.pathsOf(ctx.repository.id, [shas[1]!, shas[0]!], 4),
     ).toEqual(["src/0.ts", "gone", "wide/00.txt", "wide/01.txt"]);
     expect(await commits.pathsOf(ctx.repository.id, [], 4)).toEqual([]);
+  });
+
+  it("counts every file since the newest tag, past the ones a diff draws (#Q6730)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    h.commit("base", { "a.txt": "1\n" });
+    h.git("tag", "1.0.0");
+    const count = CodeDiffService.MAX_FILES + 5;
+    const tip = h.commit(
+      "many",
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `d${i % 40}/${i}.txt`,
+          `${i}\n`,
+        ]),
+      ),
+    );
+    h.push();
+    await index(tip);
+
+    const { data } = await api().getCodeSinceTag.fetch(
+      { params: params(), query: {} },
+      as(),
+    );
+    expect(data.diff?.files).toHaveLength(count);
+    expect(data.diff).toMatchObject({ additions: count, partial: false });
+
+    // The page that draws the files keeps its cap, and says so.
+    const drawn = await api().getCodeDiffStat.fetch(
+      { params: params(), query: { from: "1.0.0", to: tip } },
+      as(),
+    );
+    expect(drawn.data.files).toHaveLength(CodeDiffService.MAX_FILES);
+    expect(drawn.data.partial).toBe(true);
   });
 
   it("says what came since the newest tag of the history, never another branch's", async ({

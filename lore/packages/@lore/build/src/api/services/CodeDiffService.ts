@@ -1,15 +1,11 @@
 import { $inject, type Infer } from "alepha";
 
-import { GitBackend } from "../backends/GitBackend.ts";
+import { GitBackend, type GitTreeChange } from "../backends/GitBackend.ts";
 import type { codeDiffFileSchema } from "../schemas/codeDiffFileSchema.ts";
 import type { codeDiffLineSchema } from "../schemas/codeDiffLineSchema.ts";
 import type { codeDiffSchema } from "../schemas/codeDiffSchema.ts";
 import { CodeShaCache } from "./CodeShaCache.ts";
-import {
-  type GitTreeChange,
-  GitTreeDiff,
-  type GitTreeDiffResult,
-} from "./GitTreeDiff.ts";
+import { GitTreeDiff, type GitTreeDiffResult } from "./GitTreeDiff.ts";
 import { LineDiff } from "./LineDiff.ts";
 
 type DiffFile = Infer<typeof codeDiffFileSchema>;
@@ -144,20 +140,22 @@ export class CodeDiffService {
   }
 
   /**
-   * Every file two commits differ by, at most
-   * {@link CodeDiffService.MAX_FILES}: the list a diff is paged on. Kept for
-   * the last pairs read, since a page of a large diff asks for its files one
-   * by one and each would walk both trees again (#Q6143).
+   * Every file two commits differ by, at most `maxFiles`, by default the
+   * {@link CodeDiffService.MAX_FILES} a diff is paged on. Kept for the last
+   * pairs read, since a page of a large diff asks for its files one by one
+   * and each would compare both trees again (#Q6143).
    */
   public async changesOf(
     ref: string,
     from: string | undefined,
     to: string,
+    maxFiles: number = CodeDiffService.MAX_FILES,
   ): Promise<GitTreeDiffResult> {
-    return this.changes.get(`${ref} ${from ?? ""} ${to}`, async () => {
+    const key = `${ref} ${from ?? ""} ${to} ${maxFiles}`;
+    return this.changes.get(key, async () => {
       const [fromTree, toTree] = await this.treesOf(ref, from, to);
       return this.treeDiff.diff(ref, fromTree, toTree, {
-        maxChanges: CodeDiffService.MAX_FILES,
+        maxChanges: maxFiles,
       });
     });
   }

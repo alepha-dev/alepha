@@ -2,7 +2,11 @@ import { $inject, z } from "alepha";
 import { $logger } from "alepha/logger";
 import { $repository, DatabaseProvider, type SQL, sql } from "alepha/orm";
 
-import { GitBackend, type GitCommitDetail } from "../backends/GitBackend.ts";
+import {
+  GitBackend,
+  type GitCommitDetail,
+  type GitTreeChange,
+} from "../backends/GitBackend.ts";
 import { codeCommitParents } from "../entities/codeCommitParents.ts";
 import {
   type CodeCommitPathRow,
@@ -15,11 +19,7 @@ import {
   codeCommitTypeSchema,
 } from "../schemas/codeCommitTypeSchema.ts";
 import { CodeBots } from "./CodeBots.ts";
-import {
-  type GitTreeCache,
-  type GitTreeChange,
-  GitTreeDiff,
-} from "./GitTreeDiff.ts";
+import { GitTreeDiff } from "./GitTreeDiff.ts";
 
 /**
  * Whose commits a history keeps.
@@ -81,18 +81,16 @@ export class CodeCommitIndex {
   public static readonly PUSH_INLINE = 10;
 
   /**
-   * The most commits one run of the backfill job indexes. On the Worker each
-   * commit costs a `readCommit` and a `readTree` per changed directory, and
-   * an invocation has a budget of subrequests.
+   * The most commits one run of the backfill job indexes.
    */
   public static readonly CHUNK = 40;
 
   /**
    * How many commits are compared to their parents at once (#Q6650). Each
-   * tree read starts git processes, and starting one holds the thread while
-   * it forks: a chunk compared all at once started one or more per commit in
-   * the same turn of the event loop, which blocked it for as long as they
-   * took together.
+   * comparison starts a git process, and starting one holds the thread while
+   * it forks: a chunk compared all at once started one per commit in the
+   * same turn of the event loop, which blocked it for as long as they took
+   * together.
    */
   public static readonly COMPARED_AT_ONCE = 4;
 
@@ -436,7 +434,6 @@ export class CodeCommitIndex {
   ): Promise<{ indexed: number; remaining: boolean }> {
     const ref = repository.backendRef;
     const details = new Map<string, GitCommitDetail>();
-    const trees: GitTreeCache = new Map();
     const read = async (sha: string) => {
       const known = details.get(sha);
       if (known) return known;
@@ -496,7 +493,7 @@ export class CodeCommitIndex {
 
     const indexed =
       collected.length > 0
-        ? await this.writeBatch(repository, collected, read, trees)
+        ? await this.writeBatch(repository, collected, read)
         : 0;
     const remaining =
       queue.some((sha) => !seen.has(sha)) ||
@@ -513,9 +510,8 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     batch: GitCommitDetail[],
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: GitTreeCache,
   ): Promise<number> {
-    const prepared = await this.prepare(repository, batch, read, trees);
+    const prepared = await this.prepare(repository, batch, read);
     const shas = prepared.map((entry) => entry.detail.sha);
     try {
       let written = 0;
@@ -582,7 +578,7 @@ export class CodeCommitIndex {
     } catch {
       let written = 0;
       for (const entry of prepared) {
-        await this.write(repository, entry.detail, read, trees);
+        await this.write(repository, entry.detail, read);
         written += 1;
       }
       return written;
@@ -592,14 +588,13 @@ export class CodeCommitIndex {
   /**
    * The paths each commit of `batch` changed, in its order,
    * {@link COMPARED_AT_ONCE} commits at a time and with a turn of the event
-   * loop between two: trees served from the cache bring no wait of their own.
+   * loop between two: a commit equal to its parent brings no wait of its own.
    * One that fails stops the others from starting another commit.
    */
   protected async prepare(
     repository: CodeRepository,
     batch: GitCommitDetail[],
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: GitTreeCache,
   ): Promise<Array<{ detail: GitCommitDetail; changes: GitTreeChange[] }>> {
     const changes: GitTreeChange[][] = [];
     let next = 0;
@@ -607,12 +602,7 @@ export class CodeCommitIndex {
       while (next < batch.length) {
         const i = next++;
         try {
-          changes[i] = await this.changesFor(
-            repository,
-            batch[i]!,
-            read,
-            trees,
-          );
+          changes[i] = await this.changesFor(repository, batch[i]!, read);
         } catch (error) {
           next = batch.length;
           throw error;
@@ -630,13 +620,10 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     detail: GitCommitDetail,
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: GitTreeCache,
   ) {
     const ref = repository.backendRef;
     const first = detail.parents[0] ? await read(detail.parents[0]) : undefined;
-    const main = await this.treeDiff.diff(ref, first?.treeSha, detail.treeSha, {
-      cache: trees,
-    });
+    const main = await this.treeDiff.diff(ref, first?.treeSha, detail.treeSha);
     let changes = main.changes;
     // A merge keeps the paths it changed against every parent.
     for (const parentSha of detail.parents.slice(1)) {
@@ -645,7 +632,6 @@ export class CodeCommitIndex {
         ref,
         parent?.treeSha,
         detail.treeSha,
-        { cache: trees },
       );
       const touched = new Set(other.changes.map((change) => change.path));
       changes = changes.filter((change) => touched.has(change.path));
@@ -668,9 +654,8 @@ export class CodeCommitIndex {
     repository: CodeRepository,
     detail: GitCommitDetail,
     read: (sha: string) => Promise<GitCommitDetail | undefined>,
-    trees: GitTreeCache,
   ): Promise<void> {
-    const changes = await this.changesFor(repository, detail, read, trees);
+    const changes = await this.changesFor(repository, detail, read);
 
     const where = {
       repositoryId: { eq: repository.id },

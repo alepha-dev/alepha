@@ -85,12 +85,16 @@ export abstract class GitBackend {
   ): Promise<GitTreeEntry[] | undefined>;
 
   /**
-   * One tree by its own sha, one level deep.
+   * Every path two trees differ by, unordered and with no rename: a moved
+   * file is a deletion and an addition. `undefined` is the empty tree. Read
+   * whole at once, however many folders changed (#Q6730); a tree that is
+   * missing is an error, never an empty one.
    */
-  public abstract readTree(
+  public abstract treeChanges(
     ref: string,
-    treeSha: string,
-  ): Promise<GitTreeEntry[] | undefined>;
+    from: string | undefined,
+    to: string | undefined,
+  ): Promise<GitTreeChange[]>;
 
   /**
    * One blob by its sha, checking size before reading into memory.
@@ -438,6 +442,23 @@ export interface GitTreeEntry {
   mode: string;
   type: "blob" | "tree" | "commit";
   sha: string;
+}
+
+export interface GitTreeChange {
+  path: string;
+  /**
+   * Where a `renamed` blob came from.
+   */
+  oldPath?: string;
+  kind: "added" | "modified" | "deleted" | "renamed";
+  oldBlobSha?: string;
+  newBlobSha?: string;
+  oldMode?: string;
+  newMode?: string;
+  /**
+   * A submodule's gitlink, whose "blob" is a commit of another repository.
+   */
+  submodule?: boolean;
 }
 
 export interface GitReadOptions {
