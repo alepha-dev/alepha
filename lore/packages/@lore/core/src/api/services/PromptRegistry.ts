@@ -423,6 +423,15 @@ export interface PromptRulesReader {
     project: Pick<Project, "id" | "slug">,
     ids: string[],
   ): Promise<Map<string, PromptRulesFolio>>;
+  /**
+   * The project's folios a prompt may link, by number or by title, the last
+   * changed first and `limit` at most (#Q6672).
+   */
+  search(
+    projectId: number,
+    query: string,
+    limit: number,
+  ): Promise<Array<{ number: number; title: string }>>;
 }
 
 /**

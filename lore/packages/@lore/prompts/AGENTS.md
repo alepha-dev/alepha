@@ -29,6 +29,7 @@ Core's test fixture (`createTestProject`) turns `prompts` on by default, like th
 Any prompt, a built-in included, may link one folio holding the project's own rules (`prompts.rulesFolioId`, #E272). Keep every one of these:
 
 - **Read at each run and copy**, through core's `PromptRegistry.rules()`, and added after the prompt's filled words and before the built-in's `prepare`: a `prepare` that writes its own prompt must keep `context.text` in it (`apps/lore/test/prompt-rules.spec.ts` runs each one).
+- **Picked from a server search** (`listPromptRulesFolios`, #Q6672): the settings select asks for each keystroke, since a project's folios are never listed whole. It needs `prompt:manage` and `folio:read`.
 - **Never a run without its rules**: a folio that is deleted, encrypted, empty, too long or not a text folio refuses the run and the copy with `PromptRulesError`. A triggered, queued or landing run, which nobody watches, records the reason as the prompt's last skip.
 - **`folio:read` beside the prompt's own permissions** to run, copy, link or clear. A reader without it gets the folio's number alone.
 - **The list never answers the text**, and `listPromptTitles` and the chat skills read no folio.

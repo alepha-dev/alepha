@@ -29,6 +29,8 @@ import { afterEach, beforeAll, describe, it } from "vitest";
 import { PromptsI18n } from "../services/PromptsI18n.ts";
 import ProjectPrompt from "./ProjectPrompt.tsx";
 
+const RULES = "- Never update the database driver.";
+
 const prompt = (over: Partial<PromptResource> = {}): PromptResource =>
   ({
     name: "nightly",
@@ -56,7 +58,12 @@ const world: {
   refuse: boolean;
   /** The project's host agent default (#Q4914). */
   defaultAgent?: string;
+  /** What the rules select asked the server for (#Q6672). */
+  searches: string[];
+  /** What the member holds, everything when absent. */
+  permissions?: string[];
 } = {
+  searches: [],
   items: [],
   hosts: [],
   updates: [],
@@ -78,6 +85,25 @@ class FakeLinks extends LinkProvider {
         items: [{ handle: "ops", name: "Ops Bot" }],
       }),
       listPromptArgOptions: () => ({ items: [] }),
+      // One prompt, its rules' text included, which the list leaves out.
+      getPrompt: (input: any) => {
+        const row = world.items.find((it) => it.name === input.params.name);
+        return row?.rules && !row.rules.reason
+          ? { ...row, rules: { ...row.rules, text: RULES } }
+          : row;
+      },
+      listPromptRulesFolios: (input: any) => {
+        const search = input.query?.search ?? "";
+        world.searches.push(search);
+        return {
+          items: [
+            { number: 12, title: "Update rules" },
+            { number: 7, title: "House style" },
+          ].filter((it) =>
+            it.title.toLowerCase().includes(search.toLowerCase()),
+          ),
+        };
+      },
       // The project's defaults (#Q4637, #Q4879).
       listProjectAgentHosts: () => ({
         items: [
@@ -177,6 +203,8 @@ describe("ProjectPrompt", () => {
     world.updates = [];
     world.refuse = false;
     world.defaultAgent = undefined;
+    world.searches = [];
+    world.permissions = undefined;
     // The tab is kept in the address, which outlives a case under jsdom.
     window.history.replaceState({}, "", "/");
   });
@@ -197,7 +225,9 @@ describe("ProjectPrompt", () => {
     await alepha.start();
     await alepha.inject(I18nProvider).setLang("en");
     alepha.store.set(currentProjectAtom, {
-      ...projectFixture(),
+      ...projectFixture(
+        world.permissions ? { permissions: world.permissions } : {},
+      ),
       slug: "acme",
     } as never);
     render(
@@ -405,6 +435,102 @@ describe("ProjectPrompt", () => {
     }
     fireEvent.click(await screen.findByRole("option", { name: label }));
   };
+
+  it("links the rules folio found by a server search, clears it, and goes back when refused (#Q6672)", async ({
+    expect,
+  }) => {
+    world.items = [prompt()];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const settings = await screen.findByTestId("prompt-page-settings");
+    const select = await within(settings).findByRole("combobox", {
+      name: "Rules",
+    });
+    expect(select.textContent).toContain("None");
+    fireEvent.click(select);
+    const box = await screen.findByPlaceholderText("Search…");
+    fireEvent.change(box, { target: { value: "house" } });
+    await waitFor(() => expect(world.searches).toContain("house"));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "#F7 House style" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toEqual([
+        { name: "nightly", body: { rules: "#F7" } },
+      ]),
+    );
+    cleanup();
+    await alepha?.stop();
+
+    world.updates = [];
+    world.refuse = true;
+    world.items = [prompt({ rules: { number: 12, title: "Update rules" } })];
+    await show("nightly");
+    const linked = await screen.findByRole("combobox", { name: "Rules" });
+    await waitFor(() =>
+      expect(linked.textContent).toContain("#F12 Update rules"),
+    );
+    fireEvent.click(linked);
+    // Pressing the picked one again clears it.
+    fireEvent.click(
+      await screen.findByRole("option", { name: "#F12 Update rules" }),
+    );
+    await waitFor(() =>
+      expect(world.updates).toEqual([
+        { name: "nightly", body: { rules: null } },
+      ]),
+    );
+    await waitFor(() =>
+      expect(linked.textContent).toContain("#F12 Update rules"),
+    );
+  });
+
+  it("disables the rules select without folio:read, showing the folio's number (#Q6672)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ rules: { number: 12 } })];
+    world.permissions = ["project:read", "prompt:manage"];
+    await show("nightly");
+    fireEvent.click(await screen.findByRole("radio", { name: "Settings" }));
+    const select = await screen.findByRole("combobox", { name: "Rules" });
+    expect(select.textContent).toContain("#F12");
+    expect(select.hasAttribute("disabled")).toBe(true);
+    expect(world.searches).toEqual([]);
+  });
+
+  it("shows the rules under the words with a link to their folio, or why they cannot be read (#Q6672)", async ({
+    expect,
+  }) => {
+    world.items = [prompt({ rules: { number: 12, title: "Update rules" } })];
+    await show("nightly");
+    const rules = await screen.findByTestId("prompt-page-rules");
+    await waitFor(() => expect(rules.textContent).toContain(RULES));
+    const link = within(rules).getByRole("link", {
+      name: "#F12 Update rules",
+    });
+    expect(link.getAttribute("href")).toBe("/acme/folios/12");
+    expect(screen.getByTestId("prompt-page-text").textContent).toBe(
+      "Work on {{quest.reference}} tonight.",
+    );
+    cleanup();
+    await alepha?.stop();
+
+    const reason = "The prompt's rules folio #F12 is empty";
+    world.items = [
+      prompt({ rules: { number: 12, title: "Update rules", reason } }),
+    ];
+    await show("nightly");
+    const broken = await screen.findByTestId("prompt-page-rules");
+    expect(broken.textContent).toContain(reason);
+    expect(broken.textContent).not.toContain(RULES);
+    cleanup();
+    await alepha?.stop();
+
+    world.items = [prompt()];
+    await show("nightly");
+    await screen.findByTestId("prompt-page-text");
+    expect(screen.queryByTestId("prompt-page-rules")).toBeNull();
+  });
 
   it("sets the trigger with its controls and saves the `on` word they write (#Q4581)", async ({
     expect,

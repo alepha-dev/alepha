@@ -5,13 +5,17 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@alepha/ui/settings";
-import { agentSpecOf, type PromptResource } from "@lore/core/schemas";
-import { AgentQuotaBar, useAgentRunDefaults } from "@lore/core/web";
+import {
+  agentSpecOf,
+  formatReference,
+  type PromptResource,
+} from "@lore/core/schemas";
+import { AgentQuotaBar, useAgentRunDefaults, useRank } from "@lore/core/web";
 import { z } from "alepha";
 import { useClient, useQuery } from "alepha/react";
 import { useForm } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 
 import type { PromptController } from "../../../api/controllers/PromptController.ts";
 import {
@@ -63,6 +67,11 @@ export interface ProjectPromptSettingsProps {
    * Toggles whether this prompt is listed as a skill in chat sessions (#Q4901).
    */
   onChatSkill?: (chatSkill: boolean) => void;
+  /**
+   * Links the rules folio by reference, or clears it, and says whether the
+   * server took it: a refused one puts the select back (#Q6672).
+   */
+  onRules?: (rules: string | null) => Promise<boolean>;
 }
 
 /**
@@ -73,12 +82,16 @@ export interface ProjectPromptSettingsProps {
  * Trigger button opened a dialog. A custom prompt's words are edited from
  * the toolbar's Edit.
  *
+ * Its rules folio is picked here too (#Q6672), from a search of the
+ * project's text folios.
+ *
  * It also says where its runs go (#Q4637): the Agent host and the agent
  * account it stores, or "Project default (<name>)", read from the
  * project's defaults, for a prompt that stores none.
  */
 const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
   const { tr } = useI18n();
+  const { can } = useRank();
   const { prompt } = props;
   const api = useClient<PromptController>();
   const hasRoomArg = prompt.args.some((arg) => arg.type === "room");
@@ -402,6 +415,63 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
       : []),
   ];
 
+  // The rules folio (#Q6672), by reference. Searched on the server at every
+  // keystroke: no list of a project's folios is ever whole.
+  const mayReadFolios = can("folio:read");
+  const linked = prompt.rules?.number;
+  const initialRules =
+    linked === undefined ? "" : formatReference("folio", linked);
+  const linkedTitle = prompt.rules?.title;
+  const takenRules = useRef(initialRules);
+  const seenRules = useRef(initialRules);
+  if (seenRules.current !== initialRules) {
+    seenRules.current = initialRules;
+    takenRules.current = initialRules;
+  }
+  const rulesForm = useForm(
+    {
+      schema: z.object({ rules: z.text({ maxLength: 32 }).optional() }),
+      initialValues: { rules: initialRules },
+      keepDirty: false,
+      handler: async () => {},
+      onChange: (_key, value) => {
+        const next = (value as string | undefined) || "";
+        if (next === takenRules.current || !props.onRules) return;
+        void props.onRules(next || null).then((saved) => {
+          if (saved) takenRules.current = next;
+          else rulesForm.input.rules.set(takenRules.current);
+        });
+      },
+    },
+    [prompt.name, initialRules],
+  );
+  const linkedItem = initialRules
+    ? [
+        {
+          value: initialRules,
+          label: [initialRules, linkedTitle].filter(Boolean).join(" "),
+        },
+      ]
+    : [];
+  const findRules = useCallback(
+    async (search: string, resolve?: string[]) => {
+      if (resolve) return linkedItem;
+      const found = await api.listPromptRulesFolios({
+        params: { projectId: props.projectId },
+        query: search ? { search } : {},
+      });
+      const items = found.items.map((it) => {
+        const reference = formatReference("folio", it.number);
+        return { value: reference, label: `${reference} ${it.title}` };
+      });
+      // The linked folio is always there to see and to clear.
+      return search
+        ? items
+        : [...linkedItem, ...items.filter((it) => it.value !== initialRules)];
+    },
+    [api, props.projectId, initialRules, linkedTitle],
+  );
+
   return (
     <div
       // The scroller spans the pane, so its bar sits at the pane's edge; the
@@ -454,6 +524,24 @@ const ProjectPromptSettings = (props: ProjectPromptSettingsProps) => {
                 { value: "read", label: tr("prompts.source.read") },
                 { value: "write", label: tr("prompts.source.write") },
               ]}
+            />
+          </SettingsRow>
+          <SettingsRow label={tr("prompts.rules")}>
+            <Control
+              select
+              clearable
+              input={rulesForm.input.rules}
+              label=""
+              disabled={props.busy || !mayReadFolios}
+              triggerClassName="w-full sm:w-64"
+              clearLabel={tr("prompts.rules.none")}
+              searchable
+              loaderThreshold={0}
+              items={mayReadFolios ? findRules : linkedItem}
+              inputProps={{
+                "aria-label": tr("prompts.rules"),
+                "data-testid": "prompt-settings-rules",
+              }}
             />
           </SettingsRow>
           <SettingsRow label={tr("prompts.run.host")}>

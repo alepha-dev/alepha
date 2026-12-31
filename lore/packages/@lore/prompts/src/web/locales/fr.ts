@@ -177,6 +177,8 @@ export default {
   "prompts.source.none": "Aucun dépôt",
   "prompts.source.read": "Lecture seule",
   "prompts.source.write": "Lecture et écriture",
+  "prompts.rules": "Règles",
+  "prompts.rules.none": "Aucune",
   "prompts.settings.bot": "Bot",
   "prompts.settings.bot.description":
     "Le bot qui publie la réponse de cette invite dans son salon.",

@@ -176,6 +176,24 @@ describe("PromptEditorDialog", () => {
     expect(saved).toHaveLength(0);
   });
 
+  it("keeps the rules folio of a prompt it duplicates, and leaves an edited one's alone (#Q6672)", async ({
+    expect,
+  }) => {
+    const ruled = prompt({ rules: { number: 12, title: "Update rules" } });
+    for (const [mode, rules] of [
+      ["duplicate", "#F12"],
+      ["edit", undefined],
+    ] as const) {
+      await show(mode, ruled);
+      fireEvent.click(screen.getByTestId("prompt-save"));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect((saved[0] as { rules?: string }).rules).toBe(rules);
+      cleanup();
+      await alepha?.stop();
+      saved.length = 0;
+    }
+  });
+
   it("keeps an arg's confirmation, its optional mark and the pipeline through a save (#Q6102)", async ({
     expect,
   }) => {

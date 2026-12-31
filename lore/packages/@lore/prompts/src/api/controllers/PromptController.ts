@@ -323,6 +323,39 @@ export class PromptController {
   });
 
   /**
+   * The folios a prompt may link as its rules (#Q6672), searched on each
+   * keystroke of the settings select. It also needs the folios' own
+   * `folio:read`, which the service checks.
+   */
+  listPromptRulesFolios = $action({
+    use: [
+      $ownsProject({
+        param: "projectId",
+        capability: "prompts",
+        requires: "prompt:manage",
+      }),
+    ],
+    method: "GET",
+    path: "/projects/:projectId/prompt-rules-folios",
+    schema: {
+      params: z.object({ projectId: z.integer() }),
+      query: z.object({ search: z.string().max(200).optional() }),
+      response: z.object({
+        items: z.array(
+          z.object({ number: z.integer(), title: z.string().max(200) }),
+        ),
+      }),
+    },
+    handler: async ({ params, query, user }) => ({
+      items: await this.service.searchRules(
+        params.projectId,
+        user,
+        query.search ?? "",
+      ),
+    }),
+  });
+
+  /**
    * The text with its args filled, each item read with the caller's
    * permissions: what Copy puts on the clipboard.
    */

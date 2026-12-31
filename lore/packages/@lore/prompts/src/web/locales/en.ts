@@ -176,6 +176,8 @@ export default {
   "prompts.source.none": "No repository",
   "prompts.source.read": "Read-only",
   "prompts.source.write": "Read-write",
+  "prompts.rules": "Rules",
+  "prompts.rules.none": "None",
   "prompts.settings.bot": "Bot",
   "prompts.settings.bot.description":
     "The bot that posts this prompt's reply into its room.",

@@ -335,6 +335,56 @@ describe("prompt rules", () => {
     expect((await call("prompt_get", { name })).rules).toBe(undefined);
   });
 
+  it("finds a text folio to link by number or title, the last changed first, 20 at most (#Q6672)", async ({
+    expect,
+  }) => {
+    const old = await folio({ title: "Update policy" });
+    const locked = await folio({ title: "Update secrets", protected: true });
+    const table = await folio({
+      title: "Update table",
+      type: "table",
+      content: "",
+    });
+    const gone = await folio({ title: "Update draft" });
+    await w.entities.folios.updateById(gone.id, {
+      deletedAt: new Date().toISOString(),
+    });
+    for (let i = 0; i < 25; i++) await folio({ title: `Note ${i}` });
+    const search = async (text?: string, user = w.owner) =>
+      (
+        await prompts.listPromptRulesFolios.run(
+          {
+            params: { projectId: w.projectId },
+            query: text === undefined ? {} : { search: text },
+          },
+          { user },
+        )
+      ).items;
+
+    // Older than the 20 last changed, and found all the same.
+    const recent = await search();
+    expect(recent).toHaveLength(20);
+    expect(recent.map((it) => it.number)).not.toContain(old.shortId);
+    expect(await search("update POLICY")).toEqual([
+      { number: old.shortId, title: "Update policy" },
+    ]);
+    expect((await search(`#F${old.shortId}`))[0]?.number).toBe(old.shortId);
+    expect((await search(String(old.shortId)))[0]?.number).toBe(old.shortId);
+    const found = (await search("update")).map((it) => it.number);
+    expect(found).toEqual([old.shortId]);
+    for (const it of [locked, table, gone]) {
+      expect(found).not.toContain(it.shortId);
+      expect(
+        (await search(`#F${it.shortId}`)).map((hit) => hit.number),
+      ).not.toContain(it.shortId);
+    }
+    await w.entities.folios.updateById(old.id, { content: "- Changed." });
+    expect((await search())[0]?.number).toBe(old.shortId);
+
+    const blind = await memberWith(["project:read", "prompt:manage"]);
+    await expect(search("update", blind)).rejects.toThrow("folio:read");
+  });
+
   it("refuses a run by hand and a copy when the folio cannot be read, and skips a triggered run with the reason", async ({
     expect,
   }) => {

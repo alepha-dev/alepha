@@ -17,6 +17,7 @@ import { useState } from "react";
 
 import type { PromptController } from "../../../api/controllers/PromptController.ts";
 import ProjectPromptAside from "./ProjectPromptAside.tsx";
+import ProjectPromptRules from "./ProjectPromptRules.tsx";
 import ProjectPromptSettings from "./ProjectPromptSettings.tsx";
 import {
   PROMPT_HOSTS_STALE_TIME,
@@ -40,7 +41,7 @@ type Open =
 /**
  * One prompt on its own page (#Q4326), on the detail shell a job uses: its
  * properties in the aside, and three tabs kept in the URL (#Q4355): Prompt,
- * its words; Jobs (`machine:read`), the prompt jobs table on this prompt alone;
+ * its words and the rules folio it links (#Q6672); Jobs (`machine:read`), the prompt jobs table on this prompt alone;
  * Settings (`prompt:manage`), its pins and its source, each saved on change
  * (#Q4409, #Q4580), and its trigger in place (#Q4581). The toolbar keeps the
  * actions: Copy, Run with a ready Agent host, and for `prompt:manage`
@@ -103,6 +104,33 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
     },
     [jobsApi, prompt?.lastJobId],
   );
+  const tabs: DetailTab[] = [
+    { value: "text", label: tr("prompts.tab.text") },
+    ...(can("machine:read")
+      ? [{ value: "jobs", label: tr("prompts.tab.jobs") }]
+      : []),
+    ...(manage
+      ? [{ value: "settings", label: tr("prompts.tab.settings") }]
+      : []),
+  ];
+  // A tab the member may not see, or a stale `?tab=`, opens the words.
+  const tab: TabKey = tabs.some((it) => it.value === asked) ? asked : "text";
+
+  // The list never carries the rules' text (#Q6672): a prompt that links a
+  // folio is read alone, under the key every prompt write refreshes. No
+  // stale time: the folio is edited on another page.
+  const one = useQuery(
+    {
+      enabled: projectId !== undefined && !!prompt?.rules && tab === "text",
+      key: [...key, "one", props.name],
+      handler: () =>
+        api.getPrompt({
+          params: { projectId: projectId as number, name: props.name },
+        }),
+      onError: () => {},
+    },
+    [api, projectId, props.name, !!prompt?.rules, tab === "text"],
+  );
   const ready = (hosts.data?.hosts ?? []).length > 0;
   const refresh = () => queries.invalidate(key);
   const update = useAction<
@@ -117,6 +145,7 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
         model?: string | null;
         chatAgent?: string | null;
         chatSkill?: boolean;
+        rules?: string | null;
       },
     ],
     void
@@ -143,17 +172,6 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
     setOpen({ kind: "copy" });
   };
 
-  const tabs: DetailTab[] = [
-    { value: "text", label: tr("prompts.tab.text") },
-    ...(can("machine:read")
-      ? [{ value: "jobs", label: tr("prompts.tab.jobs") }]
-      : []),
-    ...(manage
-      ? [{ value: "settings", label: tr("prompts.tab.settings") }]
-      : []),
-  ];
-  // A tab the member may not see, or a stale `?tab=`, opens the words.
-  const tab: TabKey = tabs.some((it) => it.value === asked) ? asked : "text";
   const action = (
     label: string,
     Icon: typeof Copy,
@@ -255,15 +273,30 @@ const ProjectPrompt = (props: ProjectPromptProps) => {
               (await update.run({ chatAgent })).ok
             }
             onChatSkill={(chatSkill) => void update.run({ chatSkill })}
+            onRules={async (rules) => (await update.run({ rules })).ok}
           />
         )}
         {prompt && tab === "text" && (
-          <pre
-            className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs break-words whitespace-pre-wrap"
-            data-testid="prompt-page-text"
+          <div
+            className="min-h-0 flex-1 overflow-auto"
+            role="region"
+            aria-label={prompt.title}
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must take focus for the keyboard to scroll it (WCAG 2.1.1)
+            tabIndex={0}
           >
-            {prompt.text}
-          </pre>
+            <pre
+              className="p-4 font-mono text-xs break-words whitespace-pre-wrap"
+              data-testid="prompt-page-text"
+            >
+              {prompt.text}
+            </pre>
+            {prompt.rules && (
+              <ProjectPromptRules
+                rules={one.data?.rules ?? prompt.rules}
+                projectSlug={slug}
+              />
+            )}
+          </div>
         )}
       </DetailLayout>
       {projectId !== undefined &&

@@ -13,6 +13,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import { type Folio, folios } from "../entities/folios.ts";
+import { FolioSearchTerms } from "./FolioSearchTerms.ts";
 
 /**
  * The folio arg of the prompts registry (#Q4343): what fills a prompt's
@@ -26,6 +27,7 @@ import { type Folio, folios } from "../entities/folios.ts";
 export class RememberPrompts {
   protected readonly registry = $inject(PromptRegistry);
   protected readonly security = $inject(ProjectSecurityService);
+  protected readonly searchTerms = $inject(FolioSearchTerms);
   protected readonly folios = $repository(folios);
 
   constructor() {
@@ -41,6 +43,8 @@ export class RememberPrompts {
       permission: "folio:read",
       resolve: (projectId, reference) => this.rulesIdOf(projectId, reference),
       read: (project, ids) => this.rulesFolios(project, ids),
+      search: (projectId, query, limit) =>
+        this.rulesSearch(projectId, query, limit),
     });
   }
 
@@ -102,6 +106,50 @@ export class RememberPrompts {
         ];
       }),
     );
+  }
+
+  /**
+   * The text folios a prompt may link (#Q6672), searched by the server: a
+   * project may hold thousands, so no list of them is ever whole. A number
+   * comes first, whatever titles hold it too.
+   */
+  protected async rulesSearch(
+    projectId: number,
+    query: string,
+    limit: number,
+  ): Promise<Array<{ number: number; title: string }>> {
+    const capabilities = await this.security.capabilitiesOf(projectId);
+    if (!this.security.hasCapability(capabilities, "remember")) return [];
+    const linkable = {
+      projectId: { eq: projectId },
+      type: { eq: "text" as const },
+      protected: { eq: false },
+    };
+    const number = this.numberOf(query);
+    const [numbered, titled] = await Promise.all([
+      number === undefined
+        ? undefined
+        : this.folios.findOne({
+            where: { ...linkable, shortId: { eq: number } },
+          }),
+      this.folios.findMany({
+        where: {
+          and: [linkable, ...this.searchTerms.conditions("title", query)],
+        },
+        columns: ["id", "shortId", "title"],
+        orderBy: [
+          { column: "updatedAt", direction: "desc" },
+          { column: "shortId", direction: "desc" },
+        ],
+        limit,
+      }),
+    ]);
+    return [
+      ...(numbered ? [numbered] : []),
+      ...titled.filter((it) => it.id !== numbered?.id),
+    ]
+      .slice(0, limit)
+      .map((it) => ({ number: it.shortId, title: it.title }));
   }
 
   /**

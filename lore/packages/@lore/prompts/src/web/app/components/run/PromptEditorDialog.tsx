@@ -10,6 +10,7 @@ import {
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
 import {
+  formatReference,
   PROMPT_ARG_FIELDS,
   PROMPT_ARG_TYPES,
   PROMPT_CONCURRENCIES,
@@ -154,6 +155,11 @@ const PromptEditorDialog = (props: PromptEditorDialogProps) => {
           concurrency: values.concurrency as PromptResource["concurrency"],
           ...(edit || text("pipeline")
             ? { pipeline: text("pipeline") ?? null }
+            : {}),
+          // A copy keeps the original's rules folio (#Q6672); an edit leaves
+          // the prompt's own as set.
+          ...(props.mode === "duplicate" && props.prompt?.rules?.number
+            ? { rules: formatReference("folio", props.prompt.rules.number) }
             : {}),
         };
         props.onSaved(

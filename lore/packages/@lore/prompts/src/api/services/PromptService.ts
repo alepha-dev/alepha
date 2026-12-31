@@ -61,6 +61,11 @@ import { PromptTriggers } from "./PromptTriggers.ts";
  * `prompt:manage` writes); this checks what a row may hold.
  */
 export class PromptService {
+  /**
+   * How many folios one search of the rules select answers.
+   */
+  public static readonly RULES_FOUND = 20;
+
   protected readonly alepha = $inject(Alepha);
   protected readonly rows = $repository(prompts);
   protected readonly projects = $repository(projects);
@@ -483,6 +488,22 @@ export class PromptService {
     rules: { text: string } | undefined,
   ): string {
     return rules ? `${text}\n\n${rules.text}` : text;
+  }
+
+  /**
+   * What the rules select offers for `search` (#Q6672).
+   */
+  public async searchRules(
+    projectId: number,
+    user: UserAccountToken,
+    search: string,
+  ): Promise<Array<{ number: number; title: string }>> {
+    await this.assertReadsRules(projectId, user);
+    return (
+      (await this.registry
+        .rules()
+        ?.search(projectId, search.trim(), PromptService.RULES_FOUND)) ?? []
+    );
   }
 
   protected async assertReadsRules(
