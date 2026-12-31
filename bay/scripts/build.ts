@@ -70,6 +70,23 @@ export function forbiddenInput(input: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Leaves `import("@redis/client")` out of the bundle. `alepha/server` reaches
+ * `alepha/redis` through its cache, and on Bun that module imports the package
+ * when a first parameterized topic is subscribed to (#Q6736): Bay has none, so
+ * the import never runs. A static import is not left out, and is refused below.
+ */
+export const lazyRedisClient: Bun.BunPlugin = {
+  name: "bay-lazy-redis-client",
+  setup(build) {
+    build.onResolve({ filter: /^@redis\/client$/ }, (args) =>
+      args.kind === "dynamic-import"
+        ? { path: args.path, external: true }
+        : undefined,
+    );
+  },
+};
+
 if (import.meta.main) {
   const metafileArg = process.argv.indexOf("--metafile");
   await rm(out, { recursive: true, force: true });
@@ -80,24 +97,27 @@ if (import.meta.main) {
     naming: "bay.js",
     minify: { syntax: true, whitespace: true, identifiers: false },
     metafile: true,
-    plugins: version
-      ? [
-          {
-            name: "bay-version",
-            setup(build) {
-              const manifest = join(root, "package.json");
-              build.onLoad({ filter: /package\.json$/ }, async (args) => {
-                if (args.path !== manifest) return undefined;
-                const pkg = JSON.parse(await Bun.file(manifest).text());
-                return {
-                  contents: JSON.stringify({ ...pkg, version }),
-                  loader: "json",
-                };
-              });
+    plugins: [
+      lazyRedisClient,
+      ...(version
+        ? [
+            {
+              name: "bay-version",
+              setup(build: Bun.PluginBuilder) {
+                const manifest = join(root, "package.json");
+                build.onLoad({ filter: /package\.json$/ }, async (args) => {
+                  if (args.path !== manifest) return undefined;
+                  const pkg = JSON.parse(await Bun.file(manifest).text());
+                  return {
+                    contents: JSON.stringify({ ...pkg, version }),
+                    loader: "json" as const,
+                  };
+                });
+              },
             },
-          },
-        ]
-      : [],
+          ]
+        : []),
+    ],
   });
   if (!result.success) {
     for (const log of result.logs) {

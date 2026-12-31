@@ -1,6 +1,7 @@
 import { $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
+import type { NodeRedisClient } from "../interfaces/NodeRedisClient.ts";
 import { BunRedisProvider } from "./BunRedisProvider.ts";
 import {
   RedisSubscriberProvider,
@@ -26,6 +27,10 @@ export class BunRedisSubscriberProvider extends RedisSubscriberProvider {
   protected readonly alepha = $inject(Alepha);
   protected readonly redisProvider = $inject(BunRedisProvider);
   protected client?: Bun.RedisClient;
+  protected patternClient?: NodeRedisClient;
+  protected patternConnection?: Promise<NodeRedisClient>;
+  /** Counts the closes: a connection opened before the last one is dropped. */
+  protected patternEpoch = 0;
 
   /**
    * The listener handed to Bun for each callback, by channel. `subscribe`
@@ -72,6 +77,7 @@ export class BunRedisSubscriberProvider extends RedisSubscriberProvider {
    * Close the subscriber connection.
    */
   public override async close(): Promise<void> {
+    await this.closePatterns();
     if (this.client) {
       this.log.debug("Closing subscriber connection...");
       this.client.onclose = null;
@@ -121,16 +127,16 @@ export class BunRedisSubscriberProvider extends RedisSubscriberProvider {
     channel: string,
     callback?: SubscribeCallback,
   ): Promise<void> {
+    // Read first: the getter throws when the client is not connected, as on
+    // Node, so the caller knows to try again, and nothing is forgotten then.
+    const subscriber = this.subscriber;
+
     // Nothing subscribed here: Bun refuses an UNSUBSCRIBE outside
     // subscriber mode, which is where the last removal leaves the client.
     const listeners = this.listeners.get(channel);
     if (!listeners) {
       return;
     }
-
-    // Read first: the getter throws when the client is not connected, and
-    // nothing must be forgotten then.
-    const subscriber = this.subscriber;
 
     if (!callback) {
       this.listeners.delete(channel);
@@ -179,23 +185,78 @@ export class BunRedisSubscriberProvider extends RedisSubscriberProvider {
     }
   }
 
+  /**
+   * Patterns go through a connection of their own, on `@redis/client`: Bun's
+   * client takes no listener for a pattern (#Q6736). It is opened by the
+   * first pattern, so an app without one holds no third connection.
+   */
   public override async pSubscribe(
-    _pattern: string,
-    _callback: SubscribeCallback,
+    pattern: string,
+    callback: SubscribeCallback,
   ): Promise<void> {
-    // Failing loudly beats a plain SUBSCRIBE on the pattern, which would be
-    // treated as a literal channel name and silently never receive anything.
-    throw new AlephaError(
-      "Bun's native Redis client does not support PSUBSCRIBE: parameterized topics are not available with BunRedisSubscriberProvider.",
-    );
+    // Refused before `start` and after `stop`, like `subscribe`.
+    void this.subscriber;
+    const client = await this.connectPatterns();
+    await client.pSubscribe(pattern, callback);
   }
 
   public override async pUnsubscribe(
-    _pattern: string,
-    _callback?: SubscribeCallback,
+    pattern: string,
+    callback?: SubscribeCallback,
   ): Promise<void> {
-    throw new AlephaError(
-      "Bun's native Redis client does not support PUNSUBSCRIBE: parameterized topics are not available with BunRedisSubscriberProvider.",
-    );
+    // Refused when not connected, like `unsubscribe`.
+    void this.subscriber;
+    const client = this.patternClient;
+    if (!client) {
+      return;
+    }
+    if (!client.isReady) {
+      throw new AlephaError("Redis subscriber client is not ready");
+    }
+
+    await client.pUnsubscribe(pattern, callback);
+  }
+
+  /**
+   * The pattern connection, opened once however many patterns ask for it at
+   * the same time.
+   */
+  protected connectPatterns(): Promise<NodeRedisClient> {
+    if (!this.patternConnection) {
+      const epoch = this.patternEpoch;
+      this.patternConnection = this.openPatterns(epoch).catch((error) => {
+        // A later pattern opens it again.
+        if (this.patternEpoch === epoch) {
+          this.patternConnection = undefined;
+          this.patternClient = undefined;
+        }
+        throw error;
+      });
+    }
+    return this.patternConnection;
+  }
+
+  protected async openPatterns(epoch: number): Promise<NodeRedisClient> {
+    this.log.debug("Connecting pattern subscriber...");
+    const client = await this.redisProvider.createPatternClient();
+    // Closed in the meantime: connecting now would outlive the app.
+    if (this.patternEpoch !== epoch) {
+      throw new AlephaError("Redis subscriber client is not ready");
+    }
+    this.patternClient = client;
+    await client.connect();
+    this.log.info("Pattern subscriber connection OK");
+    return client;
+  }
+
+  protected async closePatterns(): Promise<void> {
+    const client = this.patternClient;
+    this.patternEpoch++;
+    this.patternClient = undefined;
+    this.patternConnection = undefined;
+    // `isOpen`, not `isReady`: one that is reconnecting must be closed too.
+    if (client?.isOpen) {
+      await client.close();
+    }
   }
 }

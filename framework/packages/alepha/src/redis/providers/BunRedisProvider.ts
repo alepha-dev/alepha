@@ -1,6 +1,7 @@
 import { $env, $hook, $inject, Alepha, AlephaError } from "alepha";
 import { $logger } from "alepha/logger";
 
+import type { NodeRedisClient } from "../interfaces/NodeRedisClient.ts";
 import { redisEnvSchema } from "../schemas/redisEnvSchema.ts";
 import { RedisProvider, type RedisSetOptions } from "./RedisProvider.ts";
 
@@ -125,6 +126,33 @@ export class BunRedisProvider extends RedisProvider {
     };
 
     await client.connect();
+
+    return client;
+  }
+
+  /**
+   * A new, unconnected `@redis/client` client on the same URL, for pattern
+   * subscriptions: Bun's own client sends `PSUBSCRIBE` but takes no listener
+   * for it, so the messages of a pattern reach nobody (#Q6736).
+   *
+   * It takes the URL only, never `getClientOptions`, which are Bun's.
+   * Imported here, as in `NodeRedisProvider`, so that an app with no pattern
+   * never loads it.
+   */
+  public async createPatternClient(): Promise<NodeRedisClient> {
+    const { createClient, RESP_TYPES } = await import("@redis/client");
+    const client = createClient({
+      url: this.getUrl(),
+      RESP: 3,
+    }).withTypeMapping({
+      [RESP_TYPES.BLOB_STRING]: Buffer,
+    });
+
+    client.on("error", (error) => {
+      if (this.alepha.isStarted()) {
+        this.log.error("Redis pattern subscriber connection error", error);
+      }
+    });
 
     return client;
   }

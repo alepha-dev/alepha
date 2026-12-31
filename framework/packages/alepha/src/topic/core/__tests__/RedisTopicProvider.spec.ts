@@ -298,10 +298,10 @@ describe("$topic - redis, a pattern that receives more than its template", () =>
       },
     });
 
-    // The wait's PSUBSCRIBE is already on the subscriber connection, which
-    // answers in order: once this later SUBSCRIBE is acknowledged, the wait
-    // is listening.
-    await topics.subscribe(`${root}-opened`, () => {});
+    // The wait's PSUBSCRIBE is already on its connection, which answers in
+    // order: once this later one is acknowledged, the wait is listening. A
+    // pattern too, since Bun has a connection of its own for them (#Q6736).
+    await topics.subscribe(`${root}-opened/*`, () => {});
 
     await topics.publishMessage(`${root}/s1/d1/status`, payload, {
       value: "for-nested",

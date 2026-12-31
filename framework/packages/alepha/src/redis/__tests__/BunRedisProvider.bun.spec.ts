@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 
 import { $hook, Alepha, AlephaError } from "alepha";
@@ -764,6 +772,169 @@ describe("BunRedisProvider graceful close (#Q5540)", () => {
       expect(stoppingErrors).toEqual([]);
     } finally {
       fake.stop();
+    }
+  });
+});
+
+// -------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Bun's own client takes no listener for a pattern: these go through
+ * `@redis/client`, on a connection of their own (#Q6736).
+ */
+describe("BunRedisSubscriberProvider, patterns", () => {
+  class InspectableSubscriber extends BunRedisSubscriberProvider {
+    public get patterns() {
+      return this.patternClient;
+    }
+  }
+
+  let alepha: Alepha;
+  let redis: BunRedisProvider;
+  let sub: InspectableSubscriber;
+
+  beforeEach(async () => {
+    alepha = Alepha.create({ env: { REDIS_URL: "redis://localhost:16379" } })
+      .with({ provide: RedisProvider, use: BunRedisProvider })
+      .with({ provide: RedisSubscriberProvider, use: InspectableSubscriber });
+    redis = alepha.inject(BunRedisProvider);
+    sub = alepha.inject(InspectableSubscriber);
+    await alepha.start();
+  });
+
+  afterEach(async () => {
+    await alepha.stop();
+  });
+
+  it("delivers the messages of a pattern, each with its channel", async () => {
+    const root = `test:bun:psub:${randomUUID()}`;
+    const received: Array<[string, string]> = [];
+
+    await sub.pSubscribe(`${root}:*`, (message, channel) => {
+      received.push([message, channel]);
+    });
+    await redis.publish(`${root}:a`, "one");
+    await redis.publish(`${root}:b`, "two");
+
+    await until(() => received.length === 2);
+    expect(received).toEqual([
+      ["one", `${root}:a`],
+      ["two", `${root}:b`],
+    ]);
+  });
+
+  it("opens one connection for patterns, on the first one only", async () => {
+    const root = `test:bun:psub:${randomUUID()}`;
+    await sub.subscribe(`${root}:literal`, () => {});
+    expect(sub.patterns).toBeUndefined();
+
+    const seen: string[] = [];
+    await Promise.all([
+      sub.pSubscribe(`${root}:a:*`, () => {
+        seen.push("a");
+      }),
+      sub.pSubscribe(`${root}:b:*`, () => {
+        seen.push("b");
+      }),
+    ]);
+
+    await redis.publish(`${root}:a:1`, "x");
+    await redis.publish(`${root}:b:1`, "x");
+    await until(() => seen.length === 2);
+    expect(seen.sort()).toEqual(["a", "b"]);
+  });
+
+  it("removes one callback and keeps the pattern's others", async () => {
+    const root = `test:bun:psub:${randomUUID()}`;
+    const first: string[] = [];
+    const second: string[] = [];
+    const callback = (message: string) => {
+      first.push(message);
+    };
+    await sub.pSubscribe(`${root}:*`, callback);
+    await sub.pSubscribe(`${root}:*`, (message) => {
+      second.push(message);
+    });
+
+    await sub.pUnsubscribe(`${root}:*`, callback);
+    await redis.publish(`${root}:a`, "after");
+
+    await until(() => second.length === 1);
+    expect(first).toEqual([]);
+  });
+
+  it("refuses a removal while disconnected, then takes it", async () => {
+    const root = `test:bun:psub:${randomUUID()}`;
+    const removed: string[] = [];
+    const kept: string[] = [];
+    const callback = (message: string) => {
+      removed.push(message);
+    };
+    await sub.pSubscribe(`${root}:*`, callback);
+    await sub.pSubscribe(`${root}:*`, (message) => {
+      kept.push(message);
+    });
+
+    // Asked at the event: polled for, a quick reconnection goes unseen.
+    const client = sub.patterns!;
+    const refused = new Promise<string | undefined>((resolve) => {
+      client.on("reconnecting", () =>
+        resolve(rejection(sub.pUnsubscribe(`${root}:*`, callback))),
+      );
+    });
+    const ready = new Promise<void>((resolve) => {
+      client.on("ready", () => resolve());
+    });
+    const id = await client.sendCommand(["CLIENT", "ID"]);
+    await redis.publisher.send("CLIENT", ["KILL", "ID", String(id)]);
+    expect(await refused).toBe("Redis subscriber client is not ready");
+    await ready;
+    await sub.pUnsubscribe(`${root}:*`, callback);
+    await redis.publish(`${root}:a`, "after");
+    await until(() => kept.length === 1);
+    expect(removed).toEqual([]);
+  });
+
+  it("refuses patterns once stopped, and takes them after a new start", async () => {
+    const root = `test:bun:psub:${randomUUID()}`;
+    await sub.pSubscribe(`${root}:*`, () => {});
+    const before = sub.patterns!;
+
+    await alepha.stop();
+    expect(before.isOpen).toBe(false);
+    expect(await rejection(sub.pSubscribe(`${root}:*`, () => {}))).toBe(
+      "Redis subscriber client is not ready",
+    );
+
+    await alepha.start();
+    const received: string[] = [];
+    await sub.pSubscribe(`${root}:*`, (message) => {
+      received.push(message);
+    });
+    await redis.publish(`${root}:a`, "again");
+    await until(() => received.length === 1);
+    expect(received).toEqual(["again"]);
+  });
+
+  it("leaves no connection behind when stopped while the first pattern opens it", async () => {
+    // Right away, then once the connection itself is under way.
+    for (const wait of [async () => {}, () => until(() => !!sub.patterns)]) {
+      const opened: Array<{ isOpen: boolean }> = [];
+      const create = redis.createPatternClient.bind(redis);
+      redis.createPatternClient = async () => {
+        const client = await create();
+        opened.push(client);
+        return client;
+      };
+      const outcome = rejection(sub.pSubscribe("test:bun:psub:*", () => {}));
+      await wait();
+      await alepha.stop();
+      await until(() => opened.length === 1);
+      await outcome;
+      expect(opened[0]!.isOpen).toBe(false);
+
+      redis.createPatternClient = create;
+      await alepha.start();
     }
   });
 });
