@@ -191,13 +191,13 @@ A message that fails `schema.out`, and a handler that throws, answer the sending
 
 `reply()` options:
 
-| Option                | Type             | Description                                         |
-| --------------------- | ---------------- | --------------------------------------------------- |
-| `message`             | `Infer<TClient>` | Required. The message to send.                      |
-| `roomId`              | `string`         | Target room. Defaults to the sender's room.         |
-| `exceptSelf`          | `boolean`        | Exclude the sender's own connection.                |
-| `exceptConnectionIds` | `string[]`       | Exclude specific connections.                       |
-| `exceptUserIds`       | `string[]`       | Exclude specific users. Requires `alepha/security`. |
+| Option                | Type             | Description                                                                                                       |
+| --------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `message`             | `Infer<TClient>` | Required. The message to send.                                                                                    |
+| `roomId`              | `string`         | Target room. Defaults to the sender's room. Another room is refused on [Cloudflare](#cloudflare-durable-objects). |
+| `exceptSelf`          | `boolean`        | Exclude the sender's own connection.                                                                              |
+| `exceptConnectionIds` | `string[]`       | Exclude specific connections.                                                                                     |
+| `exceptUserIds`       | `string[]`       | Exclude specific users. Requires `alepha/security`.                                                               |
 
 ## Server-Initiated Messages
 
@@ -392,7 +392,9 @@ This gives the same channel/handler code as Node and Bun, with a few v1 limitati
 
 **`emit` is room-scoped only.** `emit({ roomId })` and `emit({ roomIds })` work - each resolves to a Durable Object stub and calls its broadcast RPC. Targeting a `userId`/`connectionId`, or a channel-wide broadcast (no target at all), throws an `AlephaError` instead of silently doing nothing.
 
-**One room per connection.** A client socket is accepted by exactly one Durable Object, so a connection belongs to exactly one room - there is no equivalent of the multi-room connections Node and Bun allow. This is the _portable contract_: code that only ever joins a single room per connection behaves identically on both providers. If you rely on multi-room support, watch for its dev-mode warning before deploying to Cloudflare.
+**`reply` stays in the connection's room.** `reply({ roomId })` naming another room throws an `AlephaError`, and the socket receives `{ error }`. To reach another room from a handler, call `emit({ roomId })`, which works on every runtime.
+
+**One room per connection.** A client socket is accepted by exactly one Durable Object, so a connection belongs to exactly one room - there is no equivalent of the multi-room connections Node and Bun allow. This is the _portable contract_: code that only ever joins a single room per connection, and replies only to it, behaves identically on both providers. If you rely on multi-room support, watch for its dev-mode warning before deploying to Cloudflare.
 
 **Host configuration is generated.** `alepha build --runtime workerd` collects generic host declarations from `$websocket`, `$room` and `$actor`. A socket-only or room-only app keeps the existing class and binding. Without an explicit legacy migration history, the generated `wrangler.jsonc` uses declarative SQLite exports:
 
