@@ -187,15 +187,14 @@ jobs:
         run: yarn check:docs
 
   # ──────────────────────────────────────────────────────────────────────
-  # The unit and integration suite, sharded six ways with
-  # `alepha test --shard i/6` (#Q2479).
+  # The unit and integration suite, `alepha test --shard i/2`: `bun test`,
+  # then Vitest for the `*.node.spec` files, on the first shard (#E278).
   #
-  # ⚠️ Six is where this job stopped being the critical path, measured on run
-  # #1691: ~89s of fixed setup per shard and ~1192s of shardable work. Past
-  # six the extra shards finish early and wait, and each costs another draw
-  # from a flake distribution this repository knows is environmental.
-  # Vitest shards by sha1 of the spec's path into equal COUNTS, not by
-  # duration, which balances well over ~870 spec files.
+  # Two shards, from six on Vitest. On one runner of four cores the whole
+  # suite takes 300 s and 3.5 GB, so a shard ends well before the jobs that
+  # decide how long the run is, and each more costs a setup, its services and
+  # another draw from a flake distribution this repository knows is
+  # environmental.
   #
   # Coverage is NOT measured here. It lives in `nightly.yml`, which carries
   # the reasoning: read it before moving coverage back.
@@ -212,7 +211,7 @@ jobs:
       # the suite is to learn everything that is broken.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2]
     services:
       redis:
         image: redis
@@ -247,6 +246,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       # The service holds throwaway test schemas (#Q5086): a service container
       # cannot pass server flags, so durability and autovacuum go off by ALTER
@@ -269,17 +270,10 @@ jobs:
       - name: Clean
         run: yarn clean
 
-      # No `--coverage`: that flag is Nightly's, and it also turns on the JSON
-      # test reporter. Nothing in this job reads either report.
+      # No `--coverage`: that flag is Nightly's, and nothing here reads what it
+      # writes.
       - name: Test Project
-        run: yarn alepha test --shard ${{ matrix.shard }}/6
-
-      # Here rather than in `framework-checks`, because two of the six bun
-      # specs want the service containers above. On one shard only:
-      # `bun test` takes no `--shard`.
-      - name: Test Bun Providers
-        if: matrix.shard == 1
-        run: yarn test:bun
+        run: yarn alepha test --shard ${{ matrix.shard }}/2
 
   # ──────────────────────────────────────────────────────────────────────
   # The MQTT contract suite on a real broker (#E88): `yarn test:broker`, the
@@ -529,13 +523,9 @@ jobs:
       - name: Conventions Check
         run: yarn check:conventions
 
-  # Ten shards since #Q6575, from six (#Q3870). With no job waiting for a
-  # runner, a Verify run is as long as its longest job, and that was this one
-  # in 30 of 30 runs sampled from 2026-12-23 to 12-30: its last shard ended at
-  # 537 s median, the last of all the other jobs at 354 s. The suite had grown
-  # from 745 spec files to 1,183, at about 2 s each, for the same six shards.
-  # Vitest shards by sha1 of the spec's path into equal counts, so the slowest
-  # shard takes about 1.27 times the mean.
+  # Five shards, from ten on Vitest (#E278). On one runner of four cores the
+  # whole suite takes 955 s on Bun and 4.6 GB, so a shard is about 190 s of
+  # specs and 40 s of setup, under the jobs that decide how long the run is.
   lore-test:
     if: contains(fromJSON('["all", "lore"]'), inputs.product || 'all')
     runs-on: ubuntu-26.04
@@ -546,62 +536,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - name: Git Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
-
-      # Vitest writes each module it transformed to this folder and reads it
-      # back in the next run, which takes about 20% off a shard (#Q6576). An
-      # entry is found by the content of its source, so a changed file is
-      # transformed again whatever is restored here, and Vitest drops an entry
-      # whose imports no longer resolve to the same files.
-      #
-      # The key holds what an entry does not: our Vitest configs and plugins
-      # (Vitest knows a plugin by its name only), the tsconfig files the
-      # transform reads, and the `exports` maps an import resolves through.
-      # ⚠️ No `restore-keys`: they would bring back the entries of another key.
-      - name: Restore Vitest's transform cache
-        id: vitest-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: lore/node_modules/.vitest-cache
-          key: >-
-            ${{ runner.os }}-${{ runner.arch }}-lore-vitest-v1-${{ matrix.shard }}of${{ strategy.job-total }}-${{ hashFiles(
-              'yarn.lock',
-              'framework/scripts/vitest.projects.ts',
-              'framework/packages/alepha/src/testing/vitest/*.ts',
-              'framework/packages/alepha/tsconfig.base.json',
-              'framework/packages/*/tsconfig.json',
-              'framework/packages/*/*/tsconfig.json',
-              'framework/packages/*/package.json',
-              'framework/packages/*/*/package.json',
-              'lore/vitest.config.ts',
-              'lore/tsconfig.json',
-              'lore/apps/lore/vitest.config.ts',
-              'lore/apps/lore/tsconfig.json',
-              'lore/apps/lore/package.json',
-              'lore/packages/*/*/vitest.config.ts',
-              'lore/packages/*/*/tsconfig.json',
-              'lore/packages/*/*/package.json'
-            ) }}
+          bun-version: "1.5.0"
 
       - name: Test Project
-        run: yarn alepha test --shard ${{ matrix.shard }}/10
-
-      # Once per key, about 70 MB a shard, and from `lore/land` alone, where
-      # nearly every run is: a cache is read from its own branch and `main`
-      # only, so one saved by a pull request would take the same room to serve
-      # that pull request alone.
-      - name: Save Vitest's transform cache
-        if: steps.vitest-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/lore/land'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: lore/node_modules/.vitest-cache
-          key: ${{ steps.vitest-cache.outputs.cache-primary-key }}
+        run: yarn alepha test --shard ${{ matrix.shard }}/5
 
   # ──────────────────────────────────────────────────────────────────────
   # Lore on Postgres (#Q3473): Lore's migrations/postgres applied to an empty
@@ -638,6 +584,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       # Started by hand, not as a service container: a service cannot pass
       # server flags. Every spec creates and drops a schema of Lore's ~90
@@ -684,37 +632,36 @@ jobs:
 
       # The specs naming a module that writes raw SQL (`sql\``, `sql.raw`,
       # `.execute(`), plus those reaching the uncovered ones through their
-      # controller. Vitest takes each word as a path filter, so `automation-`
+      # controller. Each word is a piece of a path, so `automation-`
       # picks up a new automation spec unasked; a spec for a new raw-SQL
       # module elsewhere needs adding here.
       - name: Test Raw SQL on Postgres
-        run: yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/3
-        env:
-          VITEST_ARGS: >-
-            apps/lore/test/automation-
-            apps/lore/test/guarded-statements.spec.ts
-            apps/lore/test/sigil-self-report.spec.ts
-            apps/lore/test/error-agent-job.spec.ts
-            apps/lore/test/home-open-counts.spec.ts
-            apps/lore/test/host-jobs.spec.ts
-            apps/lore/test/job-waiting-rooms.spec.ts
-            apps/lore/test/machine-console.spec.ts
-            apps/lore/test/owns-project-query-count.spec.ts
-            packages/@lore/ship/test/SigilIngest
-            packages/@lore/ship/test/sigil-
-            packages/@lore/ship/test/insights-controller.spec.ts
-            packages/@lore/ship/test/lore-analytics.spec.ts
-            packages/@lore/ship/test/uptime-retention.spec.ts
-            packages/@lore/ship/test/uptime-controller.spec.ts
-            packages/@lore/ship/test/open-error-counter.spec.ts
-            packages/@lore/remember/test/folio-
-            packages/@lore/plan/test/WorkAutomationSelections.spec.ts
-            packages/@lore/plan/test/release-default.spec.ts
-            packages/@lore/plan/test/release-draft.spec.ts
-            packages/@lore/plan/test/quest-count.spec.ts
-            packages/@lore/plan/test/quest-tags.spec.ts
-            packages/@lore/chat/test/chat-
-            packages/@lore/build/test/commit-index.spec.ts
+        run: >-
+          yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/3
+          apps/lore/test/automation-
+          apps/lore/test/guarded-statements.spec.ts
+          apps/lore/test/sigil-self-report.spec.ts
+          apps/lore/test/error-agent-job.spec.ts
+          apps/lore/test/home-open-counts.spec.ts
+          apps/lore/test/host-jobs.spec.ts
+          apps/lore/test/job-waiting-rooms.spec.ts
+          apps/lore/test/machine-console.spec.ts
+          apps/lore/test/owns-project-query-count.spec.ts
+          packages/@lore/ship/test/SigilIngest
+          packages/@lore/ship/test/sigil-
+          packages/@lore/ship/test/insights-controller.spec.ts
+          packages/@lore/ship/test/lore-analytics.spec.ts
+          packages/@lore/ship/test/uptime-retention.spec.ts
+          packages/@lore/ship/test/uptime-controller.spec.ts
+          packages/@lore/ship/test/open-error-counter.spec.ts
+          packages/@lore/remember/test/folio-
+          packages/@lore/plan/test/WorkAutomationSelections.spec.ts
+          packages/@lore/plan/test/release-default.spec.ts
+          packages/@lore/plan/test/release-draft.spec.ts
+          packages/@lore/plan/test/quest-count.spec.ts
+          packages/@lore/plan/test/quest-tags.spec.ts
+          packages/@lore/chat/test/chat-
+          packages/@lore/build/test/commit-index.spec.ts
 
   # Seven shards since #Q6577, from six (#Q3870). Playwright splits by number
   # of tests and keeps a serial file whole: the 30 tests of
@@ -1025,6 +972,7 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
         with:
+          bun-version: "1.5.0"
           check-lockfile: "true"
 
       # `gen:docs` then `gen:tree`: the framework's generated reference and

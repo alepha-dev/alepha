@@ -38,8 +38,7 @@ concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
-# One push per product with a suite (#Q2777), Lore's from six shards merged
-# (#Q6803): each works inside its own folder and pushes to Lore project
+# One push per product with a suite (#Q2777): each works inside its own folder and pushes to Lore project
 # `alepha`, named in `LORE_PROJECT` on the job so no step can forget it (not a
 # secret: a project slug is in every URL Lore serves). The two products fail
 # independently. Bay has no coverage step.
@@ -108,6 +107,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       # The service holds throwaway test schemas (#Q5086): a service container
       # cannot pass server flags, so durability and autovacuum go off by ALTER
@@ -133,12 +134,11 @@ jobs:
       - name: Generate Docs
         run: yarn gen
 
-      # ⚠️ `--coverage` is not only coverage. `TestCommand.reportArgs()` puts
-      # six flags behind that one boolean, and two of them are the JSON test
-      # reporter: `coverage/test-results.json` is where `QualityReportReader`
-      # gets total, passed, failed, skipped and durationMs - five of the nine
-      # numbers pushed below. Drop the flag and the push loses those too, not
-      # just the four percentages.
+      # ⚠️ `--coverage` is not only coverage: it also writes
+      # `coverage/test-results.json`, where `QualityReportReader` gets total,
+      # passed, failed, skipped and durationMs. Bun measures lines and
+      # functions, so the push has no branches and no statements (#E278), and
+      # leaves out the `*.node.spec` files, which Vitest runs.
       - name: Test With Coverage
         run: yarn alepha test --coverage
 
@@ -161,54 +161,12 @@ jobs:
           LORE_URL: https://lore.alepha.app
 
   # Lore's suite runs on SQLite, so it needs none of the services above, and
-  # no `yarn gen`: Lore has no generators.
-  #
-  # Six shards (#Q6803): one job was near its limit of 60 min. A shard pushes
-  # nothing: it writes what it measured to a Vitest blob report, which the
-  # `lore` job merges.
-  lore-coverage:
-    runs-on: ubuntu-latest
-    # A hang detector, like the framework's: in one job the suite took 35 to
-    # 59 min on a runner, from 2026-12-26 to 2027-01-01, so a sixth of the
-    # slowest is about 10, and a shard is not exactly a sixth.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    defaults:
-      run:
-        working-directory: lore
-    steps:
-      - name: Git Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup
-        uses: ./.github/actions/setup
-
-      - name: Test With Coverage
-        run: yarn alepha test --coverage --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-        env:
-          VITEST_ARGS: --reporter=blob --outputFile.blob=${{ runner.temp }}/lore-coverage/${{ matrix.shard }}.json
-
-      - name: Upload Shard Report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lore-coverage-${{ matrix.shard }}
-          path: ${{ runner.temp }}/lore-coverage/${{ matrix.shard }}.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 1
-
-  # One run out of the six, pushed once: a quality run is one row per branch
-  # and day, so six pushes would leave the last shard's figures alone. Part of
-  # a suite is never pushed as the whole of it: a red shard skips this job, and
-  # a missing report fails it.
+  # no `yarn gen`: Lore has no generators. One job since the specs run on Bun
+  # (#E278): on Vitest it took six shards and a merge.
   lore:
-    needs: lore-coverage
     runs-on: ubuntu-latest
-    # A hang detector too: the merge takes about 30 s and 2 GB.
-    timeout-minutes: 15
+    # A hang detector, like the framework's.
+    timeout-minutes: 60
     env:
       LORE_PROJECT: alepha
     defaults:
@@ -220,30 +178,11 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-
-      - name: Download Shard Reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: lore-coverage-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/lore-coverage
+          bun-version: "1.5.0"
 
-      # Neither the download nor Vitest's merge says that one is missing, and a
-      # failed shard run again a day later finds the others' expired.
-      - name: Check Every Shard Reported
-        run: |
-          count=$(find "$RUNNER_TEMP/lore-coverage" -name '*.json' | wc -l)
-          if [ "$count" -ne 6 ]; then
-            echo "$count shard reports out of 6: re-run every job, not only the failed ones" >&2
-            exit 1
-          fi
-
-      # Runs no test. `--coverage` for the same reason as the framework's step
-      # above: it is what writes the two files the push reads.
-      - name: Merge Shard Reports
+      - name: Test With Coverage
         run: yarn alepha test --coverage
-        env:
-          VITEST_ARGS: --merge-reports=${{ runner.temp }}/lore-coverage
 
       # Not `continue-on-error` either, for the framework job's reason.
       - name: Push Coverage To Lore
@@ -305,6 +244,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       # As the coverage job's, which says why.
       - name: Tune Postgres For Tests
@@ -366,6 +307,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       - name: Setup Playwright
         uses: ./.github/actions/playwright
@@ -413,6 +356,8 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          bun-version: "1.5.0"
 
       - name: Start Postgres
         run: |
@@ -441,12 +386,10 @@ jobs:
           echo "Postgres was not ready after 90 s" >&2
           exit 1
 
-      # Each of ~580 spec files builds Lore's ~90-table schema, three at a
-      # time on four cores beside the server: a setup hook took past the
-      # default 10 s, a different one each night. A hang detector here, not
-      # a budget; a spec's own explicit timeout still wins. An env var, not
-      # `--hookTimeout`: Lore's projects are `extends: false` and never see
-      # CLI flags (#Q4750), see `framework/scripts/vitest.projects.ts`.
+      # Each spec file builds Lore's ~90-table schema on four cores beside the
+      # server: a setup hook took past the default timeout, a different one
+      # each night. A hang detector here, not a budget; a spec's own explicit
+      # timeout still wins (#Q4750).
       - name: Test Project on Postgres
         run: yarn alepha test --dialect postgres --shard ${{ matrix.shard }}/6
         env:

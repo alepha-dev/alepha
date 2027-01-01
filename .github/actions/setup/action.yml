@@ -21,6 +21,14 @@ inputs:
       for it, so a stale lockfile stays red.
     required: false
     default: "false"
+  bun-version:
+    description: >-
+      The Bun of the job. The default is the one Bay ships on. A job that runs
+      specs takes the one the Alepha CLI pins
+      (`framework/packages/alepha/assets/tools-bun.json`): with any other on
+      the PATH, `yarn test` downloads it.
+    required: false
+    default: "1.4.5"
 
 runs:
   using: composite
@@ -82,7 +90,7 @@ runs:
     - name: Setup Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
-        bun-version: "1.4.5"
+        bun-version: ${{ inputs.bun-version }}
 
     # A lockfile-only install, then a diff: `--immutable` refuses to combine
     # with `--mode=update-lockfile`, and CI turns immutable on by itself, hence
