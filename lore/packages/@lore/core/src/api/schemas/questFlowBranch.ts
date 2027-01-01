@@ -45,7 +45,7 @@ export const questFlowBranchOf = (
  * The one branch of a run that works several quests, or one it files
  * (#Q5816): `b/<first 8 characters of the job id>`, for the prompts that
  * opt in (`work-loose-quests`, `work-feedback`, `dependency-update`,
- * `write-use-case-spec`). Each
+ * `vendor-sync`, `write-use-case-spec`). Each
  * quest the run accepts records it, and the Lander lands them from there.
  */
 export const batchBranchOf = (jobId: string): string =>

@@ -2,6 +2,7 @@ import { describe, it } from "vitest";
 
 import { dependencyUpdatePromptTextFor } from "../src/api/prompts/dependencyUpdatePrompt.ts";
 import { landingRule } from "../src/api/prompts/landingRule.ts";
+import { vendorSyncPromptTextFor } from "../src/api/prompts/vendorSyncPrompt.ts";
 import { workEpicPromptTextFor } from "../src/api/prompts/workEpicPrompt.ts";
 import { workFeedbackPromptTextFor } from "../src/api/prompts/workFeedbackPrompt.ts";
 import { workLooseQuestsPromptTextFor } from "../src/api/prompts/workLooseQuestsPrompt.ts";
@@ -21,6 +22,7 @@ describe("the pre-push gate covers the end-to-end specs (#Q5912)", () => {
       workFeedbackPromptTextFor,
       workLooseQuestsPromptTextFor,
       dependencyUpdatePromptTextFor,
+      vendorSyncPromptTextFor,
     ]) {
       for (const context of [
         {},

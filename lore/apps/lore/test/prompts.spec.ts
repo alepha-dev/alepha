@@ -199,6 +199,7 @@ describe("prompts", () => {
       "weekly-status": [],
       "security-check": [],
       "dependency-update": ["dependencies"],
+      "vendor-sync": ["dependencies"],
     });
     const titles = await controller.listPromptTitles.run(
       { params: { projectId: project.id } },
@@ -318,7 +319,7 @@ describe("prompts", () => {
     expect(text).not.toContain("a migration or money");
   });
 
-  it("lists Plan's ten built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
+  it("lists Plan's eleven built-ins and Ship's one with their args and accepted statuses, and leaves out one the project cannot use", async ({
     expect,
   }) => {
     const items = await list();
@@ -332,6 +333,7 @@ describe("prompts", () => {
       "weekly-status",
       "security-check",
       "dependency-update",
+      "vendor-sync",
       "land",
       "investigate-error",
     ]);
@@ -520,6 +522,7 @@ describe("prompts", () => {
       "work-loose-quests",
       "work-feedback",
       "dependency-update",
+      "vendor-sync",
     ]) {
       const text = byName[name]!.text;
       expect(text).toContain("leave the merge to Lore's landing run");
@@ -546,6 +549,9 @@ describe("prompts", () => {
     // A run writes a stuck branch on its quests: dependency-update files
     // its own quest first (#Q5776).
     expect(byName["work-quest"]!.text).toContain(
+      "write one comment on the quest with `quest_comment_add`",
+    );
+    expect(byName["vendor-sync"]!.text).toContain(
       "write one comment on the quest with `quest_comment_add`",
     );
     expect(byName["dependency-update"]!.text).toContain(
@@ -876,7 +882,7 @@ describe("prompts", () => {
           { user: member },
         )
       ).items.length,
-    ).toBe(11);
+    ).toBe(12);
     expect((await render("triage", {}, member)).text).toContain(
       "Triage the whole feedback inbox",
     );
@@ -947,7 +953,8 @@ describe("prompts", () => {
     // quests names its own as it accepts (#Q5971).
     expect(loose.text).toContain("pass your branch as its `branch` each time");
     const deps = byName["dependency-update"]!.text;
-    for (const text of [loose.text, feedback, deps]) {
+    const vendor = byName["vendor-sync"]!.text;
+    for (const text of [loose.text, feedback, deps, vendor]) {
       expect(text).toContain("Bay-prepared job worktree");
       expect(text).toContain("(on the run's branch `b/<job>`)");
       expect(text).toContain("do not cut or rename the branch");
@@ -968,6 +975,7 @@ describe("prompts", () => {
       "work-loose-quests",
       "work-feedback",
       "dependency-update",
+      "vendor-sync",
     ]) {
       expect(byName[name]!.description).toContain("b/<job>");
     }

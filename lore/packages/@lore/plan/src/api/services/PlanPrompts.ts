@@ -36,6 +36,10 @@ import { reviewEpicPromptText } from "../prompts/reviewEpicPrompt.ts";
 import { securityCheckPromptText } from "../prompts/securityCheckPrompt.ts";
 import { triageBotPlaybook } from "../prompts/triageBotPlaybook.ts";
 import { triagePromptText } from "../prompts/triagePrompt.ts";
+import {
+  vendorSyncPromptText,
+  vendorSyncPromptTextFor,
+} from "../prompts/vendorSyncPrompt.ts";
 import { weeklyStatusPromptText } from "../prompts/weeklyStatusPrompt.ts";
 import {
   workEpicPromptText,
@@ -333,6 +337,23 @@ export class PlanPrompts {
       pins: ["dependencies"],
       text: dependencyUpdatePromptText,
       textFor: dependencyUpdatePromptTextFor,
+      oneShot: true,
+    });
+    this.registry.register({
+      name: "vendor-sync",
+      title: "Vendor sync",
+      description:
+        "Sync the source in .vendor to what the project follows onto the run's branch (b/<job>).",
+      args: [],
+      // A burst of events lands in one run, a minute after the first (#Q4501).
+      settleSeconds: 60,
+      source: "write",
+      // The quest is filed inside the run: one `b/<job>` (#Q5816).
+      branch: "batch",
+      permission: "quest:update",
+      pins: ["dependencies"],
+      text: vendorSyncPromptText,
+      textFor: vendorSyncPromptTextFor,
       oneShot: true,
     });
 

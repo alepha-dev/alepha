@@ -703,7 +703,7 @@ describe("a job that exits 0 unfinished", () => {
 
   const PROMISE = "Lore continues such a job by itself";
 
-  for (const name of ["dependency-update", "work-feedback"]) {
+  for (const name of ["dependency-update", "vendor-sync", "work-feedback"]) {
     it(`continues ${name} too, and its quest's comment promises it only while one is due (#Q6054)`, async ({
       expect,
     }) => {

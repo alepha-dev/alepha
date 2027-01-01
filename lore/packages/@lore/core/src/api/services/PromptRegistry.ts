@@ -226,7 +226,8 @@ export interface BuiltinPrompt {
    * commit per quest, recorded on each quest it accepts so the Lander finds
    * it. Absent, such a run starts on a local `scratch/job-*` branch it never
    * pushes. Set by the built-ins that accept quests without being pinned to
-   * one: `work-loose-quests`, `work-feedback`, `dependency-update`.
+   * one: `work-loose-quests`, `work-feedback`, `dependency-update`,
+   * `vendor-sync`.
    */
   branch?: "batch";
   /**

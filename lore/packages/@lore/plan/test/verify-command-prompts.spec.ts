@@ -3,6 +3,7 @@ import { describe, it } from "vitest";
 import { dependencyUpdatePromptTextFor } from "../src/api/prompts/dependencyUpdatePrompt.ts";
 import { landingRule } from "../src/api/prompts/landingRule.ts";
 import { landPromptTextFor } from "../src/api/prompts/landPrompt.ts";
+import { vendorSyncPromptTextFor } from "../src/api/prompts/vendorSyncPrompt.ts";
 import { workEpicPromptTextFor } from "../src/api/prompts/workEpicPrompt.ts";
 import { workFeedbackPromptTextFor } from "../src/api/prompts/workFeedbackPrompt.ts";
 import { workLooseQuestsPromptTextFor } from "../src/api/prompts/workLooseQuestsPrompt.ts";
@@ -14,6 +15,7 @@ const WORK = [
   workFeedbackPromptTextFor,
   workLooseQuestsPromptTextFor,
   dependencyUpdatePromptTextFor,
+  vendorSyncPromptTextFor,
 ];
 
 /**

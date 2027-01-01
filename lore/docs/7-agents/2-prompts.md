@@ -80,6 +80,7 @@ prompt itself asks for (working a quest needs to update quests).
 | **Weekly status**              | a member (you, unless you pick one)  | none       | reads the week's report and answers with what shipped, moved and needs you      |
 | **Security check**             | nothing                              | read-only  | runs each package manager's audit, and files one quest per vulnerable package   |
 | **Dependency update**          | nothing                              | read-write | files a quest, updates what is a minor or a patch behind on its `b/<job>`       |
+| **Vendor sync**                | nothing                              | read-write | files a quest, moves `.vendor` to what the project follows on its `b/<job>`     |
 | **Land**                       | nothing                              | read-write | stacks the landing branches onto `lore/land`, verifies once, fast-forwards main |
 
 **Review Epic** runs as the built-in
@@ -159,7 +160,18 @@ and deprecated versions, and leaves alone what is pinned on purpose. It also
 refreshes the indirect dependencies, the ones no manifest names, inside the
 ranges that ask for them: only the lockfile changes. Once the checks are green
 it pushes its branch and leaves it for Lore to land, the way every work prompt
-does (below).
+does (below). Where the repository vendors a source in `.vendor`, it leaves
+that folder as it is, its `package.json` files included.
+
+**Vendor sync** is for a project that keeps a copy of Alepha's source in
+`.vendor`, and can run unattended too. It reads what the project follows in
+`vendor()` of `alepha.config.ts`: the last commit, the newest release or one
+version. With nothing to sync, it says so in one line and files no quest.
+Otherwise it runs `alepha vendor sync`, adapts the project's code to what
+changed, generates the migrations, runs the checks and pushes its branch. When
+`.vendor` holds local patches it syncs nothing: it lists them in a quest tagged
+**`needs-answer`**, and you decide whether they are dropped. It never uses
+`--force`, and never changes what the project follows.
 
 A prompt that works a quest, an epic or a feedback item never leaves the quest
 half done: it completes it, or, when it stops on a question for you, it says
@@ -310,6 +322,7 @@ The built-ins come pinned to their pages, until you change where they show:
 | Investigate error          | Error view                   |
 | Weekly status              | nowhere                      |
 | Dependency update          | Dependencies (with Build on) |
+| Vendor sync                | Dependencies (with Build on) |
 | Security check             | nowhere                      |
 
 Requirements' built-ins, with that option on, come pinned the same way: **Test
@@ -533,8 +546,8 @@ the command line takes, as text:
   run per item. A prompt that takes nothing waits out its **Wait after the first
   event**, set on the trigger, so a burst of events starts one run that reads
   all of them: 300 seconds for **Triage feedback and errors** and **Work on
-  loose quests**, 60 for **Security check** and **Dependency update**, 0 (at
-  once) for a prompt of your own. The wait counts from the first event of the
+  loose quests**, 60 for **Security check**, **Dependency update** and **Vendor
+  sync**, 0 (at once) for a prompt of your own. The wait counts from the first event of the
   burst, and later events do not start it again. The events that arrive while
   a run is going start one more run when it ends. A run by hand or on a
   schedule never waits.
@@ -643,6 +656,7 @@ on how the work was handed over:
 | **Work on loose quests**      | `b/<job>`, one for the run, one commit each |
 | **Work on feedback**          | `b/<job>`, for the quest it files           |
 | **Dependency update**         | `b/<job>`, for the quest it files           |
+| **Vendor sync**               | `b/<job>`, for the quest it files           |
 | **Write the end-to-end spec** | `b/<job>`, for the quest it files           |
 
 `b/<job>` is the first eight characters of the job's id (`b/28ae8ade`). Each

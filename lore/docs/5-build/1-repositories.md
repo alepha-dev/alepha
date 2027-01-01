@@ -214,7 +214,7 @@ Under `0.x`, a new minor counts as a major, since it may break.
 - **Create quest**, in the same places, starts a quest filled in with the
   packages, their versions and where each is used.
 - **Prompts**, in the toolbar, runs a prompt pinned to this page.
-  **Dependency update** is there from the start.
+  **Dependency update** and **Vendor sync** are there from the start.
 
 **A source you vendor.** When the repository holds a `.vendor/vendor.json`,
 which `alepha vendor sync` writes, the list has one more line for it, first

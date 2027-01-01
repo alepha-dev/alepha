@@ -250,6 +250,7 @@ describe("Lore commit status MCP tool, guardrails & prompts (#Q5444)", () => {
       "work-loose-quests",
       "work-feedback",
       "dependency-update",
+      "vendor-sync",
       "write-use-case-spec",
       "land",
     ] as const;
