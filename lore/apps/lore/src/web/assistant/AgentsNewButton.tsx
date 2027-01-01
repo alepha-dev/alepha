@@ -56,7 +56,6 @@ const AgentsNewButton = (props: AgentsNewButtonProps) => {
       className={cn(
         "min-w-0 flex-1 justify-start gap-2 px-2",
         !props.hasMenu && "w-full",
-        props.active && "bg-hover",
       )}
     >
       <Plus className="size-3.5" aria-hidden="true" />

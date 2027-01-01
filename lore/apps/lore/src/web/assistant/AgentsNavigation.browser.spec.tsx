@@ -301,10 +301,11 @@ describe("AgentsNavigation (#Q5667)", () => {
     const statusCallsBeforeClicks = statusCalls;
     expect(alepha.store.get(assistantStatusAtom)?.projectId).toBe(1);
 
-    // On /sessions/new, + New session is the active item and no row is (#Q5855).
+    // On /sessions/new, + New session is the active item and no row is
+    // (#Q5855), said to a screen reader only: it keeps its look (#Q6844).
     const newSession = ui.getByTestId("assistant-harness-new-session");
     expect(newSession.getAttribute("aria-current")).toBe("page");
-    expect(classesOf(newSession)).toContain("bg-hover");
+    expect(classesOf(newSession)).not.toContain("bg-hover");
     expect(
       view.container.querySelectorAll(
         '[data-testid="assistant-rail-conversation"][aria-current="page"]',
