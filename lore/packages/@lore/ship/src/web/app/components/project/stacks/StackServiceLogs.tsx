@@ -112,6 +112,7 @@ const StackServiceLogs = (props: StackServiceLogsProps) => {
         <CopyButton
           variant="minimal"
           label={tr("stacks.logs.copy")}
+          tooltip
           disabled={!lines?.length}
           value={(lines ?? []).map((it) => it.raw).join("\n")}
         />

@@ -1495,7 +1495,8 @@ export default {
   "project.menu.code": "Code",
   "code.clone.lore": "Lore CLI",
   "code.clone.url": "HTTPS",
-  "code.clone.copy": "Copier",
+  "code.clone.copyUrl": "Copier l'URL",
+  "code.clone.copyCommand": "Copier la commande",
   "code.repo.empty.title": "Rien n'a encore été poussé",
   "code.repo.empty.description":
     "Clonez-le, ou ajoutez-le comme remote d'un dépôt existant, puis poussez.",

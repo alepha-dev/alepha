@@ -19,10 +19,16 @@ export interface CodeCloneBoxProps {
 const CodeCloneBox = (props: CodeCloneBoxProps) => {
   const { tr } = useI18n<I18n, "en">();
   const lines = [
-    { key: "url", label: tr("code.clone.url"), value: props.cloneUrl },
+    {
+      key: "url",
+      label: tr("code.clone.url"),
+      copy: tr("code.clone.copyUrl"),
+      value: props.cloneUrl,
+    },
     {
       key: "lore",
       label: tr("code.clone.lore"),
+      copy: tr("code.clone.copyCommand"),
       value: `lore clone ${props.projectSlug}`,
     },
   ];
@@ -43,7 +49,8 @@ const CodeCloneBox = (props: CodeCloneBoxProps) => {
                 value={line.value}
                 size="icon-xs"
                 variant="minimal"
-                label={tr("code.clone.copy")}
+                label={line.copy}
+                tooltip
               />
             </InputGroupAddon>
           </InputGroup>

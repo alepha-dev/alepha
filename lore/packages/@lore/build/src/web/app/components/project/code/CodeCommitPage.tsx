@@ -161,6 +161,7 @@ const CodeCommitPage = (props: CodeCommitPageProps) => {
                 size="icon-xs"
                 variant="minimal"
                 label={tr("code.commit.copySha")}
+                tooltip
               />
             </span>
           </div>

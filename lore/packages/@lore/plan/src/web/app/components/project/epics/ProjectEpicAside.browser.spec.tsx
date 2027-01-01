@@ -122,8 +122,20 @@ describe("ProjectEpicAside", () => {
     });
     try {
       const { alepha } = await mount("en");
-      fireEvent.click(screen.getByRole("button", { name: "Copy #E49" }));
+      const button = screen.getByRole("button", { name: "Copy #E49" });
+      // Said on hover, not only to a screen reader (#Q6809).
+      const tooltip = () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent;
+      fireEvent.pointerEnter(button, { pointerType: "mouse" });
+      fireEvent.mouseEnter(button);
+      fireEvent.pointerMove(button, { pointerType: "mouse" });
+      fireEvent.mouseMove(button);
+      await waitFor(() => expect(tooltip()).toBe("Copy #E49"), {
+        timeout: 1_500,
+      });
+      fireEvent.click(button);
       await waitFor(() => expect(written).toEqual(["#E49"]));
+      await waitFor(() => expect(tooltip()).toBe("Copied"));
       await alepha.stop();
     } finally {
       if (before) Object.defineProperty(navigator, "clipboard", before);

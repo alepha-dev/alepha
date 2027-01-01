@@ -44,8 +44,9 @@ export interface CopyButtonProps extends Omit<
    */
   copiedChildren?: ReactNode;
   /**
-   * Show a tooltip over the button. Pass `true` to use `label` / `copiedLabel`,
-   * or a string for fixed tooltip text.
+   * Show a tooltip over the button. Pass `true` to use `label` / `copiedLabel`:
+   * a click then leaves it open, saying the value was copied. Pass a string
+   * for fixed tooltip text, closed by a click.
    */
   tooltip?: boolean | string;
   /**
@@ -147,7 +148,12 @@ export const CopyButton = (props: CopyButtonProps) => {
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger render={buttonNode} />
+        {/* Open through the click when the tooltip follows the state:
+            closing on it would hide the "Copied" it switches to. */}
+        <TooltipTrigger
+          closeOnClick={typeof tooltip === "string"}
+          render={buttonNode}
+        />
         <TooltipContent>{tooltipText}</TooltipContent>
       </Tooltip>
     </TooltipProvider>

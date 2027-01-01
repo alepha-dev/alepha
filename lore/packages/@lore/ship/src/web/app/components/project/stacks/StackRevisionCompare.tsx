@@ -74,6 +74,7 @@ const StackRevisionCompare = (props: StackRevisionCompareProps) => {
             value={shown.compose}
             variant="minimal"
             label={tr("stacks.revisions.copy")}
+            tooltip
           />
         </div>
       </div>

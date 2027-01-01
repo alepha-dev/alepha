@@ -1,10 +1,9 @@
 import {
   Badge,
-  Button,
+  CopyButton,
   Progress,
   cn,
   textLinkUnderlineClassName,
-  useClipboard,
 } from "@alepha/ui";
 import { DetailAside, type DetailAsideRow } from "@alepha/ui/shell";
 import type { HostJobController } from "@lore/core/api";
@@ -24,7 +23,7 @@ import { DateTimeProvider } from "alepha/datetime";
 import { useClient, useInject, useQuery, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { Link, useRouter } from "alepha/react/router";
-import { Check, Copy, GitBranch } from "lucide-react";
+import { GitBranch } from "lucide-react";
 
 import type { EpicResource } from "../../../../../api/schemas/epicResourceSchema.ts";
 import type { QuestResource } from "../../../../../api/schemas/questResourceSchema.ts";
@@ -97,7 +96,6 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
     },
   );
   const jobEnded = !!job.data && HOST_JOB_TERMINAL.includes(job.data.status);
-  const { copy, copied } = useClipboard();
   const reference = formatReference("epic", props.epic.number);
 
   const rows: DetailAsideRow[] = [
@@ -336,21 +334,15 @@ const ProjectEpicAside = (props: ProjectEpicAsideProps) => {
               <span className="text-muted-foreground"> - </span>
               {props.epic.title}
             </p>
-            <Button
-              type="button"
+            <CopyButton
+              value={reference}
               variant="minimal"
               size="icon-xs"
-              onClick={() => void copy(reference)}
-              aria-label={tr("epic.aside.copy", { args: [reference] })}
+              label={tr("epic.aside.copy", { args: [reference] })}
+              tooltip
               className="text-muted-foreground hover:text-foreground -mt-0.5 shrink-0"
               data-testid="epic-aside-copy"
-            >
-              {copied ? (
-                <Check className="size-3.5" />
-              ) : (
-                <Copy className="size-3.5" />
-              )}
-            </Button>
+            />
           </div>
           {/* The same chip the list renders, from the same two tables
               (`epicStatus.ts`). */}

@@ -58,6 +58,7 @@ const CodeTagRelease = (props: CodeTagReleaseProps) => {
               size="icon-xs"
               variant="minimal"
               label={tr("code.commit.copySha")}
+              tooltip
             />
           </span>
           {props.live}

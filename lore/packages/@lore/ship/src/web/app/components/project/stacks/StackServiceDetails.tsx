@@ -88,6 +88,7 @@ const StackServiceDetails = (props: StackServiceDetailsProps) => {
             <CopyButton
               value={image}
               label={tr("stacks.services.copyImage")}
+              tooltip
               variant="minimal"
             />
           </div>

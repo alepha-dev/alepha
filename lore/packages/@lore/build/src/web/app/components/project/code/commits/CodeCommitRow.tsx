@@ -146,6 +146,7 @@ const CodeCommitRow = (props: CodeCommitRowProps) => {
           variant="minimal"
           className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           label={tr("code.commit.copySha")}
+          tooltip
         />
         {commit.sha.slice(0, 7)}
       </span>

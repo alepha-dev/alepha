@@ -100,6 +100,7 @@ const StackDeployPanel = (props: StackDeployPanelProps) => {
                 value={error}
                 variant="minimal"
                 label={tr("stacks.deploys.error.copy")}
+                tooltip
               />
             </div>
           </StackPanelSection>
