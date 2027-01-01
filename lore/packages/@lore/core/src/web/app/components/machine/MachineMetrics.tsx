@@ -103,7 +103,7 @@ const MachineMetrics = () => {
           }}
         />
       </div>
-      <AccountPage variant="form" className="max-w-6xl gap-4">
+      <AccountPage variant="form" className="max-w-none gap-4">
         <Card>
           <CardContent>
             <dl
