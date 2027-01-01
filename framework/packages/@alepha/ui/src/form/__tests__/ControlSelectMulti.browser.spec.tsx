@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { Alepha, z } from "alepha";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext } from "alepha/react";
@@ -259,6 +259,86 @@ describe("ControlSelect multi", () => {
 
     await waitFor(() => {
       expect(trigger(ui).textContent).toContain("2 status");
+    });
+  });
+
+  /**
+   * The names behind a count (#Q6840), shown where the count hides them. The
+   * probe mounts no `TooltipProvider`, so these also prove none is needed.
+   */
+  describe("the tooltip of a count", () => {
+    const tooltip = () =>
+      document.querySelector('[data-slot="tooltip-content"]');
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    // The keyboard's focus: jsdom only matches `:focus-visible` after a key.
+    const focus = async (ui: ReturnType<typeof render>) => {
+      trigger(ui).blur();
+      await settle();
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      act(() => trigger(ui).focus());
+    };
+    const closed = async (ui: ReturnType<typeof render>) => {
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+      await waitFor(() =>
+        expect(trigger(ui).getAttribute("aria-expanded")).toBe("false"),
+      );
+    };
+
+    it("lists the names in the list's order on focus, and not over the open list", async () => {
+      const alepha = await start();
+      const ui = mount(alepha, <Probe countLabel={(n) => `${n} status`} />);
+      await pick(ui, /Completed/, "completed");
+      await pick(ui, /In progress/, "completed,accepted");
+      await settle();
+      expect(tooltip()).toBeNull();
+
+      await closed(ui);
+      await focus(ui);
+      await waitFor(() =>
+        expect(tooltip()?.textContent).toBe("In progress, Completed"),
+      );
+      expect(trigger(ui).textContent).toContain("2 status");
+
+      openPopup(ui);
+      await ui.findByRole("option", { name: /Shelved/ });
+      await waitFor(() => expect(tooltip()).toBeNull());
+    });
+
+    it("lists them on hover", async () => {
+      const alepha = await start();
+      const ui = mount(alepha, <Probe />);
+      await pick(ui, /In progress/, "accepted");
+      await pick(ui, /Completed/, "accepted,completed");
+      await closed(ui);
+      await settle();
+      trigger(ui).blur();
+      await waitFor(() => expect(tooltip()).toBeNull());
+
+      fireEvent.pointerEnter(trigger(ui), { pointerType: "mouse" });
+      fireEvent.mouseEnter(trigger(ui));
+      fireEvent.mouseMove(trigger(ui));
+      await waitFor(
+        () => expect(tooltip()?.textContent).toBe("In progress, Completed"),
+        { timeout: 3000 },
+      );
+    });
+
+    it("has none while nothing is selected or the names are on the trigger", async () => {
+      const alepha = await start();
+      const ui = mount(alepha, <Probe />);
+      await focus(ui);
+      await settle();
+      expect(tooltip()).toBeNull();
+
+      await pick(ui, /New/, "new");
+      await pick(ui, /Shelved/, "new,shelved");
+      await closed(ui);
+      await focus(ui);
+      await settle();
+      expect(trigger(ui).textContent).toContain("New, Shelved");
+      expect(tooltip()).toBeNull();
     });
   });
 

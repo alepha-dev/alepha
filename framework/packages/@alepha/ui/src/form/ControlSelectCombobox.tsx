@@ -16,6 +16,7 @@ import {
   Combobox as ComboboxRoot,
   ComboboxTrigger,
 } from "../core/Combobox.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../core/Tooltip.tsx";
 import { cn } from "../core/utils.ts";
 import type {
   ControlSelectProps,
@@ -139,6 +140,7 @@ export interface ControlSelectComboboxProps {
 export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
   const { tr } = useI18n();
   const sizeClasses = TRIGGER_SIZES[props.size ?? "default"];
+  const [popupOpen, setPopupOpen] = useState(false);
   const [query, setQuery] = useState("");
   // Remembers labels for values the user has picked, so the trigger/chips keep
   // a human label even after the source option drops out of a server-filtered
@@ -252,10 +254,12 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
    * crosses it shrinks the trigger from names to a count.
    */
   const maxTriggerLength = props.maxTriggerLength ?? 20;
+  const counted =
+    props.multi && selected.length > 1 && names.length > maxTriggerLength;
   const triggerLabel = props.multi
     ? selected.length === 0
       ? emptyLabel
-      : selected.length === 1 || names.length <= maxTriggerLength
+      : !counted
         ? names
         : (props.countLabel?.(selected.length) ??
           tr("controlSelect.count", {
@@ -428,7 +432,10 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
         ((a: ComboOption, b: ComboOption) => a.value === b.value) as never
       }
       filter={null}
-      onOpenChange={(open) => props.onPopupOpenChange?.(open)}
+      onOpenChange={(open) => {
+        setPopupOpen(open);
+        props.onPopupOpenChange?.(open);
+      }}
       // Base UI leaves `autoHighlight` off by default, so nothing is
       // highlighted while typing and Enter has no target: the user has to
       // click a row (including the `createNewEntry` one). Highlighting the
@@ -469,59 +476,73 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
         </ComboboxTrigger>
       ) : (
         <div className={TRIGGER_WRAPPER_CLASSES}>
-          <ComboboxTrigger
-            id={props.id}
-            disabled={props.disabled}
-            {...props.triggerProps}
-            // Read by the hover-border rule in `theme.css`, which leaves a
-            // minimal trigger borderless on hover too: its hover is the tint.
-            data-minimal={props.minimal ? "" : undefined}
-            className={cn(
-              TRIGGER_CLASSES,
-              sizeClasses.trigger,
-              sizeClasses.chevron,
-              props.minimal && TRIGGER_MINIMAL_CLASSES,
-              // Muted means "nothing chosen yet", and now that is simply
-              // "nothing selected" for every shape.
-              //
-              // It used to carve out `clearable` singles, because for those empty
-              // WAS a selected value - the injected clear row - and muting it made
-              // one filter look unset while its neighbour looked set for the same
-              // meaning. That row is gone (see `items` in
-              // `controlSelectOptions.ts`), so empty is empty and reads as a
-              // placeholder everywhere.
-              selected.length === 0 && "text-muted-foreground",
-              props.triggerClassName,
-            )}
-          >
-            {/* The room for the clear button, per size - see `clearGap` in
+          {/* The names behind a count. Always mounted and switched off, never
+            wrapped on demand: a wrapper that comes and goes would remount the
+            trigger and drop its focus. No provider of its own either: a
+            tooltip renders without one, and sharing the page's keeps one
+            tooltip at a time beside the clear button's. */}
+          <Tooltip disabled={!counted || popupOpen}>
+            <TooltipTrigger
+              id={props.id}
+              render={
+                <ComboboxTrigger
+                  id={props.id}
+                  // The tooltip's own slot would take its place, and the filter bar
+                  // finds this trigger by it.
+                  data-slot="combobox-trigger"
+                  disabled={props.disabled}
+                  {...props.triggerProps}
+                  // Read by the hover-border rule in `theme.css`, which leaves a
+                  // minimal trigger borderless on hover too: its hover is the tint.
+                  data-minimal={props.minimal ? "" : undefined}
+                  className={cn(
+                    TRIGGER_CLASSES,
+                    sizeClasses.trigger,
+                    sizeClasses.chevron,
+                    props.minimal && TRIGGER_MINIMAL_CLASSES,
+                    // Muted means "nothing chosen yet", and now that is simply
+                    // "nothing selected" for every shape.
+                    //
+                    // It used to carve out `clearable` singles, because for those empty
+                    // WAS a selected value - the injected clear row - and muting it made
+                    // one filter look unset while its neighbour looked set for the same
+                    // meaning. That row is gone (see `items` in
+                    // `controlSelectOptions.ts`), so empty is empty and reads as a
+                    // placeholder everywhere.
+                    selected.length === 0 && "text-muted-foreground",
+                    props.triggerClassName,
+                  )}
+                />
+              }
+            >
+              {/* The room for the clear button, per size - see `clearGap` in
               TRIGGER_SIZES for why it is a margin here and not padding on the
               trigger. `trigger-label` lets a container that hides the button
               (`DataTableFilterControl`) take the room back. */}
-            <span
-              data-slot="trigger-label"
-              className={cn(
-                "flex min-w-0 items-center gap-2",
-                showClear && sizeClasses.clearGap,
-              )}
-            >
-              {props.icon && (
-                <props.icon
-                  className={cn(
-                    "text-muted-foreground shrink-0",
-                    sizeClasses.icon,
-                  )}
-                />
-              )}
-              {selectedIcon && (
-                <span
-                  data-slot="trigger-option-icon"
-                  className="flex shrink-0 items-center"
-                >
-                  {selectedIcon}
-                </span>
-              )}
-              {/*
+              <span
+                data-slot="trigger-label"
+                className={cn(
+                  "flex min-w-0 items-center gap-2",
+                  showClear && sizeClasses.clearGap,
+                )}
+              >
+                {props.icon && (
+                  <props.icon
+                    className={cn(
+                      "text-muted-foreground shrink-0",
+                      sizeClasses.icon,
+                    )}
+                  />
+                )}
+                {selectedIcon && (
+                  <span
+                    data-slot="trigger-option-icon"
+                    className="flex shrink-0 items-center"
+                  >
+                    {selectedIcon}
+                  </span>
+                )}
+                {/*
               The prefix rides in the SAME text run as the label, separated by
               an ordinary space. As a flex sibling it was spaced by the row's
               `gap-2`, 8px, while the words inside it were a font space apart,
@@ -529,19 +550,23 @@ export const ControlSelectCombobox = (props: ControlSelectComboboxProps) => {
               every gap the same space, and truncation eats from the end of
               the value rather than squeezing the two apart.
             */}
-              <span
-                className="truncate"
-                style={{ fontFamily: selectedOption?.fontFamily }}
-              >
-                {props.triggerPrefix && selected.length > 0 && (
-                  <span className="text-muted-foreground">
-                    {props.triggerPrefix}{" "}
-                  </span>
-                )}
-                {triggerLabel}
+                <span
+                  className="truncate"
+                  style={{ fontFamily: selectedOption?.fontFamily }}
+                >
+                  {props.triggerPrefix && selected.length > 0 && (
+                    <span className="text-muted-foreground">
+                      {props.triggerPrefix}{" "}
+                    </span>
+                  )}
+                  {triggerLabel}
+                </span>
               </span>
-            </span>
-          </ComboboxTrigger>
+            </TooltipTrigger>
+            <TooltipContent className="break-words">
+              <span className="min-w-0">{names}</span>
+            </TooltipContent>
+          </Tooltip>
           {showClear && (
             <ControlClearButton
               size={props.size}
