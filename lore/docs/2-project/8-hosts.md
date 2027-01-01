@@ -169,8 +169,8 @@ Click a machine's name:
 | **Settings** | A section per subject: **General** (its names, and its **New runs**), **Status**, **Upgrades** (automatic or not, and the channel), **Runners**, **Metrics**, **Apps**, **Resource alerts**, **Ingress** (the mode above) and **Shared with** (its loans). Then **Advanced**, the raw configuration, and the danger zone: upgrade Bay, mint a new enrolment token, delete the machine.        |
 
 A machine lent to the project is read only there: it is managed from its home
-project. Two things stay yours to do: make it this project's default, and
-**Detach** it.
+project. Two things stay yours to do: set its [New runs](#new-runs) in this
+project, and **Detach** it.
 
 ### Fix a machine's alerts
 
