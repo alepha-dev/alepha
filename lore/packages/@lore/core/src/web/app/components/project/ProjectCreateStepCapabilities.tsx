@@ -1,7 +1,8 @@
 import type { CapabilityKey } from "../../../../api/schemas/capabilityKeySchema.ts";
 import type { CapabilityDescriptor } from "../../../../api/schemas/CapabilityRegistry.ts";
-import { CAPABILITY_ICONS } from "./ProjectCreate.tsx";
-import ProjectCreateModuleToggle from "./ProjectCreateModuleToggle.tsx";
+import ProjectCreatePillarToggle, {
+  type ProjectCreatePillarToggleProps,
+} from "./ProjectCreatePillarToggle.tsx";
 
 export interface ProjectCreateStepCapabilitiesProps {
   title: string;
@@ -30,11 +31,13 @@ const ProjectCreateStepCapabilities = (
         <h1 className="text-2xl font-bold tracking-tight">{props.title}</h1>
         <p className="text-muted-foreground text-sm">{props.helper}</p>
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {props.capabilities.map((capability) => (
-          <ProjectCreateModuleToggle
+          <ProjectCreatePillarToggle
             key={capability.key}
-            icon={CAPABILITY_ICONS[capability.key]}
+            picture={
+              capability.key as ProjectCreatePillarToggleProps["picture"]
+            }
             label={props.tr(capability.labelKey as never)}
             helper={props.tr(capability.descriptionKey as never)}
             checked={props.enabled.includes(capability.key)}

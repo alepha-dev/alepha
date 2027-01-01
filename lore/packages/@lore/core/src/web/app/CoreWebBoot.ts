@@ -145,13 +145,12 @@ export class CoreWebBoot {
       description:
         "Alepha Lore - planning, memory and operations for builders and their agents.",
       // What a chat app or a social network shows when a Lore link is pasted.
-      // Square, so the card stays a summary: a large card crops it.
-      image: "/logo-512x512.png",
-      imageWidth: 512,
-      imageHeight: 512,
+      image: "/images/share.png",
+      imageWidth: 1200,
+      imageHeight: 630,
       imageAlt: "Alepha Lore",
       siteName: "Alepha Lore",
-      twitter: { card: "summary" },
+      twitter: { card: "summary_large_image" },
     };
 
     head.link = [

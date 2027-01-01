@@ -1,9 +1,10 @@
 import { ArrowUpRight } from "lucide-react";
 
+import LorePicture from "../shared/LorePicture.tsx";
+
 export interface HomeWelcomePillarProps {
   /**
-   * Which pillar, and so which pair of images: `/images/welcome/<pillar>-light.webp`
-   * and `<pillar>-dark.webp`, in `apps/lore/public`.
+   * Which pillar, and so which picture (`LorePicture`).
    */
   pillar: "plan" | "remember" | "build" | "ship";
   title: string;
@@ -18,30 +19,20 @@ export interface HomeWelcomePillarProps {
  * One of Lore's four pillars (Plan, Remember, Build, Ship): a cell of the welcome
  * page's ruled band, an image fading into the card above its words.
  *
- * ## The image is a background, faded on every side
+ * ## The picture is a background
  *
- * It covers the card and is masked twice, intersected: a vertical fade that
- * is gone before the title, so the words always sit on the page background,
- * and a horizontal one, so no edge of the picture meets the cell's rules. At
- * rest it is held back (less in light mode, whose pale pictures would
- * otherwise vanish into the page); hover raises its opacity and grows it slightly,
- * which reads as the picture surfacing. The mask itself never changes on
- * hover: a mask does not transition, so a second one would jump. Opacity and
- * transform only, so the hover stays on the compositor.
- *
- * ## One picture per mode
- *
- * Each pillar has a light and a dark image, painted for their background
- * rather than one inverted into the other, and the `dark:` variant shows one
- * of them. Both are monochrome, so every Lore theme takes them as they are.
+ * It fills the top of the card and fades out before the title, so the words
+ * always sit on the page background. It has no background of its own
+ * (`LorePicture`), so its sides need no fade. At rest it is held back; hover
+ * raises its opacity and grows it slightly, which reads as the picture
+ * surfacing. The mask never changes on hover: a mask does not transition, so a
+ * second one would jump. Opacity and transform only, so the hover stays on the
+ * compositor.
  *
  * The whole cell is a link to the pillar's guide, like the feature cells
  * under it (`HomeWelcomeFeature`), and shows the same arrow on hover.
  */
 const HomeWelcomePillar = (props: HomeWelcomePillarProps) => {
-  const src = (mode: "light" | "dark") =>
-    `/images/welcome/${props.pillar}-${mode}.webp`;
-
   return (
     <a
       href={props.href}
@@ -51,21 +42,11 @@ const HomeWelcomePillar = (props: HomeWelcomePillarProps) => {
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black_15%,transparent_64%),linear-gradient(to_right,transparent,black_15%,black_85%,transparent)] [mask-composite:intersect] opacity-60 transition-[opacity,transform] duration-500 ease-out group-hover:scale-[1.03] group-hover:opacity-95 group-focus-visible:opacity-95 dark:opacity-45 dark:group-hover:opacity-90 dark:group-focus-visible:opacity-90"
+        className="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black_48%,transparent_66%)] opacity-75 transition-[opacity,transform] duration-500 ease-out group-hover:scale-[1.03] group-hover:opacity-100 group-focus-visible:opacity-100"
       >
-        <img
-          src={src("light")}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover object-top dark:hidden"
-        />
-        <img
-          src={src("dark")}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="hidden size-full object-cover object-top dark:block"
+        <LorePicture
+          name={props.pillar}
+          className="h-[88%] w-full object-contain object-top md:object-cover"
         />
       </div>
       {/*

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { buttonVariants } from "@alepha/ui";
@@ -43,6 +43,25 @@ describe("theme decorations", () => {
 
     expect(decorations.size).toBeGreaterThan(5);
     expect([...decorations].filter((it) => !offSelectors.has(it))).toEqual([]);
+  });
+
+  // A missing picture is a 404 nobody sees: the corner is simply empty.
+  it("has the file of every corner picture, light and dark", () => {
+    const corners = [
+      ...css.matchAll(/--lore-corner:\s*url\("(\/images\/theme\/[^"]+)"\)/g),
+    ].map((it) => it[1]!);
+
+    const dark = corners.filter((it) => it.endsWith("-dark.webp"));
+    expect(dark.length).toBeGreaterThan(0);
+    expect(corners.length).toBe(dark.length * 2);
+    for (const path of dark) {
+      expect(corners).toContain(path.replace("-dark.", "-light."));
+    }
+    expect(
+      corners.filter(
+        (it) => !existsSync(join(import.meta.dirname, "../public", it)),
+      ),
+    ).toEqual([]);
   });
 
   // It names classes of the kit's Button: a rename there would leave it

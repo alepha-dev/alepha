@@ -1735,6 +1735,66 @@ body::before {
 }
 
 /* ────────────────────────────────────────────────────────────────────────
+ * A theme's plant, in the top right corner of the page (#Q6877).
+ *
+ * One picture drawn across two bars: the top bar shows its first 3rem and the
+ * tab band under it the rest. It is their background, so the icons stay on top
+ * and no pointer meets it. A theme that names no picture has none, and neither
+ * has a custom theme, whose colours are not the plant's.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+.theme-forest:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/forest-light.webp");
+}
+
+.dark.theme-forest:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/forest-dark.webp");
+}
+
+.theme-lavandula:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/lavandula-light.webp");
+}
+
+.dark.theme-lavandula:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/lavandula-dark.webp");
+}
+
+.theme-winter:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/winter-light.webp");
+}
+
+.dark.theme-winter:not([data-theme-custom]) {
+  --lore-corner: url("/images/theme/winter-dark.webp");
+}
+
+[data-slot="app-shell-topbar"],
+[data-slot="plate-band"] {
+  background-image: var(--lore-corner, none);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: auto 7.5rem;
+}
+
+[data-slot="plate-band"] {
+  background-position-y: -3rem;
+}
+
+/* The plant pales in an oval around the bar's buttons, which are as thin as its
+ * leaves. The oval ends inside the bar: cut by its foot, it would draw a line
+ * across the plant where the tab band begins. */
+[data-slot="app-shell-topbar"] {
+  --lore-corner-veil: radial-gradient(
+    7.5rem 1.5rem at calc(100% - 4.25rem) 50%,
+    color-mix(in oklab, var(--card) 86%, transparent) 50%,
+    transparent
+  );
+  background-image: var(--lore-corner-veil), var(--lore-corner, none);
+  background-size:
+    100% 100%,
+    auto 7.5rem;
+}
+
+/* ────────────────────────────────────────────────────────────────────────
  * Themes without a texture, a glow (#Q6583) or a button sheen (#Q6622).
  *
  * A theme that sets `texture: false`, `glow: false` or `sheen: false`
