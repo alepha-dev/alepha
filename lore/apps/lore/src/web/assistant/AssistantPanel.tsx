@@ -131,12 +131,16 @@ const AssistantPanel = () => {
   const floatAvailable = status.allowed && projectId !== undefined;
 
   // Publish assistant availability for `ProjectShellRegistry` (no hooks in
-  // the registry, #Q5579, #E236).
+  // the registry, #Q5579, #E236). Nothing while the status loads (#Q6836):
+  // "not allowed" took the Bots tab away until the answer came. What the
+  // atom holds then is this project's last answer, or another project's,
+  // which its readers tell by `projectId`.
   useEffect(() => {
     if (!projectId) {
       setStatusAtom(undefined);
       return;
     }
+    if (!status.known) return;
     setStatusAtom({
       projectId,
       enabled: status.enabled,
@@ -146,6 +150,7 @@ const AssistantPanel = () => {
     });
   }, [
     projectId,
+    status.known,
     status.enabled,
     status.allowed,
     status.jobsEnabled,

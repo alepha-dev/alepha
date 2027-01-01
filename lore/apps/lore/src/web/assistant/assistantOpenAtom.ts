@@ -24,7 +24,8 @@ export const assistantActivityAtom = $atom({
 
 /**
  * Assistant availability for the current project, published by
- * `AssistantPanel` (and seeded by `AssistantRouter` loaders) so
+ * `AssistantPanel` once it is known (and seeded by `AssistantRouter` loaders
+ * and `AssistantProjectLoader`) so
  * `ProjectShellRegistry` can gate the Agents mode without hooks (#Q5579).
  */
 export const assistantStatusAtom = $atom({

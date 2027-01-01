@@ -6,6 +6,7 @@ import {
   assistantOpenAtom,
   assistantStatusAtom,
 } from "./assistantOpenAtom.ts";
+import { AssistantProjectLoader } from "./AssistantProjectLoader.ts";
 import { AssistantRouter } from "./AssistantRouter.ts";
 import { LoreAssistantShell } from "./LoreAssistantShell.ts";
 
@@ -24,6 +25,7 @@ export const LoreAssistantWeb = $module({
     alepha.inject(AppI18n);
     alepha.with(AssistantRouter);
     alepha.inject(LoreAssistantShell);
+    alepha.inject(AssistantProjectLoader);
   },
 });
 
