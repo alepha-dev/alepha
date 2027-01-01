@@ -64,7 +64,7 @@ import type { UserAccountToken } from "alepha/security";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, ServerProvider } from "alepha/server";
 
-import { bootLore } from "./bootLore.ts";
+import { bootLore, type LoreLayer } from "./bootLore.ts";
 import { TestEntityRepositories } from "./entities.ts";
 import { ManualCronProvider } from "./ManualCronProvider.ts";
 
@@ -135,6 +135,8 @@ export const automationWorld = async (
   env: Record<string, unknown> = {},
   /** Substitutions of the spec's own, made before anything boots. */
   configure?: (alepha: Alepha) => void,
+  /** What of Lore boots: with `web` and `routes`, its pages render too. */
+  layers: LoreLayer[] = ["api", "mcp"],
 ) => {
   const dataDir = await mkdtemp(join(tmpdir(), "lore-automations-"));
   const alepha = Alepha.create({
@@ -164,7 +166,7 @@ export const automationWorld = async (
   alepha.with(AlephaEmail);
   alepha.with(AlephaApiUsers);
   alepha.with(AlephaMcp);
-  bootLore(alepha, ["api", "mcp"]);
+  bootLore(alepha, layers);
   const entities = alepha.inject(TestEntityRepositories);
   const repos = alepha.inject(AutomationRepos);
   alepha.inject(RuntimeViolationRecorder);

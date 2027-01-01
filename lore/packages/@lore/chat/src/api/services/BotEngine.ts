@@ -6,6 +6,7 @@ import {
   BuiltinBotRegistry,
   HostJobPlacement,
   HostJobs,
+  type PlacementHost,
   ProjectBotDirectory,
   type ProjectBotRef,
   ProjectSecurityService,
@@ -85,6 +86,27 @@ export interface BotEngineRefusal {
 }
 
 export type BotEngineResult = BotEngineResolved | BotEngineRefusal;
+
+/**
+ * A project's machines, read once for everything one request asks of them
+ * (#Q6841): `refs` is what the engine and the machine picker read, `rows`
+ * what the chooser of a machine does.
+ */
+export interface BotEngineHosts {
+  refs: AgentHostRef[];
+  rows: PlacementHost[];
+}
+
+/**
+ * What a bot signs in with, before its machine is known: the machine's own
+ * sign-in of a CLI, an account, or neither. `zeroAccounts`: the project has
+ * no account at all, so the machine's first signed-in agent serves.
+ */
+export type BotEngineSignIn =
+  | { kind: "host"; cli: string }
+  | { kind: "account"; account: AgentAccount }
+  | { kind: "none"; zeroAccounts: boolean }
+  | { kind: "refused"; refusal: BotEngineRefusal };
 
 /**
  * Resolves the host, agent account, CLI, model and source a chat session runs
@@ -198,6 +220,15 @@ export class BotEngine {
   }
 
   /**
+   * The project's machines, for {@link of} and {@link machines} asked in one
+   * request.
+   */
+  public async hostsOf(projectId: number): Promise<BotEngineHosts> {
+    const rows = await this.placement.hostsOf(projectId);
+    return { rows, refs: this.placement.refsOf(projectId, rows) };
+  }
+
+  /**
    * Resolves the host engine for a project's `@lore` (`agent` omitted) or for
    * a specific `bots` row. `@lore` takes its project override (#E240) where
    * a project bot takes its row: host, account, model, source, playbook and
@@ -206,6 +237,7 @@ export class BotEngine {
    * started runs on (#E274): kept while it is the project's, so a session
    * never moves because another machine became less busy. `pickedAgent` is
    * the agent of that machine a member picked for the session (#Q6842).
+   * `hosts`: the machines when the caller already holds them.
    */
   public async of(
     projectId: number,
@@ -216,9 +248,17 @@ export class BotEngine {
     hostId?: string,
     sessionHostId?: string,
     pickedAgent?: string,
+    hosts?: BotEngineHosts,
   ): Promise<BotEngineResult> {
     if (bot) {
-      return this.resolve(projectId, bot, hostId, sessionHostId, pickedAgent);
+      return this.resolve(
+        projectId,
+        bot,
+        hostId,
+        sessionHostId,
+        pickedAgent,
+        hosts,
+      );
     }
     const override = await this.builtinOverride(
       projectId,
@@ -231,6 +271,7 @@ export class BotEngine {
         hostId,
         sessionHostId,
         pickedAgent,
+        hosts,
       ),
       override,
     );
@@ -259,18 +300,29 @@ export class BotEngine {
     const { projectId, hostId } = session;
     const row =
       bot ?? (await this.builtinOverride(projectId, BuiltinBotRegistry.LORE));
+    const hosts = await this.hostsOf(projectId);
     let result = await this.resolve(
       projectId,
       row,
       hostId,
       undefined,
       session.agentOverride,
+      hosts,
     );
     if (!result.ok && result.code === "host_not_found") {
       // Asked again, a machine picked for the session or set on the bot is
       // refused too: it keeps its own reason.
       if (session.hostOverride) return result;
-      if (row?.hostId === hostId) return this.resolve(projectId, row);
+      if (row?.hostId === hostId) {
+        return this.resolve(
+          projectId,
+          row,
+          undefined,
+          undefined,
+          undefined,
+          hosts,
+        );
+      }
       return {
         ...result,
         reason:
@@ -295,6 +347,9 @@ export class BotEngine {
           ...(row?.source ? { source: row.source } : {}),
         },
         hostId,
+        undefined,
+        undefined,
+        hosts,
       );
     }
     return bot ? result : this.asLore(result, row);
@@ -349,8 +404,7 @@ export class BotEngine {
    * what keeps it from taking one now. Empty with fewer than two that chat:
    * there is nothing to pick.
    */
-  public async machines(projectId: number): Promise<AssistantMachine[]> {
-    const hosts = await this.hostJobs.agentHosts(projectId);
+  public machines(hosts: AgentHostRef[]): AssistantMachine[] {
     if (hosts.filter((it) => it.maxChatJobs != null).length < 2) return [];
     return hosts.map((host) => ({
       id: host.id,
@@ -410,6 +464,7 @@ export class BotEngine {
     pickedHostId?: string,
     sessionHostId?: string,
     pickedAgent?: string,
+    read?: BotEngineHosts,
   ): Promise<BotEngineResult> {
     // Another agent leaves the bot's account and its model, which are its own
     // agent's: it runs on the machine's sign-in (#Q6842).
@@ -424,7 +479,12 @@ export class BotEngine {
       { where: { id: { eq: projectId } } },
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
     );
-    const hosts = await this.hostJobs.agentHosts(projectId);
+    const held = read ?? (await this.hostsOf(projectId));
+    const hosts = held.refs;
+    // Read once whatever the number of machines asked (#Q6841), and only once
+    // one of them is there to sign in on.
+    let asked: Promise<BotEngineSignIn> | undefined;
+    const signIn = () => (asked ??= this.signInOf(projectId, project, agent));
 
     // 1. Resolve Agent host.
     let host: AgentHostRef | undefined;
@@ -455,9 +515,9 @@ export class BotEngine {
       host = sessionHostId
         ? hosts.find((it) => it.id === sessionHostId)
         : undefined;
-      if (!host) return this.choose(projectId, project, hosts, agent);
+      if (!host) return this.choose(projectId, project, held, signIn, agent);
     }
-    const result = await this.resolveOn(host, projectId, project, agent);
+    const result = await this.resolveOn(host, project, signIn, agent);
     return result.ok ? result : { ...result, host };
   }
 
@@ -471,10 +531,11 @@ export class BotEngine {
   protected async choose(
     projectId: number,
     project: Project | undefined,
-    hosts: AgentHostRef[],
-    agent?: Pick<Bot, "agentAccountId" | "agent" | "model" | "source"> | null,
+    hosts: BotEngineHosts,
+    signIn: () => Promise<BotEngineSignIn>,
+    agent?: Pick<Bot, "model" | "source"> | null,
   ): Promise<BotEngineResult> {
-    const pool = BotEngine.poolOf(hosts);
+    const pool = BotEngine.poolOf(hosts.refs);
     if (!pool.length) {
       return {
         ok: false,
@@ -486,16 +547,19 @@ export class BotEngine {
     const fits: BotEngineResolved[] = [];
     let refusal: BotEngineRefusal | undefined;
     for (const host of pool) {
-      const result = await this.resolveOn(host, projectId, project, agent);
+      const result = await this.resolveOn(host, project, signIn, agent);
       if (result.ok) fits.push(result);
       else refusal ??= { ...result, host };
     }
     if (!fits.length) return refusal!;
-    const survey = await this.placement.survey({
-      projectId,
-      kind: "agent",
-      input: AgentHostPlacementPreview.inputOf("chat", fits[0]!.agent, {}),
-    });
+    const survey = await this.placement.survey(
+      {
+        projectId,
+        kind: "agent",
+        input: AgentHostPlacementPreview.inputOf("chat", fits[0]!.agent, {}),
+      },
+      await this.placement.snapshot(projectId, hosts.rows),
+    );
     const rank = (host: AgentHostRef) =>
       survey.findIndex((it) => it.machineId === host.id);
     // A chat lane of 0 takes no session: it would wait there forever.
@@ -590,9 +654,9 @@ export class BotEngine {
    */
   protected async resolveOn(
     host: AgentHostRef,
-    projectId: number,
     project: Project | undefined,
-    agent?: Pick<Bot, "agentAccountId" | "agent" | "model" | "source"> | null,
+    signIn: () => Promise<BotEngineSignIn>,
+    agent?: Pick<Bot, "model" | "source"> | null,
   ): Promise<BotEngineResult> {
     if (host.offline) {
       return {
@@ -610,64 +674,26 @@ export class BotEngine {
     }
 
     // 2. Resolve host-login CLI or agent account (#Q4891, #Q5418).
-    let account: AgentAccount | undefined;
-    let hostLoginCli: string | undefined;
-
-    if (agent?.agent?.trim()) {
-      hostLoginCli = agent.agent.trim();
-    } else if (agent?.agentAccountId) {
-      try {
-        account = await this.agentAccounts.find(
-          projectId,
-          agent.agentAccountId,
-        );
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          return {
-            ok: false,
-            code: "account_not_found",
-            reason:
-              "This agent's configured agent account is no longer available to the project.",
-          };
-        }
-        throw error;
-      }
-      if (account.revokedAt) {
+    const found = await signIn();
+    if (found.kind === "refused") return found.refusal;
+    const account = found.kind === "account" ? found.account : undefined;
+    let hostLoginCli = found.kind === "host" ? found.cli : undefined;
+    if (found.kind === "none") {
+      // 3) zero-account fallback to first signed-in chat-capable host agent.
+      hostLoginCli = found.zeroAccounts
+        ? (host.hostAgents ?? []).find(
+            (cli) =>
+              agentSupportsChat(cli) &&
+              (!host.messageAgents || host.messageAgents.includes(cli)) &&
+              !host.signedOutAgents?.includes(cli),
+          )
+        : undefined;
+      if (!hostLoginCli) {
         return {
           ok: false,
-          code: "account_revoked",
-          reason: `The agent account "${account.name}" is revoked: pick another one.`,
+          code: "no_account",
+          reason: `This project has no default agent account for chat: add a ${BotEngine.supportedAgentNames()} account in Settings > Accounts or sign in a host agent.`,
         };
-      }
-    } else {
-      // @lore or project agent with neither explicit account nor explicit host CLI:
-      // 1) project's default host agent (#Q4914) if chat-capable,
-      // 2) project's default agent account,
-      // 3) zero-account fallback to first signed-in chat-capable host agent.
-      const defaultAgent = project?.defaultAgent ?? undefined;
-      if (defaultAgent && agentSupportsChat(defaultAgent)) {
-        hostLoginCli = defaultAgent;
-      } else {
-        account = await this.agentAccounts.defaultFor(projectId);
-        if (!account) {
-          const fallbackCli = (await this.hasZeroAccounts(projectId, project))
-            ? (host.hostAgents ?? []).find(
-                (cli) =>
-                  agentSupportsChat(cli) &&
-                  (!host.messageAgents || host.messageAgents.includes(cli)) &&
-                  !host.signedOutAgents?.includes(cli),
-              )
-            : undefined;
-          if (fallbackCli) {
-            hostLoginCli = fallbackCli;
-          } else {
-            return {
-              ok: false,
-              code: "no_account",
-              reason: `This project has no default agent account for chat: add a ${BotEngine.supportedAgentNames()} account in Settings > Accounts or sign in a host agent.`,
-            };
-          }
-        }
       }
     }
 
@@ -758,6 +784,66 @@ export class BotEngine {
       source,
       ...(project ? { project } : {}),
       repository,
+    };
+  }
+
+  /**
+   * What the bot signs in with on any machine: its own CLI or account, else
+   * the project's defaults (#Q4914, #Q5418):
+   *
+   * 1. the project's default host agent if chat-capable,
+   * 2. the project's default agent account,
+   * 3. neither, and the machine decides.
+   */
+  protected async signInOf(
+    projectId: number,
+    project: Project | undefined,
+    agent?: Pick<Bot, "agentAccountId" | "agent"> | null,
+  ): Promise<BotEngineSignIn> {
+    const cli = agent?.agent?.trim();
+    if (cli) return { kind: "host", cli };
+    if (agent?.agentAccountId) {
+      let account: AgentAccount;
+      try {
+        account = await this.agentAccounts.find(
+          projectId,
+          agent.agentAccountId,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundError) {
+          return {
+            kind: "refused",
+            refusal: {
+              ok: false,
+              code: "account_not_found",
+              reason:
+                "This agent's configured agent account is no longer available to the project.",
+            },
+          };
+        }
+        throw error;
+      }
+      if (account.revokedAt) {
+        return {
+          kind: "refused",
+          refusal: {
+            ok: false,
+            code: "account_revoked",
+            reason: `The agent account "${account.name}" is revoked: pick another one.`,
+          },
+        };
+      }
+      return { kind: "account", account };
+    }
+    const defaultAgent = project?.defaultAgent ?? undefined;
+    if (defaultAgent && agentSupportsChat(defaultAgent)) {
+      return { kind: "host", cli: defaultAgent };
+    }
+    const account = await this.agentAccounts.defaultFor(projectId);
+    if (account) return { kind: "account", account };
+    return {
+      kind: "none",
+      zeroAccounts: await this.hasZeroAccounts(projectId, project),
     };
   }
 

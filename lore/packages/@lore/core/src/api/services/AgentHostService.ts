@@ -65,90 +65,98 @@ export class AgentHostService {
               })
             : [];
         const stoppingIds = new Set(openStopping.map((c) => c.machineId));
-        const refOf = (
-          projectId: number,
-          { machine, runners, addedAt, newRuns }: ProjectAgentHost,
-        ): AgentHostRef => {
-          const tools = runners.tools;
-          const { status } = agentHostStatusOf({
-            agentHost: true,
-            jobsTools: tools,
-          });
-          const hostAgents = tools
-            ? tools
-                .filter(
-                  (tool) =>
-                    tool.kind === "agent" &&
-                    tool.found &&
-                    !tool.error &&
-                    tool.signedIn === true &&
-                    agentSpecOf(tool.name) !== undefined,
-                )
-                .map((tool) => tool.name)
-            : undefined;
-          const signedOutAgents = tools
-            ? tools
-                .filter(
-                  (tool) =>
-                    tool.kind === "agent" &&
-                    tool.found &&
-                    !tool.error &&
-                    tool.signedIn === false &&
-                    agentSpecOf(tool.name) !== undefined,
-                )
-                .map((tool) => tool.name)
-            : undefined;
-          const hostAgentQuotas: Record<string, HostJobToolQuota[]> = {};
-          const hostAgentModels: Record<string, HostJobToolModel[]> = {};
-          for (const tool of tools ?? []) {
-            if (tool.kind !== "agent" || !tool.found || tool.error) continue;
-            if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
-            if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
-          }
-          const messageAgents = tools
-            ? tools
-                .filter(
-                  (tool) =>
-                    tool.kind === "agent" &&
-                    tool.found &&
-                    !tool.error &&
-                    tool.messages === true,
-                )
-                .map((tool) => tool.name)
-            : undefined;
-          return {
-            id: machine.id,
-            slug: machine.slug,
-            addedAt,
-            ...(machine.projectId === projectId ? {} : { lent: true }),
-            ...(status ? { status } : {}),
-            ...(machine.offlineSince || !machine.connectedAt
-              ? { offline: true }
-              : {}),
-            ...(machine.version ? { bayVersion: machine.version } : {}),
-            ...(machine.pendingUpgradeVersion
-              ? { pendingUpgradeVersion: machine.pendingUpgradeVersion }
-              : {}),
-            ...(stoppingIds.has(machine.id) ? { stopping: true } : {}),
-            ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
-            ...(messageAgents ? { messageAgents } : {}),
-            ...(hostAgents ? { hostAgents } : {}),
-            ...(signedOutAgents ? { signedOutAgents } : {}),
-            ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
-            ...(Object.keys(hostAgentModels).length ? { hostAgentModels } : {}),
-            agentAccounts: true,
-            newRuns,
-            maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
-          };
-        };
         return new Map(
           [...byProject].map(([projectId, rows]) => [
             projectId,
-            rows.map((row) => refOf(projectId, row)),
+            rows.map((row) =>
+              this.refOf(projectId, row, stoppingIds.has(row.machine.id)),
+            ),
           ]),
         );
       },
     });
+  }
+
+  /**
+   * A project's machine as the jobs port answers it. `stopping`: a command
+   * that stops its Bay is open.
+   */
+  public refOf(
+    projectId: number,
+    { machine, runners, addedAt, newRuns }: ProjectAgentHost,
+    stopping: boolean,
+  ): AgentHostRef {
+    const tools = runners.tools;
+    const { status } = agentHostStatusOf({
+      agentHost: true,
+      jobsTools: tools,
+    });
+    const hostAgents = tools
+      ? tools
+          .filter(
+            (tool) =>
+              tool.kind === "agent" &&
+              tool.found &&
+              !tool.error &&
+              tool.signedIn === true &&
+              agentSpecOf(tool.name) !== undefined,
+          )
+          .map((tool) => tool.name)
+      : undefined;
+    const signedOutAgents = tools
+      ? tools
+          .filter(
+            (tool) =>
+              tool.kind === "agent" &&
+              tool.found &&
+              !tool.error &&
+              tool.signedIn === false &&
+              agentSpecOf(tool.name) !== undefined,
+          )
+          .map((tool) => tool.name)
+      : undefined;
+    const hostAgentQuotas: Record<string, HostJobToolQuota[]> = {};
+    const hostAgentModels: Record<string, HostJobToolModel[]> = {};
+    for (const tool of tools ?? []) {
+      if (tool.kind !== "agent" || !tool.found || tool.error) continue;
+      if (tool.quota?.length) hostAgentQuotas[tool.name] = tool.quota;
+      if (tool.models?.length) hostAgentModels[tool.name] = tool.models;
+    }
+    const messageAgents = tools
+      ? tools
+          .filter(
+            (tool) =>
+              tool.kind === "agent" &&
+              tool.found &&
+              !tool.error &&
+              tool.messages === true,
+          )
+          .map((tool) => tool.name)
+      : undefined;
+    return {
+      id: machine.id,
+      slug: machine.slug,
+      addedAt,
+      ...(machine.projectId === projectId ? {} : { lent: true }),
+      ...(status ? { status } : {}),
+      ...(machine.offlineSince || !machine.connectedAt
+        ? { offline: true }
+        : {}),
+      ...(machine.version ? { bayVersion: machine.version } : {}),
+      ...(machine.pendingUpgradeVersion
+        ? { pendingUpgradeVersion: machine.pendingUpgradeVersion }
+        : {}),
+      ...(stopping ? { stopping: true } : {}),
+      ...(tools ? { agents: AgentHostService.agentsOf(tools) } : {}),
+      ...(messageAgents ? { messageAgents } : {}),
+      ...(hostAgents ? { hostAgents } : {}),
+      ...(signedOutAgents ? { signedOutAgents } : {}),
+      ...(Object.keys(hostAgentQuotas).length ? { hostAgentQuotas } : {}),
+      ...(Object.keys(hostAgentModels).length ? { hostAgentModels } : {}),
+      agentAccounts: true,
+      newRuns,
+      maxChatJobs: Math.max(1, runners.lanes?.chat ?? 1),
+    };
   }
 
   /**

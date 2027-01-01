@@ -1435,6 +1435,7 @@ export { AgentHostService } from "./services/AgentHostService.ts";
 export {
   type HostJobFit,
   HostJobPlacement,
+  type PlacementHost,
   type PlacementJob,
 } from "./services/HostJobPlacement.ts";
 export {

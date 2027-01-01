@@ -6,7 +6,11 @@ import { machineCommands } from "../entities/machineCommands.ts";
 import type { Machine } from "../entities/machines.ts";
 import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
 import { AgentHostService } from "./AgentHostService.ts";
-import { HostJobs, type HostJobWriteHold } from "./HostJobs.ts";
+import {
+  type AgentHostRef,
+  HostJobs,
+  type HostJobWriteHold,
+} from "./HostJobs.ts";
 import { HostJobSpecService } from "./HostJobSpecService.ts";
 import {
   HostJobStateService,
@@ -123,46 +127,64 @@ export class HostJobPlacement {
   protected static readonly STOPPING_KINDS = ["bay-restart", "upgrade"];
 
   /**
-   * Reads a project's machines and the jobs that hold their slots.
+   * A project's machines as the chooser reads them, without the jobs on
+   * them: what a caller that lists them first hands to {@link snapshot}, so
+   * they are read once (#Q6841).
    */
-  public async snapshot(projectId: number): Promise<PlacementSnapshot> {
+  public async hostsOf(projectId: number): Promise<PlacementHost[]> {
     const rows = await this.agentHosts.listWithLoans(projectId);
     const ids = rows.map((row) => row.machine.id);
-    const [stopping, running] = await Promise.all([
-      ids.length
-        ? this.commandRows.findMany({
-            where: {
-              machineId: { inArray: ids },
-              kind: { inArray: HostJobPlacement.STOPPING_KINDS as never[] },
-              status: { inArray: ["pending", "sent", "running"] },
-            },
-            columns: ["machineId"],
-          })
-        : Promise.resolve([]),
-      this.jobs.findMany({
-        where: {
-          status: { eq: "running" },
-          ...(ids.length
-            ? {
-                or: [
-                  { machineId: { inArray: ids } },
-                  { projectId: { eq: projectId } },
-                ],
-              }
-            : { projectId: { eq: projectId } }),
-        },
-        columns: ["machineId", "projectId", "kind", "input", "parentJobId"],
-      }),
-    ]);
+    const stopping = ids.length
+      ? await this.commandRows.findMany({
+          where: {
+            machineId: { inArray: ids },
+            kind: { inArray: HostJobPlacement.STOPPING_KINDS as never[] },
+            status: { inArray: ["pending", "sent", "running"] },
+          },
+          columns: ["machineId"],
+        })
+      : [];
     const stops = new Set(stopping.map((row) => row.machineId));
-    return {
-      projectId,
-      hosts: rows.map((row) => ({
-        ...row,
-        stopping: stops.has(row.machine.id),
-      })),
-      running,
-    };
+    return rows.map((row) => ({
+      ...row,
+      stopping: stops.has(row.machine.id),
+    }));
+  }
+
+  /**
+   * {@link hostsOf} as `HostJobs.agentHosts` answers them.
+   */
+  public refsOf(projectId: number, hosts: PlacementHost[]): AgentHostRef[] {
+    return hosts.map((host) =>
+      this.agentHosts.refOf(projectId, host, host.stopping),
+    );
+  }
+
+  /**
+   * Reads a project's machines, unless the caller holds them, and the jobs
+   * that hold their slots.
+   */
+  public async snapshot(
+    projectId: number,
+    read?: PlacementHost[],
+  ): Promise<PlacementSnapshot> {
+    const hosts = read ?? (await this.hostsOf(projectId));
+    const ids = hosts.map((host) => host.machine.id);
+    const running = await this.jobs.findMany({
+      where: {
+        status: { eq: "running" },
+        ...(ids.length
+          ? {
+              or: [
+                { machineId: { inArray: ids } },
+                { projectId: { eq: projectId } },
+              ],
+            }
+          : { projectId: { eq: projectId } }),
+      },
+      columns: ["machineId", "projectId", "kind", "input", "parentJobId"],
+    });
+    return { projectId, hosts, running };
   }
 
   /**

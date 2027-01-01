@@ -31,7 +31,11 @@ import {
   type SQL,
   sql,
 } from "alepha/orm";
-import { SecurityProvider, type UserAccountToken } from "alepha/security";
+import {
+  ResourceGateMemoProvider,
+  SecurityProvider,
+  type UserAccountToken,
+} from "alepha/security";
 import {
   BadRequestError,
   ConflictError,
@@ -49,7 +53,7 @@ import type { ChatSource } from "../schemas/botResourceSchema.ts";
 import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
 import type { ChatMessageResource } from "../schemas/chatMessageResourceSchema.ts";
 import type { ChatMessageWake } from "../schemas/chatMessageWakeSchema.ts";
-import { BotEngine } from "./BotEngine.ts";
+import { BotEngine, type BotEngineHosts } from "./BotEngine.ts";
 import { BotRunner } from "./BotRunner.ts";
 import { ChatAskService } from "./ChatAskService.ts";
 import { ChatAudience } from "./ChatAudience.ts";
@@ -206,6 +210,7 @@ export class ChatPersonalRoomService {
   protected readonly messageService = $inject(ChatMessageService);
   protected readonly parser = $inject(ChatMentionParser);
   protected readonly engine = $inject(BotEngine);
+  protected readonly memo = $inject(ResourceGateMemoProvider);
   protected readonly hostSessions = $inject(ChatHostSessions);
   protected readonly runner = $inject(BotRunner);
   protected readonly audience = $inject(ChatAudience);
@@ -236,7 +241,14 @@ export class ChatPersonalRoomService {
     let unavailable: BotUnavailable | undefined;
     // Bots are not Chat's (#Q5697): `project:read` is enough to see them.
     if (await this.projectSecurity.holds(projectId, user.id, "project:read")) {
-      const resolved = await this.engine.of(projectId);
+      const resolved = await this.engine.of(
+        projectId,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        await this.hostsOf(projectId),
+      );
       const mayChat = this.security.checkUserPermission(
         user,
         LorePermissions.AI_CHAT,
@@ -968,16 +980,17 @@ export class ChatPersonalRoomService {
           },
         })
       : undefined;
-    const [resolved, machines] = await Promise.all([
-      this.engine.of(
-        projectId,
-        agentRow,
-        room ? session?.hostOverride : query.hostId,
-        session?.hostId,
-        session?.agentOverride,
-      ),
-      canReadMachine ? this.engine.machines(projectId) : [],
-    ]);
+    // One read of the machines, for the engine and for the picker (#Q6841).
+    const hosts = await this.hostsOf(projectId);
+    const resolved = await this.engine.of(
+      projectId,
+      agentRow,
+      room ? session?.hostOverride : query.hostId,
+      session?.hostId,
+      session?.agentOverride,
+      hosts,
+    );
+    const machines = canReadMachine ? this.engine.machines(hosts.refs) : [];
     const machineId =
       resolved.host?.id ?? session?.hostOverride ?? session?.hostId;
 
@@ -1005,6 +1018,7 @@ export class ChatPersonalRoomService {
         onMachine.id,
         undefined,
         machineAgents[0]!.agent,
+        hosts,
       );
       if (!usable.ok) machineAgents = [];
     }
@@ -1106,13 +1120,25 @@ export class ChatPersonalRoomService {
     };
   }
 
+  /**
+   * The project's machines for the two reads a session page opens with, its
+   * status and its session: one read for both when a page or a batch asks
+   * them in one request (#Q6841). Never what a message is sent on.
+   */
+  protected hostsOf(projectId: number): Promise<BotEngineHosts> {
+    return this.memo.resolve(`lore.chat.hosts:${projectId}`, () =>
+      this.engine.hostsOf(projectId),
+    );
+  }
+
   protected async canReadMachines(
     projectId: number,
     user: UserAccountToken,
   ): Promise<boolean> {
-    const project = await this.projects.findOne({
-      where: { id: { eq: projectId } },
-    });
+    const project = await this.projects.findOne(
+      { where: { id: { eq: projectId } } },
+      { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },
+    );
     return project?.organizationId
       ? this.ranks.can(project.organizationId, "machine:read", user)
       : false;
