@@ -404,7 +404,7 @@ export class ViteUtils {
    * `.client` file fails the build, which is the loud failure that misuse
    * deserves; a default import gets this, and renders nothing.
    */
-  protected readonly clientModuleStub =
+  public readonly clientModuleStub =
     "export default function ClientModule() {\n  return null;\n}\n";
 
   /**
@@ -553,7 +553,7 @@ export class ViteUtils {
    * neither bundle emits a chunk for it and the preload table has no entry
    * to resolve. `alepha dev` serves it untouched.
    */
-  protected async injectPreloadKeys(
+  public async injectPreloadKeys(
     context: SsrPreloadContext,
     code: string,
     id: string,
@@ -895,8 +895,6 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
     entry: AppEntry;
     mode: "production" | "development";
   }): Promise<Alepha> {
-    const { createServer } = await this.importVite();
-
     process.env.NODE_ENV = opts.mode;
     process.env.ALEPHA_CLI_IMPORT = "true"; // signal Alepha App about CLI import, run(alepha) won't start server
     process.env.LOG_LEVEL ??= "warn"; // reduce log noise
@@ -922,6 +920,39 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
         );
       }
     }
+
+    try {
+      await this.loadApp(opts);
+    } finally {
+      delete process.env.ALEPHA_CLI_IMPORT;
+      if (placeholderSecret) {
+        if (configuredSecret === undefined) {
+          delete process.env.APP_SECRET;
+        } else {
+          process.env.APP_SECRET = configuredSecret;
+        }
+      }
+    }
+
+    const alepha: Alepha = (globalThis as any).__alepha;
+    if (!alepha) {
+      throw new AlephaError(
+        "Alepha instance not found after loading entry module",
+      );
+    }
+
+    return alepha;
+  }
+
+  /**
+   * Evaluate the app's server entry in this process, which publishes the app
+   * on `globalThis.__alepha`.
+   */
+  protected async loadApp(opts: {
+    entry: AppEntry;
+    mode: "production" | "development";
+  }): Promise<void> {
+    const { createServer } = await this.importVite();
 
     /**
      * 01/26 Vite 7
@@ -970,27 +1001,7 @@ ${style ? `<link rel="stylesheet" href="/${style}" />` : ""}
       optimizeDeps: { noDiscovery: true, include: [] },
     } satisfies InlineConfig);
 
-    try {
-      await this.viteDevServer.ssrLoadModule(opts.entry.server);
-    } finally {
-      delete process.env.ALEPHA_CLI_IMPORT;
-      if (placeholderSecret) {
-        if (configuredSecret === undefined) {
-          delete process.env.APP_SECRET;
-        } else {
-          process.env.APP_SECRET = configuredSecret;
-        }
-      }
-    }
-
-    const alepha: Alepha = (globalThis as any).__alepha;
-    if (!alepha) {
-      throw new AlephaError(
-        "Alepha instance not found after loading entry module",
-      );
-    }
-
-    return alepha;
+    await this.viteDevServer.ssrLoadModule(opts.entry.server);
   }
 
   /**

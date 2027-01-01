@@ -2,6 +2,7 @@ import { AlephaError, z } from "alepha";
 import {
   appEntryOptions,
   buildOptions,
+  bunOptions,
   checkOptions,
   dbOptions,
   desktopOptions,
@@ -32,6 +33,7 @@ export class CliConfigValidator {
       build: StrictConfigSchema.from(
         buildOptions.schema.omit({ runtimes: true }),
       ).optional(),
+      bun: StrictConfigSchema.from(bunOptions.schema).optional(),
       // `check: false` is taken out before this schema runs (see `parse`):
       // as a union, a wrong key inside the object reported "check: Invalid
       // input" instead of naming the key.

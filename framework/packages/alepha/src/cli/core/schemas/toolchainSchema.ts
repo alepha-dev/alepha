@@ -1,13 +1,14 @@
 import { type Infer, z } from "alepha";
 
 /**
- * The tools an app is linted, formatted, type checked and tested with.
+ * The tools an app is linted, formatted, type checked, tested, built and served
+ * in development with.
  *
- * - `node`: oxlint, oxfmt, `tsrs` and Vitest.
- * - `bun`: Bun's own linter, formatter, type checker and test runner.
+ * - `node`: oxlint, oxfmt, `tsrs`, Vitest and Vite.
+ * - `bun`: Bun's own linter, formatter, type checker, test runner and bundler.
  *
- * Vite and Playwright are in both, and neither says what the app runs on:
- * that is `build.runtime`.
+ * Playwright is in both, and neither says what the app runs on: that is
+ * `build.runtime`.
  */
 export const toolchainSchema = z.enum(["node", "bun"]);
 

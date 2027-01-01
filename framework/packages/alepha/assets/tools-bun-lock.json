@@ -11,6 +11,7 @@
         "@vitejs/plugin-react": "6.4.0",
         "bun": "1.5.0",
         "bun-types": "1.5.0",
+        "oxc-parser": "0.165.1",
         "vite": "8.4.6"
       }
     },
@@ -171,10 +172,246 @@
       "optional": true,
       "os": ["win32"]
     },
+    "node_modules/@oxc-parser/binding-android-arm-eabi": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-android-arm-eabi/-/binding-android-arm-eabi-0.165.1.tgz",
+      "integrity": "sha512-LwcEek/OfVwL0OuTMEWqAqDE1rPRXU4JZ8vOADcnoQ1odO501mLNVS//P3yVZt91QBXZUc5zXWBl9Gs5anmICA==",
+      "cpu": ["arm"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["android"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-android-arm64": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-android-arm64/-/binding-android-arm64-0.165.1.tgz",
+      "integrity": "sha512-35+LqF1TX4F+fhTbju88yrY56a1AXhJ8PL2b2aDo0G/GBZi1YzXjHLhDHPigO1AE2jSYPbCoqHnCWAxz0vlqLQ==",
+      "cpu": ["arm64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["android"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-darwin-arm64": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-darwin-arm64/-/binding-darwin-arm64-0.165.1.tgz",
+      "integrity": "sha512-RrseHFhdc+ENJh0mLE/Xn6moDjxpoVkovnER4By+NUV9zPWvTBYSYMx9059K6i1qJ8jhvOYtISBm3pSsouwuSw==",
+      "cpu": ["arm64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["darwin"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-darwin-x64": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-darwin-x64/-/binding-darwin-x64-0.165.1.tgz",
+      "integrity": "sha512-29mLR88Z2YXrzvzh6Ph1ulNXGybtlYAn93WF76ODB/uMX7hDmrs2WTZhPjopoysyJxFZ4B2EAkJEPYOCybyUSw==",
+      "cpu": ["x64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["darwin"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-freebsd-x64": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-freebsd-x64/-/binding-freebsd-x64-0.165.1.tgz",
+      "integrity": "sha512-03hkzfP2Id53uqDxY07TL6kUNzcOvnm0OkBFaaFeOdctF5vQ67VyG0acghdiwWcjE9ChQvH0nBAs/jfMj6zjHw==",
+      "cpu": ["x64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["freebsd"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-arm-gnueabihf": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-0.165.1.tgz",
+      "integrity": "sha512-X7bbWYEyqFR7NgnArHU3d1jaI6KDfgI0BK85A3dFsoARqf4IIAmJYOf4d0ylhyLXKjVQxUCnGb2sCET90OLjVA==",
+      "cpu": ["arm"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-arm-musleabihf": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-musleabihf/-/binding-linux-arm-musleabihf-0.165.1.tgz",
+      "integrity": "sha512-bG1CNlS/ivusri97jXQTdf1q7zJWREK1rMLzHfBolgrs7YvDLa5pkLVLNq8IyHKADrYPLCc5W+tTt/QXNXOJIw==",
+      "cpu": ["arm"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-arm64-gnu": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-0.165.1.tgz",
+      "integrity": "sha512-zxeFI1FUcH7taUFL6Pb9v7Y3yKa+wcbNYWMxNnqARUw5ELG3vaKTLwSq23+RDntIVPHoI1WTnkgFcPQ3syksvA==",
+      "cpu": ["arm64"],
+      "libc": ["glibc"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-arm64-musl": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-musl/-/binding-linux-arm64-musl-0.165.1.tgz",
+      "integrity": "sha512-UvzBn9E2FTKScQ4RSqNRlWLvHsXBTspnKuphuiqJ9u1LxyuLYY8D2HBkFZpORulX1B2Faiu70pV449G+urzoAg==",
+      "cpu": ["arm64"],
+      "libc": ["musl"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-ppc64-gnu": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-0.165.1.tgz",
+      "integrity": "sha512-q9/JFgHm4ecv6T2Eiue1vjQtpx4IWwUOau8bwAT/UIA3jwwyJ3OGckMpZu9TYCgRhu0DnajzLdRVrRGxmG6W5Q==",
+      "cpu": ["ppc64"],
+      "libc": ["glibc"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-riscv64-gnu": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-gnu/-/binding-linux-riscv64-gnu-0.165.1.tgz",
+      "integrity": "sha512-7uFOAFWn7FkvpXGIjcQc2pE719KoMc3XM3E0TM7AlIeyovEamA0xxdKuUHYGQtkAFnkWjmEUgCAu7MgjwkKb8Q==",
+      "cpu": ["riscv64"],
+      "libc": ["glibc"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-riscv64-musl": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-musl/-/binding-linux-riscv64-musl-0.165.1.tgz",
+      "integrity": "sha512-eVffTy4w/coH4FI9DmkW4o+ldOBsQOxLJs1XMMKk4Q7r0GplZvaHQ6M6zxtquCEQ6qVO1ng2DGSyNW/qrwdPFQ==",
+      "cpu": ["riscv64"],
+      "libc": ["musl"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-s390x-gnu": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-0.165.1.tgz",
+      "integrity": "sha512-2dAFdgkeJuXk7dvNFWLbr0YTU5hmZGn4qUQyv/ttrRlK7vbyqkUsBzU71b1UvrG64eQ/nvJL+XRYQUSKbBeuAA==",
+      "cpu": ["s390x"],
+      "libc": ["glibc"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-x64-gnu": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-gnu/-/binding-linux-x64-gnu-0.165.1.tgz",
+      "integrity": "sha512-qQ9/zFPWQKIfGaBOmh4VrWMUVyQnMTrvmgod9WmQ5pEgQ3WBIfvXyEhFmQPnCE+X7GZBcQRQ/pNg2chR8KHK/A==",
+      "cpu": ["x64"],
+      "libc": ["glibc"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-linux-x64-musl": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-musl/-/binding-linux-x64-musl-0.165.1.tgz",
+      "integrity": "sha512-eL8FLuJ2hAkfcpG1/8SmziT7O4Krp5skOqN1aXEk2SeuEQi2x++kaLYbWMwbK9VkvJrEF3K42+Lyrx2GrznDUw==",
+      "cpu": ["x64"],
+      "libc": ["musl"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["linux"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-openharmony-arm64": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-openharmony-arm64/-/binding-openharmony-arm64-0.165.1.tgz",
+      "integrity": "sha512-fH2I86c2qNNeUwmdwc2NxNRfu8az8axtD4BhEyckj5AtS+ui9IxsaQxbsClwPloEFRJmtHCQwtj7t58afPXHiA==",
+      "cpu": ["arm64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["openharmony"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-win32-arm64-msvc": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-0.165.1.tgz",
+      "integrity": "sha512-mih/WUIF4UiMfw3PJc8WcRAg/kyXAlPtcbnB+Ghdr4lxE5ntHtqBTrdukIXateZ/VrDeF+S7zN5XD41le6xDfg==",
+      "cpu": ["arm64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["win32"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-win32-ia32-msvc": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-ia32-msvc/-/binding-win32-ia32-msvc-0.165.1.tgz",
+      "integrity": "sha512-TsN1LWiwFQHpeJWbLpwsljZftmOODL4JATRnrlS/mG8lcGUVHtUQZFzaLFd3z5pKRSMMSvZ4slPdilOWVlT0KA==",
+      "cpu": ["ia32"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["win32"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
+    "node_modules/@oxc-parser/binding-win32-x64-msvc": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-x64-msvc/-/binding-win32-x64-msvc-0.165.1.tgz",
+      "integrity": "sha512-8ubFI1RY4lYBY1i8CW0uIsjcrRq+huK5I19RH1R3gsNuSZSW+MxxZtQuzIWLz+3XYlUHbVUdW497AncQwF6t8g==",
+      "cpu": ["x64"],
+      "license": "MIT",
+      "optional": true,
+      "os": ["win32"],
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      }
+    },
     "node_modules/@oxc-project/types": {
-      "version": "0.164.0",
-      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.164.0.tgz",
-      "integrity": "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==",
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.165.1.tgz",
+      "integrity": "sha512-u0KG+S/5poBpghyPpUabtuANE9DF0xrT60h5ouR2t9GwCHNz6JjBkrlO+/nzTuAlsMJlUysMBsWO3gGcyHGQyg==",
       "license": "MIT",
       "funding": {
         "url": "https://github.com/sponsors/oxc-project"
@@ -369,6 +606,16 @@
       },
       "engines": {
         "node": "^20.19.0 || ^22.13.0 || >=23.5.0"
+      }
+    },
+    "node_modules/@rolldown/binding-wasm32-wasi/node_modules/@oxc-project/types": {
+      "version": "0.164.0",
+      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.164.0.tgz",
+      "integrity": "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==",
+      "license": "MIT",
+      "optional": true,
+      "funding": {
+        "url": "https://github.com/sponsors/oxc-project"
       }
     },
     "node_modules/@rolldown/binding-win32-arm64-msvc": {
@@ -769,9 +1016,9 @@
       }
     },
     "node_modules/enhanced-resolve": {
-      "version": "5.27.3",
-      "resolved": "https://registry.npmjs.org/enhanced-resolve/-/enhanced-resolve-5.27.3.tgz",
-      "integrity": "sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==",
+      "version": "5.28.0",
+      "resolved": "https://registry.npmjs.org/enhanced-resolve/-/enhanced-resolve-5.28.0.tgz",
+      "integrity": "sha512-EgtAtmN3lRLQKxte2iXkH9Bfs/cvmd/t/gaCwwKEGVpJA9dBjeat0EjwmLmnVaVEamuCu69AZjah5ICmOxB6Ag==",
       "license": "MIT",
       "dependencies": {
         "graceful-fs": "^4.2.4",
@@ -1073,6 +1320,42 @@
         "node": ">=20"
       }
     },
+    "node_modules/oxc-parser": {
+      "version": "0.165.1",
+      "resolved": "https://registry.npmjs.org/oxc-parser/-/oxc-parser-0.165.1.tgz",
+      "integrity": "sha512-0LQWDgT2WYy1wwdID0qX/ngs0QQfU27qwmlwnGikLLlj8UDtyCW5Tb2nnZ83vMKYsFO2aPRKkwyP58a14L/RMg==",
+      "license": "MIT",
+      "dependencies": {
+        "@oxc-project/types": "^0.165.1"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "funding": {
+        "url": "https://github.com/sponsors/oxc-project"
+      },
+      "optionalDependencies": {
+        "@oxc-parser/binding-android-arm-eabi": "0.165.1",
+        "@oxc-parser/binding-android-arm64": "0.165.1",
+        "@oxc-parser/binding-darwin-arm64": "0.165.1",
+        "@oxc-parser/binding-darwin-x64": "0.165.1",
+        "@oxc-parser/binding-freebsd-x64": "0.165.1",
+        "@oxc-parser/binding-linux-arm-gnueabihf": "0.165.1",
+        "@oxc-parser/binding-linux-arm-musleabihf": "0.165.1",
+        "@oxc-parser/binding-linux-arm64-gnu": "0.165.1",
+        "@oxc-parser/binding-linux-arm64-musl": "0.165.1",
+        "@oxc-parser/binding-linux-ppc64-gnu": "0.165.1",
+        "@oxc-parser/binding-linux-riscv64-gnu": "0.165.1",
+        "@oxc-parser/binding-linux-riscv64-musl": "0.165.1",
+        "@oxc-parser/binding-linux-s390x-gnu": "0.165.1",
+        "@oxc-parser/binding-linux-x64-gnu": "0.165.1",
+        "@oxc-parser/binding-linux-x64-musl": "0.165.1",
+        "@oxc-parser/binding-openharmony-arm64": "0.165.1",
+        "@oxc-parser/binding-win32-arm64-msvc": "0.165.1",
+        "@oxc-parser/binding-win32-ia32-msvc": "0.165.1",
+        "@oxc-parser/binding-win32-x64-msvc": "0.165.1"
+      }
+    },
     "node_modules/picocolors": {
       "version": "1.1.1",
       "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz",
@@ -1178,6 +1461,15 @@
         "@rolldown/binding-wasm32-wasi": "1.6.0",
         "@rolldown/binding-win32-arm64-msvc": "1.6.0",
         "@rolldown/binding-win32-x64-msvc": "1.6.0"
+      }
+    },
+    "node_modules/rolldown/node_modules/@oxc-project/types": {
+      "version": "0.164.0",
+      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.164.0.tgz",
+      "integrity": "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==",
+      "license": "MIT",
+      "funding": {
+        "url": "https://github.com/sponsors/oxc-project"
       }
     },
     "node_modules/source-map-js": {

@@ -1,0 +1,155 @@
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { Alepha } from "alepha";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { BunBundler } from "../bun/BunBundler.ts";
+import { BunRuntimePlugin } from "../bun/BunRuntimePlugin.ts";
+
+const repository = fileURLToPath(
+  new URL("../../../../../../..", import.meta.url),
+);
+
+/**
+ * `Bun.build` exists on Bun only, and nothing else runs these classes.
+ */
+describe.skipIf(!process.versions.bun)("BunBundler", () => {
+  const folders: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      folders.splice(0).map((it) => rm(it, { recursive: true, force: true })),
+    );
+  });
+
+  const project = async (files: Record<string, string>) => {
+    const root = await mkdtemp(join(tmpdir(), "bun-bundler-"));
+    folders.push(root);
+    await symlink(join(repository, "node_modules"), join(root, "node_modules"));
+    for (const [name, content] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), content);
+    }
+    return root;
+  };
+
+  const build = async (root: string, entrypoints: string[]) => {
+    const bundle = await Alepha.create()
+      .inject(BunBundler)
+      .build({
+        root,
+        side: "client",
+        mode: "development",
+        entrypoints: entrypoints.map((it) => join(root, it)),
+        outDir: join(root, "out"),
+        publicPath: "/",
+        naming: {
+          entry: "[name].[ext]",
+          chunk: "chunk.[hash].[ext]",
+          asset: "asset.[hash].[ext]",
+        },
+      });
+    const read = (name: string) => Bun.file(join(root, "out", name)).text();
+    return { bundle, read, files: await readdir(join(root, "out")) };
+  };
+
+  const run = async (root: string, args: string[]) => {
+    const child = Bun.spawn([process.execPath, ...args], {
+      cwd: root,
+      stdout: "pipe",
+    });
+    await child.exited;
+    return new Response(child.stdout).text();
+  };
+
+  it("compiles Tailwind, with @source, @plugin and @utility", async () => {
+    const root = await project({
+      "src/main.css": [
+        '@import "tailwindcss" source(none);',
+        '@source "./used";',
+        '@plugin "./plugin.js";',
+        "@utility tab-four { tab-size: 4; }",
+      ].join("\n"),
+      "src/plugin.js":
+        "export default ({ addUtilities }) => addUtilities({ '.from-plugin': { color: 'red' } });",
+      "src/used/a.ts": 'export const a = "pt-[13px] tab-four from-plugin";',
+      "src/ignored.ts": 'export const b = "pt-[17px]";',
+    });
+    const { read } = await build(root, ["src/main.css"]);
+    const css = await read("main.css");
+
+    expect(css).toContain("13px");
+    expect(css).toContain("tab-size: 4");
+    expect(css).toContain(".from-plugin");
+    expect(css).not.toContain("17px");
+  });
+
+  it("gives an asset the same value as the app run from its sources", async () => {
+    // The server renders what the browser renders again: a difference is a
+    // hydration mismatch.
+    const root = await project({
+      "src/logo.svg": '<svg a="b">#x</svg>',
+      "src/main.ts": `
+        import url from "./logo.svg";
+        import asked from "./logo.svg?url";
+        import raw from "./logo.svg?raw";
+        import inline from "./logo.svg?inline";
+        const all = (glob) => Object.values(glob)[0];
+        console.log(JSON.stringify([url, asked, raw, inline,
+          all(import.meta.glob("./*.svg", { eager: true, import: "default", query: "?inline" })),
+          all(import.meta.glob("./*.svg", { eager: true, import: "default", query: "?raw" })),
+        ]));`,
+    });
+    await writeFile(
+      join(root, "preload.mjs"),
+      new BunRuntimePlugin().source("/"),
+    );
+    const { bundle } = await build(root, ["src/main.ts"]);
+    const bundled = await run(root, [join(root, "out/main.js")]);
+    const sources = await run(root, [
+      "--preload",
+      "./preload.mjs",
+      "src/main.ts",
+    ]);
+
+    expect(bundled).toBe(sources);
+    const [url, asked, raw, inline] = JSON.parse(bundled);
+    expect(url).toMatch(/^\/asset\.[0-9a-f]{8}\.svg$/);
+    expect(asked).toBe(url);
+    expect(raw).toBe('<svg a="b">#x</svg>');
+    expect(inline).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect([...bundle.emitted.keys()]).toContain(url.slice(1));
+  });
+
+  it("bundles a worker, which a nested Bun.build never finished", async () => {
+    const root = await project({
+      "src/shared.ts": 'export const word = "from the worker";',
+      "src/it.worker.ts":
+        'import { word } from "./shared.ts"; postMessage(word);',
+      "src/main.ts":
+        'new Worker(new URL("./it.worker.ts", import.meta.url), { type: "module" });',
+    });
+    const { bundle, read } = await build(root, ["src/main.ts"]);
+    const [[name, bytes]] = [...bundle.emitted];
+
+    expect(name).toMatch(/^asset\.[0-9a-f]{8}\.js$/);
+    expect(new TextDecoder().decode(bytes)).toContain("from the worker");
+    expect(await read("main.js")).toContain(name);
+  });
+
+  it("names the file and the line of a syntax error", async () => {
+    const root = await project({ "src/main.ts": "const = 1;" });
+
+    await expect(build(root, ["src/main.ts"])).rejects.toThrow(/main\.ts:1:7/);
+  });
+});

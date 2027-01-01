@@ -199,15 +199,10 @@ export class BuildServerTask extends BuildTask {
     await ctx.run({
       name: "read client manifests",
       handler: async () => {
-        const { resolveConfig } = await this.viteUtils.importVite();
-        const resolved = await resolveConfig(
-          { mode: "production", logLevel: "silent" },
-          "build",
-        );
         const ssr = await this.readSsrManifest({
           distDir,
           clientDir: publicDir,
-          base: resolved.base,
+          base: await this.resolveBase(),
           allowUnresolvedPreloads: ctx.options.preload?.allowUnresolved,
         });
         ctx.alepha.store.set("alepha.react.ssr.manifest", ssr.data);
@@ -217,6 +212,18 @@ export class BuildServerTask extends BuildTask {
         await this.fs.rm(ssr.viteDir, { recursive: true });
       },
     });
+  }
+
+  /**
+   * The base path the client bundle is served under.
+   */
+  protected async resolveBase(): Promise<string> {
+    const { resolveConfig } = await this.viteUtils.importVite();
+    const resolved = await resolveConfig(
+      { mode: "production", logLevel: "silent" },
+      "build",
+    );
+    return resolved.base;
   }
 
   /**
@@ -233,63 +240,7 @@ export class BuildServerTask extends BuildTask {
     return true;
   }
 
-  protected async buildServer(opts: {
-    root: string;
-    entry: string;
-    distDir: string;
-    /**
-     * The runtime this slice is linked for. Decides the export condition, the
-     * chunk directory and the entry wrapper's name.
-     */
-    runtime: BuildRuntime;
-    clientDir?: string;
-    silent?: boolean;
-    alepha: Alepha;
-    /**
-     * The client manifests, already read and resolved by an earlier slice.
-     *
-     * Present for every slice after the first. The client bundle is
-     * runtime-agnostic, so re-reading would produce the same answer: and
-     * cannot anyway, since the directory it reads is deleted once the build is
-     * over.
-     */
-    ssr?: SsrManifest;
-    /**
-     * The build metadata token, already encoded as a `define` entry. The same
-     * one the client bundle gets.
-     */
-    meta?: Record<string, string>;
-    /**
-     * The build list (#Q3401), baked in as `__ALEPHA_SURFACE__` so the
-     * runtime reads it before any module registers. Absent, the app creates
-     * every class at boot.
-     */
-    surface?: AppSurface;
-    /**
-     * The built MCP Apps views, by source file, embedded in place of each
-     * `view` import.
-     */
-    mcpViews?: Map<string, string>;
-    /**
-     * The bundled `$serviceWorker` scripts, baked in as
-     * `__ALEPHA_SW_SCRIPTS__` so the live `GET /sw.js` names the same files
-     * as the prerendered one.
-     */
-    serviceWorkerScripts?: Record<string, string>;
-    /**
-     * Source paths whose preload key may resolve to no chunks without failing
-     * the build.
-     */
-    allowUnresolvedPreloads?: string[];
-    /**
-     * Bundle `alepha/inspector` and register it before the app starts.
-     */
-    inspect?: boolean;
-    /**
-     * Record what this slice emitted for `dist/sbom.cdx.json`.
-     */
-    sbom?: boolean;
-  }): Promise<{ entryFile: string; externals: string[]; ssr?: SsrManifest }> {
+  protected async buildServer(opts: BuildServerOptions): Promise<BuiltSlice> {
     const serverDir = this.slices.serverDir(opts.runtime);
     const conditions: string[] = [];
     if (opts.runtime === "bun") {
@@ -369,59 +320,13 @@ export class BuildServerTask extends BuildTask {
       ? this.hostCollection.collect(opts.alepha)
       : [];
 
-    // For the entry chunk to carry the named export, build from a generated
-    // entry that both runs the real app entry (for its side effects) and
-    // re-exports the DO class. The same `entry` is passed to `build.ssr` and
-    // to `extractEntryFromBundle`, so the facade chunk is found.
-    //
-    // `--inspect` goes through the same generated entry. Imports evaluate in
-    // order, so the app entry runs first: `run()` publishes the app on
-    // `globalThis.__alepha` and defers its start to a timer, and the inspector
-    // is registered here, synchronously, before that timer fires.
-    let entry = opts.entry;
-    if (this.hosts.length > 0 || opts.inspect) {
-      const entryAbsolute = isAbsolute(opts.entry)
-        ? opts.entry
-        : join(opts.root, opts.entry);
-      // Named after the runtime: two slices generating the same file would
-      // race, and only one of them builds what it thinks it built.
-      const generated = `${opts.distDir}/.alepha-${opts.runtime}-entry.mjs`;
-      let source = `import ${JSON.stringify(entryAbsolute)};\n`;
-      for (const host of this.hosts) {
-        source += `export { ${host.moduleExport} as ${host.exportName} } from ${JSON.stringify(host.module)};\n`;
-      }
-      if (opts.inspect) {
-        source +=
-          `import { AlephaInspector } from "alepha/inspector";\n` +
-          `globalThis.__alepha?.with(AlephaInspector);\n`;
-      }
-      await this.fs.mkdir(opts.distDir);
-      await this.fs.writeFile(generated, source);
-      entry = generated;
-    }
+    const entry = await this.resolveEntry(opts);
 
     const viteBuildServerConfig: UserConfig = {
       mode: "production",
       logLevel: opts.silent ? "silent" : undefined,
       define: {
-        "process.env.NODE_ENV": '"production"',
-        // The build metadata token. Baked into BOTH bundles from the one
-        // record on `ctx.meta`, so `alepha.meta` reads the same answer in the
-        // browser as it does on the server.
-        ...opts.meta,
-        ...(opts.surface
-          ? {
-              __ALEPHA_SURFACE__: JSON.stringify(JSON.stringify(opts.surface)),
-            }
-          : {}),
-        ...this.viteUtils.dialectsDefine(this.dbOptions),
-        ...(opts.serviceWorkerScripts
-          ? {
-              __ALEPHA_SW_SCRIPTS__: JSON.stringify(
-                JSON.stringify(opts.serviceWorkerScripts),
-              ),
-            }
-          : {}),
+        ...this.defines(opts),
       },
       resolve: {
         dedupe: [
@@ -533,6 +438,94 @@ export class BuildServerTask extends BuildTask {
 
     const entryFile = this.extractEntryFromBundle(opts.root, entry, result);
 
+    return await this.finishSlice(opts, {
+      entry,
+      entryFile,
+      externals,
+      base: resolvedConfig.base,
+    });
+  }
+
+  /**
+   * The module a slice is linked from: the app's own server entry, or a
+   * generated one running it first.
+   *
+   * For the entry chunk to carry the named export, build from a generated
+   * entry that both runs the real app entry (for its side effects) and
+   * re-exports the DO class. The same path is passed to the bundler and to
+   * the lookup of the entry chunk, so the facade chunk is found.
+   *
+   * `--inspect` goes through the same generated entry. Imports evaluate in
+   * order, so the app entry runs first: `run()` publishes the app on
+   * `globalThis.__alepha` and defers its start to a timer, and the inspector
+   * is registered here, synchronously, before that timer fires.
+   */
+  protected async resolveEntry(opts: BuildServerOptions): Promise<string> {
+    if (this.hosts.length === 0 && !opts.inspect) {
+      return opts.entry;
+    }
+    const entryAbsolute = isAbsolute(opts.entry)
+      ? opts.entry
+      : join(opts.root, opts.entry);
+    // Named after the runtime: two slices generating the same file would
+    // race, and only one of them builds what it thinks it built.
+    const generated = `${opts.distDir}/.alepha-${opts.runtime}-entry.mjs`;
+    let source = `import ${JSON.stringify(entryAbsolute)};\n`;
+    for (const host of this.hosts) {
+      source += `export { ${host.moduleExport} as ${host.exportName} } from ${JSON.stringify(host.module)};\n`;
+    }
+    if (opts.inspect) {
+      source +=
+        `import { AlephaInspector } from "alepha/inspector";\n` +
+        `globalThis.__alepha?.with(AlephaInspector);\n`;
+    }
+    await this.fs.mkdir(opts.distDir);
+    await this.fs.writeFile(generated, source);
+    return generated;
+  }
+
+  /**
+   * The constants baked into a server bundle.
+   */
+  protected defines(opts: BuildServerOptions): Record<string, string> {
+    return {
+      "process.env.NODE_ENV": '"production"',
+      // The build metadata token. Baked into BOTH bundles from the one
+      // record on `ctx.meta`, so `alepha.meta` reads the same answer in the
+      // browser as it does on the server.
+      ...opts.meta,
+      ...(opts.surface
+        ? {
+            __ALEPHA_SURFACE__: JSON.stringify(JSON.stringify(opts.surface)),
+          }
+        : {}),
+      ...this.viteUtils.dialectsDefine(this.dbOptions),
+      ...(opts.serviceWorkerScripts
+        ? {
+            __ALEPHA_SW_SCRIPTS__: JSON.stringify(
+              JSON.stringify(opts.serviceWorkerScripts),
+            ),
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * What follows the link of a slice: the client manifests, once per build,
+   * and the slice's entry wrapper.
+   */
+  protected async finishSlice(
+    opts: BuildServerOptions,
+    slice: {
+      entry: string;
+      entryFile: string;
+      externals: string[];
+      base: string;
+    },
+  ): Promise<BuiltSlice> {
+    const { entry, entryFile, externals } = slice;
+    const serverDir = this.slices.serverDir(opts.runtime);
+
     // The generated entry is a build input, not part of the artifact: it
     // names the app's entry by its absolute path on this machine.
     if (entry !== opts.entry) {
@@ -548,7 +541,7 @@ export class BuildServerTask extends BuildTask {
       ssr = await this.readSsrManifest({
         distDir: opts.distDir,
         clientDir: opts.clientDir,
-        base: resolvedConfig.base,
+        base: slice.base,
         allowUnresolvedPreloads: opts.allowUnresolvedPreloads,
       });
     }
@@ -1127,9 +1120,79 @@ export class BuildServerTask extends BuildTask {
 }
 
 /**
+ * What one slice is linked from.
+ */
+export interface BuildServerOptions {
+  root: string;
+  entry: string;
+  distDir: string;
+  /**
+   * The runtime this slice is linked for. Decides the export condition, the
+   * chunk directory and the entry wrapper's name.
+   */
+  runtime: BuildRuntime;
+  clientDir?: string;
+  silent?: boolean;
+  alepha: Alepha;
+  /**
+   * The client manifests, already read and resolved by an earlier slice.
+   *
+   * Present for every slice after the first. The client bundle is
+   * runtime-agnostic, so re-reading would produce the same answer: and
+   * cannot anyway, since the directory it reads is deleted once the build is
+   * over.
+   */
+  ssr?: SsrManifest;
+  /**
+   * The build metadata token, already encoded as a `define` entry. The same
+   * one the client bundle gets.
+   */
+  meta?: Record<string, string>;
+  /**
+   * The build list (#Q3401), baked in as `__ALEPHA_SURFACE__` so the
+   * runtime reads it before any module registers. Absent, the app creates
+   * every class at boot.
+   */
+  surface?: AppSurface;
+  /**
+   * The built MCP Apps views, by source file, embedded in place of each
+   * `view` import.
+   */
+  mcpViews?: Map<string, string>;
+  /**
+   * The bundled `$serviceWorker` scripts, baked in as
+   * `__ALEPHA_SW_SCRIPTS__` so the live `GET /sw.js` names the same files
+   * as the prerendered one.
+   */
+  serviceWorkerScripts?: Record<string, string>;
+  /**
+   * Source paths whose preload key may resolve to no chunks without failing
+   * the build.
+   */
+  allowUnresolvedPreloads?: string[];
+  /**
+   * Bundle `alepha/inspector` and register it before the app starts.
+   */
+  inspect?: boolean;
+  /**
+   * Record what this slice emitted for `dist/sbom.cdx.json`.
+   */
+  sbom?: boolean;
+}
+
+/**
+ * One linked slice.
+ */
+export interface BuiltSlice {
+  entryFile: string;
+  externals: string[];
+  ssr?: SsrManifest;
+}
+
+/**
  * The client build's manifests, resolved once and shared by every slice.
  */
-interface SsrManifest {
+export interface SsrManifest {
   /**
    * The `.vite` directory the manifests came from, removed once the last slice
    * is built.

@@ -12,6 +12,7 @@ import { $module } from "alepha";
 
 import { appEntryOptions } from "./atoms/appEntryOptions.ts";
 import { buildOptions } from "./atoms/buildOptions.ts";
+import { bunOptions } from "./atoms/bunOptions.ts";
 import { checkOptions } from "./atoms/checkOptions.ts";
 import { dbOptions } from "./atoms/dbOptions.ts";
 import { desktopOptions } from "./atoms/desktopOptions.ts";
@@ -24,6 +25,18 @@ import { metaOptions } from "./atoms/metaOptions.ts";
 import { testOptions } from "./atoms/testOptions.ts";
 import { verifyOptions } from "./atoms/verifyOptions.ts";
 import { viteOptions } from "./atoms/viteOptions.ts";
+import { BunAssets } from "./bun/BunAssets.ts";
+import { BunBuildClientTask } from "./bun/BunBuildClientTask.ts";
+import { BunBuildMcpViewsTask } from "./bun/BunBuildMcpViewsTask.ts";
+import { BunBuildServerTask } from "./bun/BunBuildServerTask.ts";
+import { BunBuildServiceWorkerScriptsTask } from "./bun/BunBuildServiceWorkerScriptsTask.ts";
+import { BunBundler } from "./bun/BunBundler.ts";
+import { BunDevServerProvider } from "./bun/BunDevServerProvider.ts";
+import { BunParser } from "./bun/BunParser.ts";
+import { BunRuntimePlugin } from "./bun/BunRuntimePlugin.ts";
+import { BunTailwind } from "./bun/BunTailwind.ts";
+import { BunToolchain } from "./bun/BunToolchain.ts";
+import { BunViteUtils } from "./bun/BunViteUtils.ts";
 import { BuildCommand } from "./commands/build.ts";
 import { CheckCommand } from "./commands/check.ts";
 import { CleanCommand } from "./commands/clean.ts";
@@ -115,6 +128,7 @@ export * from "./atoms/lintOptions.ts";
 export * from "./atoms/metaOptions.ts";
 export * from "./atoms/testOptions.ts";
 export * from "./atoms/verifyOptions.ts";
+export * from "./atoms/bunOptions.ts";
 export * from "./atoms/viteOptions.ts";
 export * from "./commands/build.ts";
 export * from "./commands/check.ts";
@@ -227,6 +241,7 @@ export const AlephaCliServices = $module({
   // from a container that has the tasks and not the commands.
   atoms: [
     buildOptions,
+    bunOptions,
     checkOptions,
     dbOptions,
     desktopOptions,
@@ -238,8 +253,38 @@ export const AlephaCliServices = $module({
     verifyOptions,
     viteOptions,
   ],
+  // Toolchain `bun`: the same commands, bundled by Bun. Decided here, before
+  // the services below are registered, so nothing ever holds a Vite one.
+  register: (alepha) => {
+    if (!BunToolchain.isActive()) {
+      return;
+    }
+    alepha.with({ provide: ViteUtils, use: BunViteUtils });
+    alepha.with({ provide: ViteDevServerProvider, use: BunDevServerProvider });
+    alepha.with({ provide: BuildClientTask, use: BunBuildClientTask });
+    alepha.with({ provide: BuildServerTask, use: BunBuildServerTask });
+    alepha.with({ provide: BuildMcpViewsTask, use: BunBuildMcpViewsTask });
+    alepha.with({
+      provide: BuildServiceWorkerScriptsTask,
+      use: BunBuildServiceWorkerScriptsTask,
+    });
+  },
+  variants: [
+    BunAssets,
+    BunBuildClientTask,
+    BunBuildMcpViewsTask,
+    BunBuildServerTask,
+    BunBuildServiceWorkerScriptsTask,
+    BunBundler,
+    BunDevServerProvider,
+    BunParser,
+    BunRuntimePlugin,
+    BunTailwind,
+    BunViteUtils,
+  ],
   services: [
     // Services & providers
+    BunToolchain,
     AlephaCliUtils,
     PackageManagerUtils,
     ViteUtils,

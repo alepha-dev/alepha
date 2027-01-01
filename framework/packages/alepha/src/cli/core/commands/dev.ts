@@ -8,6 +8,7 @@ import { $logger } from "alepha/logger";
 import { FileSystemProvider } from "alepha/system";
 
 import { devOptions } from "../atoms/devOptions.ts";
+import { BunToolchain } from "../bun/BunToolchain.ts";
 import { AppEntryProvider } from "../providers/AppEntryProvider.ts";
 import {
   type OnAlephaLoadedHook,
@@ -29,6 +30,7 @@ export class DevCommand {
   protected readonly viteDevServer = $inject(ViteDevServerProvider);
   protected readonly boot = $inject(AppEntryProvider);
   protected readonly options = $store(devOptions);
+  protected readonly bun = $inject(BunToolchain);
 
   /**
    * Will run the project in watch mode.
@@ -67,7 +69,7 @@ export class DevCommand {
 
       if (apps.length > 0) {
         await this.runMultiple(root, apps, flags, mode);
-      } else {
+      } else if (!(await this.bun.handOver(root, "development"))) {
         this.applyPort(flags.port);
         await this.runSingle(root, {
           exitOnStartupError: !flags.retry && !process.stdout.isTTY,

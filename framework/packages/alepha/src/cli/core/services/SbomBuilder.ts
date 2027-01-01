@@ -117,6 +117,15 @@ export class SbomBuilder {
   }
 
   /**
+   * Record the module ids a build emitted, for a bundler with no such plugin.
+   */
+  public record(ids: Iterable<string>): void {
+    for (const id of ids) {
+      this.moduleIds.add(id);
+    }
+  }
+
+  /**
    * The module ids collected so far.
    */
   public collected(): string[] {

@@ -300,6 +300,7 @@ describe("SharedTools", () => {
         "@vitejs/plugin-react",
         "bun",
         "bun-types",
+        "oxc-parser",
         "vite",
       ]);
 
@@ -433,7 +434,14 @@ describe("SharedTools", () => {
     const lock = JSON.parse(
       readFileSync(join(assets, "tools-bun-lock.json"), "utf8"),
     );
-    const { bun, "bun-types": bunTypes, ...shared } = bunManifest.dependencies;
+    const {
+      bun,
+      "bun-types": bunTypes,
+      // What Bun's bundler has no answer to: a syntax tree.
+      "oxc-parser": parser,
+      ...shared
+    } = bunManifest.dependencies;
+    expect(parser).toMatch(/^\d+\.\d+\.\d+$/);
     expect(bunTypes).toBe(bun);
     expect(lock.packages[""].dependencies).toEqual(bunManifest.dependencies);
     expect(manifest.dependencies).toMatchObject(shared);

@@ -123,7 +123,7 @@ export class BuildMcpViewsTask extends BuildTask {
     root: string,
     source: string,
     styleSources: string[],
-  ): Promise<vite.Rollup.RollupOutput[]> {
+  ): Promise<McpViewOutput[]> {
     const [addSources, cleanSources] = this.plugin.styles(styleSources);
     const { build } = await this.viteUtils.importVite();
     const viteReact = await this.viteUtils.importViteReact();
@@ -187,7 +187,7 @@ export class BuildMcpViewsTask extends BuildTask {
   /**
    * The HTML document holding a view's script and styles.
    */
-  public document(outputs: vite.Rollup.RollupOutput[]): string {
+  public document(outputs: McpViewOutput[]): string {
     const scripts: string[] = [];
     const styles: string[] = [];
     for (const output of outputs) {
@@ -218,4 +218,14 @@ export class BuildMcpViewsTask extends BuildTask {
       .filter(Boolean)
       .join("\n");
   }
+}
+
+/**
+ * What {@link BuildMcpViewsTask} reads of a bundler's output.
+ */
+export interface McpViewOutput {
+  output: Array<
+    | { type: "chunk"; fileName: string; code: string }
+    | { type: "asset"; fileName: string; source: string | Uint8Array }
+  >;
 }

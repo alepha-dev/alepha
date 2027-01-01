@@ -108,6 +108,13 @@ export class BuildServiceWorkerScriptsTask extends BuildTask {
       );
     }
 
+    return await this.link(root, path);
+  }
+
+  /**
+   * Link one script with everything it imports.
+   */
+  protected async link(root: string, path: string): Promise<string> {
     const { build } = await this.viteUtils.importVite();
     const logger = this.viteUtils.createBufferedLogger();
     let result: vite.Rollup.RollupOutput | vite.Rollup.RollupOutput[];

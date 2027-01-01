@@ -73,7 +73,8 @@ const SETS: Record<string, ToolSet> = {
   bun: {
     file: "tools-bun",
     // `bun-types` declares what `"vitest"` exports under `bun test`.
-    tools: [...SHARED, "bun", "bun-types"],
+    // `oxc-parser` reads what Bun's bundler exposes no syntax tree of.
+    tools: [...SHARED, "bun", "bun-types", "oxc-parser"],
     types: ["oxfmt", "oxlint"],
   },
 };

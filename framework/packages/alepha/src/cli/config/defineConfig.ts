@@ -24,6 +24,8 @@ import {
   metaOptions,
   type TestOptions,
   testOptions,
+  type BunOptions,
+  bunOptions,
   type Toolchain,
   type VerifyOptions,
   verifyOptions,
@@ -42,10 +44,14 @@ export interface AlephaCliConfig {
   entry?: AppEntryOptions;
 
   /**
-   * The tools that lint, format, type check and test the app: `"node"` (the
-   * default) runs oxlint, oxfmt, `tsrs` and Vitest, `"bun"` runs Bun's own.
-   * Either way `alepha` installs them, Bun included, and Vite and Playwright
-   * stay the same.
+   * The tools that lint, format, type check, test, build and serve the app:
+   * `"node"` (the default) runs oxlint, oxfmt, `tsrs`, Vitest and Vite, `"bun"`
+   * runs Bun's own. Either way `alepha` installs them, Bun included, and
+   * Playwright stays the same.
+   *
+   * On `"bun"`, `alepha build` and `alepha dev` load no Vite: `vite.config.ts`
+   * and the `vite` key are not read (see `bun`), and `alepha dev` has no hot
+   * reload, an edit shows on the next request.
    *
    * It does not change what the app runs on: that is `build.runtime`.
    *
@@ -125,6 +131,14 @@ export interface AlephaCliConfig {
    * @example vite: { plugins: [myVitePlugin()] }
    */
   vite?: ViteOptions;
+
+  /**
+   * Options of the bundler `toolchain: "bun"` builds and serves with, in place
+   * of the `vite` key and of `vite.config.ts`.
+   *
+   * @example bun: { publicDir: "../assets/favicon" }
+   */
+  bun?: BunOptions;
 
   /**
    * Test options, as Vitest names them, merged over Alepha's defaults (`root`,
@@ -236,6 +250,10 @@ export const defineConfig = (input: AlephaCliConfig) => {
 
     if (config.vite) {
       alepha.set(viteOptions, config.vite);
+    }
+
+    if (config.bun) {
+      alepha.set(bunOptions, config.bun);
     }
 
     if (config.test) {

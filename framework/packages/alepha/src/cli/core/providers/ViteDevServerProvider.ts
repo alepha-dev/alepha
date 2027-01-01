@@ -186,7 +186,7 @@ export class ViteDevServerProvider {
   /**
    * Initialize the dev server and load Alepha.
    */
-  public async init(options: DevServerOptions): Promise<Alepha> {
+  public async init(options: DevServerOptions): Promise<Alepha | null> {
     this.options = options;
 
     // Before Vite exists, never in `setupEnvironment`: Vite watches `.env` and

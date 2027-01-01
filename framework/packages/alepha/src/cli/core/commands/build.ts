@@ -2,12 +2,14 @@ import { $inject, z } from "alepha";
 import { $command } from "alepha/command";
 
 import type { BuildRuntimeDeclaration } from "../atoms/buildOptions.ts";
+import { BunToolchain } from "../bun/BunToolchain.ts";
 import { BuildPipeline } from "../services/BuildPipeline.ts";
 import { BuildSlices } from "../services/BuildSlices.ts";
 
 export class BuildCommand {
   protected readonly pipeline = $inject(BuildPipeline);
   protected readonly slices = $inject(BuildSlices);
+  protected readonly bun = $inject(BunToolchain);
 
   public readonly build = $command({
     name: "build",
@@ -46,6 +48,9 @@ export class BuildCommand {
         .optional(),
     }),
     handler: async ({ flags, run, root }) => {
+      if (await this.bun.handOver(root, "production")) {
+        return;
+      }
       await this.pipeline.build({
         root,
         run,
