@@ -12,7 +12,14 @@ export type BlogPipelineIcon =
   | "deploy"
   | "edit"
   | "test"
-  | "fix";
+  | "fix"
+  | "domain"
+  | "request"
+  | "context"
+  | "database"
+  | "release"
+  | "package"
+  | "subscription";
 
 export interface BlogBarRow {
   label: string;
@@ -103,7 +110,13 @@ export type BlogBlock =
   /** A release's questline map, panned and zoomed in place. */
   | { type: "questmap"; caption: string }
   /** A rocket on its pad and a red button that launches it. */
-  | { type: "launch" };
+  | { type: "launch" }
+  /** An aquarium where each fish is a tenant: made by a button, deleted by a click. */
+  | { type: "tenants" }
+  /** Lore's apps table, simplified, with invented copies. */
+  | { type: "apps"; caption: string }
+  /** The classes a cron tick creates, before and after the build's topology. */
+  | { type: "coldstart"; caption: string };
 
 export type BlogKind = "release" | "article";
 
@@ -142,7 +155,12 @@ export interface BlogArticle {
   blocks: BlogBlock[];
 }
 
-export const BLOG_SLUGS = ["v1", "agent-loop", "first"] as const;
+export const BLOG_SLUGS = [
+  "multi-tenant",
+  "v1",
+  "agent-loop",
+  "first",
+] as const;
 
 export type BlogSlug = (typeof BLOG_SLUGS)[number];
 
@@ -569,7 +587,208 @@ const v1: BlogArticle = {
   ],
 };
 
-const ARTICLES: BlogArticle[] = [v1, agentLoop, first];
+const multiTenant: BlogArticle = {
+  slug: "multi-tenant",
+  kind: "article",
+  isSample: false,
+  date: "2026-12-23",
+  readTime: "5 min",
+  tag: "Cloudflare",
+  title: "Multi-tenant",
+  seoTitle:
+    "Multi-tenant SaaS on Cloudflare: one Worker and one D1 per customer",
+  subtitle: "How to build a cheap multi-tenant SaaS with Cloudflare.",
+  excerpt: "How to build a cheap multi-tenant SaaS with Cloudflare.",
+  author: NICOLAS,
+  blocks: [
+    { type: "tenants" },
+    {
+      type: "p",
+      text: "I wanted to build a small app for people who run a sports club. Something nice and easy to get into: if they want their own website, they have it in a few clicks. So the app has to be [multi-tenant](https://en.wikipedia.org/wiki/Multitenancy)!",
+    },
+    { type: "h2", text: "Why Cloudflare" },
+    {
+      type: "p",
+      text: "It was a good excuse to use Cloudflare Workers. **Zero servers to manage, zero databases to manage**, they take care of everything, and I sleep well at night. Alepha compiles the same code to [Cloudflare](/docs/guides-deployment-cloudflare) or [Docker](/docs/guides-deployment-docker), so there is no risk of getting locked in.",
+    },
+    { type: "h3", text: "D1 can be scary" },
+    {
+      type: "p",
+      text: "Workers are great, but D1, the small SQLite database that comes with them, can be scary. I had a few surprises with Drizzle and its migration scripts: D1 ignored a `PRAGMA foreign_keys=OFF`, and **the migration wiped the data without a word**.",
+    },
+    {
+      type: "p",
+      text: "There is no real transaction either. There is a `db.batch()`, but it's not a `BEGIN` / `COMMIT`, and it forces you to write code just for D1. I don't want that.",
+    },
+    { type: "h2", text: "First try: one column in every table" },
+    {
+      type: "p",
+      text: "At first, I added a feature to Alepha to keep the data apart: a small `db.organization()` column that you put in **ALL** your SQL tables, and an ORM that adds the `WHERE` on its own, from the context of the request.",
+    },
+    {
+      type: "pipeline",
+      steps: [
+        { icon: "domain", label: "Domain", detail: "acme.example.app" },
+        { icon: "request", label: "Request", detail: "a new one" },
+        { icon: "context", label: "Context", detail: 'club = "acme"' },
+        { icon: "database", label: "SQL", detail: 'where club_id = "acme"' },
+      ],
+      caption: "One app, one database, every club inside.",
+    },
+    {
+      type: "p",
+      text: "That was my first multi-tenant app on Cloudflare. Nice, but **a complete mess to run**:",
+    },
+    {
+      type: "list",
+      items: [
+        "**The jobs.** I wasn't going to trigger N jobs, so it was one cron that ticks, and it has to bypass `db.organization()` to reach every club.",
+        "**The size.** D1 is 10 GB, and 10 GB is a bit of a lie. Count on about 5 GB of your own data, the rest goes to SQLite: indexes and friends.",
+        "**The deploys.** One deploy is a deploy for everyone. If it goes wrong, every club is offline.",
+        "**The versions.** You can't customize one club, or hold back its upgrade. It's all or nothing.",
+        "**The usage.** It's quite hard to see which club consumes the most.",
+      ],
+    },
+    {
+      type: "p",
+      text: "And each club can have its own domain name, so every domain has to be mapped to the right club, every time. I remember bots having fun calling `<club-that-does-not-exist>.example.app`: it spammed D1 and added a nice wave of 404s to the logs.",
+    },
+    {
+      type: "p",
+      text: "So I wanted **one instance per club**, and that was far from done.",
+    },
+    { type: "h2", text: "One app per club" },
+    {
+      type: "p",
+      text: 'First, I needed a separate app as the front window of the SaaS, with a button to create a new instance. Claude suggested "Platform" as a name. It\'s a bad name, but mine were worse.',
+    },
+    {
+      type: "p",
+      text: 'Then, instead of a second app that holds everything, a "club" app that runs **ONE** club.',
+    },
+    { type: "h3", text: "A factory in Lore" },
+    {
+      type: "p",
+      text: "The idea was to build a factory in [Lore](/lore), with its [apps module](/lore/docs/ship-instances).",
+    },
+    {
+      type: "apps",
+      caption:
+        "Lore's apps, simplified, with made-up clubs. Each one has its own version, and they move one by one.",
+    },
+    {
+      type: "p",
+      text: "Cloudflare has an API to deploy Workers and to create D1, R2 and the rest. Look at how [Wrangler](https://developers.cloudflare.com/workers/wrangler/) works and you get a good idea of how to do it.",
+    },
+    {
+      type: "p",
+      text: "So the plan was simple: **build the website into one big versioned zip**. When someone subscribes, we just deploy the zip. When there is an update, the clubs are migrated one by one.",
+    },
+    {
+      type: "pipeline",
+      steps: [
+        { icon: "test", label: "CI", detail: "builds the zip" },
+        { icon: "release", label: "Release", detail: "version X" },
+        { icon: "package", label: "Club app", detail: "version X is ready" },
+      ],
+      caption: "A new version of the club app.",
+    },
+    {
+      type: "pipeline",
+      steps: [
+        { icon: "domain", label: "Platform", detail: "the front window" },
+        { icon: "subscription", label: "Subscription", detail: "a new club" },
+        { icon: "deploy", label: "Lore", detail: "deploys version X" },
+        { icon: "package", label: "Club", detail: "online" },
+      ],
+      caption: "A new club.",
+    },
+    { type: "h3", text: "From a container to code" },
+    {
+      type: "p",
+      text: "I started with [Cloudflare Containers](https://developers.cloudflare.com/containers/), running `alepha deploy` inside one. It took 2 or 3 minutes. That's long, and a container is a lot just to deploy. But I was happy: I could also put one given club on a VPS with [Bay](/bay), and keep Cloudflare as the default.",
+    },
+    {
+      type: "p",
+      text: "Today Lore [deploys to Bay and Cloudflare](/lore/docs/ship-deploying) in code, with no CLI involved. **It's much faster and much more reliable.**",
+    },
+    { type: "h2", text: "Then the problems" },
+    { type: "h3", text: "Crons, pure hell" },
+    {
+      type: "p",
+      text: "I have about 5 to 10 crons per club. Before, it was one tick, one job, done. Now with 100 clubs, it's 100 ticks, and some crons tick every 5 minutes. Each one loads the whole app and burns CPU. Every 5 minutes. For 100 clubs.",
+    },
+    {
+      type: "stats",
+      items: [
+        { label: "ticks a month for 100 clubs", value: "864,000" },
+        { label: "of CPU a month in the $5 plan", value: "30M ms" },
+        { label: "for each tick, and it's all gone", value: "35 ms" },
+      ],
+    },
+    {
+      type: "p",
+      text: "And that's for one cron, with nothing left for the visitors. **The CPU quota of the whole month goes to crons that do nothing.**",
+    },
+    {
+      type: "p",
+      text: "There is no magic fix. The cron itself is not the problem, you can tick every 5 minutes. The problem is the CPU spent each time, for nothing.",
+    },
+    {
+      type: "p",
+      text: "So Alepha got an aggressive optimization. The build exports the topology of the app: the classes, and how they are linked. On a cron tick, **it creates ONLY what the job needs**.",
+    },
+    {
+      type: "coldstart",
+      caption:
+        "The same tick, in a simplified app. Pages, API and tools wait for a request that needs them.",
+    },
+    { type: "h3", text: "1,000 cron triggers per account" },
+    {
+      type: "p",
+      text: "This one is a real limit. Cloudflare allows [1,000 cron triggers per account](https://developers.cloudflare.com/workers/platform/limits/), all Workers together. I was at 13 per club, so **the account is full at 76 clubs**, long before the 500 Workers.",
+    },
+    {
+      type: "p",
+      text: "The good news: a trigger is a schedule, not a job. Two jobs on the same `0 3 * * *` share one. So I made the jobs share their schedules, and **a club went from 13 triggers to 6**. That's 166 clubs per account.",
+    },
+    { type: "h3", text: "500 Workers per account" },
+    {
+      type: "p",
+      text: "Not a real problem. Lore can deploy to several Cloudflare accounts, and I don't know if I'll ever have 500 customers. But it came up early.",
+    },
+    {
+      type: "p",
+      text: "That's when I looked at [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). It's $25 a month and it lifts the limit. But it's not really the idea of 100% independent tenants, it's more about keeping untrusted apps in a sandbox. You also lose a few features, Cloudflare Workflows for example, and I didn't want to lose anything.",
+    },
+    { type: "h2", text: "Where it stands today" },
+    {
+      type: "p",
+      text: "It runs, and it's nice. **About 1 minute to create the infrastructure of a club.** We can shut it down and keep the D1, or not. 10 GB max per club is perfectly fine.",
+    },
+    {
+      type: "p",
+      text: "And since everything is independent, one club can move to a managed Postgres through [Hyperdrive](https://developers.cloudflare.com/hyperdrive/), IF it ever needs to.",
+    },
+    { type: "h2", text: "An army of fish" },
+    {
+      type: "p",
+      text: "When you go multi-tenant, you want to add a column to all your tables and call it a day. You usually avoid multiplying your infrastructure, because it's heavy and expensive.",
+    },
+    {
+      type: "p",
+      text: "But here, Cloudflare lets you spawn **an army of tenant fish for a ridiculous price** (EXCEPT THE CRONS).",
+    },
+    {
+      type: "star",
+      text: "If you like the project, a star on GitHub helps a lot.",
+      label: "Star on GitHub",
+      href: "https://github.com/alepha-dev/alepha",
+    },
+  ],
+};
+
+const ARTICLES: BlogArticle[] = [multiTenant, v1, agentLoop, first];
 
 /** Every post, newest first. */
 export const getBlogArticles = (): BlogArticle[] => ARTICLES;

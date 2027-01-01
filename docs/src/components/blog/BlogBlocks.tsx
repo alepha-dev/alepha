@@ -5,19 +5,26 @@ import {
   outlineEntry,
 } from "@alepha/ui";
 import {
+  IconArrowRight,
+  IconBraces,
   IconBug,
   IconChecklist,
+  IconCreditCard,
+  IconDatabase,
   IconGitPullRequest,
   IconInfoCircle,
   IconListTree,
   IconMessageCircle,
+  IconPackage,
   IconPencil,
   IconRefresh,
   IconRobot,
   IconSailboat,
   IconShieldCheck,
   IconStar,
+  IconTag,
   IconTestPipe,
+  IconWorld,
 } from "@tabler/icons-react";
 import { Link } from "alepha/react/router";
 import {
@@ -32,6 +39,8 @@ import { docs, docsHref } from "../../config/docs.ts";
 import BayEmblem from "../shared/BayEmblem.tsx";
 import LoreFairy from "../shared/fairy/LoreFairy.tsx";
 import FrameworkEmblem from "../shared/FrameworkEmblem.tsx";
+import { BlogApps } from "./BlogApps.tsx";
+import { BlogColdStart } from "./BlogColdStart.tsx";
 import {
   type BlogBlock,
   type BlogCoverId,
@@ -43,6 +52,7 @@ import { BlogLaunch } from "./BlogLaunch.tsx";
 import { BlogLoopGame } from "./BlogLoopGame.tsx";
 import { BlogQuestMap } from "./BlogQuestMap.tsx";
 import { BlogSproutFigure } from "./BlogSprout.tsx";
+import { BlogTenantTank } from "./BlogTenantTank.tsx";
 import { BlogChart } from "./BlogVisuals.tsx";
 
 type Doc = (typeof docs)[number];
@@ -616,6 +626,13 @@ const PIPELINE_ICONS: Record<BlogPipelineIcon, typeof IconRobot> = {
   edit: IconPencil,
   test: IconTestPipe,
   fix: IconRefresh,
+  domain: IconWorld,
+  request: IconArrowRight,
+  context: IconBraces,
+  database: IconDatabase,
+  release: IconTag,
+  package: IconPackage,
+  subscription: IconCreditCard,
 };
 
 interface BlogPipelineStep {
@@ -1067,6 +1084,12 @@ export const BlogBlockView = (props: { block: BlogBlock }) => {
       return <BlogQuestMap caption={block.caption} />;
     case "launch":
       return <BlogLaunch />;
+    case "tenants":
+      return <BlogTenantTank />;
+    case "apps":
+      return <BlogApps caption={block.caption} />;
+    case "coldstart":
+      return <BlogColdStart caption={block.caption} />;
     case "star":
       return (
         <aside className="eco-blog-star">
