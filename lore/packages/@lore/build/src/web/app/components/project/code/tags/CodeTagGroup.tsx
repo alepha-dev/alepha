@@ -1,11 +1,10 @@
-import { useClient, useQuery } from "alepha/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { CodeBrowserController } from "../../../../../../api/controllers/CodeBrowserController.ts";
 import type { CodeTagCommits } from "../../../../../../api/schemas/codeTagCommitsSchema.ts";
 import type { CodeTag } from "../../../../../../api/schemas/codeTagSchema.ts";
 import { whenNear } from "../parts/whenNear.ts";
 import CodeTagRelease from "./CodeTagRelease.tsx";
+import { useCodeTagCommits } from "./useCodeTagCommits.ts";
 
 export interface CodeTagGroupProps {
   projectId: number;
@@ -30,7 +29,6 @@ export interface CodeTagGroupProps {
  * a read per tag was thirteen at once on a first screen (#Q6707).
  */
 const CodeTagGroup = (props: CodeTagGroupProps) => {
-  const api = useClient<CodeBrowserController>();
   const node = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const { tags, projectId } = props;
@@ -40,44 +38,37 @@ const CodeTagGroup = (props: CodeTagGroupProps) => {
       return whenNear(node.current, 400, () => setNear(true));
     }
   }, [asks, near]);
-  const from = tags[0]?.name;
-  const { data, error } = useQuery(
-    {
-      enabled: asks && near,
-      key: ["code-tag-commits", projectId, tags.map((it) => it.sha).join(" ")],
-      handler: async () =>
-        (
-          await api.listCodeTagCommits({
-            params: { projectId },
-            query: { from, limit: tags.length },
-          })
-        ).tags,
-      onError: () => {},
-    },
-    [asks, near, from],
-  );
+  const { data, error } = useCodeTagCommits({
+    projectId,
+    enabled: asks && near,
+    part: tags.map((it) => it.sha).join(" "),
+    from: tags[0]?.name,
+    limit: tags.length,
+  });
   const read = props.brought ?? data ?? (error ? [] : undefined);
 
   return (
     <div ref={node}>
-      {tags.map((tag, index) => (
-        <CodeTagRelease
-          key={tag.name}
-          projectSlug={props.projectSlug}
-          projectId={projectId}
-          tag={tag}
-          previous={tags[index + 1]?.name ?? props.before}
-          brought={
-            read &&
-            (read.find((it) => it.tag === tag.name) ?? {
-              commits: [],
-              countCapped: false,
-            })
-          }
-          live={props.liveOf([tag.sha])}
-          last={index === tags.length - 1 && !props.before}
-        />
-      ))}
+      {tags.map((tag, index) => {
+        const brought = read?.find((it) => it.tag === tag.name);
+        return (
+          <CodeTagRelease
+            key={tag.name}
+            projectSlug={props.projectSlug}
+            projectId={projectId}
+            tag={tag}
+            previous={tags[index + 1]?.name ?? props.before}
+            brought={
+              // Its lines hold its place until the index has reached it.
+              read && !brought?.indexing
+                ? (brought ?? { commits: [], countCapped: false })
+                : undefined
+            }
+            live={props.liveOf([tag.sha])}
+            last={index === tags.length - 1 && !props.before}
+          />
+        );
+      })}
     </div>
   );
 };

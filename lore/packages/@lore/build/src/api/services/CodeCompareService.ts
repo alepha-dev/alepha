@@ -13,7 +13,7 @@ import { CodeCommitIndex } from "./CodeCommitIndex.ts";
  *
  * The merge base is the backend's (`git merge-base` on disk, a capped walk
  * on Artifacts); the lists and counts are the commit index's, so they say
- * `indexing` while the index has not reached both commits.
+ * `indexing` while the index has not reached both commits and all between.
  */
 export class CodeCompareService {
   /**
@@ -36,7 +36,12 @@ export class CodeCompareService {
       head,
     );
     const known = await this.index.known(repository.id, [base, head]);
-    const indexing = !known.has(base) || !known.has(head);
+    // Both ends are known before what is between them (#Q6833).
+    const indexing =
+      !known.has(base) ||
+      !known.has(head) ||
+      ((await this.index.frontier(repository.id, 1)).length > 0 &&
+        !(await this.index.tellsApart(repository.id, head, base)));
     if (indexing) {
       return {
         mergeBase: merge.kind === "ok" ? merge.sha : undefined,

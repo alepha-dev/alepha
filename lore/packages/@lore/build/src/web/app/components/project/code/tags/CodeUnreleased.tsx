@@ -82,7 +82,7 @@ const CodeUnreleased = (props: CodeUnreleasedProps) => {
           {tr("code.tags.compare")}
         </Button>
       }
-      commits={data.compare.commits}
+      commits={data.compare.indexing ? undefined : data.compare.commits}
       count={data.commits}
       allHref={href}
     />

@@ -11,6 +11,7 @@ import { CODE_SCROLLER } from "./parts/whenNear.ts";
 import CodeTagGroup from "./tags/CodeTagGroup.tsx";
 import CodeTagsLoading from "./tags/CodeTagsLoading.tsx";
 import CodeUnreleased from "./tags/CodeUnreleased.tsx";
+import { useCodeTagCommits } from "./tags/useCodeTagCommits.ts";
 import { useCodeUnreleased } from "./tags/useCodeUnreleased.ts";
 
 /**
@@ -46,17 +47,12 @@ const CodeTagsPage = () => {
     },
     [project?.id],
   );
-  const { data: first, loading: firstLoading } = useQuery(
-    {
-      enabled: Boolean(project && detail),
-      key: ["code-tag-commits", project?.id, "first"],
-      handler: async () =>
-        (await api.listCodeTagCommits({ params, query: { limit: GROUP } }))
-          .tags,
-      onError: () => {},
-    },
-    [project?.id],
-  );
+  const { data: first, loading: firstLoading } = useCodeTagCommits({
+    projectId: project?.id,
+    enabled: Boolean(project && detail),
+    part: "first",
+    limit: GROUP,
+  });
   const { data: unreleased, loading: unreleasedLoading } = useCodeUnreleased(
     project?.id,
     detail,

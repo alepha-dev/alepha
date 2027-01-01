@@ -196,6 +196,79 @@ export class CodeCommitIndex {
   }
 
   /**
+   * Whether every commit `head` has since `base`, or every one it has without
+   * a base, is indexed (#Q6833). The backfill starts from each branch and tag
+   * at once, so both ends of a range are known before what is between them.
+   */
+  public async whole(
+    repositoryId: number,
+    head: string,
+    base?: string,
+  ): Promise<boolean> {
+    const c = this.commits.table;
+    return !(await this.walkMeets(
+      repositoryId,
+      head,
+      base,
+      sql`NOT EXISTS (SELECT 1 FROM ${c} AS c
+        WHERE c.${sql.identifier(c.sha.name)} = rh.sha
+        AND c.${sql.identifier(c.repositoryId.name)} = ${repositoryId})`,
+    ));
+  }
+
+  /**
+   * Whether the commits `head` has and `base` has not can be told (#Q6833).
+   * Each of them is indexed, and none can be one `base` already had: either
+   * every path from `head` ends at `base`, which makes them all newer, or the
+   * history of `base` is read too and can be subtracted.
+   */
+  public async tellsApart(
+    repositoryId: number,
+    head: string,
+    base: string,
+  ): Promise<boolean> {
+    if (!(await this.whole(repositoryId, head, base))) return false;
+    const p = this.parents.table;
+    const pastBase = await this.walkMeets(
+      repositoryId,
+      head,
+      base,
+      sql`rh.sha <> ${base} AND NOT EXISTS (SELECT 1 FROM ${p} AS r
+        WHERE r.${sql.identifier(p.sha.name)} = rh.sha
+        AND r.${sql.identifier(p.repositoryId.name)} = ${repositoryId})`,
+    );
+    return !pastBase || (await this.whole(repositoryId, base, head));
+  }
+
+  /**
+   * Whether the walk from `head`, which stops at `base`, meets a commit
+   * matching `where`, written on `rh.sha`.
+   */
+  protected async walkMeets(
+    repositoryId: number,
+    head: string,
+    base: string | undefined,
+    where: SQL,
+  ): Promise<boolean> {
+    const p = this.parents.table;
+    const col = (name: string) => sql.identifier(name);
+    const rows = await this.commits.query(
+      sql`WITH RECURSIVE
+        rh(sha) AS (
+          SELECT ${head}
+          UNION
+          SELECT e.${col(p.parentSha.name)} FROM ${p} AS e
+          JOIN rh ON e.${col(p.sha.name)} = rh.sha
+          WHERE e.${col(p.repositoryId.name)} = ${repositoryId}
+          ${base ? sql`AND rh.sha <> ${base}` : sql``}
+        )
+        SELECT rh.sha AS sha FROM rh WHERE ${where} LIMIT 1`,
+      CodeCommitIndex.FrontierRow,
+    );
+    return rows.length > 0;
+  }
+
+  /**
    * The rows of the commits that wrote `blobSha` at `path` (#Q4138): who
    * produced a version of a file. The `(repositoryId, path)` index answers
    * it; the blob narrows it to one row almost always.

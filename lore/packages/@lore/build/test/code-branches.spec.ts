@@ -86,7 +86,7 @@ describe("code browser: branches, tags and compare", () => {
 
     // Not indexed yet: named, with nothing claimed about them.
     expect(await read({ limit: 1 })).toEqual([
-      { tag: "v7", commits: [], countCapped: false },
+      { tag: "v7", commits: [], countCapped: false, indexing: true },
     ]);
 
     await ctx.alepha.inject(CodeCommitIndex).walk(ctx.repository, [tip], 100);
@@ -109,6 +109,122 @@ describe("code browser: branches, tags and compare", () => {
       ["v1", undefined, 2],
     ]);
     expect(await read({ from: "gone" })).toEqual([]);
+  });
+
+  it("says a tag is not indexed until every commit it brought is (#Q6833)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const tips: string[] = [];
+    for (let index = 1; index <= 3; index++) {
+      for (let part = 1; part <= 3; part++) {
+        h.commit(`part ${part} of ${index}`, { "a.txt": `${index}.${part}\n` });
+      }
+      tips.unshift(h.commit(`end of ${index}`, { "b.txt": `${index}\n` }));
+      h.git("tag", `v${index}`);
+    }
+    // On a file: no history to wait for, now or ever.
+    h.git("tag", "blob", "HEAD:a.txt");
+    h.push();
+    const index = ctx.alepha.inject(CodeCommitIndex);
+    const read = async () =>
+      (
+        await api().listCodeTagCommits.fetch(
+          { params: params(), query: {} },
+          as(),
+        )
+      ).data.tags.map((it) => [it.tag, it.indexing, it.commits.length]);
+
+    // The index starts from every tag at once: the three ends are known, and
+    // nothing between them.
+    await index.walk(ctx.repository, tips, 3);
+    expect(await read()).toEqual([
+      ["v3", true, 0],
+      ["v2", true, 0],
+      ["v1", true, 0],
+      ["blob", false, 0],
+    ]);
+    // The newest is whole before the others are.
+    await index.walk(
+      ctx.repository,
+      await index.frontier(ctx.repository.id),
+      3,
+    );
+    for (const commit of ["HEAD~2", "HEAD~3"]) {
+      await index.walk(ctx.repository, [h.git("rev-parse", commit).trim()], 1);
+    }
+    expect(await read()).toEqual([
+      ["v3", false, 4],
+      ["v2", true, 0],
+      ["v1", true, 0],
+      ["blob", false, 0],
+    ]);
+    await index.walk(
+      ctx.repository,
+      await index.frontier(ctx.repository.id),
+      100,
+    );
+    expect(await read()).toEqual([
+      ["v3", false, 4],
+      ["v2", false, 4],
+      ["v1", false, 4],
+      ["blob", false, 0],
+    ]);
+  });
+
+  it("claims no commit of the tag before while its history has a gap (#Q6833)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const main: string[] = [];
+    for (let index = 1; index <= 6; index++) {
+      main.push(h.commit(`main ${index}`, { "a.txt": `${index}\n` }));
+    }
+    h.git("tag", "v1");
+    // A branch from an old commit, merged and tagged: its side of the history
+    // is short, and reaches the root before v1's own does.
+    h.git("checkout", "-b", "side", main[1]);
+    const side = h.commit("side", { "b.txt": "1\n" });
+    h.git("checkout", "main");
+    h.git("merge", "--no-ff", "-m", "merge side", "side");
+    const merge = h.git("rev-parse", "HEAD").trim();
+    h.git("tag", "v2");
+    h.push();
+    const index = ctx.alepha.inject(CodeCommitIndex);
+    const read = async () =>
+      (
+        await api().listCodeTagCommits.fetch(
+          { params: params(), query: {} },
+          as(),
+        )
+      ).data.tags.map((it) => [
+        it.tag,
+        it.indexing,
+        it.commits.map((commit) => commit.subject),
+      ]);
+    const compare = async () =>
+      (
+        await api().getCodeCompare.fetch(
+          { params: params(), query: { base: "v1", head: "v2" } },
+          as(),
+        )
+      ).data;
+
+    for (const sha of [merge, main[5], side, main[1], main[0]]) {
+      await index.walk(ctx.repository, [sha], 1);
+    }
+    expect((await read())[0]).toEqual(["v2", true, []]);
+    expect((await compare()).indexing).toBe(true);
+
+    await index.walk(
+      ctx.repository,
+      await index.frontier(ctx.repository.id),
+      100,
+    );
+    expect((await read())[0]).toEqual(["v2", false, ["merge side", "side"]]);
+    expect(await compare()).toMatchObject({ indexing: false, ahead: 2 });
   });
 
   it("compares two revisions from their merge base, a branch with a slash included", async ({

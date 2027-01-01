@@ -371,7 +371,11 @@ test.describe("Code browser", () => {
         await tab.goto(`/${project.slug}/code/tags`);
         const entries = tab.getByTestId("code-tag");
         await expect(entries).toHaveCount(14, { timeout: 20_000 });
-        await expect(entries.first()).toContainText(newest);
+        // The push is answered before its commits are indexed, and the page
+        // may be open by then: it reads them again, with no reload (#Q6833).
+        await expect(entries.first()).toContainText(newest, {
+          timeout: 60_000,
+        });
         // The window `ui.repeated-action` counts in.
         await tab.waitForTimeout(2_000);
         const shift = await tab.evaluate(
@@ -406,18 +410,25 @@ test.describe("Code browser", () => {
       const { tab } = opened[1]!;
       await tab.bringToFront();
       await tab.getByTestId("code-tags").hover();
+      // What is read already has its commits, however slow the index is.
+      const placeholders = async (margin: number) =>
+        tab
+          .getByTestId("code-tag-loading")
+          .evaluateAll(
+            (nodes, below) =>
+              nodes.filter(
+                (it) =>
+                  it.getBoundingClientRect().top < window.innerHeight + below,
+              ).length,
+            margin,
+          );
+      await expect
+        .poll(async () => placeholders(400), { timeout: 60_000 })
+        .toBe(0);
       for (let turn = 0; turn < 30; turn++) {
         await tab.mouse.wheel(0, 150);
         await tab.waitForTimeout(100);
-        const waiting = await tab
-          .getByTestId("code-tag-loading")
-          .evaluateAll(
-            (nodes) =>
-              nodes.filter(
-                (it) => it.getBoundingClientRect().top < window.innerHeight,
-              ).length,
-          );
-        expect(waiting).toBe(0);
+        expect(await placeholders(0)).toBe(0);
       }
       await expect(
         tab.getByText("part 1 of version 1", { exact: true }),

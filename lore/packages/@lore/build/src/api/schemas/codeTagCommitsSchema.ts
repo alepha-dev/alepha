@@ -14,6 +14,11 @@ export const codeTagCommitsSchema = z.object({
    */
   count: z.integer().optional(),
   countCapped: z.boolean(),
+  /**
+   * The commit index has not reached all of them yet: `commits` is empty and
+   * nothing is claimed about the tag, to ask again in a moment.
+   */
+  indexing: z.boolean(),
 });
 
 export type CodeTagCommits = Infer<typeof codeTagCommitsSchema>;

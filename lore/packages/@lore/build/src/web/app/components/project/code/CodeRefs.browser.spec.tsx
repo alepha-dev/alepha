@@ -11,7 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Alepha } from "alepha";
-import { AlephaDateTime } from "alepha/datetime";
+import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaLogger } from "alepha/logger";
 import { AlephaContext, AlephaReact } from "alepha/react";
 import { AlephaReactI18n, I18nProvider } from "alepha/react/i18n";
@@ -376,6 +376,110 @@ describe("code browser: branches and tags", () => {
     expect(await screen.findByTestId("code-tag")).toBeTruthy();
     expect(screen.queryByTestId("code-tags-loading")).toBeNull();
     expect(asked).toBe(0);
+  });
+
+  it("waits for the index under each tag, and stops asking once it has them (#Q6833)", async ({
+    expect,
+  }) => {
+    const entry = (sha: string, subject: string) =>
+      ({
+        sha: sha.repeat(40),
+        subject,
+        authorName: "Ada",
+        authorEmail: "ada@example.com",
+        authoredAt: 1,
+        committedAt: 1,
+        parents: [],
+        quests: [],
+      }) satisfies CodeLogEntry;
+    // Seven tags: the page reads the first five, the group under them its own.
+    const names = [7, 6, 5, 4, 3, 2, 1].map((it) => `1.${it}.0`);
+    const asked = { first: 0, rest: 0 };
+    const indexed = new Set<string>();
+    answers.listCodeTags = async () => ({
+      tags: names.map((name, index) => ({
+        name,
+        sha: String(index + 1).repeat(40),
+        commit: {
+          sha: String(index + 1).repeat(40),
+          subject: name,
+          authorName: "Ada",
+          committedAt: 100 - index,
+        },
+      })),
+    });
+    answers.listCodeDeployments = async () => ({ deployments: [] });
+    answers.listCodeTagCommits = async (input: {
+      query: { from?: string; limit: number };
+    }) => {
+      const { from, limit } = input.query;
+      asked[from ? "rest" : "first"] += 1;
+      const start = from ? names.indexOf(from) : 0;
+      return {
+        tags: names.slice(start, start + limit).map((tag) => ({
+          tag,
+          commits: indexed.has(tag) ? [entry("c", `feat: in ${tag}`)] : [],
+          count: indexed.has(tag) ? 1 : undefined,
+          countCapped: false,
+          indexing: !indexed.has(tag),
+        })),
+      };
+    };
+    // What no tag has waits the same way.
+    answers.getCodeSinceTag = async () => ({
+      tag: { name: "1.7.0", sha: SHA },
+      commits: 1,
+    });
+    answers.getCodeCompare = async () => {
+      const indexing = !indexed.has("main");
+      return { commits: indexing ? [] : [entry("d", "feat: soon")], indexing };
+    };
+    await mount(<CodeTagsPage />);
+    await waitFor(() => expect(asked).toEqual({ first: 1, rest: 1 }));
+    const waiting = () => screen.queryAllByTestId("code-tag-loading").length;
+    await waitFor(() => expect(waiting()).toBe(8));
+    const clock = alepha!.inject(DateTimeProvider);
+    const tick = () =>
+      act(async () => {
+        await clock.travel([3, "seconds"]);
+      });
+
+    // The newest is indexed first, and the others keep waiting.
+    indexed.add("1.7.0");
+    await tick();
+    await waitFor(() => expect(screen.getByText("in 1.7.0")).toBeTruthy());
+    expect(waiting()).toBe(7);
+
+    // Nobody looks: nothing is asked.
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      const before = { ...asked };
+      await tick();
+      await tick();
+      expect(asked).toEqual(before);
+      hidden = false;
+
+      for (const name of ["main", ...names]) indexed.add(name);
+      // More than once: a poll that stops during `travel` can make it skip
+      // the next one.
+      await waitFor(async () => {
+        await tick();
+        expect(waiting()).toBe(0);
+      });
+      expect(screen.getAllByTestId("code-tag-line")).toHaveLength(8);
+
+      const done = { ...asked };
+      await act(async () => {
+        await clock.travel([30, "seconds"]);
+      });
+      expect(asked).toEqual(done);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).hidden;
+    }
   });
 
   it("reads what a tag brought when the first answer was older than the tag", async ({

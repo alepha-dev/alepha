@@ -786,17 +786,36 @@ export class CodeBrowserService {
     if (start < 0) return [];
     const cap = CodeCompareService.CAP;
     const end = start + (query.limit ?? CodeBrowserService.TAGS_PAGE);
-    // While the index has not reached a commit, what follows it is unknown:
-    // no commit, as a compare answers.
     const known = await this.index.known(
       repository.id,
       tags.slice(start, end + 1).map((it) => it.sha),
     );
+    // Asked before the commits are read: the index only grows, so a history
+    // whole here is whole there.
+    const gaps = (await this.index.frontier(repository.id, 1)).length > 0;
     const read = await Promise.all(
       tags.slice(start, end).map(async (tag, index) => {
-        const previous = tags[start + index + 1];
-        if (!known.has(tag.sha) || (previous && !known.has(previous.sha))) {
-          return { tag: tag.name, rows: [], countCapped: false };
+        const next = tags[start + index + 1];
+        // A tag on something else than a commit has no history to start from,
+        // and the index never holds it.
+        const previous = next?.commit ? next : undefined;
+        const nothing = { tag: tag.name, rows: [], countCapped: false };
+        if (!tag.commit) return { ...nothing, indexing: false };
+        // While the index has not reached all of them, what the tag brought
+        // is unknown, and the answer says so (#Q6833).
+        if (
+          !known.has(tag.sha) ||
+          (previous && !known.has(previous.sha)) ||
+          (gaps &&
+            !(previous
+              ? await this.index.tellsApart(
+                  repository.id,
+                  tag.sha,
+                  previous.sha,
+                )
+              : await this.index.whole(repository.id, tag.sha)))
+        ) {
+          return { ...nothing, indexing: true };
         }
         const rows = previous
           ? await this.index.between(
@@ -816,6 +835,7 @@ export class CodeBrowserService {
           rows: rows.slice(0, cap),
           count: previous ? Math.min(rows.length, cap) : undefined,
           countCapped: rows.length > cap,
+          indexing: false,
         };
       }),
     );
