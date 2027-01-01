@@ -28,7 +28,7 @@ inputs:
       (`framework/packages/alepha/assets/tools-bun.json`): with any other on
       the PATH, `yarn test` downloads it.
     required: false
-    default: "1.4.5"
+    default: "1.5.0"
 
 runs:
   using: composite

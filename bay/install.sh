@@ -52,7 +52,7 @@ set -eu
 
 # The Bun this installer starts from: package.json's bay.bun (a spec checks
 # they agree). `bay install` then installs the one the chosen version pins.
-BUN_VERSION="1.4.5"
+BUN_VERSION="1.5.0"
 
 die() {
   echo "install.sh: $*" >&2
