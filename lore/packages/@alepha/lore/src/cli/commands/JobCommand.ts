@@ -180,6 +180,8 @@ export class JobCommand {
           ["Last output", job.lastEventAt],
           ["Exit code", job.exitCode],
           ["Reason", job.reason],
+          // The job its session went on in (#Q6825): read that one instead.
+          ["Continued in", job.latestJobId],
           ["Warning", job.warning],
           // Its steps (#Q4433): the quests its key accepted, done of total,
           // or for a single quest its objectives.

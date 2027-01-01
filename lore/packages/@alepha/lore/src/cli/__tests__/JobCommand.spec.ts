@@ -200,6 +200,25 @@ describe("JobCommand and PromptCommand chunked getJobLog (#Q5494)", () => {
     expect(statusLine()).toContain("running");
   });
 
+  it("names the job an ended one's session went on in (#Q6825)", async ({
+    expect,
+  }) => {
+    const { jobs, printed, run } = create();
+    const api = (jobs as unknown as { api: Record<string, unknown> }).api;
+    api.getJob = async () => ({
+      id: "job-1",
+      kind: "agent",
+      status: "failed",
+      latestJobId: "job-2",
+      queuedAt: "2026-12-29T19:00:00.000Z",
+      input: {},
+    });
+    await run(jobs.get, "job-1");
+    expect(printed.find((line) => line.includes("Continued in"))).toContain(
+      "job-2",
+    );
+  });
+
   it("supports --after-stdout and --after-stderr on lore job get (#Q5535)", async ({
     expect,
   }) => {

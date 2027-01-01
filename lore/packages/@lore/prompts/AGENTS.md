@@ -4,7 +4,7 @@
 
 ## Layout
 
-`src/api` (module `LorePromptsApi`), `src/mcp` (`LorePromptsMcp`), `src/web` (`LorePromptsWeb`, which injects `PromptsRouter` from `register()`), `src/schemas`. Strings live in core's locales, like every package's.
+`src/api` (module `LorePromptsApi`), `src/mcp` (`LorePromptsMcp`), `src/web` (`LorePromptsWeb`, which injects `PromptsRouter` from `register()`), `src/schemas`, `src/view` (the job card `prompt_run` and `agent_run` draw in an MCP host, #E275: English only, no catalog). Strings live in core's locales, like every package's.
 
 ## Core keeps the contract
 

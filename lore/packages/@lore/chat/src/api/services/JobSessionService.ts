@@ -324,6 +324,20 @@ export class JobSessionService implements JobSessionHandler {
   }
 
   /**
+   * The latest job of a job's session, when it is another one (#Q6825):
+   * `chat_rooms.hostJobId` moves to each job that continues the session.
+   */
+  public async latestJobId(jobId: string): Promise<string | undefined> {
+    const roomId = await this.roomIdForJob(jobId);
+    const room = roomId
+      ? await this.rooms.findOne({ where: { id: { eq: roomId } } })
+      : undefined;
+    return room && ChatJobRooms.isJobRoom(room) && room.hostJobId !== jobId
+      ? (room.hostJobId ?? undefined)
+      : undefined;
+  }
+
+  /**
    * Batched `host_jobs.id -> chat_rooms.id` lookup for job lists, matching
    * both the latest `chat_rooms.hostJobId` and earlier jobs in a continued
    * or resumed `Job` session thread via indexed `chat_messages.hostJobId`

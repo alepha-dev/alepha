@@ -64,7 +64,11 @@ describe("prompt concurrency", () => {
     expect(first.jobId).toBeDefined();
 
     const second = await run("triage");
-    expect(second).toEqual({ queuedBehind: first.jobId, skipped: [] });
+    expect(second).toEqual({
+      queuedBehind: first.jobId,
+      url: expect.stringMatching(new RegExp(`/jobs/${first.jobId}$`)),
+      skipped: [],
+    });
     const third = await run("triage");
     expect(third.queuedBehind).toBe(first.jobId);
     expect(await w.waiting()).toHaveLength(1);

@@ -2625,6 +2625,8 @@ __metadata:
     lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
+    react-markdown: "npm:^10.1.0"
+    remark-gfm: "npm:^4.0.1"
     vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
   languageName: unknown

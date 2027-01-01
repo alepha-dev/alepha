@@ -225,6 +225,12 @@ export const promptRenderResultSchema = z.object({ text: z.string() });
 export const promptRunResultSchema = z.object({
   jobId: z.uuid().optional(),
   queuedBehind: z.uuid().optional(),
+  url: z
+    .string()
+    .optional()
+    .describe(
+      "The run's page in Lore, or the page of the running job it waits behind.",
+    ),
   machine: z
     .string()
     .optional()

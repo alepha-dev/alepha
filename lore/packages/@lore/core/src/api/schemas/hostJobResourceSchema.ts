@@ -146,6 +146,18 @@ export const hostJobResourceSchema = z.object({
    */
   waiting: z.boolean().optional(),
   /**
+   * The job this ended one's session went on in (#Q6825): Lore continues a
+   * job cut by a context limit, a lost machine or an account out of credit,
+   * and an answered question, in a new one. Only on `getJob`, and absent
+   * when this job is its session's latest.
+   */
+  latestJobId: z
+    .uuid()
+    .optional()
+    .describe(
+      "The job that continues this ended one, in the same session: read it instead.",
+    ),
+  /**
    * Linked Lore CI run target for `kind: "ci"` jobs (#E236, #Q5600), so
    * `/jobs/:jobId` redirects and job links open `Code > CI > Run`.
    */

@@ -23,6 +23,7 @@ import {
   type PromptJobCause,
   type PromptResource,
   hostJobs,
+  projects,
   renderPromptText,
 } from "@lore/core/schemas";
 import { $inject } from "alepha";
@@ -85,6 +86,7 @@ export class PromptRunService {
   protected readonly security = $inject(ProjectSecurityService);
   protected readonly jobs = $repository(hostJobs);
   protected readonly queue = $repository(promptQueue);
+  protected readonly projects = $repository(projects);
   protected readonly hostJobs = $inject(HostJobService);
   protected readonly jobSessions = $inject(JobSessions);
   protected readonly credit = $inject(AccountCreditService);
@@ -185,7 +187,11 @@ export class PromptRunService {
       // The job may have ended between the two reads, its end finding
       // nothing to start: then this run starts now, as the waiting one.
       if (await this.activeJob(projectId, name, key)) {
-        return { queuedBehind: active.id, skipped: [] };
+        return {
+          queuedBehind: active.id,
+          url: await this.pageOf(projectId, active.id),
+          skipped: [],
+        };
       }
     }
     // The job-mode bot that runs it (#E240): a continued job's own, else the
@@ -417,8 +423,25 @@ export class PromptRunService {
       ...(sessionRef?.roomId ? { roomId: sessionRef.roomId } : {}),
       ...(job.machine ? { machine: job.machine } : {}),
       ...(job.waits ? { waits: job.waits } : {}),
+      url: await this.pageOf(projectId, job.id, sessionRef?.roomId),
       skipped: skipped ?? [],
     };
+  }
+
+  /**
+   * A job's page in Lore (#Q6825), as `AgentRunService` answers it.
+   */
+  protected async pageOf(
+    projectId: number,
+    jobId: string,
+    roomId?: string,
+  ): Promise<string> {
+    const projectUrl = this.registry.projectUrlOf(
+      await this.projects.getById(projectId),
+    );
+    return roomId
+      ? `${projectUrl}/sessions/${roomId}`
+      : `${projectUrl}/jobs/${jobId}`;
   }
 
   /**
@@ -815,6 +838,12 @@ export interface PromptRunBody {
  */
 export interface PromptRunOutcome {
   jobId?: string;
+  /**
+   * The page of the job it started, its session's when it has one, or of the
+   * running job it waits behind. A bare path when Lore does not know its own
+   * address.
+   */
+  url?: string;
   /**
    * Linked `Job` Agent Session room id (`chat_rooms.id`, #E236, #Q5597).
    */

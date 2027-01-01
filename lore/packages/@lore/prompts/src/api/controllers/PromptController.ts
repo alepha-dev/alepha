@@ -472,6 +472,11 @@ export class PromptController {
          */
         queuedBehind: z.uuid().optional(),
         /**
+         * The page of the job it started, or of the one it waits behind
+         * (#Q6825).
+         */
+        url: z.string().optional(),
+        /**
          * The machine that has the job, by slug, or why it still waits for
          * one (#E274).
          */

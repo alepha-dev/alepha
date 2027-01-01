@@ -196,9 +196,11 @@ export class HostJobController {
         : undefined;
       // A job of the shared queue says why it still waits (#E274).
       const waitReason = await this.service.waitReasonOf(row);
+      const latestJobId = await this.latestOf(row, user?.id);
       return {
         ...job,
         ...(waitReason ? { waitReason } : {}),
+        ...(latestJobId ? { latestJobId } : {}),
         ...(model ? { model } : {}),
         ...(this.service.pokeable(row, runners?.tools)
           ? { pokeable: true }
@@ -209,6 +211,31 @@ export class HostJobController {
       };
     },
   });
+
+  /**
+   * The job an ended one went on in (#Q6825), when the reader may read it. A
+   * job that still runs is its session's latest, so nothing is read for it.
+   */
+  protected async latestOf(
+    row: HostJob,
+    userId: string | undefined,
+  ): Promise<string | undefined> {
+    if (row.kind !== "agent" || !HOST_JOB_TERMINAL.includes(row.status)) {
+      return undefined;
+    }
+    const latestJobId = await this.jobSessions.latestJobId(row.id);
+    if (!latestJobId) return undefined;
+    const latest = await this.service
+      .getRow(latestJobId)
+      .catch((error: unknown) => {
+        // Its row may be pruned: this one still reads.
+        if (error instanceof NotFoundError) return undefined;
+        throw error;
+      });
+    return latest && (await this.jobsPort.canReadJob(latest, userId))
+      ? latestJobId
+      : undefined;
+  }
 
   /**
    * The log past what the caller holds, `stdout` and `stderr` in bytes. With

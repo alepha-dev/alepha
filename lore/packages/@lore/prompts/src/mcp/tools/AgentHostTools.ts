@@ -50,6 +50,8 @@ export class AgentHostTools {
       "Hand free text to an agent CLI (Claude Code, Copilot CLI, Antigravity, Codex) on the project's Agent host, with no saved prompt: answers the job's id and page, and the machine that has it, or why it waits for one when it names none. The job is an agent job like prompt_run's: follow it with job_get (and log), job_poke, job_cancel, and continue one that failed, timed out or was cancelled with continue. The agent reads the project's repository at ref (the default branch when absent) and never writes to it. Needs prompt:manage, host:update and host:read, since free text skips the review a saved prompt gets. An agent job cannot run one.",
     annotations: { readOnlyHint: false, destructiveHint: false },
     schema: { params: agentRunParamsSchema, result: agentRunResultSchema },
+    // The job's card in the conversation (#Q6825, #E275).
+    ui: { view: () => import("../../view/JobCard.tsx") },
     handler: async ({ params }) => {
       const projectId = await this.projects.resolveProjectId(
         params.project,

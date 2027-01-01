@@ -53,6 +53,10 @@ export interface JobSessionHandler {
    * The jobs whose session waits on a question the job asked (#Q5764).
    */
   waitingJobs(jobIds: string[]): Promise<Set<string>>;
+  /**
+   * The latest job of a job's session, when it is another one (#Q6825).
+   */
+  latestJobId(jobId: string): Promise<string | undefined>;
 }
 
 /**
@@ -152,6 +156,15 @@ export class JobSessions {
   public async waitingJobs(jobIds: string[]): Promise<Set<string>> {
     if (!this.handler || jobIds.length === 0) return new Set();
     return this.handler.waitingJobs(jobIds);
+  }
+
+  /**
+   * The job an ended one's session went on in (#Q6825): a context limit, a
+   * lost machine or an answered question starts a new job in the same
+   * session. `undefined` when this one is still its latest.
+   */
+  public async latestJobId(jobId: string): Promise<string | undefined> {
+    return this.handler?.latestJobId(jobId);
   }
 
   public async ciRunTargetsForJobs(
