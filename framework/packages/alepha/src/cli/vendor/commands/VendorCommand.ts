@@ -112,8 +112,14 @@ export class VendorCommand {
         errors: [],
       };
 
+      let linker: "written" | "kept" | "advise" = "kept";
+
       if (result.synced.length > 0) {
         const pmName = await this.pm.getPackageManager(root);
+        // Before the install, which it changes: see `hoistBunLinker`.
+        if (pmName === "bun") {
+          linker = await this.vendorService.hoistBunLinker(root);
+        }
         await run(`${pmName} install`, { root });
 
         // ⚠️ **After the install, and it has to be.** The vendored packages
@@ -156,6 +162,16 @@ export class VendorCommand {
         for (const pkg of result.synced) {
           process.stdout.write(`  ${c.set("GREEN", "\u2713")} ${pkg}\n`);
         }
+      }
+
+      if (linker === "written") {
+        process.stdout.write(
+          `\nWrote ${c.set("CYAN", "bunfig.toml")} with the hoisted linker: vendored packages are workspaces, and Bun's default linker would give them and the app two copies of a dependency.\n`,
+        );
+      } else if (linker === "advise") {
+        process.stdout.write(
+          `\n${c.set("ORANGE", "warning")} Vendored packages are workspaces, and Bun's default linker can give them and the app two copies of a dependency. Set ${c.set("CYAN", 'linker = "hoisted"')} under ${c.set("CYAN", "[install]")} in ${c.set("CYAN", "bunfig.toml")}, then install again.\n`,
+        );
       }
 
       process.stdout.write("\n");

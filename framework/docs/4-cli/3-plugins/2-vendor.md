@@ -80,7 +80,7 @@ The command:
 3. Replaces each package directory under the vendor directory
 4. Removes test files and build artifacts
 5. Updates `vendor.json` with the new commit hash
-6. Runs the package manager install
+6. Runs the package manager install, after giving a Bun project the hoisted linker (see [With Bun](#with-bun))
 7. Builds each synced package and points its manifest at `dist` (skipped with `build: false`). A package that fails to build fails the sync
 
 | Flag            | Description                                                                                                                         |
@@ -105,6 +105,17 @@ Reads the commit hash from `vendor.json`, clones the remote at that exact commit
 > **Before Syncing**
 >
 > Run `diff` before `sync` to verify which local patches you still carry - those are exactly what a plain `sync` refuses to overwrite.
+
+### With Bun
+
+The vendored packages are workspaces of your project. Bun's default linker installs each workspace's dependencies apart, under `node_modules/.bun`, so your app and the vendored source can load two copies of one package: two `@playwright/test` stop `alepha e2e` with "Playwright Test did not expect test.describe() to be called here", and two `alepha` split its state in two. The hoisted linker installs them in one `node_modules`:
+
+```toml filename=bunfig.toml
+[install]
+linker = "hoisted"
+```
+
+In a project that installs with Bun, `sync` writes this `bunfig.toml` before its install when the project has none. When you have one that does not set the hoisted linker, it changes nothing in it and tells you to set `linker = "hoisted"` under `[install]`.
 
 ## The Lock File
 

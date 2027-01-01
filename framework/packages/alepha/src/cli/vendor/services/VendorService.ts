@@ -247,6 +247,36 @@ export class VendorService {
   }
 
   /**
+   * Give a Bun project the hoisted linker, which vendoring needs.
+   *
+   * The vendored packages are workspaces, and Bun's default linker installs
+   * each workspace's dependencies apart (`node_modules/.bun`): the app and the
+   * vendored source can then load two copies of one package (two
+   * `@playwright/test`, two `alepha`). `linker = "hoisted"` puts them in one
+   * `node_modules`.
+   *
+   * Writes `bunfig.toml` when the project has none (`"written"`), leaves one
+   * that already says it (`"kept"`), and never edits another: the caller then
+   * says what to add (`"advise"`).
+   */
+  public async hoistBunLinker(
+    root: string,
+  ): Promise<"written" | "kept" | "advise"> {
+    const file = this.fs.join(root, "bunfig.toml");
+    if (!(await this.fs.exists(file))) {
+      await this.fs.writeFile(file, VendorService.HOISTED_BUNFIG);
+      return "written";
+    }
+    const content = await this.fs.readTextFile(file);
+    return /^\s*linker\s*=\s*["']hoisted["']/m.test(content)
+      ? "kept"
+      : "advise";
+  }
+
+  /** The `bunfig.toml` a Bun project that vendors Alepha needs. */
+  public static readonly HOISTED_BUNFIG = '[install]\nlinker = "hoisted"\n';
+
+  /**
    * Diff vendored packages against the last-synced commit.
    *
    * Reads the commit hash from `<dir>/vendor.json`, clones at that commit,

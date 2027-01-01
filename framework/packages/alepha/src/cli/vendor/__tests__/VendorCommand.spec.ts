@@ -108,6 +108,67 @@ describe("VendorCommand", () => {
       ).rejects.toThrow(/local modifications, nothing was synced/);
     });
 
+    describe("in a Bun project", () => {
+      const output = async (files: Record<string, string>) => {
+        const { cli, cmd, fs } = createEnv([]);
+        for (const [path, content] of Object.entries(files)) {
+          await fs.writeFile(path, content);
+        }
+        const chunks: string[] = [];
+        const write = process.stdout.write;
+        process.stdout.write = ((chunk: string) => {
+          chunks.push(chunk);
+          return true;
+        }) as typeof process.stdout.write;
+        try {
+          await cli.run(cmd.testSync, { root: "/project", argv: "" });
+        } finally {
+          process.stdout.write = write;
+        }
+        return { fs, printed: stripVTControlCharacters(chunks.join("")) };
+      };
+
+      it("writes a bunfig.toml with the hoisted linker when there is none", async ({
+        expect,
+      }) => {
+        const { fs, printed } = await output({ "/project/bun.lock": "" });
+        expect(await fs.readTextFile("/project/bunfig.toml")).toBe(
+          '[install]\nlinker = "hoisted"\n',
+        );
+        expect(printed).toContain("Wrote bunfig.toml with the hoisted linker");
+      });
+
+      it("leaves a bunfig.toml that says it", async ({ expect }) => {
+        const bunfig =
+          '[install]\n  linker = "hoisted"\n\n[test]\nroot = "src"\n';
+        const { fs, printed } = await output({
+          "/project/bun.lock": "",
+          "/project/bunfig.toml": bunfig,
+        });
+        expect(await fs.readTextFile("/project/bunfig.toml")).toBe(bunfig);
+        expect(printed).not.toContain("linker");
+      });
+
+      it("says what to add to a bunfig.toml that does not say it, and edits nothing", async ({
+        expect,
+      }) => {
+        const bunfig = '[install]\nlinker = "isolated"\n';
+        const { fs, printed } = await output({
+          "/project/bun.lock": "",
+          "/project/bunfig.toml": bunfig,
+        });
+        expect(await fs.readTextFile("/project/bunfig.toml")).toBe(bunfig);
+        expect(printed).toContain('Set linker = "hoisted" under [install]');
+      });
+
+      it("writes nothing in a project that installs with another package manager", async ({
+        expect,
+      }) => {
+        const { fs } = await output({ "/project/yarn.lock": "" });
+        expect(await fs.exists("/project/bunfig.toml")).toBe(false);
+      });
+    });
+
     it("succeeds when every vendored package builds", async ({ expect }) => {
       const { cli, cmd, fs } = createEnv([]);
       await fs.writeFile("/project/yarn.lock", "");
