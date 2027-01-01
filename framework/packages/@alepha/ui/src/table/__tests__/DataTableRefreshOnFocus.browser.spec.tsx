@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { Alepha } from "alepha";
 import { AlephaDateTime, DateTimeProvider } from "alepha/datetime";
 import { AlephaContext } from "alepha/react";
@@ -34,16 +34,22 @@ describe("DataTable refreshOnFocus", () => {
     alepha = undefined;
   });
 
-  const setHidden = (hidden: boolean) => {
+  const setHidden = async (hidden: boolean) => {
     Object.defineProperty(document, "hidden", {
       configurable: true,
       get: () => hidden,
     });
-    act(() => {
+    await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
   };
 
+  /**
+   * The table with its first answer on screen. `act` returns once the rows
+   * and their effects are in: the age of the rows is counted from there, and
+   * an answer that landed after the clock travelled would read as fresh, so
+   * the table would rightly never reload.
+   */
   const mount = async (
     refreshOnFocus: boolean,
     cols: typeof columns | Record<string, any> = columns,
@@ -56,54 +62,55 @@ describe("DataTable refreshOnFocus", () => {
     const clock = alepha.inject(DateTimeProvider);
     clock.pause();
     let calls = 0;
-    render(
-      <AlephaContext.Provider value={alepha}>
-        <DataTable<Row>
-          columns={cols}
-          refreshOnFocus={refreshOnFocus}
-          fetch={async () => {
-            calls++;
-            return {
-              content: [{ id: 1, title: `Load ${calls}` }],
-              page: { number: 0, size: 20, totalElements: 1 },
-            } as any;
-          }}
-        />
-      </AlephaContext.Provider>,
-    );
-    await waitFor(() => expect(calls).toBe(1));
+    await act(async () => {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DataTable<Row>
+            columns={cols}
+            refreshOnFocus={refreshOnFocus}
+            fetch={async () => {
+              calls++;
+              return {
+                content: [{ id: 1, title: `Load ${calls}` }],
+                page: { number: 0, size: 20, totalElements: 1 },
+              } as any;
+            }}
+          />
+        </AlephaContext.Provider>,
+      );
+    });
+    expect(calls).toBe(1);
     return { clock, calls: () => calls };
   };
 
   it("reloads once when the tab comes back after a while, keeping the rows on screen", async () => {
     const { clock, calls } = await mount(true);
+    expect(screen.getByText("Load 1")).toBeTruthy();
 
-    setHidden(true);
+    await setHidden(true);
     await clock.travel(60_000);
-    setHidden(false);
+    await setHidden(false);
 
-    await waitFor(() => expect(screen.getByText("Load 2")).toBeTruthy());
+    expect(screen.getByText("Load 2")).toBeTruthy();
     expect(calls()).toBe(2);
   });
 
   it("sends nothing when the rows were read a moment ago", async () => {
     const { calls } = await mount(true);
 
-    setHidden(true);
-    setHidden(false);
+    await setHidden(true);
+    await setHidden(false);
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls()).toBe(1);
   });
 
   it("is off by default", async () => {
     const { clock, calls } = await mount(false);
 
-    setHidden(true);
+    await setHidden(true);
     await clock.travel(60_000);
-    setHidden(false);
+    await setHidden(false);
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls()).toBe(1);
   });
 
@@ -118,11 +125,10 @@ describe("DataTable refreshOnFocus", () => {
     });
     (screen.getByLabelText("Edit title") as HTMLInputElement).focus();
 
-    setHidden(true);
+    await setHidden(true);
     await clock.travel(60_000);
-    setHidden(false);
+    await setHidden(false);
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls()).toBe(1);
   });
 });
