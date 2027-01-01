@@ -15,11 +15,11 @@
   },
   "dependencies": {
     "@alepha/ui": "workspace:^",
-    "@fontsource/ibm-plex-mono": "^6.0.1",
-    "@fontsource/space-grotesk": "^6.0.1",
-    "@fontsource/spectral": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "@fontsource/space-grotesk": "^6.0.2",
+    "@fontsource/spectral": "^6.0.2",
     "alepha": "workspace:^",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.97.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

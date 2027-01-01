@@ -58,7 +58,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rolldown: "npm:~1.6.0"
@@ -121,7 +121,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/react": "npm:^19.3.4"
     alepha: "npm:0.37.0"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     tsdown: "npm:^0.23.13"
     typescript: "npm:^7.1.2"
@@ -316,8 +316,8 @@ __metadata:
     "@codemirror/view": "npm:^6.44.5"
     "@dnd-kit/core": "npm:^6.3.1"
     "@dnd-kit/utilities": "npm:^3.2.2"
-    "@fontsource-variable/inter": "npm:^6.0.1"
-    "@fontsource-variable/jetbrains-mono": "npm:^6.0.1"
+    "@fontsource-variable/inter": "npm:^6.0.2"
+    "@fontsource-variable/jetbrains-mono": "npm:^6.0.2"
     "@lezer/highlight": "npm:^1.2.5"
     "@playwright/test": "npm:^1.66.1"
     "@testing-library/dom": "npm:^10.4.2"
@@ -335,7 +335,7 @@ __metadata:
     input-otp: "npm:^1.5.0"
     libphonenumber-js: "npm:^1.13.19"
     lowlight: "npm:^3.3.0"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-day-picker: "npm:^10.0.3"
     react-dom: "npm:^19.3.1"
@@ -843,10 +843,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@cloudflare/workers-types@npm:^5.20261227.1":
-  version: 5.20261227.1
-  resolution: "@cloudflare/workers-types@npm:5.20261227.1"
-  checksum: 10c0/f34c8e0ccb4518602f0d6c6a3669352d01ffe2017b76b75584558d25b122707b5f5ca2e4993a2613df116ac8775291ba6f20e9c6b5321e54852648aeccfba645
+"@cloudflare/workers-types@npm:^5.20261229.1":
+  version: 5.20261229.1
+  resolution: "@cloudflare/workers-types@npm:5.20261229.1"
+  checksum: 10c0/f11a1a7fd89918be3be38ab8a3b22895e1669d6c5282b46e3e49e03fd446b9242f854060321f7cef7c66f92d1e836ad6b98ea2952ccbb3bee4da09948ea0351f
   languageName: node
   linkType: hard
 
@@ -1595,38 +1595,38 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/archivo@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource-variable/archivo@npm:6.0.1"
-  checksum: 10c0/b04ec2652bd1f4df489fe1225693ec94d6284f3ccb2738f18b7f4cb28feafe0d739fe0fc1eb69ca0591ce252d3265f67ee26c61e25ce5315d44a707b43ba008f
+"@fontsource-variable/archivo@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource-variable/archivo@npm:6.0.2"
+  checksum: 10c0/ca890c8d39cc5ee3b0abbd76c7072a445159c4aeb727dd3a777284d4d84b0f4e084daed594096c5cd8585e2f7b9cdc76a152bc8cee10e218f99fc31a6e35df2f
   languageName: node
   linkType: hard
 
-"@fontsource-variable/inter@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource-variable/inter@npm:6.0.1"
-  checksum: 10c0/665781305f25155885b01501fea3dd1f2efb64ad21da1f96dcc65984234204562447c1c063c59c2c70fd91ba3c935074d4762650e9db1d950069032f3a7a3820
+"@fontsource-variable/inter@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource-variable/inter@npm:6.0.2"
+  checksum: 10c0/e7fbbb637b38fa1413f87229f02cea94ba88996a733a04a7b7f3f14cde4d71793ee2907f702c5587d91e5b22ff4a3fd273c94ef0e1bc4ce7d034d735b91d204a
   languageName: node
   linkType: hard
 
-"@fontsource-variable/jetbrains-mono@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource-variable/jetbrains-mono@npm:6.0.1"
-  checksum: 10c0/598102a5ae13b1f397549a6ae10f91ad78a4bb598580f49144eb95f21ee57dd3712800255354dd25332f2a0075400bb58cbad5068564299172243b616f38731c
+"@fontsource-variable/jetbrains-mono@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource-variable/jetbrains-mono@npm:6.0.2"
+  checksum: 10c0/e2e4c6ef0f638f8e270f002c59bf73b4b82f68094df8eb626110965f4b1e2d321a75c2f7d36b2515555fc7543bc58abea7b48b1a9fb8a49124561306dc30d8fa
   languageName: node
   linkType: hard
 
-"@fontsource/ibm-plex-mono@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource/ibm-plex-mono@npm:6.0.1"
-  checksum: 10c0/7a9e3de706fdf91d59b72720463cf2bb7924a38f6205e4c12067e5287d7fa7e336d6667b4365e7a8422bc8b34785daa121adf959c994cabeed958c9d904095cd
+"@fontsource/ibm-plex-mono@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource/ibm-plex-mono@npm:6.0.2"
+  checksum: 10c0/b1dee0b3361ae25d1c988bb8a22e6865c4a49c203ff12480e012902e227e75281197a51cc0132499eccfae54ac4050caef0d2e4270edb549d40b187de25dccad
   languageName: node
   linkType: hard
 
-"@fontsource/jetbrains-mono@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource/jetbrains-mono@npm:6.0.1"
-  checksum: 10c0/bca7a787032229c410d45b303bc63e234e133fc853fbf361cc739fcf4e0e213159c6e0fe1d9245c906323fe71fcbbb36798449fd09f16e0af774a2e8a46ee66a
+"@fontsource/jetbrains-mono@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource/jetbrains-mono@npm:6.0.2"
+  checksum: 10c0/ce1497d27404abd035facc7e855b42cbedbdc8b025e4535b8f82eef629885f80e74bd16445fd0f6755e36519553d1955310eca50b0bbe06595c2ee21b6c21c90
   languageName: node
   linkType: hard
 
@@ -1637,17 +1637,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource/space-grotesk@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource/space-grotesk@npm:6.0.1"
-  checksum: 10c0/46eced5c13be1344d68e202e3a647a148cabd4f02ab8c95f1fa73e10b803b1c1d734b0058d53a309f864e5297584e7f1528faca48a14868b4ef8289670165b6c
+"@fontsource/space-grotesk@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource/space-grotesk@npm:6.0.2"
+  checksum: 10c0/c685df8d682ab456103c6e223b91cede54ff8ae179867123e493565891e200c261616627f9c8b05a6bc0806df474004cbc8c11db542945cd09aecef3afeccd2b
   languageName: node
   linkType: hard
 
-"@fontsource/spectral@npm:^6.0.1":
-  version: 6.0.1
-  resolution: "@fontsource/spectral@npm:6.0.1"
-  checksum: 10c0/0f00789ddc8728970f2a7fa63c0853de63642fa2899261acaf90cc8f97627f11137a347cf1b80398c659b43060795023f4bd16cc9cd467caa5c6eda72f36f714
+"@fontsource/spectral@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@fontsource/spectral@npm:6.0.2"
+  checksum: 10c0/82e0b245bbf5a0a0d7d188025af0d795950684fd916ec1cc2ed8a7a7b4f8b5189c0d5d8ce25900dc07ab69093c46c0879b5bd0b412593d55727c2eb90ab88832
   languageName: node
   linkType: hard
 
@@ -2501,7 +2501,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.2"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2521,7 +2521,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2552,7 +2552,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2578,7 +2578,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2600,7 +2600,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -2622,7 +2622,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2644,7 +2644,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.6"
@@ -2667,7 +2667,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     alepha: "workspace:*"
     js-yaml: "npm:^5.6.2"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -3592,21 +3592,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tabler/icons-react@npm:^3.64.0":
-  version: 3.64.0
-  resolution: "@tabler/icons-react@npm:3.64.0"
+"@tabler/icons-react@npm:^3.65.0":
+  version: 3.65.0
+  resolution: "@tabler/icons-react@npm:3.65.0"
   dependencies:
-    "@tabler/icons": "npm:3.64.0"
+    "@tabler/icons": "npm:3.65.0"
   peerDependencies:
     react: ">= 16"
-  checksum: 10c0/ec06d0ce4e6831385bca04bb10384237486913ece6f9e020d43c98662251ef1c52ce8694aa167ae5851f488994e65eba439a859c792beec441adf9b8a92beff1
+  checksum: 10c0/54170acf132e70dce0403f37bd4c7a55edfd917c0ec06ad7ea13652c079f40ff7c53d5ccff1794a61fc779ccfedea8b25edea6caef06183975c8dcb9a2fd7d7d
   languageName: node
   linkType: hard
 
-"@tabler/icons@npm:3.64.0":
-  version: 3.64.0
-  resolution: "@tabler/icons@npm:3.64.0"
-  checksum: 10c0/af84145cafc77a42e0f62d1717ac5df9010aa95d7da217642463e83c2bc22fef1c5ffd11445c771cbc3384698be9b4dd7ceccd762e3fdcaac3091d366381f56c
+"@tabler/icons@npm:3.65.0":
+  version: 3.65.0
+  resolution: "@tabler/icons@npm:3.65.0"
+  checksum: 10c0/dd977535321dd75749f42b044ab8a31649f70ed442f51879e586b1089a476194fc133c4d3ee17bfed648d764540f28ee62f78b6858b6234a8539696a52563374
   languageName: node
   linkType: hard
 
@@ -4637,7 +4637,7 @@ __metadata:
   resolution: "alepha@workspace:framework/packages/alepha"
   dependencies:
     "@axe-core/playwright": "npm:^4.14.1"
-    "@cloudflare/workers-types": "npm:^5.20261227.1"
+    "@cloudflare/workers-types": "npm:^5.20261229.1"
     "@faker-js/faker": "npm:^10.6.0"
     "@noble/hashes": "npm:^2.5.1"
     "@playwright/test": "npm:^1.66.1"
@@ -5850,10 +5850,10 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@fontsource/jetbrains-mono": "npm:^6.0.1"
+    "@fontsource/jetbrains-mono": "npm:^6.0.2"
     "@fontsource/marcellus": "npm:^6.0.0"
     "@playwright/test": "npm:^1.66.1"
-    "@tabler/icons-react": "npm:^3.64.0"
+    "@tabler/icons-react": "npm:^3.65.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
@@ -7777,7 +7777,7 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@types/ws": "npm:^8.18.2"
     alepha: "workspace:*"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     react-is: "npm:^19.3.1"
@@ -7815,16 +7815,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^1.96.0":
-  version: 1.96.0
-  resolution: "lucide-react@npm:1.96.0"
+"lucide-react@npm:^1.97.0":
+  version: 1.97.0
+  resolution: "lucide-react@npm:1.97.0"
   peerDependencies:
     "@types/react": "*"
     react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/91c6a502faab2f5c74516feab32cbc6caecb6bafb2b9a53d0366dfb0b8ed02170d9c237c8270f136eaf7ccfe56754c6354c115b7ede9a22e6b0e76d0ebb30374
+  checksum: 10c0/243414885002e2da1c406f4aab24b2ce2ee76bc74419bd6a46014d04840d7aaf40032b1e1f865f09021236c5bbc9494e403205b7c57322b1a788f82964aa6ddb
   languageName: node
   linkType: hard
 
@@ -8741,9 +8741,9 @@ __metadata:
   linkType: hard
 
 "node-forge@npm:^1.4.0":
-  version: 1.6.0
-  resolution: "node-forge@npm:1.6.0"
-  checksum: 10c0/6e8cea5f682c340e8723e6e3bb2b94c20e430f6f40d5f2de729621e9549c394710ed45de78f1ba1e070317f40e3d74f47da64dad93ee8890d850ae1874d348fe
+  version: 1.7.0
+  resolution: "node-forge@npm:1.7.0"
+  checksum: 10c0/ccdfc587c9df8b803acf63d0cfaf552ceda280bed83ad7c96a66e7168d7620bb97e0373f29b3fa8cd07c969ed7291afb312b2de21a15ef07934bf0ec757b5632
   languageName: node
   linkType: hard
 
@@ -10344,13 +10344,13 @@ __metadata:
     "@alepha/lore": "workspace:*"
     "@alepha/payments-stripe": "workspace:*"
     "@alepha/ui": "workspace:*"
-    "@fontsource-variable/archivo": "npm:^6.0.1"
+    "@fontsource-variable/archivo": "npm:^6.0.2"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -10830,7 +10830,7 @@ __metadata:
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -11199,16 +11199,16 @@ __metadata:
   dependencies:
     "@alepha/lore": "workspace:*"
     "@alepha/ui": "workspace:^"
-    "@fontsource/ibm-plex-mono": "npm:^6.0.1"
-    "@fontsource/space-grotesk": "npm:^6.0.1"
-    "@fontsource/spectral": "npm:^6.0.1"
+    "@fontsource/ibm-plex-mono": "npm:^6.0.2"
+    "@fontsource/space-grotesk": "npm:^6.0.2"
+    "@fontsource/spectral": "npm:^6.0.2"
     "@playwright/test": "npm:^1.66.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
     "@types/react": "npm:^19.3.4"
     alepha: "workspace:^"
-    lucide-react: "npm:^1.96.0"
+    lucide-react: "npm:^1.97.0"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     tailwindcss: "npm:^4.3.5"
@@ -11265,8 +11265,8 @@ __metadata:
   linkType: hard
 
 "unified@npm:^11.0.0":
-  version: 11.0.5
-  resolution: "unified@npm:11.0.5"
+  version: 11.0.6
+  resolution: "unified@npm:11.0.6"
   dependencies:
     "@types/unist": "npm:^3.0.0"
     bail: "npm:^2.0.0"
@@ -11275,16 +11275,16 @@ __metadata:
     is-plain-obj: "npm:^4.0.0"
     trough: "npm:^2.0.0"
     vfile: "npm:^6.0.0"
-  checksum: 10c0/53c8e685f56d11d9d458a43e0e74328a4d6386af51c8ac37a3dcabec74ce5026da21250590d4aff6733ccd7dc203116aae2b0769abc18cdf9639a54ae528dfc9
+  checksum: 10c0/56243481374356545cdca30045292a097e97701d41c7030ef47ffec5768ab820aa1a9f77ec5e87a3cb186f899157631086d2f4a8f83f7474444c8c8c2544f4c9
   languageName: node
   linkType: hard
 
 "unist-util-is@npm:^6.0.0":
-  version: 6.0.1
-  resolution: "unist-util-is@npm:6.0.1"
+  version: 6.0.2
+  resolution: "unist-util-is@npm:6.0.2"
   dependencies:
     "@types/unist": "npm:^3.0.0"
-  checksum: 10c0/5a487d390193811d37a68264e204dbc7c15c40b8fc29b5515a535d921d071134f571d7b5cbd59bcd58d5ce1c0ab08f20fc4a1f0df2287a249c979267fc32ce06
+  checksum: 10c0/8f2d50e13798cc9a98b1235348cb1f22b0a2ba324503fd195c2ac5524016a97e68fca23d825f82f09909f9dc879bb1838029248c7b57191b96c8313f3b3a6006
   languageName: node
   linkType: hard
 
@@ -11396,12 +11396,12 @@ __metadata:
   linkType: hard
 
 "vfile@npm:^6.0.0":
-  version: 6.0.3
-  resolution: "vfile@npm:6.0.3"
+  version: 6.0.4
+  resolution: "vfile@npm:6.0.4"
   dependencies:
     "@types/unist": "npm:^3.0.0"
     vfile-message: "npm:^4.0.0"
-  checksum: 10c0/e5d9eb4810623f23758cfc2205323e33552fb5972e5c2e6587babe08fe4d24859866277404fb9e2a20afb71013860d96ec806cb257536ae463c87d70022ab9ef
+  checksum: 10c0/c48439f305c7b2e8149977c4266f585db73cc581f02d9b054a663f3e785bc55720d015c8d35f55fa90c205d572cf0386c76301518e7b31ba7f25a5e612f8f943
   languageName: node
   linkType: hard
 
