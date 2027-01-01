@@ -543,6 +543,11 @@ run once it is fixed. An epic stays **Landing** until its last quest lands.
 If the default branch itself fails the same check, the job files the fix as a
 quest and lands nothing: the branches stay landing until the next run.
 
+A run that landed nothing is not started again on the same work. The next one
+starts once something changed: a push to the default branch or to a waiting
+branch, which Lore looks for every five minutes, or another quest going landing.
+**Land now** starts one at any time.
+
 **Settings ▸ General ▸ Repository ▸ Landing** says when Lore lands:
 
 - **Lore lands**, the default: on its own, once the five minutes run out.

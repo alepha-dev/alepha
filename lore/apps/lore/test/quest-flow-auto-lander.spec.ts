@@ -92,7 +92,16 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       { params: { id: quest.id }, body: {} },
       { user: owner },
     );
-    return { probe, projectId, lander, completed, owner };
+    return {
+      alepha,
+      probe,
+      projectId,
+      lander,
+      quests,
+      questId: quest.id,
+      completed,
+      owner,
+    };
   };
 
   it("arms Lander on quest_complete and starts land without PR rows, deduping concurrent runs", async ({
@@ -137,6 +146,127 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       landingDueAt: null as never,
     });
     expect(await lander.arm(projectId)).toBe(true);
+  });
+
+  it("starts no second run on what a landing run left unchanged, and Land now does (#Q6824)", async ({
+    expect,
+  }) => {
+    const { alepha, probe, projectId, lander, owner } = await landingProject();
+    let base: string | Error = "a".repeat(40);
+    let head = "b".repeat(40);
+    alepha.inject(GitBranchRegistry).registerTipsReader(async () => {
+      if (base instanceof Error) throw base;
+      return { base, heads: { "q/1": head } };
+    });
+    const armed = async () =>
+      !!(await probe.projects.getById(projectId)).landingDueAt;
+    const disarm = () =>
+      probe.projects.updateById(projectId, { landingDueAt: null as never });
+    /** Starts a landing run, whatever waits, and ends it. */
+    const run = async (
+      during: () => void | Promise<void> = () => {},
+      status: "succeeded" | "failed" = "succeeded",
+    ) => {
+      const { jobId } = await lander.landNow({
+        projectId,
+        startedBy: owner.id,
+      });
+      await during();
+      await lander.sweep();
+      expect(await armed()).toBe(false);
+      await lander.onJobEnd(
+        (await probe.jobs.updateById(jobId!, { status })) as never,
+      );
+    };
+    const workJobEnds = () =>
+      lander.onJobEnd({
+        projectId,
+        status: "succeeded",
+        input: { source: { mode: "write", branch: "q/9" } },
+      } as never);
+
+    // Nothing landed and nothing moved: neither its end, nor the sweep, nor
+    // another job's end starts the next one.
+    await run();
+    expect(await armed()).toBe(false);
+    await lander.sweep();
+    await workJobEnds();
+    expect(await armed()).toBe(false);
+
+    // Land now still does, on the same state; its own end does not.
+    await run();
+    expect(await armed()).toBe(false);
+
+    // A push to the default branch, then one to the waiting branch.
+    base = "c".repeat(40);
+    await lander.sweep();
+    expect(await armed()).toBe(true);
+    await run();
+    expect(await armed()).toBe(false);
+    head = "d".repeat(40);
+    await lander.sweep();
+    expect(await armed()).toBe(true);
+
+    // The same while the run was going, seen at its end.
+    await run(() => {
+      head = "e".repeat(40);
+    });
+    expect(await armed()).toBe(true);
+    await disarm();
+
+    // A failed run arms nothing, and a later push still does.
+    await run(undefined, "failed");
+    await lander.sweep();
+    expect(await armed()).toBe(false);
+    base = "f".repeat(40);
+    await lander.sweep();
+    expect(await armed()).toBe(true);
+
+    // A repository that does not answer starts nothing until it does.
+    base = new Error("down");
+    await run();
+    await lander.sweep();
+    expect(await armed()).toBe(false);
+    base = "f".repeat(40);
+    await lander.sweep();
+    expect(await armed()).toBe(true);
+  });
+
+  it("starts a run again for a quest entering landing, and watches nothing once nothing waits (#Q6824)", async ({
+    expect,
+  }) => {
+    const { alepha, probe, projectId, lander, quests, owner, questId } =
+      await landingProject();
+    alepha.inject(GitBranchRegistry).registerTipsReader(async () => ({
+      base: "a".repeat(40),
+      heads: { "q/1": "b".repeat(40) },
+    }));
+    const project = () => probe.projects.getById(projectId);
+    const end = async (jobId: string) =>
+      lander.onJobEnd(
+        (await probe.jobs.updateById(jobId, { status: "succeeded" })) as never,
+      );
+
+    // The same quest, landing again on the same commits, while a run goes:
+    // its wait runs out behind that run, whose end arms again.
+    const first = await lander.landNow({ projectId, startedBy: owner.id });
+    await lander.arm(projectId);
+    await probe.projects.updateById(projectId, {
+      landingDueAt: "2020-01-01T00:00:00.000Z",
+    });
+    expect(await lander.landDue(projectId)).toBe("nothing");
+    await end(first.jobId!);
+    expect((await project()).landingDueAt).toBeDefined();
+
+    // After a run that landed nothing, the quest marked landed leaves
+    // nothing to watch.
+    const second = await lander.landNow({ projectId, startedBy: owner.id });
+    await end(second.jobId!);
+    expect((await project()).landingDueAt).toBeUndefined();
+    expect((await project()).landingState).toBeDefined();
+    await quests.markQuestLanded({ params: { id: questId } }, { user: owner });
+    await lander.sweep();
+    expect((await project()).landingState).toBeUndefined();
   });
 
   it("lands by hand while the jobs are frozen, and never on its own (#Q6297)", async ({

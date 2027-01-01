@@ -1,4 +1,8 @@
-import { GitBranchRegistry, type GitUnmergedCommit } from "@lore/core/api";
+import {
+  GitBranchRegistry,
+  type GitBranchTips,
+  type GitUnmergedCommit,
+} from "@lore/core/api";
 import { $hook, $inject, AlephaError } from "alepha";
 
 import { GitBackend } from "../backends/GitBackend.ts";
@@ -38,6 +42,9 @@ export class BuildGitBranchChecker {
       this.registry.registerPresenceReader((projectId, branch) =>
         this.holdsBranch(projectId, branch),
       );
+      this.registry.registerTipsReader((projectId, branches) =>
+        this.tips(projectId, branches),
+      );
     },
   });
 
@@ -74,6 +81,30 @@ export class BuildGitBranchChecker {
     if (await resolves(branch)) return true;
     if (await resolves(repo.defaultBranch)) return false;
     throw new AlephaError(`Repository ${repo.backendRef} cannot be read`);
+  }
+
+  /**
+   * Where the default branch and these branches point (#Q6824), or undefined
+   * when the project has no Lore Git repository. An unreadable one throws.
+   */
+  public async tips(
+    projectId: number,
+    branches: ReadonlyArray<string>,
+  ): Promise<GitBranchTips | undefined> {
+    const repo = await this.repositories.findByProject(projectId);
+    if (!repo) return undefined;
+    const resolve = (name: string) =>
+      this.backend.resolve(repo.backendRef, `refs/heads/${name}`);
+    const base = await resolve(repo.defaultBranch);
+    if (!base) {
+      throw new AlephaError(`Repository ${repo.backendRef} cannot be read`);
+    }
+    const heads: Record<string, string> = {};
+    for (const branch of branches) {
+      const head = await resolve(branch);
+      if (head) heads[branch] = head;
+    }
+    return { base, heads };
   }
 
   /**

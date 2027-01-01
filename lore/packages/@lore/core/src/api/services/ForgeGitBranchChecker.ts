@@ -11,6 +11,7 @@ import {
 import {
   type GitAnswers,
   GitBranchRegistry,
+  type GitBranchTips,
   type GitUnmergedCommit,
 } from "./GitBranchRegistry.ts";
 import { ProjectRepositoryService } from "./ProjectRepositoryService.ts";
@@ -58,6 +59,9 @@ export class ForgeGitBranchChecker {
       );
       this.registry.registerPresenceReader((projectId, branch) =>
         this.holdsBranch(projectId, branch),
+      );
+      this.registry.registerTipsReader((projectId, branches) =>
+        this.tips(projectId, branches),
       );
     },
   });
@@ -109,6 +113,29 @@ export class ForgeGitBranchChecker {
     const forge = this.forges.get(connection.codeProvider);
     if (!forge?.branchHead) return undefined;
     return (await forge.branchHead(connection, branch)) !== undefined;
+  }
+
+  /**
+   * Where the default branch and these branches point (#Q6824), or undefined
+   * without an external forge that says. A failed call throws, and so does a
+   * default branch the forge does not show.
+   */
+  public async tips(
+    projectId: number,
+    branches: ReadonlyArray<string>,
+  ): Promise<GitBranchTips | undefined> {
+    const connection = await this.repositories.connectionOf(projectId);
+    if (!connection || connection.codeProvider === "lore") return undefined;
+    const forge = this.forges.get(connection.codeProvider);
+    if (!forge?.branchHead) return undefined;
+    const base = await forge.branchHead(connection, connection.defaultBranch);
+    if (!base) throw this.noDefaultBranch(connection);
+    const heads: Record<string, string> = {};
+    for (const branch of branches) {
+      const head = await forge.branchHead(connection, branch);
+      if (head) heads[branch] = head;
+    }
+    return { base, heads };
   }
 
   /**
@@ -194,9 +221,15 @@ export class ForgeGitBranchChecker {
     if (!forge.branchHead) return;
     const { defaultBranch } = connection;
     if ((await forge.branchHead(connection, defaultBranch)) === undefined) {
-      throw new ServiceUnavailableError(
-        `The connected repository has no branch "${defaultBranch}" to compare with`,
-      );
+      throw this.noDefaultBranch(connection);
     }
+  }
+
+  protected noDefaultBranch(
+    connection: ProjectRepository,
+  ): ServiceUnavailableError {
+    return new ServiceUnavailableError(
+      `The connected repository has no branch "${connection.defaultBranch}" to compare with`,
+    );
   }
 }

@@ -1013,6 +1013,29 @@ describe("github code accounts", () => {
     expect(await branches.holdsBranch(ctx.project.id, "e/3")).toBeUndefined();
   });
 
+  it("reads where GitHub's default branch and the branches asked about point, and never guesses on a failed call (#Q6824)", async ({
+    expect,
+  }) => {
+    const ctx = await setup();
+    const branches = ctx.alepha.inject(GitBranchRegistry);
+    expect(await branches.tips(ctx.project.id, ["e/1"])).toBe("none");
+
+    await connect(ctx, await addAccount(ctx, 8), 201);
+    ctx.github.on("GET", /branches\/main$/, {
+      json: { commit: { sha: "a".repeat(40) } },
+    });
+    ctx.github.on("GET", /branches\/e\/1$/, {
+      json: { commit: { sha: "b".repeat(40) } },
+    });
+    ctx.github.on("GET", /branches\/e\/2$/, { status: 404, json: {} });
+    ctx.github.on("GET", /branches\/e\/3$/, { status: 500, json: {} });
+    expect(await branches.tips(ctx.project.id, ["e/1", "e/2"])).toEqual({
+      base: "a".repeat(40),
+      heads: { "e/1": "b".repeat(40) },
+    });
+    expect(await branches.tips(ctx.project.id, ["e/1", "e/3"])).toBeUndefined();
+  });
+
   it("tells a branch or a commit GitHub does not have from a comparison that failed, tried twice (#Q6371)", async ({
     expect,
   }) => {

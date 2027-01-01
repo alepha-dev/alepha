@@ -1028,6 +1028,8 @@ export {
   type GitAnswers,
   GitBranchRegistry,
   type GitBranchPresenceReader,
+  type GitBranchTips,
+  type GitBranchTipsReader,
   type GitBranchUnmergedChecker,
   type GitUnmergedCommit,
 } from "./services/GitBranchRegistry.ts";
@@ -1377,6 +1379,7 @@ export {
   type LanderOutcome,
   type LandNowOutcome,
   type QuestFlowBranchPlanState,
+  type LanderArmOptions,
   type QuestFlowDiscoverOptions,
   type QuestFlowLandingBranch,
 } from "./services/Lander.ts";

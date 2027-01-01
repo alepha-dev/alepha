@@ -73,6 +73,25 @@ export type GitBranchPresenceReader = (
 ) => Promise<boolean | undefined>;
 
 /**
+ * Where a repository's branches point: its default branch, and each branch
+ * asked about, absent from `heads` when the repository has no such branch.
+ */
+export interface GitBranchTips {
+  base: string;
+  heads: Record<string, string>;
+}
+
+/**
+ * The tips of these branches and of the default branch, or undefined when
+ * this reader is not the one of the project's forge. A forge that does not
+ * answer, or shows no default branch, throws.
+ */
+export type GitBranchTipsReader = (
+  projectId: number,
+  branches: ReadonlyArray<string>,
+) => Promise<GitBranchTips | undefined>;
+
+/**
  * Cross-package branch-state registry (#E243, #Q5739, #E244, #Q5750):
  * Build registers the Lore Git implementation and Core registers the external
  * forge implementation (`CodeForgeProvider.compareCommits`); Plan queries it
@@ -88,6 +107,7 @@ export class GitBranchRegistry {
   protected commitsReaders: GitBranchUnmergedCommitsReader[] = [];
   protected defaultCommitsReaders: GitDefaultBranchCommitsReader[] = [];
   protected presenceReaders: GitBranchPresenceReader[] = [];
+  protected tipsReaders: GitBranchTipsReader[] = [];
 
   public register(checker: GitBranchUnmergedChecker): void {
     if (this.checkers.includes(checker)) {
@@ -124,6 +144,36 @@ export class GitBranchRegistry {
       throw new AlephaError("Git branch presence reader already registered");
     }
     this.presenceReaders.push(reader);
+  }
+
+  public registerTipsReader(reader: GitBranchTipsReader): void {
+    if (this.tipsReaders.includes(reader)) {
+      throw new AlephaError("Git branch tips reader already registered");
+    }
+    this.tipsReaders.push(reader);
+  }
+
+  /**
+   * Where the default branch and these branches point (#Q6824): `none` when
+   * no reader knows the project's repository, undefined when one failed.
+   */
+  public async tips(
+    projectId: number,
+    branches: ReadonlyArray<string>,
+  ): Promise<GitBranchTips | "none" | undefined> {
+    for (const reader of this.tipsReaders) {
+      try {
+        const tips = await reader(projectId, branches);
+        if (tips) return tips;
+      } catch (error) {
+        this.log.warn("The repository did not say where its branches point", {
+          projectId,
+          error,
+        });
+        return undefined;
+      }
+    }
+    return "none";
   }
 
   /**

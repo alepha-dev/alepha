@@ -52,6 +52,24 @@ describe("BuildGitBranchChecker (#E243, #Q5739)", () => {
     expect(await registry.hasUnmergedBranch(ctx.projectId, "e/10")).toBe(true);
   });
 
+  it("reads where the default branch and the branches asked about point (#Q6824)", async ({
+    expect,
+  }) => {
+    ctx = await bootCodeRepo();
+    const h = ctx.history;
+    const registry = ctx.alepha.inject(GitBranchRegistry);
+    const base = h.commit("base", { "a.txt": "1\n" });
+    h.checkout("-b", "q/1");
+    const head = h.commit("work", { "q1.txt": "1\n" });
+    h.push();
+
+    expect(await registry.tips(ctx.projectId, ["q/1", "q/2"])).toEqual({
+      base,
+      heads: { "q/1": head },
+    });
+    expect(await registry.tips(ctx.projectId + 1000, ["q/1"])).toBe("none");
+  });
+
   it("reads every commit a branch has and the default branch lacks, and says so when it cannot (#Q6062)", async ({
     expect,
   }) => {

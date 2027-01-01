@@ -1,5 +1,6 @@
 import { $hook, $inject, z } from "alepha";
 import { $job } from "alepha/api/jobs";
+import { CryptoProvider } from "alepha/crypto";
 import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 import { $repository } from "alepha/orm";
@@ -20,6 +21,7 @@ import {
 import type { QuestFlowBranchState } from "../schemas/questFlowBranchStateSchema.ts";
 import { AgentJobs } from "./AgentJobs.ts";
 import { BuiltinBotRegistry } from "./BuiltinBotRegistry.ts";
+import { GitBranchRegistry } from "./GitBranchRegistry.ts";
 import type { HostJobSummary } from "./HostJobs.ts";
 
 /**
@@ -66,6 +68,14 @@ export interface QuestFlowDiscoverOptions {
   onRemote?: boolean;
 }
 
+export interface LanderArmOptions extends QuestFlowDiscoverOptions {
+  /**
+   * Only when what waits differs from what the last landing run was started
+   * on (#Q6824).
+   */
+  ifChanged?: boolean;
+}
+
 /**
  * What Plan says of a Quest Flow branch's quest or epic (#Q5792): `landing`
  * since `since`, `held` (landing, left out by a landing run until its fix),
@@ -88,6 +98,18 @@ export interface QuestFlowBranchPlanState {
  * {@link Lander.WAIT_MINUTES}, pushed back by the next edge, so a burst of
  * completions lands in one run. Land now skips the wait.
  *
+ * ## A run that landed nothing
+ *
+ * A landing run may end with everything still waiting, a default branch red
+ * on its own say. Each run records what it was started on
+ * (`projects.landingState`: the default branch's tip, the waiting branches'
+ * tips, their quests), and while that is what still waits, no job's end
+ * starts another one (#Q6824). There is no second try on an unchanged state:
+ * a run already verifies several times before it gives up. {@link sweep}
+ * compares the two every five minutes, which is how a push to the default
+ * branch or to a waiting one starts a run again, whatever the forge. A quest
+ * entering `landing` arms as ever, and Land now always runs.
+ *
  * ## Policy
  *
  * `lore` (the default) lands on its own once the wait runs out; `review`
@@ -109,11 +131,19 @@ export class Lander {
    */
   public static readonly LANDING_PROMPT = "land";
 
+  /**
+   * The recorded state of a run started while the repository did not answer:
+   * equal to nothing that is read later.
+   */
+  public static readonly STATE_UNREAD = "unread";
+
   protected readonly log = $logger();
   protected readonly projects = $repository(projects);
   protected readonly jobs = $repository(hostJobs);
   protected readonly agentJobs = $inject(AgentJobs);
   protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly crypto = $inject(CryptoProvider);
+  protected readonly gitBranches = $inject(GitBranchRegistry);
 
   protected questFlowBranchDiscoverer?: (
     projectId: number,
@@ -141,7 +171,8 @@ export class Lander {
   });
 
   /**
-   * The safety net (#Q5101): a wait whose delayed job was lost.
+   * The safety net (#Q5101): a wait whose delayed job was lost. And the
+   * watch over what a landing run left waiting (#Q6824).
    */
   public readonly sweepJob = $job({
     name: "landing.sweep",
@@ -374,36 +405,47 @@ export class Lander {
    *
    * A source the remote holds nothing of never re-arms after a landing run
    * (#Q6193): that run could not land it, and the next one could not either,
-   * so it would start one empty run after another.
+   * so it would start one empty run after another. Nor does any end while
+   * what waits is what the last run was started on (#Q6824).
    */
   async onJobEnd(job: HostJobSummary): Promise<void> {
     if (job.input.source?.branch === Lander.LANDING_BRANCH) {
       if (job.status === "succeeded") {
-        await this.arm(job.projectId, { onRemote: true });
+        await this.arm(job.projectId, { onRemote: true, ifChanged: true });
       }
       return;
     }
     if (job.input.source?.mode !== "write") return;
-    await this.arm(job.projectId);
+    await this.arm(job.projectId, { ifChanged: true });
   }
 
   /**
    * Arms (or pushes back) the project's wait when a branch waits to land.
    * Answers whether it armed: never under the `review` policy, with jobs
-   * frozen, or with nothing waiting.
+   * frozen, with nothing waiting, or, asked `ifChanged`, with what waits
+   * unchanged since the last landing run.
+   *
+   * Arming forgets what that run was started on, so a change it cannot tell
+   * (a quest back in `landing` on the same commits) is not lost when its
+   * wait runs out behind a running landing job: that job's end arms again.
    */
   async arm(
     projectId: number,
-    options: QuestFlowDiscoverOptions = {},
+    options: LanderArmOptions = {},
   ): Promise<boolean> {
+    const { ifChanged, ...discover } = options;
     const project = await this.projectOf(projectId);
     if (Lander.policyIn(project) === "review") return false;
-    if (!(await this.hasBranches(project, options))) return false;
+    if (!(await this.hasBranches(project, discover))) return false;
+    if (ifChanged && !(await this.hasChanged(project!))) return false;
     const due = this.dateTime
       .now()
       .add(Lander.WAIT_MINUTES, "minute")
       .toISOString();
-    await this.projects.updateById(projectId, { landingDueAt: due });
+    await this.projects.updateById(projectId, {
+      landingDueAt: due,
+      landingState: null as never,
+    });
     await this.wait.push(
       { projectId },
       {
@@ -440,8 +482,9 @@ export class Lander {
   }
 
   /**
-   * Every five minutes: lands the due waits whose delayed job was lost.
-   * Answers how many landing runs started.
+   * Every five minutes: lands the due waits whose delayed job was lost, and
+   * arms the projects where what a landing run left waiting has changed
+   * (#Q6824). Answers how many landing runs started.
    */
   async sweep(): Promise<number> {
     const due = await this.projects.findMany({
@@ -453,13 +496,87 @@ export class Lander {
     for (const { id } of due) {
       if ((await this.landDue(id)) === "landing") landed++;
     }
+    await this.watchLeftWaiting();
     return landed;
+  }
+
+  /**
+   * Arms each project whose last landing run left something waiting that has
+   * changed since (#Q6824): a push to the default branch or to a waiting
+   * branch, which no edge tells. One whose landing job is still queued or
+   * running waits for its end; one where nothing waits is watched no more.
+   */
+  protected async watchLeftWaiting(): Promise<void> {
+    const watched = await this.projects.findMany({
+      where: {
+        landingState: { isNotNull: true },
+        landingDueAt: { isNull: true },
+      },
+      columns: ["id"],
+      limit: 200,
+    });
+    for (const { id } of watched) {
+      try {
+        if (await this.activeLandingJob(id)) continue;
+        if ((await this.landingBranches(id)).length === 0) {
+          await this.projects.updateById(id, { landingState: null as never });
+          continue;
+        }
+        await this.arm(id, { onRemote: true, ifChanged: true });
+      } catch (error) {
+        this.log.warn("What waits to land was not compared", {
+          projectId: id,
+          error,
+        });
+      }
+    }
+  }
+
+  /**
+   * Whether what waits differs from what the last landing run was started
+   * on. True when no run recorded anything. False while the repository does
+   * not say: the sweep asks again.
+   */
+  protected async hasChanged(project: Project): Promise<boolean> {
+    if (!project.landingState) return true;
+    const state = await this.landingStateOf(project.id);
+    return state !== undefined && state !== project.landingState;
+  }
+
+  /**
+   * What waits to land, as one hash: the default branch's tip, and each
+   * waiting branch with its tip and its quests. Undefined when the
+   * repository did not answer. Without a reader for its repository, the
+   * branches and their quests alone.
+   */
+  protected async landingStateOf(
+    projectId: number,
+  ): Promise<string | undefined> {
+    const sources = await this.landingBranches(projectId);
+    const tips = await this.gitBranches.tips(
+      projectId,
+      sources.map((it) => it.branch),
+    );
+    if (!tips) return undefined;
+    const waiting = sources
+      .map(({ branch, quests }) => ({
+        branch,
+        head: tips === "none" ? null : (tips.heads[branch] ?? null),
+        quests: quests.map((it) => it.shortId).sort((a, b) => a - b),
+      }))
+      .sort((a, b) => (a.branch < b.branch ? -1 : 1));
+    return await this.crypto.hash(
+      JSON.stringify({ base: tips === "none" ? null : tips.base, waiting }),
+    );
   }
 
   /**
    * Starts `land` when a branch waits and no landing job is queued or
    * running. By hand, a refused start is thrown, and frozen jobs do not
    * hold it back.
+   *
+   * What the run is started on is recorded first (#Q6824), and forgotten when
+   * it does not start: the next edge tries again.
    */
   async land(
     projectId: number,
@@ -475,6 +592,12 @@ export class Lander {
     if (await this.activeLandingJob(projectId)) return { outcome: "nothing" };
     const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
     if (!startedBy) return { outcome: "nothing" };
+    await this.projects.updateById(projectId, {
+      landingState:
+        (await this.landingStateOf(projectId)) ?? Lander.STATE_UNREAD,
+    });
+    const notStarted = () =>
+      this.projects.updateById(projectId, { landingState: null as never });
     try {
       const started = await this.agentJobs.runBuiltin({
         projectId,
@@ -486,8 +609,11 @@ export class Lander {
         },
       });
       const jobId = started.jobId ?? started.queuedBehind;
-      return jobId ? { outcome: "landing", jobId } : { outcome: "nothing" };
+      if (jobId) return { outcome: "landing", jobId };
+      await notStarted();
+      return { outcome: "nothing" };
     } catch (error) {
+      await notStarted();
       if (options.byHand) throw error;
       this.log.info("Landing job not started", { projectId, error });
       return { outcome: "nothing" };

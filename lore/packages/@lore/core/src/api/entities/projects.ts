@@ -185,6 +185,15 @@ export const projects = $entity({
      */
     landingDueAt: z.string().optional(),
     /**
+     * What the last landing run was started on (#Q6824): a hash of the
+     * default branch's tip, the waiting branches' tips and their quests, or
+     * `unread` when the repository did not say. While what waits still reads
+     * the same, no landing run starts on its own. Cleared when a wait is
+     * armed, and once nothing waits. Optional with no `db.default(...)`, for
+     * the reason above.
+     */
+    landingState: z.string().optional(),
+    /**
      * The Kanban board's configurable column NAMES, in order. The board is
      * always there with Work. Capped at 5 by the
      * controller. Default is a single "In Progress" lane so existing
