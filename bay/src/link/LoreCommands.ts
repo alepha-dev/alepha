@@ -13,7 +13,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import type { MachineAppOutcome } from "@lore/core/machine";
-import { AlephaError } from "alepha";
+import { $inject, AlephaError } from "alepha";
+import { DateTimeProvider } from "alepha/datetime";
 import { $logger } from "alepha/logger";
 
 import type { CommandContext } from "./MachineLink.ts";
@@ -27,11 +28,29 @@ export class LoreCommands {
   public static readonly MAX_ARTIFACT_BYTES = 2 * 1024 * 1024 * 1024;
   public static readonly KEEP_ARTIFACTS = 5;
 
+  /**
+   * The waits between two sends of an outcome Lore did not take, about a
+   * minute in all. Lore's storage has answered 500 for longer than its own
+   * second of retries, and its route may not wait longer than 5 s.
+   */
+  public static readonly RESULT_RETRY_MILLIS = [
+    1_000, 2_000, 4_000, 8_000, 15_000, 30_000,
+  ];
+
   protected readonly log = $logger();
+  protected readonly dateTime = $inject(DateTimeProvider);
+  protected readonly retryMillis: readonly number[] =
+    LoreCommands.RESULT_RETRY_MILLIS;
 
   /**
    * Upload a JSON outcome to Lore's `machineResult` endpoint, warning rather
-   * than throwing on transient upload failures so the command still acks.
+   * than throwing when it fails so the command still acks.
+   *
+   * A 5xx, or no answer at all, is sent again for about a minute: Lore did not
+   * store it, or its answer was lost, and so are a 408 and a 429, which ask
+   * for it later. Any other 4xx is not. Lore takes one result per
+   * command and answers a second one as it answers an unknown command, 404:
+   * after a send that failed, that answer says an earlier send was stored.
    */
   public async uploadOutcome(
     api: CommandContext["api"],
@@ -39,18 +58,55 @@ export class LoreCommands {
     outcome: unknown,
     label = "a command's outcome",
   ): Promise<void> {
-    try {
-      await api.machineResult({
-        params: { id },
-        body: {
-          file: new File([JSON.stringify(outcome)], "outcome.json", {
-            type: "application/json",
-          }),
-        },
-      });
-    } catch (error) {
-      this.log.warn(`Could not upload ${label}`, { command: id, error });
+    const body = JSON.stringify(outcome);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await api.machineResult({
+          params: { id },
+          body: {
+            file: new File([body], "outcome.json", {
+              type: "application/json",
+            }),
+          },
+        });
+        return;
+      } catch (error) {
+        const status = LoreCommands.statusOf(error);
+        if (attempt > 0 && status === 404) {
+          return;
+        }
+        const wait = this.retryMillis[attempt];
+        if (!LoreCommands.sendAgain(status) || wait === undefined) {
+          this.log.warn(`Could not upload ${label}`, {
+            command: id,
+            attempts: attempt + 1,
+            error,
+          });
+          return;
+        }
+        this.log.debug(`Sending ${label} again in ${wait} ms`, {
+          command: id,
+          status,
+        });
+        await this.dateTime.wait(wait);
+      }
     }
+  }
+
+  /**
+   * Whether a send that failed with this status is worth sending again: no
+   * answer, a 5xx, a timeout (408) or too many requests (429).
+   */
+  protected static sendAgain(status: number | undefined): boolean {
+    return (
+      status === undefined || status >= 500 || status === 408 || status === 429
+    );
+  }
+
+  /** The HTTP status an error of the client carries; none when no answer came. */
+  protected static statusOf(error: unknown): number | undefined {
+    const status = (error as { status?: unknown } | undefined)?.status;
+    return typeof status === "number" && status > 0 ? status : undefined;
   }
 
   /** Upload a command's outcome JSON, then send its terminal ack frame. */
