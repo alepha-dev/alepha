@@ -1808,6 +1808,7 @@ export default {
   "machines.table.lastSeen": "Last seen",
   "machines.table.capacity": "Capacity",
   "machines.alerts.title": "Alerts",
+  "machines.alerts.actions": "Alert actions",
   "machines.alerts.one": "1 alert",
   "machines.alerts.many": "$1 alerts",
   "machines.alerts.level.warn": "Warning",

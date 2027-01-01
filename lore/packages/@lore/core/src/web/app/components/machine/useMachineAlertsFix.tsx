@@ -1,7 +1,21 @@
-import { Button, ButtonGroup, useClipboard } from "@alepha/ui";
+import {
+  Button,
+  ButtonGroup,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  useClipboard,
+} from "@alepha/ui";
 import { useAlepha, useStore } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
-import { Copy, Play, Sparkles } from "lucide-react";
+import {
+  Copy,
+  type LucideIcon,
+  MoreHorizontal,
+  Play,
+  Sparkles,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { MachineDoctorCheck } from "../../../../api/schemas/machineResourceSchema.ts";
@@ -21,6 +35,18 @@ import {
  */
 const RUN_PERMISSIONS = ["prompt:manage", "machine:update", "machine:read"];
 
+export interface MachineAlertsFixEntry {
+  /**
+   * The end of the action's test id.
+   */
+  id: string;
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  disabled?: boolean;
+  run: () => void;
+}
+
 export interface MachineAlertsFix {
   /**
    * The actions, in a button group: Fix with Lore (today's one click, while
@@ -28,8 +54,13 @@ export interface MachineAlertsFix {
    */
   actions: ReactNode;
   /**
-   * The Run dialog. Rendered outside a hover card, which closes as the
-   * dialog takes the pointer.
+   * The same actions behind one "..." button, for a card header with other
+   * things to show (#Q6847).
+   */
+  menu: ReactNode;
+  /**
+   * The Run dialog. Rendered outside a hover card or the menu, which close
+   * as the dialog takes the pointer.
    */
   dialog: ReactNode;
 }
@@ -78,56 +109,86 @@ export const useMachineAlertsFix = (
     });
   };
 
+  // One list for both forms, so an action never differs between them.
+  const entries: MachineAlertsFixEntry[] = [];
+  if (ask.available) {
+    entries.push({
+      id: "fix-with-lore",
+      icon: Sparkles,
+      label: tr("machines.alerts.fixWithLore"),
+      hint: tr("machines.alerts.fixWithLore.hint"),
+      disabled: ask.busy === true,
+      run: fixWithLore,
+    });
+  }
+  entries.push({
+    id: "fix-copy",
+    icon: Copy,
+    label: tr("machines.alerts.fix.copy"),
+    hint: tr("machines.alerts.fix.copy.hint"),
+    run: () => void copy(message()),
+  });
+  if (canRun) {
+    entries.push({
+      id: "fix-run",
+      icon: Play,
+      label: tr("machines.alerts.fix.run"),
+      hint: tr("machines.alerts.fix.run.hint"),
+      run: () => setRunOpen(true),
+    });
+  }
+
   const actions = (
     <ButtonGroup data-testid={`${testIdPrefix}-fix`}>
-      {ask.available && (
+      {entries.map((entry) => (
         <Button
+          key={entry.id}
           type="button"
           size="sm"
           variant="outlined"
-          title={tr("machines.alerts.fixWithLore.hint")}
-          disabled={ask.busy === true}
-          data-testid={`${testIdPrefix}-fix-with-lore`}
+          title={entry.hint}
+          disabled={entry.disabled}
+          data-testid={`${testIdPrefix}-${entry.id}`}
           onClick={(event) => {
             event.stopPropagation();
-            fixWithLore();
+            entry.run();
           }}
         >
-          <Sparkles className="size-3.5" aria-hidden />
-          {tr("machines.alerts.fixWithLore")}
+          <entry.icon className="size-3.5" aria-hidden />
+          {entry.label}
         </Button>
-      )}
-      <Button
-        type="button"
-        size="sm"
-        variant="outlined"
-        title={tr("machines.alerts.fix.copy.hint")}
-        data-testid={`${testIdPrefix}-fix-copy`}
-        onClick={(event) => {
-          event.stopPropagation();
-          void copy(message());
-        }}
-      >
-        <Copy className="size-3.5" aria-hidden />
-        {tr("machines.alerts.fix.copy")}
-      </Button>
-      {canRun && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outlined"
-          title={tr("machines.alerts.fix.run.hint")}
-          data-testid={`${testIdPrefix}-fix-run`}
-          onClick={(event) => {
-            event.stopPropagation();
-            setRunOpen(true);
-          }}
-        >
-          <Play className="size-3.5" aria-hidden />
-          {tr("machines.alerts.fix.run")}
-        </Button>
-      )}
+      ))}
     </ButtonGroup>
+  );
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={tr("machines.alerts.actions")}
+        data-testid={`${testIdPrefix}-fix-menu`}
+        className="text-muted-foreground hover:bg-hover hover:text-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
+      >
+        <MoreHorizontal className="size-4" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="min-w-44"
+        data-testid={`${testIdPrefix}-fix`}
+      >
+        {entries.map((entry) => (
+          <DropdownMenuItem
+            key={entry.id}
+            title={entry.hint}
+            disabled={entry.disabled}
+            data-testid={`${testIdPrefix}-${entry.id}`}
+            onClick={entry.run}
+          >
+            <entry.icon className="size-3.5" aria-hidden />
+            {entry.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   const dialog =
@@ -144,5 +205,5 @@ export const useMachineAlertsFix = (
       />
     ) : null;
 
-  return { actions, dialog };
+  return { actions, menu, dialog };
 };

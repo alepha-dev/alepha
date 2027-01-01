@@ -23,7 +23,7 @@ const MachineOverview = () => {
   const checks = Array.isArray(host?.doctor?.checks)
     ? (host.doctor.checks as MachineDoctorCheck[])
     : undefined;
-  // Fix with Lore, Copy and Run (#Q5717, #Q5854).
+  // Fix with Lore, Copy and Run (#Q5717, #Q5854), in the card's menu (#Q6847).
   const fix = useMachineAlertsFix(
     { slug: machine?.slug ?? "", label: machine?.label },
     checks ?? [],
@@ -120,8 +120,8 @@ const MachineOverview = () => {
           data-testid="machine-overview-alerts"
         >
           <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
                 <AlertTriangle
                   className={cn(
                     "size-4 shrink-0",
@@ -141,23 +141,25 @@ const MachineOverview = () => {
                   {checks.length}
                 </Badge>
               </div>
-              {fix.actions}
+              {fix.menu}
             </div>
+            {/* One grid for the whole list, each row a subgrid: the module, the
+                level and the message line up from one alert to the next. */}
             <ul
-              className="flex flex-col gap-2"
+              className="grid grid-cols-[max-content_max-content_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm"
               data-testid="machine-overview-alerts-list"
             >
               {checks.map((check, index) => (
                 <li
                   key={`${check.module}/${check.check}/${index}`}
-                  className="flex flex-wrap items-start gap-2 text-sm"
+                  className="col-span-full grid grid-cols-subgrid items-baseline"
                   data-testid="machine-overview-alert"
                 >
                   <Badge
                     variant="tint"
                     tone={check.level === "fail" ? "danger" : "warning"}
                     className={cn(
-                      "shrink-0",
+                      "justify-self-start",
                       check.level === "fail"
                         ? "text-danger-text"
                         : "text-warning-text",
@@ -167,7 +169,7 @@ const MachineOverview = () => {
                   </Badge>
                   <span
                     className={cn(
-                      "shrink-0 text-xs leading-5 font-medium",
+                      "text-xs font-medium",
                       check.level === "fail"
                         ? "text-danger-text"
                         : "text-warning-text",
@@ -179,9 +181,7 @@ const MachineOverview = () => {
                         : "machines.alerts.level.warn",
                     )}
                   </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    {check.line}
-                  </span>
+                  <span className="min-w-0 break-words">{check.line}</span>
                 </li>
               ))}
             </ul>

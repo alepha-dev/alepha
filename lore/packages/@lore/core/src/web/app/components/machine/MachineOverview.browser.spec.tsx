@@ -148,6 +148,14 @@ describe("MachineOverview", () => {
     await screen.findByTestId("machine-overview");
   };
 
+  /**
+   * The fix actions are behind the card's "..." button (#Q6847).
+   */
+  const openFixMenu = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Alert actions" }));
+    return screen.findByRole("menu");
+  };
+
   it("draws the system's logo beside its name (#Q6745)", async ({ expect }) => {
     await show();
     const logo = screen.getByTestId("machine-system-logo");
@@ -243,19 +251,26 @@ describe("MachineOverview", () => {
     ];
     await show();
 
-    // Agents OFF by default -> button hidden.
+    // Agents OFF by default -> action hidden.
+    await openFixMenu();
+    expect(screen.getByTestId("machine-overview-fix-copy")).toBeTruthy();
     expect(screen.queryByTestId("machine-overview-fix-with-lore")).toBeNull();
 
-    // Agents ON and busy -> button visible but disabled.
+    // Agents ON and busy -> action visible but disabled.
     alepha!.store.set(assistantAskAtom, { available: true, busy: true });
     const busyBtn = await screen.findByTestId("machine-overview-fix-with-lore");
-    expect(busyBtn.hasAttribute("disabled")).toBe(true);
+    expect(busyBtn.getAttribute("aria-disabled")).toBe("true");
 
     // Agents ON and idle -> clicking publishes assistantAskAtom.request.
     alepha!.store.set(assistantAskAtom, { available: true, busy: false });
-    const btn = await screen.findByTestId("machine-overview-fix-with-lore");
-    expect(btn.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(btn);
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("machine-overview-fix-with-lore")
+          .getAttribute("aria-disabled"),
+      ).not.toBe("true"),
+    );
+    fireEvent.click(screen.getByTestId("machine-overview-fix-with-lore"));
 
     const request = alepha!.store.get(assistantAskAtom).request;
     expect(request?.id).toBeTruthy();
@@ -286,6 +301,7 @@ describe("MachineOverview", () => {
     });
     await show();
 
+    await openFixMenu();
     fireEvent.click(screen.getByTestId("machine-overview-fix-copy"));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const text = writeText.mock.calls[0][0];
@@ -303,12 +319,14 @@ describe("MachineOverview", () => {
 
     // Unfilled slot: no Run.
     await show();
+    await openFixMenu();
     expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
     cleanup();
     await alepha?.stop();
 
     // Prompts off: no Run.
     await show({ run: true, project: { capabilities: ["plan", "ship"] } });
+    await openFixMenu();
     expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
     cleanup();
     await alepha?.stop();
@@ -321,14 +339,18 @@ describe("MachineOverview", () => {
         permissions: ["machine:read", "machine:update"],
       },
     });
+    await openFixMenu();
     expect(screen.queryByTestId("machine-overview-fix-run")).toBeNull();
     cleanup();
     await alepha?.stop();
 
     await show({ run: true });
     expect(screen.queryByTestId("fake-agent-run-dialog")).toBeNull();
+    await openFixMenu();
     fireEvent.click(screen.getByTestId("machine-overview-fix-run"));
-    expect(await screen.findByTestId("fake-agent-run-dialog")).toBeTruthy();
+    // The dialog lives outside the menu: it stays once the menu is gone.
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByTestId("fake-agent-run-dialog")).toBeTruthy();
     expect(world.runDialog?.projectId).toBe(7);
     expect(world.runDialog?.projectSlug).toBe("acme");
     expect(world.runDialog?.title).toBe("Fix the alerts of VPS 1");
