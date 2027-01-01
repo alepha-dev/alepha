@@ -3,6 +3,7 @@ import {
   HostJobPlacement,
   HostJobs,
   HostJobStateService,
+  type HostJobWriteHold,
   type MachineRunners,
 } from "@lore/core/api";
 import { hostJobs, type MachineNewRuns } from "@lore/core/schemas";
@@ -10,6 +11,7 @@ import { $inject } from "alepha";
 import { $repository } from "alepha/orm";
 
 import type { CiPipelineJob } from "../schemas/ciPipelineJobSchema.ts";
+import { CiExclusiveLine } from "./CiExclusiveLine.ts";
 import { CiSchedulerService } from "./CiSchedulerService.ts";
 
 /**
@@ -42,6 +44,14 @@ export interface CiRunner {
    */
   docker?: { installed?: boolean; jobs?: boolean };
   /**
+   * Its Bay takes an exclusive job; an older one says nothing (#Q6816).
+   */
+  exclusive?: boolean;
+  /**
+   * The exclusive job its write lane is kept for (#Q6816).
+   */
+  hold?: HostJobWriteHold;
+  /**
    * Its write lane: its width, and the slots taken.
    */
   write: number;
@@ -53,7 +63,7 @@ export interface CiRunner {
  */
 export type CiMachineNeeds = Pick<
   CiPipelineJob,
-  "machine" | "docker" | "services"
+  "machine" | "docker" | "services" | "exclusive"
 >;
 
 /**
@@ -69,7 +79,9 @@ export class CiRunnerPoolService {
    * How many write slots a runner has left; none when it takes no job now.
    */
   public static free(runner: CiRunner): number {
-    return runner.blocked ? 0 : Math.max(0, runner.write - runner.busy);
+    return runner.blocked || runner.hold
+      ? 0
+      : Math.max(0, runner.write - runner.busy);
   }
 
   /**
@@ -90,10 +102,13 @@ export class CiRunnerPoolService {
    */
   public static misfit(
     needs: CiMachineNeeds | undefined,
-    runner: Pick<CiRunner, "slug" | "shadowed" | "docker">,
+    runner: Pick<CiRunner, "slug" | "shadowed" | "docker" | "exclusive">,
   ): string | undefined {
     if (needs?.machine && !this.named(runner, needs.machine)) {
       return "another machine";
+    }
+    if (needs?.exclusive && !runner.exclusive) {
+      return "its Bay is too old for exclusive jobs";
     }
     if (needs?.docker && !runner.docker?.jobs) {
       if (!runner.docker)
@@ -158,6 +173,22 @@ export class CiRunnerPoolService {
   public async runnersOfMany(
     projectIds: number[],
   ): Promise<Map<number, CiRunner[]>> {
+    const pools = await this.readMany(projectIds);
+    const runners = [...pools.values()].flat();
+    const holds = await this.hostJobsPort.writeHolds([
+      ...new Set(runners.map((it) => it.id)),
+    ]);
+    for (const runner of runners) runner.hold = holds.get(runner.id);
+    return pools;
+  }
+
+  /**
+   * {@link runnersOfMany} without what holds each machine, for what answers
+   * that.
+   */
+  public async readMany(
+    projectIds: number[],
+  ): Promise<Map<number, CiRunner[]>> {
     const pools = new Map<number, CiRunner[]>();
     // `inArray: []` throws rather than matching nothing.
     if (projectIds.length === 0) return pools;
@@ -173,6 +204,7 @@ export class CiRunnerPoolService {
       }),
     ]);
     const busy = new Map<string, number>();
+    const taken = new Set<string>();
     for (const job of running) {
       if (
         job.machineId &&
@@ -180,11 +212,13 @@ export class CiRunnerPoolService {
         !job.parentJobId
       ) {
         busy.set(job.machineId, (busy.get(job.machineId) ?? 0) + 1);
+        // Cancelled, it keeps the lane until its machine has stopped it.
+        if (job.input.exclusive) taken.add(job.machineId);
       }
     }
     for (const [projectId, hosts] of hostsByProject) {
       if (hosts.length === 0) continue;
-      pools.set(projectId, this.poolOf(hosts, inventories, busy));
+      pools.set(projectId, this.poolOf(hosts, inventories, busy, taken));
     }
     return pools;
   }
@@ -193,6 +227,7 @@ export class CiRunnerPoolService {
     hosts: AgentHostRef[],
     inventories: Map<string, MachineRunners>,
     busy: Map<string, number>,
+    taken: Set<string>,
   ): CiRunner[] {
     const byAge = [...hosts].sort(
       (a, b) =>
@@ -210,6 +245,10 @@ export class CiRunnerPoolService {
             : host.pendingUpgradeVersion || host.stopping
               ? "draining"
               : undefined;
+        const write =
+          !inventory || inventory.error
+            ? 0
+            : Math.max(0, inventory.lanes?.write ?? 1);
         return {
           id: host.id,
           slug: host.slug,
@@ -220,11 +259,11 @@ export class CiRunnerPoolService {
           blocked,
           upgradingTo: host.pendingUpgradeVersion,
           docker: inventory?.docker,
-          write:
-            !inventory || inventory.error
-              ? 0
-              : Math.max(0, inventory.lanes?.write ?? 1),
-          busy: busy.get(host.id) ?? 0,
+          exclusive: inventory?.exclusive,
+          write,
+          busy: taken.has(host.id)
+            ? Math.max(write, 1)
+            : (busy.get(host.id) ?? 0),
         };
       });
   }
@@ -233,11 +272,13 @@ export class CiRunnerPoolService {
    * What a standalone job waits for among these machines, or `null` when one
    * of them can take it now. A machine the job does not accept is said so
    * only when it changes the answer. A By name machine counts only for the
-   * job that names it (#E274).
+   * job that names it (#E274). `jobId` is the job's own, for an exclusive one:
+   * it is told from the others its machine is kept for (#Q6816).
    */
   public static waitReason(
     runners: CiRunner[],
     needs?: CiMachineNeeds,
+    jobId?: string,
   ): string | null {
     if (runners.length === 0) {
       return "No runner machine attached to this project.";
@@ -251,6 +292,9 @@ export class CiRunnerPoolService {
       return `Waits for machine "${machine}", which is not attached to this project or runs no jobs.`;
     }
     const fitting = candidates.filter((it) => !this.misfit(needs, it));
+    if (needs?.exclusive && fitting[0] && !fitting[0].blocked) {
+      if (fitting[0].write > 0) return this.exclusiveReason(fitting[0], jobId);
+    }
     if (fitting.some((it) => this.free(it) > 0)) return null;
     if (!machine && fitting.length === candidates.length)
       return this.poolReason(candidates);
@@ -261,6 +305,21 @@ export class CiRunnerPoolService {
     return needs?.docker
       ? `Waits for a machine whose jobs can use Docker: ${listed}.`
       : `Waits for a machine with Docker, for its services: ${listed}.`;
+  }
+
+  /**
+   * The same for an exclusive job, on a machine that can run it.
+   */
+  protected static exclusiveReason(
+    runner: CiRunner,
+    jobId: string | undefined,
+  ): string | null {
+    const { hold, slug, busy } = runner;
+    if (hold && hold.subjectId !== jobId) {
+      return `Waits for its turn on ${slug}, kept for the exclusive ${hold.label}, which ${hold.running ? "runs there" : "comes first"}.`;
+    }
+    if (busy === 0) return null;
+    return `Waits for every other job changing code on ${slug} to end (${busy} running), and lets no new one start. Given up after ${CiExclusiveLine.LIMIT_HOURS} hours.`;
   }
 
   /**
@@ -283,6 +342,7 @@ export class CiRunnerPoolService {
     }
     if (runner.blocked === "draining") return this.drainingOf(runner);
     if (runner.write === 0) return "no write-lane slot";
+    if (runner.hold) return `kept for the exclusive ${runner.hold.label}`;
     return `busy, ${Math.min(runner.busy, runner.write)}/${runner.write} write`;
   }
 
@@ -315,6 +375,9 @@ export class CiRunnerPoolService {
     const total = available.reduce((sum, it) => sum + it.write, 0);
     if (total === 0) {
       return "Online CI runners have no write-lane slots available.";
+    }
+    if (available.some((it) => it.hold)) {
+      return `Waits for a free machine: ${available.map((it) => `${it.slug} (${this.stateOf(it)})`).join(", ")}.`;
     }
     const busy = available.reduce(
       (sum, it) => sum + Math.min(it.busy, it.write),

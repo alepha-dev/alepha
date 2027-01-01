@@ -130,6 +130,7 @@ export const CiPipelineEditor = (props: CiPipelineEditorProps) => {
         envLine: (line) => tr("code.ci.editor.envLine", { args: [line] }),
         noTrigger: () => tr("code.ci.editor.needsTrigger"),
         scheduleCron: () => tr("code.ci.editor.cronFields"),
+        exclusiveMachine: () => tr("code.ci.editor.exclusive.noMachine"),
         unknownNeed: (key) => tr("code.ci.editor.unknownNeed", { args: [key] }),
         duplicateInput: (name) =>
           tr("code.ci.editor.duplicateInput", { args: [name] }),

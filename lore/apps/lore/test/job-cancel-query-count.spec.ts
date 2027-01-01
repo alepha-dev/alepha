@@ -27,6 +27,11 @@ describe("job_cancel on a job that never started", () => {
    * (#Q6751, #E274): the project's machines are read to choose one.
    */
   const PLACEMENT = 7;
+  /**
+   * Whether an exclusive CI job holds a machine's write lane (#Q6816): read to
+   * choose the machine, then again under its lock as the next job starts.
+   */
+  const HOLD = 2;
   let w: AutomationWorld;
   let token: string;
 
@@ -158,7 +163,7 @@ describe("job_cancel on a job that never started", () => {
 
     expect(done.job.status).toBe("cancelled");
     expect(done.count, JSON.stringify(done.shapes)).toBeLessThanOrEqual(
-      LIMIT + PLACEMENT,
+      LIMIT + PLACEMENT + HOLD,
     );
     expect(done.shapes.filter((it) => /host_job_logs|files/.test(it))).toEqual(
       [],

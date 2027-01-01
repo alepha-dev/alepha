@@ -6,6 +6,7 @@ import { machineCommands } from "../entities/machineCommands.ts";
 import type { Machine } from "../entities/machines.ts";
 import type { MachineNewRuns } from "../schemas/machineNewRunsSchema.ts";
 import { AgentHostService } from "./AgentHostService.ts";
+import { HostJobs, type HostJobWriteHold } from "./HostJobs.ts";
 import { HostJobSpecService } from "./HostJobSpecService.ts";
 import {
   HostJobStateService,
@@ -51,6 +52,11 @@ export interface PlacementSnapshot {
   running: Array<
     Pick<HostJob, "machineId" | "projectId" | "kind" | "input" | "parentJobId">
   >;
+  /**
+   * The machines whose write lane is held (#Q6816), read when the first write
+   * job asks.
+   */
+  holds?: Promise<Map<string, HostJobWriteHold>>;
 }
 
 /**
@@ -98,7 +104,8 @@ export interface HostJobFit {
  *
  * A machine that runs a job in the job's workspace has no free slot for
  * it, whatever the lane; and a write agent job whose workspace has a write
- * job running anywhere in the project fits nowhere until it ends.
+ * job running anywhere in the project fits nowhere until it ends. Nor has a
+ * machine kept for an exclusive CI job a slot for a write job (#Q6816).
  */
 export class HostJobPlacement {
   protected readonly jobs = $repository(hostJobs);
@@ -107,6 +114,7 @@ export class HostJobPlacement {
   protected readonly machineService = $inject(MachineService);
   protected readonly specService = $inject(HostJobSpecService);
   protected readonly state = $inject(HostJobStateService);
+  protected readonly port = $inject(HostJobs);
 
   /**
    * The commands that stop a machine's Bay, as `HostJobQueueService`
@@ -168,6 +176,13 @@ export class HostJobPlacement {
     const snap = snapshot ?? (await this.snapshot(job.projectId));
     const lane = this.state.lane(job);
     const workspace = job.input.workspace ?? "";
+    if (lane === "write" && !job.parentJobId) {
+      snap.holds ??= this.port.writeHolds(
+        snap.hosts.map((it) => it.machine.id),
+      );
+    }
+    const holds =
+      lane === "write" && !job.parentJobId ? await snap.holds : undefined;
     // A write job holds its workspace in the whole project: no other
     // top-level agent job of that workspace starts anywhere meanwhile.
     const heldInProject =
@@ -186,9 +201,11 @@ export class HostJobPlacement {
         (it) => it.machineId === machine.id && !it.parentJobId,
       );
       const width = Math.max(0, runners.lanes?.[lane] ?? 1);
-      const running = onMachine.filter(
-        (it) => this.state.lane(it) === lane,
-      ).length;
+      const inLane = onMachine.filter((it) => this.state.lane(it) === lane);
+      // An exclusive job has the whole lane (#Q6816).
+      const running = inLane.some((it) => it.input.exclusive)
+        ? width
+        : inLane.length;
       const sameWorkspace =
         job.kind === "agent" &&
         onMachine.some(
@@ -198,6 +215,7 @@ export class HostJobPlacement {
             (it.input.workspace ?? "") === workspace,
         );
       const online = this.machineService.isOnline(machine);
+      const hold = holds?.get(machine.id);
       const refusal =
         width === 0
           ? `Machine "${machine.slug}" has no ${lane} lane`
@@ -218,9 +236,11 @@ export class HostJobPlacement {
                 ? "A write job runs in its workspace"
                 : sameWorkspace
                   ? `Machine "${machine.slug}" runs a job in its workspace`
-                  : running >= width
-                    ? `Machine "${machine.slug}" has no free ${lane} slot`
-                    : undefined;
+                  : hold
+                    ? HostJobs.heldReason(machine.slug, hold)
+                    : running >= width
+                      ? `Machine "${machine.slug}" has no free ${lane} slot`
+                      : undefined;
       const cpu = HostJobPlacement.cpuOf(machine);
       fits.push({
         machineId: machine.id,

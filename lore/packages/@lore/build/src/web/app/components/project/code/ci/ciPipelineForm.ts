@@ -123,6 +123,7 @@ export const toCiPipelineForm = (
     cache: job.cache,
     machine: job.machine,
     docker: job.docker,
+    exclusive: job.exclusive,
     env: formatEnvLines(job.env),
     steps: job.steps.map((step) => ({
       ...step,
@@ -144,6 +145,7 @@ export interface CiPipelineFormMessages {
   noTrigger: () => string;
   scheduleCron: () => string;
   unknownNeed: (key: string) => string;
+  exclusiveMachine: () => string;
   duplicateInput: (name: string) => string;
   inputOptions: () => string;
   inputDefault: () => string;
@@ -235,6 +237,12 @@ export const fromCiPipelineForm = (
         path: `${path}/needs`,
       });
     }
+    if (job.exclusive && !job.machine) {
+      throw new FormValidationError({
+        message: messages.exclusiveMachine(),
+        path: `${path}/machine`,
+      });
+    }
     const services: NonNullable<CiPipelineJob["services"]> = {};
     (job.services ?? []).forEach((service, at) => {
       if (Object.hasOwn(services, service.name)) {
@@ -264,6 +272,7 @@ export const fromCiPipelineForm = (
       ...some("cache", job.cache),
       ...some("machine", job.machine),
       ...(job.docker ? { docker: true } : {}),
+      ...(job.exclusive ? { exclusive: true } : {}),
       ...some("env", parseEnvLines(job.env, `${path}/env`, messages.envLine)),
       ...(Object.keys(services).length > 0 ? { services } : {}),
       steps: job.steps.map((step, at) => ({

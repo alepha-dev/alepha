@@ -287,6 +287,53 @@ means the project's own.
 A child run stays on the machine of the job that started it. `ci_run` is refused
 when a job of the pipeline cannot run there.
 
+### A job that runs alone
+
+A job that measures something, such as how long a build takes, says nothing
+useful beside other builds. Turn on **Exclusive** on it, or write
+`exclusive: true`, and name its **Machine**:
+
+```json
+{
+  "jobs": {
+    "measure": {
+      "machine": "builder",
+      "exclusive": true,
+      "timeoutMinutes": 180,
+      "steps": [{ "name": "Measure", "run": "yarn alepha verify" }]
+    }
+  }
+}
+```
+
+It takes every `write` slot of that machine:
+
+1. While it waits, no new job that changes code starts there: no CI job and no
+   agent job, from any project the machine serves. Those already running finish,
+   with the child runs they start.
+2. Once none runs, it starts, as the only one.
+3. When it ends, the write slots open again.
+
+Read-only jobs and chats start and run as usual all along. An agent job that
+names no machine goes to another free one.
+
+- **Several at once** run one by one, the oldest first whatever the project, and
+  the slots open again after the last one.
+- **Two hours at most.** When the jobs already there still run after 2 hours, every
+  exclusive job waiting for that machine ends **Timed out** with that reason, and
+  the slots open again. The time the machine is offline or upgrading does not
+  count.
+- **Who holds the machine** is said on everything that waits: a job held back names
+  the exclusive job and its project, on its page, in `lore job get <id>` and in
+  `lore ci run <id>`.
+- **Not in a child run.** `ci_run` refuses a pipeline with an exclusive job: it would
+  wait for the job that started it.
+- The machine's Bay must be recent enough. An older one never gets the job, which
+  waits and says so.
+
+The `exclusive` option of a `$command` is another thing: one run of a command at a
+time on a machine.
+
 ## Branch checks
 
 Every job in a branch's CI run writes its own commit status row onto the head

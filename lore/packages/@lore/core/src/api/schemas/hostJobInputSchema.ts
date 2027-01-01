@@ -111,6 +111,11 @@ export const hostJobInputSchema = z.object({
     .optional(),
   timeoutSeconds: z.integer().min(10).max(43_200),
   /**
+   * A CI job that takes every write slot of its machine (#Q6816). Lore's
+   * record only: the spec its machine pulls is built from the pipeline.
+   */
+  exclusive: z.boolean().optional(),
+  /**
    * Its idle window (#Q4718), from its prompt: how long the agent may write
    * nothing before Bay pokes it, then kills it. Absent, Bay's default
    * (20 min). Sent only to a host whose Bay announces `idleGuard`.

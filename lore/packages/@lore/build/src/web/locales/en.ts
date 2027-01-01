@@ -168,6 +168,11 @@ export default {
   "code.ci.editor.docker": "Uses Docker",
   "code.ci.editor.docker.desc":
     "Goes only to a machine whose jobs can use Docker. Services do not need it.",
+  "code.ci.editor.exclusive": "Exclusive",
+  "code.ci.editor.exclusive.desc":
+    "Takes every write slot of its machine: waits for the jobs changing code there to end, then runs alone among them.",
+  "code.ci.editor.exclusive.noMachine":
+    "An exclusive job names the machine it runs on",
   "code.ci.editor.environment": "Environment",
   "code.ci.editor.services": "Services",
   "code.ci.editor.image": "Image",

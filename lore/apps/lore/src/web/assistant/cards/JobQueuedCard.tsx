@@ -143,23 +143,26 @@ const JobQueuedCard = (props: JobQueuedCardProps) => {
         ? tr("assistant.card.queued.offline", { args: [slug] })
         : job.awaitsMachine
           ? tr("assistant.card.queued.sent", { args: [slug] })
-          : // A list read without the summary says nothing of the lanes.
-            !machine.summary
-            ? undefined
-            : // A machine whose runners report no lanes, or none of this
-              // kind, never starts the job: it is not "free".
-              !jobs || jobs.width[lane] <= 0
-              ? tr("assistant.card.queued.noLane", { args: [slug, laneName] })
-              : jobs.running[lane] >= jobs.width[lane]
-                ? tr("assistant.card.queued.busy", {
-                    args: [
-                      slug,
-                      laneName,
-                      String(jobs.running[lane]),
-                      String(jobs.width[lane]),
-                    ],
-                  })
-                : tr("assistant.card.queued.free", { args: [slug] });
+          : // Kept for an exclusive CI job: free slots do not help it.
+            job.waitReason
+            ? tr("assistant.card.queued.held", { args: [job.waitReason] })
+            : // A list read without the summary says nothing of the lanes.
+              !machine.summary
+              ? undefined
+              : // A machine whose runners report no lanes, or none of this
+                // kind, never starts the job: it is not "free".
+                !jobs || jobs.width[lane] <= 0
+                ? tr("assistant.card.queued.noLane", { args: [slug, laneName] })
+                : jobs.running[lane] >= jobs.width[lane]
+                  ? tr("assistant.card.queued.busy", {
+                      args: [
+                        slug,
+                        laneName,
+                        String(jobs.running[lane]),
+                        String(jobs.width[lane]),
+                      ],
+                    })
+                  : tr("assistant.card.queued.free", { args: [slug] });
   const ahead =
     inFlight.data && !job.awaitsMachine
       ? inFlight.data.items.filter(

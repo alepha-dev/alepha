@@ -279,6 +279,7 @@ export default {
     "No machine takes it yet: it starts when one can run the project's jobs.",
   "assistant.card.queued.shared": "Waits for a free machine.",
   "assistant.card.queued.sharedWhy": "Waits for a free machine: $1",
+  "assistant.card.queued.held": "$1.",
   "assistant.card.queued.offline":
     "On $1, which is offline: it starts once the machine is back.",
   "assistant.card.queued.busy":

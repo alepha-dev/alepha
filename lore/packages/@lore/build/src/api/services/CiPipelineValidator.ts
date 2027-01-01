@@ -172,6 +172,11 @@ export class CiPipelineValidator {
         );
       }
     }
+    if (job.exclusive && !job.machine) {
+      throw new BadRequestError(
+        `Job "${key}" is exclusive and names no machine: an exclusive job takes every write slot of one machine, so set "machine" to that machine's slug`,
+      );
+    }
     this.validateEnv(job.env, `jobs.${key}.env`);
     for (const secretName of job.secrets ?? []) {
       this.validateSecretName(secretName);

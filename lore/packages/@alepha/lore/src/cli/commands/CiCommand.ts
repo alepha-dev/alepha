@@ -226,7 +226,7 @@ export class CiCommand {
               title: "Jobs",
               lines: detail.jobs.map(
                 (job) =>
-                  `${job.jobKey}  ${job.status}  ${job.machineSlug ?? "-"}  id=${job.id}${job.queueReason ? `  ${job.queueReason}` : ""}`,
+                  `${job.jobKey}  ${job.status}  ${job.machineSlug ?? "-"}  id=${job.id}${job.queueReason ? `  ${job.queueReason}` : ""}${job.reason ? `  ${job.reason}` : ""}`,
               ),
             },
           ],

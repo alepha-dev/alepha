@@ -74,6 +74,11 @@ interface Running {
    * `write` slot (#Q5505).
    */
   inheritedFrom?: string;
+  /**
+   * It has the whole write lane: no other top-level write job starts while
+   * it runs (Lore #Q6816).
+   */
+  exclusive?: boolean;
 }
 
 /**
@@ -287,6 +292,23 @@ export class Runners {
       .sort();
   }
 
+  /**
+   * Why a top-level write job cannot start beside what runs now: an exclusive
+   * one needs the lane empty, and keeps it until it ends. Called in the same
+   * synchronous block as the entry in `running`, so two jobs pulled at once
+   * never both pass.
+   */
+  protected exclusiveRefusal(exclusive: boolean): string | undefined {
+    const writing = this.slotRunningIds("write");
+    const holder = writing.find((id) => this.running.get(id)?.exclusive);
+    if (holder) {
+      return `an exclusive job runs on this bay (${holder}): no other job changing code starts until it ends`;
+    }
+    return exclusive && writing.length > 0
+      ? `an exclusive job starts once no job changing code runs on this bay, and ${writing.length} still run(s) (${writing.join(",")})`
+      : undefined;
+  }
+
   /** Running child CI jobs currently attached to `parentId`. */
   protected childRunningIds(parentId: string): string[] {
     return [...this.running.entries()]
@@ -439,6 +461,14 @@ export class Runners {
       }
       inheritedFrom = spec.parentCommandId;
     }
+    const exclusive = spec.kind === "ci" && spec.exclusive === true;
+    if (lane === "write" && !inheritedFrom) {
+      const refusal = this.exclusiveRefusal(exclusive);
+      if (refusal) {
+        ack("failed", { step: GitCli.STEP_BUSY, reason: refusal });
+        return;
+      }
+    }
     const limit = this.laneLimit(lane);
     if (!inheritedFrom && this.slotRunningIds(lane).length >= limit) {
       const what =
@@ -476,6 +506,7 @@ export class Runners {
       input,
       stopped,
       ...(inheritedFrom ? { inheritedFrom } : {}),
+      ...(exclusive ? { exclusive } : {}),
     });
     const deadline = setTimeout(
       () => controller.abort("timeout"),
@@ -987,6 +1018,9 @@ export class Runners {
       ...(config.path ? { path: config.path } : {}),
       running: this.runningIds(),
       lanes: config.concurrency,
+      // It takes an exclusive CI job (Lore #Q6816): a Bay that does not say
+      // so refuses the field.
+      exclusive: true,
       // When Bay deletes a kept worktree: Lore names the day (#Q6478).
       workspaceTtl: config.workspaceTtl,
       ...(await this.dockerPart(user)),

@@ -20,6 +20,10 @@ export const ciJobSchema = z.object({
    * What a job that is ready to start waits for (#Q6725).
    */
   queueReason: z.string().nullable().optional(),
+  /**
+   * Why Lore ended the job before any machine ran it (#Q6816).
+   */
+  reason: z.string().nullable().optional(),
   startedAt: z.string().nullable().optional(),
   endedAt: z.string().nullable().optional(),
   exitCode: z.integer().nullable().optional(),

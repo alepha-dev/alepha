@@ -32,7 +32,9 @@ export const hostJobResourceSchema = z.object({
   shared: z.boolean().optional(),
   /**
    * Why a job of the shared queue still waits, read when asked: every
-   * fitting machine full, offline or upgrading, or its workspace held.
+   * fitting machine full, offline or upgrading, or its workspace held; or
+   * why a write job waits for a machine kept for an exclusive CI job
+   * (#Q6816).
    * Only on `getJob`.
    */
   waitReason: z.string().optional(),

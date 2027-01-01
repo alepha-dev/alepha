@@ -16,6 +16,7 @@ const messages = {
   noTrigger: () => "no trigger",
   scheduleCron: () => "not five fields",
   unknownNeed: (key: string) => `no job ${key}`,
+  exclusiveMachine: () => "needs a machine",
   duplicateInput: (name: string) => `duplicate input ${name}`,
   inputOptions: () => "no option",
   inputDefault: () => "default not an option",
@@ -45,6 +46,7 @@ const full: Required<CiPipelineDefinition> = {
       timeoutMinutes: 20,
       machine: "builder",
       docker: true,
+      exclusive: true,
       env: { NODE_ENV: "test", KEY: "line one\nline two" },
       steps: [
         {

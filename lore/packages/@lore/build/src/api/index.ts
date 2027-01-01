@@ -21,6 +21,7 @@ import { BuildGitBranchChecker } from "./services/BuildGitBranchChecker.ts";
 import { BuildProjectDeletion } from "./services/BuildProjectDeletion.ts";
 import { BuildProjectMerge } from "./services/BuildProjectMerge.ts";
 import { BuildPromptPages } from "./services/BuildPromptPages.ts";
+import { CiExclusiveLine } from "./services/CiExclusiveLine.ts";
 import { CiGlobMatcher } from "./services/CiGlobMatcher.ts";
 import { CiLogFollower } from "./services/CiLogFollower.ts";
 import { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
@@ -116,6 +117,7 @@ export const LoreBuildApi = $module({
     CiSecretService,
     CiSchedule,
     CiRunnerPoolService,
+    CiExclusiveLine,
     CiSchedulerService,
     CiOrchestratorService,
     CiLogFollower,
@@ -352,6 +354,7 @@ export { CiOrchestratorService } from "./services/CiOrchestratorService.ts";
 export { CiPipelineService } from "./services/CiPipelineService.ts";
 export { CiPipelineValidator } from "./services/CiPipelineValidator.ts";
 export { CiSchedule } from "./services/CiSchedule.ts";
+export { CiExclusiveLine } from "./services/CiExclusiveLine.ts";
 export { CiRunnerPoolService } from "./services/CiRunnerPoolService.ts";
 export { CiSchedulerService } from "./services/CiSchedulerService.ts";
 export { CiSecretService } from "./services/CiSecretService.ts";

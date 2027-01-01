@@ -76,6 +76,11 @@ export interface CiJobSpec {
   project: string;
   repoSlug?: string;
   parentCommandId?: string;
+  /**
+   * It takes the whole write lane: it starts when no other write job runs,
+   * and none starts while it runs (Lore #Q6816).
+   */
+  exclusive?: boolean;
   source: JobSource;
   steps: CiJobStepSpec[];
   env?: Record<string, string>;
@@ -187,6 +192,7 @@ const CI_SPEC_KEYS = new Set([
   "project",
   "repoSlug",
   "parentCommandId",
+  "exclusive",
   "source",
   "steps",
   "env",
@@ -490,11 +496,15 @@ const parseCiJobSpec = (
   }
   const source = parseSource(body.source);
   if (!source) fail("a ci job carries a source");
+  if (body.exclusive !== undefined && typeof body.exclusive !== "boolean") {
+    fail("exclusive is not a boolean");
+  }
   const spec: CiJobSpec = {
     kind: "ci",
     project: str(body.project, "project") ?? "",
     repoSlug: str(body.repoSlug, "repoSlug"),
     parentCommandId: str(body.parentCommandId, "parentCommandId"),
+    ...(body.exclusive === true ? { exclusive: true } : {}),
     source: source!,
     steps,
     env: parseStringRecord(body.env, "env"),
@@ -666,6 +676,9 @@ const validateCi = (
     !SESSION_PATTERN.test(spec.parentCommandId)
   ) {
     fail("parentCommandId must be a lowercase uuid");
+  }
+  if (spec.exclusive && spec.parentCommandId) {
+    fail("a job in its parent's slot cannot be exclusive");
   }
   if (spec.lane && spec.lane !== "write") {
     fail(`a ci job runs in the write lane, not "${spec.lane}"`);

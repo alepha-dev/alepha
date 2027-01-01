@@ -157,6 +157,7 @@ export class JobCommand {
           ["Kind", job.kind],
           ["Status", JobCommand.statusOf(job)],
           ["Machine", job.machineSlug],
+          ["Waits for", job.waitReason],
           ["Agent", job.input.agent],
           // The model that ran (#Q4304): the run's, or the one its agent
           // CLI reported, as the job page names it.

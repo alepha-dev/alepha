@@ -62,6 +62,11 @@ export const machineRunnersInventorySchema = z
      */
     workspaceTtl: z.string().optional(),
     /**
+     * Whether its Bay takes an exclusive CI job (#Q6816). An older one does
+     * not say, and refuses the job.
+     */
+    exclusive: z.boolean().optional(),
+    /**
      * Whether the machine has Docker, which a CI job's `services` need, and
      * whether its jobs can use it. A Bay before #Q6725 does not say.
      */

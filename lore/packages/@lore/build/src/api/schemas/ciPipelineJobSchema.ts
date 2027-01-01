@@ -43,6 +43,11 @@ export const ciPipelineJobSchema = z.object({
    * Its steps use Docker: it only goes to a machine whose jobs can (#Q6725).
    */
   docker: z.boolean().optional(),
+  /**
+   * It takes every write slot of its `machine`, which it must name: it waits
+   * for the write jobs there to end, and none starts until it ends (#Q6816).
+   */
+  exclusive: z.boolean().optional(),
 });
 
 export type CiPipelineJob = Infer<typeof ciPipelineJobSchema>;

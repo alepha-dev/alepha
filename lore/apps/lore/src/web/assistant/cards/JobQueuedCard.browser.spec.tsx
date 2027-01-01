@@ -338,6 +338,25 @@ describe("JobQueuedCard (#Q5812)", () => {
     );
   });
 
+  it("says a job's machine is kept for an exclusive CI job, never that it is free (#Q6816)", async () => {
+    const held = job("job-3", "2026-12-21T10:00:00.000Z", {
+      waitReason: "builder is kept for an exclusive CI job of acme",
+    } as Partial<HostJobResource>);
+    machines = [machine()];
+    inFlight = [held];
+    alepha = await boot();
+    render(
+      <AlephaContext.Provider value={alepha}>
+        <JobQueuedCard job={held} />
+      </AlephaContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("job-queued-reason").textContent).toBe(
+        "builder is kept for an exclusive CI job of acme.",
+      ),
+    );
+  });
+
   it("reads the lane and the jobs ahead again on the project's job.changed frames (#Q5827)", async () => {
     const mine = job("job-3", "2026-12-21T10:05:00.000Z");
     machines = [machine()];

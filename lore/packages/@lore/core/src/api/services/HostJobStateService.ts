@@ -49,6 +49,11 @@ export interface MachineRunners {
   workspaceTtl?: string;
   /** Whether it has Docker, and whether its jobs can use it (#Q6725). */
   docker?: { installed?: boolean; jobs?: boolean };
+  /**
+   * Whether its Bay takes an exclusive CI job (#Q6816): an older one says
+   * nothing.
+   */
+  exclusive?: boolean;
   error?: string;
 }
 

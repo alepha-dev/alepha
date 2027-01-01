@@ -418,6 +418,14 @@ only to a machine where they can: see
 A pipeline that only needs a database beside its steps does not need this
 setting: Bay starts its `services` itself.
 
+### A job that takes every write slot
+
+A pipeline job can ask to run as the only job that changes code on the machine:
+see [A job that runs alone](/lore/docs/build-ci#a-job-that-runs-alone). Bay refuses
+it as busy while another `write` job runs, and refuses every other `write` job
+while it runs. Lore sends the refused one again later. The `read` and `chat` lanes
+are not concerned.
+
 ### The jobs PATH
 
 A job's PATH is `runners:path`, then the directories where the agents'

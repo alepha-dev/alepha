@@ -367,6 +367,11 @@ export interface HostJobQueue {
    * or all of them (#Q4218). Answers how many hosts were asked.
    */
   removeWorkspaces(projectId: number, workspace?: string): Promise<number>;
+  /**
+   * Offers a machine the jobs it held back (#Q6816), those its Bay answered
+   * busy for included.
+   */
+  resume(machineId: string): Promise<void>;
 }
 
 /**
@@ -543,6 +548,33 @@ export type HostJobMachineRefusal = (machine: {
 }) => string | undefined;
 
 /**
+ * What holds a machine's write lane (#Q6816): an exclusive CI job that runs
+ * there, or is ready and waits for it. No other top-level write job starts on
+ * that machine meanwhile, whatever its project.
+ */
+export interface HostJobWriteHold {
+  /**
+   * The subject of the host job the lane is kept for: the one job the hold
+   * lets through.
+   */
+  subjectId: string;
+  /**
+   * Who holds it, as a person reads it: `job "measure" of Acme`.
+   */
+  label: string;
+  running: boolean;
+}
+
+/**
+ * The hold of each of these machines; one that is free is absent. Read each
+ * time, never stored: a hold somebody had to clear would outlive a cancel or
+ * a crash.
+ */
+export type HostJobWriteHoldReader = (
+  machineIds: string[],
+) => Promise<Map<string, HostJobWriteHold>>;
+
+/**
  * What a {@link HostJobPromptRefresher} reads of the job.
  */
 export type HostJobToRefresh = Pick<HostJob, "id" | "projectId" | "input">;
@@ -581,6 +613,35 @@ export class HostJobs {
     HostJobMachineRefusal
   >();
   protected readonly promptRefreshers: HostJobPromptRefresher[] = [];
+  protected writeHoldReader?: HostJobWriteHoldReader;
+
+  /**
+   * Registers what says which machines' write lanes are held (#Q6816).
+   */
+  public registerWriteHolds(reader: HostJobWriteHoldReader): void {
+    if (this.writeHoldReader) {
+      throw new AlephaError("A write lane hold reader is already registered");
+    }
+    this.writeHoldReader = reader;
+  }
+
+  /**
+   * The holds of these machines' write lanes, read now (#Q6816). Empty
+   * without a module that holds any.
+   */
+  public async writeHolds(
+    machineIds: string[],
+  ): Promise<Map<string, HostJobWriteHold>> {
+    if (machineIds.length === 0) return new Map();
+    return (await this.writeHoldReader?.(machineIds)) ?? new Map();
+  }
+
+  /**
+   * What a write job held back by a hold says it waits for.
+   */
+  public static heldReason(slug: string, hold: HostJobWriteHold): string {
+    return `Machine "${slug}" is kept for the exclusive ${hold.label}, which ${hold.running ? "runs there" : "waits for it"}`;
+  }
 
   /**
    * Registers what brings a job's prompt up to date as it starts (#Q6234).
@@ -918,6 +979,14 @@ export class HostJobs {
 
   public async cancel(jobId: string, by?: string): Promise<HostJobSummary> {
     return this.need().cancel(jobId, by);
+  }
+
+  /**
+   * Offers a machine the jobs it held back, once its write lane is no longer
+   * held (#Q6816).
+   */
+  public async resume(machineId: string): Promise<void> {
+    await this.queue?.resume(machineId);
   }
 
   public async chainHolds(jobId: string, kind: HostJobKind): Promise<boolean> {

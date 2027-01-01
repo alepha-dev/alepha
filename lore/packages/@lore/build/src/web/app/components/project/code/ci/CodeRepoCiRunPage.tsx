@@ -321,6 +321,14 @@ const CodeRepoCiRunPage = (props: CodeRepoCiRunPageProps) => {
                     </span>
                   </div>
                 )}
+                {job.reason && (
+                  <div
+                    data-testid="ci-job-reason"
+                    className="text-danger-text text-xs break-words"
+                  >
+                    {job.reason}
+                  </div>
+                )}
                 {job.needs && job.needs.length > 0 && (
                   <div className="text-muted-foreground text-xs">
                     {tr("code.ci.run.needs", { args: [job.needs.join(", ")] })}

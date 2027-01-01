@@ -148,6 +148,13 @@ export const CiJobPane = (props: CiJobPaneProps) => {
             />
             <CiEditorField
               {...field}
+              name="exclusive"
+              switch
+              label={tr("code.ci.editor.exclusive")}
+              description={tr("code.ci.editor.exclusive.desc")}
+            />
+            <CiEditorField
+              {...field}
               name="env"
               area
               rows={3}

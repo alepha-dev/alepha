@@ -19,7 +19,7 @@ export const ciPipelineListParamsSchema = z.object({
 const pipelineTriggers =
   "What starts it, any of: `push` ({ branches?, paths? }), `tag` ({ tags? }), `pull_request` ({}, what a job's ci_run needs), `dispatch` ({ inputs? }) and `schedule` ({ cron, skipUnchanged? }: five fields in UTC, on the default branch; with skipUnchanged, only when it has a new commit).";
 const pipelineJobs =
-  "The jobs by key, each with its `steps` ({ name, run }) and, when wanted, `needs`, `env`, `secrets` (names only), `cache`, `services`, `timeoutMinutes`, `machine` and `docker`.";
+  "The jobs by key, each with its `steps` ({ name, run }) and, when wanted, `needs`, `env`, `secrets` (names only), `cache`, `services`, `timeoutMinutes`, `machine`, `docker` and `exclusive` (every write slot of the `machine` it names, one such job at a time).";
 
 export const ciPipelineCreateParamsSchema = z.object({
   ...projectRef,

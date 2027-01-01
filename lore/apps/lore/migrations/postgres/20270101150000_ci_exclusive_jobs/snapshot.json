@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a85e03fa-5d88-463d-8c43-2602c821ab34",
+  "prevIds": ["6fc04202-2a4a-4733-80d4-039462e8671d"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_ci_jobs", "exclusive"],
+      "writes": [
+        "s|col|public.code_ci_jobs.exclusive",
+        "n|col|public.code_ci_jobs.exclusive",
+        "e|col|public.code_ci_jobs.exclusive"
+      ],
+      "reads": ["n|tbl|public.code_ci_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_ci_jobs", "waited_ms"],
+      "writes": [
+        "s|col|public.code_ci_jobs.waited_ms",
+        "n|col|public.code_ci_jobs.waited_ms",
+        "e|col|public.code_ci_jobs.waited_ms"
+      ],
+      "reads": ["n|tbl|public.code_ci_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_ci_jobs", "waiting_since"],
+      "writes": [
+        "s|col|public.code_ci_jobs.waiting_since",
+        "n|col|public.code_ci_jobs.waiting_since",
+        "e|col|public.code_ci_jobs.waiting_since"
+      ],
+      "reads": ["n|tbl|public.code_ci_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "code_ci_jobs", "reason"],
+      "writes": [
+        "s|col|public.code_ci_jobs.reason",
+        "n|col|public.code_ci_jobs.reason",
+        "e|col|public.code_ci_jobs.reason"
+      ],
+      "reads": ["n|tbl|public.code_ci_jobs", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "exclusive",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "waited_ms",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "waiting_since",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "code_ci_jobs",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

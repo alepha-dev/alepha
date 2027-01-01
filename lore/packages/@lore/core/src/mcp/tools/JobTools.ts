@@ -82,7 +82,7 @@ export class JobTools {
   job_get = $tool({
     title: "Read a host job",
     description:
-      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, `awaitsMachine` while its machine has not picked it up (offline, most often: it waits, and can be cancelled at once or moved), and with `log` (or `after_stdout` / `after_stderr`) its bounded output chunk with `next` byte offsets and `more` flag for paging large logs.",
+      "One host job: what it ran (agent, model, workspace, prompt, timeout), its status, exit code and reason, `awaitsMachine` while its machine has not picked it up (offline, most often: it waits, and can be cancelled at once or moved), `waitReason` for a queued one held back (no free machine, or a machine kept for an exclusive CI job, named with its project), and with `log` (or `after_stdout` / `after_stderr`) its bounded output chunk with `next` byte offsets and `more` flag for paging large logs.",
     annotations: { readOnlyHint: true },
     schema: { params: jobGetParamsSchema, result: jobGetResultSchema },
     handler: async ({ params }) => {

@@ -50,6 +50,7 @@ import {
   type CiRunStatus,
 } from "../schemas/ciRunValues.ts";
 import { BuildAudits } from "./BuildAudits.ts";
+import { type CiExclusiveJob, CiExclusiveLine } from "./CiExclusiveLine.ts";
 import { CiGlobMatcher } from "./CiGlobMatcher.ts";
 import { CiPipelineService } from "./CiPipelineService.ts";
 import { type CiRunner, CiRunnerPoolService } from "./CiRunnerPoolService.ts";
@@ -186,6 +187,7 @@ export class CiOrchestratorService {
   protected readonly schedule = $inject(CiSchedule);
   protected readonly scheduler = $inject(CiSchedulerService);
   protected readonly pools = $inject(CiRunnerPoolService);
+  protected readonly exclusive = $inject(CiExclusiveLine);
   protected readonly commitStatuses = $inject(CodeCommitStatusService);
   protected readonly pushes = $inject(ForgePushWebhookService);
   protected readonly projectRepos = $inject(ProjectRepositoryService);
@@ -366,7 +368,7 @@ export class CiOrchestratorService {
     runners: CiRunner[],
   ): string | null {
     const reasons = this.readyJobs(jobs).map((it) =>
-      CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey]),
+      CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey], it.id),
     );
     return reasons.includes(null) ? null : (reasons[0] ?? null);
   }
@@ -746,6 +748,14 @@ export class CiOrchestratorService {
         `CI pipeline "${input.pipelineSlug}" does not declare a pull_request trigger and cannot be invoked via ci_run`,
       );
     }
+    const exclusive = Object.entries(pipeline.jobs).find(
+      ([, it]) => it.exclusive,
+    );
+    if (exclusive) {
+      throw new BadRequestError(
+        `Job "${exclusive[0]}" of pipeline "${pipeline.slug}" is exclusive: it waits for every other job changing code on its machine to end, and a run started by a job takes that job's slot, so it would wait for its own parent`,
+      );
+    }
 
     const sha =
       input.sha ?? (await this.resolveRefToSha(repo.backendRef, input.ref));
@@ -997,6 +1007,7 @@ export class CiOrchestratorService {
               name: jobDef.name ?? jobKey,
               ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
               status: "queued" as const,
+              ...(jobDef.exclusive ? { exclusive: true } : {}),
             };
           },
         );
@@ -1109,7 +1120,63 @@ export class CiOrchestratorService {
     const repo = await this.repositories.findById(run.repositoryId);
     if (!repo) return;
 
-    await this.syncJobStatus(repo, run, updatedJob);
+    await this.settleJob(repo, run, updatedJob, now);
+  }
+
+  /**
+   * Ends the exclusive jobs of a line that waited past its limit (#Q6816):
+   * all of them, since they wait for the same write jobs, and the next one
+   * would keep the machine for as long again.
+   */
+  public async giveUpExclusive(
+    line: CiExclusiveJob[],
+    slug: string,
+  ): Promise<void> {
+    const now = new Date(this.dt.nowMillis()).toISOString();
+    const reason = `Given up: other jobs changing code still ran on ${slug} after ${CiExclusiveLine.LIMIT_HOURS} hours, and an exclusive job starts once they have ended. The machine takes new jobs again.`;
+    for (const { ciJob, run } of line) {
+      const ended = await this.ciJobs.updateMany(
+        { id: { eq: ciJob.id }, status: { eq: "queued" } },
+        {
+          status: "timed_out",
+          endedAt: now,
+          reason,
+          waitingSince: null as never,
+        },
+      );
+      if (ended.length === 0) continue;
+      this.log.warn("An exclusive CI job was given up", {
+        ciJobId: ciJob.id,
+        runId: run.id,
+        machine: slug,
+      });
+      const repo = await this.repositories.findById(run.repositoryId);
+      if (!repo) continue;
+      await this.settleJob(
+        repo,
+        run,
+        await this.ciJobs.getById(ciJob.id),
+        now,
+      ).catch((error) =>
+        this.log.warn("Could not end the run of a given up CI job", {
+          ciJobId: ciJob.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+
+  /**
+   * What follows the end of one job: its status on the commit, the jobs that
+   * needed it, and the end of the run when it was the last.
+   */
+  protected async settleJob(
+    repo: CodeRepository,
+    run: CodeCiRunRow,
+    job: CodeCiJobRow,
+    now: string,
+  ): Promise<void> {
+    await this.syncJobStatus(repo, run, job);
 
     // Propagate failures/cancellations to downstream dependent jobs -> skipped.
     const allJobs = await this.ciJobs.findMany({
@@ -1166,6 +1233,7 @@ export class CiOrchestratorService {
           name: jobDef.name ?? jobKey,
           ...(jobDef.needs?.length ? { needs: jobDef.needs } : {}),
           status: "queued" as const,
+          ...(jobDef.exclusive ? { exclusive: true } : {}),
         }),
       );
       const jobs =
@@ -1303,6 +1371,20 @@ export class CiOrchestratorService {
       );
     }
     await this.syncAllJobStatuses(repo, run, jobs);
+    if (jobs.some((job) => job.exclusive)) {
+      await this.exclusive
+        .reopen(run, jobs)
+        .then(() => this.scheduler.schedule())
+        .catch((error) =>
+          this.log.warn(
+            "Could not reopen a cancelled exclusive job's machine",
+            {
+              runId: run.id,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          ),
+        );
+    }
     return claimed.length;
   }
 
@@ -1842,6 +1924,7 @@ export class CiOrchestratorService {
       machineSlug,
       hostJobId: row.hostJobId ?? null,
       ...(queueReason ? { queueReason } : {}),
+      ...(row.reason ? { reason: row.reason } : {}),
       startedAt: row.startedAt ?? null,
       endedAt: row.endedAt ?? null,
       exitCode: row.exitCode ?? null,
@@ -1872,7 +1955,7 @@ export class CiOrchestratorService {
     const waits = new Map(
       ready.map((it) => [
         it.id,
-        CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey]),
+        CiRunnerPoolService.waitReason(runners, row.snapshot[it.jobKey], it.id),
       ]),
     );
     const queueReason =

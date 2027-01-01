@@ -1233,4 +1233,103 @@ ln -s ../packages/lib node_modules/lib
       await rm(base, { recursive: true, force: true });
     }
   });
+
+  it("runs an exclusive job as the only write job, and leaves the read lane alone (Lore #Q6816)", async () => {
+    expect(parseJobSpec(ciSpec({ exclusive: true }), LORE)).toMatchObject({
+      exclusive: true,
+    });
+    expect(
+      "exclusive" in parseJobSpec(ciSpec({ exclusive: false }), LORE),
+    ).toBe(false);
+    for (const bad of [
+      { exclusive: "yes" },
+      { exclusive: true, parentCommandId: PARENT_CMD },
+    ]) {
+      expect(() => parseJobSpec(ciSpec(bad), LORE)).toThrow(JobSpecError);
+    }
+
+    const base = realpathSync(await mkdtemp(join(tmpdir(), "bay-ci-excl-")));
+    try {
+      const { alepha, paths } = await bootBay(base);
+      try {
+        const runners = alepha.inject(Runners);
+        (runners as any).dataDir = paths.dataDir;
+        alepha.inject(ConfigStore).current.runners.concurrency.write = 3;
+        const gates = new Map<string, () => void>();
+        runners.dispatcher({
+          kinds: ["ci", "agent"],
+          run: async ({ id }) => {
+            await new Promise<void>((resolve) => gates.set(id, resolve));
+            return { exitCode: 0 };
+          },
+        });
+        const id = (n: number) => `0193a9c2-6c55-7000-8000-0000000000c${n}`;
+        const specs: Record<string, Record<string, unknown>> = {
+          [id(1)]: ciSpec(),
+          [id(2)]: ciSpec({ exclusive: true }),
+          [id(3)]: ciSpec({ exclusive: true }),
+          [id(4)]: ciSpec(),
+          [id(5)]: {
+            kind: "agent",
+            agent: "claude",
+            project: "acme",
+            workspace: "r1",
+            key: "ak_lorejob_1234567890abcdef",
+            mcpUrl: `${LORE}/mcp`,
+            prompt: "read",
+            timeoutSeconds: 600,
+          },
+        };
+        const busy: Record<string, string> = {};
+        const run = (n: number): Promise<void> =>
+          (runners as any).jobRun(id(n), {
+            api: {
+              machineJob: async () => specs[id(n)],
+              machineResult: async () => ({}),
+            },
+            ack: (_: string, extra?: { step?: string; reason?: string }) => {
+              if (extra?.step === GitCli.STEP_BUSY) busy[id(n)] = extra.reason!;
+            },
+          });
+        const started = async (n: number) => {
+          while (!gates.has(id(n))) await Bun.sleep(5);
+        };
+
+        const ordinary = run(1);
+        await started(1);
+        await run(2);
+        expect(busy[id(2)]).toContain("1 still run");
+        gates.get(id(1))!();
+        await ordinary;
+
+        // Two pulled at once: one runs, the other is refused.
+        delete busy[id(2)];
+        const both = [run(2), run(3)];
+        while (gates.size < 2) await Bun.sleep(5);
+        await Bun.sleep(20);
+        expect(Object.keys(busy)).toHaveLength(1);
+        expect(runners.runningIds("write")).toHaveLength(1);
+        const holder = runners.runningIds("write")[0]!;
+        await run(4);
+        expect(busy[id(4)]).toContain(
+          `an exclusive job runs on this bay (${holder})`,
+        );
+        const reader = run(5);
+        await started(5);
+        expect(runners.runningIds("read")).toEqual([id(5)]);
+        gates.get(holder)!();
+        await Promise.all(both);
+
+        const after = run(4);
+        await started(4);
+        gates.get(id(4))!();
+        gates.get(id(5))!();
+        await Promise.all([after, reader]);
+      } finally {
+        await alepha.stop();
+      }
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
 });

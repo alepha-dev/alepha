@@ -344,11 +344,14 @@ const AgentsPage = (props: AgentsPageProps) => {
       // this read has answered (#Q5924).
       staleTime: [2, "seconds"],
       // Its last output is not pushed: read while it runs, for its silence
-      // (#Q6544).
+      // (#Q6544). While it waits, for why: what holds its machine comes and
+      // goes with no frame of this job (#Q6816).
       runEvery:
         effectiveSession?.hostJob?.status === "running"
           ? [1, "minute"]
-          : undefined,
+          : effectiveSession?.hostJob?.status === "queued"
+            ? [30, "seconds"]
+            : undefined,
       handler: () => hostJobApi.getJob({ params: { jobId: primaryHostJobId } }),
     },
     [hostJobApi, isJobSession, primaryHostJobId],

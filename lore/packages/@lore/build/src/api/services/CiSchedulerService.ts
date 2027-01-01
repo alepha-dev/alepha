@@ -25,6 +25,7 @@ import { type CodeCiJobRow, codeCiJobs } from "../entities/codeCiJobs.ts";
 import { type CodeCiRunRow, codeCiRuns } from "../entities/codeCiRuns.ts";
 import { codeRepositories } from "../entities/codeRepositories.ts";
 import { CI_RUN_TERMINAL } from "../schemas/ciRunValues.ts";
+import { CiExclusiveLine } from "./CiExclusiveLine.ts";
 import { CiOrchestratorService } from "./CiOrchestratorService.ts";
 import { CiRunnerPoolService } from "./CiRunnerPoolService.ts";
 import { CiSecretService } from "./CiSecretService.ts";
@@ -95,6 +96,7 @@ export class CiSchedulerService {
   protected readonly secrets = $inject(CiSecretService);
   protected readonly gitTokens = $inject(LoreGitTokenService);
   protected readonly pools = $inject(CiRunnerPoolService);
+  protected readonly exclusive = $inject(CiExclusiveLine);
   protected readonly runKeys = $inject(RunKeyService);
   protected readonly git = $inject(GitBackend);
   protected readonly dt = $inject(DateTimeProvider);
@@ -449,6 +451,8 @@ export class CiSchedulerService {
       ...(jobDef.cache?.length ? { cachePaths: jobDef.cache } : {}),
       ...(services?.length ? { services } : {}),
       timeoutSeconds,
+      // Sent only when it asks: a Bay before #Q6816 refuses the field.
+      ...(jobDef.exclusive ? { exclusive: true } : {}),
       lane: "write",
     };
   }
@@ -580,6 +584,52 @@ export class CiSchedulerService {
   ): Promise<number> {
     if (!this.hostJobsPort.available) return 0;
 
+    // First, and whatever the project: a machine one of them keeps takes no
+    // other job in this pass.
+    const exclusive = await this.scheduleExclusive(options);
+    return exclusive + (await this.scheduleOrdinary(projectId, options));
+  }
+
+  /**
+   * Starts the first exclusive job of each machine whose write lane is empty,
+   * runs the clock of the lines that wait for it to empty, and gives up those
+   * that waited past the limit (#Q6816).
+   */
+  protected async scheduleExclusive(options?: {
+    excludeMachineId?: string;
+  }): Promise<number> {
+    const { lines, aside } = await this.exclusive.read();
+    await this.exclusive.pause(aside);
+    let started = 0;
+    for (const [machineId, jobs] of lines) {
+      const first = jobs[0]!;
+      const runner = first.runner;
+      // A machine that has just answered busy still runs a write job Lore
+      // counts as ended: the line waits for that one too, and its clock runs.
+      const refused =
+        machineId === options?.excludeMachineId && runner && !runner.blocked;
+      if (refused || CiExclusiveLine.waitsForWriters(jobs)) {
+        if (await this.exclusive.tick(jobs)) {
+          await this.alepha
+            .inject(CiOrchestratorService)
+            .giveUpExclusive(jobs, runner!.slug);
+          await this.hostJobsPort.resume(machineId);
+        }
+        continue;
+      }
+      await this.exclusive.pause(jobs.map((it) => it.ciJob));
+      if (!runner || runner.blocked) continue;
+      if (await this.dispatchOne(first.run, first.ciJob, machineId)) {
+        started += 1;
+      }
+    }
+    return started;
+  }
+
+  protected async scheduleOrdinary(
+    projectId?: number,
+    options?: { excludeMachineId?: string },
+  ): Promise<number> {
     const waiting = await this.projectsWaiting(projectId);
     if (waiting.length === 0) return 0;
 
@@ -672,6 +722,8 @@ export class CiSchedulerService {
         parentJobId = parent.id;
       } else {
         const jobDef = run.snapshot[ciJob.jobKey];
+        // `scheduleExclusive` starts those.
+        if (jobDef?.exclusive) continue;
         // Chosen again for each job, with the slots this pass already gave,
         // so the parallel jobs of a run spread (#E274).
         const chosen = CiRunnerPoolService.pick(
@@ -812,8 +864,29 @@ export class CiSchedulerService {
         ...(run.triggeredBy ? { startedBy: run.triggeredBy } : {}),
         subjectType: "ci_job",
         subjectId: ciJob.id,
-        input: { timeoutSeconds },
+        input: {
+          timeoutSeconds,
+          ...(jobDef?.exclusive ? { exclusive: true } : {}),
+        },
       });
+      // Its machine did not take it: another write job started there first,
+      // or an exclusive one now keeps it (#Q6816). Left queued there, it
+      // would read running, and could go nowhere else.
+      if (
+        hostJob.status === "queued" &&
+        !parentJobId &&
+        (jobDef?.exclusive ||
+          (await this.hostJobsPort.writeHolds([machineId])).has(machineId))
+      ) {
+        this.suppressedBusyCancels.add(hostJob.id);
+        try {
+          await this.hostJobsPort.cancel(hostJob.id);
+        } finally {
+          this.suppressedBusyCancels.delete(hostJob.id);
+        }
+        await this.unclaim(ciJob.id, now);
+        return false;
+      }
       const attached = await this.ciJobs.updateMany(
         {
           id: { eq: ciJob.id },
@@ -837,20 +910,7 @@ export class CiSchedulerService {
     } catch (error) {
       // Roll back claim only if still running without a hostJob so a concurrent
       // cancel can never be resurrected.
-      await this.ciJobs.updateMany(
-        {
-          id: { eq: ciJob.id },
-          status: { eq: "running" },
-          hostJobId: { isNull: true },
-          startedAt: { eq: now },
-        },
-        {
-          status: "queued",
-          machineId: null as never,
-          hostJobId: null as never,
-          startedAt: null as never,
-        },
-      );
+      await this.unclaim(ciJob.id, now);
       this.log.warn("Failed to dispatch CI job onto machine", {
         ciJobId: ciJob.id,
         machineId,
@@ -858,6 +918,27 @@ export class CiSchedulerService {
       });
       return false;
     }
+  }
+
+  /**
+   * Gives a claim back: the job waits again, unless it has a host job or was
+   * cancelled since.
+   */
+  protected async unclaim(ciJobId: string, claimedAt: string): Promise<void> {
+    await this.ciJobs.updateMany(
+      {
+        id: { eq: ciJobId },
+        status: { eq: "running" },
+        hostJobId: { isNull: true },
+        startedAt: { eq: claimedAt },
+      },
+      {
+        status: "queued",
+        machineId: null as never,
+        hostJobId: null as never,
+        startedAt: null as never,
+      },
+    );
   }
 
   /**

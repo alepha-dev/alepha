@@ -33,6 +33,22 @@ export const codeCiJobs = $entity({
     endedAt: z.string().optional(),
     exitCode: z.integer().optional(),
     stepsSummary: z.array(machineJobCiStepSchema).optional(),
+    /**
+     * It asks for every write slot of its machine (#Q6816), from the run's
+     * snapshot.
+     */
+    exclusive: z.boolean().optional(),
+    /**
+     * How long an exclusive job has waited for ordinary write jobs to end:
+     * what it waited before, and since when it waits again. Kept here so a
+     * restart of Lore does not start it over.
+     */
+    waitedMs: z.integer().optional(),
+    waitingSince: z.string().optional(),
+    /**
+     * Why Lore ended it itself, before any machine ran it.
+     */
+    reason: z.string().max(500).optional(),
   }),
   indexes: [
     { columns: ["runId", "jobKey"], unique: true },

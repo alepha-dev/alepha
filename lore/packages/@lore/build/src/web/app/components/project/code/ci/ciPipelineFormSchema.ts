@@ -37,6 +37,7 @@ export const ciJobFormSchema = z.object({
   cache: z.array(z.string().min(1).max(256)).max(20).optional(),
   machine: z.string().max(64).optional(),
   docker: z.boolean().optional(),
+  exclusive: z.boolean().optional(),
   steps: z.array(ciStepFormSchema).min(1).max(30),
   services: z.array(ciServiceFormSchema).max(8).optional(),
   env: z.string().optional(),

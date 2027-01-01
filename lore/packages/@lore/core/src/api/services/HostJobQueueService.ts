@@ -26,6 +26,7 @@ import {
   HostJobs,
   type HostJobRequest,
   type HostJobSummary,
+  type HostJobWriteHold,
 } from "./HostJobs.ts";
 import { HostJobSpecService } from "./HostJobSpecService.ts";
 import {
@@ -333,10 +334,20 @@ export class HostJobQueueService {
   }
 
   /**
-   * Why a job of the shared queue still waits, read now (#E274).
+   * Why a job of the shared queue still waits, read now (#E274), or a write
+   * job bound to a machine kept for an exclusive one (#Q6816).
    */
   public async waitReasonOf(job: HostJob): Promise<string | undefined> {
-    if (job.status !== "queued" || job.machineId) return undefined;
+    if (job.status !== "queued") return undefined;
+    if (job.machineId) {
+      if (!HostJobQueueService.takesWriteSlot(job)) return undefined;
+      const hold = (await this.port.writeHolds([job.machineId])).get(
+        job.machineId,
+      );
+      if (!hold || HostJobQueueService.holds(hold, job)) return undefined;
+      const machine = await this.state.machineOf(job);
+      return HostJobs.heldReason(machine.slug, hold);
+    }
     return HostJobPlacement.waitReason(await this.placement.survey(job));
   }
 
@@ -374,7 +385,11 @@ export class HostJobQueueService {
       running.filter((job) => this.state.lane(job) === lane && !job.parentJobId)
         .length;
     const free = {
-      write: width("write") - runningIn("write"),
+      // An exclusive job has the whole lane until its machine ends it
+      // (#Q6816), cancelled or not.
+      write: running.some((job) => job.input.exclusive)
+        ? 0
+        : width("write") - runningIn("write"),
       read: width("read") - runningIn("read"),
       chat: width("chat") - runningIn("chat"),
     };
@@ -442,6 +457,22 @@ export class HostJobQueueService {
     if (full) {
       shared.push(...(await this.sharedFor(machineId, shared.length)));
     }
+    // The exclusive job the lane is kept for is the youngest of its queue: the
+    // write jobs its hold keeps waiting would hide it past a full page, and
+    // nothing would ever start (#Q6816).
+    if (bound.length === HostJobQueueService.PUMP_PAGE && free.write > 0) {
+      const kept = (await this.port.writeHolds([machineId])).get(machineId);
+      const first =
+        kept &&
+        (await this.jobs.findOne({
+          where: {
+            machineId: { eq: machineId },
+            status: { eq: "queued" },
+            subjectId: { eq: kept.subjectId },
+          },
+        }));
+      if (first && !bound.some((job) => job.id === first.id)) bound.push(first);
+    }
     const queued = [...bound, ...shared].sort((a, b) =>
       a.queuedAt.localeCompare(b.queuedAt),
     );
@@ -469,6 +500,8 @@ export class HostJobQueueService {
       return snap;
     };
     const relays = new Set<string>();
+    // Set once a write job could not start: the lane may be held (#Q6816).
+    let hold: ReturnType<HostJobs["writeHolds"]> | undefined;
     for (const next of queued) {
       const isShared = !next.machineId;
       if (next.busyAt && (!isShared || next.busyOn === machineId)) continue;
@@ -497,7 +530,16 @@ export class HostJobQueueService {
           continue;
         }
       }
+      if (hold && !isChild && lane === "write") {
+        const kept = (await hold).get(machineId);
+        if (kept && !HostJobQueueService.holds(kept, next)) continue;
+      }
       if (!(await this.claim(next, machineId, guarded))) {
+        // Each claim reads the hold itself: this read spares those of the
+        // write jobs behind it.
+        if (!isChild && lane === "write") {
+          hold ??= this.port.writeHolds([machineId]);
+        }
         continue;
       }
       // The next choice sees this slot taken.
@@ -584,14 +626,15 @@ export class HostJobQueueService {
    * the shared queue only while it is still unbound, so two machines freed
    * at once never take the same one (#E274). A top-level agent job is
    * claimed one at a time per project, across replicas, its workspace read
-   * again under the lock.
+   * again under the lock. A top-level write job is claimed one at a time per
+   * machine too (#Q6816): see {@link writeLaneOpen}.
    */
   protected async claim(
     job: HostJob,
     machineId: string,
     guarded: boolean,
   ): Promise<boolean> {
-    const write = () =>
+    const transition = () =>
       this.state.transition(
         { ...job, machineId },
         { status: "running", machineId, busyAt: null, busyOn: null },
@@ -601,9 +644,81 @@ export class HostJobQueueService {
           ...(guarded ? { where: this.workspaceFree(job) } : {}),
         },
       );
+    const write = HostJobQueueService.takesWriteSlot(job)
+      ? () =>
+          this.startLocked(
+            machineId,
+            async () =>
+              (await this.writeLaneOpen(job, machineId)) && transition(),
+          )
+      : transition;
     if (!guarded) return write();
     return this.claimLocked(job.projectId, write);
   }
+
+  /**
+   * Whether a top-level write job may start on the machine (#Q6816): not
+   * while its write lane is held for another one, and the exclusive job the
+   * lane is held for only once no other write job runs. Read under the
+   * machine's lock, so an exclusive job and another never both start.
+   */
+  protected async writeLaneOpen(
+    job: HostJob,
+    machineId: string,
+  ): Promise<boolean> {
+    const hold = (await this.port.writeHolds([machineId])).get(machineId);
+    if (hold && !HostJobQueueService.holds(hold, job)) return false;
+    if (!job.input.exclusive) return true;
+    // Its hold is gone: it was cancelled, and its end is on the way.
+    if (!hold) return false;
+    const running = await this.jobs.findMany({
+      where: {
+        machineId: { eq: machineId },
+        status: { eq: "running" },
+        parentJobId: { isNull: true },
+      },
+      columns: ["id", "kind", "input"],
+    });
+    return !running.some((it) => this.state.lane(it) === "write");
+  }
+
+  /**
+   * Whether a job takes a slot of its machine's write lane: a child runs in
+   * its parent's.
+   */
+  public static takesWriteSlot(
+    job: Pick<HostJob, "kind" | "input" | "parentJobId">,
+  ): boolean {
+    return !job.parentJobId && HostJobStateService.laneOf(job) === "write";
+  }
+
+  /**
+   * Whether the lane is held for this very job.
+   */
+  protected static holds(
+    hold: HostJobWriteHold,
+    job: Pick<HostJob, "input" | "subjectId">,
+  ): boolean {
+    return Boolean(job.input.exclusive) && job.subjectId === hold.subjectId;
+  }
+
+  /**
+   * One start of a top-level write job at a time per machine, across replicas
+   * (#Q6816). Taken inside {@link claimLocked}, never around it.
+   */
+  protected readonly startLocked = $pipeline({
+    use: [
+      $lock({
+        name: (machineId: string) => `host-jobs-write-start:${machineId}`,
+        wait: true,
+        maxDuration: [30, "seconds"],
+      }),
+    ],
+    handler: async (
+      _machineId: string,
+      run: () => Promise<boolean>,
+    ): Promise<boolean> => run(),
+  });
 
   /**
    * The claim's condition that no write job runs in the job's workspace, on
@@ -1084,6 +1199,11 @@ export class HostJobQueueService {
     if (job.parentJobId) {
       throw new ConflictError(
         "This child job runs inside its parent job's slot on the same machine: it cannot move",
+      );
+    }
+    if (job.input.exclusive) {
+      throw new ConflictError(
+        "This job is exclusive: it runs on the machine its pipeline names, and cannot move",
       );
     }
     if (this.state.lane(job) === "chat") {

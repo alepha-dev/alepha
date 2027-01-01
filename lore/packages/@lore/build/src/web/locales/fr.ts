@@ -174,6 +174,11 @@ const fr: Record<keyof typeof en, string> = {
   "code.ci.editor.docker": "Utilise Docker",
   "code.ci.editor.docker.desc":
     "Ne va que sur une machine dont les jobs peuvent utiliser Docker. Les services n'en ont pas besoin.",
+  "code.ci.editor.exclusive": "Exclusif",
+  "code.ci.editor.exclusive.desc":
+    "Prend toutes les places d'écriture de sa machine : attend la fin des jobs qui y modifient du code, puis tourne seul parmi eux.",
+  "code.ci.editor.exclusive.noMachine":
+    "Un job exclusif nomme la machine sur laquelle il tourne",
   "code.ci.editor.environment": "Environnement",
   "code.ci.editor.services": "Services",
   "code.ci.editor.image": "Image",

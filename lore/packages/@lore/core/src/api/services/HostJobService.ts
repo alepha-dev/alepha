@@ -269,6 +269,7 @@ export class HostJobService {
       chainHolds: (id, kind) => this.chainHolds(id, kind),
       removeWorkspaces: (projectId, workspace) =>
         this.removeWorkspaces(projectId, workspace),
+      resume: (machineId) => this.resume(machineId),
     });
   }
 

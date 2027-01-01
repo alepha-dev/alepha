@@ -984,4 +984,36 @@ describe("Lore CI web UI (#Q5508)", () => {
       await alepha.stop();
     }
   });
+
+  it("says on a timed out job why it never started (#Q6816)", async ({
+    expect,
+  }) => {
+    const alepha = await bootHarness();
+    const [first] = sampleRun.jobs;
+    activeRunOverride = {
+      ...sampleRun,
+      status: "failed",
+      jobs: [
+        {
+          ...first!,
+          status: "timed_out",
+          reason: "Waited 2 hours for the jobs already on builder to end.",
+        },
+      ],
+    };
+    try {
+      render(
+        <AlephaContext.Provider value={alepha}>
+          <DialogProvider>
+            <CodeRepoCiRunPage runId={RUN_ID} />
+          </DialogProvider>
+        </AlephaContext.Provider>,
+      );
+      expect((await screen.findByTestId("ci-job-reason")).textContent).toBe(
+        "Waited 2 hours for the jobs already on builder to end.",
+      );
+    } finally {
+      await alepha.stop();
+    }
+  });
 });

@@ -1150,6 +1150,7 @@ export type {
   HostJobSummary,
   HostJobToRefresh,
   HostJobVisibilityGuard,
+  HostJobWriteHold,
   HostJobVisibilityRef,
 } from "./services/HostJobs.ts";
 export type { HostJobTotals } from "./schemas/hostJobTotalsSchema.ts";
