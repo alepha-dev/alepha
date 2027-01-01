@@ -49,6 +49,11 @@ export const HOST_JOB_TERMINAL: readonly HostJobStatus[] = [
 ];
 
 /**
+ * What the reason of a job its machine lost starts with (#Q5211).
+ */
+export const HOST_JOB_LOST_PREFIX = "lost:";
+
+/**
  * Poke's preset, Wake up (#Q4456): what a member most often has to tell a
  * job that sits waiting on a watcher of its own. Sent in English whatever
  * the page's language: it is read by the agent, not by a person.

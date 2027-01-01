@@ -24,6 +24,7 @@ import type { HostJobTool } from "../schemas/hostInventoryJobsSchema.ts";
 import type { HostJobInputRow } from "../schemas/hostJobInputSchema.ts";
 import type { HostJobUsual } from "../schemas/hostJobUsualSchema.ts";
 import {
+  HOST_JOB_LOST_PREFIX,
   HOST_JOB_TERMINAL,
   type HostJobKind,
   type HostJobStatus,
@@ -187,7 +188,7 @@ export class HostJobService {
   /**
    * How the reason of a job its machine lost starts (#Q5211).
    */
-  public static readonly LOST_PREFIX = "lost:";
+  public static readonly LOST_PREFIX = HOST_JOB_LOST_PREFIX;
 
   /**
    * The step Bay acks a job it lost with (#Q5216).

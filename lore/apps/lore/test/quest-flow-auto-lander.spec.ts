@@ -1,4 +1,6 @@
 import {
+  type AgentBuiltinRun,
+  AgentJobs,
   GitBranchRegistry,
   Lander,
   MachineCommandTransport,
@@ -14,7 +16,7 @@ import { AlephaApiUsers } from "alepha/api/users";
 import { AlephaEmail } from "alepha/email";
 import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
-import { AlephaServer } from "alepha/server";
+import { AlephaServer, BadRequestError } from "alepha/server";
 import { afterEach, describe, it } from "vitest";
 
 import { registerTestMachines } from "./fixtures/automationWorld.ts";
@@ -24,6 +26,18 @@ import { TestEntityRepositories } from "./fixtures/entities.ts";
 class AutoLanderProbe {
   public readonly projects = $repository(projects);
   public readonly jobs = $repository(hostJobs);
+}
+
+/**
+ * Refuses every start on demand, as a project with no Agent host does.
+ */
+class RefusingAgentJobs extends AgentJobs {
+  public refuses = false;
+
+  public override async runBuiltin(request: AgentBuiltinRun) {
+    if (this.refuses) throw new BadRequestError("No Agent host");
+    return super.runBuiltin(request);
+  }
 }
 
 describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, #Q5740)", () => {
@@ -45,6 +59,7 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
       provide: MachineCommandTransport,
       use: ConnectedMachineTransport,
     });
+    alepha.with({ provide: AgentJobs, use: RefusingAgentJobs });
     alepha.with(AlephaOrm);
     alepha.with(AlephaServer);
     alepha.with(AlephaSecurity);
@@ -230,6 +245,212 @@ describe("Quest Flow: auto-trigger Lander for Lore Git landing branches (#E243, 
     base = "f".repeat(40);
     await lander.sweep();
     expect(await armed()).toBe(true);
+  });
+
+  /**
+   * A landing project whose branch tips a test moves, with its edges.
+   */
+  const watchedProject = async () => {
+    const world = await landingProject();
+    const { alepha, probe, projectId, lander, owner } = world;
+    const tips = { base: "a".repeat(40), head: "b".repeat(40) };
+    alepha.inject(GitBranchRegistry).registerTipsReader(async () => ({
+      base: tips.base,
+      heads: { "q/1": tips.head },
+    }));
+    const project = () => probe.projects.getById(projectId);
+    return {
+      ...world,
+      tips,
+      project,
+      landNow: async () =>
+        (await lander.landNow({ projectId, startedBy: owner.id })).jobId!,
+      /** Lets the armed wait run out, and answers what it did. */
+      waitOut: async () => {
+        if (!(await project()).landingDueAt) return "not armed";
+        await probe.projects.updateById(projectId, {
+          landingDueAt: "2020-01-01T00:00:00.000Z",
+        });
+        return lander.landDue(projectId);
+      },
+      running: async () => (await lander.activeLandingJob(projectId))!.id,
+      end: async (
+        jobId: string,
+        status: "succeeded" | "failed" | "cancelled" | "timed_out",
+        reason?: string,
+      ) =>
+        lander.onJobEnd(
+          (await probe.jobs.updateById(jobId, { status, reason })) as never,
+        ),
+      armed: async () => !!(await project()).landingDueAt,
+    };
+  };
+
+  for (const status of ["failed", "timed_out", "cancelled"] as const) {
+    it(`lands what entered landing during a run that ended ${status} (#Q6854)`, async ({
+      expect,
+    }) => {
+      const world = await watchedProject();
+      const first = await world.landNow();
+
+      // The quest's wait runs out behind the run.
+      await world.lander.arm(world.projectId);
+      expect(await world.waitOut()).toBe("nothing");
+      await world.end(first, status);
+
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(true);
+      expect(await world.waitOut()).toBe("landing");
+
+      // Once: that run ending the same way on its own says enough.
+      await world.end(await world.running(), "failed");
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(false);
+    });
+  }
+
+  for (const [name, status, reason] of [
+    ["timed out", "timed_out", undefined],
+    ["lost its machine", "failed", "lost: no event from the host"],
+  ] as const) {
+    it(`gives a run that ${name} one more try on an unchanged state, and one only (#Q6854)`, async ({
+      expect,
+    }) => {
+      const world = await watchedProject();
+      await world.end(await world.landNow(), status, reason);
+      expect(await world.armed()).toBe(true);
+      expect(await world.waitOut()).toBe("landing");
+
+      await world.end(await world.running(), status, reason);
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(false);
+
+      // Land now on that state gives no other try either.
+      await world.end(await world.landNow(), status, reason);
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(false);
+
+      // A push does, with a try of its own.
+      world.tips.base = "c".repeat(40);
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(true);
+      expect(await world.waitOut()).toBe("landing");
+      await world.end(await world.running(), status, reason);
+      expect(await world.armed()).toBe(true);
+    });
+  }
+
+  for (const [when, status] of [
+    ["before the wait runs out", "failed"],
+    ["before the wait runs out", "succeeded"],
+    ["after the wait ran out", "failed"],
+  ] as const) {
+    it(`takes the continuation of a lost run for its one more try, ${status} ${when} (#Q6854)`, async ({
+      expect,
+    }) => {
+      const world = await watchedProject();
+      const reason = "lost: bay restarted while this job ran";
+      const first = await world.landNow();
+      await world.end(first, "failed", reason);
+      expect(await world.armed()).toBe(true);
+
+      // What `ContextLimitContinuation` starts for it (#Q5216).
+      const lost = await world.probe.jobs.getById(first);
+      const continuation = await world.probe.jobs.create({
+        projectId: lost.projectId,
+        machineId: lost.machineId,
+        kind: lost.kind,
+        prompt: lost.prompt,
+        input: lost.input,
+        queuedAt: lost.queuedAt,
+        status: "running",
+      });
+      if (when.startsWith("after")) {
+        expect(await world.waitOut()).toBe("nothing");
+      }
+      await world.end(
+        continuation.id,
+        status,
+        status === "failed" ? reason : undefined,
+      );
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(false);
+
+      // A push still starts a run.
+      world.tips.head = "c".repeat(40);
+      await world.lander.sweep();
+      expect(await world.armed()).toBe(true);
+    });
+  }
+
+  it("does not try again a run a member cancelled (#Q6854)", async ({
+    expect,
+  }) => {
+    const world = await watchedProject();
+    await world.end(await world.landNow(), "cancelled");
+    await world.lander.sweep();
+    expect(await world.armed()).toBe(false);
+  });
+
+  it("keeps watching after a refused start, without trying it again on an unchanged state (#Q6854)", async ({
+    expect,
+  }) => {
+    const world = await watchedProject();
+    const agentJobs = world.alepha.inject(RefusingAgentJobs);
+    agentJobs.refuses = true;
+
+    await expect(world.landNow()).rejects.toThrow("No Agent host");
+    await world.lander.sweep();
+    expect(await world.armed()).toBe(false);
+
+    // A push is seen; refused again, it is not tried every five minutes.
+    world.tips.head = "c".repeat(40);
+    await world.lander.sweep();
+    expect(await world.waitOut()).toBe("nothing");
+    await world.lander.sweep();
+    expect(await world.armed()).toBe(false);
+
+    // A job that ended says a host answers: tried again.
+    await world.lander.onJobEnd({
+      projectId: world.projectId,
+      status: "succeeded",
+      input: { source: { mode: "write", branch: "q/9" } },
+    } as never);
+    agentJobs.refuses = false;
+    expect(await world.waitOut()).toBe("landing");
+  });
+
+  it("counts the one more try across a refused start (#Q6854)", async ({
+    expect,
+  }) => {
+    const world = await watchedProject();
+    const agentJobs = world.alepha.inject(RefusingAgentJobs);
+    const workJobEnds = () =>
+      world.lander.onJobEnd({
+        projectId: world.projectId,
+        status: "succeeded",
+        input: { source: { mode: "write", branch: "q/9" } },
+      } as never);
+    await world.end(await world.landNow(), "timed_out");
+
+    // The one more try is refused, and a job's end starts it again.
+    agentJobs.refuses = true;
+    expect(await world.waitOut()).toBe("nothing");
+    agentJobs.refuses = false;
+    await workJobEnds();
+    expect(await world.waitOut()).toBe("landing");
+
+    // It dies as well: that was the one.
+    await world.end(await world.running(), "timed_out");
+    await world.lander.sweep();
+    expect(await world.armed()).toBe(false);
+
+    // A push has a try of its own.
+    world.tips.base = "c".repeat(40);
+    await world.lander.sweep();
+    expect(await world.waitOut()).toBe("landing");
+    await world.end(await world.running(), "timed_out");
+    expect(await world.armed()).toBe(true);
   });
 
   it("starts a run again for a quest entering landing, and watches nothing once nothing waits (#Q6824)", async ({

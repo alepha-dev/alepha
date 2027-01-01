@@ -188,8 +188,10 @@ export const projects = $entity({
      * What the last landing run was started on (#Q6824): a hash of the
      * default branch's tip, the waiting branches' tips and their quests, or
      * `unread` when the repository did not say. While what waits still reads
-     * the same, no landing run starts on its own. Cleared when a wait is
-     * armed, and once nothing waits. Optional with no `db.default(...)`, for
+     * the same, no landing run starts on its own. A mark before the hash
+     * says its run died and is owed one more try, had it, or was refused
+     * (`Lander.STATE_RETRY` and its siblings, #Q6854). Cleared when a wait
+     * is armed, and once nothing waits. Optional with no `db.default(...)`, for
      * the reason above.
      */
     landingState: z.string().optional(),

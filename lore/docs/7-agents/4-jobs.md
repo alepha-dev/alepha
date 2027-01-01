@@ -547,6 +547,10 @@ A run that landed nothing is not started again on the same work. The next one
 starts once something changed: a push to the default branch or to a waiting
 branch, which Lore looks for every five minutes, or another quest going landing.
 **Land now** starts one at any time.
+A run that timed out, or whose machine was lost, is tried once more on the same
+work. When a run cannot start, because no Agent host answers for example, Lore
+keeps watching, and the next push to the default branch or to a waiting one
+starts a run.
 
 **Settings ▸ General ▸ Repository ▸ Landing** says when Lore lands:
 

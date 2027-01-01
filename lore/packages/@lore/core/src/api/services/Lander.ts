@@ -9,7 +9,10 @@ import { BadRequestError, ConflictError } from "alepha/server";
 import { hostJobs } from "../entities/hostJobs.ts";
 import { type Project, projects } from "../entities/projects.ts";
 import type { BotSignature } from "../schemas/botSignatureSchema.ts";
-import { HOST_JOB_TERMINAL } from "../schemas/hostJobValues.ts";
+import {
+  HOST_JOB_LOST_PREFIX,
+  HOST_JOB_TERMINAL,
+} from "../schemas/hostJobValues.ts";
 import {
   JOB_MERGE_POLICY_DEFAULT,
   type JobMergePolicy,
@@ -74,6 +77,11 @@ export interface LanderArmOptions extends QuestFlowDiscoverOptions {
    * on (#Q6824).
    */
   ifChanged?: boolean;
+  /**
+   * With `ifChanged`, arms on an unchanged state too when the last start was
+   * refused (#Q6854): a job that ended says an Agent host answers.
+   */
+  afterRefusal?: boolean;
 }
 
 /**
@@ -110,6 +118,17 @@ export interface QuestFlowBranchPlanState {
  * branch or to a waiting one starts a run again, whatever the forge. A quest
  * entering `landing` arms as ever, and Land now always runs.
  *
+ * Three cases keep the watch going (#Q6854), each a mark on what is recorded:
+ *
+ * - a wait that runs out behind a running landing job records
+ *   {@link Lander.STATE_UNREAD}, so what entered `landing` during that run is
+ *   landed after it, however it ends;
+ * - a run that timed out or lost its machine may have verified nothing: it
+ *   gets one more try on the same state ({@link Lander.STATE_RETRY}), and
+ *   one only ({@link Lander.STATE_RETRIED});
+ * - a refused start keeps what it was to land ({@link Lander.STATE_REFUSED}),
+ *   so it is not tried again every five minutes, and a push still is.
+ *
  * ## Policy
  *
  * `lore` (the default) lands on its own once the wait runs out; `review`
@@ -136,6 +155,21 @@ export class Lander {
    * equal to nothing that is read later.
    */
   public static readonly STATE_UNREAD = "unread";
+
+  /**
+   * Before a recorded state: its run died, and it is owed one more try.
+   */
+  public static readonly STATE_RETRY = "retry:";
+
+  /**
+   * Before a recorded state: that one more try was started.
+   */
+  public static readonly STATE_RETRIED = "retried:";
+
+  /**
+   * Before a recorded state: the run that was to land it was refused.
+   */
+  public static readonly STATE_REFUSED = "refused:";
 
   protected readonly log = $logger();
   protected readonly projects = $repository(projects);
@@ -406,17 +440,94 @@ export class Lander {
    * A source the remote holds nothing of never re-arms after a landing run
    * (#Q6193): that run could not land it, and the next one could not either,
    * so it would start one empty run after another. Nor does any end while
-   * what waits is what the last run was started on (#Q6824).
+   * what waits is what the last run was started on (#Q6824), one landing run
+   * that timed out or lost its machine aside (#Q6854). One a member
+   * cancelled, or that failed on its own, arms nothing.
    */
   async onJobEnd(job: HostJobSummary): Promise<void> {
     if (job.input.source?.branch === Lander.LANDING_BRANCH) {
-      if (job.status === "succeeded") {
+      const tried = await this.hadItsTry(job.projectId);
+      if (tried || job.status === "succeeded") {
+        await this.arm(job.projectId, { onRemote: true, ifChanged: true });
+      } else if (Lander.isCutShort(job)) {
+        await this.owesOneMoreTry(job.projectId);
         await this.arm(job.projectId, { onRemote: true, ifChanged: true });
       }
       return;
     }
     if (job.input.source?.mode !== "write") return;
-    await this.arm(job.projectId, { ifChanged: true });
+    await this.arm(job.projectId, { ifChanged: true, afterRefusal: true });
+  }
+
+  /**
+   * Whether a landing run ended before it could say anything of what it
+   * landed (#Q6854): out of time, or lost with its machine.
+   */
+  protected static isCutShort(job: HostJobSummary): boolean {
+    return (
+      job.status === "timed_out" ||
+      (job.status === "failed" &&
+        Boolean(job.reason?.startsWith(HOST_JOB_LOST_PREFIX)))
+    );
+  }
+
+  /**
+   * Marks what the run that died was started on for one more try (#Q6854).
+   * Nothing for a state that had it, or while a new wait already runs.
+   */
+  protected async owesOneMoreTry(projectId: number): Promise<void> {
+    const recorded = (await this.projectOf(projectId))?.landingState;
+    if (!recorded || recorded === Lander.STATE_UNREAD) return;
+    if (Lander.stateIn(recorded) !== recorded) return;
+    await this.projects.updateMany(
+      { id: { eq: projectId }, landingState: { eq: recorded } },
+      { landingState: `${Lander.STATE_RETRY}${recorded}` },
+    );
+  }
+
+  /**
+   * Whether the landing run that ended was the one more try of a run that
+   * died (#Q6854). {@link land} marks a try it starts itself, so a state
+   * still owed one at a landing run's end was tried by the continuation a
+   * lost run gets in its own workspace (#Q5216). The wait armed for that try
+   * goes with it: what changed meanwhile arms again.
+   */
+  protected async hadItsTry(projectId: number): Promise<boolean> {
+    const recorded = (await this.projectOf(projectId))?.landingState;
+    if (!recorded?.startsWith(Lander.STATE_RETRY)) return false;
+    const claimed = await this.projects.updateMany(
+      { id: { eq: projectId }, landingState: { eq: recorded } },
+      {
+        landingState: `${Lander.STATE_RETRIED}${Lander.stateIn(recorded)}`,
+        landingDueAt: null as never,
+      },
+    );
+    return claimed.length > 0;
+  }
+
+  /**
+   * A recorded state without its marks: a refused one may hold the mark of
+   * a state already tried again.
+   */
+  protected static stateIn(recorded: string): string {
+    const mark = [
+      Lander.STATE_RETRY,
+      Lander.STATE_RETRIED,
+      Lander.STATE_REFUSED,
+    ].find((it) => recorded.startsWith(it));
+    return mark ? Lander.stateIn(recorded.slice(mark.length)) : recorded;
+  }
+
+  /**
+   * Whether a recorded state is owed its one more try, or had it, a start
+   * refused since or not.
+   */
+  protected static isRetried(recorded?: string | null): recorded is string {
+    return [
+      Lander.STATE_RETRY,
+      Lander.STATE_RETRIED,
+      `${Lander.STATE_REFUSED}${Lander.STATE_RETRIED}`,
+    ].some((it) => recorded?.startsWith(it));
   }
 
   /**
@@ -428,23 +539,28 @@ export class Lander {
    * Arming forgets what that run was started on, so a change it cannot tell
    * (a quest back in `landing` on the same commits) is not lost when its
    * wait runs out behind a running landing job: that job's end arms again.
+   * A state owed one more try, or that had it, stays for {@link land} to
+   * count it (#Q6854).
    */
   async arm(
     projectId: number,
     options: LanderArmOptions = {},
   ): Promise<boolean> {
-    const { ifChanged, ...discover } = options;
+    const { ifChanged, afterRefusal, ...discover } = options;
     const project = await this.projectOf(projectId);
     if (Lander.policyIn(project) === "review") return false;
     if (!(await this.hasBranches(project, discover))) return false;
-    if (ifChanged && !(await this.hasChanged(project!))) return false;
+    if (ifChanged && !(await this.hasChanged(project!, { afterRefusal }))) {
+      return false;
+    }
+    const counted = ifChanged && Lander.isRetried(project?.landingState);
     const due = this.dateTime
       .now()
       .add(Lander.WAIT_MINUTES, "minute")
       .toISOString();
     await this.projects.updateById(projectId, {
       landingDueAt: due,
-      landingState: null as never,
+      ...(counted ? {} : { landingState: null as never }),
     });
     await this.wait.push(
       { projectId },
@@ -534,13 +650,22 @@ export class Lander {
 
   /**
    * Whether what waits differs from what the last landing run was started
-   * on. True when no run recorded anything. False while the repository does
-   * not say: the sweep asks again.
+   * on. True when no run recorded anything, and for a state owed one more try
+   * (#Q6854). False while the repository does not say: the sweep asks again.
    */
-  protected async hasChanged(project: Project): Promise<boolean> {
-    if (!project.landingState) return true;
+  protected async hasChanged(
+    project: Project,
+    options: Pick<LanderArmOptions, "afterRefusal"> = {},
+  ): Promise<boolean> {
+    const recorded = project.landingState;
+    if (!recorded) return true;
     const state = await this.landingStateOf(project.id);
-    return state !== undefined && state !== project.landingState;
+    if (state === undefined) return false;
+    if (recorded.startsWith(Lander.STATE_RETRY)) return true;
+    if (options.afterRefusal && recorded.startsWith(Lander.STATE_REFUSED)) {
+      return true;
+    }
+    return state !== Lander.stateIn(recorded);
   }
 
   /**
@@ -575,8 +700,9 @@ export class Lander {
    * running. By hand, a refused start is thrown, and frozen jobs do not
    * hold it back.
    *
-   * What the run is started on is recorded first (#Q6824), and forgotten when
-   * it does not start: the next edge tries again.
+   * What the run is started on is recorded first (#Q6824), and marked refused
+   * when it does not start (#Q6854): the next job's end tries again, and so
+   * does the sweep once it changed.
    */
   async land(
     projectId: number,
@@ -589,15 +715,27 @@ export class Lander {
     if (!(await this.hasBranches(project, {}, { frozenToo: options.byHand }))) {
       return { outcome: "nothing" };
     }
-    if (await this.activeLandingJob(projectId)) return { outcome: "nothing" };
+    if (await this.activeLandingJob(projectId)) {
+      // The wait is spent: the sweep lands what it was for after that run,
+      // which tells nobody when it fails (#Q6854). A wait for one more try
+      // finds it running: a lost run's continuation (#Q5216).
+      const previous = project?.landingState;
+      await this.projects.updateById(projectId, {
+        landingState: previous?.startsWith(Lander.STATE_RETRY)
+          ? `${Lander.STATE_RETRIED}${Lander.stateIn(previous)}`
+          : Lander.STATE_UNREAD,
+      });
+      return { outcome: "nothing" };
+    }
     const startedBy = options.startedBy ?? (await this.ownerOf(projectId));
     if (!startedBy) return { outcome: "nothing" };
-    await this.projects.updateById(projectId, {
-      landingState:
-        (await this.landingStateOf(projectId)) ?? Lander.STATE_UNREAD,
-    });
+    const { recorded, refused } = await this.startedOn(
+      projectId,
+      project?.landingState,
+    );
+    await this.projects.updateById(projectId, { landingState: recorded });
     const notStarted = () =>
-      this.projects.updateById(projectId, { landingState: null as never });
+      this.projects.updateById(projectId, { landingState: refused });
     try {
       const started = await this.agentJobs.runBuiltin({
         projectId,
@@ -618,6 +756,28 @@ export class Lander {
       this.log.info("Landing job not started", { projectId, error });
       return { outcome: "nothing" };
     }
+  }
+
+  /**
+   * What a run starting now records, and what it leaves when it is refused.
+   * A state already tried again after a run died keeps its mark (#Q6854),
+   * whoever starts the run: one more try, never two.
+   */
+  protected async startedOn(
+    projectId: number,
+    previous?: string | null,
+  ): Promise<{ recorded: string; refused: string }> {
+    const tried = Lander.isRetried(previous)
+      ? Lander.stateIn(previous)
+      : undefined;
+    // Not read while a try is counted: the same state, as far as Lore knows.
+    const state = (await this.landingStateOf(projectId)) ?? tried;
+    if (!state) {
+      return { recorded: Lander.STATE_UNREAD, refused: Lander.STATE_UNREAD };
+    }
+    const recorded =
+      state === tried ? `${Lander.STATE_RETRIED}${state}` : state;
+    return { recorded, refused: `${Lander.STATE_REFUSED}${recorded}` };
   }
 
   /**
