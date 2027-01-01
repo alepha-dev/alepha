@@ -48,7 +48,7 @@ In a realm that offers [passkeys](/docs/guides-security-passkeys), a user who ho
 
 ## The sign-in flow
 
-`POST /_auth/token` behaves exactly as before for a realm with no second factor. When one is owed, it answers `401` with `name: "MFA_REQUIRED"` and the challenge in `data` instead of tokens:
+`POST /_auth/token` behaves exactly as before for a realm with no second factor, unless it turns on [`deviceTrust`](/docs/guides-security-authentication#device-trust), which asks for an emailed code after a right password on a browser the account has not used yet. When a second factor or that code is owed, it answers `401` with `name: "MFA_REQUIRED"` and the challenge in `data` instead of tokens:
 
 ```json
 {
@@ -130,7 +130,7 @@ try {
 
 Enrollment is refused with a `400` while `mfa.totp` is `"disabled"`, and when TOTP is already active. Starting again on a `pending` enrollment (one never confirmed with a code) replaces it, so a user who scanned the wrong QR can simply restart. A pending enrollment gates nothing at sign-in.
 
-Activating asks for the proof that adding a [passkey](/docs/guides-security-passkeys) asks for, in `proof`: `{ currentPassword }` when the account has a password, else `{ assertion }` from one of its usable passkeys, else nothing. A wrong password counts against the account's login budget. Without it, a borrowed session could activate an authenticator of its own and lock the owner out at their next sign-in.
+Activating asks for a proof, in `proof`: `{ currentPassword }` when the account has a password, else `{ assertion }` from one of its usable passkeys, else nothing. The emailed code that can stand in for a lost [passkey](/docs/guides-security-passkeys#adding-or-removing-a-passkey-asks-for-proof) when adding or removing one is not accepted here. A wrong password counts against the account's login budget. Without the proof, a borrowed session could activate an authenticator of its own and lock the owner out at their next sign-in.
 
 The QR is rendered on the server, so an application does not need a QR encoder in its own bundle.
 
