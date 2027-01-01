@@ -666,6 +666,7 @@ export default {
   "project.mode.project": "Projet",
   "project.mode.chat": "Chat",
   "project.mode.agents": "Bots",
+  "project.section.sessions": "Sessions",
   "project.card.open": "$1, ouvrir la fiche du projet",
   "project.switcher.open": "$1, changer de projet",
   "project.card.repository": "Dépôt",

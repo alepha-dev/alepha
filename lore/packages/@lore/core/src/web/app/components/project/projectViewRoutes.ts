@@ -398,11 +398,13 @@ export const SECTION_LABEL_KEYS: Record<string, string> = {
   projectArtifact: "project.menu.artifacts",
   projectChat: "project.menu.chat",
   projectChatRoom: "project.menu.chat",
-  projectAgents: "project.mode.agents",
-  projectAgentNew: "project.mode.agents",
-  projectAgentConversation: "project.mode.agents",
+  // The bots' sessions (#Q6843): "Bots" names the sidebar's tab and the page
+  // of Settings, and these are the sessions held with them.
+  projectAgents: "project.section.sessions",
+  projectAgentNew: "project.section.sessions",
+  projectAgentConversation: "project.section.sessions",
   // The sessions' old path, a redirect since #Q6705.
-  projectAgentsLegacy: "project.mode.agents",
+  projectAgentsLegacy: "project.section.sessions",
   projectFolios: "project.menu.folios",
   projectFoliosNew: "project.menu.folios",
   projectFoliosFolio: "project.menu.folios",

@@ -393,7 +393,7 @@ test.describe("the assistant", () => {
     // own bar names.
     const header = page.locator('[data-slot="app-shell-topbar"]');
     await expect(header.getByTestId("project-monogram")).toBeVisible();
-    await expect(header.getByText("Bots", { exact: true })).toBeVisible();
+    await expect(header.getByText("Sessions", { exact: true })).toBeVisible();
     await expect(header.getByText("Lore", { exact: true })).toBeHidden();
     await expect(page.getByTestId("assistant-button")).toBeHidden();
     await expect(page.getByTestId("assistant-float-button")).toBeHidden();

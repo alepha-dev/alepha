@@ -481,7 +481,7 @@ describe("the leaf crumb of a detail page", () => {
     });
     expect(trail.crumbs("projectAgentNew", {})).toEqual([
       { label: "Acme", href: "/project" },
-      { label: "Bots", href: undefined },
+      { label: "Sessions", href: undefined },
       { label: "Lore" },
     ]);
 
@@ -496,9 +496,9 @@ describe("the leaf crumb of a detail page", () => {
       });
       expect(
         trail.crumbs("projectAgentConversation", params).map((it) => it.label),
-      ).toEqual(["Acme", "Bots", "00000000"]);
+      ).toEqual(["Acme", "Sessions", "00000000"]);
       expect(trail.title("projectAgentConversation", params)).toBe(
-        `Acme › Bots › ${title}`,
+        `Acme › Sessions › ${title}`,
       );
     }
   });
