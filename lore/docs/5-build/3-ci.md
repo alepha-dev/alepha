@@ -356,15 +356,17 @@ is the former name of `LORE_CI_JOB`, still set for one release: read
 
 A **protected run** (a push to the default branch, a tag, a scheduled run, or
 a manual dispatch on that branch or a tag) gets `LORE_URL` and `LORE_API_KEY` automatically, so
-`lore artifacts push`, `lore releases ...` and `lore quality push` work in its
-steps with **no `LORE_API_KEY` secret to configure**. The key is made when the
+`lore artifacts push`, `lore releases ...`, `lore quality push` and
+`lore stack deploy` work in its steps with **no `LORE_API_KEY` secret to configure**. The key is made when the
 machine pulls the job, revoked when the job ends, and scrubbed from the log
 like a secret. It belongs to the member who pushed or started the run (the
 project owner when nobody did) and is held to this project: a request for
 another project, or one that names no project (the account, API keys, other
-projects' lists), is refused, and so is git. It may read the project and its
-quests, push and read artifacts, manage releases, push quality reports and
-deploy, within that member's rank; it never edits pipelines or CI secrets.
+projects' lists), is refused, and so is git. It may read the project, its
+quests, apps and stacks, push and read artifacts, manage releases, push quality
+reports and deploy, within that member's rank; it never edits pipelines or CI
+secrets. It sees a plain app variable's value, as anyone who can open the app
+does, and never the value of a secret or of a stack's variable.
 
 The same run's git token may create tags, and nothing else: see
 [Repositories](/lore/docs/build-repositories#in-ci) for pushing a release tag

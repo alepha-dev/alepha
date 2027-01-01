@@ -196,6 +196,26 @@ describe("the run key", () => {
     expect(areas.status).toBe(403);
   });
 
+  it("reads its own project's stacks, and no other project's (#Q6802)", async ({
+    expect,
+  }) => {
+    const stacks = await w.call(`/api/projects/${w.acme.id}/stacks`);
+    expect(stacks.status).toBe(200);
+    const other = await w.call(`/api/projects/${w.other.id}/stacks`);
+    expect(other.status).toBe(403);
+    expect(await other.text()).toContain(
+      `This run belongs to project ${w.acme.id}`,
+    );
+  });
+
+  it("reads stacks in a CI job only, never in an agent job or a dry run (#Q6802)", ({
+    expect,
+  }) => {
+    expect(RunKeyService.PERMISSIONS).toContain("app:read");
+    expect(RunKeyService.AGENT_PERMISSIONS).not.toContain("app:read");
+    expect(RunKeyService.REHEARSAL_PERMISSIONS).not.toContain("app:read");
+  });
+
   it("reaches no git route", async ({ expect }) => {
     const git = await fetch(
       `${w.alepha.inject(NodeHttpServerProvider).hostname}/${w.acme.slug}.git/info/refs?service=git-upload-pack`,

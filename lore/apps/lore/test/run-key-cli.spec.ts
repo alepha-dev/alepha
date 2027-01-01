@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { AlephaLoreCli } from "@alepha/lore/cli";
-import { RunKeyService } from "@lore/core/api";
+import { ProjectCapabilityController, RunKeyService } from "@lore/core/api";
+import { machineProjects, machines } from "@lore/core/schemas";
 import { CoreTestEntities, createTestProject } from "@lore/core/testing";
 import { ReleaseController } from "@lore/plan/api";
+import { StackController } from "@lore/ship/api";
+import { stackDeployments } from "@lore/ship/schemas";
 import { Alepha, AlephaError } from "alepha";
 import { AlephaApiUsers } from "alepha/api/users";
 import {
@@ -17,7 +20,7 @@ import {
 } from "alepha/command";
 import { AlephaEmail } from "alepha/email";
 import { AlephaMcp } from "alepha/mcp";
-import { AlephaOrm } from "alepha/orm";
+import { $repository, AlephaOrm } from "alepha/orm";
 import { AlephaSecurity } from "alepha/security";
 import { AlephaServer, NodeHttpServerProvider } from "alepha/server";
 import {
@@ -31,6 +34,12 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { bootLore } from "./fixtures/bootLore.ts";
 
 const execFileAsync = promisify(execFile);
+
+class Rows {
+  machines = $repository(machines);
+  loans = $repository(machineProjects);
+  stackDeployments = $repository(stackDeployments);
+}
 
 /**
  * The `lore` commands a CI pipeline runs, through the CLI itself, holding a
@@ -61,6 +70,7 @@ describe("the lore CLI with a run key", () => {
     alepha.with(AlephaMcp);
     bootLore(alepha, ["api", "mcp"]);
     alepha.inject(CoreTestEntities);
+    alepha.inject(Rows);
     await alepha.start();
 
     project = await createTestProject(alepha, { title: "Acme" });
@@ -206,6 +216,54 @@ describe("the lore CLI with a run key", () => {
       { user: owner },
     );
     expect(JSON.stringify(data)).toMatch(/"releasedAt":"\d{4}/);
+  });
+
+  it("deploys a stack, and follows the deploy to its end (#Q6802)", async ({
+    expect,
+  }) => {
+    await alepha.inject(ProjectCapabilityController).setCapability.fetch(
+      {
+        params: { projectId: project.id, key: "ship" },
+        body: { enabled: true, options: { deploy: true, stacks: true } },
+      },
+      { user: owner },
+    );
+    const rows = alepha.inject(Rows);
+    const machine = await rows.machines.create({
+      projectId: project.id,
+      createdBy: project.createdBy,
+      slug: "bay-1",
+      config: { apps: { enabled: true } },
+    });
+    await rows.loans.create({ machineId: machine.id, projectId: project.id });
+    await alepha.inject(StackController).createStack.fetch(
+      {
+        params: { projectId: project.id },
+        body: { machineId: machine.id },
+      },
+      { user: owner },
+    );
+    await writeFile(
+      join(dir, "compose.yml"),
+      "services:\n  web:\n    image: nginx:1.29\n",
+    );
+
+    const deployed = run("stack deploy", ["--env", "dev"]);
+    // The machine's part: no machine is connected here.
+    const finished = expect
+      .poll(async () => {
+        const [row] = await rows.stackDeployments.findMany({});
+        if (row) {
+          await rows.stackDeployments.updateById(row.id, {
+            status: "succeeded",
+          });
+        }
+        return !!row;
+      })
+      .toBe(true);
+
+    const [text] = await Promise.all([deployed, finished]);
+    expect(text).toContain("Deployed revision 1 to");
   });
 
   it("is refused on another project of its owner", async ({ expect }) => {

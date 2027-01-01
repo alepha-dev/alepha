@@ -51,9 +51,11 @@ export class RunKeyService {
   public static readonly PREFIX = "ak_lorerun";
 
   /**
-   * What a run key may do, under its owner's rank: read the project and its
-   * quests, push and read artifacts, manage releases, push quality reports
-   * and deploy.
+   * What a CI job's run key may do, under its owner's rank: read the project
+   * and its quests, push and read artifacts, manage releases, push quality
+   * reports, and deploy. `app:read` goes with `deploy:manage` (#Q6802):
+   * `lore stack deploy` reads the stacks first and follows its deploy after.
+   * It shows an app's plain variables, never a secret's value.
    */
   public static readonly PERMISSIONS = [
     "project:read",
@@ -63,16 +65,18 @@ export class RunKeyService {
     "release:read",
     "release:manage",
     "quality:push",
+    "app:read",
     "deploy:manage",
   ];
 
   /**
-   * What an agent job's run key may do: the same, without `quest:read`. A
-   * prompt run reads quests through Lore's MCP, where its job key's pins and
-   * the hiding of untrusted text hold; the API applies neither.
+   * What an agent job's run key may do: the same, without `quest:read` and
+   * `app:read`. A prompt run reads quests through Lore's MCP, where its job
+   * key's pins and the hiding of untrusted text hold; the API applies neither.
+   * `app:read` is for the pipelines that deploy.
    */
   public static readonly AGENT_PERMISSIONS = RunKeyService.PERMISSIONS.filter(
-    (permission) => permission !== "quest:read",
+    (permission) => permission !== "quest:read" && permission !== "app:read",
   );
 
   /**
