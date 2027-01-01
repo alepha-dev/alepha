@@ -185,8 +185,10 @@ browser offers speech recognition, types what you say.
   with that machine's models. A machine that is offline, or whose Bay is too old
   for chat, is listed with the reason and cannot be picked. If the machine you
   picked goes offline later, the session says so and waits for it rather than
-  moving. Without a pick, the session follows the bot's machine, or the
-  project's default.
+  moving. Without a pick, the session follows the bot's machine. When the bot
+  has none, it starts on the least busy online machine that can chat, **Auto**
+  before **Spare**, and stays on it (see
+  [New runs](/lore/docs/project-hosts#new-runs)).
 - **Read-write sessions**: the bot works in a git worktree of its own, pushes
   the branch of the quest it accepted, and Lore lands it. It takes
   `machine:read` and `quest:update`, checked at every message. Work it did not
