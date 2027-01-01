@@ -297,9 +297,13 @@ machine: it waits, and its job says why. A job may be moved to another machine
 with **Move to…** while it waits.
 
 **What stays on its machine.** A chat session stays on the machine it started
-on, for every later message. A resumed conversation, and a write job continued
-in the worktree it kept, run where that worktree is. A run that names a
-machine runs there, whatever its New runs.
+on, for every later message. A session with no machine picked moves, at its next
+message, in two cases: its bot is given another **Agent host**, or the project
+can no longer use its machine. The agent then starts its conversation again (see
+[A session that writes](/lore/docs/project-bots#a-session-that-writes) for the
+work it had not pushed). A resumed job, and a write job continued in the
+worktree it kept, run where that worktree is. A run that names a machine runs
+there, whatever its New runs.
 
 **Host sign-ins.** A run on an agent signed in on the machine, not on a
 project account, spends the sign-in of the machine that takes it.

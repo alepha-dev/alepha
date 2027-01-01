@@ -229,7 +229,8 @@ source mode, checked-out branch and commit, turn count, and context usage, and
 let you restart its warm session without losing history. The model, the
 `./src` source and, when the project has several Agent hosts, the machine are
 picked beside the message box before the first message, and fixed once the
-session starts: start a new session to change them.
+session starts: start a new session to change them. A session with no machine
+picked still [moves with its bot's Agent host](/lore/docs/project-hosts#new-runs).
 
 When no chat-ready Agent host resolves for the project, the settings page still
 lists and edits bots and shows why they cannot answer yet.
