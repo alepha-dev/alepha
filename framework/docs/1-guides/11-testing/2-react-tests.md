@@ -39,7 +39,7 @@ export default defineConfig({
 
 `jsdomProject` carries every setting a jsdom project needs to agree on: the environment, the browser resolve conditions (so a package's `browser` entry is picked), a Node flag that lets jsdom install its own `localStorage`, and a setup file polyfilling `matchMedia`. A config contributes only its `include`.
 
-On toolchain `bun`, the same config works as it is: `alepha test` makes one `bun test` pass for each entry. It is also optional there, since `*.browser.spec.*` goes to jsdom, with the same settings, when `test.projects` is not set. An entry may set `environment`, `setupFiles`, `env`, `include`, `exclude` and `testTimeout`; an entry that is a path, or that has plugins of its own, is refused. See [On toolchain `bun`](/docs/guides-testing-unit-tests#on-toolchain-bun).
+On toolchain `bun`, the same config works as it is: `alepha test` makes one `bun test` pass for each entry. It is also optional there, since `*.browser.spec.*` goes to jsdom, with the same settings, when `test.projects` is not set. An entry may set `environment`, `setupFiles`, `env`, `include`, `exclude`, `testTimeout`, `retry`, `maxWorkers` and `server.deps.inline`; an entry that is a path, or that has plugins of its own, is refused. See [On toolchain `bun`](/docs/guides-testing-unit-tests#on-toolchain-bun).
 
 ```txt
 src/
