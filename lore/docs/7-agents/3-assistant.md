@@ -185,7 +185,12 @@ browser offers speech recognition, types what you say.
 - **Machine pill**: shown when the project has two Agent hosts or more that can
   chat, to members with `machine:read`. It opens on **Auto**, whose row names
   the machine the bot would use; pick another one before the first message, and the session stays on it,
-  with that machine's models. A machine that is offline, or whose Bay is too old
+  with that machine's models. The **Model** menu then also lists the models of
+  the other agents signed in on that machine, such as **Antigravity (host)**,
+  under the agent's name: pick one and the session runs that agent for good, on
+  the machine's own sign-in, with no account in Lore. With a single machine
+  they are listed straight away; on **Auto** they are not, as the machine is
+  not chosen yet. A machine that is offline, or whose Bay is too old
   for chat, is listed with the reason and cannot be picked. If the machine you
   picked goes offline later, the session says so and waits for it rather than
   moving. Without a pick, the session follows the bot's machine. When the bot

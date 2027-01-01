@@ -218,6 +218,8 @@ export class ChatAssistantController {
         sourceOverride: z.enum(["read", "none", "write"]).nullable().optional(),
         // The machine a new session starts on, for good (#Q6746).
         hostOverride: z.uuid().optional(),
+        // The agent of that machine whose model was picked, for good (#Q6842).
+        agentOverride: z.text({ maxLength: 32 }).optional(),
       }),
       response: z.object({
         roomId: z.uuid(),

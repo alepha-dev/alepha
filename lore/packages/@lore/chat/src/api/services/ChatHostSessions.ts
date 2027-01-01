@@ -453,6 +453,10 @@ export class ChatHostSessions {
        * for. Ignored once there is a session: it stays where it is (#Q6746).
        */
       hostOverride?: string;
+      /**
+       * The agent of that machine picked with it (#Q6842), likewise.
+       */
+      agentOverride?: string;
       resolved?: BotEngineResolved;
       /**
        * The project's members, when the caller read them already: the
@@ -500,6 +504,7 @@ export class ChatHostSessions {
           existing ? existing.hostOverride : options?.hostOverride,
           // A session that started keeps its machine (#E274).
           existing?.hostId,
+          existing ? existing.agentOverride : options?.agentOverride,
         ));
       if (!resolved.ok) {
         return { handled: false, refusal: resolved };
@@ -635,6 +640,9 @@ export class ChatHostSessions {
             : {}),
           ...(options?.hostOverride
             ? { hostOverride: options.hostOverride }
+            : {}),
+          ...(options?.agentOverride
+            ? { agentOverride: options.agentOverride }
             : {}),
         });
       } else if (needsReset) {

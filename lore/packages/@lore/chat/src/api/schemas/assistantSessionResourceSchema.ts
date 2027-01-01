@@ -46,6 +46,23 @@ export const assistantMachineSchema = z.object({
 export type AssistantMachine = Infer<typeof assistantMachineSchema>;
 
 /**
+ * Another agent a new session may run, signed in on the machine itself, with
+ * its models there (#Q6842). A model id may exist for two agents, so a pick
+ * is the pair.
+ */
+export const assistantMachineAgentSchema = z.object({
+  agent: z.text(),
+  models: z.array(
+    z.object({
+      id: z.text(),
+      label: z.text(),
+    }),
+  ),
+});
+
+export type AssistantMachineAgent = Infer<typeof assistantMachineAgentSchema>;
+
+/**
  * Caller-scoped session metadata, overrides, available models, and chat skills
  * for the expanded Lore Bot Harness (#E223, #F1611, #Q5417) and `Job` Agent
  * Sessions (#E236, #Q5597).
@@ -93,12 +110,20 @@ export const assistantSessionResourceSchema = z.object({
   model: z.text(),
   defaultModel: z.text().optional(),
   modelOverride: z.text().nullable().optional(),
+  /**
+   * The models of `runner`, the bot's own agent.
+   */
   availableModels: z.array(
     z.object({
       id: z.text(),
       label: z.text(),
     }),
   ),
+  /**
+   * The other agents signed in on the machine, for a session not started
+   * yet: absent while the machine is still to be chosen (#Q6842).
+   */
+  machineAgents: z.array(assistantMachineAgentSchema).optional(),
   source: z.enum(["write", "read", "none"]),
   defaultSource: z.enum(["write", "read", "none"]),
   sourceOverride: z.enum(["none", "write"]).nullable().optional(),

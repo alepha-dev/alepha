@@ -11,8 +11,6 @@ import {
   PromptRegistry,
 } from "@lore/core/api";
 import {
-  AGENT_MODELS,
-  type AgentId,
   HOST_JOB_TERMINAL,
   type HostJob,
   type HostJobStatus,
@@ -976,6 +974,7 @@ export class ChatPersonalRoomService {
         agentRow,
         room ? session?.hostOverride : query.hostId,
         session?.hostId,
+        session?.agentOverride,
       ),
       canReadMachine ? this.engine.machines(projectId) : [],
     ]);
@@ -985,19 +984,32 @@ export class ChatPersonalRoomService {
     const agentCli =
       session?.agentCli ?? (resolved.ok ? resolved.agent : undefined);
     const host = resolved.ok ? resolved.host : undefined;
-    const hostModels = agentCli ? host?.hostAgentModels?.[agentCli] : undefined;
-    const availableModels = hostModels?.length
-      ? hostModels.map((m) => ({ id: m.id, label: m.label ?? m.id }))
-      : agentCli && agentCli in AGENT_MODELS
-        ? AGENT_MODELS[agentCli as AgentId].map((m) => ({
-            id: m.model,
-            label: m.alias,
-          }))
-        : [];
+    const availableModels = agentCli ? BotEngine.modelsOf(host, agentCli) : [];
 
-    const defaultSource: "read" | "none" = resolved.ok
-      ? resolved.source
-      : "none";
+    // The machine is known once it is picked, or when there is no choice of
+    // one (#Q6842). On Auto it is not, and neither is what it can run.
+    const onMachine =
+      !room && canReadMachine && (query.hostId || !machines.length)
+        ? resolved.host
+        : undefined;
+    let machineAgents = onMachine
+      ? BotEngine.machineAgents(onMachine, agentCli)
+      : [];
+    // A machine that cannot run the bot's own agent may run one of its own.
+    // What keeps that one from answering too leaves nothing to pick.
+    let usable = resolved;
+    if (!resolved.ok && onMachine && machineAgents.length) {
+      usable = await this.engine.of(
+        projectId,
+        agentRow,
+        onMachine.id,
+        undefined,
+        machineAgents[0]!.agent,
+      );
+      if (!usable.ok) machineAgents = [];
+    }
+
+    const defaultSource: "read" | "none" = usable.ok ? usable.source : "none";
     const sourceOverride =
       defaultSource === "none" ? null : (session?.sourceOverride ?? null);
     const source: ChatSource =
@@ -1063,6 +1075,7 @@ export class ChatPersonalRoomService {
       ...(defaultModel ? { defaultModel } : {}),
       modelOverride,
       availableModels,
+      ...(machineAgents.length ? { machineAgents } : {}),
       source,
       defaultSource,
       sourceOverride,
@@ -1153,6 +1166,11 @@ export class ChatPersonalRoomService {
        */
       hostOverride?: string;
       /**
+       * The agent of that machine it runs, on the machine's own sign-in, for
+       * good (#Q6842).
+       */
+      agentOverride?: string;
+      /**
        * Lore's own message waking the session (#Q5803), never a member's:
        * `ChatSessionWakes` passes it, no endpoint takes it.
        */
@@ -1205,6 +1223,13 @@ export class ChatPersonalRoomService {
         );
       }
     }
+    if (input.agentOverride && !input.hostOverride) {
+      throw new BadRequestError(
+        input.roomId
+          ? "A session keeps the agent it started with: start a new session to use another one."
+          : "An agent is picked on a machine: pick the machine too.",
+      );
+    }
     const uploadedFiles = await this.messageService.assertOwnUploads(
       attachments,
       user.id,
@@ -1250,7 +1275,13 @@ export class ChatPersonalRoomService {
 
     const resolved = room
       ? await this.engine.ofSession(room, user.id, agentRow)
-      : await this.engine.of(projectId, agentRow, input.hostOverride);
+      : await this.engine.of(
+          projectId,
+          agentRow,
+          input.hostOverride,
+          undefined,
+          input.agentOverride,
+        );
     if (!resolved.ok) {
       throw new BadRequestError(resolved.reason);
     }
@@ -1334,6 +1365,7 @@ export class ChatPersonalRoomService {
           ? { sourceOverride: input.sourceOverride }
           : {}),
         ...(input.hostOverride ? { hostOverride: input.hostOverride } : {}),
+        ...(input.agentOverride ? { agentOverride: input.agentOverride } : {}),
         ...(input.wake ? { whenBusy: "refuse" as const } : {}),
       },
     );

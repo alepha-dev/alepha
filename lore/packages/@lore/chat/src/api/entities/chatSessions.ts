@@ -105,6 +105,13 @@ export const chatSessions = $entity({
      */
     hostOverride: z.uuid().optional(),
     /**
+     * The agent the member picked with a model of that machine (#Q6842), over
+     * the bot's own: it runs on the machine's own sign-in, and every turn
+     * resolves to it. Set with `hostOverride` only. Absent when the session
+     * runs its bot's agent, which `agentCli` alone cannot say.
+     */
+    agentOverride: z.text({ maxLength: 32 }).optional(),
+    /**
      * Per-conversation source, over a bot that reads the code: `"none"`
      * leaves it out, `"write"` gives the session a worktree of its own
      * (#E262), for good since it was picked before the first message.

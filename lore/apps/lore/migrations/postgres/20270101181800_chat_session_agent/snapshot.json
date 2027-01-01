@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "747d2a5e-e63a-4957-b79d-88271e97634f",
+  "prevIds": ["cb4e89d9-c580-46e4-969b-f2f7c166f81a"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chat_sessions",
+        "agent_override"
+      ],
+      "writes": [
+        "s|col|public.chat_sessions.agent_override",
+        "n|col|public.chat_sessions.agent_override",
+        "e|col|public.chat_sessions.agent_override"
+      ],
+      "reads": ["n|tbl|public.chat_sessions", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chat_sessions",
+        "name": "agent_override",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

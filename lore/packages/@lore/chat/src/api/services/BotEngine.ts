@@ -28,7 +28,10 @@ import { NotFoundError } from "alepha/server";
 
 import { type Bot, bots } from "../entities/bots.ts";
 import { type ChatSession, chatSessions } from "../entities/chatSessions.ts";
-import type { AssistantMachine } from "../schemas/assistantSessionResourceSchema.ts";
+import type {
+  AssistantMachine,
+  AssistantMachineAgent,
+} from "../schemas/assistantSessionResourceSchema.ts";
 import type { BotSource } from "../schemas/botResourceSchema.ts";
 import type { BotUnavailable } from "../schemas/botUnavailableSchema.ts";
 
@@ -201,7 +204,8 @@ export class BotEngine {
    * tools. `hostId` is the machine a member picked for one session, over
    * the bot's own (#Q6746). `sessionHostId` is the machine a session that
    * started runs on (#E274): kept while it is the project's, so a session
-   * never moves because another machine became less busy.
+   * never moves because another machine became less busy. `pickedAgent` is
+   * the agent of that machine a member picked for the session (#Q6842).
    */
   public async of(
     projectId: number,
@@ -211,14 +215,23 @@ export class BotEngine {
     > | null,
     hostId?: string,
     sessionHostId?: string,
+    pickedAgent?: string,
   ): Promise<BotEngineResult> {
-    if (bot) return this.resolve(projectId, bot, hostId, sessionHostId);
+    if (bot) {
+      return this.resolve(projectId, bot, hostId, sessionHostId, pickedAgent);
+    }
     const override = await this.builtinOverride(
       projectId,
       BuiltinBotRegistry.LORE,
     );
     return this.asLore(
-      await this.resolve(projectId, override, hostId, sessionHostId),
+      await this.resolve(
+        projectId,
+        override,
+        hostId,
+        sessionHostId,
+        pickedAgent,
+      ),
       override,
     );
   }
@@ -234,14 +247,25 @@ export class BotEngine {
   public async ofOpened(
     session: Pick<
       ChatSession,
-      "projectId" | "sessionId" | "hostId" | "hostOverride" | "agentCli"
+      | "projectId"
+      | "sessionId"
+      | "hostId"
+      | "hostOverride"
+      | "agentOverride"
+      | "agentCli"
     >,
     bot?: Bot,
   ): Promise<BotEngineResult> {
     const { projectId, hostId } = session;
     const row =
       bot ?? (await this.builtinOverride(projectId, BuiltinBotRegistry.LORE));
-    let result = await this.resolve(projectId, row, hostId);
+    let result = await this.resolve(
+      projectId,
+      row,
+      hostId,
+      undefined,
+      session.agentOverride,
+    );
     if (!result.ok && result.code === "host_not_found") {
       // Asked again, a machine picked for the session or set on the bot is
       // refused too: it keeps its own reason.
@@ -297,7 +321,7 @@ export class BotEngine {
 
   /**
    * The engine of a member's session with a bot in `room`: on the machine
-   * they picked for it, if they did (#Q6746).
+   * and with the agent they picked for it, if they did (#Q6746, #Q6842).
    */
   public async ofSession(
     room: { id: string; projectId: number },
@@ -311,7 +335,13 @@ export class BotEngine {
         agentKey: { eq: bot?.id ?? BuiltinBotRegistry.LORE },
       },
     });
-    return this.of(room.projectId, bot, session?.hostOverride, session?.hostId);
+    return this.of(
+      room.projectId,
+      bot,
+      session?.hostOverride,
+      session?.hostId,
+      session?.agentOverride,
+    );
   }
 
   /**
@@ -333,15 +363,63 @@ export class BotEngine {
     }));
   }
 
+  /**
+   * The agents a new session may run on `host` besides `own`, the bot's
+   * (#Q6842): signed in there, able to chat, with the models it has there.
+   */
+  public static machineAgents(
+    host: AgentHostRef,
+    own?: string,
+  ): AssistantMachineAgent[] {
+    return (host.hostAgents ?? [])
+      .filter(
+        (cli) =>
+          cli !== own &&
+          agentSupportsChat(cli) &&
+          (!host.messageAgents || host.messageAgents.includes(cli)) &&
+          !host.signedOutAgents?.includes(cli),
+      )
+      .map((agent) => ({ agent, models: BotEngine.modelsOf(host, agent) }))
+      .filter((it) => it.models.length > 0);
+  }
+
+  /**
+   * The models of `agent` on `host`: those the machine reports, else the
+   * ones Lore knows.
+   */
+  public static modelsOf(
+    host: AgentHostRef | undefined,
+    agent: string,
+  ): AssistantMachineAgent["models"] {
+    const reported = host?.hostAgentModels?.[agent];
+    if (reported?.length) {
+      return reported.map((it) => ({ id: it.id, label: it.label ?? it.id }));
+    }
+    return (agentSpecOf(agent)?.models ?? []).map((it) => ({
+      id: it.model,
+      label: it.alias,
+    }));
+  }
+
   protected async resolve(
     projectId: number,
-    agent?: Pick<
+    bot?: Pick<
       Bot,
       "hostId" | "agentAccountId" | "agent" | "model" | "source"
     > | null,
     pickedHostId?: string,
     sessionHostId?: string,
+    pickedAgent?: string,
   ): Promise<BotEngineResult> {
+    // Another agent leaves the bot's account and its model, which are its own
+    // agent's: it runs on the machine's sign-in (#Q6842).
+    const agent = pickedAgent
+      ? {
+          agent: pickedAgent,
+          ...(bot?.hostId ? { hostId: bot.hostId } : {}),
+          ...(bot?.source ? { source: bot.source } : {}),
+        }
+      : bot;
     const project = await this.projects.findOne(
       { where: { id: { eq: projectId } } },
       { cache: { ttl: ProjectSecurityService.PROJECT_CACHE_TTL_MS } },

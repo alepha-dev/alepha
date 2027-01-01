@@ -67,8 +67,9 @@ export interface AssistantComposerProps extends AiChatComposerProps {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
     hostOverride?: string;
+    agentOverride?: string;
   };
-  onSelectModel?: (modelOverride: string | null) => void;
+  onSelectModel?: (modelOverride: string | null, agent?: string) => void;
   onSelectSource?: (sourceOverride: "none" | "write" | null) => void;
   onSelectMachine?: (hostId: string) => void;
   /**

@@ -3,13 +3,16 @@ import {
   cn,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@alepha/ui";
 import type { AssistantSessionResource } from "@lore/chat/schemas";
+import { agentSpecOf } from "@lore/core/schemas";
 import { useI18n } from "alepha/react/i18n";
 import { Check, ChevronDown, Cpu, FolderGit2, Server } from "lucide-react";
 
@@ -21,10 +24,15 @@ export interface AssistantSessionPillsProps {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
     hostOverride?: string;
+    agentOverride?: string;
   };
   hasConversation: boolean;
   locked: boolean;
-  onSelectModel: (modelOverride: string | null) => void;
+  /**
+   * `agent` is the model's when it is not the bot's own: one signed in on
+   * the machine (#Q6842).
+   */
+  onSelectModel: (modelOverride: string | null, agent?: string) => void;
   onSelectSource: (sourceOverride: "none" | "write" | null) => void;
   onSelectMachine: (hostId: string) => void;
   /**
@@ -39,7 +47,9 @@ export interface AssistantSessionPillsProps {
  * - **Machine pill** (#Q6746): a menu of Auto and the project's machines,
  *   when it has two that chat or more; the others are listed with their
  *   reason. Auto's row names the machine it would take (#E274).
- * - **Model pill**: a menu of `Default` and `session.availableModels`.
+ * - **Model pill**: a menu of `Default` and `session.availableModels`, then,
+ *   once the machine is known, those of the other agents signed in on it
+ *   (`session.machineAgents`), each under its name (#Q6842).
  * - **`./src` pill**: a menu of Read-only, Read-write (#Q6477) and no code,
  *   for an agent whose base source is `read`; locked when it is `none`. It
  *   reads `ro`, `rw` or `none`, in full for a screen reader.
@@ -70,6 +80,40 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
     "Default";
 
   const models = session.availableModels ?? [];
+  const machineAgents = session.machineAgents ?? [];
+  const pickedAgent = props.hasConversation
+    ? undefined
+    : props.draftOverrides?.agentOverride;
+  const agentName = (agent: string) => agentSpecOf(agent)?.name ?? agent;
+  const modelRow = (model: { id: string; label: string }, agent?: string) => (
+    <DropdownMenuItem
+      key={model.id}
+      data-testid={`assistant-pill-model-${agent ? `${agent}-` : ""}${model.id}`}
+      onClick={() => props.onSelectModel(model.id, agent)}
+    >
+      <span className="flex-1 font-mono text-xs">{model.label}</span>
+      {activeModelOverride === model.id && pickedAgent === agent && (
+        <Check className="text-primary size-3.5" />
+      )}
+    </DropdownMenuItem>
+  );
+  const ownModels = (
+    <>
+      <DropdownMenuItem
+        data-testid="assistant-pill-model-default"
+        onClick={() => props.onSelectModel(null)}
+      >
+        <span className="flex-1">
+          Default
+          {session.defaultModel ? ` (${session.defaultModel})` : ""}
+        </span>
+        {activeModelOverride === null && (
+          <Check className="text-primary size-3.5" />
+        )}
+      </DropdownMenuItem>
+      {models.map((model) => modelRow(model))}
+    </>
+  );
   const baseSource = session.defaultSource;
   // An agent that reads no code has nothing to pick, in any session.
   const sourceReadOnly = baseSource !== "read";
@@ -301,30 +345,30 @@ const AssistantSessionPills = (props: AssistantSessionPillsProps) => {
             <ChevronDown className="size-3 shrink-0 opacity-60 max-sm:hidden" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="min-w-44">
-            <DropdownMenuItem
-              data-testid="assistant-pill-model-default"
-              onClick={() => props.onSelectModel(null)}
-            >
-              <span className="flex-1">
-                Default
-                {session.defaultModel ? ` (${session.defaultModel})` : ""}
-              </span>
-              {activeModelOverride === null && (
-                <Check className="text-primary size-3.5" />
-              )}
-            </DropdownMenuItem>
-            {models.map((model) => (
-              <DropdownMenuItem
-                key={model.id}
-                data-testid={`assistant-pill-model-${model.id}`}
-                onClick={() => props.onSelectModel(model.id)}
-              >
-                <span className="flex-1 font-mono text-xs">{model.label}</span>
-                {activeModelOverride === model.id && (
-                  <Check className="text-primary size-3.5" />
+            {machineAgents.length === 0 ? (
+              ownModels
+            ) : (
+              <>
+                {session.runner && !session.unavailable && (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>
+                      {session.accountName
+                        ? agentName(session.runner)
+                        : `${agentName(session.runner)} (host)`}
+                    </DropdownMenuLabel>
+                    {ownModels}
+                  </DropdownMenuGroup>
                 )}
-              </DropdownMenuItem>
-            ))}
+                {machineAgents.map((it) => (
+                  <DropdownMenuGroup key={it.agent}>
+                    <DropdownMenuLabel>
+                      {agentName(it.agent)} (host)
+                    </DropdownMenuLabel>
+                    {it.models.map((model) => modelRow(model, it.agent))}
+                  </DropdownMenuGroup>
+                ))}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

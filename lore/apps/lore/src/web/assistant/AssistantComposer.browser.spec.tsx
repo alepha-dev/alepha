@@ -44,6 +44,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
   const cleared: number[] = [];
   const stopped: number[] = [];
   const models: Array<string | null> = [];
+  const agents: Array<string | undefined> = [];
   const sources: Array<"none" | "write" | null> = [];
   const machines: string[] = [];
   const baseProps: AssistantComposerProps = {
@@ -52,7 +53,10 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
     onSend: (msg) => sent.push(msg),
     onStop: () => stopped.push(1),
     onClear: () => cleared.push(1),
-    onSelectModel: (m) => models.push(m),
+    onSelectModel: (m, agent) => {
+      models.push(m);
+      agents.push(agent);
+    },
     onSelectSource: (s) => sources.push(s),
     onSelectMachine: (id) => machines.push(id),
     session: SESSION_READ,
@@ -73,6 +77,7 @@ const renderComposer = (props: Partial<AssistantComposerProps> = {}) => {
     cleared,
     stopped,
     models,
+    agents,
     sources,
     machines,
     baseProps,
@@ -246,6 +251,61 @@ describe("AssistantComposer (#Q5422)", () => {
       (screen.getByTestId("assistant-pill-source") as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("lists the models of the machine's other agents under their name, the bot's own first, and picks the pair (#Q6842)", async () => {
+    // The same id under two agents: the pick says which.
+    const shared = { id: "claude-sonnet-5-5", label: "sonnet" };
+    const session: AssistantSessionResource = {
+      ...SESSION_READ,
+      runner: "claude",
+      accountName: "Work",
+      availableModels: [shared],
+      machineAgents: [
+        { agent: "antigravity", models: [{ id: "gemini-4", label: "Gemini" }] },
+        { agent: "copilot", models: [shared] },
+      ],
+    };
+    const picking = renderComposer({
+      conversationId: undefined,
+      session,
+      draftOverrides: {
+        hostOverride: "m1",
+        agentOverride: "copilot",
+        modelOverride: shared.id,
+      },
+    });
+    fireEvent.click(screen.getByTestId("assistant-pill-model"));
+    const own = await screen.findByTestId(`assistant-pill-model-${shared.id}`);
+    const copilot = screen.getByTestId(
+      `assistant-pill-model-copilot-${shared.id}`,
+    );
+    expect(
+      [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].map(
+        (it) => it.textContent,
+      ),
+    ).toEqual(["Claude", "Antigravity (host)", "Copilot (host)"]);
+    expect(own.querySelector("svg")).toBeNull();
+    expect(copilot.querySelector("svg")).toBeTruthy();
+    fireEvent.click(
+      screen.getByTestId("assistant-pill-model-antigravity-gemini-4"),
+    );
+    expect([picking.models, picking.agents]).toEqual([
+      ["gemini-4"],
+      ["antigravity"],
+    ]);
+    picking.unmount();
+
+    // None to offer: the menu is the bot's own, with no heading.
+    renderComposer({
+      conversationId: undefined,
+      session: { ...session, machineAgents: undefined },
+    });
+    fireEvent.click(screen.getByTestId("assistant-pill-model"));
+    await screen.findByTestId("assistant-pill-model-default");
+    expect(
+      document.querySelector('[data-slot="dropdown-menu-label"]'),
+    ).toBeNull();
   });
 
   it("offers the machines before the first message, a blocked one with its reason, then names the session's (#Q6746)", async () => {

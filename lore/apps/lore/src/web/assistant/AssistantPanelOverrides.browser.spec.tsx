@@ -50,6 +50,7 @@ describe("AssistantPanel, what is picked for a new session", () => {
   let sent: unknown[] = [];
   let hosts: unknown[] = [];
   let reads: unknown[] = [];
+  let bodies: any[] = [];
 
   class FakeLinkProvider extends LinkProvider {
     override client(): any {
@@ -65,6 +66,7 @@ describe("AssistantPanel, what is picked for a new session", () => {
         getAssistantSession: async (input: any) => ({
           ...(reads.push(input.query.hostId) && {}),
           agent: "lore",
+          machineId: input.query.hostId ?? "m1",
           availableModels: [],
           source: "read",
           defaultSource: "read",
@@ -74,6 +76,7 @@ describe("AssistantPanel, what is picked for a new session", () => {
         sendAssistantMessage: async (input: any) => {
           sent.push(input.body.sourceOverride);
           hosts.push(input.body.hostOverride);
+          bodies.push(input.body);
           throw new Error("Lore is away");
         },
       });
@@ -89,6 +92,7 @@ describe("AssistantPanel, what is picked for a new session", () => {
     sent = [];
     hosts = [];
     reads = [];
+    bodies = [];
     alepha = Alepha.create()
       .with(AlephaLogger)
       .with(AlephaDateTime)
@@ -200,5 +204,36 @@ describe("AssistantPanel, what is picked for a new session", () => {
     await waitFor(() => expect(hosts).toEqual(["m2"]));
     await waitFor(() => expect(runtime?.chat.error).toBeTruthy());
     expect(composer().draftOverrides?.hostOverride).toBe("m2");
+  });
+
+  it("sends the picked agent with the machine it is on, and drops it with the machine (#Q6842)", async ({
+    expect,
+  }) => {
+    await waitFor(() => expect(runtime?.available).toBe(true));
+    const composer = () =>
+      (
+        runtime!.panelProps.renderComposer!(
+          {} as never,
+        ) as ReactElement<AssistantComposerProps>
+      ).props;
+    act(() => void alepha.store.set(assistantOpenAtom, true));
+    await waitFor(() => expect(composer().session).toBeTruthy());
+
+    act(() => composer().onSelectModel!("gemini-4", "antigravity"));
+    await act(async () => {
+      composer().onSendWithFiles!("Fix it", []);
+    });
+    // No machine was picked: the project has one, which the session names.
+    await waitFor(() =>
+      expect(bodies.at(-1)).toMatchObject({
+        hostOverride: "m1",
+        agentOverride: "antigravity",
+        modelOverride: "gemini-4",
+      }),
+    );
+    await waitFor(() => expect(runtime?.chat.error).toBeTruthy());
+
+    act(() => composer().onSelectMachine!("m2"));
+    expect(composer().draftOverrides).toEqual({ hostOverride: "m2" });
   });
 });

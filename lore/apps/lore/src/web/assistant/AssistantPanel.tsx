@@ -197,6 +197,11 @@ const AssistantPanel = () => {
     modelOverride?: string | null;
     sourceOverride?: "none" | "write" | null;
     hostOverride?: string;
+    /**
+     * The agent `modelOverride` belongs to, when it is not the bot's own
+     * (#Q6842): one signed in on the machine.
+     */
+    agentOverride?: string;
   }>({});
   // The machine picked for a session not started yet: what it can run is read
   // on that one (#Q6746).
@@ -323,8 +328,12 @@ const AssistantPanel = () => {
       ? readSession.current.data
       : undefined);
   // The session says it for its own bot. Until it is read, Lore's is known.
+  // A machine lists an agent of its own only when that one can answer, the
+  // bot's own agent missing there or not (#Q6842).
   const unavailable = session
-    ? session.unavailable
+    ? !chat.conversationId && draftOverrides.agentOverride
+      ? undefined
+      : session.unavailable
     : effectiveAgentId
       ? undefined
       : status.unavailable;
@@ -640,8 +649,15 @@ const AssistantPanel = () => {
   };
 
   // Both are sent with the first message, and fixed from then on (#Q6597).
-  const handleSelectModel = (modelOverride: string | null) =>
-    setDraftOverrides((current) => ({ ...current, modelOverride }));
+  const handleSelectModel = (
+    modelOverride: string | null,
+    agentOverride?: string,
+  ) =>
+    setDraftOverrides((current) => ({
+      ...current,
+      modelOverride,
+      agentOverride,
+    }));
   const handleSelectSource = (sourceOverride: "none" | "write" | null) =>
     setDraftOverrides((current) => ({ ...current, sourceOverride }));
   // The model goes: another machine may not have it.
@@ -651,6 +667,7 @@ const AssistantPanel = () => {
       ...current,
       hostOverride: hostOverride || undefined,
       modelOverride: undefined,
+      agentOverride: undefined,
     }));
 
   const openInAgents = () => {
@@ -796,7 +813,19 @@ const AssistantPanel = () => {
                   ? draftOverrides
                   : undefined;
               void chat
-                .sendWithFiles(message, files, initialOverrides)
+                .sendWithFiles(
+                  message,
+                  files,
+                  // An agent is picked on a machine: a project with a single
+                  // one has no machine pill to have said which (#Q6842).
+                  initialOverrides?.agentOverride
+                    ? {
+                        ...initialOverrides,
+                        hostOverride:
+                          initialOverrides.hostOverride ?? session?.machineId,
+                      }
+                    : initialOverrides,
+                )
                 .then((sent) => {
                   // Not sent, there is still no session: what was picked for
                   // it holds, Read-write above all, which cannot be picked
@@ -866,6 +895,9 @@ const AssistantPanel = () => {
     session && !chat.conversationId
       ? {
           ...session,
+          ...(draftOverrides.agentOverride
+            ? { runner: draftOverrides.agentOverride, accountName: undefined }
+            : {}),
           ...(draftOverrides.modelOverride !== undefined
             ? {
                 modelOverride: draftOverrides.modelOverride,
