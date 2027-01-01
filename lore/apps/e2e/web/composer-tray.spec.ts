@@ -17,9 +17,10 @@ import {
 } from "./_helpers.ts";
 
 /**
- * The tray above a composer (#Q6626, feedback #P2870): a review with more
- * questions than half the window holds scrolls to its last text box, in a
- * job's session and in a room, on a desktop and on a phone. Its card used to
+ * The tray above a composer (#Q6626, #Q6831, feedback #P2870 and #P2891): a
+ * review asks one question at a time, with its steps and its buttons always in
+ * view, and a question taller than half the window scrolls to its text box, in
+ * a job's session and in a room, on a desktop and on a phone. Its card used to
  * shrink to the tray and cut its own content, with nothing to scroll.
  *
  * An e2e because the claim is a height: jsdom has no layout.
@@ -34,14 +35,24 @@ const post = async <T>(page: Page, path: string, body: unknown): Promise<T> => {
 };
 
 /**
- * Every entry whole, the tray scrolling, its last text box reachable with the
- * wheel, and the review's Submit still in view there.
+ * The first question with its long context open: every entry whole, the tray
+ * scrolling to the text box under it, and Next still in view there. Then the
+ * next one from its top, and the last one with Submit.
  */
-const expectScrolls = async (page: Page, epicNumber: number) => {
+const expectSteps = async (page: Page, epicNumber: number) => {
   const tray = page.getByTestId("composer-tray");
-  const last = tray.getByTestId("epic-review-tray-text-4");
-  await expect(last).toBeAttached({ timeout: 20_000 });
+  const review = tray.getByTestId(`epic-review-tray-${epicNumber}`);
+  const items = review.locator("[data-testid^='epic-review-tray-item-']");
+  const next = tray.getByTestId(`epic-review-tray-next-${epicNumber}`);
+  await expect(tray.getByTestId("epic-review-tray-step-4")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(items).toHaveCount(1);
 
+  await review.getByRole("button", { name: "Context" }).click();
+  await expect(tray.getByTestId("epic-review-tray-context-1")).toContainText(
+    "Line 30",
+  );
   const measured = await tray.evaluate((el) => ({
     visible: el.clientHeight,
     content: el.scrollHeight,
@@ -59,16 +70,32 @@ const expectScrolls = async (page: Page, epicNumber: number) => {
 
   await tray.hover();
   await page.mouse.wheel(0, 5_000);
+  const first = tray.getByTestId("epic-review-tray-text-1");
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await first.fill("Per kind.");
+  await expect(next).toBeInViewport({ ratio: 1 });
+
+  await next.click();
+  await expect(items).toHaveCount(1);
+  await expect(review.getByText("Question 2:")).toBeInViewport({ ratio: 1 });
+
+  await tray.getByTestId("epic-review-tray-step-4").click();
+  const last = tray.getByTestId("epic-review-tray-text-4");
+  await tray.hover();
+  await page.mouse.wheel(0, 5_000);
   await expect(last).toBeInViewport({ ratio: 1 });
   await last.fill("Per kind.");
-  await expect(last).toHaveValue("Per kind.");
-  await expect(
-    tray.getByTestId(`epic-review-tray-submit-${epicNumber}`),
-  ).toBeInViewport({ ratio: 1 });
+  // The third was never shown.
+  const submit = tray.getByTestId(`epic-review-tray-submit-${epicNumber}`);
+  await expect(submit).toHaveText("Submit (3)");
+  await expect(submit).toBeInViewport({ ratio: 1 });
+
+  await tray.getByTestId("epic-review-tray-step-1").click();
+  await expect(first).toHaveValue("Per kind.");
 };
 
 test.describe("The tray above a composer", () => {
-  test("scrolls to its last question in a job's session and in a room, on a desktop and on a phone", async ({
+  test("asks one question at a time, and scrolls a long one, in a job's session and in a room, on a desktop and on a phone", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -112,7 +139,10 @@ test.describe("The tray above a composer", () => {
         items: [1, 2, 3, 4].map((n) => ({
           kind: "question",
           title: `Question ${n}: one limit for every upload, or one per kind?`,
-          context: "The upload form takes both today.",
+          context: Array.from(
+            { length: 30 },
+            (_, line) => `Line ${line + 1}: the upload form takes both today.`,
+          ).join("\n\n"),
           suggestions: [
             { label: "One limit for every upload", cost: "a quest" },
             { label: "One limit per kind", cost: "two quests" },
@@ -219,13 +249,13 @@ test.describe("The tray above a composer", () => {
       ]) {
         await page.setViewportSize(viewport);
         await page.goto(`/${slug}/sessions/${started.roomId}`);
-        await expectScrolls(page, epic.number);
+        await expectSteps(page, epic.number);
 
         await page.goto(`/${slug}/chat/general`);
         await expect(page.getByTestId("card-input-panel")).toBeVisible({
           timeout: 15_000,
         });
-        await expectScrolls(page, epic.number);
+        await expectSteps(page, epic.number);
       }
       await context.close();
     } finally {

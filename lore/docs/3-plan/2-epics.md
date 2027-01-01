@@ -230,10 +230,12 @@ and the old one leaves the log.
 
 The open blockers and questions also show above the message box where the epic
 is being discussed: in the session of the job that reviewed it, and in a chat
-room when a bot's last answer names the epic. The recommended suggestion is
-already picked. Pick another one, write your own words, or **Waive** a
-question, then click **Submit**: your answers are recorded on the review, and
-one message in the conversation says which.
+room when a bot's last answer names the epic. They come one at a time: **Next**
+and **Back** move between them, and so do the numbered steps, checked once
+their item has an answer. The recommended suggestion is already picked. Pick
+another one, write your own words, or **Waive** a question, then click
+**Submit** on the last step: the answers to the items you were shown are
+recorded on the review, and one message in the conversation says which.
 
 When Agents are enabled for the project (see [Assistant](/lore/docs/agents-assistant)),
 each open question also offers **Discuss with Lore**. Clicking it opens a new

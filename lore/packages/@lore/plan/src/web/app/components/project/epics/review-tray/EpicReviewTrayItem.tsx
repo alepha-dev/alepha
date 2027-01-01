@@ -39,11 +39,12 @@ const EpicReviewTrayItem = (props: EpicReviewTrayItemProps) => {
     <div
       data-testid={`epic-review-tray-item-${item.number}`}
       data-kind={item.kind}
-      className="space-y-2 border-t px-3 py-2.5 first:border-t-0"
+      className="space-y-2 px-3 py-2.5"
     >
       <div className="flex items-start gap-2">
-        <Badge variant="secondary" className="font-mono tabular-nums">
-          {item.number}
+        {/* Its number in the review, which is not its step's (#Q6831). */}
+        <Badge variant="secondary" className="tabular-nums">
+          {tr("epic.review.tray.item", { args: [String(item.number)] })}
         </Badge>
         {blocker && (
           <Badge variant="destructive">{tr("epic.review.blocker")}</Badge>

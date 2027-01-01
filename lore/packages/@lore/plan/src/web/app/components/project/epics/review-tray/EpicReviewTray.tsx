@@ -9,7 +9,7 @@ import {
 } from "alepha/react";
 import { useI18n } from "alepha/react/i18n";
 import { ClipboardCheck } from "lucide-react";
-import { useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { EpicController } from "../../../../../../api/controllers/EpicController.ts";
 import type { EpicReviewController } from "../../../../../../api/controllers/EpicReviewController.ts";
@@ -18,6 +18,7 @@ import {
   type EpicReviewTrayDraft,
 } from "./EpicReviewTrayAnswers.ts";
 import EpicReviewTrayItem from "./EpicReviewTrayItem.tsx";
+import EpicReviewTraySteps from "./EpicReviewTraySteps.tsx";
 
 export interface EpicReviewTrayProps {
   projectId: number;
@@ -42,7 +43,12 @@ export interface EpicReviewTrayProps {
  * Nothing is drawn with no open item, or for a member who cannot answer
  * (`epic:write`, the epic still `draft` or `ready`).
  *
- * Its header stays in view while the questions scroll under it: the card
+ * One item is on screen at a time, with steps to move between them (#Q6831).
+ * Submit waits for the last step, and records only the items the member was
+ * shown: a recommended suggestion is picked from the start, and would
+ * otherwise answer a question nobody read.
+ *
+ * Its header stays in view while a long question scrolls under it: the card
  * clips (`overflow-clip`) rather than hides, which would make it the
  * header's scroll container (#Q6626).
  */
@@ -106,9 +112,43 @@ const EpicReviewTray = (props: EpicReviewTrayProps) => {
     drafts[number] ??
     EpicReviewTrayAnswers.initial(open.find((it) => it.number === number)!);
   const joiner = tr("epic.review.tray.with");
-  const answered = open.filter((item) =>
-    EpicReviewTrayAnswers.answerOf(item, draftOf(item.number), joiner),
+
+  // The item on screen, by its number: one answered elsewhere leaves the list
+  // while the tray is open. When it is the one that left, the item now at its
+  // position takes its place.
+  const [place, setPlace] = useState<{ number?: number; index: number }>({
+    index: 0,
+  });
+  const found = open.findIndex((item) => item.number === place.number);
+  const index =
+    found >= 0 ? found : Math.max(0, Math.min(place.index, open.length - 1));
+  const current = open[index];
+  if (current && (current.number !== place.number || index !== place.index)) {
+    setPlace({ number: current.number, index });
+  }
+  const [seen, setSeen] = useState<number[]>([]);
+  if (current && !seen.includes(current.number)) {
+    setSeen([...seen, current.number]);
+  }
+  const answered = open.filter(
+    (item) =>
+      seen.includes(item.number) &&
+      EpicReviewTrayAnswers.answerOf(item, draftOf(item.number), joiner),
   );
+  const show = (number: number | undefined) => {
+    if (number !== undefined) setPlace((was) => ({ ...was, number }));
+  };
+  // An item starts at its top, whatever was scrolled on the one before. Its
+  // parent is what scrolls (`ComposerTray`), and may hold other entries.
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const scroller = section.current?.parentElement;
+    if (!section.current || !scroller) return;
+    const above =
+      scroller.getBoundingClientRect().top -
+      section.current.getBoundingClientRect().top;
+    if (above > 0) scroller.scrollTop -= above;
+  }, [current?.number]);
 
   const submit = useAction<[], void>(
     {
@@ -184,59 +224,108 @@ const EpicReviewTray = (props: EpicReviewTrayProps) => {
     [reviewApi, epic?.id, answered, drafts, props.send],
   );
 
-  if (!epic || !writable || open.length === 0) return null;
+  if (!epic || !writable || !current) return null;
   const blockers = open.filter((item) => item.kind === "blocker").length;
+  const last = index === open.length - 1;
+  // Enter held on Next would walk to Submit, which takes its place, and press
+  // it: a held key presses once.
+  const holdNoKey = (event: KeyboardEvent) => {
+    if (event.repeat) event.preventDefault();
+  };
+  const submitButton = (
+    <Button
+      onKeyDown={holdNoKey}
+      size="sm"
+      intent="primary"
+      data-testid={`epic-review-tray-submit-${props.epicNumber}`}
+      disabled={answered.length === 0}
+      loading={submit.loading}
+      onClick={(event) => {
+        // The second click of a double click on Next, which was here.
+        if (event.detail > 1) return;
+        void submit.run();
+      }}
+    >
+      {tr("epic.review.tray.submit", { args: [String(answered.length)] })}
+    </Button>
+  );
 
   return (
     <section
+      ref={section}
       data-testid={`epic-review-tray-${props.epicNumber}`}
       aria-label={tr("epic.review.tray.title", {
         args: [formatReference("epic", epic.number)],
       })}
       className="bg-card overflow-clip rounded-lg border shadow-sm"
     >
-      <div className="chrome sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-2">
-        <ClipboardCheck className="text-muted-foreground size-4 shrink-0" />
-        <div className="min-w-0 flex-1 truncate text-sm">
-          <span className="font-medium">
-            {tr("epic.review.tray.title", {
-              args: [formatReference("epic", epic.number)],
-            })}
-          </span>
-          <span className="text-muted-foreground">
-            {" · "}
-            {blockers > 0
-              ? tr("epic.review.openWithBlockers", {
-                  args: [String(blockers), String(open.length - blockers)],
-                })
-              : tr("epic.review.open", { args: [String(open.length)] })}
-          </span>
+      <div className="chrome sticky top-0 z-10 space-y-2 border-b px-3 py-2">
+        <div className="flex items-center gap-2">
+          <ClipboardCheck className="text-muted-foreground size-4 shrink-0" />
+          <div className="min-w-0 flex-1 truncate text-sm">
+            <span className="font-medium">
+              {tr("epic.review.tray.title", {
+                args: [formatReference("epic", epic.number)],
+              })}
+            </span>
+            <span className="text-muted-foreground">
+              {" · "}
+              {blockers > 0
+                ? tr("epic.review.openWithBlockers", {
+                    args: [String(blockers), String(open.length - blockers)],
+                  })
+                : tr("epic.review.open", { args: [String(open.length)] })}
+            </span>
+          </div>
+          {open.length === 1 && submitButton}
         </div>
-        <Button
-          size="sm"
-          intent="primary"
-          data-testid={`epic-review-tray-submit-${props.epicNumber}`}
-          disabled={answered.length === 0}
-          loading={submit.loading}
-          onClick={() => void submit.run()}
-        >
-          {tr("epic.review.tray.submit", {
-            args: [String(answered.length)],
-          })}
-        </Button>
+        {open.length > 1 && (
+          <div className="flex items-center gap-2">
+            <EpicReviewTraySteps
+              steps={open.map((item) => ({
+                number: item.number,
+                answered: answered.includes(item),
+              }))}
+              current={index}
+              onSelect={show}
+              disabled={submit.loading}
+            />
+            <Button
+              size="sm"
+              variant="minimal"
+              data-testid={`epic-review-tray-back-${props.epicNumber}`}
+              disabled={index === 0 || submit.loading}
+              onClick={() => show(open[index - 1]?.number)}
+            >
+              {tr("epic.review.tray.back")}
+            </Button>
+            {last ? (
+              submitButton
+            ) : (
+              <Button
+                onKeyDown={holdNoKey}
+                size="sm"
+                intent="primary"
+                data-testid={`epic-review-tray-next-${props.epicNumber}`}
+                disabled={submit.loading}
+                onClick={() => show(open[index + 1]?.number)}
+              >
+                {tr("epic.review.tray.next")}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      {open.map((item) => (
-        <EpicReviewTrayItem
-          key={item.number}
-          epicId={epic.id}
-          item={item}
-          draft={draftOf(item.number)}
-          disabled={submit.loading}
-          onChange={(draft) =>
-            setDrafts((previous) => ({ ...previous, [item.number]: draft }))
-          }
-        />
-      ))}
+      <EpicReviewTrayItem
+        key={current.number}
+        epicId={epic.id}
+        item={current}
+        draft={draftOf(current.number)}
+        disabled={submit.loading}
+        onChange={(draft) =>
+          setDrafts((previous) => ({ ...previous, [current.number]: draft }))
+        }
+      />
     </section>
   );
 };
