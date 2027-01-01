@@ -8,6 +8,7 @@ import {
   useToast,
 } from "@alepha/ui";
 import { Control } from "@alepha/ui/form";
+import { settingsCardEdge } from "@alepha/ui/settings";
 import { useAction } from "alepha/react";
 import { useForm, useFormValues } from "alepha/react/form";
 import { useI18n } from "alepha/react/i18n";
@@ -80,45 +81,50 @@ const MachineAdvancedSection = (props: MachineAdvancedSectionProps) => {
       <CollapsibleTrigger chevron data-testid="machine-advanced">
         {tr("machine.settings.advanced")}
       </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <Card>
-          <CardContent className="flex flex-col gap-3">
-            <p className="text-muted-foreground text-xs">
-              {tr("machine.settings.advanced.description")}
-            </p>
-            <Control
-              area
-              rows={12}
-              input={form.input.config}
-              label={tr("machine.settings.config")}
-              disabled={disabled}
-              inputProps={{
-                className: "font-mono text-xs",
-                "data-testid": "machine-config",
-              }}
-            />
-            {props.machine.configSecretKeys.length > 0 && (
+      {/* The panel clips what it holds: 4px of room on each side for the
+          card's edge and shadow, taken back by the margin, so it stays
+          aligned with the cards above (#Q6846). */}
+      <CollapsiblePanel className="-m-1">
+        <div className="p-1">
+          <Card className={settingsCardEdge}>
+            <CardContent className="flex flex-col gap-3">
               <p className="text-muted-foreground text-xs">
-                {tr("machine.settings.config.secrets", {
-                  args: [props.machine.configSecretKeys.join(", ")],
-                })}
+                {tr("machine.settings.advanced.description")}
               </p>
-            )}
-            {error && <p className="text-danger-text text-sm">{error}</p>}
-            {props.machine.can.update && (
-              <div>
-                <Button
-                  type="button"
-                  loading={save.loading}
-                  onClick={() => void save.run()}
-                  data-testid="machine-config-save"
-                >
-                  {tr("machine.settings.config.save")}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              <Control
+                area
+                rows={12}
+                input={form.input.config}
+                label={tr("machine.settings.config")}
+                disabled={disabled}
+                inputProps={{
+                  className: "font-mono text-xs",
+                  "data-testid": "machine-config",
+                }}
+              />
+              {props.machine.configSecretKeys.length > 0 && (
+                <p className="text-muted-foreground text-xs">
+                  {tr("machine.settings.config.secrets", {
+                    args: [props.machine.configSecretKeys.join(", ")],
+                  })}
+                </p>
+              )}
+              {error && <p className="text-danger-text text-sm">{error}</p>}
+              {props.machine.can.update && (
+                <div>
+                  <Button
+                    type="button"
+                    loading={save.loading}
+                    onClick={() => void save.run()}
+                    data-testid="machine-config-save"
+                  >
+                    {tr("machine.settings.config.save")}
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </CollapsiblePanel>
     </Collapsible>
   );
