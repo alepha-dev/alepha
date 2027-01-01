@@ -51,6 +51,32 @@ what the project does, its areas, your quests in progress and its pinned
 folios in one call. [MCP tools](/lore/docs/reference-mcp-tools) lists
 everything an agent can call.
 
+### A job you start shows as a live card
+
+Some apps can draw a small page inside the conversation: they support **MCP
+Apps**, as Claude Desktop does. When Lore is connected over MCP in one of
+them, a [job](/lore/docs/agents-jobs) you start from the conversation shows as
+a card. Ask for one in your own words:
+
+> Review the plan of E12 with a job.
+
+The card stays where the job was started and follows it to its end:
+
+- its status, and why it waits when it does;
+- how far it is: the steps done, or how long this prompt usually takes;
+- the machine and the agent that run it;
+- at the end, how long it took and the agent's reply, or why it failed.
+
+**Stop** asks you to confirm, then stops the job. **Open in Lore** opens its
+page, where you read the whole session and answer a question it asks.
+
+When Lore continues the work in another job, after the agent ran out of room
+for example, the card goes on with that one and is marked **Continued**.
+
+The card is in English. The agent you talk to is not told when the job ends:
+ask it to read the job if you want to go on from its reply. An app that draws
+no card, such as a terminal, answers in words.
+
 ### Seeing and revoking connections
 
 Open your account (the person icon at the top right, then **User Account**)

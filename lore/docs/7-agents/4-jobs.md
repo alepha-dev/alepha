@@ -945,6 +945,9 @@ need Prompts on in the
 project; `agent_hosts` and the `job_*` tools do not, so hosts stay readable for
 chat-only projects and a job's history stays readable.
 
+In an app that draws MCP Apps, such as Claude Desktop, a job started with
+`prompt_run` or `agent_run` [shows as a live card](/lore/docs/agents-connecting#a-job-you-start-shows-as-a-live-card).
+
 ## Text from outside the team
 
 Feedback written by someone outside the project's team (a visitor of a public
