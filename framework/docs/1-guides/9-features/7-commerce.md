@@ -85,7 +85,7 @@ Stock is a ledger, never a counter. `onHand` sums its movements, `reserved` sums
 
 ## Checkout
 
-A checkout session moves from a cart to a paid order: `start`, `setEmail`, `setAddress`, `setShippingMethod`, `pay`. Settlement arrives later, from the payment webhook, through `payments:captured`. Every action checks that the caller holds the session's cart cookie or is its signed-in user.
+A checkout session moves from a cart to a paid order: `start`, `setEmail`, `setAddress`, `setShippingMethod`, `pay`. Settlement arrives later, from the payment webhook, through `payments:captured`. Every action on a session checks that the caller holds its cart cookie or is its signed-in user, except the order confirmation, `GET /api/commerce/checkout/:id/order`: anyone with the session id may read it, because a bank's app often sends the buyer back in another browser, with no cookie. The shipping address and the download links are in it for the session's owner only.
 
 A capture that lands after its hold expired and its stock was sold becomes a stray capture: the order is cancelled, the money is recorded on it, and `commerce:capture:strayDetected` fires. Nobody is refunded automatically.
 
